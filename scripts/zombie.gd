@@ -3,27 +3,45 @@ extends CharacterBody3D
 
 signal died
 
+enum State { IDLE, CHASING }
+
 const ATTACK_RANGE := 1.3
 const ATTACK_INTERVAL := 0.8
+const NOTICE_RANGE := 7.5
+## The pause between noticing the player and running at them.
+const REACTION_TIME := 0.4
 
 var target: Player
 var max_health := 35.0
 var speed := 2.5
 var damage := 10.0
 var health := 0.0
+var state := State.IDLE
 var _cooldown := 0.0
 
+var _reaction := 0.0
+var _idle_turn := 0.0
+
 @onready var agent: NavigationAgent3D = $Agent
+@onready var alert_mark: Label3D = $Alert
 
 
 func _ready() -> void:
 	add_to_group("zombies")
 	health = max_health
+	rotation.y = randf_range(-PI, PI)
 
 
 func _physics_process(delta: float) -> void:
 	_cooldown -= delta
 	if target == null or target.health <= 0.0:
+		return
+	if state == State.IDLE:
+		_idle(delta)
+		return
+	if _reaction > 0.0:
+		_reaction -= delta
+		alert_mark.visible = _reaction > 0.0
 		return
 	if global_position.distance_to(target.global_position) <= ATTACK_RANGE:
 		if _cooldown <= 0.0:
@@ -43,10 +61,33 @@ func _physics_process(delta: float) -> void:
 	look_at(global_position + direction)
 
 
+## Wakes the zombie. It chases the player from then on.
+func alert() -> void:
+	if state == State.CHASING:
+		return
+	state = State.CHASING
+	_reaction = REACTION_TIME
+	alert_mark.show()
+	look_at(Vector3(target.global_position.x, global_position.y, target.global_position.z))
+
+
+func _idle(delta: float) -> void:
+	if global_position.distance_to(target.global_position) <= NOTICE_RANGE:
+		alert()
+		return
+	# Sway on the spot, changing direction now and then.
+	if randf() < delta * 0.5:
+		_idle_turn = randf_range(-0.6, 0.6)
+	rotation.y += _idle_turn * delta
+
+
 func take_damage(amount: float) -> void:
 	if health <= 0.0:
 		return
 	health -= amount
 	if health <= 0.0:
+		remove_from_group("zombies")
 		died.emit()
 		queue_free()
+	else:
+		alert()

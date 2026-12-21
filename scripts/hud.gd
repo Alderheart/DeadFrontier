@@ -10,7 +10,8 @@ const TAP_DELAY := 0.5
 @onready var status: Label = $Status
 @onready var panel: Control = $Center
 @onready var title: Label = $Center/Panel/Box/Title
-@onready var choices: BoxContainer = $Center/Panel/Box/Choices
+@onready var choices: HBoxContainer = $Center/Panel/Box/Choices
+@onready var turn_phone: Control = $TurnPhone
 
 
 func set_health(health: float, max_health: float) -> void:

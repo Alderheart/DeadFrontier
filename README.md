@@ -2,9 +2,9 @@
 
 A 2.5D isometric zombie roguelike, made with Godot 4.8 and GDScript.
 
-Clear waves of zombies, pick one of three upgrades after each wave, and start over when you die. The arena layout and upgrade offers come from a seed.
+Hunt down waves of zombies, which stand idle until you get close or shoot them, pick one of three upgrades after each wave, and start over when you die. The arena layout and upgrade offers come from a seed.
 
-**Phone controls:** left thumb moves, right thumb aims and fires. Works in portrait and landscape.
+**Phone controls:** left thumb moves, right thumb aims and fires. Landscape only.
 
 **Computer controls:** WASD or arrows to move, mouse to aim, left click or Space to shoot, R to restart after dying.
 

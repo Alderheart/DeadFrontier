@@ -2,9 +2,13 @@ class_name Arena
 extends NavigationRegion3D
 ## Builds a walled arena with random crates, then bakes the zombies' navmesh.
 
-const HALF_SIZE := 18.0
-const CRATE_COUNT := 22
+const HALF_SIZE := 30.0
+const CRATE_COUNT := 55
 const CLEAR_RADIUS := 4.0
+## Crates stay this far apart, so they never close off a pocket of the arena.
+const CRATE_GAP := 1.6
+
+var _crates: Array[Rect2] = []
 
 
 func generate(rng: RandomNumberGenerator) -> void:
@@ -16,8 +20,10 @@ func generate(rng: RandomNumberGenerator) -> void:
 		_add_box(Vector3(edge, 0.5, 0), Vector3(1, 1, span + 2), Color("5c5a55"))
 		_add_box(Vector3(0, 0.5, edge), Vector3(span, 1, 1), Color("5c5a55"))
 	for i in CRATE_COUNT:
-		var spot := _random_crate_point(rng)
 		var size := Vector3(rng.randf_range(1.0, 3.0), rng.randf_range(1.0, 1.8), rng.randf_range(1.0, 3.0))
+		var spot: Variant = _find_crate_spot(rng, size)
+		if spot == null:
+			continue
 		_add_box(spot + Vector3.UP * size.y / 2.0, size, Color("7a5c3a").darkened(rng.randf_range(0.0, 0.35)))
 
 	var mesh := NavigationMesh.new()
@@ -27,26 +33,30 @@ func generate(rng: RandomNumberGenerator) -> void:
 	bake_navigation_mesh(false)
 
 
-## A point just inside the walls, at least `min_distance` from `avoid`.
-## Crates never reach the outer ring, so the point is always free.
-func random_edge_point(rng: RandomNumberGenerator, avoid: Vector3, min_distance: float) -> Vector3:
-	var edge := HALF_SIZE - 1.0
-	while true:
-		var along := rng.randf_range(-edge, edge)
-		var side := -edge if rng.randf() < 0.5 else edge
-		var point := Vector3(along, 0, side) if rng.randf() < 0.5 else Vector3(side, 0, along)
-		if point.distance_to(avoid) >= min_distance:
-			return point
-	return Vector3.ZERO
-
-
-func _random_crate_point(rng: RandomNumberGenerator) -> Vector3:
-	var reach := HALF_SIZE - 4.0
+## A free point on the ground, at least `min_distance` from `avoid`.
+func random_open_point(rng: RandomNumberGenerator, avoid: Vector3, min_distance: float) -> Vector3:
+	var reach := HALF_SIZE - 1.0
 	while true:
 		var point := Vector3(rng.randf_range(-reach, reach), 0, rng.randf_range(-reach, reach))
-		if point.length() >= CLEAR_RADIUS:
+		if point.distance_to(avoid) >= min_distance and not _hits_crate(Rect2(point.x, point.z, 0, 0), 0.8):
 			return point
 	return Vector3.ZERO
+
+
+## Returns a Vector3, or null when no free spot turned up.
+func _find_crate_spot(rng: RandomNumberGenerator, size: Vector3) -> Variant:
+	var reach := HALF_SIZE - 4.0
+	for attempt in 30:
+		var point := Vector3(rng.randf_range(-reach, reach), 0, rng.randf_range(-reach, reach))
+		var rect := Rect2(point.x - size.x / 2.0, point.z - size.z / 2.0, size.x, size.z)
+		if point.length() >= CLEAR_RADIUS and not _hits_crate(rect, CRATE_GAP):
+			_crates.append(rect)
+			return point
+	return null
+
+
+func _hits_crate(rect: Rect2, gap: float) -> bool:
+	return _crates.any(func(crate: Rect2) -> bool: return crate.grow(gap).intersects(rect, true))
 
 
 func _add_box(at: Vector3, size: Vector3, color: Color) -> void:

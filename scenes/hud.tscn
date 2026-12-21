@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/hud.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/touch_controls.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/zombie_pointer.gd" id="3"]
 
 [node name="Hud" type="CanvasLayer"]
 script = ExtResource("1")
@@ -12,6 +13,13 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 script = ExtResource("2")
+
+[node name="Pointer" type="Control" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("3")
 
 [node name="Health" type="ProgressBar" parent="."]
 offset_left = 20.0
@@ -40,5 +48,22 @@ theme_override_constants/separation = 16
 [node name="Title" type="Label" parent="Center/Panel/Box"]
 horizontal_alignment = 1
 
-[node name="Choices" type="BoxContainer" parent="Center/Panel/Box"]
+[node name="Choices" type="HBoxContainer" parent="Center/Panel/Box"]
 theme_override_constants/separation = 12
+
+[node name="TurnPhone" type="ColorRect" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.05, 0.06, 0.08, 1)
+
+[node name="Text" type="Label" parent="TurnPhone"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_font_sizes/font_size = 60
+text = "Turn your phone sideways"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2

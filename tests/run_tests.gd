@@ -11,7 +11,8 @@ func _initialize() -> void:
 func _run() -> void:
 	await test_movement()
 	await test_shooting()
-	await test_zombie_reaches_player()
+	await test_zombies_idle_until_close()
+	await test_landscape()
 	await test_wave_and_upgrade()
 	await test_same_seed_same_arena()
 	await test_touch()
@@ -58,9 +59,7 @@ func test_movement() -> void:
 
 func test_shooting() -> void:
 	var game := await new_game()
-	game.to_spawn = 1
-	game._spawn_zombie()
-	var zombie: Zombie = get_nodes_of_type(game)[0]
+	var zombie := keep_one_zombie(game)
 	zombie.set_physics_process(false)
 	zombie.global_position = Vector3(0, 0, -3)
 	await frames(2)
@@ -74,14 +73,50 @@ func test_shooting() -> void:
 	game.free()
 
 
-func test_zombie_reaches_player() -> void:
+func test_zombies_idle_until_close() -> void:
 	var game := await new_game()
-	game.wave = 0
-	await frames(60 * 30)
-	check(game.player.health < game.player.max_health, "zombies path to the player and attack")
-	await frames(60 * 30)
-	check(game.state == game.State.DEAD, "an idle player dies")
-	check(game.hud.panel.visible, "game over is shown")
+	var zombies := get_nodes_of_type(game)
+	check(zombies.size() == 8, "the whole wave is there from the start")
+	var before := zombies.map(func(z: Zombie) -> Vector3: return z.global_position)
+	await frames(60 * 10)
+	check(zombies.map(func(z: Zombie) -> Vector3: return z.global_position) == before, "far zombies stay put")
+	check(game.player.health == game.player.max_health, "and leave the player alone")
+
+	var zombie := keep_one_zombie(game)
+	var player: Player = game.player
+	player.global_position = Vector3.ZERO
+	zombie.global_position = Vector3(0, 0, Zombie.NOTICE_RANGE + 0.5)
+	await frames(30)
+	check(zombie.state == Zombie.State.IDLE, "just out of range, it stays idle")
+	zombie.global_position = Vector3(0, 0, Zombie.NOTICE_RANGE - 0.5)
+	await frames(2)
+	check(zombie.state == Zombie.State.CHASING and zombie.alert_mark.visible, "in range, it notices")
+	await frames(60 * 40)
+	check(game.state == game.State.DEAD and game.hud.panel.visible, "it hunts down an idle player")
+	game.free()
+
+	game = await new_game()
+	zombie = keep_one_zombie(game)
+	zombie.take_damage(1.0)
+	check(zombie.state == Zombie.State.CHASING, "shooting a far zombie wakes it")
+	var start := zombie.global_position.distance_to(game.player.global_position)
+	await frames(60 * 4)
+	check(zombie.global_position.distance_to(game.player.global_position) < start - 4.0, "and it finds its way to you")
+	check(not zombie.alert_mark.visible, "the alert mark goes away")
+	game.free()
+
+
+func test_landscape() -> void:
+	var game := await new_game()
+	var original := root.size
+	root.size = Vector2i(390, 844)
+	await process_frame
+	check(paused and game.hud.turn_phone.visible, "an upright phone pauses and asks to turn")
+	root.size = Vector2i(844, 390)
+	await process_frame
+	check(not paused and not game.hud.turn_phone.visible, "turning it sideways resumes")
+	root.size = original
+	await process_frame
 	game.free()
 
 
@@ -89,8 +124,6 @@ func test_wave_and_upgrade() -> void:
 	var game := await new_game()
 	game.player.max_health = 1.0e6
 	game.player.health = 1.0e6
-	while game.to_spawn > 0:
-		await physics_frame
 	for zombie: Zombie in get_nodes_of_type(game):
 		zombie.take_damage(1.0e6)
 	check(game.state == game.State.UPGRADING, "clearing the wave offers upgrades")
@@ -99,7 +132,7 @@ func test_wave_and_upgrade() -> void:
 	await create_timer(0.7).timeout
 	check(not game.hud.choices.get_child(0).disabled, "then they work")
 	game.hud.choices.get_child(0).pressed.emit()
-	check(game.wave == 2 and game.to_spawn == 9, "picking one starts a bigger wave")
+	check(game.wave == 2 and game.alive == 11, "picking one starts a bigger wave")
 	check(not game.hud.panel.visible, "the upgrade panel closes")
 	game.free()
 
@@ -131,9 +164,7 @@ func drag(index: int, at: Vector2) -> void:
 
 func test_touch() -> void:
 	var game := await new_game()
-	game.to_spawn = 1
-	game._spawn_zombie()
-	var zombie: Zombie = get_nodes_of_type(game)[0]
+	var zombie := keep_one_zombie(game)
 	zombie.set_physics_process(false)
 	var player: Player = game.player
 	var start := player.global_position
@@ -181,6 +212,15 @@ func test_touch() -> void:
 	await frames(2)
 	check(pressed[0] == 1, "tapping New run works")
 	game.free()
+
+
+## Removes the rest of the wave without counting kills.
+func keep_one_zombie(game: Node3D) -> Zombie:
+	var zombies := get_nodes_of_type(game)
+	for zombie: Zombie in zombies.slice(1):
+		zombie.free()
+	game.alive = 1
+	return zombies[0]
 
 
 func get_nodes_of_type(game: Node) -> Array:
