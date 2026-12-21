@@ -8,6 +8,7 @@ const RANGE := 30.0
 const MUZZLE_HEIGHT := 0.9
 const HIT_MASK := 0b101 # world and zombies
 const AIM_ASSIST_DEGREES := 12.0
+const TRACER_TIME := 0.05
 
 @export var max_health := 100.0
 @export var speed := 6.0
@@ -23,6 +24,9 @@ var health := 0.0
 var ammo := 0
 var _cooldown := 0.0
 var _reload_left := 0.0
+var _tracer_left := 0.0
+
+@onready var tracer: MeshInstance3D = $Tracer
 
 
 func _ready() -> void:
@@ -65,6 +69,10 @@ func _physics_process(delta: float) -> void:
 			ammo = gun.magazine_size
 	elif Input.is_action_just_pressed("reload"):
 		reload()
+
+	_tracer_left -= delta
+	if _tracer_left <= 0.0:
+		tracer.hide()
 
 	_cooldown -= delta
 	if firing and _cooldown <= 0.0 and not is_reloading():
@@ -126,6 +134,7 @@ func take_damage(amount: float) -> void:
 	health_changed.emit(health, max_health)
 	if health == 0.0:
 		set_physics_process(false)
+		tracer.hide()
 		$Visual.rotation.x = PI / 2.0
 		$Visual.position.y = 0.4
 		died.emit()
@@ -136,18 +145,12 @@ func heal(amount: float) -> void:
 	health_changed.emit(health, max_health)
 
 
+## Reuses one mesh. Building a new one for every shot caused hitches on phones.
 func _draw_tracer(from: Vector3, to: Vector3) -> void:
 	var length := from.distance_to(to)
 	if length < 0.1:
 		return
-	var tracer := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.05, 0.05, length)
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color = Color("ffe08a")
-	mesh.material = material
-	tracer.mesh = mesh
-	get_parent().add_child(tracer)
 	tracer.look_at_from_position((from + to) / 2.0, to)
-	get_tree().create_timer(0.05).timeout.connect(tracer.queue_free)
+	tracer.scale = Vector3(1, 1, length)
+	tracer.show()
+	_tracer_left = TRACER_TIME

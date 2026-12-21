@@ -9,7 +9,8 @@ var player: Player
 @onready var icon: TextureRect = $Row/Icon
 @onready var gun_name: Label = $Row/Info/Name
 @onready var ammo: Label = $Row/Info/Ammo
-@onready var reload_bar: ProgressBar = $Row/Info/Reload
+@onready var reload_bar: ColorRect = $Row/Info/Reload
+@onready var reload_fill: ColorRect = $Row/Info/Reload/Fill
 
 
 func _process(_delta: float) -> void:
@@ -23,4 +24,4 @@ func _process(_delta: float) -> void:
 	ammo.modulate = Color("ff6b57") if low else Color.WHITE
 	# Fade rather than hide, so the panel does not change size.
 	reload_bar.modulate.a = 1.0 if player.is_reloading() else 0.0
-	reload_bar.value = player.reload_progress()
+	reload_fill.anchor_right = player.reload_progress()

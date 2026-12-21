@@ -116,8 +116,10 @@ func test_magazine() -> void:
 	Input.action_press("shoot")
 	await frames(2)
 	Input.action_release("shoot")
-	await frames(2)
+	check(player.tracer.visible, "a shot draws a tracer")
+	await frames(6)
 	await process_frame
+	check(not player.tracer.visible, "the tracer goes away")
 	check(player.ammo == 11 and panel.ammo.text == "11 / 12", "a shot uses one round")
 	Input.action_press("reload")
 	await frames(2)

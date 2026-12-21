@@ -10,6 +10,8 @@ const ATTACK_INTERVAL := 0.8
 const NOTICE_RANGE := 7.5
 ## The pause between noticing the player and running at them.
 const REACTION_TIME := 0.4
+## Finding a path is slow, so chasing zombies do it a few times a second.
+const REPATH_INTERVAL := 0.25
 
 var target: Player
 var max_health := 35.0
@@ -20,6 +22,7 @@ var state := State.IDLE
 var _cooldown := 0.0
 
 var _reaction := 0.0
+var _repath := 0.0
 var _idle_turn := 0.0
 
 @onready var agent: NavigationAgent3D = $Agent
@@ -49,7 +52,11 @@ func _physics_process(delta: float) -> void:
 			target.take_damage(damage)
 		return
 
-	agent.target_position = target.global_position
+	_repath -= delta
+	if _repath <= 0.0:
+		# The random part keeps a crowd from all repathing on the same frame.
+		_repath = REPATH_INTERVAL * randf_range(0.8, 1.2)
+		agent.target_position = target.global_position
 	var direction := agent.get_next_path_position() - global_position
 	direction.y = 0.0
 	if direction.length() < 0.05:
