@@ -1,0 +1,14 @@
+[Unit]
+Description=Temporary public link to the Dead Frontier web build
+# The trycloudflare.com address changes each time this starts. Find it with:
+# journalctl --user -u dead-frontier-tunnel | grep -o 'https://[^ ]*trycloudflare.com' | tail -1
+After=dead-frontier-web.service
+
+[Service]
+ExecStart=/usr/local/bin/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8060
+Restart=on-failure
+RestartSec=10
+MemoryMax=150M
+
+[Install]
+WantedBy=default.target

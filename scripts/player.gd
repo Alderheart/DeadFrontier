@@ -7,6 +7,7 @@ signal died
 const RANGE := 30.0
 const MUZZLE_HEIGHT := 0.9
 const HIT_MASK := 0b101 # world and zombies
+const AIM_ASSIST_DEGREES := 12.0
 
 @export var max_health := 100.0
 @export var speed := 6.0
@@ -15,6 +16,10 @@ const HIT_MASK := 0b101 # world and zombies
 
 ## Tests turn this off and call aim_at() themselves.
 var mouse_aim := true
+## Set by TouchControls. The sticks are in screen space, up to length 1.
+var touch_mode := false
+var move_stick := Vector2.ZERO
+var aim_stick := Vector2.ZERO
 var health := 0.0
 var _cooldown := 0.0
 
@@ -25,13 +30,25 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	var input := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	if touch_mode:
+		input = move_stick
 	# Turn the input by the camera's yaw, so "up" is up on the screen.
 	var camera := get_viewport().get_camera_3d()
 	var yaw := camera.global_rotation.y if camera else 0.0
 	velocity = Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw) * speed
 	move_and_slide()
 
-	if mouse_aim and camera:
+	var firing := false
+	if touch_mode:
+		# In touch mode every tap also counts as a left click, so ignore "shoot".
+		firing = aim_stick != Vector2.ZERO
+		if firing:
+			_aim_along(Vector3(aim_stick.x, 0, aim_stick.y).rotated(Vector3.UP, yaw))
+		elif velocity.length() > 0.5:
+			aim_at(global_position + velocity)
+	else:
+		firing = Input.is_action_pressed("shoot")
+	if mouse_aim and not touch_mode and camera:
 		var mouse := get_viewport().get_mouse_position()
 		var plane := Plane(Vector3.UP, global_position.y + MUZZLE_HEIGHT)
 		var hit: Variant = plane.intersects_ray(camera.project_ray_origin(mouse), camera.project_ray_normal(mouse))
@@ -39,7 +56,7 @@ func _physics_process(delta: float) -> void:
 			aim_at(hit)
 
 	_cooldown -= delta
-	if Input.is_action_pressed("shoot") and _cooldown <= 0.0:
+	if firing and _cooldown <= 0.0:
 		_cooldown = fire_interval
 		shoot()
 
@@ -48,6 +65,18 @@ func aim_at(point: Vector3) -> void:
 	point.y = global_position.y
 	if point.distance_to(global_position) > 0.1:
 		look_at(point)
+
+
+## Thumbs are imprecise, so snap to the zombie nearest the aimed direction.
+func _aim_along(direction: Vector3) -> void:
+	var best := deg_to_rad(AIM_ASSIST_DEGREES)
+	var point := global_position + direction
+	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
+		var angle := direction.angle_to(zombie.global_position - global_position)
+		if angle < best:
+			best = angle
+			point = zombie.global_position
+	aim_at(point)
 
 
 func shoot() -> void:

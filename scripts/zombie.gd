@@ -17,6 +17,7 @@ var _cooldown := 0.0
 
 
 func _ready() -> void:
+	add_to_group("zombies")
 	health = max_health
 
 

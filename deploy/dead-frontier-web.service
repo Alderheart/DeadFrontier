@@ -1,0 +1,10 @@
+[Unit]
+Description=Dead Frontier web build
+
+[Service]
+ExecStart=/usr/bin/caddy run --config /home/ubuntu/dead-frontier/deploy/Caddyfile
+Restart=on-failure
+MemoryMax=150M
+
+[Install]
+WantedBy=default.target

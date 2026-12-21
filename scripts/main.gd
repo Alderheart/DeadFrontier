@@ -19,13 +19,18 @@ var alive := 0
 var to_spawn := 0
 var offers: Array[Dictionary] = []
 var _spawn_timer := 0.0
+var _restarting := false
 
 @onready var arena: Arena = $Arena
 @onready var player: Player = $Player
 @onready var hud: Hud = $Hud
+@onready var touch: TouchControls = $Hud/Touch
+@onready var camera: Camera3D = $CameraRig/Camera
 
 
 func _ready() -> void:
+	get_window().size_changed.connect(_fit_screen)
+	_fit_screen()
 	if run_seed == 0:
 		run_seed = randi_range(1, 999_999)
 	rng.seed = run_seed
@@ -33,6 +38,7 @@ func _ready() -> void:
 	player.health_changed.connect(hud.set_health)
 	player.died.connect(_on_player_died)
 	hud.upgrade_chosen.connect(choose_upgrade)
+	hud.restart_pressed.connect(restart)
 	hud.set_health(player.health, player.max_health)
 	start_wave()
 
@@ -47,8 +53,25 @@ func _physics_process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if state == State.DEAD and event.is_action_pressed("restart"):
+	if event.is_action_pressed("restart"):
+		restart()
+
+
+func restart() -> void:
+	if state == State.DEAD and not _restarting:
+		_restarting = true
 		get_tree().reload_current_scene()
+
+
+## Keeps text and buttons thumb-sized, and shows enough arena, either way up.
+func _fit_screen() -> void:
+	var window := get_window()
+	var portrait := window.size.y > window.size.x
+	var base := Vector2i(540, 960) if portrait else Vector2i(960, 540)
+	if window.content_scale_size != base:
+		window.content_scale_size = base
+	camera.size = 25.0 if portrait else 15.0
+	hud.choices.vertical = portrait
 
 
 func start_wave() -> void:
@@ -56,6 +79,7 @@ func start_wave() -> void:
 	to_spawn = 3 + wave * 3
 	_spawn_timer = 1.0
 	state = State.FIGHTING
+	touch.enabled = true
 	_update_hud()
 
 
@@ -85,12 +109,14 @@ func _on_zombie_died() -> void:
 	_update_hud()
 	if state == State.FIGHTING and alive == 0 and to_spawn == 0:
 		state = State.UPGRADING
+		touch.enabled = false
 		offers = Upgrades.roll(rng, 3)
 		hud.show_upgrades(offers)
 
 
 func _on_player_died() -> void:
 	state = State.DEAD
+	touch.enabled = false
 	hud.show_game_over(wave, kills, run_seed)
 
 

@@ -1,0 +1,15 @@
+# Serves only the web build, on its own local port. The tunnel adds HTTPS.
+{
+	admin off
+	auto_https off
+}
+
+http://:8060 {
+	bind 127.0.0.1
+	root * /home/ubuntu/dead-frontier/build/web
+	# Always check for a newer build, but reuse unchanged files.
+	header Cache-Control no-cache
+	file_server {
+		precompressed gzip
+	}
+}

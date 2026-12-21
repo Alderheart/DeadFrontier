@@ -14,6 +14,7 @@ func _run() -> void:
 	await test_zombie_reaches_player()
 	await test_wave_and_upgrade()
 	await test_same_seed_same_arena()
+	await test_touch()
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
 	quit(1 if failures else 0)
 
@@ -94,6 +95,9 @@ func test_wave_and_upgrade() -> void:
 		zombie.take_damage(1.0e6)
 	check(game.state == game.State.UPGRADING, "clearing the wave offers upgrades")
 	check(game.offers.size() == 3, "three upgrades are offered")
+	check(game.hud.choices.get_child(0).disabled, "buttons ignore taps at first")
+	await create_timer(0.7).timeout
+	check(not game.hud.choices.get_child(0).disabled, "then they work")
 	game.hud.choices.get_child(0).pressed.emit()
 	check(game.wave == 2 and game.to_spawn == 9, "picking one starts a bigger wave")
 	check(not game.hud.panel.visible, "the upgrade panel closes")
@@ -108,6 +112,75 @@ func test_same_seed_same_arena() -> void:
 		game.free()
 	check(layouts[0] == layouts[1], "the same seed builds the same arena")
 	check(layouts[0] != layouts[2], "another seed builds another arena")
+
+
+func touch(index: int, at: Vector2, pressed: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = index
+	event.position = root.get_final_transform() * at
+	event.pressed = pressed
+	Input.parse_input_event(event)
+
+
+func drag(index: int, at: Vector2) -> void:
+	var event := InputEventScreenDrag.new()
+	event.index = index
+	event.position = root.get_final_transform() * at
+	Input.parse_input_event(event)
+
+
+func test_touch() -> void:
+	var game := await new_game()
+	game.to_spawn = 1
+	game._spawn_zombie()
+	var zombie: Zombie = get_nodes_of_type(game)[0]
+	zombie.set_physics_process(false)
+	var player: Player = game.player
+	var start := player.global_position
+	touch(0, Vector2(100, 400), true)
+	drag(0, Vector2(100, 340))
+	await frames(20)
+	check(player.touch_mode, "a touch switches to touch mode")
+	var mouse := InputEventMouseMotion.new()
+	mouse.position = Vector2(100, 340)
+	Input.parse_input_event(mouse)
+	await frames(2)
+	check(player.touch_mode and game.touch.visible, "a browser's fake mouse event does not end touch mode")
+	check(player.global_position.distance_to(start) > 1.0, "the left stick moves the player")
+	check(player._cooldown < -0.2, "the left stick does not fire")
+	player.global_position = Vector3.ZERO # the middle has no crates in the way
+	# Straight up the screen is (-1, 0, -1) in the world. Aim 8 degrees off it.
+	zombie.global_position = player.global_position + Vector3(-1, 0, -1).normalized().rotated(Vector3.UP, 0.14) * 1.8
+	await frames(2) # let physics see the move
+	touch(1, Vector2(800, 400), true)
+	drag(1, Vector2(800, 340))
+	await frames(3)
+	check(zombie.health < zombie.max_health, "the right stick aims, assists and fires while moving")
+	touch(1, Vector2(800, 340), false)
+	await frames(2)
+	check(player.aim_stick == Vector2.ZERO and player.move_stick != Vector2.ZERO, "sticks release separately")
+	zombie.take_damage(1.0e6)
+	check(player.move_stick == Vector2.ZERO, "opening the upgrade menu releases the sticks")
+	await create_timer(0.7).timeout
+	# The left thumb is still down, so this tap is the second finger.
+	touch(1, game.hud.choices.get_child(1).get_global_rect().get_center(), true)
+	await frames(2)
+	check(game.wave == 2, "a second finger can pick an upgrade")
+	touch(1, Vector2.ZERO, false)
+	touch(0, Vector2.ZERO, false)
+	await frames(2)
+	player.take_damage(1.0e6)
+	await create_timer(0.7).timeout
+	var pressed := [0]
+	game.hud.restart_pressed.disconnect(game.restart)
+	game.hud.restart_pressed.connect(func() -> void: pressed[0] += 1)
+	var button: Vector2 = game.hud.choices.get_child(0).get_global_rect().get_center()
+	touch(0, button, true)
+	await frames(2)
+	touch(0, button, false)
+	await frames(2)
+	check(pressed[0] == 1, "tapping New run works")
+	game.free()
 
 
 func get_nodes_of_type(game: Node) -> Array:

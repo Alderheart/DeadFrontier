@@ -1,9 +1,17 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/hud.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/touch_controls.gd" id="2"]
 
 [node name="Hud" type="CanvasLayer"]
 script = ExtResource("1")
+
+[node name="Touch" type="Control" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("2")
 
 [node name="Health" type="ProgressBar" parent="."]
 offset_left = 20.0
@@ -32,5 +40,5 @@ theme_override_constants/separation = 16
 [node name="Title" type="Label" parent="Center/Panel/Box"]
 horizontal_alignment = 1
 
-[node name="Choices" type="HBoxContainer" parent="Center/Panel/Box"]
+[node name="Choices" type="BoxContainer" parent="Center/Panel/Box"]
 theme_override_constants/separation = 12
