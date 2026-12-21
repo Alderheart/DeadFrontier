@@ -23,6 +23,7 @@ var _status: Label
 var _info: Label
 var _geocoder: Geocoder
 var _busy := false
+var _page_box := -1
 
 
 func _ready() -> void:
@@ -78,7 +79,6 @@ func _ready() -> void:
 	_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_field.custom_minimum_size.y = 40
 	_field.text_submitted.connect(func(_text: String) -> void: _search())
-	_field.focus_entered.connect(_on_field_focus)
 	line.add_child(_field)
 	_go = Button.new()
 	_go.text = "Go"
@@ -115,6 +115,12 @@ func _ready() -> void:
 	rows.add_child(_info)
 
 
+func _exit_tree() -> void:
+	# The page text box is outside the game, so it outlives the run.
+	if _page_box == 1:
+		JavaScriptBridge.eval("(() => { const e = document.getElementById('df-address'); if (e) { e.blur(); e.style.display = 'none'; e.value = ''; } })()", true)
+
+
 func is_open() -> bool:
 	return _panel.visible
 
@@ -124,16 +130,26 @@ func toggle() -> void:
 	if _panel.visible:
 		_status.text = ""
 		_update_info()
-		if not _uses_prompt():
+		if _uses_page_box():
+			_place_page_box()
+		else:
 			_field.grab_focus()
 	else:
 		_field.release_focus()
+		if _uses_page_box():
+			JavaScriptBridge.eval("(() => { const e = document.getElementById('df-address'); if (e) { e.blur(); e.style.display = 'none'; } })()", true)
 	opened_changed.emit(_panel.visible)
 
 
 func _process(_delta: float) -> void:
 	if _panel.visible and Engine.get_process_frames() % 30 == 0:
 		_update_info()
+	if _panel.visible and _uses_page_box():
+		if Engine.get_process_frames() % 10 == 0:
+			_place_page_box() # the phone keyboard can resize the page
+		if bool(JavaScriptBridge.eval("window.dfAddressSubmit === true", true)):
+			JavaScriptBridge.eval("window.dfAddressSubmit = false", true)
+			_search()
 
 
 func _update_info() -> void:
@@ -147,28 +163,56 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
-## Phone browsers only bring up their keyboard for a real text box, so ask with one.
-func _uses_prompt() -> bool:
-	return OS.has_feature("web_android") or OS.has_feature("web_ios")
+## Phone browsers only bring up their keyboard for a real text box that the
+## player taps, so on phones a page text box sits over the field.
+func _uses_page_box() -> bool:
+	if _page_box == -1:
+		_page_box = 1 if OS.has_feature("web") and bool(JavaScriptBridge.eval("matchMedia('(pointer: coarse)').matches", true)) else 0
+	return _page_box == 1
 
 
-func _on_field_focus() -> void:
-	if not _uses_prompt():
-		return
-	_field.release_focus()
-	var answer: Variant = JavaScriptBridge.eval("window.prompt('Go to an address, or lat, lon', '')", true)
-	if answer is String and not answer.strip_edges().is_empty():
-		_field.text = answer
-		_search()
+func _place_page_box() -> void:
+	var rect := get_viewport().get_screen_transform() * _field.get_global_rect()
+	JavaScriptBridge.eval("""(() => {
+		let e = document.getElementById('df-address');
+		if (!e) {
+			e = document.createElement('input');
+			e.id = 'df-address';
+			e.type = 'text';
+			e.enterKeyHint = 'go';
+			e.autocomplete = 'street-address';
+			e.placeholder = 'Address, or lat, lon';
+			Object.assign(e.style, { position: 'fixed', zIndex: 10, fontSize: '16px', boxSizing: 'border-box',
+				padding: '0 8px', border: '1px solid #8a8a8a', borderRadius: '4px', background: '#1d1f22', color: '#eee' });
+			e.addEventListener('keydown', (event) => {
+				if (event.key === 'Enter') { window.dfAddressSubmit = true; e.blur(); }
+			});
+			document.body.appendChild(e);
+		}
+		// Godot measures in canvas pixels, which may be device pixels.
+		const canvas = document.querySelector('canvas');
+		const box = canvas.getBoundingClientRect();
+		const scale = box.width / canvas.width;
+		Object.assign(e.style, { display: 'block', left: (box.left + %f * scale) + 'px', top: (box.top + %f * scale) + 'px',
+			width: (%f * scale) + 'px', height: (%f * scale) + 'px' });
+	})()""" % [rect.position.x, rect.position.y, rect.size.x, rect.size.y], true)
+
+
+func _address() -> String:
+	if _uses_page_box():
+		var typed: Variant = JavaScriptBridge.eval("(document.getElementById('df-address') || {}).value || ''", true)
+		return typed if typed is String else ""
+	return _field.text
 
 
 func _search() -> void:
-	if _busy or _field.text.strip_edges().is_empty():
+	var text := _address()
+	if _busy or text.strip_edges().is_empty():
 		return
 	_busy = true
 	_go.disabled = true
 	_status.text = "Looking it up..."
-	var found: Dictionary = await _geocoder.find(_field.text)
+	var found: Dictionary = await _geocoder.find(text)
 	_busy = false
 	_go.disabled = false
 	if not found.ok:
