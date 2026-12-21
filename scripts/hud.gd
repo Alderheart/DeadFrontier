@@ -12,6 +12,7 @@ const TAP_DELAY := 0.5
 @onready var panel: Control = $Center
 @onready var title: Label = $Center/Panel/Box/Title
 @onready var choices: HBoxContainer = $Center/Panel/Box/Choices
+@onready var key_help: Label = $KeyHelp
 @onready var turn_phone: Control = $TurnPhone
 
 

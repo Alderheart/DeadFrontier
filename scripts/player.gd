@@ -18,6 +18,8 @@ const TRACER_TIME := 0.05
 var mouse_aim := true
 ## Set by TouchControls. The sticks are in screen space, up to length 1.
 var touch_mode := false
+## Off while a menu is open, so clicking a button does not waste a round.
+var can_fire := true
 var move_stick := Vector2.ZERO
 var aim_stick := Vector2.ZERO
 var health := 0.0
@@ -75,7 +77,7 @@ func _physics_process(delta: float) -> void:
 		tracer.hide()
 
 	_cooldown -= delta
-	if firing and _cooldown <= 0.0 and not is_reloading():
+	if firing and can_fire and _cooldown <= 0.0 and not is_reloading():
 		_cooldown = gun.fire_interval
 		shoot()
 		ammo -= 1

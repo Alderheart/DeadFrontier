@@ -2,6 +2,9 @@ class_name TouchControls
 extends Control
 ## Two floating thumbsticks. The left half of the screen moves the player and
 ## the right half aims and fires. Each stick starts where the thumb lands.
+## Also decides between touch controls and keyboard and mouse.
+
+signal touch_mode_changed(on: bool)
 
 const REACH := 60.0
 const DEAD_ZONE := 0.2
@@ -22,7 +25,7 @@ var _last_touch_msec := -1000
 
 
 func _ready() -> void:
-	_set_touch_mode(DisplayServer.is_touchscreen_available())
+	_set_touch_mode(_is_phone_or_tablet())
 
 
 func _input(event: InputEvent) -> void:
@@ -59,9 +62,20 @@ func _notification(what: int) -> void:
 		_release_all()
 
 
+## Only the first guess. Using the other kind of input switches at any time.
+func _is_phone_or_tablet() -> bool:
+	if OS.has_feature("web"):
+		# True when a finger is the main pointer, so not for touchscreen laptops.
+		return bool(JavaScriptBridge.eval("matchMedia('(pointer: coarse)').matches"))
+	return OS.has_feature("mobile")
+
+
 func _set_touch_mode(on: bool) -> void:
-	player.touch_mode = on
 	visible = on
+	Input.set_default_cursor_shape(Input.CURSOR_ARROW if on else Input.CURSOR_CROSS)
+	if player.touch_mode != on:
+		player.touch_mode = on
+		touch_mode_changed.emit(on)
 
 
 func _release_all() -> void:

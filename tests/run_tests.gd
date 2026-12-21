@@ -151,12 +151,29 @@ func test_magazine() -> void:
 func test_landscape() -> void:
 	var game := await new_game()
 	var original := root.size
+	check(not game.player.touch_mode and game.hud.key_help.visible, "a computer starts with keyboard and mouse")
 	root.size = Vector2i(390, 844)
+	await process_frame
+	check(not paused, "a tall window on a computer does not pause")
+	game.touch._set_touch_mode(true)
 	await process_frame
 	check(paused and game.hud.turn_phone.visible, "an upright phone pauses and asks to turn")
 	root.size = Vector2i(844, 390)
 	await process_frame
 	check(not paused and not game.hud.turn_phone.visible, "turning it sideways resumes")
+	check(not game.hud.key_help.visible, "phones do not show the key help")
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_W
+	key.pressed = true
+	Input.parse_input_event(key)
+	await frames(2)
+	check(not game.player.touch_mode and not game.touch.visible, "pressing a key switches to keyboard and mouse")
+	var start: Vector3 = game.player.global_position
+	await frames(20)
+	check(game.player.global_position.distance_to(start) > 1.0, "W moves the player")
+	key = key.duplicate()
+	key.pressed = false
+	Input.parse_input_event(key)
 	root.size = original
 	await process_frame
 	game.free()
@@ -170,6 +187,11 @@ func test_wave_and_upgrade() -> void:
 		zombie.take_damage(1.0e6)
 	check(game.state == game.State.UPGRADING, "clearing the wave offers upgrades")
 	check(game.offers.size() == 3, "three upgrades are offered")
+	var ammo: int = game.player.ammo
+	Input.action_press("shoot")
+	await frames(5)
+	Input.action_release("shoot")
+	check(game.player.ammo == ammo, "clicking in the menu does not fire")
 	check(game.hud.choices.get_child(0).disabled, "buttons ignore taps at first")
 	await create_timer(0.7).timeout
 	check(not game.hud.choices.get_child(0).disabled, "then they work")

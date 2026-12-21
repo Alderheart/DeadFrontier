@@ -28,6 +28,7 @@ var _restarting := false
 
 func _ready() -> void:
 	get_window().size_changed.connect(_fit_screen)
+	touch.touch_mode_changed.connect(_fit_screen.unbind(1))
 	_fit_screen()
 	if run_seed == 0:
 		run_seed = randi_range(1, 999_999)
@@ -54,12 +55,14 @@ func restart() -> void:
 
 
 ## The game is landscape only. A web page cannot turn an iPhone's screen, so a
-## phone held upright pauses the game and asks the player to turn it.
+## phone held upright pauses the game and asks the player to turn it. A computer
+## window may be any shape.
 func _fit_screen() -> void:
 	var window := get_window()
-	var upright := window.size.y > window.size.x
+	var upright := player.touch_mode and window.size.y > window.size.x
 	get_tree().paused = upright
 	hud.turn_phone.visible = upright
+	hud.key_help.visible = not player.touch_mode and wave <= 1
 
 
 func start_wave() -> void:
@@ -68,6 +71,8 @@ func start_wave() -> void:
 		_spawn_zombie()
 	state = State.FIGHTING
 	touch.enabled = true
+	player.can_fire = true
+	hud.key_help.visible = not player.touch_mode and wave == 1
 	_update_hud()
 
 
@@ -96,6 +101,7 @@ func _on_zombie_died() -> void:
 	_update_hud()
 	if state == State.FIGHTING and alive == 0:
 		state = State.UPGRADING
+		player.can_fire = false
 		touch.enabled = false
 		offers = Upgrades.roll(rng, 3)
 		hud.show_upgrades(offers)
