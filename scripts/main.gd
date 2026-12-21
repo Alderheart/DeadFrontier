@@ -47,7 +47,7 @@ func _ready() -> void:
 	admin = AdminMenu.new()
 	admin.name = "Admin"
 	hud.add_child(admin)
-	admin.open_button.visible = _page_has("admin")
+	admin.open_button.visible = true
 	admin.info = _admin_info
 	admin.go_to.connect(_go_to)
 	admin.clear_wave.connect(_clear_wave)

@@ -311,7 +311,7 @@ func test_streaming() -> void:
 func test_admin_menu() -> void:
 	var game := await new_game()
 	var admin: AdminMenu = game.admin
-	check(not admin.is_open() and not admin.open_button.visible, "the admin menu starts hidden")
+	check(not admin.is_open() and admin.open_button.visible, "the admin menu starts closed, with its button showing")
 	var key := InputEventKey.new()
 	key.physical_keycode = KEY_QUOTELEFT
 	key.pressed = true
