@@ -8,6 +8,8 @@ enum State { IDLE, CHASING }
 const ATTACK_RANGE := 1.3
 const ATTACK_INTERVAL := 0.8
 const NOTICE_RANGE := 7.5
+## House walls block a zombie's view. Crates are low enough to see over.
+const WALL_MASK := 0b1000
 ## The pause between noticing the player and running at them.
 const REACTION_TIME := 0.4
 ## Finding a path is slow, so chasing zombies do it a few times a second.
@@ -78,8 +80,14 @@ func alert() -> void:
 	look_at(Vector3(target.global_position.x, global_position.y, target.global_position.z))
 
 
+func _can_see_target() -> bool:
+	var eyes := Vector3.UP * 1.5
+	var query := PhysicsRayQueryParameters3D.create(global_position + eyes, target.global_position + eyes, WALL_MASK)
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
 func _idle(delta: float) -> void:
-	if global_position.distance_to(target.global_position) <= NOTICE_RANGE:
+	if global_position.distance_to(target.global_position) <= NOTICE_RANGE and _can_see_target():
 		alert()
 		return
 	# Sway on the spot, changing direction now and then.

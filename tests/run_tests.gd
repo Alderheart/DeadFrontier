@@ -12,6 +12,7 @@ func _run() -> void:
 	await test_movement()
 	await test_shooting()
 	await test_zombies_idle_until_close()
+	await test_house()
 	await test_magazine()
 	await test_landscape()
 	await test_wave_and_upgrade()
@@ -104,6 +105,58 @@ func test_zombies_idle_until_close() -> void:
 	await frames(60 * 4)
 	check(zombie.global_position.distance_to(game.player.global_position) < start - 4.0, "and it finds its way to you")
 	check(not zombie.alert_mark.visible, "the alert mark goes away")
+	game.free()
+
+
+func test_house() -> void:
+	var game := await new_game()
+	var house: House = game.arena.house
+	var player: Player = game.player
+	var indoors := get_nodes_of_type(game).filter(func(z: Zombie) -> bool: return house.contains(z.global_position))
+	check(indoors.size() == 3, "some zombies wait in the house")
+	check(not house.revealed and house.darkness.visible, "the house starts dark")
+	check(indoors.all(func(z: Zombie) -> bool: return not z.visible), "zombies in the dark are hidden")
+
+	var zombie := keep_one_zombie(game)
+	var door := house.global_position + Vector3(4, 0, 5) # the front door
+	zombie.global_position = door + Vector3(-6, 0, -1.5) # behind the front wall
+	player.global_position = door + Vector3(-6, 0, 1.5)
+	await frames(30)
+	check(zombie.state == Zombie.State.IDLE, "a zombie cannot see through a wall")
+	zombie.alert()
+	zombie.speed = 4.0
+	player.max_health = 1.0e6
+	player.health = 1.0e6
+	await frames(60 * 12)
+	check(player.health < player.max_health, "but once awake it finds the way out by the door")
+
+	zombie.global_position = Vector3(25, 0, 25)
+	zombie.set_physics_process(false)
+	player.global_position = door + Vector3(0, 0, 1.5)
+	await frames(30)
+	check(not house.revealed, "standing outside the door shows nothing")
+	# North is up and to the right on the screen.
+	Input.action_press("move_up")
+	Input.action_press("move_right")
+	await frames(30)
+	Input.action_release("move_up")
+	Input.action_release("move_right")
+	check(house.contains(player.global_position), "the player walks in through the door")
+	await frames(30)
+	check(house.revealed and not house.darkness.visible, "and the inside appears")
+	check(house.pieces.any(func(p: HousePiece) -> bool: return p.body.scale.y < 0.5), "walls in front of the camera drop")
+	check(house.pieces.any(func(p: HousePiece) -> bool: return p.body.scale.y == 1.0), "walls behind the player stay up")
+	player.global_position = door + Vector3(0, 0, 3)
+	await frames(30)
+	check(not house.revealed and house.darkness.visible, "leaving makes it dark again")
+	check(house.pieces.all(func(p: HousePiece) -> bool: return p.body.scale.y > 0.99), "and the walls go back up")
+
+	# Every room can be reached, so no zombie can get stuck out of reach.
+	var map := game.get_world_3d().navigation_map
+	var reachable := house.shuffled_cells(game.rng).all(func(cell: Vector3) -> bool:
+		var path := NavigationServer3D.map_get_path(map, Vector3.ZERO, cell, true)
+		return not path.is_empty() and path[-1].distance_to(cell) < 0.8)
+	check(reachable, "every room connects to the outside")
 	game.free()
 
 

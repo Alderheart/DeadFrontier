@@ -34,6 +34,7 @@ func _ready() -> void:
 		run_seed = randi_range(1, 999_999)
 	rng.seed = run_seed
 	arena.generate(rng)
+	arena.house.player = player
 	player.health_changed.connect(hud.set_health)
 	player.died.connect(_on_player_died)
 	hud.upgrade_chosen.connect(choose_upgrade)
@@ -67,8 +68,15 @@ func _fit_screen() -> void:
 
 func start_wave() -> void:
 	wave += 1
+	# Some wait in the dark house, unless the player is there to see them appear.
+	var indoors: Array[Vector3] = []
+	if not arena.house.contains(player.position, 1.0):
+		indoors = arena.house.shuffled_cells(rng).slice(0, 2 + wave)
 	for i in 5 + wave * 3:
-		_spawn_zombie()
+		if i < indoors.size():
+			_spawn_zombie(indoors[i])
+		else:
+			_spawn_zombie(arena.random_open_point(rng, player.position, MIN_SPAWN_DISTANCE))
 	state = State.FIGHTING
 	touch.enabled = true
 	player.can_fire = true
@@ -84,13 +92,13 @@ func choose_upgrade(index: int) -> void:
 	start_wave()
 
 
-func _spawn_zombie() -> void:
+func _spawn_zombie(at: Vector3) -> void:
 	alive += 1
 	var zombie: Zombie = ZOMBIE.instantiate()
 	zombie.target = player
 	zombie.max_health = 30.0 + wave * 5.0
 	zombie.speed = minf(rng.randf_range(2.2, 3.2) + wave * 0.1, 5.0)
-	zombie.position = arena.random_open_point(rng, player.position, MIN_SPAWN_DISTANCE)
+	zombie.position = at
 	zombie.died.connect(_on_zombie_died)
 	add_child(zombie)
 

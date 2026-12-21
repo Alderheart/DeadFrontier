@@ -12,5 +12,6 @@ Hunt down waves of zombies, which stand idle until you get close or shoot them, 
 - `tools/export_web.sh` rebuilds the browser version, which is served live from `build/web`.
 - `deploy/` holds the web server, run as a user service. The VPS's Cloudflare tunnel serves it at https://zombies.foxxed.dev.
 - `tools/export.sh` builds Windows and Linux into `build/`.
+- `house/` holds the snap-together pieces and `house.tscn`, whose `plan` text is the floor plan. `-` and `|` are walls, `D` is a doorway.
 - `guns/` holds one file per gun: icon, damage, fire rate, magazine and reload time.
 - `scripts/upgrades.gd` holds the upgrade pool.
