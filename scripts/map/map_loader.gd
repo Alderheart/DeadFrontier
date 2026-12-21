@@ -2,34 +2,67 @@ class_name MapLoader
 extends Node
 ## Downloads OpenStreetMap buildings and roads as vector tiles from OpenFreeMap,
 ## which is free and needs no key. Tiles are kept on the device afterwards.
+## Ask for tiles with `request()`. Each one arrives through `tile_loaded`, with
+## `ok` false if it could not be downloaded.
+
+signal tile_loaded(at: Vector2i, bytes: PackedByteArray, ok: bool)
 
 const TILEJSON := "https://tiles.openfreemap.org/planet"
 const CACHE := "user://map_tiles"
 const TIMEOUT := 12.0
-const LAYERS := ["building", "transportation"]
+## Downloads at once. More would slow the first tiles down.
+const PARALLEL := 2
+
+var _template := ""
+var _queue: Array[Vector2i] = []
+var _busy := {}
 
 
-## Returns the map, or null when it cannot be loaded.
-func load_area(lat: float, lon: float, half: float) -> MapData:
+## Finds the newest tiles. False when there is no network and nothing saved.
+func prepare() -> bool:
 	DirAccess.make_dir_recursive_absolute(CACHE)
-	var template := await _tile_url_template()
-	if template.is_empty():
-		return null
-	var tiles: Array[Dictionary] = []
-	for at in MapData.tiles_around(lat, lon, half):
-		var bytes := await _tile_bytes(template, at)
-		if bytes.is_empty():
-			return null
-		tiles.append({ "x": at.x, "y": at.y, "tile": VectorTile.decode(bytes, PackedStringArray(LAYERS)) })
-	return MapData.from_tiles(tiles, lat, lon, half)
+	_template = await _tile_url_template()
+	return not _template.is_empty()
+
+
+## Asks for a tile. Urgent ones skip the queue.
+func request(at: Vector2i, urgent := false) -> void:
+	if _busy.has(at) or _queue.has(at):
+		if urgent and _queue.has(at):
+			_queue.erase(at)
+			_queue.push_front(at)
+		return
+	if urgent:
+		_queue.push_front(at)
+	else:
+		_queue.append(at)
+	_next()
+
+
+func is_waiting_for(at: Vector2i) -> bool:
+	return _busy.has(at) or _queue.has(at)
+
+
+func _next() -> void:
+	while _busy.size() < PARALLEL and not _queue.is_empty():
+		var at: Vector2i = _queue.pop_front()
+		_busy[at] = true
+		_load.call_deferred(at)
+
+
+func _load(at: Vector2i) -> void:
+	var reply: Dictionary = await _tile_bytes(at)
+	_busy.erase(at)
+	tile_loaded.emit(at, reply.bytes, reply.ok)
+	_next()
 
 
 ## The address of the newest tiles, like ".../planet/20261214_190122_pt/{z}/{x}/{y}.pbf".
 ## The weekly version is part of it, so a new week downloads fresh tiles.
 func _tile_url_template() -> String:
 	var saved := CACHE + "/template.txt"
-	var reply := await _fetch(TILEJSON)
-	var json: Variant = JSON.parse_string(reply.get_string_from_utf8()) if not reply.is_empty() else null
+	var reply: Dictionary = await _fetch(TILEJSON)
+	var json: Variant = JSON.parse_string(reply.bytes.get_string_from_utf8()) if reply.ok else null
 	if json is Dictionary and json.get("tiles") is Array and not json.tiles.is_empty():
 		var template: String = json.tiles[0]
 		FileAccess.open(saved, FileAccess.WRITE).store_string(template)
@@ -38,27 +71,31 @@ func _tile_url_template() -> String:
 	return FileAccess.get_file_as_string(saved) if FileAccess.file_exists(saved) else ""
 
 
-func _tile_bytes(template: String, at: Vector2i) -> PackedByteArray:
-	var url := template.replace("{z}", str(MapData.ZOOM)).replace("{x}", str(at.x)).replace("{y}", str(at.y))
+## { "ok": bool, "bytes": PackedByteArray }. Empty land can be ok with no bytes.
+func _tile_bytes(at: Vector2i) -> Dictionary:
+	if _template.is_empty():
+		return { "ok": false, "bytes": PackedByteArray() }
+	var url := _template.replace("{z}", str(WorldMap.ZOOM)).replace("{x}", str(at.x)).replace("{y}", str(at.y))
 	var path := CACHE + "/" + url.md5_text() + ".pbf"
 	if FileAccess.file_exists(path):
-		return FileAccess.get_file_as_bytes(path)
-	var bytes := await _fetch(url)
-	if not bytes.is_empty():
-		FileAccess.open(path, FileAccess.WRITE).store_buffer(bytes)
-	return bytes
+		return { "ok": true, "bytes": FileAccess.get_file_as_bytes(path) }
+	var reply: Dictionary = await _fetch(url)
+	if reply.ok:
+		FileAccess.open(path, FileAccess.WRITE).store_buffer(reply.bytes)
+	return reply
 
 
-func _fetch(url: String) -> PackedByteArray:
-	var request := HTTPRequest.new()
-	request.timeout = TIMEOUT
-	add_child(request)
-	if request.request(url) != OK:
-		request.queue_free()
-		return PackedByteArray()
-	var reply: Array = await request.request_completed
-	request.queue_free()
-	if reply[0] != HTTPRequest.RESULT_SUCCESS or reply[1] != 200:
+func _fetch(url: String) -> Dictionary:
+	var failed := { "ok": false, "bytes": PackedByteArray() }
+	var request_node := HTTPRequest.new()
+	request_node.timeout = TIMEOUT
+	add_child(request_node)
+	if request_node.request(url) != OK:
+		request_node.queue_free()
+		return failed
+	var reply: Array = await request_node.request_completed
+	request_node.queue_free()
+	if reply[0] != HTTPRequest.RESULT_SUCCESS or (reply[1] != 200 and reply[1] != 204):
 		push_warning("Map download failed (%d, HTTP %d): %s" % [reply[0], reply[1], url])
-		return PackedByteArray()
-	return reply[3]
+		return failed
+	return { "ok": true, "bytes": reply[3] }

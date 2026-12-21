@@ -12,13 +12,14 @@ enum Shape { UNKNOWN, POINT, LINE, POLYGON }
 var layers := {}
 
 
-static func decode(bytes: PackedByteArray, wanted: PackedStringArray) -> VectorTile:
+## With a budget, the work is spread over frames, so call it with await.
+static func decode(bytes: PackedByteArray, wanted: PackedStringArray, budget: FrameBudget = null) -> VectorTile:
 	var tile := VectorTile.new()
 	var reader := _Reader.new(bytes, 0, bytes.size())
 	while not reader.done():
 		var key := reader.varint()
 		if key == (3 << 3 | 2):
-			var layer := _read_layer(reader.message(), wanted)
+			var layer: Dictionary = await _read_layer(reader.message(), wanted, budget)
 			if not layer.is_empty():
 				tile.layers[layer.name] = layer
 		else:
@@ -36,7 +37,7 @@ static func is_outer_ring(ring: PackedVector2Array) -> bool:
 	return twice_area > 0.0
 
 
-static func _read_layer(reader: _Reader, wanted: PackedStringArray) -> Dictionary:
+static func _read_layer(reader: _Reader, wanted: PackedStringArray, budget: FrameBudget) -> Dictionary:
 	var name := ""
 	var extent := 4096
 	var keys := PackedStringArray()
@@ -64,6 +65,8 @@ static func _read_layer(reader: _Reader, wanted: PackedStringArray) -> Dictionar
 	var features := []
 	for raw in raw_features:
 		features.append(_read_feature(raw, keys, values))
+		if budget:
+			await budget.check()
 	return { "name": name, "extent": extent, "features": features }
 
 

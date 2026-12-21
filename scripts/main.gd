@@ -11,18 +11,17 @@ enum State { FIGHTING, UPGRADING, DEAD }
 
 ## 0 picks a random seed.
 @export var run_seed := 0
-## Latitude and longitude of the map's middle. A page address can override it
-## with ?lat=...&lon=...
+## Latitude and longitude where a run starts. A page address can override it
+## with ?lat=...&lon=..., and the admin menu can send the player anywhere.
 @export var location := Vector2(40.7945, -80.1365) # Zelienople, Pennsylvania
-## Meters from the middle of the map to each edge.
-@export var map_half_size := 60.0
-## Skips downloading, for tests. Set `map` to use a ready-made map instead.
+## Skips downloading, for tests. Set `world` to use a ready-made world instead.
 @export var offline := false
-var map: MapData
+var world: WorldMap
 
-# A restart reuses the map instead of loading it again.
-static var _last_map: MapData
-static var _last_place := Vector2.INF
+## Where the next run starts, once the admin menu has picked a place.
+static var next_place := Vector2.INF
+# A restart reuses the world read so far instead of loading it again.
+static var _last_world: WorldMap
 
 var rng := RandomNumberGenerator.new()
 var state := State.FIGHTING
@@ -32,6 +31,7 @@ var alive := 0
 var offers: Array[Dictionary] = []
 var _restarting := false
 var started := false
+var admin: AdminMenu
 
 signal map_ready
 
@@ -44,31 +44,32 @@ signal map_ready
 func _ready() -> void:
 	get_window().size_changed.connect(_fit_screen)
 	touch.touch_mode_changed.connect(_fit_screen.unbind(1))
+	admin = AdminMenu.new()
+	admin.name = "Admin"
+	hud.add_child(admin)
+	admin.open_button.visible = _page_has("admin")
+	admin.info = _admin_info
+	admin.go_to.connect(_go_to)
+	admin.clear_wave.connect(_clear_wave)
+	admin.opened_changed.connect(_fit_screen.unbind(1))
+	touch.blockers.append(admin.open_button)
 	_fit_screen()
 	if run_seed == 0:
 		run_seed = randi_range(1, 999_999)
 	rng.seed = run_seed
 	player.set_physics_process(false)
-	if map == null and not offline:
-		hud.show_message("Loading the map...")
-		var loader := MapLoader.new()
-		add_child(loader)
-		var place := _location_from_page()
-		map = _last_map if place == _last_place else await loader.load_area(place.x, place.y, map_half_size)
-		if map:
-			_last_map = map
-			_last_place = place
-		loader.queue_free()
-		if map == null:
-			hud.show_message("Couldn't load the map, so this is the offline one.", 4.0)
-		else:
-			hud.show_message("")
-	if map == null:
-		map = MapData.offline(rng)
-	town.build(map)
+	if world == null and not offline:
+		world = await _load_world()
+	if world == null:
+		world = WorldMap.offline_yard(rng)
+		town.open(world)
+	elif town.world == null:
+		town.open(world)
+	var start := world.start_near(Vector2.ZERO)
+	await town.build_around(start)
 	town.player = player
-	player.position = Vector3(map.start.x, 0, map.start.y)
-	hud.set_credit(map.credit)
+	player.position = Vector3(start.x, 0, start.y)
+	hud.set_credit(world.credit)
 	$CameraRig.global_position = player.position
 	player.set_physics_process(true)
 	player.health_changed.connect(hud.set_health)
@@ -82,6 +83,31 @@ func _ready() -> void:
 	map_ready.emit()
 
 
+## Downloads the tiles around the starting place. Null when that fails.
+func _load_world() -> WorldMap:
+	hud.show_message("Loading the map...")
+	var place := next_place if next_place.is_finite() else _location_from_page()
+	var map := _last_world
+	if map == null or map.lat != place.x or map.lon != place.y:
+		map = WorldMap.new(place.x, place.y)
+	var loader := MapLoader.new()
+	loader.name = "MapLoader"
+	add_child(loader)
+	town.open(map, loader)
+	var ok: bool = await loader.prepare()
+	if ok:
+		# Enough for the chunks around wherever the start ends up.
+		ok = await town.read_around(Vector2.ZERO, WorldMap.CHUNK_SIZE * 2.5 + WorldMap.CHUNK_MARGIN)
+	if not ok:
+		loader.queue_free()
+		town.loader = null
+		hud.show_message("Couldn't load the map, so this is the offline one.", 4.0)
+		return null
+	_last_world = map
+	hud.show_message("")
+	return map
+
+
 func _location_from_page() -> Vector2:
 	if not OS.has_feature("web"):
 		return location
@@ -90,6 +116,42 @@ func _location_from_page() -> Vector2:
 	if lat is String and lon is String and lat.is_valid_float() and lon.is_valid_float():
 		return Vector2(lat.to_float(), lon.to_float())
 	return location
+
+
+func _page_has(key: String) -> bool:
+	return OS.has_feature("web") and JavaScriptBridge.eval("new URLSearchParams(location.search).has('%s')" % key) == true
+
+
+## Starts a new run at a place picked in the admin menu.
+func _go_to(lat: float, lon: float, _place: String) -> void:
+	next_place = Vector2(lat, lon)
+	if OS.has_feature("web"):
+		# So a page reload comes back to the same place.
+		JavaScriptBridge.eval("""(() => {
+			const query = new URLSearchParams(location.search);
+			query.set('lat', '%.6f');
+			query.set('lon', '%.6f');
+			history.replaceState(null, '', '?' + query.toString().replace('admin=', 'admin'));
+		})()""" % [lat, lon])
+	get_tree().paused = false
+	_restarting = true
+	get_tree().reload_current_scene()
+
+
+func _clear_wave() -> void:
+	if state != State.FIGHTING:
+		return
+	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
+		zombie.take_damage(1.0e9)
+
+
+func _admin_info() -> String:
+	if not started:
+		return "Loading..."
+	var here := Vector2(player.global_position.x, player.global_position.z)
+	var at := world.to_lat_lon(here)
+	return "At %.5f, %.5f    Chunks built %d    Buildings known %d    %d fps" % [
+		at.x, at.y, town.chunks.size(), world.buildings.size(), Engine.get_frames_per_second()]
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -109,7 +171,7 @@ func restart() -> void:
 func _fit_screen() -> void:
 	var window := get_window()
 	var upright := player.touch_mode and window.size.y > window.size.x
-	get_tree().paused = upright
+	get_tree().paused = upright or (admin != null and admin.is_open())
 	hud.turn_phone.visible = upright
 	hud.key_help.visible = not player.touch_mode and wave <= 1
 
@@ -142,6 +204,7 @@ func _spawn_zombie(at: Vector3) -> void:
 	alive += 1
 	var zombie: Zombie = ZOMBIE.instantiate()
 	zombie.target = player
+	zombie.town = town
 	zombie.max_health = 30.0 + wave * 5.0
 	zombie.speed = minf(rng.randf_range(2.2, 3.2) + wave * 0.1, 5.0)
 	zombie.position = at

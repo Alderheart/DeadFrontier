@@ -35,7 +35,7 @@ shadow_enabled = true
 directional_shadow_mode = 0
 directional_shadow_max_distance = 45.0
 
-[node name="Town" type="NavigationRegion3D" parent="."]
+[node name="Town" type="Node3D" parent="."]
 script = ExtResource("2")
 
 [node name="Player" parent="." instance=ExtResource("3")]

@@ -41,10 +41,6 @@ mesh = SubResource("body")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, -0.45)
 mesh = SubResource("front")
 
-[node name="Agent" type="NavigationAgent3D" parent="."]
-path_desired_distance = 0.6
-target_desired_distance = 0.6
-
 [node name="Alert" type="Label3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, 0)
 visible = false

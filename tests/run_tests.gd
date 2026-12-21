@@ -8,17 +8,14 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 
+## Pass test names after "--" to run only those, e.g. -- test_house test_streaming
 func _run() -> void:
-	await test_movement()
-	await test_shooting()
-	await test_zombies_idle_until_close()
-	await test_house()
-	await test_real_map()
-	await test_magazine()
-	await test_landscape()
-	await test_wave_and_upgrade()
-	await test_same_seed_same_arena()
-	await test_touch()
+	var only := OS.get_cmdline_user_args()
+	for test in ["test_movement", "test_shooting", "test_zombies_idle_until_close", "test_house", "test_real_map",
+			"test_streaming", "test_admin_menu", "test_magazine", "test_landscape", "test_wave_and_upgrade",
+			"test_same_seed_same_arena", "test_touch"]:
+		if only.is_empty() or only.has(test):
+			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
 	quit(1 if failures else 0)
 
@@ -29,40 +26,35 @@ func check(ok: bool, what: String) -> void:
 		failures += 1
 
 
-## Starts a run on the offline map, or on `map` if given.
-func new_game(seed_value := 7, map: MapData = null) -> Node3D:
+## Starts a run on the offline yard, or in `world` if given.
+func new_game(seed_value := 7, world: WorldMap = null) -> Node3D:
 	var game: Node3D = load("res://scenes/main.tscn").instantiate()
 	game.run_seed = seed_value
 	game.offline = true
-	game.map = map
+	game.world = world
 	root.add_child(game)
 	game.player.mouse_aim = false
 	if not game.started:
 		await game.map_ready
-	# The navigation server takes the navmesh on in the background, over a few
-	# updates, and answers from the last test's map until then. Wait until the
-	# updates stop and paths work.
-	var nav := game.get_world_3d().navigation_map
-	var here: Vector3 = game.player.global_position
-	var last := -1
-	var steady := 0
-	for i in 300:
-		await physics_frame
-		var iteration := NavigationServer3D.map_get_iteration_id(nav)
-		steady = steady + 1 if iteration == last else 0
-		last = iteration
-		if steady >= 5 and NavigationServer3D.map_get_path(nav, here, here + Vector3(2, 0, 0), true).size() > 0:
-			break
 	await frames(3)
 	return game
 
 
 ## The map test tile is OpenStreetMap data, (c) OpenStreetMap contributors (ODbL).
-func fixture_map() -> MapData:
+## Tiles around it count as empty land.
+func fixture_world() -> WorldMap:
 	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
-	var tile := VectorTile.decode(bytes, PackedStringArray(MapLoader.LAYERS))
-	var tiles: Array[Dictionary] = [{ "x": 4544, "y": 6155, "tile": tile }]
-	return MapData.from_tiles(tiles, 40.7945, -80.1365, 60.0)
+	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
+	var world := WorldMap.new(40.7945, -80.1365)
+	await world.add_tile(Vector2i(4544, 6155), tile)
+	world.fixed = true
+	return world
+
+
+## True when a zombie could walk from one point to the other.
+func reachable(town: Town, from: Vector3, to: Vector3, slack := 0.8) -> bool:
+	var path := town.find_path(from, to)
+	return not path.is_empty() and path[-1].distance_to(Vector2(to.x, to.z)) < slack
 
 
 func frames(count: int) -> void:
@@ -187,64 +179,62 @@ func test_house() -> void:
 	check(town.walls_material.get_shader_parameter("cut") == 0.0, "and the walls go back up")
 
 	# Every room can be reached, so no zombie can get stuck out of reach.
-	var nav := game.get_world_3d().navigation_map
 	var rooms := [Vector3(-9, 0, -16), Vector3(1, 0, -16), Vector3(-4, 0, -13), Vector3(-8, 0, -9), Vector3(-1, 0, -9)]
-	var reachable := rooms.all(func(room: Vector3) -> bool:
-		var path := NavigationServer3D.map_get_path(nav, Vector3.ZERO, room, true)
-		return not path.is_empty() and path[-1].distance_to(room) < 0.8)
-	check(reachable, "every room connects to the outside")
+	check(rooms.all(func(room: Vector3) -> bool: return reachable(town, Vector3.ZERO, room)), "every room connects to the outside")
 	game.free()
 
 
 func test_real_map() -> void:
 	var start := Time.get_ticks_msec()
-	var map := fixture_map()
-	print("     building the map took %d ms" % (Time.get_ticks_msec() - start))
-	check(map.buildings.size() >= 20, "a real town has its buildings (%d)" % map.buildings.size())
-	check(map.roads.size() >= 5, "and its roads (%d)" % map.roads.size())
-	check(map.credit.contains("OpenStreetMap"), "and credits OpenStreetMap")
-	var bounds := Rect2(-map.half_size, -map.half_size, map.half_size * 2.0, map.half_size * 2.0)
-	check(map.half_size >= 60.0 and map.half_size <= 85.0, "the map grows a little to fit buildings whole (%.0f m)" % map.half_size)
-	check(map.buildings.all(func(o: PackedVector2Array) -> bool: return bounds.grow(-2.0).encloses(MapData._bounds_of(o))), "every building is inside the map")
-	var doors := {}
-	for wall in map.walls:
-		if wall.door:
-			doors[wall.building] = true
-	check(doors.size() >= map.buildings.size() * 0.8, "nearly every building has a door (%d of %d)" % [doors.size(), map.buildings.size()])
-	check(map.is_open(map.start, 1.5) and map.start.length() < 30.0, "the player starts outdoors near the middle")
-	check(MapData.tiles_around(40.7945, -80.1365, 60.0) == [Vector2i(4544, 6155)], "one tile covers the map")
+	var world := await fixture_world()
+	print("     reading the tile took %d ms" % (Time.get_ticks_msec() - start))
+	check(world.buildings.size() >= 100, "a real town has its buildings (%d)" % world.buildings.size())
+	check(world.credit.contains("OpenStreetMap"), "and credits OpenStreetMap")
+	check(Vector2i(WorldMap.tile_position(world.lat, world.lon)) == Vector2i(4544, 6155), "the tile holds the middle")
+	var spot := world.start_near(Vector2.ZERO)
+	check(world.is_open(spot, 1.5) and spot.length() < 30.0, "the player starts outdoors near the middle")
+	check(not world.roads_in(WorldMap.chunk_of(spot)).is_empty(), "on a road")
+	var nearby := world.buildings_near(Rect2(-100, -100, 200, 200))
+	var with_doors := Array(nearby).filter(func(id: int) -> bool: return world.has_door(id))
+	check(with_doors.size() >= nearby.size() * 0.8, "nearly every building has a door (%d of %d)" % [with_doors.size(), nearby.size()])
 
 	start = Time.get_ticks_msec()
-	var game := await new_game(7, map)
-	print("     building the town took about %d ms" % (Time.get_ticks_msec() - start))
+	var game := await new_game(7, world)
+	print("     building the first chunks took about %d ms" % (Time.get_ticks_msec() - start))
 	var town: Town = game.town
+	check(town.chunks.size() >= 9, "the chunks around the player are built (%d)" % town.chunks.size())
 	check(game.hud.credit.text.contains("OpenStreetMap"), "the credit is on screen")
-	check(Vector2(game.player.global_position.x, game.player.global_position.z).distance_to(map.start) < 0.5, "the player is at the start")
-	var nav := game.get_world_3d().navigation_map
+	check(Vector2(game.player.global_position.x, game.player.global_position.z).distance_to(spot) < 0.5, "the player is at the start")
+	# Buildings wholly on built ground, with a door.
+	var here := WorldMap.chunk_of(spot)
+	var built := Rect2(Vector2(here - Vector2i.ONE) * WorldMap.CHUNK_SIZE, Vector2.ONE * WorldMap.CHUNK_SIZE * 3.0).grow(-2.0)
+	var testable: Array = Array(world.buildings_near(built)).filter(func(id: int) -> bool: return built.encloses(world.bounds[id]) and world.has_door(id))
 	var unreachable := 0
-	for building: int in doors:
-		var points := town.random_indoor_points(RandomNumberGenerator.new(), 1, Vector3(999, 0, 999))
-		var inside := Vector3.ZERO
+	for building: int in testable:
+		var inside := Vector3.INF
 		for attempt in 50:
 			var rng := RandomNumberGenerator.new()
 			rng.seed = attempt
-			var rect := MapData._bounds_of(map.buildings[building])
-			var spot := Vector2(rng.randf_range(rect.position.x, rect.end.x), rng.randf_range(rect.position.y, rect.end.y))
-			if Geometry2D.is_point_in_polygon(spot, map.buildings[building]) and not town._near_wall(building, spot, 0.7):
-				inside = Vector3(spot.x, 0, spot.y)
+			var rect := world.bounds[building]
+			var point := Vector2(rng.randf_range(rect.position.x, rect.end.x), rng.randf_range(rect.position.y, rect.end.y))
+			if Geometry2D.is_point_in_polygon(point, world.buildings[building]) and not town.near_wall(building, point, 0.7):
+				inside = Vector3(point.x, 0, point.y)
 				break
-		var path := NavigationServer3D.map_get_path(nav, game.player.global_position, inside, true)
-		if path.is_empty() or path[-1].distance_to(inside) > 1.0:
+		if inside == Vector3.INF or not reachable(town, game.player.global_position, inside, 1.0):
 			unreachable += 1
-	check(unreachable <= doors.size() / 10, "zombies can walk into buildings with doors (%d of %d unreachable)" % [unreachable, doors.size()])
+	check(testable.size() >= 10 and unreachable <= testable.size() / 10, "zombies can walk into buildings with doors (%d of %d unreachable)" % [unreachable, testable.size()])
 	var indoors := get_nodes_of_type(game).filter(func(z: Zombie) -> bool: return town.building_at(z.global_position) >= 0)
 	check(indoors.size() == 3, "zombies wait inside real buildings")
 
-	# Walk in through a door.
-	var wall: Dictionary = map.walls.filter(func(w: Dictionary) -> bool: return w.door)[0]
+	# Walk in through the nearest door.
+	var doors: Array[Dictionary] = []
+	for id: int in testable:
+		doors.append_array(world.walls_of(id).filter(func(w: Dictionary) -> bool: return w.door))
+	doors.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return (p.a + p.b).distance_to(spot * 2.0) < (q.a + q.b).distance_to(spot * 2.0))
+	var wall: Dictionary = doors[0]
 	var middle: Vector2 = (wall.a + wall.b) / 2.0
 	var across: Vector2 = (wall.b - wall.a).orthogonal().normalized()
-	if not Geometry2D.is_point_in_polygon(middle + across, map.buildings[wall.building]):
+	if not Geometry2D.is_point_in_polygon(middle + across, world.buildings[wall.building]):
 		across = -across
 	keep_one_zombie(game).global_position = Vector3(999, 0, 999)
 	game.player.global_position = Vector3(middle.x - across.x * 1.5, 0, middle.y - across.y * 1.5)
@@ -257,6 +247,98 @@ func test_real_map() -> void:
 		await physics_frame
 	await frames(30)
 	check(town.active_building == wall.building and town.reveal_amount() == 1.0, "and lights up once the player is through the door")
+	game.free()
+
+
+func test_streaming() -> void:
+	var world := await fixture_world()
+	var game := await new_game(7, world)
+	var town: Town = game.town
+	var player: Player = game.player
+	var zombie := keep_one_zombie(game)
+	zombie.global_position = player.global_position + Vector3(20, 0, 0)
+	zombie.set_physics_process(false)
+	var first := WorldMap.chunk_of(Vector2(player.global_position.x, player.global_position.z))
+
+	# Paths cross from chunk to chunk. Try open spots either side of a chunk edge.
+	var crossings := 0
+	var tried := 0
+	for row in range(1, 64, 1):
+		var x_edge := float(first.x + 1) * WorldMap.CHUNK_SIZE
+		var y_edge := float(first.y + 1) * WorldMap.CHUNK_SIZE
+		var along := float(row)
+		for pair: Array in [[Vector2(x_edge - 6.0, first.y * 64.0 + along), Vector2(x_edge + 6.0, first.y * 64.0 + along)],
+				[Vector2(first.x * 64.0 + along, y_edge - 6.0), Vector2(first.x * 64.0 + along, y_edge + 6.0)]]:
+			var a: Vector2 = pair[0]
+			var b: Vector2 = pair[1]
+			if world.is_open(a, 1.0) and world.is_open(b, 1.0):
+				tried += 1
+				if reachable(town, Vector3(a.x, 0, a.y), Vector3(b.x, 0, b.y)):
+					crossings += 1
+	check(tried >= 3 and crossings == tried, "zombies find paths across chunk edges (%d of %d)" % [crossings, tried])
+
+	# Walk east for four chunks, through walls and all.
+	player.set_physics_process(false)
+	var slowest := 0
+	var steps := 0
+	var target := player.global_position + Vector3(WorldMap.CHUNK_SIZE * 4.0, 0, 0)
+	while player.global_position.distance_to(target) > 2.0:
+		player.global_position = player.global_position.move_toward(target, 0.25)
+		steps += 1
+		if steps > 2000:
+			break
+		var before := Time.get_ticks_usec()
+		await process_frame
+		slowest = maxi(slowest, Time.get_ticks_usec() - before)
+	await frames(10)
+	var now := WorldMap.chunk_of(Vector2(player.global_position.x, player.global_position.z))
+	var around := true
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			around = around and town.chunks.has(now + Vector2i(x, y))
+	check(around, "chunks around the player are built as they walk")
+	check(not town.chunks.has(first), "chunks far behind are freed (%d built)" % town.chunks.size())
+	check(town.chunks.size() <= 25, "only a few chunks are kept")
+	print("     slowest frame while walking: %.1f ms" % (slowest / 1000.0))
+	check(zombie.frozen, "a zombie left behind waits")
+	player.set_physics_process(true)
+	player.global_position = zombie.global_position + Vector3(-3, 0, 0)
+	await frames(30)
+	check(not zombie.frozen, "and wakes when the player comes back")
+	game.free()
+
+
+func test_admin_menu() -> void:
+	var game := await new_game()
+	var admin: AdminMenu = game.admin
+	check(not admin.is_open() and not admin.open_button.visible, "the admin menu starts hidden")
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_QUOTELEFT
+	key.pressed = true
+	Input.parse_input_event(key)
+	await frames(2)
+	check(admin.is_open() and paused, "the ` key opens it and pauses the game")
+	check(admin._info.text.contains("Chunks built"), "it shows where you are")
+	var geocoder := Geocoder.new()
+	root.add_child(geocoder)
+	var found: Dictionary = await geocoder.find(" 40.4406, -79.9959 ")
+	check(found.ok and is_equal_approx(found.lat, 40.4406) and is_equal_approx(found.lon, -79.9959), "it takes lat, lon as typed")
+	geocoder.free()
+	var asked := []
+	admin.go_to.disconnect(game._go_to)
+	admin.go_to.connect(func(lat: float, lon: float, _place: String) -> void: asked.append(Vector2(lat, lon)))
+	admin._field.text = "41.5, -80.25"
+	admin._search()
+	await process_frame
+	check(asked == [Vector2(41.5, -80.25)], "Go sends the player there")
+	admin.toggle()
+	check(not admin.is_open() and not paused, "closing it unpauses")
+	AdminMenu.invincible = true
+	game.player.take_damage(50.0)
+	check(game.player.health == game.player.max_health, "invincible stops damage")
+	AdminMenu.invincible = false
+	game._clear_wave()
+	check(game.state == game.State.UPGRADING, "clear wave kills the wave")
 	game.free()
 
 
@@ -358,7 +440,9 @@ func test_same_seed_same_arena() -> void:
 	var layouts: Array = []
 	for seed_value: int in [42, 42, 43]:
 		var game := await new_game(seed_value)
-		layouts.append(game.town.get_children().map(func(n: Node3D) -> Vector3: return n.position))
+		var layout: Array = game.town.world.crates.map(func(c: Dictionary) -> Rect2: return c.rect)
+		layout.append_array(get_nodes_of_type(game).map(func(z: Zombie) -> Vector3: return z.position))
+		layouts.append(layout)
 		game.free()
 	check(layouts[0] == layouts[1], "the same seed builds the same arena")
 	check(layouts[0] != layouts[2], "another seed builds another arena")

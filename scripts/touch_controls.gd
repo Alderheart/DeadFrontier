@@ -21,6 +21,8 @@ var enabled := true:
 
 # Finger index -> { "left": bool, "origin": Vector2, "now": Vector2 }
 var _fingers := {}
+## Buttons on screen. Touches on them are left for the button.
+var blockers: Array[Control] = []
 var _last_touch_msec := -1000
 
 
@@ -37,6 +39,8 @@ func _input(event: InputEvent) -> void:
 			_fingers.erase(event.index)
 		elif enabled and gun_panel.get_global_rect().has_point(event.position):
 			player.reload()
+		elif blockers.any(func(c: Control) -> bool: return c.is_visible_in_tree() and c.get_global_rect().has_point(event.position)):
+			pass
 		elif enabled:
 			var left: bool = event.position.x < size.x / 2.0
 			if not _fingers.values().any(func(f: Dictionary) -> bool: return f.left == left):

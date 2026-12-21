@@ -132,7 +132,7 @@ func shoot() -> void:
 
 
 func take_damage(amount: float) -> void:
-	if health <= 0.0:
+	if health <= 0.0 or AdminMenu.invincible:
 		return
 	health = maxf(health - amount, 0.0)
 	health_changed.emit(health, max_health)

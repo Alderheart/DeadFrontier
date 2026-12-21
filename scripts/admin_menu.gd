@@ -1,0 +1,178 @@
+class_name AdminMenu
+extends Control
+## Testing tools. Opens with the ` key, or the Admin button that shows when the
+## page address has ?admin in it. Pauses the game while open.
+##
+## "Go to" takes an address or "lat, lon" and starts a run there.
+
+signal go_to(lat: float, lon: float, place: String)
+signal clear_wave
+signal opened_changed(open: bool)
+
+## Survives restarts and teleports.
+static var invincible := false
+
+## Returns a line about the world, shown at the bottom.
+var info: Callable
+var open_button: Button
+
+var _panel: Control
+var _field: LineEdit
+var _go: Button
+var _status: Label
+var _info: Label
+var _geocoder: Geocoder
+var _busy := false
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_geocoder = Geocoder.new()
+	add_child(_geocoder)
+
+	open_button = Button.new()
+	open_button.text = "Admin"
+	open_button.focus_mode = Control.FOCUS_NONE
+	open_button.anchor_left = 1.0
+	open_button.anchor_right = 1.0
+	open_button.offset_left = -96.0
+	open_button.offset_right = -16.0
+	open_button.offset_top = 14.0
+	open_button.offset_bottom = 54.0
+	open_button.visible = false
+	open_button.pressed.connect(toggle)
+	add_child(open_button)
+
+	_panel = ColorRect.new()
+	_panel.color = Color(0, 0, 0, 0.55)
+	_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_panel.visible = false
+	add_child(_panel)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_panel.add_child(center)
+	var box := PanelContainer.new()
+	center.add_child(box)
+	var margin := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 18)
+	box.add_child(margin)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 10)
+	rows.custom_minimum_size.x = 560
+	margin.add_child(rows)
+
+	var title := Label.new()
+	title.text = "Admin"
+	title.add_theme_font_size_override("font_size", 24)
+	rows.add_child(title)
+	var prompt := Label.new()
+	prompt.text = "Go to an address, or to a latitude, longitude:"
+	rows.add_child(prompt)
+	var line := HBoxContainer.new()
+	rows.add_child(line)
+	_field = LineEdit.new()
+	_field.placeholder_text = "123 Main St, Pittsburgh   or   40.4406, -79.9959"
+	_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_field.custom_minimum_size.y = 40
+	_field.text_submitted.connect(func(_text: String) -> void: _search())
+	_field.focus_entered.connect(_on_field_focus)
+	line.add_child(_field)
+	_go = Button.new()
+	_go.text = "Go"
+	_go.custom_minimum_size = Vector2(70, 40)
+	_go.pressed.connect(_search)
+	line.add_child(_go)
+	_status = Label.new()
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.modulate = Color(1, 0.85, 0.5)
+	rows.add_child(_status)
+
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 10)
+	rows.add_child(buttons)
+	var shield := CheckButton.new()
+	shield.text = "Invincible"
+	shield.button_pressed = invincible
+	shield.toggled.connect(func(on: bool) -> void: invincible = on)
+	buttons.add_child(shield)
+	var clear := Button.new()
+	clear.text = "Clear wave"
+	clear.pressed.connect(func() -> void:
+		clear_wave.emit()
+		toggle())
+	buttons.add_child(clear)
+	var close := Button.new()
+	close.text = "Close"
+	close.pressed.connect(toggle)
+	buttons.add_child(close)
+
+	_info = Label.new()
+	_info.add_theme_font_size_override("font_size", 13)
+	_info.modulate = Color(1, 1, 1, 0.7)
+	rows.add_child(_info)
+
+
+func is_open() -> bool:
+	return _panel.visible
+
+
+func toggle() -> void:
+	_panel.visible = not _panel.visible
+	if _panel.visible:
+		_status.text = ""
+		_update_info()
+		if not _uses_prompt():
+			_field.grab_focus()
+	else:
+		_field.release_focus()
+	opened_changed.emit(_panel.visible)
+
+
+func _process(_delta: float) -> void:
+	if _panel.visible and Engine.get_process_frames() % 30 == 0:
+		_update_info()
+
+
+func _update_info() -> void:
+	_info.text = info.call() if info.is_valid() else ""
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode == KEY_QUOTELEFT or (event.physical_keycode == KEY_ESCAPE and is_open()):
+			toggle()
+			get_viewport().set_input_as_handled()
+
+
+## Phone browsers only bring up their keyboard for a real text box, so ask with one.
+func _uses_prompt() -> bool:
+	return OS.has_feature("web_android") or OS.has_feature("web_ios")
+
+
+func _on_field_focus() -> void:
+	if not _uses_prompt():
+		return
+	_field.release_focus()
+	var answer: Variant = JavaScriptBridge.eval("window.prompt('Go to an address, or lat, lon', '')", true)
+	if answer is String and not answer.strip_edges().is_empty():
+		_field.text = answer
+		_search()
+
+
+func _search() -> void:
+	if _busy or _field.text.strip_edges().is_empty():
+		return
+	_busy = true
+	_go.disabled = true
+	_status.text = "Looking it up..."
+	var found: Dictionary = await _geocoder.find(_field.text)
+	_busy = false
+	_go.disabled = false
+	if not found.ok:
+		_status.text = "Couldn't find that. Try adding the town, or type lat, lon."
+		return
+	_status.text = "Going to %s" % found.name
+	go_to.emit(found.lat, found.lon, found.name)

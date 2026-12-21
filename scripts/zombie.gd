@@ -14,8 +14,13 @@ const WALL_MASK := 0b1000
 const REACTION_TIME := 0.4
 ## Finding a path is slow, so chasing zombies do it a few times a second.
 const REPATH_INTERVAL := 0.25
+const PATH_POINT_REACHED := 0.6
 
 var target: Player
+## Finds paths. Without it, zombies head straight for the player.
+var town: Town
+## Set while the ground under the zombie is not built.
+var frozen := false
 var max_health := 35.0
 var speed := 2.5
 var damage := 10.0
@@ -26,8 +31,9 @@ var _cooldown := 0.0
 var _reaction := 0.0
 var _repath := 0.0
 var _idle_turn := 0.0
+var _path := PackedVector2Array()
+var _next_point := 0
 
-@onready var agent: NavigationAgent3D = $Agent
 @onready var alert_mark: Label3D = $Alert
 
 
@@ -39,7 +45,7 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_cooldown -= delta
-	if target == null or target.health <= 0.0:
+	if target == null or target.health <= 0.0 or frozen:
 		return
 	if state == State.IDLE:
 		_idle(delta)
@@ -58,13 +64,16 @@ func _physics_process(delta: float) -> void:
 	if _repath <= 0.0:
 		# The random part keeps a crowd from all repathing on the same frame.
 		_repath = REPATH_INTERVAL * randf_range(0.8, 1.2)
-		agent.target_position = target.global_position
-	var direction := agent.get_next_path_position() - global_position
+		_path = town.find_path(global_position, target.global_position) if town else PackedVector2Array()
+		_next_point = 0
+	var here := Vector2(global_position.x, global_position.z)
+	while _next_point < _path.size() and here.distance_to(_path[_next_point]) < PATH_POINT_REACHED:
+		_next_point += 1
+	var direction := target.global_position - global_position
+	if _next_point < _path.size() - 1:
+		direction = Vector3(_path[_next_point].x, 0, _path[_next_point].y) - global_position
+	# With no path yet (a new chunk's navmesh takes a moment), head straight there.
 	direction.y = 0.0
-	if direction.length() < 0.05:
-		# No path yet (the navmesh syncs a frame late), so head straight there.
-		direction = target.global_position - global_position
-		direction.y = 0.0
 	velocity = direction.normalized() * speed
 	move_and_slide()
 	look_at(global_position + direction)

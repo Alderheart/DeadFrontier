@@ -1,0 +1,79 @@
+class_name MeshBuilder
+extends RefCounted
+## Collects triangles for one big mesh, so a phone draws many pieces at once.
+
+var vertices := PackedVector3Array()
+var normals := PackedVector3Array()
+var colors := PackedColorArray()
+var uvs := PackedVector2Array()
+var uv2s := PackedVector2Array()
+## The colour given to new triangles.
+var color := Color.WHITE
+
+
+func add_triangle(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, uv: Vector2, uv2: Vector2) -> void:
+	vertices.append_array([a, b, c])
+	for i in 3:
+		normals.append(normal)
+		colors.append(color)
+		uvs.append(uv)
+		uv2s.append(uv2)
+
+
+func add_quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3, uv: Vector2, uv2: Vector2) -> void:
+	add_triangle(a, b, c, normal, uv, uv2)
+	add_triangle(a, c, d, normal, uv, uv2)
+
+
+## A flat shape lying on the ground at `height`.
+func add_flat(outline: PackedVector2Array, height: float, uv: Vector2, uv2: Vector2) -> void:
+	var triangles := Geometry2D.triangulate_polygon(outline)
+	for i in range(0, triangles.size(), 3):
+		var a := outline[triangles[i]]
+		var b := outline[triangles[i + 1]]
+		var c := outline[triangles[i + 2]]
+		add_triangle(Vector3(a.x, height, a.y), Vector3(b.x, height, b.y), Vector3(c.x, height, c.y), Vector3.UP, uv, uv2)
+
+
+## An outline raised into a solid with a lid.
+func add_prism(outline: PackedVector2Array, height: float, uv: Vector2) -> void:
+	add_flat(outline, height, uv, Vector2.ZERO)
+	for i in outline.size():
+		var a := outline[i - 1]
+		var b := outline[i]
+		var normal := Vector3((b - a).orthogonal().x, 0, (b - a).orthogonal().y).normalized()
+		add_quad(Vector3(a.x, 0, a.y), Vector3(b.x, 0, b.y), Vector3(b.x, height, b.y), Vector3(a.x, height, a.y), normal, uv, Vector2.ZERO)
+
+
+## A box standing on the line from a to b.
+func add_box(a: Vector2, b: Vector2, bottom: float, top: float, thickness: float, uv: Vector2, uv2: Vector2) -> void:
+	var along := (b - a).normalized()
+	var side := along.orthogonal() * thickness / 2.0
+	var corners := [a + side, b + side, b - side, a - side]
+	var low: Array[Vector3] = []
+	var high: Array[Vector3] = []
+	for c: Vector2 in corners:
+		low.append(Vector3(c.x, bottom, c.y))
+		high.append(Vector3(c.x, top, c.y))
+	add_quad(high[0], high[1], high[2], high[3], Vector3.UP, uv, uv2)
+	var outward := [Vector3(side.x, 0, side.y), Vector3(along.x, 0, along.y), Vector3(-side.x, 0, -side.y), Vector3(-along.x, 0, -along.y)]
+	for i in 4:
+		var j := (i + 1) % 4
+		add_quad(low[i], low[j], high[j], high[i], outward[i].normalized(), uv, uv2)
+	if bottom > 0.0:
+		add_quad(low[3], low[2], low[1], low[0], Vector3.DOWN, uv, uv2)
+
+
+func commit() -> ArrayMesh:
+	if vertices.is_empty():
+		return null
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2s
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
