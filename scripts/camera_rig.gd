@@ -1,5 +1,6 @@
 extends Node3D
-## Follows the target. The child camera holds the fixed isometric angle.
+## Follows the target. The child camera looks straight north and
+## 65 degrees down, so the map's grid lines up with the screen.
 
 @export var target: Node3D
 @export var follow_speed := 8.0

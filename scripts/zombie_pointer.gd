@@ -16,17 +16,20 @@ func _process(_delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var zombies := get_tree().get_nodes_in_group("zombies")
 	if camera and zombies.size() <= SHOW_AT:
-		var center := size / 2.0
-		var nearest := Vector2.INF
+		var from := camera.get_parent_node_3d().global_position
+		var nearest: Zombie = null
 		for zombie: Zombie in zombies:
-			var offset := camera.unproject_position(zombie.global_position) - center
-			if offset.length() < nearest.length():
-				nearest = offset
-		var limit := center - Vector2.ONE * MARGIN
-		if nearest.is_finite() and (absf(nearest.x) > center.x or absf(nearest.y) > center.y):
-			var shrink := minf(limit.x / maxf(absf(nearest.x), 0.01), limit.y / maxf(absf(nearest.y), 0.01))
-			_at = center + nearest * shrink
-			_angle = nearest.angle()
+			if nearest == null or zombie.global_position.distance_to(from) < nearest.global_position.distance_to(from):
+				nearest = zombie
+		if nearest and not camera.is_position_in_frustum(nearest.global_position):
+			# Work from the ground, because points behind the camera do not project.
+			var offset := (nearest.global_position - from).rotated(Vector3.UP, -camera.global_rotation.y)
+			var direction := Vector2(offset.x, offset.z * absf(sin(camera.global_rotation.x)))
+			var center := size / 2.0
+			var limit := center - Vector2.ONE * MARGIN
+			var shrink := minf(limit.x / maxf(absf(direction.x), 0.01), limit.y / maxf(absf(direction.y), 0.01))
+			_at = center + direction * shrink
+			_angle = direction.angle()
 			_shown = true
 	queue_redraw()
 

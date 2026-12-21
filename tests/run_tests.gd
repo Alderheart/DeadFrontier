@@ -56,6 +56,15 @@ func test_movement() -> void:
 	var origin := camera.unproject_position(start)
 	check(after.y < origin.y and absf(after.x - origin.x) < 1.0, "up moves straight up the screen")
 	check(before != Vector2.ZERO, "camera is active")
+	check(is_zero_approx(camera.global_rotation.y), "the camera looks straight along the grid")
+	var zombie := keep_one_zombie(game)
+	zombie.set_physics_process(false)
+	for spot: Vector3 in [Vector3(25, 0, 0), Vector3(-25, 0, 0), Vector3(0, 0, 58)]:
+		zombie.global_position = game.player.global_position + spot
+		await process_frame
+		await process_frame
+		var aim := Vector2.from_angle(game.hud.get_node("Pointer")._angle)
+		check(game.hud.get_node("Pointer")._shown and aim.dot(Vector2(spot.x, spot.z).normalized()) > 0.95, "the arrow points to a zombie at %s" % spot)
 	game.free()
 
 
@@ -135,12 +144,9 @@ func test_house() -> void:
 	player.global_position = door + Vector3(0, 0, 1.5)
 	await frames(30)
 	check(not house.revealed, "standing outside the door shows nothing")
-	# North is up and to the right on the screen.
 	Input.action_press("move_up")
-	Input.action_press("move_right")
 	await frames(30)
 	Input.action_release("move_up")
-	Input.action_release("move_right")
 	check(house.contains(player.global_position), "the player walks in through the door")
 	await frames(30)
 	check(house.revealed and not house.darkness.visible, "and the inside appears")
@@ -297,8 +303,8 @@ func test_touch() -> void:
 	check(player.global_position.distance_to(start) > 1.0, "the left stick moves the player")
 	check(player._cooldown < -0.2, "the left stick does not fire")
 	player.global_position = Vector3.ZERO # the middle has no crates in the way
-	# Straight up the screen is (-1, 0, -1) in the world. Aim 8 degrees off it.
-	zombie.global_position = player.global_position + Vector3(-1, 0, -1).normalized().rotated(Vector3.UP, 0.14) * 1.8
+	# Straight up the screen is north. Aim 8 degrees off it.
+	zombie.global_position = player.global_position + Vector3.FORWARD.rotated(Vector3.UP, 0.14) * 1.8
 	await frames(2) # let physics see the move
 	touch(1, Vector2(800, 400), true)
 	drag(1, Vector2(800, 340))

@@ -1,6 +1,6 @@
 # Dead Frontier
 
-A 2.5D isometric zombie roguelike, made with Godot 4.8 and GDScript.
+A top-down 3D zombie roguelike, made with Godot 4.8 and GDScript.
 
 Hunt down waves of zombies, which stand idle until you get close or shoot them, pick one of three upgrades after each wave, and start over when you die. The arena layout and upgrade offers come from a seed.
 

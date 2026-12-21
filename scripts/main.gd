@@ -4,7 +4,7 @@ extends Node3D
 
 const ZOMBIE := preload("res://scenes/zombie.tscn")
 ## Far enough that zombies do not appear on screen.
-const MIN_SPAWN_DISTANCE := 17.0
+const MIN_SPAWN_DISTANCE := 23.0
 
 enum State { FIGHTING, UPGRADING, DEAD }
 
@@ -23,7 +23,6 @@ var _restarting := false
 @onready var player: Player = $Player
 @onready var hud: Hud = $Hud
 @onready var touch: TouchControls = $Hud/Touch
-@onready var camera: Camera3D = $CameraRig/Camera
 
 
 func _ready() -> void:

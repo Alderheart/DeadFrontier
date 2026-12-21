@@ -9,7 +9,7 @@ const CLEAR_RADIUS := 4.0
 const CRATE_GAP := 1.6
 const HOUSE := preload("res://house/house.tscn")
 ## Up the screen from where the player starts, with its front door in view.
-const HOUSE_AT := Vector3(-10, 0, -10)
+const HOUSE_AT := Vector3(-4, 0, -13)
 
 var house: House
 # Ground taken by crates and the house.
