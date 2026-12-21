@@ -8,7 +8,7 @@ enum State { IDLE, CHASING }
 const ATTACK_RANGE := 1.3
 const ATTACK_INTERVAL := 0.8
 const NOTICE_RANGE := 7.5
-## House walls block a zombie's view. Crates are low enough to see over.
+## Building walls block a zombie's view. Crates are low enough to see over.
 const WALL_MASK := 0b1000
 ## The pause between noticing the player and running at them.
 const REACTION_TIME := 0.4

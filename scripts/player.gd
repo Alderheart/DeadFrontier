@@ -111,7 +111,7 @@ func _aim_along(direction: Vector3) -> void:
 	var point := global_position + direction
 	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
 		if not zombie.visible:
-			continue # hidden in the dark house
+			continue # hidden in a dark building
 		var angle := direction.angle_to(zombie.global_position - global_position)
 		if angle < best:
 			best = angle

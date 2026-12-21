@@ -89,6 +89,33 @@ offset_top = 50.0
 offset_right = 760.0
 offset_bottom = 76.0
 
+[node name="Message" type="Label" parent="."]
+visible = false
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 110.0
+offset_bottom = 140.0
+theme_override_constants/outline_size = 8
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.7)
+theme_override_font_sizes/font_size = 22
+horizontal_alignment = 1
+
+[node name="Credit" type="Label" parent="."]
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -400.0
+offset_top = -20.0
+offset_right = -6.0
+offset_bottom = -3.0
+modulate = Color(1, 1, 1, 0.6)
+theme_override_font_sizes/font_size = 11
+theme_override_constants/outline_size = 4
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.8)
+horizontal_alignment = 2
+
 [node name="KeyHelp" type="Label" parent="."]
 visible = false
 anchors_preset = 12

@@ -12,8 +12,25 @@ const TAP_DELAY := 0.5
 @onready var panel: Control = $Center
 @onready var title: Label = $Center/Panel/Box/Title
 @onready var choices: HBoxContainer = $Center/Panel/Box/Choices
+@onready var message: Label = $Message
+@onready var credit: Label = $Credit
 @onready var key_help: Label = $KeyHelp
 @onready var turn_phone: Control = $TurnPhone
+
+
+## Shows a line at the top of the screen. An empty text, or the time running out, hides it.
+func show_message(text: String, seconds := 0.0) -> void:
+	message.text = text
+	message.visible = not text.is_empty()
+	if seconds > 0.0:
+		get_tree().create_timer(seconds).timeout.connect(func() -> void:
+			if message.text == text:
+				message.hide())
+
+
+## Map data must be credited on screen.
+func set_credit(text: String) -> void:
+	credit.text = text
 
 
 func set_health(health: float, max_health: float) -> void:

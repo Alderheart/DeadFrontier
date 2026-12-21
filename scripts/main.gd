@@ -1,6 +1,7 @@
 extends Node3D
-## Runs one roguelike run: waves of idle zombies to hunt down, an upgrade pick between waves,
-## and permadeath. Everything random comes from `rng`, so a seed replays a run.
+## Runs one roguelike run on a real place: waves of idle zombies to hunt down, an
+## upgrade pick between waves, and permadeath. Everything random comes from `rng`,
+## so a seed replays a run on the same map.
 
 const ZOMBIE := preload("res://scenes/zombie.tscn")
 ## Far enough that zombies do not appear on screen.
@@ -10,6 +11,18 @@ enum State { FIGHTING, UPGRADING, DEAD }
 
 ## 0 picks a random seed.
 @export var run_seed := 0
+## Latitude and longitude of the map's middle. A page address can override it
+## with ?lat=...&lon=...
+@export var location := Vector2(40.7945, -80.1365) # Zelienople, Pennsylvania
+## Meters from the middle of the map to each edge.
+@export var map_half_size := 60.0
+## Skips downloading, for tests. Set `map` to use a ready-made map instead.
+@export var offline := false
+var map: MapData
+
+# A restart reuses the map instead of loading it again.
+static var _last_map: MapData
+static var _last_place := Vector2.INF
 
 var rng := RandomNumberGenerator.new()
 var state := State.FIGHTING
@@ -18,8 +31,11 @@ var kills := 0
 var alive := 0
 var offers: Array[Dictionary] = []
 var _restarting := false
+var started := false
 
-@onready var arena: Arena = $Arena
+signal map_ready
+
+@onready var town: Town = $Town
 @onready var player: Player = $Player
 @onready var hud: Hud = $Hud
 @onready var touch: TouchControls = $Hud/Touch
@@ -32,8 +48,29 @@ func _ready() -> void:
 	if run_seed == 0:
 		run_seed = randi_range(1, 999_999)
 	rng.seed = run_seed
-	arena.generate(rng)
-	arena.house.player = player
+	player.set_physics_process(false)
+	if map == null and not offline:
+		hud.show_message("Loading the map...")
+		var loader := MapLoader.new()
+		add_child(loader)
+		var place := _location_from_page()
+		map = _last_map if place == _last_place else await loader.load_area(place.x, place.y, map_half_size)
+		if map:
+			_last_map = map
+			_last_place = place
+		loader.queue_free()
+		if map == null:
+			hud.show_message("Couldn't load the map, so this is the offline one.", 4.0)
+		else:
+			hud.show_message("")
+	if map == null:
+		map = MapData.offline(rng)
+	town.build(map)
+	town.player = player
+	player.position = Vector3(map.start.x, 0, map.start.y)
+	hud.set_credit(map.credit)
+	$CameraRig.global_position = player.position
+	player.set_physics_process(true)
 	player.health_changed.connect(hud.set_health)
 	player.died.connect(_on_player_died)
 	hud.upgrade_chosen.connect(choose_upgrade)
@@ -41,6 +78,18 @@ func _ready() -> void:
 	hud.set_health(player.health, player.max_health)
 	hud.gun_panel.player = player
 	start_wave()
+	started = true
+	map_ready.emit()
+
+
+func _location_from_page() -> Vector2:
+	if not OS.has_feature("web"):
+		return location
+	var lat: Variant = JavaScriptBridge.eval("new URLSearchParams(location.search).get('lat')")
+	var lon: Variant = JavaScriptBridge.eval("new URLSearchParams(location.search).get('lon')")
+	if lat is String and lon is String and lat.is_valid_float() and lon.is_valid_float():
+		return Vector2(lat.to_float(), lon.to_float())
+	return location
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -67,15 +116,13 @@ func _fit_screen() -> void:
 
 func start_wave() -> void:
 	wave += 1
-	# Some wait in the dark house, unless the player is there to see them appear.
-	var indoors: Array[Vector3] = []
-	if not arena.house.contains(player.position, 1.0):
-		indoors = arena.house.shuffled_cells(rng).slice(0, 2 + wave)
+	# Some wait in dark buildings, out of sight.
+	var indoors := town.random_indoor_points(rng, 2 + wave, player.position)
 	for i in 5 + wave * 3:
 		if i < indoors.size():
 			_spawn_zombie(indoors[i])
 		else:
-			_spawn_zombie(arena.random_open_point(rng, player.position, MIN_SPAWN_DISTANCE))
+			_spawn_zombie(town.random_open_point(rng, player.position, MIN_SPAWN_DISTANCE))
 	state = State.FIGHTING
 	touch.enabled = true
 	player.can_fire = true
