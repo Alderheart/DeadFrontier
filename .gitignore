@@ -1,2 +1,4 @@
 .godot/
 build/
+backend/cache/
+node_modules/

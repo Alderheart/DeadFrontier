@@ -150,7 +150,6 @@ func skip_tile(at: Vector2i) -> void:
 func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null) -> void:
 	if _tiles.has(at):
 		return
-	_tiles[at] = true
 	var tile_rect := tile_rect_of(at)
 	var tile_polygon := _rect_polygon(tile_rect)
 	if tile.layers.has("building"):
@@ -189,6 +188,8 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null) -> voi
 						_add_road(piece, ROAD_WIDTHS[kind], FOOTPATHS.has(kind))
 			if budget:
 				await budget.check()
+	# Only now, so nothing builds on a half-read tile.
+	_tiles[at] = true
 
 
 func _add_building(outline: PackedVector2Array) -> int:

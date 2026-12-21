@@ -191,6 +191,16 @@ func test_real_map() -> void:
 	check(world.buildings.size() >= 100, "a real town has its buildings (%d)" % world.buildings.size())
 	check(world.credit.contains("OpenStreetMap"), "and credits OpenStreetMap")
 	check(Vector2i(WorldMap.tile_position(world.lat, world.lon)) == Vector2i(4544, 6155), "the tile holds the middle")
+	# Read a little each frame, as in play. Half read does not count.
+	var slow := WorldMap.new(world.lat, world.lon)
+	var tile: VectorTile = await VectorTile.decode(FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf"), PackedStringArray(WorldMap.LAYERS))
+	slow.add_tile(Vector2i(4544, 6155), tile, FrameBudget.new(self, 1.0))
+	check(not slow.has_tile(Vector2i(4544, 6155)), "a tile counts as read only when it is all read")
+	var waited := 0
+	while not slow.has_tile(Vector2i(4544, 6155)) and waited < 600:
+		await process_frame
+		waited += 1
+	check(slow.buildings.size() == world.buildings.size(), "reading a bit each frame gives the same town (%d frames)" % waited)
 	var spot := world.start_near(Vector2.ZERO)
 	check(world.is_open(spot, 1.5) and spot.length() < 30.0, "the player starts outdoors near the middle")
 	check(not world.roads_in(WorldMap.chunk_of(spot)).is_empty(), "on a road")

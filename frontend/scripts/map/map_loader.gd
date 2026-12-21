@@ -1,7 +1,9 @@
 class_name MapLoader
 extends Node
-## Downloads OpenStreetMap buildings and roads as vector tiles from OpenFreeMap,
-## which is free and needs no key. Tiles are kept on the device afterwards.
+## Downloads OpenStreetMap buildings and roads as vector tiles. In a browser
+## they come from our own backend, which keeps them on the server. Elsewhere, or
+## when the backend is down, they come straight from OpenFreeMap, which is free
+## and needs no key. Tiles are kept on the device afterwards.
 ## Ask for tiles with `request()`. Each one arrives through `tile_loaded`, with
 ## `ok` false if it could not be downloaded.
 
@@ -18,9 +20,13 @@ var _queue: Array[Vector2i] = []
 var _busy := {}
 
 
-## Finds the newest tiles. False when there is no network and nothing saved.
+## Finds where to get tiles. False when there is no network and nothing saved.
 func prepare() -> bool:
 	DirAccess.make_dir_recursive_absolute(CACHE)
+	var backend := Backend.url()
+	if not backend.is_empty() and (await _fetch(backend + "/api/health")).ok:
+		_template = backend + "/api/tiles/{z}/{x}/{y}.pbf"
+		return true
 	_template = await _tile_url_template()
 	return not _template.is_empty()
 
@@ -89,6 +95,8 @@ func _fetch(url: String) -> Dictionary:
 	var failed := { "ok": false, "bytes": PackedByteArray() }
 	var request_node := HTTPRequest.new()
 	request_node.timeout = TIMEOUT
+	# Browsers unpack gzip themselves, and unpacking it again fails.
+	request_node.accept_gzip = not OS.has_feature("web")
 	add_child(request_node)
 	if request_node.request(url) != OK:
 		request_node.queue_free()

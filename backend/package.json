@@ -1,0 +1,9 @@
+{
+  "name": "dead-frontier-backend",
+  "version": "1.0.0",
+  "description": "Serves map data for Dead Frontier",
+  "private": true,
+  "main": "server.js",
+  "engines": { "node": ">=22" },
+  "scripts": { "start": "node server.js" }
+}

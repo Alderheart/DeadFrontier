@@ -1,7 +1,8 @@
 class_name Geocoder
 extends Node
-## Turns an address into a place on Earth with OpenStreetMap's Nominatim, and
-## Photon as a backup. "lat, lon" typed as numbers is used as it is.
+## Turns an address into a place on Earth. Our backend does the lookup when it
+## can. Otherwise this asks OpenStreetMap's Nominatim, with Photon as a backup.
+## "lat, lon" typed as numbers is used as it is.
 
 const NOMINATIM := "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q="
 const PHOTON := "https://photon.komoot.io/api/?limit=1&q="
@@ -19,6 +20,11 @@ func find(text: String) -> Dictionary:
 			return { "ok": true, "lat": at_lat, "lon": at_lon, "name": "%.5f, %.5f" % [at_lat, at_lon] }
 	if query.is_empty():
 		return { "ok": false }
+	var backend := Backend.url()
+	if not backend.is_empty():
+		var reply: Variant = await _get_json(backend + "/api/geocode?q=" + query.uri_encode())
+		if reply is Dictionary and reply.has("lat"):
+			return { "ok": true, "lat": float(reply.lat), "lon": float(reply.lon), "name": str(reply.get("name", query)) }
 	var json: Variant = await _get_json(NOMINATIM + query.uri_encode())
 	if json is Array and not json.is_empty() and json[0] is Dictionary:
 		var hit: Dictionary = json[0]
@@ -46,6 +52,8 @@ func _get_json(url: String) -> Variant:
 	var reply: Array = await request.request_completed
 	request.queue_free()
 	if reply[0] != HTTPRequest.RESULT_SUCCESS or reply[1] != 200:
+		if reply[1] == 404:
+			return null
 		push_warning("Address lookup failed (%d, HTTP %d)" % [reply[0], reply[1]])
 		return null
 	return JSON.parse_string(reply[3].get_string_from_utf8())

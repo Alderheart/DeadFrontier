@@ -43,6 +43,7 @@ var _to_read: Array = []
 var _reading := false
 var _read_ms := READ_BUDGET_MS
 var _loaded_count := 0
+var _reading_tile := Vector2i(1 << 30, 0)
 var _failures := {}
 var _retry_at := {}
 var _wanted: Array[Vector2i] = []
@@ -211,11 +212,11 @@ func _build(chunk: Vector2i) -> void:
 
 
 func _is_queued(at: Vector2i) -> bool:
-	return _to_read.any(func(job: Array) -> bool: return job[0] == at)
+	return at == _reading_tile or _to_read.any(func(job: Array) -> bool: return job[0] == at)
 
 
 func _on_tile_loaded(at: Vector2i, bytes: PackedByteArray, ok: bool) -> void:
-	if world.has_tile(at):
+	if world.has_tile(at) or _is_queued(at):
 		return
 	if not ok:
 		_failures[at] = _failures.get(at, 0) + 1
@@ -235,12 +236,14 @@ func _read_next() -> void:
 		return
 	_reading = true
 	var job: Array = _to_read.pop_front()
+	_reading_tile = job[0]
 	var budget := FrameBudget.new(get_tree(), _read_ms)
 	var tile: VectorTile = await VectorTile.decode(job[1], PackedStringArray(WorldMap.LAYERS), budget)
 	budget.usec = int(_read_ms * 1000.0)
 	await world.add_tile(job[0], tile, budget)
 	_loaded_count += 1
 	_reading = false
+	_reading_tile = Vector2i(1 << 30, 0)
 	_plan_timer = 0.0
 	_read_next()
 

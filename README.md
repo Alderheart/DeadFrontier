@@ -1,17 +1,9 @@
 # Dead Frontier
 
-A top-down 3D zombie roguelike on real streets, made with Godot 4.8 and GDScript.
+A top-down 3D zombie roguelike on real streets. Play it at https://zombies.foxxed.dev.
 
-Hunt down waves of zombies, which stand idle until you get close or shoot them, pick one of three upgrades after each wave, and start over when you die. The arena layout and upgrade offers come from a seed.
+- [`frontend/`](frontend/) is the game, made with Godot 4.8 and GDScript. Its README covers controls, tests and builds.
+- [`backend/`](backend/) is a small Node server. For now it serves map data: OpenStreetMap vector tiles, kept on the server after the first download, and address lookups for the admin menu.
+- [`deploy/`](deploy/) holds the VPS setup: Caddy serves the web build on 127.0.0.1:8060 and sends `/api` to the backend on 127.0.0.1:8070. Both run as systemd user services, and a Cloudflare tunnel adds HTTPS.
 
-**Phone controls:** left thumb moves, right thumb aims and fires. Tap the gun panel to reload. Landscape only.
-
-**Computer controls:** WASD or arrows to move, mouse to aim, left click or Space to shoot, R to reload, or to restart after dying.
-
-- `tools/test.sh` runs the headless gameplay tests.
-- `tools/export_web.sh` rebuilds the browser version, which is served live from `build/web`.
-- `deploy/` holds the web server, run as a user service. The VPS's Cloudflare tunnel serves it at https://zombies.foxxed.dev.
-- `tools/export.sh` builds Windows and Linux into `build/`.
-- `scripts/map/` builds the map from real OpenStreetMap buildings and roads, downloaded as OpenFreeMap vector tiles. Add `?lat=...&lon=...` to the page address to play somewhere else. Without a connection, it falls back to a small offline map whose house is drawn in `offline_house.txt`.
-- `guns/` holds one file per gun: icon, damage, fire rate, magazine and reload time.
-- `scripts/upgrades.gd` holds the upgrade pool.
+Map data © OpenStreetMap contributors (ODbL), served via OpenFreeMap.
