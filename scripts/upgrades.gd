@@ -21,9 +21,9 @@ static func roll(rng: RandomNumberGenerator, count: int) -> Array[Dictionary]:
 static func apply(id: StringName, player: Player) -> void:
 	match id:
 		&"damage":
-			player.damage *= 1.3
+			player.gun.damage *= 1.3
 		&"fire_rate":
-			player.fire_interval /= 1.2
+			player.gun.fire_interval /= 1.2
 		&"speed":
 			player.speed *= 1.12
 		&"max_health":

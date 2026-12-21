@@ -1,0 +1,26 @@
+class_name GunPanel
+extends PanelContainer
+## Shows the held gun and its magazine. On a phone, tapping it reloads.
+
+const LOW_AMMO := 0.25
+
+var player: Player
+
+@onready var icon: TextureRect = $Row/Icon
+@onready var gun_name: Label = $Row/Info/Name
+@onready var ammo: Label = $Row/Info/Ammo
+@onready var reload_bar: ProgressBar = $Row/Info/Reload
+
+
+func _process(_delta: float) -> void:
+	if player == null:
+		return
+	var gun := player.gun
+	icon.texture = gun.icon
+	gun_name.text = gun.name
+	ammo.text = "%d / %d" % [player.ammo, gun.magazine_size]
+	var low := player.ammo <= gun.magazine_size * LOW_AMMO
+	ammo.modulate = Color("ff6b57") if low else Color.WHITE
+	# Fade rather than hide, so the panel does not change size.
+	reload_bar.modulate.a = 1.0 if player.is_reloading() else 0.0
+	reload_bar.value = player.reload_progress()

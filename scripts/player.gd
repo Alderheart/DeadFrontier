@@ -11,8 +11,7 @@ const AIM_ASSIST_DEGREES := 12.0
 
 @export var max_health := 100.0
 @export var speed := 6.0
-@export var damage := 15.0
-@export var fire_interval := 0.22
+@export var gun: Gun
 
 ## Tests turn this off and call aim_at() themselves.
 var mouse_aim := true
@@ -21,11 +20,16 @@ var touch_mode := false
 var move_stick := Vector2.ZERO
 var aim_stick := Vector2.ZERO
 var health := 0.0
+var ammo := 0
 var _cooldown := 0.0
+var _reload_left := 0.0
 
 
 func _ready() -> void:
 	health = max_health
+	# A copy, so upgrades last for this run only.
+	gun = gun.duplicate()
+	ammo = gun.magazine_size
 
 
 func _physics_process(delta: float) -> void:
@@ -55,10 +59,34 @@ func _physics_process(delta: float) -> void:
 		if hit != null:
 			aim_at(hit)
 
+	if is_reloading():
+		_reload_left -= delta
+		if not is_reloading():
+			ammo = gun.magazine_size
+	elif Input.is_action_just_pressed("reload"):
+		reload()
+
 	_cooldown -= delta
-	if firing and _cooldown <= 0.0:
-		_cooldown = fire_interval
+	if firing and _cooldown <= 0.0 and not is_reloading():
+		_cooldown = gun.fire_interval
 		shoot()
+		ammo -= 1
+		if ammo == 0:
+			reload()
+
+
+func reload() -> void:
+	if not is_reloading() and ammo < gun.magazine_size:
+		_reload_left = gun.reload_time
+
+
+func is_reloading() -> bool:
+	return _reload_left > 0.0
+
+
+## From 0 to 1.
+func reload_progress() -> float:
+	return 1.0 - _reload_left / gun.reload_time if is_reloading() else 0.0
 
 
 func aim_at(point: Vector3) -> void:
@@ -87,7 +115,7 @@ func shoot() -> void:
 	if hit:
 		to = hit.position
 		if hit.collider is Zombie:
-			hit.collider.take_damage(damage)
+			hit.collider.take_damage(gun.damage)
 	_draw_tracer(from, to)
 
 

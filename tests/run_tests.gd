@@ -12,6 +12,7 @@ func _run() -> void:
 	await test_movement()
 	await test_shooting()
 	await test_zombies_idle_until_close()
+	await test_magazine()
 	await test_landscape()
 	await test_wave_and_upgrade()
 	await test_same_seed_same_arena()
@@ -103,6 +104,45 @@ func test_zombies_idle_until_close() -> void:
 	await frames(60 * 4)
 	check(zombie.global_position.distance_to(game.player.global_position) < start - 4.0, "and it finds its way to you")
 	check(not zombie.alert_mark.visible, "the alert mark goes away")
+	game.free()
+
+
+func test_magazine() -> void:
+	var game := await new_game()
+	var player: Player = game.player
+	var panel: GunPanel = game.hud.gun_panel
+	check(panel.icon.texture != null and panel.gun_name.text == "Pistol", "the panel shows the gun")
+	check(panel.ammo.text == "12 / 12", "and a full magazine")
+	Input.action_press("shoot")
+	await frames(2)
+	Input.action_release("shoot")
+	await frames(2)
+	await process_frame
+	check(player.ammo == 11 and panel.ammo.text == "11 / 12", "a shot uses one round")
+	Input.action_press("reload")
+	await frames(2)
+	Input.action_release("reload")
+	check(player.is_reloading(), "R reloads early")
+	await frames(80)
+	check(player.ammo == 12 and not player.is_reloading(), "reloading fills the magazine")
+	Input.action_press("shoot")
+	while not player.is_reloading():
+		await physics_frame
+	check(player.ammo == 0, "it reloads by itself when empty")
+	await frames(30)
+	check(player.ammo == 0, "and cannot fire while reloading")
+	Input.action_release("shoot")
+	await frames(60)
+	check(player.ammo == 12, "then it is full again")
+	player.ammo = 3
+	touch(0, panel.get_global_rect().get_center(), true)
+	await frames(2)
+	check(player.is_reloading() and game.touch._fingers.is_empty(), "tapping the panel reloads without moving")
+	touch(0, Vector2.ZERO, false)
+	Upgrades.apply(&"damage", player)
+	game.free()
+	game = await new_game()
+	check(game.player.gun.damage == 15.0, "gun upgrades do not leak into the next run")
 	game.free()
 
 

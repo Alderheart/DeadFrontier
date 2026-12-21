@@ -7,6 +7,7 @@ const REACH := 60.0
 const DEAD_ZONE := 0.2
 
 @onready var player: Player = owner.get_node("../Player")
+@onready var gun_panel: GunPanel = $"../GunPanel"
 
 ## Off while a menu is open, so thumbs can reach its buttons.
 var enabled := true:
@@ -30,6 +31,8 @@ func _input(event: InputEvent) -> void:
 		_set_touch_mode(true)
 		if not event.pressed:
 			_fingers.erase(event.index)
+		elif enabled and gun_panel.get_global_rect().has_point(event.position):
+			player.reload()
 		elif enabled:
 			var left: bool = event.position.x < size.x / 2.0
 			if not _fingers.values().any(func(f: Dictionary) -> bool: return f.left == left):

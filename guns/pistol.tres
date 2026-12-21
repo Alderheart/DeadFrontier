@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="Gun" format=3]
+
+[ext_resource type="Script" path="res://scripts/gun.gd" id="1"]
+[ext_resource type="Texture2D" path="res://guns/pistol.svg" id="2"]
+
+[resource]
+script = ExtResource("1")
+name = "Pistol"
+icon = ExtResource("2")
+damage = 15.0
+fire_interval = 0.22
+magazine_size = 12
+reload_time = 1.2

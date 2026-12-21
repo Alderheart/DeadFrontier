@@ -38,6 +38,7 @@ func _ready() -> void:
 	hud.upgrade_chosen.connect(choose_upgrade)
 	hud.restart_pressed.connect(restart)
 	hud.set_health(player.health, player.max_health)
+	hud.gun_panel.player = player
 	start_wave()
 
 

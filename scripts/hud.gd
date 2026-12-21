@@ -6,6 +6,7 @@ signal restart_pressed
 
 const TAP_DELAY := 0.5
 
+@onready var gun_panel: GunPanel = $GunPanel
 @onready var health_bar: ProgressBar = $Health
 @onready var status: Label = $Status
 @onready var panel: Control = $Center
