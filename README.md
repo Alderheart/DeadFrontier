@@ -10,6 +10,6 @@ Clear waves of zombies, pick one of three upgrades after each wave, and start ov
 
 - `tools/test.sh` runs the headless gameplay tests.
 - `tools/export_web.sh` rebuilds the browser version, which is served live from `build/web`.
-- `deploy/` holds the web server and temporary public link, both run as user services.
+- `deploy/` holds the web server, run as a user service. The VPS's Cloudflare tunnel serves it at https://zombies.foxxed.dev.
 - `tools/export.sh` builds Windows and Linux into `build/`.
 - `scripts/upgrades.gd` holds the upgrade pool.
