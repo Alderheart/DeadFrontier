@@ -674,6 +674,7 @@ func test_magazine() -> void:
 	await frames(2)
 	check(player.is_reloading() and game.touch._fingers.is_empty(), "tapping the panel reloads without moving")
 	touch(0, Vector2.ZERO, false)
+	await frames(2) # deliver the release here, or the next test's game gets it
 	game.free()
 
 
