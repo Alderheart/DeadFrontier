@@ -11,7 +11,7 @@ func _initialize() -> void:
 ## Pass test names after "--" to run only those, e.g. -- test_house test_streaming
 func _run() -> void:
 	var only := OS.get_cmdline_user_args()
-	for test in ["test_movement", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
+	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_magazine", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_door_clues", "test_outdoors", "test_overture",
 			"test_models", "test_house_plans", "test_stairs"]:
@@ -86,6 +86,80 @@ func test_movement() -> void:
 		await process_frame
 		var aim := Vector2.from_angle(game.hud.get_node("Pointer")._angle)
 		check(game.hud.get_node("Pointer")._shown and aim.dot(Vector2(spot.x, spot.z).normalized()) > 0.95, "the arrow points to a zombie at %s" % spot)
+	game.free()
+
+
+func test_sprint() -> void:
+	var game := await new_game()
+	keep_one_zombie(game).set_physics_process(false)
+	var player: Player = game.player
+	player.global_position = Vector3.ZERO
+	Input.action_press("move_up")
+	await frames(2)
+	check(player.velocity.length() > 0.5 and player.velocity.length() < player.speed * 0.8, "walking takes a moment to get up to speed")
+	await frames(16)
+	check(is_equal_approx(player.velocity.length(), player.speed), "but only a moment")
+	Input.action_release("move_up")
+	await frames(2)
+	check(player.velocity.length() > 0.5, "stopping takes a moment too")
+	await frames(14)
+	check(player.velocity == Vector3.ZERO, "and then the player stands still")
+	check(player.energy == player.max_energy, "walking uses no energy")
+
+	Input.action_press("sprint")
+	await frames(10)
+	check(player.energy == player.max_energy, "nor does standing still with sprint held")
+	player.global_position = Vector3.ZERO
+	Input.action_press("move_up")
+	await frames(20)
+	check(player.velocity.length() > player.speed * 1.5, "sprinting is faster")
+	await frames(2)
+	var bars: Hotbar = game.hud.hotbar
+	check(player.energy < player.max_energy and absf(bars.energy_bar().value - player.energy) < 1.0, "it uses energy, and the bar shows it")
+	check(bars.energy_bar().get_global_rect().end.y <= bars.health_bar().get_global_rect().position.y, "the energy bar is above the health bar")
+	for i in 300:
+		player.global_position = Vector3.ZERO
+		await physics_frame
+		if player.is_tired():
+			break
+	check(player.is_tired() and player.energy == 0.0, "energy runs out")
+	for i in 20:
+		player.global_position = Vector3.ZERO
+		await physics_frame
+	check(is_equal_approx(player.velocity.length(), player.speed), "then the player walks, even with sprint held")
+	Input.action_release("move_up")
+	Input.action_release("sprint")
+	await frames(130)
+	check(not player.is_tired() and player.energy >= player.tired_until, "resting brings energy back")
+
+	# On a phone, with the left thumb on the stick.
+	player.global_position = Vector3.ZERO
+	touch(0, Vector2(100, 400), true)
+	drag(0, Vector2(100, 340))
+	var button: SprintButton = game.touch.sprint_button
+	touch(1, button.get_global_rect().get_center(), true)
+	await frames(15)
+	check(player.sprinting and player.velocity.length() > player.speed * 1.5, "holding the button sprints")
+	check(player.aim_stick == Vector2.ZERO and player.ammo == player.gun.magazine_size, "without firing")
+	touch(1, button.get_global_rect().get_center(), false)
+	await frames(2)
+	check(not player.sprinting and player.move_stick != Vector2.ZERO, "letting go walks on")
+	touch(1, button.get_global_rect().get_center(), true)
+	await frames(2)
+	paused = true
+	await process_frame
+	paused = false
+	check(not player.sprint_held, "a pause lets go of the button")
+	touch(1, Vector2.ZERO, false)
+	touch(0, Vector2.ZERO, false)
+	await frames(2)
+	game.touch._set_touch_mode(true)
+	var screen := game.get_viewport().get_visible_rect()
+	check(screen.encloses(button.get_global_rect()), "the button is on screen")
+	for other: Control in [game.admin.open_button, game.hud.get_node("Minimap"), bars]:
+		check(not button.get_global_rect().intersects(other.get_global_rect()), "and clear of %s" % other.name)
+	game.touch.enabled = false
+	check(not button.is_visible_in_tree(), "it goes away with the sticks")
 	game.free()
 
 
