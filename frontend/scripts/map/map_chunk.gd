@@ -35,6 +35,7 @@ func build(world: WorldMap, at: Vector2i, materials: Dictionary, nav_map: RID) -
 	_add_roads(world, materials)
 	_add_trees(world, materials)
 	_add_fences(world)
+	_add_street_objects(world, materials)
 	_add_crates(world)
 	_add_buildings(world, materials)
 	_add_navigation(world, nav_map)
@@ -212,6 +213,28 @@ func _add_trees(world: WorldMap, materials: Dictionary) -> void:
 	_add_mesh("Crowns", crowns.commit(), materials.crown, true)
 
 
+## Traffic lights, benches and so on, and crosswalks. Like fences, the objects
+## stop people but not bullets.
+func _add_street_objects(world: WorldMap, materials: Dictionary) -> void:
+	var paint := MeshBuilder.new()
+	for crossing: Dictionary in world.crossings_in(chunk):
+		StreetObjects.paint_crossing(paint, crossing)
+	var paint_mesh := _add_mesh("Crossings", paint.commit(), materials.road_paint, false)
+	if paint_mesh:
+		paint_mesh.position.y = 0.016
+	var objects := world.objects_in(chunk)
+	if objects.is_empty():
+		return
+	_add_mesh("StreetObjects", StreetObjects.mesh_of(objects), materials.street_objects, true)
+	var body := StaticBody3D.new()
+	body.name = "StreetObjectShapes"
+	body.collision_layer = WATER_LAYER
+	body.collision_mask = 0
+	add_child(body)
+	for object: Dictionary in objects:
+		StreetObjects.add_solids(body, object)
+
+
 const FENCE_COLORS := { "fence": Color("8a6a46"), "wall": Color("8b857b"), "hedge": Color("3f5e2f") }
 
 
@@ -329,6 +352,9 @@ func _add_navigation(world: WorldMap, nav_map: RID) -> void:
 		for i in range(1, points.size()):
 			if points[i - 1].distance_to(points[i]) > 0.05:
 				source.add_obstruction_outline(_box_outline(points[i - 1], points[i], maxf(WorldMap.FENCE_SHAPES[fence.kind][1], 0.15)))
+	for object: Dictionary in world.objects_near(near):
+		for outline in StreetObjects.outlines(object):
+			source.add_obstruction_outline(outline)
 	for tree: Dictionary in world.trees_near(near):
 		source.add_obstruction_outline(WorldMap._rect_polygon(Rect2(tree.at, Vector2.ZERO).grow(WorldMap.TRUNK_RADIUS)))
 	var polygon := NavigationPolygon.new()

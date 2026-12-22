@@ -36,6 +36,9 @@ const SIDEWALK := preload("res://textures/sidewalk.png")
 const SIDEWALK_SHADER := preload("res://shaders/sidewalk.gdshader")
 const LEAVES := preload("res://textures/leaves.png")
 const BARK := preload("res://textures/bark.png")
+const STREET_OBJECT_SHADER := preload("res://shaders/street_object.gdshader")
+const STREET_OBJECTS := preload("res://models/street_objects.png")
+const ROAD_PAINT_SHADER := preload("res://shaders/road_paint.gdshader")
 
 var world: WorldMap
 var loader: MapLoader
@@ -45,6 +48,7 @@ var active_building := -1
 var walls_material := ShaderMaterial.new()
 var crown_material := ShaderMaterial.new()
 var darkness_material := ShaderMaterial.new()
+var street_objects_material := ShaderMaterial.new()
 ## The zombies' navigation map. Each chunk adds its piece.
 var nav_map := RID()
 ## Built chunks: Vector2i -> MapChunk.
@@ -110,8 +114,13 @@ func _ready() -> void:
 	var sidewalk := ShaderMaterial.new()
 	sidewalk.shader = SIDEWALK_SHADER
 	sidewalk.set_shader_parameter("slab_texture", SIDEWALK)
+	street_objects_material.shader = STREET_OBJECT_SHADER
+	street_objects_material.set_shader_parameter("albedo_texture", STREET_OBJECTS)
+	var road_paint := ShaderMaterial.new()
+	road_paint.shader = ROAD_PAINT_SHADER
 	_materials = { "walls": walls_material, "darkness": darkness_material, "wood": wood, "asphalt": asphalt, "paving": paving,
-			"land": land, "water": water, "trunk": trunk, "crown": crown_material, "sidewalk": sidewalk }
+			"land": land, "water": water, "trunk": trunk, "crown": crown_material, "sidewalk": sidewalk,
+			"street_objects": street_objects_material, "road_paint": road_paint }
 
 	# The ground goes on forever. It is one big square that follows the player.
 	_ground = MeshInstance3D.new()
@@ -340,7 +349,9 @@ func _physics_process(delta: float) -> void:
 	if inside != active_building:
 		_enter(inside)
 	walls_material.set_shader_parameter("player_xz", _player_spot())
-	crown_material.set_shader_parameter("player_pos", player.get_global_transform_interpolated().origin)
+	var player_drawn := player.get_global_transform_interpolated().origin
+	crown_material.set_shader_parameter("player_pos", player_drawn)
+	street_objects_material.set_shader_parameter("player_pos", player_drawn)
 	var camera := get_viewport().get_camera_3d()
 	if camera:
 		walls_material.set_shader_parameter("to_camera", Vector2(camera.global_basis.z.x, camera.global_basis.z.z).normalized())

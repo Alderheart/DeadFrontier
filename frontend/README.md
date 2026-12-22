@@ -16,4 +16,5 @@ Hunt down waves of zombies, which stand idle until they see you or hear your gun
 - The **Admin** button (top right, or the ` key) takes an address or "lat, lon" and starts a run there. `?lat=...&lon=...` in the page address does the same.
 - `guns/` holds one file per gun: icon, damage, fire rate, magazine, reload time and how far away zombies hear it (`hearing_range`, in meters).
 - `models/` holds the player, pistol and zombie. `tools/make_characters.gd` makes their meshes, pixel-art textures and animations; edit it and run it again to change them. `player_model.gd` and `zombie_model.gd` play the animations.
+- `models/street_objects.glb` holds the traffic lights, stop signs, street lights, bus stops, hydrants, benches and mailboxes, made by `tools/make_street_objects.gd` with one shared texture. `scripts/map/street_objects.gd` places them and the crosswalks from Overture's data, turns lights and signs to face the traffic, and never adds one the data does not have.
 - `scripts/upgrades.gd` holds the upgrade pool.

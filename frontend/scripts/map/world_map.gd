@@ -131,6 +131,9 @@ var _facts := {}
 var _chunk_mapped_trees := {}
 ## Chunk -> door clues: { "point": Vector2, "entrance": bool }.
 var _chunk_clues := {}
+## Chunk -> street objects standing in it, and crosswalks (see StreetObjects).
+var _chunk_objects := {}
+var _chunk_crossings := {}
 ## Tiles read so far.
 var _tiles := {}
 
@@ -333,6 +336,7 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 			_add_clue(spot, true)
 	if overture.get("available", false):
 		_add_overture(at, overture, tile_rect)
+		await _add_street_objects(at, tile, overture.get("street", []), budget)
 	# Only now, so nothing builds on a half-read tile.
 	_tiles[at] = true
 
@@ -459,6 +463,41 @@ func _add_overture(at: Vector2i, data: Dictionary, tile_rect: Rect2) -> void:
 			_chunk_data_fences.get_or_add(chunk_of(line[0]), []).append(fence)
 			for chunk in chunks_in(fence.bounds):
 				_chunk_fences_reaching.get_or_add(chunk, []).append(fence)
+
+
+func _add_street_objects(at: Vector2i, tile: VectorTile, rows: Array, budget: FrameBudget) -> void:
+	if rows.is_empty():
+		return
+	var street := StreetObjects.new()
+	await street.place(self, rows, tile, at, budget)
+	for object in street.objects:
+		_chunk_objects.get_or_add(chunk_of(object.at), []).append(object)
+	for crossing in street.crossings:
+		_chunk_crossings.get_or_add(chunk_of(crossing.at), []).append(crossing)
+
+
+## Traffic lights, hydrants and so on in a chunk: { "kind", "at", "turn", "reach", "bounds" }.
+func objects_in(chunk: Vector2i) -> Array:
+	return _chunk_objects.get(chunk, [])
+
+
+## Crosswalks painted in a chunk: { "at", "along", "width", "lines" }.
+func crossings_in(chunk: Vector2i) -> Array:
+	return _chunk_crossings.get(chunk, [])
+
+
+func objects_near(rect: Rect2) -> Array:
+	var found := []
+	for chunk in chunks_in(rect.grow(2.0)):
+		for object: Dictionary in objects_in(chunk):
+			if object.bounds.intersects(rect):
+				found.append(object)
+	return found
+
+
+func _near_object(spot: Vector2, margin: float) -> bool:
+	return objects_near(Rect2(spot, Vector2.ZERO).grow(margin + 0.01)).any(func(object: Dictionary) -> bool:
+		return object.at.distance_to(spot) < object.reach + margin)
 
 
 ## What Overture says about a building: { "height", "floors", "class",
@@ -695,11 +734,11 @@ func _add_street_trees(chunk: Vector2i, trees: Array) -> void:
 
 
 ## True when a tree can stand here: off roads and paths, clear of buildings,
-## their doors, water and crates.
+## their doors, water, crates and street objects.
 func _room_for_tree(spot: Vector2, road_margin: float) -> bool:
 	if building_at(spot, 2.0) >= 0 or _near_road(spot, road_margin) or in_water(spot, 0.8):
 		return false
-	if not crates_near(Rect2(spot, Vector2.ZERO).grow(1.0)).is_empty() or _near_fence(spot, 0.6):
+	if not crates_near(Rect2(spot, Vector2.ZERO).grow(1.0)).is_empty() or _near_fence(spot, 0.6) or _near_object(spot, 1.2):
 		return false
 	for id in buildings_near(Rect2(spot, Vector2.ZERO).grow(6.0)):
 		# Doors are only placed once all the clues around are in.
@@ -835,7 +874,7 @@ func is_open(spot: Vector2, margin: float) -> bool:
 	for id in buildings_near(around):
 		if contains(id, spot, margin):
 			return false
-	if not crates_near(around).is_empty() or in_water(spot, margin) or _near_fence(spot, margin):
+	if not crates_near(around).is_empty() or in_water(spot, margin) or _near_fence(spot, margin) or _near_object(spot, margin):
 		return false
 	return trees_near(around.grow(TRUNK_RADIUS)).all(func(tree: Dictionary) -> bool: return tree.at.distance_to(spot) > margin + TRUNK_RADIUS)
 
