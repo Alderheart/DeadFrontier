@@ -354,6 +354,9 @@ func _physics_process(delta: float) -> void:
 			zombie.visible = home < 0 or (home == active_building and _reveal > 0.5)
 			# Zombies left behind wait where they are until their chunk is back.
 			zombie.frozen = not is_built(zombie.global_position)
+		for ragdoll: Ragdoll in get_tree().get_nodes_in_group("ragdolls"):
+			var home := building_at(ragdoll.lies_at())
+			ragdoll.visible = home < 0 or (home == active_building and _reveal > 0.5)
 
 
 ## True when the chunk under a point is built.

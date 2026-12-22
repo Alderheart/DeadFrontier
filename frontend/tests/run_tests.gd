@@ -14,7 +14,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_magazine", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_door_clues", "test_outdoors", "test_overture",
-			"test_models"]:
+			"test_models", "test_ragdolls", "test_ragdoll_limits"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -637,7 +637,11 @@ func test_admin_menu() -> void:
 	AdminMenu.invincible = false
 	game._clear_zombies()
 	await frames(1)
-	check(get_nodes_of_type(game).is_empty(), "clear zombies kills them all")
+	check(get_nodes_of_type(game).is_empty(), "clear zombies removes them all")
+	check(get_nodes_in_group("ragdolls").is_empty(), "without a heap of bodies")
+	admin._force.value = 2.0
+	check(Ragdoll.force_scale == 2.0, "the knockback slider changes the force")
+	Ragdoll.force_scale = 1.0
 	game.free()
 
 
@@ -904,4 +908,98 @@ func test_models() -> void:
 	zombie.global_position = player.global_position + Vector3(0, 0, 1)
 	await frames(50)
 	check(clips.assigned_animation == "attack", "and claws at the player in reach")
+	game.free()
+
+
+## Spawns a zombie at a spot and kills it with a shot from the player's gun.
+func shoot_dead(game: Node3D, at: Vector3, knockback: float) -> Ragdoll:
+	game._spawn_zombie(at, RandomNumberGenerator.new())
+	var zombie: Zombie = get_nodes_in_group("zombies")[-1]
+	await frames(2)
+	zombie.health = 1.0
+	game.player.gun.knockback = knockback
+	game.player.aim_at(at)
+	game.player.shoot()
+	return get_nodes_in_group("ragdolls")[-1]
+
+
+func bodies_in(node: Node) -> int:
+	return node.find_children("*", "PhysicsBody3D", true, false).size() + node.find_children("*", "Joint3D", true, false).size()
+
+
+## How far `bone` is bent forward from its parent, in degrees. Knees go below 0.
+func bend_of(ragdoll: Ragdoll, bone: String) -> float:
+	var skeleton := ragdoll._skeleton
+	var down := skeleton.get_bone_pose_rotation(skeleton.find_bone(bone)) * Vector3.DOWN
+	return rad_to_deg(atan2(-down.z, -down.y))
+
+
+func test_ragdolls() -> void:
+	var game := await new_game()
+	AdminMenu.invincible = true
+	for zombie: Zombie in get_nodes_of_type(game):
+		zombie.free()
+	seed(5)
+	var thrown := {}
+	for knockback: float in [5.0, 12.0]:
+		var from := Vector3(0, 0, -4)
+		var ragdoll := await shoot_dead(game, from, knockback)
+		check(ragdoll.falling and bodies_in(ragdoll) > 10, "a killed zombie becomes a physics body")
+		check(get_nodes_of_type(game).all(func(z: Zombie) -> bool: return z.is_queued_for_deletion()), "and is no longer a zombie")
+		var waited := 0
+		while ragdoll.falling and waited < 300:
+			await frames(1)
+			waited += 1
+		await frames(2)
+		print("     thrown at %s m/s, it lay still after %.1f s" % [knockback, waited / 60.0])
+		check(not ragdoll.falling and bodies_in(ragdoll) == 0, "once still, nothing of it is physical")
+		var lies := ragdoll.lies_at()
+		check(lies.y > 0.0 and lies.y < 0.45, "it lies on the ground (%.2f m up)" % lies.y)
+		thrown[knockback] = from.z - lies.z
+		ragdoll.free()
+	check(thrown[12.0] > thrown[5.0] + 1.0, "more knockback throws it further (%.1f m, %.1f m)" % [thrown[5.0], thrown[12.0]])
+
+	# Hard against the front wall of the house, which is at z = -8.
+	var town: Town = game.town
+	var wall := Vector3(-6, 0, -7.3)
+	game.player.global_position = wall + Vector3(0, 0, 4)
+	var stopped := await shoot_dead(game, wall, 20.0)
+	await frames(120)
+	check(town.building_at(stopped.lies_at()) < 0, "walls stop a body (%s, thrown from %s)" % [stopped.lies_at(), wall])
+
+	stopped._age = Ragdoll.LIFETIME
+	stopped._settle()
+	await frames(int(Ragdoll.SINK_TIME * 60.0) + 10)
+	check(not is_instance_valid(stopped), "in time it sinks away")
+	AdminMenu.invincible = false
+	game.free()
+
+
+func test_ragdoll_limits() -> void:
+	var game := await new_game()
+	for zombie: Zombie in get_nodes_of_type(game):
+		zombie.free()
+	seed(9)
+	var most_falling := 0
+	var knees := Vector2(INF, -INF)
+	var elbows := Vector2(INF, -INF)
+	for i in Ragdoll.MAX_BODIES + 5:
+		game._spawn_zombie(Vector3(-20 + i % 5 * 3, 0, 20 + i / 5 * 3), RandomNumberGenerator.new())
+		var zombie: Zombie = get_nodes_in_group("zombies")[-1]
+		var way := Vector3.FORWARD.rotated(Vector3.UP, i * 1.3)
+		zombie.take_damage(1000.0, way * (2.0 + i % 4 * 3.0), zombie.global_position + Vector3.UP * 1.4)
+		for step in 8:
+			await process_frame
+			var falling := get_nodes_in_group("ragdolls").filter(func(r: Ragdoll) -> bool: return r.falling)
+			most_falling = maxi(most_falling, falling.size())
+			for ragdoll: Ragdoll in falling:
+				for side: String in ["R", "L"]:
+					var knee := bend_of(ragdoll, "shin_" + side)
+					var elbow := bend_of(ragdoll, "forearm_" + side)
+					knees = Vector2(minf(knees.x, knee), maxf(knees.y, knee))
+					elbows = Vector2(minf(elbows.x, elbow), maxf(elbows.y, elbow))
+	check(most_falling == Ragdoll.MAX_FALLING, "only so many fall at once (%d)" % most_falling)
+	check(get_nodes_in_group("ragdolls").size() <= Ragdoll.MAX_BODIES, "and only so many lie about (%d)" % get_nodes_in_group("ragdolls").size())
+	check(knees.y < 30.0 and knees.x > -160.0, "knees do not bend the wrong way (%s)" % knees)
+	check(elbows.x > -30.0 and elbows.y < 165.0, "nor do elbows (%s)" % elbows)
 	game.free()
