@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-22: AI prepares gun pictures, code draws the pixels
+
+Mark asked for a tool that mixes AI and code to turn real photos of guns into stylized pixel art. Asking an image model for finished pixel art often gives uneven pixels, stray colors and a different look each time, which is wrong for a set of many guns. So AI only cuts the gun out and, in some styles, repaints it more simply. Code then places every pixel from one fixed set of colors.
+
+The models are open and run on our own machine. Paid services would be faster, but cost money for each picture and need a key, which must not be in this public repository.
+
 ## 2026-12-22: Tap to shoot slides the picture, not the camera
 
 To draw the player on the right half, the camera could move aside instead. Then walking north would drift sideways on screen, and tree crowns and walls would hide different things. So the camera stays above the player and only the projection is off-centre. The cost is that tall things at the far left edge lean more.

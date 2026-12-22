@@ -90,6 +90,8 @@ Generated files; change the script, not the output:
 | `make_characters.gd`, with `model_sculptor.gd` | `models/*.glb` and their `.png` |
 | `make_textures.gd` | `textures/*.png` |
 
+Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/README.md), which is Python and not part of the game. Its `styles.py` holds the one look and the colors all guns share. The steel and wood colors match the characters' in `make_characters.gd`.
+
 `player_model.gd` and `zombie_model.gd` play the animations. Walking speed is matched to the feet by `WALK_LENGTH`.
 
 ### Screen
