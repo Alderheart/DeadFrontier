@@ -28,7 +28,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Doors go where the map data suggests: a marked entrance, then the end of a driveway or path, then the side facing the street.
 - Sidewalks must not sit right up against the houses.
 - Trees grow on ordinary streets as well as in parks. Use mapped trees where there are any.
-- Houses get rooms from a set of rules drawn from real houses, written so more can be added. Stairs are objects the player walks up to reach another floor. (Being built.)
+- Houses get rooms from a set of rules drawn from real houses, written so more can be added. Stairs are objects the player walks up to reach another floor. The rules are in [`frontend/HOUSES.md`](../frontend/HOUSES.md).
 - The inside of a building stays dark until the player goes in.
 - OpenFreeMap is the base map, with Overture's details layered on top.
 - For testing, Illinois and North Carolina are loaded ahead of time.
@@ -68,6 +68,9 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Water blocks walking, but bullets fly over it. Streams can be waded. Roads and paths cross water as bridges.
 - Trees stop bullets. Fences stop people but not bullets.
 - Ammo is unlimited; reloading only costs time. An empty hotbar slot cannot fire.
+- Zombies use stairs, both ways. Bullets pass over stair railings.
+- Only the floor the player is on is shown. From outside, every house still looks one floor tall.
+- Shops and other big buildings stay one open room for now. Mark asked for houses first.
 - Areas you leave are emptied of zombies and filled again when you return.
 - The pick-one-of-three upgrades went when waves did. They could come back in another form.
 - Bodies stay for 20 seconds and then sink away, with at most 20 lying about.
