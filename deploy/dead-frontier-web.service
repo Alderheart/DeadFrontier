@@ -2,7 +2,7 @@
 Description=Dead Frontier web build
 
 [Service]
-ExecStart=/usr/bin/caddy run --config /home/ubuntu/dead-frontier/deploy/Caddyfile
+ExecStart=/usr/bin/caddy run --config /home/ubuntu/dead-frontier-live/Caddyfile
 Restart=on-failure
 MemoryMax=150M
 

@@ -1,0 +1,9 @@
+[Unit]
+Description=Put the newest Dead Frontier build live
+
+[Service]
+Type=oneshot
+ExecStart=/home/ubuntu/dead-frontier-live/update.sh
+TimeoutStartSec=15min
+MemoryMax=300M
+Nice=10
