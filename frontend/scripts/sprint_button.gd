@@ -9,8 +9,8 @@ const CIRCLE := preload("res://ui/circle.svg")
 const TIRED_ALPHA := 0.4
 
 ## From the bottom right corner of the screen to the middle of the button.
-## Here it sits above the right stick, clear of where the thumb rests to shoot.
-var center_offset := Vector2(-75, -236):
+## TouchControls sets it, as each style has room for it in another place.
+var center_offset := Vector2.ZERO:
 	set(value):
 		center_offset = value
 		_place()

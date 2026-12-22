@@ -7,6 +7,7 @@ extends Control
 
 signal go_to(lat: float, lon: float, place: String)
 signal clear_zombies
+signal touch_style_picked(id: String)
 signal opened_changed(open: bool)
 
 ## Survives restarts and teleports.
@@ -15,6 +16,8 @@ static var invincible := false
 ## Returns a line about the world, shown at the bottom.
 var info: Callable
 var open_button: Button
+## Touch control style -> the button that picks it.
+var style_buttons := {}
 
 var _panel: Control
 var _field: LineEdit
@@ -111,6 +114,25 @@ func _ready() -> void:
 	close.pressed.connect(toggle)
 	buttons.add_child(close)
 
+	var styles := HBoxContainer.new()
+	styles.add_theme_constant_override("separation", 10)
+	rows.add_child(styles)
+	var styles_label := Label.new()
+	styles_label.text = "Touch controls:"
+	styles.add_child(styles_label)
+	var group := ButtonGroup.new()
+	for id: String in TouchControls.STYLES:
+		var pick := Button.new()
+		pick.name = id
+		pick.text = TouchControls.STYLES[id].name
+		pick.toggle_mode = true
+		pick.button_group = group
+		pick.custom_minimum_size.y = 40
+		pick.button_pressed = id == TouchControls.style
+		pick.pressed.connect(func() -> void: touch_style_picked.emit(id))
+		styles.add_child(pick)
+		style_buttons[id] = pick
+
 	var force := HBoxContainer.new()
 	force.add_theme_constant_override("separation", 10)
 	rows.add_child(force)
@@ -152,6 +174,7 @@ func toggle() -> void:
 	if _panel.visible:
 		_status.text = ""
 		_update_info()
+		style_buttons[TouchControls.style].button_pressed = true
 		if _uses_page_box():
 			_place_page_box()
 		else:

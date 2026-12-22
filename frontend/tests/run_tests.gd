@@ -11,9 +11,11 @@ func _initialize() -> void:
 ## Pass test names after "--" to run only those, e.g. -- test_house test_streaming
 func _run() -> void:
 	var only := OS.get_cmdline_user_args()
+	# Not whatever was last picked on this computer.
+	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_magazine", "test_landscape", "test_zombies_fill_the_map",
-			"test_same_seed_same_arena", "test_touch", "test_door_clues", "test_outdoors", "test_overture",
+			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
 			"test_models", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
@@ -1124,6 +1126,99 @@ func test_touch() -> void:
 	touch(0, button, false)
 	await frames(2)
 	check(pressed[0] == 1, "tapping New run works")
+	game.free()
+
+
+func test_tap_to_shoot() -> void:
+	var original := root.size
+	root.size = Vector2i(844, 390)
+	var game := await new_game()
+	var player: Player = game.player
+	var camera := root.get_camera_3d()
+	var controls: TouchControls = game.touch
+	controls._set_touch_mode(true)
+	var screen := game.get_viewport().get_visible_rect().size
+	var across := func() -> float: return camera.unproject_position(game.camera_rig.global_position).x / screen.x
+	check(absf(across.call() - 0.5) < 0.01, "with two sticks the player is in the middle")
+	game.admin.toggle()
+	game.admin.style_buttons.tap_to_shoot.pressed.emit()
+	game.admin.toggle()
+	check(absf(across.call() - 0.75) < 0.01, "tap to shoot draws the player in the middle of the right half")
+	check(TouchControls._saved_style() == "tap_to_shoot", "the choice is saved on the device")
+	check(controls.sprint_button.get_global_rect().position.y > screen.y * 0.7, "the sprint button moves to the free corner")
+	var here := camera.unproject_position(player.global_position)
+	var north := camera.unproject_position(player.global_position + Vector3.FORWARD * 5.0)
+	check(absf(here.x - north.x) < 1.0 and north.y < here.y, "north is still straight up the screen")
+
+	# No spot that can hold a new zombie may be on screen.
+	var seen := 0
+	for x in range(-60, 61):
+		for z in range(-60, 61):
+			var spot := player.global_position + Vector3(x, 0, z)
+			if game._out_of_view(spot) and Rect2(Vector2.ZERO, screen).grow(-20.0).has_point(camera.unproject_position(spot)) and not camera.is_position_behind(spot):
+				seen += 1
+	check(seen == 0, "zombies are not placed in view on the wide side (%d spots)" % seen)
+
+	var zombie := keep_one_zombie(game)
+	zombie.set_physics_process(false)
+	zombie.max_health = 1.0e6
+	player.global_position = Vector3.ZERO
+	game.camera_rig.global_position = Vector3.ZERO
+	var middle := camera.unproject_position(Vector3.UP * Player.MUZZLE_HEIGHT)
+	for turn in 8:
+		var way := Vector3.FORWARD.rotated(Vector3.UP, turn * TAU / 8.0)
+		zombie.global_position = way * 2.5
+		zombie.health = zombie.max_health
+		player.ammo = 12
+		await frames(20)
+		var spot := camera.unproject_position(zombie.global_position + Vector3.UP * 1.8)
+		check(spot.x > screen.x / 2.0, "a zombie at %d degrees is on the right half" % (turn * 45))
+		touch(1, spot, true)
+		touch(1, spot, false) # gone before physics runs
+		await frames(3)
+		check(zombie.health == zombie.max_health - player.gun.damage, "a quick tap on it hits, once")
+	zombie.global_position = Vector3(0, 0, 40)
+	await frames(30)
+	var ammo := player.ammo
+	touch(0, Vector2(100, 400), true)
+	drag(0, Vector2(100, 340))
+	await frames(5)
+	check(player.velocity.z < -1.0 and player.ammo == ammo, "the left stick moves without firing")
+	touch(1, middle + Vector2(120, 0), true)
+	await frames(40)
+	check(player.ammo <= ammo - 3 and -player.global_basis.z.x > 0.95, "holding keeps firing that way while walking another")
+	touch(1, Vector2.ZERO, false)
+	await frames(1)
+	ammo = player.ammo
+	await frames(40)
+	check(player.ammo == ammo and -player.global_basis.z.z < -0.95, "letting go stops, and the player faces ahead again")
+	touch(1, Vector2(300, 200), true)
+	touch(1, Vector2.ZERO, false)
+	await frames(3)
+	check(player.ammo == ammo - 1 and player.velocity.z < -1.0, "a second finger can shoot on the left half too")
+	await frames(20)
+	ammo = player.ammo
+	touch(1, game.hud.get_node("Minimap").get_global_rect().get_center(), true)
+	touch(1, Vector2.ZERO, false)
+	await frames(3)
+	check(player.ammo == ammo - 1, "taps go through the minimap, which covers ground close to the player")
+	await frames(20)
+	ammo = player.ammo
+	for control: Control in [game.hud.hotbar._slots[0], controls.sprint_button, game.admin.open_button]:
+		touch(1, control.get_global_rect().get_center(), true)
+		await frames(3)
+		touch(1, Vector2.ZERO, false)
+		await frames(3)
+	check(player.ammo == ammo, "taps on the hotbar, sprint button and Admin button do not shoot")
+	touch(0, Vector2.ZERO, false)
+	await frames(2)
+
+	paused = false # the tap on the Admin button opened the menu
+	controls._set_touch_mode(false)
+	check(absf(across.call() - 0.5) < 0.01, "keyboard and mouse put the player back in the middle")
+	controls.set_style(TouchControls.DEFAULT_STYLE)
+	root.size = original
+	await process_frame
 	game.free()
 
 

@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-22: Tap to shoot slides the picture, not the camera
+
+To draw the player on the right half, the camera could move aside instead. Then walking north would drift sideways on screen, and tree crowns and walls would hide different things. So the camera stays above the player and only the projection is off-centre. The cost is that tall things at the far left edge lean more.
+
+Taps on the minimap still shoot in this style, because it covers ground close to the player.
+
 ## 2026-12-22: No code graph for now
 
 We tested two tools that let an agent look up how code connects, against plain text search, on questions about this game.
