@@ -6,4 +6,6 @@ A top-down 3D zombie roguelike on real streets. Play it at https://zombies.foxxe
 - [`backend/`](backend/) is a small Node server. For now it serves map data: OpenStreetMap vector tiles, kept on the server after the first download, and address lookups for the admin menu.
 - [`deploy/`](deploy/) holds the VPS setup: Caddy serves the web build on 127.0.0.1:8060 and sends `/api` to the backend on 127.0.0.1:8070. Both run as systemd user services, and a Cloudflare tunnel adds HTTPS.
 
+Changes go through pull requests. Merging one into `main` builds the game on GitHub and puts it live a few minutes later; see [`deploy/README.md`](deploy/README.md).
+
 Map data © OpenStreetMap contributors (ODbL), served via OpenFreeMap.

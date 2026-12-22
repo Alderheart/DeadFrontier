@@ -14,7 +14,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_magazine", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_door_clues", "test_outdoors", "test_overture",
-			"test_house_plans", "test_stairs"]:
+			"test_models", "test_house_plans", "test_stairs"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -609,7 +609,7 @@ func _holes_in_walls(plan: HousePlan, level: int) -> int:
 				var b := part[i]
 				for n in floori(a.distance_to(b)):
 					var spot := a.lerp(b, (n + 0.5) / floori(a.distance_to(b)))
-					var side := (b - a).orthogonal().normalized() * 0.3
+					var side := (b - a).orthogonal().normalized() * 0.08
 					if plan.room_at(spot + side, level).is_empty() == plan.room_at(spot - side, level).is_empty():
 						continue
 					if not walls.any(func(wall: Dictionary) -> bool: return spot.distance_to(Geometry2D.get_closest_point_to_segment(spot, wall.a, wall.b)) < 0.25):
@@ -896,6 +896,7 @@ func test_magazine() -> void:
 	await frames(2)
 	check(player.is_reloading() and game.touch._fingers.is_empty(), "tapping the panel reloads without moving")
 	touch(0, Vector2.ZERO, false)
+	await frames(2) # deliver the release here, or the next test's game gets it
 	game.free()
 
 
@@ -1059,3 +1060,69 @@ func keep_one_zombie(game: Node3D) -> Zombie:
 
 func get_nodes_of_type(game: Node) -> Array:
 	return game.get_children().filter(func(n: Node) -> bool: return n is Zombie)
+
+
+## Where a bone is, seen from the character: +X right, -Z ahead.
+func bone_at(model: Node3D, bone: String) -> Vector3:
+	var skeleton: Skeleton3D = model.get_node("Model/Skeleton3D")
+	return skeleton.get_bone_global_pose(skeleton.find_bone(bone)).origin
+
+
+## How far the feet travel sideways (x) and ahead (z) over a second.
+func foot_travel(model: Node3D) -> Vector3:
+	var low := Vector3.INF
+	var high := -Vector3.INF
+	for i in 60:
+		await process_frame
+		low = low.min(bone_at(model, "foot_R"))
+		high = high.max(bone_at(model, "foot_R"))
+	return high - low
+
+
+func test_models() -> void:
+	var game := await new_game()
+	var player: Player = game.player
+	player.touch_mode = false
+	var zombie := keep_one_zombie(game)
+	zombie.set_physics_process(false)
+	zombie.global_position = Vector3(0, 0, 40)
+	player.aim_at(player.global_position + Vector3.FORWARD)
+	await frames(30)
+	check((await foot_travel(player.model)).length() < 0.05, "standing, the player's feet stay put")
+	Input.action_press("move_up")
+	await frames(20)
+	var travel := await foot_travel(player.model)
+	check(travel.z > 0.5 and travel.x < 0.3, "walking ahead, the legs stride ahead (%s)" % travel)
+	check(bone_at(player.model, "hand_R").z < -0.35 and bone_at(player.model, "hand_L").z < -0.35, "with both hands on the gun out in front")
+	Input.action_release("move_up")
+	Input.action_press("move_right")
+	await frames(20)
+	travel = await foot_travel(player.model)
+	check(travel.x > 0.5 and travel.z < 0.4, "walking sideways, they stride sideways (%s)" % travel)
+	Input.action_release("move_right")
+	player.holding_gun = false
+	await frames(2)
+	check(not player.model.get_node("Model/Skeleton3D/Pistol").visible, "an empty hotbar slot puts the gun away")
+
+	# Headless runs draw nothing, so nothing counts as on screen.
+	zombie.get_node("OnScreen").queue_free()
+	zombie.model.process_mode = Node.PROCESS_MODE_INHERIT
+	zombie.model.walk(2.5)
+	await frames(20)
+	travel = await foot_travel(zombie.model)
+	check(travel.z > 0.4, "a zombie's legs walk (%s)" % travel)
+	check(bone_at(zombie.model, "hand_L").z < -0.35, "and its arms reach out")
+	var clips: AnimationPlayer = zombie.model.get_node("Model/AnimationPlayer")
+	zombie.set_physics_process(true)
+	zombie.global_position = player.global_position + Vector3(0, 0, 20)
+	zombie.hear_gunshot(zombie.global_position + Vector3(6, 0, 0), 30.0)
+	await frames(60)
+	check(zombie.state == Zombie.State.INVESTIGATING and clips.assigned_animation == "walk", "it walks towards a gunshot")
+	zombie._search_left = 0.0
+	await frames(3)
+	check(zombie.state == Zombie.State.IDLE and clips.assigned_animation == "idle", "and stands again once it gives up")
+	zombie.alert()
+	zombie.global_position = player.global_position + Vector3(0, 0, 1)
+	await frames(50)
+	check(clips.assigned_animation == "attack", "and claws at the player in reach")
+	game.free()

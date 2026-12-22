@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds the browser version, then swaps it into build/web, which is served live.
+# Builds the browser version into build/web. GitHub runs this for every pull
+# request and merge; merged builds go live by themselves (see ../deploy/README.md).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 rm -rf build/web-next build/web-old

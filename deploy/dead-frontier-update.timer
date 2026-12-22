@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for a new Dead Frontier build every minute
+
+[Timer]
+OnActiveSec=10s
+OnUnitInactiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

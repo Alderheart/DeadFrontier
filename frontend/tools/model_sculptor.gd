@@ -1,0 +1,177 @@
+extends RefCounted
+## Sculpts one flat-faced, skinned mesh and paints its pixel-art texture.
+##
+## Shapes are lofts: a stack of angular outlines joined by flat faces. Every face
+## gets its own patch of the texture at the same pixels per meter, and `paint`
+## colours each pixel from where it sits on the body.
+
+const PIXELS_PER_METER := 40.0
+const ATLAS_WIDTH := 128
+const PADDING := 1
+
+var _faces: Array[Dictionary] = []
+
+
+## An outline with its corners cut off. `cut` is how much of each side they take.
+static func octagon(y: float, half_width: float, front: float, back: float, x := 0.0, cut := 0.45) -> PackedVector3Array:
+	var cx := half_width * (1.0 - cut)
+	var cf := front * (1.0 - cut)
+	var cb := back * (1.0 - cut)
+	return PackedVector3Array([
+		Vector3(x + cx, y, -front), Vector3(x + half_width, y, -cf), Vector3(x + half_width, y, cb), Vector3(x + cx, y, back),
+		Vector3(x - cx, y, back), Vector3(x - half_width, y, cb), Vector3(x - half_width, y, -cf), Vector3(x - cx, y, -front)])
+
+
+## A six-sided outline, for limbs. `centre` is its middle.
+static func hexagon(centre: Vector3, half_width: float, half_depth: float) -> PackedVector3Array:
+	var points := PackedVector3Array()
+	for corner: Vector2 in [Vector2(0.5, -1), Vector2(1, 0), Vector2(0.5, 1), Vector2(-0.5, 1), Vector2(-1, 0), Vector2(-0.5, -1)]:
+		points.append(centre + Vector3(corner.x * half_width, 0, corner.y * half_depth))
+	return points
+
+
+## Joins outlines with the same number of corners. Each ring is
+## [outline, {bone index: weight}]. Paint takes (position, normal, noise 0 to 1).
+func loft(rings: Array, paint: Callable, cap_start := true, cap_end := true) -> void:
+	for i in range(1, rings.size()):
+		var low: PackedVector3Array = rings[i - 1][0]
+		var high: PackedVector3Array = rings[i][0]
+		var middle := (_average(low) + _average(high)) / 2.0
+		for k in low.size():
+			var n := (k + 1) % low.size()
+			_add_face([low[k], low[n], high[n], high[k]],
+				[rings[i - 1][1], rings[i - 1][1], rings[i][1], rings[i][1]], middle, paint)
+	for cap: Array in [[cap_start, 0, 1], [cap_end, -1, -2]]:
+		if cap[0]:
+			var outline: PackedVector3Array = rings[cap[1]][0]
+			var weights := []
+			weights.resize(outline.size())
+			weights.fill(rings[cap[1]][1])
+			_add_face(Array(outline), weights, _average(rings[cap[2]][0]), paint)
+
+
+## A pointed shard: an outline drawn to a tip.
+func spike(outline: PackedVector3Array, tip: Vector3, bones: Dictionary, paint: Callable) -> void:
+	var middle := (_average(outline) * 3.0 + tip) / 4.0
+	for k in outline.size():
+		_add_face([outline[k], outline[(k + 1) % outline.size()], tip], [bones, bones, bones], middle, paint)
+	var weights := []
+	weights.resize(outline.size())
+	weights.fill(bones)
+	_add_face(Array(outline), weights, tip, paint)
+
+
+## Moves everything added since `from` (see `mark`), for parts drawn in their own space.
+func transform_from(from: int, by: Transform3D) -> void:
+	for face in _faces.slice(from):
+		face.moved = by
+
+
+func mark() -> int:
+	return _faces.size()
+
+
+## Returns {mesh: ArrayMesh, image: Image}.
+func finish(noise_seed: int) -> Dictionary:
+	var image := _pack_and_paint(noise_seed)
+	var size := Vector2(image.get_size())
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var bones := PackedInt32Array()
+	var weights := PackedFloat32Array()
+	for face in _faces:
+		var by: Transform3D = face.get("moved", Transform3D())
+		for i in range(1, face.points.size() - 1):
+			# Godot's front faces wind clockwise.
+			var corners := [0, i + 1, i]
+			var a: Vector3 = face.points[0]
+			var normal: Vector3 = (face.points[i] - a).cross(face.points[i + 1] - a)
+			if normal.length() < 1e-9:
+				continue
+			for c: int in corners:
+				vertices.append(by * face.points[c])
+				normals.append((by.basis * normal).normalized())
+				uvs.append(face.uvs[c] / size)
+				var joined: Dictionary = face.weights[c]
+				for slot in 4:
+					bones.append(joined.keys()[slot] if slot < joined.size() else 0)
+					weights.append(joined.values()[slot] if slot < joined.size() else 0.0)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_BONES] = bones
+	arrays[Mesh.ARRAY_WEIGHTS] = weights
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return {"mesh": mesh, "image": image}
+
+
+static func _average(points: PackedVector3Array) -> Vector3:
+	var sum := Vector3.ZERO
+	for p in points:
+		sum += p
+	return sum / points.size()
+
+
+## Stores a face, wound so that it looks away from `inside`.
+func _add_face(points: Array, weights: Array, inside: Vector3, paint: Callable) -> void:
+	var normal := Vector3.ZERO
+	for i in range(1, points.size() - 1):
+		normal += (points[i] - points[0]).cross(points[i + 1] - points[0])
+	if normal.length() < 1e-9:
+		return
+	if normal.dot(_average(PackedVector3Array(points)) - inside) < 0.0:
+		points.reverse()
+		weights.reverse()
+		normal = -normal
+	normal = normal.normalized()
+	# Lay the patch out upright, so pixel rows run level around the body.
+	var up := Vector3.UP if absf(normal.y) < 0.9 else Vector3.FORWARD
+	var right := up.cross(normal).normalized()
+	up = normal.cross(right)
+	var low := Vector2.INF
+	var high := -Vector2.INF
+	var flat: Array[Vector2] = []
+	for p: Vector3 in points:
+		var at := Vector2(p.dot(right), -p.dot(up)) * PIXELS_PER_METER
+		flat.append(at)
+		low = low.min(at)
+		high = high.max(at)
+	_faces.append({
+		"points": points, "weights": weights, "paint": paint, "normal": normal,
+		"right": right, "up": up, "flat": flat, "low": low,
+		"depth": points[0].dot(normal), "size": Vector2i((high - low).ceil()) + Vector2i.ONE * PADDING * 2,
+	})
+
+
+func _pack_and_paint(noise_seed: int) -> Image:
+	var order := range(_faces.size())
+	order.sort_custom(func(a: int, b: int) -> bool:
+		return _faces[a].size.y > _faces[b].size.y or (_faces[a].size.y == _faces[b].size.y and a < b))
+	var at := Vector2i.ZERO
+	var row := 0
+	for i: int in order:
+		var size: Vector2i = _faces[i].size
+		if at.x + size.x > ATLAS_WIDTH:
+			at = Vector2i(0, at.y + row)
+			row = 0
+		_faces[i].at = at
+		at.x += size.x
+		row = maxi(row, size.y)
+	var image := Image.create(ATLAS_WIDTH, nearest_po2(at.y + row), false, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = noise_seed
+	for face in _faces:
+		var uvs: Array[Vector2] = []
+		for p: Vector2 in face.flat:
+			uvs.append(p - face.low + Vector2(face.at) + Vector2.ONE * PADDING)
+		face.uvs = uvs
+		for y in face.size.y:
+			for x in face.size.x:
+				var here: Vector2 = (Vector2(x, y) + Vector2.ONE * (0.5 - PADDING) + face.low) / PIXELS_PER_METER
+				var spot: Vector3 = face.right * here.x - face.up * here.y + face.normal * face.depth
+				image.set_pixelv(face.at + Vector2i(x, y), face.paint.call(spot, face.normal, rng.randf()))
+	return image
