@@ -4,9 +4,9 @@ A top-down 3D zombie roguelike on real streets, made with Godot 4.8 and GDScript
 
 Hunt down waves of zombies, which stand idle until they see you or hear your gun, pick one of three upgrades after each wave, and start over when you die. The arena layout and upgrade offers come from a seed.
 
-**Phone controls:** left thumb moves, right thumb aims and fires. Tap the gun panel to reload. Landscape only.
+**Phone controls:** left thumb moves, right thumb aims and fires. Hold SPRINT to run while energy lasts. Tap the gun panel to reload. Landscape only.
 
-**Computer controls:** WASD or arrows to move, mouse to aim, left click or Space to shoot, R to reload, or to restart after dying.
+**Computer controls:** WASD or arrows to move, Shift to sprint, mouse to aim, left click or Space to shoot, R to reload, or to restart after dying.
 
 - `tools/test.sh` runs the headless gameplay tests.
 - `tools/export_web.sh` builds the browser version into `build/web`. Merging into `main` does this on GitHub and puts the result live.

@@ -12,11 +12,14 @@ const CIRCLE := preload("res://ui/circle.svg")
 
 @onready var player: Player = owner.get_node("../Player")
 @onready var gun_panel: GunPanel = $"../GunPanel"
+@onready var sprint_button: SprintButton = $Sprint
 
 ## Off while a menu is open, so thumbs can reach its buttons.
 var enabled := true:
 	set(value):
 		enabled = value
+		if is_node_ready():
+			sprint_button.visible = value
 		_release_all()
 
 # Finger index -> { "left": bool, "origin": Vector2, "now": Vector2 }
