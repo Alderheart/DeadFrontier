@@ -1,7 +1,7 @@
 class_name AdminMenu
 extends Control
-## Testing tools. Opens with the ` key, or the Admin button that shows when the
-## page address has ?admin in it. Pauses the game while open.
+## Testing tools. Opens with the ` key or the Admin button at the top right.
+## Pauses the game while open.
 ##
 ## "Go to" takes an address or "lat, lon" and starts a run there.
 

@@ -2,7 +2,7 @@
 
 A top-down 3D zombie roguelike on real streets, made with Godot 4.8 and GDScript.
 
-Hunt down waves of zombies, which stand idle until they see you or hear your gun, pick one of three upgrades after each wave, and start over when you die. The arena layout and upgrade offers come from a seed.
+Explore while zombies stand idle, outdoors and in dark buildings, until they see you or hear your gun. Start over when you die. For how the code fits together, see the [game guide](../docs/game-guide.md).
 
 **Phone controls:** left thumb moves, right thumb aims and fires. Tap the gun panel to reload. Landscape only.
 
@@ -16,4 +16,3 @@ Hunt down waves of zombies, which stand idle until they see you or hear your gun
 - The **Admin** button (top right, or the ` key) takes an address or "lat, lon" and starts a run there. `?lat=...&lon=...` in the page address does the same.
 - `guns/` holds one file per gun: icon, damage, fire rate, magazine, reload time and how far away zombies hear it (`hearing_range`, in meters).
 - `models/` holds the player, pistol and zombie. `tools/make_characters.gd` makes their meshes, pixel-art textures and animations; edit it and run it again to change them. `player_model.gd` and `zombie_model.gd` play the animations.
-- `scripts/upgrades.gd` holds the upgrade pool.
