@@ -1,0 +1,7 @@
+{
+  "_comment": "Areas fetched from Overture ahead of time by tools/overture-preload.js. Boxes in degrees; each includes a little of the states around it. For testing; change freely.",
+  "regions": [
+    { "name": "illinois", "west": -91.52, "south": 36.97, "east": -87.49, "north": 42.51 },
+    { "name": "north-carolina", "west": -84.33, "south": 33.84, "east": -75.45, "north": 36.59 }
+  ]
+}

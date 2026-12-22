@@ -28,6 +28,10 @@ signal chunk_built(chunk: Vector2i)
 signal chunk_freed(chunk: Vector2i)
 
 const CROWN_SHADER := preload("res://shaders/tree_crown.gdshader")
+const GROUND_SHADER := preload("res://shaders/ground.gdshader")
+const GRASS := preload("res://textures/grass.png")
+const ASPHALT := preload("res://textures/asphalt.png")
+const CONCRETE := preload("res://textures/concrete.png")
 
 var world: WorldMap
 var loader: MapLoader
@@ -75,14 +79,16 @@ func _ready() -> void:
 	var wood := StandardMaterial3D.new()
 	wood.albedo_color = Color(0.4, 0.29, 0.2)
 	wood.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var asphalt := StandardMaterial3D.new()
-	asphalt.albedo_color = Color("34383a")
-	asphalt.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var paving: StandardMaterial3D = asphalt.duplicate()
-	paving.albedo_color = Color("6f6a5e")
-	var land := StandardMaterial3D.new()
-	land.vertex_color_use_as_albedo = true
-	land.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var asphalt := _ground_material(ASPHALT)
+	asphalt.set_shader_parameter("ragged_edge", true)
+	asphalt.set_shader_parameter("edge_width", 0.6)
+	# Warmed a little against the cool night light, so it reads as grey.
+	asphalt.set_shader_parameter("tint", Color(1.0, 0.95, 0.86))
+	var paving := _ground_material(CONCRETE)
+	paving.set_shader_parameter("ragged_edge", true)
+	paving.set_shader_parameter("edge_width", 0.3)
+	var land := _ground_material(GRASS)
+	land.set_shader_parameter("vertex_tint", true)
 	var water := StandardMaterial3D.new()
 	water.albedo_color = WorldMap.AREA_COLORS.water
 	water.roughness = 0.15
@@ -100,12 +106,27 @@ func _ready() -> void:
 	_ground.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(240, 240)
-	var grass := StandardMaterial3D.new()
-	grass.albedo_color = Color("4a5240")
-	plane.material = grass
+	plane.material = _ground_material(GRASS)
 	_ground.mesh = plane
 	_ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_ground)
+
+
+## The pixel-art ground material for a texture (see shaders/ground.gdshader).
+static func _ground_material(texture: Texture2D) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = GROUND_SHADER
+	material.set_shader_parameter("albedo_texture", texture)
+	material.set_shader_parameter("texture_pixels", float(texture.get_width()))
+	# Average brightness, in the linear colour the shader works in.
+	var image := texture.get_image()
+	var total := 0.0
+	for y in image.get_height():
+		for x in image.get_width():
+			var c := image.get_pixel(x, y).srgb_to_linear()
+			total += c.r * 0.3 + c.g * 0.59 + c.b * 0.11
+	material.set_shader_parameter("average", total / (image.get_width() * image.get_height()))
+	return material
 
 
 func _exit_tree() -> void:
@@ -178,10 +199,19 @@ func _process(delta: float) -> void:
 	if chunk != _planned_from or _plan_timer <= 0.0:
 		_plan(chunk)
 	# One chunk a frame, nearest first, so building never stalls the game for long.
+	var built := false
 	for wanted in _wanted:
 		if not chunks.has(wanted) and world.chunk_ready(wanted):
 			_build(wanted)
+			built = true
 			break
+	# Otherwise get one chunk's trees and fences ready, out to a ring past the
+	# chunks built, since building a chunk looks at its neighbours too.
+	if not built:
+		for x in range(-LOAD_RING - 1, LOAD_RING + 2):
+			for y in range(-LOAD_RING - 1, LOAD_RING + 2):
+				if world.prepare(chunk + Vector2i(x, y)):
+					return
 
 
 ## Works out which chunks to keep, frees the rest and asks for tiles.
@@ -236,7 +266,7 @@ func _is_queued(at: Vector2i) -> bool:
 	return at == _reading_tile or _to_read.any(func(job: Array) -> bool: return job[0] == at)
 
 
-func _on_tile_loaded(at: Vector2i, bytes: PackedByteArray, ok: bool, entrances: Array = []) -> void:
+func _on_tile_loaded(at: Vector2i, bytes: PackedByteArray, ok: bool, extras: Dictionary = {}) -> void:
 	if world.has_tile(at) or _is_queued(at):
 		return
 	if not ok:
@@ -247,7 +277,7 @@ func _on_tile_loaded(at: Vector2i, bytes: PackedByteArray, ok: bool, entrances: 
 		else:
 			_retry_at[at] = Time.get_ticks_msec() / 1000.0 + RETRY_TIME
 		return
-	_to_read.append([at, bytes, entrances])
+	_to_read.append([at, bytes, extras])
 	_read_next()
 
 
@@ -261,7 +291,7 @@ func _read_next() -> void:
 	var budget := FrameBudget.new(get_tree(), _read_ms)
 	var tile: VectorTile = await VectorTile.decode(job[1], PackedStringArray(WorldMap.LAYERS), budget)
 	budget.usec = int(_read_ms * 1000.0)
-	await world.add_tile(job[0], tile, budget, job[2])
+	await world.add_tile(job[0], tile, budget, job[2].get("entrances", []), job[2].get("overture", {}))
 	_loaded_count += 1
 	_reading = false
 	_reading_tile = Vector2i(1 << 30, 0)

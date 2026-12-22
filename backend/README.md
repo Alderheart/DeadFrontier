@@ -11,7 +11,16 @@ node server.js            # listens on 127.0.0.1:8070
 | `GET /api/health` | `{ "ok": true }` |
 | `GET /api/tiles/14/{x}/{y}.pbf` | An OpenStreetMap vector tile with buildings and roads (zoom 14 only), gzipped |
 | `GET /api/geocode?q=...` | `{ "lat", "lon", "name" }` for an address, or 404 |
+| `GET /api/entrances/14/{x}/{y}.json` | Doors and single trees marked in OpenStreetMap, from Overpass |
+| `GET /api/overture/14/{x}/{y}.json` | Overture buildings (use, height, floors; outlines of ones OpenStreetMap lacks), fences and businesses |
 
-Tiles come from [OpenFreeMap](https://openfreemap.org) and are kept in `cache/tiles` for 30 days, so each one is downloaded once for all players. If OpenFreeMap is down, older cached tiles are still served. Address lookups go to Nominatim (at most one a second, as its rules ask), with Photon as a backup, and are cached in `cache/geocode`.
+Everything fetched is kept in one SQLite database, `cache/backend.sqlite`, through `store.js` (Node's built-in `node:sqlite`). Tiles come from [OpenFreeMap](https://openfreemap.org) and are kept for 30 days, so each one is downloaded once for all players; if OpenFreeMap is down, older tiles are still served. Address lookups go to Nominatim (at most one a second, as its rules ask), with Photon as a backup.
+
+## Overture Maps
+
+[Overture](https://overturemaps.org) adds what OpenStreetMap tiles lack: building use, height and floor count, buildings traced from imagery, fences and walls, and businesses. `overture.js` uses [DuckDB](https://duckdb.org) (`~/.local/bin/duckdb`, or set `DUCKDB`) to read Overture's public files for an area and stores one row per thing, keyed by zoom 14 tile.
+
+- Regions in `overture-regions.json` (for now Illinois and North Carolina) are fetched ahead of time with `node tools/overture-preload.js`, in squares of 48 tiles. It takes about 25 s a square and skips squares already done, so it can be rerun after an interruption. On the VPS it runs as a one-off user unit: `systemd-run --user --unit=dead-frontier-overture-preload -p MemoryMax=1500M ... node tools/overture-preload.js`.
+- Anywhere else, the first request for a tile answers `available: false` and fetches the 4 x 4 tiles around it in the background (about 30 s); later requests get the data. The game does without until then.
 
 Settings come from the environment: `PORT`, `HOST` and `CACHE_DIR`. On the VPS it runs as the `dead-frontier-backend` user service; see `../deploy/`.

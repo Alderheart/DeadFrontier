@@ -34,6 +34,7 @@ func build(world: WorldMap, at: Vector2i, materials: Dictionary, nav_map: RID) -
 	_add_land(world, materials)
 	_add_roads(world, materials)
 	_add_trees(world, materials)
+	_add_fences(world)
 	_add_crates(world)
 	_add_buildings(world, materials)
 	_add_navigation(world, nav_map)
@@ -122,13 +123,7 @@ func _add_roads(world: WorldMap, materials: Dictionary) -> void:
 	var paths := MeshBuilder.new()
 	for road: Dictionary in world.roads_in(chunk):
 		var target := paths if road.footpath else roads
-		var points: PackedVector2Array = road.points
-		var half_width: float = road.width / 2.0
-		for i in points.size():
-			target.add_flat(_circle(points[i], half_width), 0.0, Vector2.ZERO, Vector2.ZERO)
-			if i > 0:
-				var side := (points[i] - points[i - 1]).orthogonal().normalized() * half_width
-				target.add_flat(PackedVector2Array([points[i - 1] - side, points[i] - side, points[i] + side, points[i - 1] + side]), 0.0, Vector2.ZERO, Vector2.ZERO)
+		target.add_strip(road.points, road.width / 2.0, 0.0)
 	var road_mesh := _add_mesh("Roads", roads.commit(), materials.asphalt, false)
 	var path_mesh := _add_mesh("Footpaths", paths.commit(), materials.paving, false)
 	if road_mesh:
@@ -209,6 +204,45 @@ func _add_trees(world: WorldMap, materials: Dictionary) -> void:
 	_add_mesh("Crowns", crowns.commit(), materials.crown, true)
 
 
+const FENCE_COLORS := { "fence": Color("8a6a46"), "wall": Color("8b857b"), "hedge": Color("3f5e2f") }
+
+
+## Fences, walls and hedges: they stop people, but not bullets, like water.
+func _add_fences(world: WorldMap) -> void:
+	var fences := world.fences_of(chunk)
+	if fences.is_empty():
+		return
+	var boxes := MeshBuilder.new()
+	var body := StaticBody3D.new()
+	body.name = "Fences"
+	body.collision_layer = WATER_LAYER
+	body.collision_mask = 0
+	add_child(body)
+	for fence: Dictionary in fences:
+		var shape_of: Array = WorldMap.FENCE_SHAPES[fence.kind]
+		var height: float = shape_of[0]
+		var thickness: float = shape_of[1]
+		boxes.color = FENCE_COLORS[fence.kind]
+		var points: PackedVector2Array = fence.points
+		for i in range(1, points.size()):
+			var a := points[i - 1]
+			var b := points[i]
+			if a.distance_to(b) < 0.05:
+				continue
+			boxes.add_box(a, b, 0.0, height, thickness, Vector2.ZERO, Vector2.ZERO)
+			var shape := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = Vector3(a.distance_to(b), height, maxf(thickness, 0.15))
+			shape.shape = box
+			var centre := (a + b) / 2.0
+			shape.position = Vector3(centre.x, height / 2.0, centre.y)
+			shape.rotation.y = -(b - a).angle()
+			body.add_child(shape)
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	_add_mesh("Fences", boxes.commit(), material, true)
+
+
 ## A low-poly crown: two eight-sided cones, joined at the widest ring.
 static func _add_crown(builder: MeshBuilder, at: Vector2, radius: float, bottom: float, top: float, turn: float) -> void:
 	var waist := lerpf(bottom, top, 0.4)
@@ -282,6 +316,11 @@ func _add_navigation(world: WorldMap, nav_map: RID) -> void:
 	for at in WorldMap.chunks_in(near):
 		for piece in world.water_in(at):
 			source.add_obstruction_outline(piece)
+	for fence: Dictionary in world.fences_near(near):
+		var points: PackedVector2Array = fence.points
+		for i in range(1, points.size()):
+			if points[i - 1].distance_to(points[i]) > 0.05:
+				source.add_obstruction_outline(_box_outline(points[i - 1], points[i], maxf(WorldMap.FENCE_SHAPES[fence.kind][1], 0.15)))
 	for tree: Dictionary in world.trees_near(near):
 		source.add_obstruction_outline(WorldMap._rect_polygon(Rect2(tree.at, Vector2.ZERO).grow(WorldMap.TRUNK_RADIUS)))
 	var polygon := NavigationPolygon.new()
@@ -324,6 +363,14 @@ const MINIMAP_PATH := Color(0.42, 0.40, 0.35)
 const MINIMAP_BUILDING := Color(0.78, 0.77, 0.74)
 const MINIMAP_CRATE := Color(0.55, 0.42, 0.28)
 const MINIMAP_TREE := Color(0.20, 0.32, 0.18)
+## Buildings on the minimap are tinted by use, where Overture knows it.
+const MINIMAP_USES := {
+	"house": Color(0.82, 0.78, 0.70), "residential": Color(0.82, 0.78, 0.70),
+	"commercial": Color(0.70, 0.76, 0.84), "retail": Color(0.70, 0.76, 0.84),
+	"industrial": Color(0.66, 0.64, 0.62), "civic": Color(0.84, 0.72, 0.68),
+	"education": Color(0.84, 0.72, 0.68), "religious": Color(0.80, 0.74, 0.84),
+	"medical": Color(0.86, 0.70, 0.70), "outbuilding": Color(0.72, 0.70, 0.66),
+}
 
 
 func _add_minimap(world: WorldMap) -> void:
@@ -356,7 +403,12 @@ func _add_minimap(world: WorldMap) -> void:
 			add.call(WorldMap._rect_polygon(crate.rect), MINIMAP_CRATE)
 	for id in world.buildings_in(chunk):
 		if world.owners[id] == chunk:
-			add.call(world.buildings[id], MINIMAP_BUILDING)
+			add.call(world.buildings[id], MINIMAP_USES.get(world.use_of(id), MINIMAP_BUILDING))
+	for fence: Dictionary in world.fences_of(chunk):
+		var line: PackedVector2Array = fence.points
+		for i in range(1, line.size()):
+			if line[i - 1].distance_to(line[i]) > 0.05:
+				add.call(_box_outline(line[i - 1], line[i], 0.6), FENCE_COLORS[fence.kind])
 	if points.is_empty():
 		return
 	var arrays := []

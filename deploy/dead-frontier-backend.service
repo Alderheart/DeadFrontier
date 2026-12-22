@@ -7,7 +7,7 @@ ExecStart=/usr/bin/node /home/ubuntu/dead-frontier/backend/server.js
 Environment=PORT=8070
 Environment=CACHE_DIR=/home/ubuntu/dead-frontier/backend/cache
 Restart=on-failure
-MemoryMax=200M
+MemoryMax=1200M
 
 [Install]
 WantedBy=default.target

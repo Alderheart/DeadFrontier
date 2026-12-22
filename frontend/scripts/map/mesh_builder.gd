@@ -20,6 +20,35 @@ func add_triangle(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, uv: Vecto
 		uv2s.append(uv2)
 
 
+## A triangle with its own UV at each corner.
+func add_triangle_uvs(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, ua: Vector2, ub: Vector2, uc: Vector2) -> void:
+	vertices.append_array([a, b, c])
+	uvs.append_array([ua, ub, uc])
+	for i in 3:
+		normals.append(normal)
+		colors.append(color)
+		uv2s.append(Vector2.ZERO)
+
+
+## A strip along a line on the ground, with rounded joints. UV.x runs from -1 to
+## 1 across it and UV.y holds its half width, for shaders that soften its sides.
+func add_strip(points: PackedVector2Array, half_width: float, height: float) -> void:
+	var at := func(p: Vector2) -> Vector3: return Vector3(p.x, height, p.y)
+	for i in points.size():
+		var middle := points[i]
+		for k in 10:
+			var p := middle + Vector2.from_angle(TAU * k / 10.0) * half_width
+			var q := middle + Vector2.from_angle(TAU * (k + 1) / 10.0) * half_width
+			add_triangle_uvs(at.call(middle), at.call(q), at.call(p), Vector3.UP, Vector2(0, half_width), Vector2(1, half_width), Vector2(1, half_width))
+		if i > 0:
+			var a := points[i - 1]
+			var side := (middle - a).orthogonal().normalized() * half_width
+			var left := Vector2(-1, half_width)
+			var right := Vector2(1, half_width)
+			add_triangle_uvs(at.call(a - side), at.call(middle - side), at.call(middle + side), Vector3.UP, left, left, right)
+			add_triangle_uvs(at.call(a - side), at.call(middle + side), at.call(a + side), Vector3.UP, left, right, right)
+
+
 func add_quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3, uv: Vector2, uv2: Vector2) -> void:
 	add_triangle(a, b, c, normal, uv, uv2)
 	add_triangle(a, c, d, normal, uv, uv2)

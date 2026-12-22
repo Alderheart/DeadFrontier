@@ -6,10 +6,14 @@
 //   GET /api/entrances/14/{x}/{y}.json -> { available, points: [[lat, lon, kind]] }
 //     (marked doors, plus single trees with kind "tree")
 //       doors marked in OpenStreetMap inside a tile, from Overpass
+//   GET /api/overture/14/{x}/{y}.json -> { available, buildings, fences, places }
+//     building types, heights and floors, fences and businesses from Overture
 //
-// Tiles come from OpenFreeMap and are kept on disk, so each one is downloaded
-// once for every player. Addresses go to Nominatim, with Photon as a backup.
-// Map data is (c) OpenStreetMap contributors, under the ODbL.
+// Everything fetched is kept in SQLite (store.js), so each tile is downloaded
+// once for every player. Tiles come from OpenFreeMap; addresses go to
+// Nominatim, with Photon as a backup; Overture comes via DuckDB (overture.js).
+// Map data is (c) OpenStreetMap contributors, under the ODbL, and Overture
+// Maps Foundation and contributors.
 //
 // No packages needed: Node 22 or newer.
 
@@ -18,6 +22,8 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
+const { Store } = require('./store');
+const { Overture } = require('./overture');
 
 const PORT = Number(process.env.PORT || 8070);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -32,9 +38,10 @@ const TEMPLATE_MAX_AGE_MS = 6 * 3600 * 1000;
 // Nominatim asks for at most one request a second.
 const GEOCODE_GAP_MS = 1100;
 
-fs.mkdirSync(path.join(CACHE, 'tiles'), { recursive: true });
-fs.mkdirSync(path.join(CACHE, 'geocode'), { recursive: true });
-fs.mkdirSync(path.join(CACHE, 'entrances'), { recursive: true });
+const store = new Store(path.join(CACHE, 'backend.sqlite'));
+const moved = store.importFileCache(CACHE);
+if (moved) console.log(`Moved ${moved} cached tiles into SQLite`);
+const overture = new Overture(store, CACHE);
 
 // Public Overpass servers, tried in turn. They are often busy or down.
 const OVERPASS = [
@@ -71,45 +78,37 @@ async function tileTemplate() {
   return template;
 }
 
-// Returns the tile gzipped, from disk or downloaded. Null when it cannot be had.
+// Returns the tile gzipped, stored or downloaded. Null when it cannot be had.
 async function tile(x, y) {
-  const file = path.join(CACHE, 'tiles', `${ZOOM}_${x}_${y}.pbf.gz`);
-  try {
-    const stat = fs.statSync(file);
-    if (Date.now() - stat.mtimeMs < TILE_MAX_AGE_DAYS * 86400 * 1000) return fs.readFileSync(file);
-  } catch {}
+  const kept = store.tile(ZOOM, x, y);
+  if (kept && Date.now() - kept.fetchedAt < TILE_MAX_AGE_DAYS * 86400 * 1000) return kept.data;
   const key = `${x}/${y}`;
   if (!inFlight.has(key)) {
-    inFlight.set(key, download(x, y, file).finally(() => inFlight.delete(key)));
+    inFlight.set(key, download(x, y, kept).finally(() => inFlight.delete(key)));
   }
   return inFlight.get(key);
 }
 
-async function download(x, y, file) {
+async function download(x, y, kept) {
   const url = (await tileTemplate())?.replace('{z}', ZOOM).replace('{x}', x).replace('{y}', y);
-  if (!url) return staleOrNull(file);
+  if (!url) return kept?.data || null;
   try {
     const reply = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(15000) });
     if (reply.status === 204 || reply.status === 404) {
       // Empty land or sea.
       const empty = zlib.gzipSync(Buffer.alloc(0));
-      fs.writeFileSync(file, empty);
+      store.putTile(ZOOM, x, y, empty);
       return empty;
     }
     if (!reply.ok) throw new Error(`HTTP ${reply.status}`);
     const body = zlib.gzipSync(Buffer.from(await reply.arrayBuffer()), { level: 9 });
-    const temporary = `${file}.${process.pid}.tmp`;
-    fs.writeFileSync(temporary, body);
-    fs.renameSync(temporary, file);
+    store.putTile(ZOOM, x, y, body);
     return body;
   } catch (error) {
     console.warn(`Tile ${x},${y} failed:`, error.message);
-    return staleOrNull(file);
+    // An old copy is better than none.
+    return kept?.data || null;
   }
-}
-
-function staleOrNull(file) {
-  try { return fs.readFileSync(file); } catch { return null; }
 }
 
 let lastGeocode = 0;
@@ -117,10 +116,10 @@ const geocodeQueue = [];
 
 async function geocode(query) {
   const key = query.toLowerCase().replace(/\s+/g, ' ').trim();
-  const file = path.join(CACHE, 'geocode', `${require('node:crypto').createHash('sha1').update(key).digest('hex')}.json`);
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
+  const kept = store.geocode(key);
+  if (kept) return kept;
   const found = (await nominatim(key)) || (await photon(key));
-  if (found) fs.writeFileSync(file, JSON.stringify(found));
+  if (found) store.putGeocode(key, found);
   return found;
 }
 
@@ -179,20 +178,17 @@ function tileBounds(x, y) {
 
 // Doors (entrance=*) and single trees (natural=tree) marked in OpenStreetMap inside a tile. Kept on disk once found.
 async function entrances(x, y) {
-  const file = path.join(CACHE, 'entrances', `${ZOOM}_${x}_${y}_v2.json`);
-  try {
-    const stat = fs.statSync(file);
-    if (Date.now() - stat.mtimeMs < TILE_MAX_AGE_DAYS * 86400 * 1000) return JSON.parse(fs.readFileSync(file, 'utf8'));
-  } catch {}
-  if (Date.now() < overpassDownUntil) return staleEntrances(file);
+  const kept = store.entrances(x, y);
+  if (kept && Date.now() - kept.fetchedAt < TILE_MAX_AGE_DAYS * 86400 * 1000) return kept.result;
+  if (Date.now() < overpassDownUntil) return kept?.result || { available: false, points: [] };
   const key = `entrances ${x}/${y}`;
   if (!inFlight.has(key)) {
-    inFlight.set(key, fetchEntrances(x, y, file).finally(() => inFlight.delete(key)));
+    inFlight.set(key, fetchEntrances(x, y, kept).finally(() => inFlight.delete(key)));
   }
   return inFlight.get(key);
 }
 
-async function fetchEntrances(x, y, file) {
+async function fetchEntrances(x, y, kept) {
   const b = tileBounds(x, y);
   const box = `(${b.south},${b.west},${b.north},${b.east})`;
   const query = `[out:json][timeout:15];(node["entrance"]${box};node["natural"="tree"]${box};);out;`;
@@ -211,18 +207,14 @@ async function fetchEntrances(x, y, file) {
         .filter((e) => e.type === 'node')
         .map((e) => [e.lat, e.lon, e.tags?.natural === 'tree' && !e.tags?.entrance ? 'tree' : String(e.tags?.entrance || 'yes')]);
       const result = { available: true, points };
-      fs.writeFileSync(file, JSON.stringify(result));
+      store.putEntrances(x, y, result);
       return result;
     } catch (error) {
       console.warn(`Overpass ${server} failed for ${x},${y}:`, error.message);
     }
   }
   overpassDownUntil = Date.now() + OVERPASS_RETRY_MS;
-  return staleEntrances(file);
-}
-
-function staleEntrances(file) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return { available: false, points: [] }; }
+  return kept?.result || { available: false, points: [] };
 }
 
 function send(response, status, body, headers = {}) {
@@ -262,6 +254,21 @@ const server = http.createServer(async (request, response) => {
       const size = 1 << ZOOM;
       if (z !== ZOOM || x >= size || y >= size) return sendJson(response, 404, { error: `only zoom ${ZOOM} tiles` });
       return sendJson(response, 200, await entrances(x, y));
+    }
+
+    const extra = url.pathname.match(/^\/api\/overture\/(\d+)\/(\d+)\/(\d+)\.json$/);
+    if (extra) {
+      const [z, x, y] = extra.slice(1).map(Number);
+      const size = 1 << ZOOM;
+      if (z !== ZOOM || x >= size || y >= size) return sendJson(response, 404, { error: `only zoom ${ZOOM} tiles` });
+      const body = zlib.gzipSync(JSON.stringify(overture.tile(x, y)));
+      const gzip = /\bgzip\b/.test(request.headers['accept-encoding'] || '');
+      return send(response, 200, gzip ? body : zlib.gunzipSync(body), {
+        'Content-Type': 'application/json',
+        ...(gzip ? { 'Content-Encoding': 'gzip' } : {}),
+        'Cache-Control': 'no-cache',
+        Vary: 'Accept-Encoding',
+      });
     }
 
     if (url.pathname === '/api/geocode') {

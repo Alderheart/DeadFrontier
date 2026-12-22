@@ -13,7 +13,7 @@ func _run() -> void:
 	var only := OS.get_cmdline_user_args()
 	for test in ["test_movement", "test_shooting", "test_zombies_idle_until_close", "test_house", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_magazine", "test_landscape", "test_zombies_fill_the_map",
-			"test_same_seed_same_arena", "test_touch", "test_door_clues", "test_outdoors"]:
+			"test_same_seed_same_arena", "test_touch", "test_door_clues", "test_outdoors", "test_overture"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -405,6 +405,95 @@ func test_outdoors() -> void:
 		piece.release_navigation()
 		piece.free()
 	print("     slowest busy chunk built in %.1f ms" % (worst / 1000.0))
+	game.free()
+
+
+func test_overture() -> void:
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
+	var plain := WorldMap.new(40.7945, -80.1365)
+	await plain.add_tile(Vector2i(4544, 6155), tile)
+	plain.fixed = true
+	# Without Overture, houses in residential areas get backyard fences.
+	var generated := 0
+	var bad := 0
+	var start := Time.get_ticks_msec()
+	for chunk: Vector2i in plain._chunk_areas:
+		for fence: Dictionary in plain.fences_of(chunk):
+			generated += 1
+			var points: PackedVector2Array = fence.points
+			var far_end := points[0] if plain.building_at(points[1], 0.4) >= 0 else points[1]
+			if plain._near_road(far_end, 0.5) or plain.in_water(far_end):
+				bad += 1
+	print("     %d backyard fence sides worked out in %d ms" % [generated, Time.get_ticks_msec() - start])
+	check(generated > 100 and bad == 0, "houses get backyard fences clear of roads and water (%d sides, %d bad)" % [generated, bad])
+
+	# With Overture: facts for a mapped building, a traced building, a business, a fence.
+	var world := WorldMap.new(40.7945, -80.1365)
+	var house := -1
+	for id in plain.buildings_near(Rect2(-200, -200, 400, 400)):
+		if WorldMap._area(plain.buildings[id]) / 4.0 > 60.0 and WorldMap._area(plain.buildings[id]) / 4.0 < 200.0:
+			house = id
+			break
+	var shop := (house + 7) % plain.buildings.size()
+	var lon_lat := func(p: Vector2) -> Array:
+		var ll := plain.to_lat_lon(p)
+		return [ll.y, ll.x]
+	var house_middle := WorldMap._middle(plain.buildings[house])
+	# An empty spot for a building only imagery shows.
+	var box := plain.tile_rect_of(Vector2i(4544, 6155))
+	var empty := box.get_center()
+	var tries := 0
+	while not (plain.is_open(empty, 12.0) and box.grow(-20.0).has_point(empty)) and tries < 2000:
+		empty = box.get_center() + Vector2.from_angle(tries * 2.4) * tries * 1.5
+		tries += 1
+	var traced := []
+	for corner: Vector2 in [Vector2(-8, -6), Vector2(8, -6), Vector2(8, 6), Vector2(-8, 6), Vector2(-8, -6)]:
+		traced.append(lon_lat.call(empty + corner))
+	var fence_at := house_middle + Vector2(0, 30)
+	var overture := { "available": true, "buildings": [
+		{ "c": lon_lat.call(house_middle), "h": 7.5, "f": 2, "cl": "house", "st": "residential", "o": true },
+		{ "c": lon_lat.call(empty), "g": { "type": "Polygon", "coordinates": [traced] } },
+		{ "c": lon_lat.call(house_middle + Vector2(0.3, 0.3)), "g": { "type": "Polygon", "coordinates": [[lon_lat.call(house_middle + Vector2(-3, -3)), lon_lat.call(house_middle + Vector2(3, -3)), lon_lat.call(house_middle + Vector2(3, 3)), lon_lat.call(house_middle + Vector2(-3, 3)), lon_lat.call(house_middle + Vector2(-3, -3))]] } },
+	], "places": [
+		{ "c": lon_lat.call(WorldMap._middle(plain.buildings[shop])), "cl": "casual_eatery", "st": "food_and_drink", "n": "Test Diner" },
+	], "fences": [
+		{ "cl": "fence", "g": { "type": "LineString", "coordinates": [lon_lat.call(fence_at), lon_lat.call(fence_at + Vector2(10, 0))] } },
+	] }
+	await world.add_tile(Vector2i(4544, 6155), tile, null, [], overture)
+	world.fixed = true
+	check(world.buildings.size() == plain.buildings.size() + 1, "a building only imagery shows is added, one already mapped is not (%d more)" % (world.buildings.size() - plain.buildings.size()))
+	var facts := world.facts_of(house)
+	check(facts.floors == 2 and is_equal_approx(facts.height, 7.5) and world.use_of(house) == "house", "a mapped building gets its floors, height and use")
+	check(world.facts_of(shop).name == "Test Diner" and world.use_of(shop) == "commercial", "a business makes its building commercial")
+	var data_fences := []
+	for chunk in WorldMap.chunks_in(Rect2(fence_at, Vector2.ZERO).grow(1.0)):
+		data_fences.append_array(world.fences_of(chunk).filter(func(f: Dictionary) -> bool: return f.points.size() == 2 and f.points[0].distance_to(fence_at) < 0.5))
+	check(data_fences.size() == 1, "fences from the map are kept")
+	check(not world.is_open(fence_at + Vector2(5, 0), 0.5), "a fence is not open ground")
+	await game_with_fences_check(world)
+
+
+func game_with_fences_check(world: WorldMap) -> void:
+	var game := await new_game(7, world)
+	var town: Town = game.town
+	var chunk_with: Vector2i = Vector2i(1 << 30, 0)
+	var nearest := INF
+	var here := Vector2(game.player.global_position.x, game.player.global_position.z)
+	for chunk: Vector2i in world._chunk_areas:
+		if not world.fences_of(chunk).is_empty() and Vector2(chunk).distance_to(Vector2(WorldMap.chunk_of(here))) < nearest:
+			nearest = Vector2(chunk).distance_to(Vector2(WorldMap.chunk_of(here)))
+			chunk_with = chunk
+	var fence: Dictionary = world.fences_of(chunk_with)[0]
+	var middle: Vector2 = (fence.points[0] + fence.points[1]) / 2.0
+	await town.build_around(middle)
+	await physics_frame
+	var side: Vector2 = (fence.points[1] - fence.points[0]).orthogonal().normalized()
+	var from := Vector3(middle.x + side.x * 2.0, 0.7, middle.y + side.y * 2.0)
+	var query := PhysicsRayQueryParameters3D.create(from, Vector3(middle.x, 0.7, middle.y) - Vector3(side.x, 0, side.y) * 2.0, Player.HIT_MASK)
+	check(game.player.get_world_3d().direct_space_state.intersect_ray(query).is_empty(), "bullets fly over fences")
+	query.collision_mask = 0b10000
+	check(not game.player.get_world_3d().direct_space_state.intersect_ray(query).is_empty(), "but people cannot walk through them")
 	game.free()
 
 

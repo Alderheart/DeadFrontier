@@ -50,7 +50,7 @@ const BACK_DOOR_AREA := 40.0
 ## Buildings this big get a wide front entrance. Real square meters.
 const BIG_ENTRANCE_AREA := 600.0
 const WIDE_DOOR := 3.4
-const CREDIT := "© OpenStreetMap contributors, OpenFreeMap"
+const CREDIT := "© OpenStreetMap contributors, OpenFreeMap, Overture Maps Foundation"
 const LAYERS := ["building", "transportation", "landcover", "landuse", "park", "water", "waterway"]
 ## Outdoor ground drawn from the map. Water stops people walking (bridges and
 ## other roads over it do not), and woods and parks grow trees.
@@ -67,6 +67,17 @@ const TREE_LINED := ["minor", "tertiary", "secondary"]
 ## Spacing between street trees, and the chance each place has one. World units.
 const STREET_TREE_STEP := 18.0
 const STREET_TREE_CHANCE := 0.65
+## Fences from Overture: kind -> [height, thickness], world units.
+const FENCE_SHAPES := { "fence": [1.4, 0.1], "wall": [1.7, 0.3], "hedge": [1.5, 0.7] }
+## Backyards of houses get a fence of this depth where the map has no fences
+## around them. Real meters.
+const YARD_DEPTH := 8.0
+const MIN_YARD_DEPTH := 3.0
+const GATE := 1.4
+## House sizes that get a backyard fence. Real square meters.
+const YARD_HOUSE_AREA := Vector2(35.0, 350.0)
+## Building classes from Overture that count as houses.
+const HOUSE_CLASSES := ["house", "detached", "semidetached_house", "terrace", "residential", "bungalow", "cabin", "farm", "static_caravan"]
 ## Kinds of area that are not drawn, only used to grow trees.
 const HIDDEN_AREAS := ["yard"]
 const TRUNK_RADIUS := 0.35
@@ -108,6 +119,18 @@ var _chunk_streams := {}
 ## Kept once every tile they depend on is read.
 var _water_cache := {}
 var _tree_cache := {}
+## Chunk -> Overture facts about buildings, by a point inside each:
+## { "at", "height", "floors", "class", "subtype" }, and businesses:
+## { "at", "category", "group", "name" }. Matched to buildings when asked.
+var _chunk_facts := {}
+var _chunk_places := {}
+## Chunk -> fences from Overture that start in it: { "points", "kind", "bounds" }.
+var _chunk_data_fences := {}
+## Tiles Overture has answered for, so missing fences mean there are none.
+var _overture_tiles := {}
+## Building id -> its facts, once matched.
+var _facts := {}
+var _fence_cache := {}
 ## Chunk -> trees mapped one by one in OpenStreetMap, as points.
 var _chunk_mapped_trees := {}
 ## Chunk -> door clues: { "point": Vector2, "entrance": bool }.
@@ -203,7 +226,8 @@ func skip_tile(at: Vector2i) -> void:
 
 ## Reads the buildings and roads of one tile into the world.
 ## `entrances` holds doors marked in OpenStreetMap as [lat, lon, kind], if known.
-func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entrances: Array = []) -> void:
+## `overture` is what the backend's Overture route gave for the tile, if anything.
+func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entrances: Array = [], overture: Dictionary = {}) -> void:
 	if _tiles.has(at):
 		return
 	var tile_rect := tile_rect_of(at)
@@ -310,6 +334,8 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 			_chunk_mapped_trees.get_or_add(chunk_of(spot), PackedVector2Array()).append(spot)
 		else:
 			_add_clue(spot, true)
+	if overture.get("available", false):
+		_add_overture(at, overture, tile_rect)
 	# Only now, so nothing builds on a half-read tile.
 	_tiles[at] = true
 
@@ -372,6 +398,235 @@ static func _beside_street(points: PackedVector2Array, streets: Array[Dictionary
 				push += (closest - point) / best * (best - target)
 		moved[i] = point + push
 	return moved
+
+
+# --- Overture: building facts, businesses and fences ---
+
+func _lon_lat(pair: Variant) -> Vector2:
+	return _to_meters(tile_position(float(pair[1]), float(pair[0])))
+
+
+## Rings or lines from a GeoJSON geometry, in meters. Polygons give their outer rings.
+func _geo_lines(geometry: Variant) -> Array[PackedVector2Array]:
+	var lines: Array[PackedVector2Array] = []
+	if not geometry is Dictionary:
+		return lines
+	var parts: Array = []
+	match str(geometry.get("type", "")):
+		"LineString":
+			parts = [geometry.coordinates]
+		"MultiLineString":
+			parts = geometry.coordinates
+		"Polygon":
+			parts = [geometry.coordinates[0]]
+		"MultiPolygon":
+			for polygon: Array in geometry.coordinates:
+				parts.append(polygon[0])
+	for part: Array in parts:
+		var points := PackedVector2Array()
+		for pair: Variant in part:
+			points.append(_lon_lat(pair))
+		if points.size() >= 2:
+			lines.append(points)
+	return lines
+
+
+func _add_overture(at: Vector2i, data: Dictionary, tile_rect: Rect2) -> void:
+	_overture_tiles[at] = true
+	for row: Dictionary in data.get("buildings", []):
+		if not row.has("c"):
+			continue
+		var spot := _lon_lat(row.c)
+		_chunk_facts.get_or_add(chunk_of(spot), []).append({ "at": spot, "height": float(row.get("h", 0.0)),
+				"floors": int(row.get("f", 0)), "class": str(row.get("cl", "")), "subtype": str(row.get("st", "")) })
+		# Buildings OpenStreetMap lacks (traced from imagery) come with their outline.
+		if not row.get("o", false) and row.has("g"):
+			for ring in _geo_lines(row.g):
+				ring = _tidy(ring)
+				if ring.size() < 3 or _area(ring) < MIN_BUILDING_AREA * SCALE * SCALE or not tile_rect.has_point(_middle(ring)):
+					continue
+				if building_at(_middle(ring)) >= 0 or ring.size() > 0 and Array(ring).any(func(p: Vector2) -> bool: return building_at(p) >= 0):
+					continue # already there
+				_add_building(ring)
+	for row: Dictionary in data.get("places", []):
+		if row.has("c"):
+			var spot := _lon_lat(row.c)
+			_chunk_places.get_or_add(chunk_of(spot), []).append({ "at": spot, "category": str(row.get("cl", "")),
+					"group": str(row.get("st", "")), "name": str(row.get("n", "")) })
+	for row: Dictionary in data.get("fences", []):
+		var kind := str(row.get("cl", "fence"))
+		if not FENCE_SHAPES.has(kind):
+			continue
+		for line in _geo_lines(row.get("g")):
+			_chunk_data_fences.get_or_add(chunk_of(line[0]), []).append({ "points": line, "kind": kind, "bounds": _bounds_of(line) })
+
+
+## What Overture says about a building: { "height", "floors", "class",
+## "subtype", "business", "group", "name" }. Empty values when nothing is known.
+func facts_of(id: int) -> Dictionary:
+	if _facts.has(id):
+		return _facts[id]
+	var found := { "height": 0.0, "floors": 0, "class": "", "subtype": "", "business": "", "group": "", "name": "" }
+	var box := bounds[id]
+	for chunk in chunks_in(box):
+		for fact: Dictionary in _chunk_facts.get(chunk, []):
+			if box.has_point(fact.at) and Geometry2D.is_point_in_polygon(fact.at, buildings[id]):
+				# Several can fall in one building; keep the one that says most.
+				var says := func(f: Dictionary) -> int: return int(f.height > 0.0) + int(f.floors > 0) + int(not f.class.is_empty()) + int(not f.subtype.is_empty())
+				if says.call(fact) > says.call(found):
+					for key in ["height", "floors", "class", "subtype"]:
+						found[key] = fact[key]
+		for place: Dictionary in _chunk_places.get(chunk, []):
+			if found.business.is_empty() and box.has_point(place.at) and Geometry2D.is_point_in_polygon(place.at, buildings[id]):
+				found.business = place.category
+				found.group = place.group
+				found.name = place.name
+	if _settled(owners[id]):
+		_facts[id] = found
+	return found
+
+
+## A building's use, from Overture: "house", "residential", "commercial",
+## "industrial", "civic", "education", "religious", "medical", "outbuilding",
+## "agricultural", or "" when unknown.
+func use_of(id: int) -> String:
+	var facts := facts_of(id)
+	if HOUSE_CLASSES.has(facts.class) and facts.class != "residential":
+		return "house"
+	if not facts.subtype.is_empty():
+		return facts.subtype
+	if not facts.business.is_empty():
+		return "commercial"
+	return ""
+
+
+## True when Overture has answered for the tiles around a point.
+func _overture_knows(spot: Vector2) -> bool:
+	return _overture_tiles.has(Vector2i(_tile_position_of(spot).floor()))
+
+
+## Fences that start in a chunk: from the map, and around backyards of houses
+## the map has none for. { "points", "kind", "bounds" }.
+func fences_of(chunk: Vector2i) -> Array:
+	if _fence_cache.has(chunk):
+		return _fence_cache[chunk]
+	var fences: Array = _chunk_data_fences.get(chunk, []).duplicate()
+	for id in buildings_in(chunk):
+		if owners[id] == chunk:
+			fences.append_array(_yard_fence(id))
+	if _settled(chunk):
+		_fence_cache[chunk] = fences
+	return fences
+
+
+## Works out a chunk's water, trees and fences ahead of building it or its
+## neighbours, which need them too. True if it did any work.
+func prepare(chunk: Vector2i) -> bool:
+	if not _settled(chunk) or _fence_cache.has(chunk):
+		return false
+	water_in(chunk)
+	trees_in(chunk)
+	fences_of(chunk)
+	return true
+
+
+func fences_near(rect: Rect2) -> Array:
+	var found := []
+	for chunk in chunks_in(rect.grow(YARD_DEPTH * SCALE + 30.0)):
+		for fence: Dictionary in fences_of(chunk):
+			if fence.bounds.intersects(rect):
+				found.append(fence)
+	return found
+
+
+## A fence around the back of a house: two sides and the back, with a gate in
+## one side, kept off other buildings, roads, paths and water.
+func _yard_fence(id: int) -> Array:
+	var real_area := _area(buildings[id]) / (SCALE * SCALE)
+	if real_area < YARD_HOUSE_AREA.x or real_area > YARD_HOUSE_AREA.y:
+		return []
+	var use := use_of(id)
+	var middle := _middle(buildings[id])
+	if not (use == "house" or use == "residential" or (use.is_empty() and areas_in(chunk_of(middle)).any(func(a: Dictionary) -> bool: return a.kind == "yard" and Geometry2D.is_point_in_polygon(middle, a.polygon)))):
+		return []
+	# Where the map knows fences, it knows there are none here.
+	if _overture_knows(middle):
+		for chunk in chunks_in(bounds[id].grow(20.0)):
+			for fence: Dictionary in _chunk_data_fences.get(chunk, []):
+				if fence.bounds.intersects(bounds[id].grow(20.0)):
+					return []
+	# The back is the side away from the nearest street.
+	var street := Vector2.INF
+	var best := INF
+	var nearby_roads := []
+	for chunk in chunks_in(bounds[id].grow(ROAD_SEARCH)):
+		for road: Dictionary in roads_in(chunk):
+			nearby_roads.append(road)
+			if road.footpath:
+				continue
+			var points: PackedVector2Array = road.points
+			for i in range(1, points.size()):
+				var on := Geometry2D.get_closest_point_to_segment(middle, points[i - 1], points[i])
+				if on.distance_to(middle) < best:
+					best = on.distance_to(middle)
+					street = on
+	if street == Vector2.INF:
+		return []
+	var back := (middle - street).normalized()
+	var across := back.orthogonal()
+	# The house's extent along and across the back direction.
+	var far := -INF
+	var left := INF
+	var right := -INF
+	for p in buildings[id]:
+		far = maxf(far, (p - middle).dot(back))
+		left = minf(left, (p - middle).dot(across))
+		right = maxf(right, (p - middle).dot(across))
+	left -= 1.0 * SCALE
+	right += 1.0 * SCALE
+	# Start the sides a little inside the house, so they meet its wall.
+	var near := far - 1.0 * SCALE
+	var clear := func(a: Vector2, b: Vector2) -> bool:
+		var steps := maxi(2, ceili(a.distance_to(b) / 1.5))
+		for s in steps + 1:
+			var p := a.lerp(b, float(s) / steps)
+			var mine := contains(id, p, 0.3)
+			if not mine and (building_at(p, 0.6) >= 0 or in_water(p, 0.3)):
+				return false
+			for road: Dictionary in nearby_roads:
+				var points: PackedVector2Array = road.points
+				for i in range(1, points.size()):
+					if p.distance_to(Geometry2D.get_closest_point_to_segment(p, points[i - 1], points[i])) < road.width / 2.0 + 0.6:
+						return false
+		return true
+	var corner := func(along: float, side: float) -> Vector2: return middle + back * along + across * side
+	var depth := YARD_DEPTH * SCALE
+	while depth >= MIN_YARD_DEPTH * SCALE:
+		if clear.call(corner.call(far + depth, left), corner.call(far + depth, right)):
+			break
+		depth -= 1.0 * SCALE
+	if depth < MIN_YARD_DEPTH * SCALE:
+		return []
+	var fences := []
+	var add := func(a: Vector2, b: Vector2) -> void:
+		var exact: bool = clear.call(a.lerp(b, 0.15), b)
+		if exact:
+			fences.append({ "points": PackedVector2Array([a, b]), "kind": "fence", "bounds": _bounds_of(PackedVector2Array([a, b])) })
+	var gate := GATE * SCALE
+	# Left side, with the gate next to the house.
+	add.call(corner.call(far + gate, left), corner.call(far + depth, left))
+	add.call(corner.call(far + depth, left), corner.call(far + depth, right))
+	add.call(corner.call(far + depth, right), corner.call(near, right))
+	return fences
+
+
+func _near_fence(spot: Vector2, margin: float) -> bool:
+	for fence: Dictionary in fences_near(Rect2(spot, Vector2.ZERO).grow(margin + 1.0)):
+		var points: PackedVector2Array = fence.points
+		for i in range(1, points.size()):
+			if spot.distance_to(Geometry2D.get_closest_point_to_segment(spot, points[i - 1], points[i])) < margin + FENCE_SHAPES[fence.kind][1]:
+				return true
+	return false
 
 
 static func _area_kind(layer_name: String, kind: String) -> String:
@@ -539,7 +794,7 @@ func _add_street_trees(chunk: Vector2i, trees: Array) -> void:
 func _room_for_tree(spot: Vector2, road_margin: float) -> bool:
 	if building_at(spot, 2.0) >= 0 or _near_road(spot, road_margin) or in_water(spot, 0.8):
 		return false
-	if not crates_near(Rect2(spot, Vector2.ZERO).grow(1.0)).is_empty():
+	if not crates_near(Rect2(spot, Vector2.ZERO).grow(1.0)).is_empty() or _near_fence(spot, 0.6):
 		return false
 	for id in buildings_near(Rect2(spot, Vector2.ZERO).grow(6.0)):
 		# Doors are only placed once all the clues around are in.
@@ -675,7 +930,7 @@ func is_open(spot: Vector2, margin: float) -> bool:
 	for id in buildings_near(around):
 		if contains(id, spot, margin):
 			return false
-	if not crates_near(around).is_empty() or in_water(spot, margin):
+	if not crates_near(around).is_empty() or in_water(spot, margin) or _near_fence(spot, margin):
 		return false
 	return trees_near(around.grow(TRUNK_RADIUS)).all(func(tree: Dictionary) -> bool: return tree.at.distance_to(spot) > margin + TRUNK_RADIUS)
 
@@ -756,7 +1011,8 @@ func walls_of(id: int) -> Array[Dictionary]:
 				var a: Vector2 = wall.a
 				var b: Vector2 = wall.b
 				var length := a.distance_to(b)
-				var width := WIDE_DOOR if n == 0 and real_area >= BIG_ENTRANCE_AREA and length >= WIDE_DOOR + 1.0 else DOOR_WIDTH
+				var big := real_area >= BIG_ENTRANCE_AREA or (real_area >= 150.0 and ["commercial", "retail", "civic", "education", "medical"].has(use_of(id)))
+				var width := WIDE_DOOR if n == 0 and big and length >= WIDE_DOOR + 1.0 else DOOR_WIDTH
 				# Kept whole on the wall, clear of the corners.
 				var along := clampf((picked[n].at - a).dot((b - a) / length), width / 2.0 + 0.3, length - width / 2.0 - 0.3)
 				wall.door = true
