@@ -4,6 +4,15 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-22: No code graph for now
+
+We tested two tools that let an agent look up how code connects, against plain text search, on questions about this game.
+
+- **codebase-memory-mcp 0.13.0** was fast to set up and followed calls well when a function's name is used once. When two scripts share a name it guessed: it swapped who calls the player's and the zombie's `take_damage()`. It does not know variables such as `state` and `frozen`, constants or signals, and does not index scenes or shaders.
+- **Serena 2.1.0** asks Godot itself, so it got nearly everything right, but credited the shot that hits a zombie to the player's `take_damage()`. It needs a Godot editor running beside every session, which took about 750 MB of memory.
+
+Plain search found every use, at once, with nothing to install. Look at Serena again when searches return too much to read, or when changes start breaking things nobody knew were connected.
+
 ## 2026-12-22: Written docs come before any code graph
 
 Threads that work on the game start with no memory of it, and rules and reasons were only in chat. The repo now holds a guide, the design rules and this log, updated in the same pull request as each change. A code graph can show what connects to what, but not why, so any such tool comes on top of these docs.
