@@ -2,7 +2,7 @@ class_name Town
 extends Node3D
 ## Streams the world around the player. Map tiles are downloaded ahead of the
 ## player and read a little each frame. The world is built in square chunks:
-## the ones around the player are kept built, one new chunk a frame at most,
+## the ones around the player are kept built, a few milliseconds a frame,
 ## and chunks left far behind are freed. Building insides stay dark until the
 ## player walks in.
 
@@ -19,9 +19,12 @@ const PREFETCH := 300.0
 const READ_BUDGET_MS := 4.0
 ## ...and while the loading message is up.
 const LOADING_BUDGET_MS := 100.0
+## Microseconds a frame spent building chunks.
+const BUILD_BUDGET_USEC := 3000
 const RETRY_TIME := 5.0
 const MAX_FAILURES := 3
 const WALLS_SHADER := preload("res://shaders/building_walls.gdshader")
+const FLOOR_SHADER := preload("res://shaders/building_floor.gdshader")
 const DARKNESS_SHADER := preload("res://shaders/building_darkness.gdshader")
 ## A chunk was built, or taken down when the player moved away.
 signal chunk_built(chunk: Vector2i)
@@ -42,11 +45,16 @@ var loader: MapLoader
 var player: Node3D
 ## The building the player is in, or -1.
 var active_building := -1
+## The floor being shown in it, counting from 0 at the ground.
+var active_level := 0
 var walls_material := ShaderMaterial.new()
+var floors_material := ShaderMaterial.new()
 var crown_material := ShaderMaterial.new()
 var darkness_material := ShaderMaterial.new()
 ## The zombies' navigation map. Each chunk adds its piece.
 var nav_map := RID()
+## The same for each floor number, starting with nav_map for the ground.
+var nav_maps: Array[RID] = []
 ## Built chunks: Vector2i -> MapChunk.
 var chunks := {}
 ## Tiles that downloaded but failed too often, counted as empty.
@@ -61,6 +69,8 @@ var _reading_tile := Vector2i(1 << 30, 0)
 var _failures := {}
 var _retry_at := {}
 var _wanted: Array[Vector2i] = []
+## The chunk being built, if any.
+var _building: MapChunk
 var _plan_timer := 0.0
 var _planned_from := Vector2i(1 << 30, 0)
 var _ground: MeshInstance3D
@@ -68,21 +78,28 @@ var _fade: Tween
 var _cut := 0.0
 var _reveal := 0.0
 var _hide_timer := 0.0
+var _level_fade: Tween
+var _shown_level := 0
+var _level_open := 1.0
 
 
 func _ready() -> void:
-	nav_map = NavigationServer2D.map_create()
-	NavigationServer2D.map_set_cell_size(nav_map, MapChunk.NAV_CELL)
-	# Chunks share their edges exactly (see MapChunk), and searching for
-	# near-miss edges takes tens of milliseconds on every change.
-	NavigationServer2D.map_set_use_edge_connections(nav_map, false)
-	NavigationServer2D.map_set_active(nav_map, true)
+	for level in HouseRules.MAX_FLOORS:
+		var map := NavigationServer2D.map_create()
+		NavigationServer2D.map_set_cell_size(map, MapChunk.NAV_CELL)
+		# Chunks share their edges exactly (see MapChunk), and searching for
+		# near-miss edges takes tens of milliseconds on every change.
+		NavigationServer2D.map_set_use_edge_connections(map, false)
+		NavigationServer2D.map_set_active(map, true)
+		nav_maps.append(map)
+	nav_map = nav_maps[0]
 	walls_material.shader = WALLS_SHADER
+	floors_material.shader = FLOOR_SHADER
+	for material: ShaderMaterial in [walls_material, floors_material]:
+		material.set_shader_parameter("floor_height", HousePlan.FLOOR_HEIGHT)
 	darkness_material.shader = DARKNESS_SHADER
 	_set_active(-1)
-	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color(0.4, 0.29, 0.2)
-	wood.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_set_level(0)
 	var asphalt := _ground_material(ASPHALT)
 	asphalt.set_shader_parameter("ragged_edge", true)
 	asphalt.set_shader_parameter("edge_width", 0.6)
@@ -110,7 +127,7 @@ func _ready() -> void:
 	var sidewalk := ShaderMaterial.new()
 	sidewalk.shader = SIDEWALK_SHADER
 	sidewalk.set_shader_parameter("slab_texture", SIDEWALK)
-	_materials = { "walls": walls_material, "darkness": darkness_material, "wood": wood, "asphalt": asphalt, "paving": paving,
+	_materials = { "walls": walls_material, "darkness": darkness_material, "floors": floors_material, "asphalt": asphalt, "paving": paving,
 			"land": land, "water": water, "trunk": trunk, "crown": crown_material, "sidewalk": sidewalk }
 
 	# The ground goes on forever. It is one big square that follows the player.
@@ -160,9 +177,13 @@ static func _average_light(texture: Texture2D) -> float:
 func _exit_tree() -> void:
 	for chunk: MapChunk in chunks.values():
 		chunk.release_navigation()
-	if nav_map.is_valid():
-		NavigationServer2D.free_rid(nav_map)
-		nav_map = RID()
+	if _building:
+		_building.release_navigation()
+		_building.free()
+	for map in nav_maps:
+		NavigationServer2D.free_rid(map)
+	nav_maps.clear()
+	nav_map = RID()
 
 
 ## Starts using a world. Tiles it lacks come from `tiles`, if given.
@@ -197,6 +218,10 @@ func read_around(point: Vector2, reach: float) -> bool:
 
 ## Builds every chunk around a point now, and waits until zombies can find paths there.
 func build_around(point: Vector2) -> void:
+	if _building:
+		_building.release_navigation()
+		_building.free()
+		_building = null
 	for chunk in _chunks_wanted(WorldMap.chunk_of(point)):
 		if not chunks.has(chunk) and world.chunk_ready(chunk):
 			_build(chunk)
@@ -226,13 +251,17 @@ func _process(delta: float) -> void:
 	_plan_timer -= delta
 	if chunk != _planned_from or _plan_timer <= 0.0:
 		_plan(chunk)
-	# One chunk a frame, nearest first, so building never stalls the game for long.
-	var built := false
-	for wanted in _wanted:
-		if not chunks.has(wanted) and world.chunk_ready(wanted):
-			_build(wanted)
-			built = true
-			break
+	# One chunk at a time, nearest first, a bit each frame so it never stalls the game.
+	if _building == null:
+		for wanted in _wanted:
+			if not chunks.has(wanted) and world.chunk_ready(wanted):
+				_building = MapChunk.new()
+				_building.start(world, wanted, _materials, nav_maps)
+				break
+	var built := _building != null
+	if built and _building.work(world, Time.get_ticks_usec() + BUILD_BUDGET_USEC):
+		_add_chunk(_building)
+		_building = null
 	# Otherwise get one chunk's trees and fences ready, out to a ring past the
 	# chunks built, since building a chunk looks at its neighbours too.
 	if not built:
@@ -284,10 +313,14 @@ func _chunks_wanted(here: Vector2i) -> Array[Vector2i]:
 
 func _build(chunk: Vector2i) -> void:
 	var node := MapChunk.new()
-	node.build(world, chunk, _materials, nav_map)
+	node.build(world, chunk, _materials, nav_maps)
+	_add_chunk(node)
+
+
+func _add_chunk(node: MapChunk) -> void:
 	add_child(node)
-	chunks[chunk] = node
-	chunk_built.emit(chunk)
+	chunks[node.chunk] = node
+	chunk_built.emit(node.chunk)
 
 
 func _is_queued(at: Vector2i) -> bool:
@@ -339,6 +372,10 @@ func _physics_process(delta: float) -> void:
 		inside = building_at(player.global_position)
 	if inside != active_building:
 		_enter(inside)
+	var plan := world.plan_of(active_building) if active_building >= 0 else null
+	var level := plan.level_at(player.global_position.y) if plan else 0
+	if level != active_level:
+		_change_level(level)
 	walls_material.set_shader_parameter("player_xz", _player_spot())
 	crown_material.set_shader_parameter("player_pos", player.get_global_transform_interpolated().origin)
 	var camera := get_viewport().get_camera_3d()
@@ -350,13 +387,18 @@ func _physics_process(delta: float) -> void:
 		_hide_timer = 0.1
 		for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
 			# Darkness hides zombies already. This also hides their "!" marks.
-			var home := building_at(zombie.global_position)
-			zombie.visible = home < 0 or (home == active_building and _reveal > 0.5)
+			zombie.visible = _shows(zombie.global_position)
 			# Zombies left behind wait where they are until their chunk is back.
 			zombie.frozen = not is_built(zombie.global_position)
 		for ragdoll: Ragdoll in get_tree().get_nodes_in_group("ragdolls"):
-			var home := building_at(ragdoll.lies_at())
-			ragdoll.visible = home < 0 or (home == active_building and _reveal > 0.5)
+			ragdoll.visible = _shows(ragdoll.lies_at())
+
+
+## True outdoors, and on the player's floor of the building they are in.
+func _shows(spot: Vector3) -> bool:
+	var home := building_at(spot)
+	return home < 0 or (home == active_building and _reveal > 0.5 \
+			and absf(spot.y - player.global_position.y) < HousePlan.FLOOR_HEIGHT * 0.7)
 
 
 ## True when the chunk under a point is built.
@@ -373,9 +415,73 @@ func contains(building: int, point: Vector3, margin := 0.0) -> bool:
 	return world.contains(building, Vector2(point.x, point.z), margin)
 
 
-## A path for a zombie, as points on the ground. Empty when there is none yet.
+## How high someone at a point stands: on the ground, an upper floor or the stairs.
+func height_at(point: Vector3) -> float:
+	var home := building_at(point)
+	var plan := world.plan_of(home) if home >= 0 else null
+	return plan.height_at(point) if plan else 0.0
+
+
+## What a body dying at a point can land on besides the ground: the stairs and
+## upper floors of the house it is in.
+func solid_floors_at(point: Vector3) -> Array[Shape3D]:
+	var home := building_at(point)
+	var plan := world.plan_of(home) if home >= 0 else null
+	return plan.solid_floors() if plan else ([] as Array[Shape3D])
+
+
+## A path for a zombie, seen from above, up and down stairs if need be. Empty
+## when there is none yet.
 func find_path(from: Vector3, to: Vector3) -> PackedVector2Array:
-	return NavigationServer2D.map_get_path(nav_map, Vector2(from.x, from.z), Vector2(to.x, to.z), true)
+	var path := PackedVector2Array()
+	var at := Vector2(from.x, from.z)
+	var goal := Vector2(to.x, to.z)
+	var home := building_at(from)
+	var goal_home := building_at(to)
+	var plan := world.plan_of(home) if home >= 0 else null
+	var goal_plan := world.plan_of(goal_home) if goal_home >= 0 else null
+	var level := plan.level_at(from.y) if plan else 0
+	var goal_level := goal_plan.level_at(to.y) if goal_plan else 0
+	var goal_flight := goal_plan.flight_at(to) if goal_plan else {}
+	var flight := plan.flight_at(from) if plan else {}
+	if not flight.is_empty():
+		if home == goal_home and is_same(flight, goal_flight):
+			return PackedVector2Array([at, goal])
+		# Finish the flight first, whichever way the goal is.
+		var up := home == goal_home and to.y > from.y
+		level = flight.level + int(up)
+		path.append(at)
+		at = HousePlan.stairs_end(flight, up)
+	elif plan:
+		var clear := plan.off_stairs(at, level)
+		if clear.is_finite():
+			path.append(at)
+			at = clear
+	if not goal_flight.is_empty():
+		# Someone on the stairs is reached from the nearer end.
+		var from_top: bool = home == goal_home and level > goal_flight.level
+		goal_level = goal_flight.level + int(from_top)
+	# Down to the ground first when the goal is outside or in another house.
+	while level > 0 and (home != goal_home or level > goal_level):
+		flight = plan.flight_from(level - 1)
+		path.append_array(_walk(level, at, HousePlan.stairs_end(flight, true)))
+		at = HousePlan.stairs_end(flight, false)
+		level -= 1
+	while level < goal_level:
+		flight = goal_plan.flight_from(level)
+		path.append_array(_walk(level, at, HousePlan.stairs_end(flight, false)))
+		at = HousePlan.stairs_end(flight, true)
+		level += 1
+	if goal_flight.is_empty():
+		path.append_array(_walk(level, at, goal))
+	else:
+		path.append_array(_walk(level, at, HousePlan.stairs_end(goal_flight, level > goal_flight.level)))
+		path.append(goal)
+	return path
+
+
+func _walk(level: int, from: Vector2, to: Vector2) -> PackedVector2Array:
+	return NavigationServer2D.map_get_path(nav_maps[level], from, to, true)
 
 
 ## A free point outdoors in a chunk, or INF when none turns up.
@@ -388,18 +494,25 @@ func open_point_in(rng: RandomNumberGenerator, chunk: Vector2i) -> Vector3:
 	return Vector3.INF
 
 
-## A free point inside a building, clear of its walls, or INF when none turns up.
-func point_inside(rng: RandomNumberGenerator, building: int) -> Vector3:
+## A free point on one floor of a building, clear of its walls, or INF when none turns up.
+func point_inside(rng: RandomNumberGenerator, building: int, level := 0) -> Vector3:
 	var rect := world.bounds[building]
+	var plan := world.plan_of(building)
 	for attempt in 30:
 		var spot := Vector2(rng.randf_range(rect.position.x, rect.end.x), rng.randf_range(rect.position.y, rect.end.y))
-		if Geometry2D.is_point_in_polygon(spot, world.buildings[building]) and not near_wall(building, spot, 0.7):
-			return Vector3(spot.x, 0, spot.y)
+		if Geometry2D.is_point_in_polygon(spot, world.buildings[building]) and not near_wall(building, spot, 0.7, level):
+			if level > 0 and plan.room_at(spot, level).is_empty():
+				continue # over a part of the house that does not go up
+			return Vector3(spot.x, level * HousePlan.FLOOR_HEIGHT, spot.y)
 	return Vector3.INF
 
 
-func near_wall(building: int, spot: Vector2, margin: float) -> bool:
-	for wall in world.walls_of(building):
+## True close to a wall or on the stairs.
+func near_wall(building: int, spot: Vector2, margin: float, level := 0) -> bool:
+	var plan := world.plan_of(building)
+	if plan and plan.stairs.any(func(flight: Dictionary) -> bool: return HousePlan.climb(flight, spot) >= 0.0):
+		return true
+	for wall in world.walls_on(building, level):
 		if spot.distance_to(Geometry2D.get_closest_point_to_segment(spot, wall.a, wall.b)) < margin:
 			return true
 	return false
@@ -418,7 +531,37 @@ func _enter(building: int) -> void:
 	active_building = building
 
 
+## Shows another floor of the house. A higher one rises over the one below, and
+## goes away again on the way down.
+func _change_level(level: int) -> void:
+	if _level_fade:
+		_level_fade.kill()
+	_level_fade = create_tween()
+	if level > active_level:
+		_set_level(level)
+		_set_level_open(0.0)
+		_level_fade.tween_method(_set_level_open, 0.0, 1.0, FADE_TIME)
+	else:
+		_level_fade.tween_method(_set_level_open, _level_open, 0.0, FADE_TIME)
+		_level_fade.tween_callback(_set_level.bind(level))
+		_level_fade.tween_callback(_set_level_open.bind(1.0))
+	active_level = level
+
+
+func _set_level(level: int) -> void:
+	_shown_level = level
+	for material: ShaderMaterial in [walls_material, floors_material]:
+		material.set_shader_parameter("level", float(level))
+
+
+func _set_level_open(amount: float) -> void:
+	_level_open = amount
+	for material: ShaderMaterial in [walls_material, floors_material]:
+		material.set_shader_parameter("level_open", amount)
+
+
 func _set_active(building: int) -> void:
+	floors_material.set_shader_parameter("active_building", float(building))
 	walls_material.set_shader_parameter("active_building", float(building))
 	darkness_material.set_shader_parameter("active_building", float(building))
 

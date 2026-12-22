@@ -64,10 +64,11 @@ var _age := 0.0
 var _still := 0.0
 
 
-## Turns a zombie's model into a body lying in `parent`. `moving` is how the
+## Turns a zombie's model into a body lying in `parent`. `floors` is what it can
+## land on besides the ground, in world space. `moving` is how the
 ## zombie was moving. `knockback` is how fast, and which way, the hit throws the
 ## part of it nearest to `at`.
-static func drop(model: Node3D, parent: Node, moving: Vector3, knockback: Vector3, at: Vector3) -> Ragdoll:
+static func drop(model: Node3D, parent: Node, floors: Array[Shape3D], moving: Vector3, knockback: Vector3, at: Vector3) -> Ragdoll:
 	var ragdoll := Ragdoll.new()
 	ragdoll.name = "Ragdoll"
 	ragdoll.position = model.global_position
@@ -75,7 +76,7 @@ static func drop(model: Node3D, parent: Node, moving: Vector3, knockback: Vector
 	ragdoll._make_room()
 	ragdoll.add_to_group("ragdolls")
 	ragdoll._take(model)
-	ragdoll._build()
+	ragdoll._build(floors)
 	ragdoll._throw(moving, knockback * force_scale, at)
 	return ragdoll
 
@@ -106,15 +107,19 @@ func _take(model: Node3D) -> void:
 	_skeleton = model.get_node("Model/Skeleton3D")
 
 
-func _build() -> void:
+func _build(floors: Array[Shape3D]) -> void:
 	add_child(_physics)
-	# The ground has no collider, since people never fall. This one is under this body only.
+	# The ground and upper floors have no colliders of their own, since people never fall.
 	var ground := StaticBody3D.new()
 	ground.collision_layer = FLOOR_LAYER
 	ground.collision_mask = 0
 	var slab := BoxShape3D.new()
 	slab.size = FLOOR_SIZE
 	_add_shape(ground, slab, Transform3D(Basis(), Vector3.DOWN * FLOOR_SIZE.y / 2.0))
+	for shape in floors:
+		_add_shape(ground, shape, Transform3D(Basis(), -Vector3(global_position.x, 0, global_position.z)))
+	# On the ground, however high up the zombie died.
+	ground.position.y = -global_position.y
 	_physics.add_child(ground)
 
 	var size := _skeleton.global_basis.get_scale().x
