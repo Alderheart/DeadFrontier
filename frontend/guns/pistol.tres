@@ -11,3 +11,4 @@ damage = 15.0
 fire_interval = 0.22
 magazine_size = 12
 reload_time = 1.2
+hearing_range = 25.0

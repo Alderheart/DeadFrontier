@@ -226,11 +226,11 @@ func _populate(chunk: Vector2i) -> void:
 		_spawn_zombie(spot, chunk_rng)
 
 
-## Takes away the waiting zombies in a chunk left behind. Chasing ones follow on.
+## Takes away the zombies in a chunk left behind. Chasing ones follow on.
 func _empty(chunk: Vector2i) -> void:
 	populated.erase(chunk)
 	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
-		if zombie.state == Zombie.State.IDLE and WorldMap.chunk_of(Vector2(zombie.global_position.x, zombie.global_position.z)) == chunk:
+		if zombie.state != Zombie.State.CHASING and WorldMap.chunk_of(Vector2(zombie.global_position.x, zombie.global_position.z)) == chunk:
 			zombie.queue_free()
 
 

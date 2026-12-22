@@ -11,7 +11,7 @@ func _initialize() -> void:
 ## Pass test names after "--" to run only those, e.g. -- test_house test_streaming
 func _run() -> void:
 	var only := OS.get_cmdline_user_args()
-	for test in ["test_movement", "test_shooting", "test_zombies_idle_until_close", "test_house", "test_real_map",
+	for test in ["test_movement", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_magazine", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_door_clues", "test_outdoors", "test_overture"]:
 		if only.is_empty() or only.has(test):
@@ -134,6 +134,56 @@ func test_zombies_idle_until_close() -> void:
 	await frames(60 * 4)
 	check(zombie.global_position.distance_to(game.player.global_position) < start - 4.0, "and it finds its way to you")
 	check(not zombie.alert_mark.visible, "the alert mark goes away")
+	game.free()
+
+
+func test_hearing() -> void:
+	var game := await new_game()
+	var zombie := keep_one_zombie(game)
+	var player: Player = game.player
+	var hearing: float = player.gun.hearing_range
+	check(hearing > Zombie.NOTICE_RANGE, "a gunshot carries further than sight")
+	player.global_position = Vector3.ZERO
+	player.aim_at(Vector3(-5, 0, 0)) # away from the zombie
+	zombie.global_position = Vector3(0, 0, hearing + 0.5)
+	player.shoot()
+	check(zombie.state == Zombie.State.IDLE, "out of earshot, it stays idle")
+	zombie.global_position = Vector3(0, 0, hearing - 0.5)
+	await frames(30)
+	check(zombie.state == Zombie.State.IDLE, "in earshot but with no shot, it stays idle")
+	player.shoot()
+	check(zombie.state == Zombie.State.INVESTIGATING and zombie.alert_mark.text == "?", "a shot in earshot draws it")
+
+	# The player slips away, so it finds nobody where the shot was.
+	player.global_position = Vector3(25, 0, 25)
+	await frames(60 * 15)
+	check(zombie.global_position.length() <= Zombie.SEARCH_REACHED + 0.1, "it walks to where the shot was fired")
+	check(zombie.state == Zombie.State.IDLE, "and goes idle when nobody is there")
+
+	var from := Vector3(3, 0, 15)
+	zombie.global_position = from
+	player.global_position = Vector3.ZERO
+	player.shoot()
+	await frames(20)
+	player.shoot()
+	await frames(20)
+	check(zombie.global_position.distance_to(from) > 0.3, "more shots do not hold it in place")
+	while zombie.state == Zombie.State.INVESTIGATING:
+		await physics_frame
+	check(zombie.state == Zombie.State.CHASING and zombie.alert_mark.text == "!", "it chases once it sees the player")
+	check(zombie.global_position.distance_to(player.global_position) > Zombie.NOTICE_RANGE - 0.5, "as soon as they are in sight")
+	game.free()
+
+	# Sound goes through walls, unlike sight.
+	game = await new_game()
+	zombie = keep_one_zombie(game)
+	player = game.player
+	zombie.global_position = Vector3(-6, 0, -9.5) # behind the front wall
+	player.global_position = Vector3(-6, 0, -6.5)
+	await frames(30)
+	check(zombie.state == Zombie.State.IDLE, "a wall hides the player")
+	player.shoot()
+	check(zombie.state == Zombie.State.INVESTIGATING, "but not the sound of a shot")
 	game.free()
 
 
