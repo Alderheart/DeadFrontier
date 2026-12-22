@@ -52,7 +52,7 @@ func _draw() -> void:
 		var at := size / 2.0 + (Vector2(zombie.global_position.x, zombie.global_position.z) - here) * zoom
 		if Rect2(Vector2.ZERO, size).has_point(at):
 			draw_rect(Rect2(at - Vector2(2.5, 2.5), Vector2(5, 5)),
-					ZOMBIE_AWAKE if zombie.state == Zombie.State.CHASING else ZOMBIE_IDLE)
+					ZOMBIE_AWAKE if zombie.state != Zombie.State.IDLE else ZOMBIE_IDLE)
 	# The player, as an arrow pointing where they face.
 	var facing := Vector2(-player.global_basis.z.x, -player.global_basis.z.z).normalized()
 	if facing == Vector2.ZERO:

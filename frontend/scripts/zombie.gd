@@ -3,7 +3,8 @@ extends CharacterBody3D
 
 signal died
 
-enum State { IDLE, CHASING }
+## Investigating zombies heard a gunshot and are walking to where it was fired.
+enum State { IDLE, INVESTIGATING, CHASING }
 
 const ATTACK_RANGE := 1.3
 const ATTACK_INTERVAL := 0.8
@@ -12,6 +13,12 @@ const NOTICE_RANGE := 7.5
 const WALL_MASK := 0b1000
 ## The pause between noticing the player and running at them.
 const REACTION_TIME := 0.4
+## How close to a gunshot's spot counts as having got there.
+const SEARCH_REACHED := 2.0
+## A zombie that cannot get to a gunshot's spot gives up after this long.
+const SEARCH_TIME := 30.0
+const SAW_COLOR := Color(1, 0.35, 0.25)
+const HEARD_COLOR := Color(1, 0.85, 0.3)
 ## Finding a path is slow, so chasing zombies do it a few times a second.
 const REPATH_INTERVAL := 0.25
 const PATH_POINT_REACHED := 0.6
@@ -33,6 +40,8 @@ var _repath := 0.0
 var _idle_turn := 0.0
 var _path := PackedVector2Array()
 var _next_point := 0
+var _heard_at := Vector3.ZERO
+var _search_left := 0.0
 
 @onready var alert_mark: Label3D = $Alert
 @onready var model: ZombieModel = $Visual
@@ -50,11 +59,18 @@ func _physics_process(delta: float) -> void:
 		model.idle()
 		return
 	if state == State.IDLE:
+		model.idle()
 		_idle(delta)
 		return
+	if state == State.INVESTIGATING and _notices_target():
+		alert()
 	if _reaction > 0.0:
+		model.idle()
 		_reaction -= delta
 		alert_mark.visible = _reaction > 0.0
+		return
+	if state == State.INVESTIGATING:
+		_investigate(delta)
 		return
 	if global_position.distance_to(target.global_position) <= ATTACK_RANGE:
 		model.attack()
@@ -62,17 +78,20 @@ func _physics_process(delta: float) -> void:
 			_cooldown = ATTACK_INTERVAL
 			target.take_damage(damage)
 		return
+	_walk_to(target.global_position, delta)
 
+
+func _walk_to(goal: Vector3, delta: float) -> void:
 	_repath -= delta
 	if _repath <= 0.0:
 		# The random part keeps a crowd from all repathing on the same frame.
 		_repath = REPATH_INTERVAL * randf_range(0.8, 1.2)
-		_path = town.find_path(global_position, target.global_position) if town else PackedVector2Array()
+		_path = town.find_path(global_position, goal) if town else PackedVector2Array()
 		_next_point = 0
 	var here := Vector2(global_position.x, global_position.z)
 	while _next_point < _path.size() and here.distance_to(_path[_next_point]) < PATH_POINT_REACHED:
 		_next_point += 1
-	var direction := target.global_position - global_position
+	var direction := goal - global_position
 	if _next_point < _path.size() - 1:
 		direction = Vector3(_path[_next_point].x, 0, _path[_next_point].y) - global_position
 	# With no path yet (a new chunk's navmesh takes a moment), head straight there.
@@ -88,9 +107,45 @@ func alert() -> void:
 	if state == State.CHASING:
 		return
 	state = State.CHASING
+	_react("!", SAW_COLOR, target.global_position)
+
+
+## Tells the zombie a gun was fired at `at`. Sound goes through walls. It walks
+## there, and only chases if it sees the player on the way.
+func hear_gunshot(at: Vector3, hearing_range: float) -> void:
+	if state == State.CHASING or global_position.distance_to(at) > hearing_range:
+		return
+	_heard_at = at
+	_search_left = SEARCH_TIME
+	if state == State.IDLE:
+		state = State.INVESTIGATING
+		_react("?", HEARD_COLOR, at)
+		# One shot can wake a crowd. This keeps them from all finding a path on the same frame.
+		_reaction *= randf_range(0.8, 1.5)
+
+
+## Stops for a moment, facing `toward`, with a mark overhead.
+func _react(mark: String, color: Color, toward: Vector3) -> void:
 	_reaction = REACTION_TIME
+	_repath = 0.0
+	alert_mark.text = mark
+	alert_mark.modulate = color
 	alert_mark.show()
-	look_at(Vector3(target.global_position.x, global_position.y, target.global_position.z))
+	toward.y = global_position.y
+	if not toward.is_equal_approx(global_position):
+		look_at(toward)
+
+
+func _investigate(delta: float) -> void:
+	_search_left -= delta
+	if _search_left <= 0.0 or global_position.distance_to(_heard_at) <= SEARCH_REACHED:
+		state = State.IDLE
+		return
+	_walk_to(_heard_at, delta)
+
+
+func _notices_target() -> bool:
+	return global_position.distance_to(target.global_position) <= NOTICE_RANGE and _can_see_target()
 
 
 func _can_see_target() -> bool:
@@ -100,7 +155,7 @@ func _can_see_target() -> bool:
 
 
 func _idle(delta: float) -> void:
-	if global_position.distance_to(target.global_position) <= NOTICE_RANGE and _can_see_target():
+	if _notices_target():
 		alert()
 		return
 	# Sway on the spot, changing direction now and then.
