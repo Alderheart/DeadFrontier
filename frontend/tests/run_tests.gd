@@ -179,7 +179,7 @@ func test_house() -> void:
 	check(town.walls_material.get_shader_parameter("cut") == 0.0, "and the walls go back up")
 
 	# Every room can be reached, so no zombie can get stuck out of reach.
-	var rooms := [Vector3(-9, 0, -16), Vector3(1, 0, -16), Vector3(-4, 0, -13), Vector3(-8, 0, -9), Vector3(-1, 0, -9)]
+	var rooms := [Vector3(-11.7, 0, -18.4), Vector3(1.3, 0, -18.4), Vector3(-5.2, 0, -14.5), Vector3(-10.4, 0, -9.3), Vector3(-1.3, 0, -9.3)]
 	check(rooms.all(func(room: Vector3) -> bool: return reachable(town, Vector3.ZERO, room)), "every room connects to the outside")
 	game.free()
 

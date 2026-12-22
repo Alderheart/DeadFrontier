@@ -5,9 +5,9 @@ extends Node3D
 ## Everything of one kind is merged into one mesh, so a phone draws a chunk in a
 ## few draw calls.
 
-const WALL_HEIGHT := 2.6
-const WALL_THICKNESS := 0.2
-const DOOR_TOP := 2.15
+const WALL_HEIGHT := 3.4
+const WALL_THICKNESS := 0.26
+const DOOR_TOP := 2.8
 const WALL_LAYER := 9 # world, plus house walls for zombie sight
 const AGENT_RADIUS := 0.6
 ## The navmesh is baked a little past the chunk's edges, then cut back to them,

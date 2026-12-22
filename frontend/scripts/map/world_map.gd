@@ -16,9 +16,9 @@ const CHUNK_SIZE := 64.0
 ## Tiles this far around a chunk must be read before it is built, so buildings
 ## crossing into it and the roads their doors face are known.
 const CHUNK_MARGIN := 40.0
-const DOOR_WIDTH := 1.6
+const DOOR_WIDTH := 2.1
 ## Shorter walls cannot hold a doorway.
-const MIN_DOOR_WALL := 2.6
+const MIN_DOOR_WALL := 3.0
 ## Bigger buildings get a second door.
 const SECOND_DOOR_AREA := 250.0
 ## Sheds and kiosks smaller than this are left out.
@@ -43,7 +43,7 @@ const PATH_END_REACH := 6.0
 const BACK_DOOR_AREA := 40.0
 ## Buildings this big get a wide front entrance. Real square meters.
 const BIG_ENTRANCE_AREA := 600.0
-const WIDE_DOOR := 2.6
+const WIDE_DOOR := 3.4
 const CREDIT := "© OpenStreetMap contributors, OpenFreeMap"
 const LAYERS := ["building", "transportation"]
 
@@ -91,7 +91,7 @@ static func offline_yard(rng: RandomNumberGenerator) -> WorldMap:
 	world.credit = ""
 	world.limits = Rect2(-30, -30, 60, 60)
 	var plan := FileAccess.get_file_as_string("res://scripts/map/offline_house.txt")
-	world._add_plan(plan, Vector2(-4, -13))
+	world._add_plan(plan, Vector2(-5.2, -14.5)) # front wall at z -8, front door at x 0
 	var taken: Array[Rect2] = [world.bounds[0]]
 	for i in 55:
 		var size := Vector2(rng.randf_range(1.0, 3.0), rng.randf_range(1.0, 3.0))
@@ -272,7 +272,7 @@ func _add_crate(rect: Rect2, height: float, color: Color) -> void:
 ## Between them, "-" and "|" are walls, "D" is a doorway and a space is open.
 ## North is the top line.
 func _add_plan(plan: String, middle: Vector2) -> void:
-	const CELL := 2.0
+	const CELL := 2.6 # roomy enough for a doorway
 	var lines := plan.strip_edges().split("\n")
 	var size := Vector2(lines[0].length() - 1, lines.size() - 1) / 2.0 * CELL
 	var corner := middle - size / 2.0
