@@ -5,8 +5,8 @@ extends Node3D
 ## on the same map.
 
 const ZOMBIE := preload("res://scenes/zombie.tscn")
-## Far enough that zombies do not appear on screen.
-const MIN_SPAWN_DISTANCE := 23.0
+## From the middle of the view. Far enough to be past the corners of a wide phone.
+const MIN_SPAWN_DISTANCE := 26.0
 ## Indoors they are out of sight, so they may be closer.
 const MIN_INDOOR_DISTANCE := 10.0
 ## Zombies waiting in each built chunk, outdoors.
@@ -47,11 +47,13 @@ signal map_ready
 @onready var player: Player = $Player
 @onready var hud: Hud = $Hud
 @onready var touch: TouchControls = $Hud/Touch
+@onready var camera_rig: CameraRig = $CameraRig
 
 
 func _ready() -> void:
 	get_window().size_changed.connect(_fit_screen)
 	touch.touch_mode_changed.connect(_fit_screen.unbind(1))
+	touch.style_changed.connect(_fit_screen)
 	var minimap := Minimap.new()
 	minimap.name = "Minimap"
 	minimap.town = town
@@ -65,6 +67,7 @@ func _ready() -> void:
 	admin.info = _admin_info
 	admin.go_to.connect(_go_to)
 	admin.clear_zombies.connect(_clear_zombies)
+	admin.touch_style_picked.connect(touch.set_style)
 	admin.opened_changed.connect(_fit_screen.unbind(1))
 	touch.blockers.append(admin.open_button)
 	touch.blockers.append(hud.hotbar)
@@ -86,7 +89,7 @@ func _ready() -> void:
 	player.position = Vector3(start.x, 0, start.y)
 	player.reset_physics_interpolation()
 	hud.set_credit(world.credit)
-	$CameraRig.global_position = player.position
+	camera_rig.global_position = player.position
 	player.set_physics_process(true)
 	player.health_changed.connect(hud.set_health)
 	player.died.connect(_on_player_died)
@@ -195,6 +198,7 @@ func _fit_screen() -> void:
 	var upright := player.touch_mode and window.size.y > window.size.x
 	get_tree().paused = upright or (admin != null and admin.is_open())
 	hud.turn_phone.visible = upright
+	camera_rig.place_player(touch.player_at())
 	if player.touch_mode:
 		hud.key_help.hide()
 
@@ -211,7 +215,7 @@ func _populate(chunk: Vector2i) -> void:
 	var outdoors := chunk_rng.randi_range(OUTDOOR_ZOMBIES.x, OUTDOOR_ZOMBIES.y)
 	for attempt in outdoors * 6:
 		var spot := town.open_point_in(chunk_rng, chunk)
-		if spot.is_finite() and spot.distance_to(player.global_position) >= MIN_SPAWN_DISTANCE:
+		if spot.is_finite() and _out_of_view(spot):
 			spots.append(spot)
 			if spots.size() == outdoors:
 				break
@@ -224,6 +228,13 @@ func _populate(chunk: Vector2i) -> void:
 	var room := MAX_ZOMBIES - get_tree().get_nodes_in_group("zombies").size()
 	for spot in spots.slice(0, maxi(room, 0)):
 		_spawn_zombie(spot, chunk_rng)
+
+
+## True when a spot outdoors is too far away to be on screen. The player is not
+## always drawn in the middle, so it also measures from the middle of the view.
+func _out_of_view(spot: Vector3) -> bool:
+	var middle := player.global_position + Vector3.LEFT * camera_rig.view_shift
+	return minf(spot.distance_to(player.global_position), spot.distance_to(middle)) >= MIN_SPAWN_DISTANCE
 
 
 ## Takes away the zombies in a chunk left behind. Chasing ones follow on.

@@ -11,6 +11,10 @@ const MUZZLE_REACH := 0.8
 const HIT_MASK := 0b101 # world and zombies
 const AIM_ASSIST_DEGREES := 12.0
 const TRACER_TIME := 0.05
+## A tap this close to a zombie on screen, in pixels, is meant for it.
+const TAP_RADIUS := 45.0
+## A tap waits this long for the gun to be ready, and keeps the player facing it.
+const TAP_TIME := 0.3
 
 @export var max_health := 100.0
 @export var speed := 5.4
@@ -26,11 +30,16 @@ var can_fire := true
 var holding_gun := true
 var move_stick := Vector2.ZERO
 var aim_stick := Vector2.ZERO
+## Where on the screen a finger is held down to shoot, or INF. See also tap().
+var held_tap := Vector2.INF
 var health := 0.0
 var ammo := 0
 var _cooldown := 0.0
 var _reload_left := 0.0
 var _tracer_left := 0.0
+var _tap_spot := Vector2.ZERO
+var _tap_left := 0.0
+var _tap_waiting := false
 
 @onready var tracer: MeshInstance3D = $Tracer
 @onready var model: PlayerModel = $Visual
@@ -60,17 +69,23 @@ func _physics_process(delta: float) -> void:
 	var firing := false
 	if touch_mode:
 		# In touch mode every tap also counts as a left click, so ignore "shoot".
-		firing = aim_stick != Vector2.ZERO
-		if firing:
+		if held_tap.is_finite():
+			_tap_spot = held_tap
+			_tap_left = TAP_TIME
+		else:
+			_tap_left -= delta
+		firing = aim_stick != Vector2.ZERO or held_tap.is_finite() or (_tap_waiting and _tap_left > 0.0)
+		if aim_stick != Vector2.ZERO:
 			_aim_along(Vector3(aim_stick.x, 0, aim_stick.y).rotated(Vector3.UP, yaw))
+		elif _tap_left > 0.0 and camera:
+			_aim_at_screen(_tap_spot, camera)
 		elif velocity.length() > 0.5:
 			aim_at(global_position + velocity)
 	else:
 		firing = Input.is_action_pressed("shoot")
 	if mouse_aim and not touch_mode and camera:
 		var mouse := get_viewport().get_mouse_position()
-		var plane := Plane(Vector3.UP, global_position.y + MUZZLE_HEIGHT)
-		var hit: Variant = plane.intersects_ray(camera.project_ray_origin(mouse), camera.project_ray_normal(mouse))
+		var hit: Variant = _under_screen(mouse, camera)
 		if hit != null:
 			aim_at(hit)
 
@@ -88,10 +103,19 @@ func _physics_process(delta: float) -> void:
 	_cooldown -= delta
 	if firing and can_fire and holding_gun and _cooldown <= 0.0 and not is_reloading():
 		_cooldown = gun.fire_interval
+		_tap_waiting = false
 		shoot()
 		ammo -= 1
 		if ammo == 0:
 			reload()
+
+
+## Shoots once at a spot on the screen, even if the finger is already gone by the
+## next physics frame.
+func tap(at: Vector2) -> void:
+	_tap_spot = at
+	_tap_left = TAP_TIME
+	_tap_waiting = true
 
 
 func reload() -> void:
@@ -112,6 +136,35 @@ func aim_at(point: Vector3) -> void:
 	point.y = global_position.y
 	if point.distance_to(global_position) > 0.1:
 		look_at(point)
+
+
+## The point under a spot on the screen, at the height shots fly. Null when none is.
+func _under_screen(at: Vector2, camera: Camera3D) -> Variant:
+	var plane := Plane(Vector3.UP, global_position.y + MUZZLE_HEIGHT)
+	return plane.intersects_ray(camera.project_ray_origin(at), camera.project_ray_normal(at))
+
+
+## Aims at the zombie under a finger, or else the way the finger is.
+func _aim_at_screen(at: Vector2, camera: Camera3D) -> void:
+	var best := TAP_RADIUS
+	var tapped: Zombie = null
+	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
+		var middle := zombie.global_position + Vector3.UP
+		if not zombie.visible or camera.is_position_behind(middle):
+			continue
+		var distance := camera.unproject_position(middle).distance_to(at)
+		if distance < best:
+			best = distance
+			tapped = zombie
+	if tapped:
+		aim_at(tapped.global_position)
+		return
+	var hit: Variant = _under_screen(at, camera)
+	if hit != null:
+		var direction: Vector3 = hit - global_position
+		direction.y = 0.0
+		if direction.length() > 0.1:
+			_aim_along(direction)
 
 
 ## Thumbs are imprecise, so snap to the zombie nearest the aimed direction.
