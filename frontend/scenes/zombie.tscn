@@ -1,25 +1,12 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/zombie.gd" id="1"]
+[ext_resource type="PackedScene" path="res://models/zombie.glb" id="model"]
+[ext_resource type="Script" path="res://scripts/zombie_model.gd" id="model_script"]
 
 [sub_resource type="CapsuleShape3D" id="shape"]
 radius = 0.44
 height = 1.98
-
-[sub_resource type="StandardMaterial3D" id="skin"]
-albedo_color = Color(0.42, 0.62, 0.3, 1)
-
-[sub_resource type="CapsuleMesh" id="body"]
-material = SubResource("skin")
-radius = 0.4
-height = 1.8
-
-[sub_resource type="StandardMaterial3D" id="dark"]
-albedo_color = Color(0.12, 0.12, 0.14, 1)
-
-[sub_resource type="BoxMesh" id="front"]
-material = SubResource("dark")
-size = Vector3(0.7, 0.14, 0.6)
 
 [node name="Zombie" type="CharacterBody3D"]
 collision_layer = 4
@@ -33,14 +20,13 @@ shape = SubResource("shape")
 
 [node name="Visual" type="Node3D" parent="."]
 transform = Transform3D(1.1, 0, 0, 0, 1.1, 0, 0, 0, 1.1, 0, 0, 0)
+script = ExtResource("model_script")
 
-[node name="Body" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
-mesh = SubResource("body")
+[node name="Model" parent="Visual" instance=ExtResource("model")]
 
-[node name="Front" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, -0.45)
-mesh = SubResource("front")
+[node name="OnScreen" type="VisibleOnScreenEnabler3D" parent="."]
+aabb = AABB(-1, 0, -1, 2, 2.2, 2)
+enable_node_path = NodePath("../Visual")
 
 [node name="Alert" type="Label3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, 0)

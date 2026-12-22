@@ -5,7 +5,9 @@ signal health_changed(health: float, max_health: float)
 signal died
 
 const RANGE := 30.0
-const MUZZLE_HEIGHT := 0.9
+## Where the model holds the gun, and how far ahead of the body its barrel ends.
+const MUZZLE_HEIGHT := 1.45
+const MUZZLE_REACH := 0.8
 const HIT_MASK := 0b101 # world and zombies
 const AIM_ASSIST_DEGREES := 12.0
 const TRACER_TIME := 0.05
@@ -31,6 +33,7 @@ var _reload_left := 0.0
 var _tracer_left := 0.0
 
 @onready var tracer: MeshInstance3D = $Tracer
+@onready var model: PlayerModel = $Visual
 
 
 func _ready() -> void:
@@ -51,6 +54,8 @@ func _physics_process(delta: float) -> void:
 	var yaw := camera.global_rotation.y if camera else 0.0
 	velocity = Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw) * speed
 	move_and_slide()
+	model.velocity = velocity
+	model.show_gun(holding_gun)
 
 	var firing := false
 	if touch_mode:
@@ -132,7 +137,8 @@ func shoot() -> void:
 		to = hit.position
 		if hit.collider is Zombie:
 			hit.collider.take_damage(gun.damage)
-	_draw_tracer(from, to)
+	# The shot is tested from the body, so it cannot start inside a wall, but drawn from the barrel.
+	_draw_tracer(from.move_toward(to, MUZZLE_REACH), to)
 	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
 		zombie.hear_gunshot(global_position, gun.hearing_range)
 
@@ -145,8 +151,7 @@ func take_damage(amount: float) -> void:
 	if health == 0.0:
 		set_physics_process(false)
 		tracer.hide()
-		$Visual.rotation.x = PI / 2.0
-		$Visual.position.y = 0.4
+		model.fall()
 		died.emit()
 
 

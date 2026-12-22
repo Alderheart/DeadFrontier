@@ -44,6 +44,7 @@ var _heard_at := Vector3.ZERO
 var _search_left := 0.0
 
 @onready var alert_mark: Label3D = $Alert
+@onready var model: ZombieModel = $Visual
 
 
 func _ready() -> void:
@@ -55,13 +56,16 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	_cooldown -= delta
 	if target == null or target.health <= 0.0 or frozen:
+		model.idle()
 		return
 	if state == State.IDLE:
+		model.idle()
 		_idle(delta)
 		return
 	if state == State.INVESTIGATING and _notices_target():
 		alert()
 	if _reaction > 0.0:
+		model.idle()
 		_reaction -= delta
 		alert_mark.visible = _reaction > 0.0
 		return
@@ -69,6 +73,7 @@ func _physics_process(delta: float) -> void:
 		_investigate(delta)
 		return
 	if global_position.distance_to(target.global_position) <= ATTACK_RANGE:
+		model.attack()
 		if _cooldown <= 0.0:
 			_cooldown = ATTACK_INTERVAL
 			target.take_damage(damage)
@@ -94,6 +99,7 @@ func _walk_to(goal: Vector3, delta: float) -> void:
 	velocity = direction.normalized() * speed
 	move_and_slide()
 	look_at(global_position + direction)
+	model.walk(speed)
 
 
 ## Wakes the zombie. It chases the player from then on.
