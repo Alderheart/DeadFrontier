@@ -133,6 +133,8 @@ func shoot() -> void:
 		if hit.collider is Zombie:
 			hit.collider.take_damage(gun.damage)
 	_draw_tracer(from, to)
+	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
+		zombie.hear_gunshot(global_position, gun.hearing_range)
 
 
 func take_damage(amount: float) -> void:

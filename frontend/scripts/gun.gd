@@ -8,3 +8,5 @@ extends Resource
 @export var fire_interval := 0.22
 @export var magazine_size := 12
 @export var reload_time := 1.2
+## Zombies this close, in meters, hear it fire.
+@export var hearing_range := 25.0
