@@ -57,7 +57,7 @@ Everything random comes from `run_seed`. Each chunk's zombies are seeded by the 
 
 `player.gd` moves, aims, shoots and reloads. A gun is a `Gun` resource in `frontend/guns/`; add one by adding a `.tres` file. A shot is an instant ray, and then every zombie is told about the noise.
 
-`touch_controls.gd` sets `touch_mode` and the two sticks on the player. In touch mode the "shoot" action is ignored, because Godot also turns taps into clicks.
+`touch_controls.gd` sets `touch_mode`, the sticks and the taps on the player. It has several styles, listed in `STYLES`; the admin menu shows a button for each, and the choice is kept on the device. A style also says where on screen the player is drawn (`CameraRig.place_player()`) and where the sprint button goes. In touch mode the "shoot" action is ignored, because Godot also turns taps into clicks.
 
 ### Zombies: `zombie.gd`
 
@@ -134,6 +134,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | Bones or the size of the zombie model | `PARTS` in `ragdoll.gd` |
 | What a tile's extras hold | Both ends: `server.js` or `overture.js`, and `MapLoader` with `WorldMap.add_tile()` |
 | The map layers read | `WorldMap.LAYERS`; layers not listed are never decoded |
+| Where the player is drawn, or the camera's angle or height | `_out_of_view()` and `MIN_SPAWN_DISTANCE` in `main.gd`, `zombie_pointer.gd`, and `test_tap_to_shoot` |
 | An effect that appears mid-game | Add it to `WarmUp` in `main.tscn`, or its first use stutters |
 | Stored tables | The live database is not rebuilt by a new version. See [`deploy/README.md`](../deploy/README.md) |
 
