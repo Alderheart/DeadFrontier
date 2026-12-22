@@ -14,7 +14,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_magazine", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_door_clues", "test_outdoors", "test_overture",
-			"test_models", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs"]:
+			"test_models", "test_running_and_dying", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -1114,7 +1114,7 @@ func test_touch() -> void:
 	touch(0, Vector2.ZERO, false)
 	await frames(2)
 	player.take_damage(1.0e6)
-	await create_timer(0.7).timeout
+	await create_timer(PlayerModel.DYING_TIME + 0.7).timeout
 	var pressed := [0]
 	game.hud.restart_pressed.disconnect(game.restart)
 	game.hud.restart_pressed.connect(func() -> void: pressed[0] += 1)
@@ -1203,6 +1203,86 @@ func test_models() -> void:
 	zombie.global_position = player.global_position + Vector3(0, 0, 1)
 	await frames(50)
 	check(clips.assigned_animation == "attack", "and claws at the player in reach")
+	game.free()
+
+
+func test_running_and_dying() -> void:
+	var game := await new_game()
+	var player: Player = game.player
+	player.touch_mode = false
+	game._clear_zombies()
+	player.aim_at(player.global_position + Vector3.FORWARD)
+	Input.action_press("move_up")
+	await frames(20)
+	var walk := await foot_travel(player.model)
+	Input.action_press("sprint")
+	await frames(30)
+	var run := await foot_travel(player.model)
+	check(run.z > walk.z + 0.1 and run.y > walk.y + 0.1, "sprinting takes longer, higher strides (%s, walking %s)" % [run, walk])
+	check(bone_at(player.model, "hand_R").z > -0.42, "with the gun pulled in")
+	Input.action_press("shoot")
+	await frames(15)
+	check(bone_at(player.model, "hand_R").z < -0.40, "which comes up to shoot")
+	for action: String in ["shoot", "sprint", "move_up"]:
+		Input.action_release(action)
+	player.energy = player.max_energy
+	await frames(40)
+
+	player.take_damage(1.0e6)
+	await frames(30)
+	check(not game.hud.panel.visible and game.state == game.State.DEAD, "the restart screen waits for the body to fall")
+	await frames(60)
+	check(game.hud.panel.visible, "and then appears")
+	check(bone_at(player.model, "head").y < 0.4 and bone_at(player.model, "hips").y < 0.3, "the body lies flat")
+	game.free()
+
+	# Facing a wall, it turns to where there is room.
+	game = await new_game()
+	player = game.player
+	game._clear_zombies()
+	var wall := StaticBody3D.new()
+	var box := CollisionShape3D.new()
+	box.shape = BoxShape3D.new()
+	box.shape.size = Vector3(6, 3, 0.2)
+	wall.add_child(box)
+	game.add_child(wall)
+	wall.global_position = player.global_position + Vector3(0, 1.5, -0.7)
+	player.aim_at(player.global_position + Vector3.FORWARD)
+	await frames(3)
+	player.take_damage(1.0e6)
+	await frames(90)
+	var head: Vector3 = player.model.to_global(bone_at(player.model, "head"))
+	check(head.z > wall.global_position.z + 0.25, "a body does not fall into a wall (%.2f m from it)" % (head.z - wall.global_position.z))
+	game.free()
+
+	# On stairs, it lies along the slope.
+	var world := await fixture_world()
+	game = await new_game(7, world)
+	player = game.player
+	game._clear_zombies()
+	var here := Vector2(player.global_position.x, player.global_position.z)
+	for id in world.buildings_near(Rect2(here, Vector2.ZERO).grow(90.0)):
+		var plan := world.plan_of(id)
+		if plan == null or plan.levels.size() < 2:
+			continue
+		var flight := plan.flight_from(0)
+		var foot := HousePlan.stairs_end(flight, false)
+		var top := HousePlan.stairs_end(flight, true)
+		var middle := (foot + top) / 2.0
+		player.global_position = Vector3(middle.x, HousePlan.FLOOR_HEIGHT / 2.0, middle.y)
+		await game.town.build_around(middle)
+		await frames(10)
+		# Across the stairs, where there is no room.
+		var side := (top - foot).orthogonal()
+		player.aim_at(player.global_position + Vector3(side.x, 0, side.y))
+		player.take_damage(1.0e6)
+		await frames(90)
+		var worst := 0.0
+		for bone: String in ["head", "hips", "foot_R", "foot_L"]:
+			var at: Vector3 = player.model.to_global(bone_at(player.model, bone))
+			worst = maxf(worst, absf(at.y - game.town.height_at(at) - 0.18))
+		check(worst < 0.3, "on stairs, the body lies along them (%.2f m off at most)" % worst)
+		break
 	game.free()
 
 
