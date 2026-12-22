@@ -387,11 +387,18 @@ func _physics_process(delta: float) -> void:
 		_hide_timer = 0.1
 		for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
 			# Darkness hides zombies already. This also hides their "!" marks.
-			var home := building_at(zombie.global_position)
-			zombie.visible = home < 0 or (home == active_building and _reveal > 0.5 \
-					and absf(zombie.global_position.y - player.global_position.y) < HousePlan.FLOOR_HEIGHT * 0.7)
+			zombie.visible = _shows(zombie.global_position)
 			# Zombies left behind wait where they are until their chunk is back.
 			zombie.frozen = not is_built(zombie.global_position)
+		for ragdoll: Ragdoll in get_tree().get_nodes_in_group("ragdolls"):
+			ragdoll.visible = _shows(ragdoll.lies_at())
+
+
+## True outdoors, and on the player's floor of the building they are in.
+func _shows(spot: Vector3) -> bool:
+	var home := building_at(spot)
+	return home < 0 or (home == active_building and _reveal > 0.5 \
+			and absf(spot.y - player.global_position.y) < HousePlan.FLOOR_HEIGHT * 0.7)
 
 
 ## True when the chunk under a point is built.
@@ -413,6 +420,14 @@ func height_at(point: Vector3) -> float:
 	var home := building_at(point)
 	var plan := world.plan_of(home) if home >= 0 else null
 	return plan.height_at(point) if plan else 0.0
+
+
+## What a body dying at a point can land on besides the ground: the stairs and
+## upper floors of the house it is in.
+func solid_floors_at(point: Vector3) -> Array[Shape3D]:
+	var home := building_at(point)
+	var plan := world.plan_of(home) if home >= 0 else null
+	return plan.solid_floors() if plan else ([] as Array[Shape3D])
 
 
 ## A path for a zombie, seen from above, up and down stairs if need be. Empty

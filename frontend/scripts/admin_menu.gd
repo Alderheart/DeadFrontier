@@ -24,6 +24,7 @@ var _field: LineEdit
 var _go: Button
 var _status: Label
 var _info: Label
+var _force: HSlider
 var _geocoder: Geocoder
 var _busy := false
 var _page_box := -1
@@ -131,6 +132,26 @@ func _ready() -> void:
 		pick.pressed.connect(func() -> void: touch_style_picked.emit(id))
 		styles.add_child(pick)
 		style_buttons[id] = pick
+
+	var force := HBoxContainer.new()
+	force.add_theme_constant_override("separation", 10)
+	rows.add_child(force)
+	var force_label := Label.new()
+	force_label.custom_minimum_size.x = 190
+	force.add_child(force_label)
+	_force = HSlider.new()
+	_force.max_value = 4.0
+	_force.step = 0.25
+	_force.custom_minimum_size.y = 40
+	_force.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_force.size_flags_vertical = Control.SIZE_FILL
+	_force.value = Ragdoll.force_scale
+	var show_force := func(value: float) -> void:
+		Ragdoll.force_scale = value
+		force_label.text = "Death knockback: x%.2f" % value
+	show_force.call(_force.value)
+	_force.value_changed.connect(show_force)
+	force.add_child(_force)
 
 	_info = Label.new()
 	_info.add_theme_font_size_override("font_size", 13)

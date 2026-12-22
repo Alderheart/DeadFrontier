@@ -19,6 +19,10 @@ We tested two tools that let an agent look up how code connects, against plain t
 
 Plain search found every use, at once, with nothing to install. Look at Serena again when searches return too much to read, or when changes start breaking things nobody knew were connected.
 
+## 2026-12-22: House layouts are sketched, scored and picked
+
+About three dozen layouts are drawn for each floor and the one closest to the rules is kept, because real outlines are too varied for one fixed recipe. The rules are data in `house_rules.gd`, apart from the code that applies them, so rooms can be added without touching it. A layout depends on the place and not on the run, so a house is the same on every visit.
+
 ## 2026-12-22: Written docs come before any code graph
 
 Threads that work on the game start with no memory of it, and rules and reasons were only in chat. The repo now holds a guide, the design rules and this log, updated in the same pull request as each change. A code graph can show what connects to what, but not why, so any such tool comes on top of these docs.
@@ -41,7 +45,7 @@ Overture has few fences, so houses without one were first given a backyard fence
 
 ## 2026-12-22: Houses get floors you can climb
 
-The other option was taller buildings that only look taller, which is far less work. Mark asked for stairs to other floors, starting with houses. Heights and floor counts were already stored from Overture. Being built.
+The other option was taller buildings that only look taller, which is far less work. Mark asked for stairs to other floors, starting with houses. Heights and floor counts were already stored from Overture. Upper floors cover only the main block of a house, and are not visible from outside yet.
 
 ## 2026-12-22: SQLite, behind one file
 
@@ -75,11 +79,13 @@ It keeps each tile after the first download, so OpenFreeMap is asked once for al
 
 ## 2026-12-21: The world is built in 64 m chunks around the player
 
-An endless world cannot be built at once on a phone. At most one chunk is built each frame, and tiles are read a few milliseconds a frame. Everything of one kind in a chunk is merged into one mesh, so it takes few draw calls.
+An endless world cannot be built at once on a phone. Chunks are built, houses planned and tiles read a few milliseconds a frame. Everything of one kind in a chunk is merged into one mesh, so it takes few draw calls.
 
 ## 2026-12-21: Zombies find paths on a flat 2D navmesh
 
-Each chunk bakes its own piece, with its edges snapped so that neighbours join exactly. Letting Godot search for near-miss edges took tens of milliseconds on every change. Upper floors will need an answer to this, as the navmesh knows only the ground.
+Each chunk bakes its own piece, with its edges snapped so that neighbours join exactly. Letting Godot search for near-miss edges took tens of milliseconds on every change.
+
+Upper floors did not change this: each floor number has a flat map of its own, and `Town.find_path()` joins them at the stairs.
 
 ## 2026-12-21: One reused bullet trail, and effects warmed up at the start
 
