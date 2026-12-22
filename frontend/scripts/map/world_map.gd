@@ -32,6 +32,18 @@ const ROAD_WIDTHS := {
 	"minor": 7.0, "service": 4.5, "track": 3.0, "path": 2.0, "raceway": 8.0, "busway": 7.0,
 }
 const FOOTPATHS := ["path", "track"]
+## Where these end at a building, there is likely a door: driveways, and paths
+## that people walk ("path" class subclasses).
+const DOOR_PATHS := ["footway", "path", "steps", "pedestrian"]
+## A marked entrance this close to a wall puts the door there. Real meters.
+const ENTRANCE_REACH := 1.5
+## A driveway or path ending this close to a wall puts a door there. Real meters.
+const PATH_END_REACH := 6.0
+## Houses this big get a back door. Real square meters.
+const BACK_DOOR_AREA := 40.0
+## Buildings this big get a wide front entrance. Real square meters.
+const BIG_ENTRANCE_AREA := 600.0
+const WIDE_DOOR := 2.6
 const CREDIT := "© OpenStreetMap contributors, OpenFreeMap"
 const LAYERS := ["building", "transportation"]
 
@@ -61,6 +73,8 @@ var _chunk_buildings := {}
 var _chunk_roads := {}
 ## Chunk -> ids of crates that reach into it.
 var _chunk_crates := {}
+## Chunk -> door clues: { "point": Vector2, "entrance": bool }.
+var _chunk_clues := {}
 ## Tiles read so far.
 var _tiles := {}
 
@@ -151,7 +165,8 @@ func skip_tile(at: Vector2i) -> void:
 
 
 ## Reads the buildings and roads of one tile into the world.
-func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null) -> void:
+## `entrances` holds doors marked in OpenStreetMap as [lat, lon, kind], if known.
+func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entrances: Array = []) -> void:
 	if _tiles.has(at):
 		return
 	var tile_rect := tile_rect_of(at)
@@ -182,16 +197,26 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null) -> voi
 			var kind: String = str(feature.props.get("class", ""))
 			if feature.shape != VectorTile.Shape.LINE or not ROAD_WIDTHS.has(kind):
 				continue
+			var leads_to_door: bool = (kind == "service" and str(feature.props.get("service", "")) == "driveway") \
+					or (kind == "path" and DOOR_PATHS.has(str(feature.props.get("subclass", ""))))
 			for line: PackedVector2Array in feature.parts:
 				var points := PackedVector2Array()
 				for point in line:
 					points.append(_to_meters(Vector2(at) + point / extent))
+				if leads_to_door:
+					for end in [points[0], points[-1]]:
+						if tile_rect.has_point(end):
+							_add_clue(end, false)
 				# Each tile keeps only its own part of a road, then each chunk its own.
 				for piece in Geometry2D.intersect_polyline_with_polygon(points, tile_polygon):
 					if piece.size() >= 2:
 						_add_road(piece, ROAD_WIDTHS[kind] * SCALE, FOOTPATHS.has(kind))
 			if budget:
 				await budget.check()
+	for entrance: Array in entrances:
+		var spot := _to_meters(tile_position(float(entrance[0]), float(entrance[1])))
+		if tile_rect.has_point(spot):
+			_add_clue(spot, true)
 	# Only now, so nothing builds on a half-read tile.
 	_tiles[at] = true
 
@@ -217,6 +242,22 @@ func _add_road(points: PackedVector2Array, width: float, footpath: bool) -> void
 				if not _chunk_roads.has(chunk):
 					_chunk_roads[chunk] = []
 				_chunk_roads[chunk].append({ "points": piece, "width": width, "footpath": footpath })
+
+
+func _add_clue(point: Vector2, entrance: bool) -> void:
+	var chunk := chunk_of(point)
+	if not _chunk_clues.has(chunk):
+		_chunk_clues[chunk] = []
+	_chunk_clues[chunk].append({ "point": point, "entrance": entrance })
+
+
+func _clues_near(rect: Rect2) -> Array:
+	var found := []
+	for chunk in chunks_in(rect):
+		for clue: Dictionary in _chunk_clues.get(chunk, []):
+			if rect.has_point(clue.point):
+				found.append(clue)
+	return found
 
 
 func _add_crate(rect: Rect2, height: float, color: Color) -> void:
@@ -306,12 +347,27 @@ func is_open(spot: Vector2, margin: float) -> bool:
 	return crates_near(around).is_empty()
 
 
-## A building's walls. Doors go on long outside walls, facing the nearest road
-## where possible.
+## A building's walls, as { "a", "b", "door", "building" }, plus "door_at" and
+## "door_width" on walls with a door. Doors go, best first:
+## 1. where OpenStreetMap marks an entrance,
+## 2. where a driveway or footpath ends at the building,
+## 3. on a long wall facing the nearest road.
+## Houses also get a back door, and big buildings a wide front entrance and a
+## second door.
 func walls_of(id: int) -> Array[Dictionary]:
 	if _walls[id] != null:
 		return _walls[id]
 	var outline := buildings[id]
+	var real_area := _area(outline) / (SCALE * SCALE)
+	# Each clue speaks for the one wall it is nearest.
+	var clues := _clues_near(bounds[id].grow(PATH_END_REACH * SCALE))
+	for found: Dictionary in clues:
+		var nearest := INF
+		for i in outline.size():
+			var away := Geometry2D.get_closest_point_to_segment(found.point, outline[i - 1], outline[i]).distance_to(found.point)
+			if away < nearest:
+				nearest = away
+				found.edge = i
 	var choices: Array[Dictionary] = []
 	for i in outline.size():
 		var a := outline[i - 1]
@@ -319,14 +375,61 @@ func walls_of(id: int) -> Array[Dictionary]:
 		var length := a.distance_to(b)
 		if length < MIN_DOOR_WALL:
 			continue
-		var outside: Variant = _outside_point(id, (a + b) / 2.0, (b - a).orthogonal().normalized())
-		if outside != null:
-			choices.append({ "edge": i, "score": length * 0.3 - _distance_to_road(outside) })
+		var normal := (b - a).orthogonal().normalized()
+		var outside: Variant = _outside_point(id, (a + b) / 2.0, normal)
+		if outside == null:
+			continue
+		var door_at := (a + b) / 2.0
+		var clue := 0.0
+		for found: Dictionary in clues:
+			if found.edge != i:
+				continue
+			var on_wall := Geometry2D.get_closest_point_to_segment(found.point, a, b)
+			var away: float = on_wall.distance_to(found.point) / SCALE
+			var strength: float = (1000.0 - away) if found.entrance and away < ENTRANCE_REACH else \
+					(100.0 - away) if not found.entrance and away < PATH_END_REACH else 0.0
+			if strength > clue:
+				clue = strength
+				door_at = on_wall
+		choices.append({ "edge": i, "score": length * 0.3 - _distance_to_road(outside) + clue,
+				"clue": clue, "at": door_at, "normal": normal })
 	choices.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return p.score > q.score)
-	var doors: Array = choices.slice(0, 2 if _area(outline) >= SECOND_DOOR_AREA * SCALE * SCALE else 1).map(func(c: Dictionary) -> int: return c.edge)
+	var picked: Array[Dictionary] = []
+	var free_wall := func(choice: Dictionary) -> bool:
+		return picked.all(func(other: Dictionary) -> bool: return other.edge != choice.edge)
+	if not choices.is_empty():
+		picked.append(choices[0])
+	# Every other wall with its own clue gets a door too.
+	for choice in choices.slice(1):
+		if choice.clue > 0.0 and picked.size() < 4:
+			picked.append(choice)
+	# A back door, facing away from the front.
+	if picked.size() == 1 and real_area >= BACK_DOOR_AREA:
+		for choice in choices.slice(1):
+			if choice.normal.dot(picked[0].normal) < -0.5:
+				picked.append(choice)
+				break
+	# Big buildings get a second way in wherever is next best.
+	if picked.size() < 2 and real_area >= SECOND_DOOR_AREA:
+		for choice in choices.slice(1):
+			if free_wall.call(choice):
+				picked.append(choice)
+				break
 	var walls: Array[Dictionary] = []
 	for i in outline.size():
-		walls.append({ "a": outline[i - 1], "b": outline[i], "door": doors.has(i), "building": id })
+		var wall := { "a": outline[i - 1], "b": outline[i], "door": false, "building": id }
+		for n in picked.size():
+			if picked[n].edge == i:
+				var a: Vector2 = wall.a
+				var b: Vector2 = wall.b
+				var length := a.distance_to(b)
+				var width := WIDE_DOOR if n == 0 and real_area >= BIG_ENTRANCE_AREA and length >= WIDE_DOOR + 1.0 else DOOR_WIDTH
+				# Kept whole on the wall, clear of the corners.
+				var along := clampf((picked[n].at - a).dot((b - a) / length), width / 2.0 + 0.3, length - width / 2.0 - 0.3)
+				wall.door = true
+				wall.door_at = a + (b - a) / length * along
+				wall.door_width = width
+		walls.append(wall)
 	_walls[id] = walls
 	return walls
 

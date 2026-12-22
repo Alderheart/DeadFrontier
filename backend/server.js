@@ -3,6 +3,8 @@
 //   GET /api/health                  -> { ok: true }
 //   GET /api/tiles/14/{x}/{y}.pbf    -> an OpenStreetMap vector tile (buildings, roads)
 //   GET /api/geocode?q=...           -> { lat, lon, name } for an address
+//   GET /api/entrances/14/{x}/{y}.json -> { available, points: [[lat, lon, kind]] }
+//       doors marked in OpenStreetMap inside a tile, from Overpass
 //
 // Tiles come from OpenFreeMap and are kept on disk, so each one is downloaded
 // once for every player. Addresses go to Nominatim, with Photon as a backup.
@@ -31,6 +33,18 @@ const GEOCODE_GAP_MS = 1100;
 
 fs.mkdirSync(path.join(CACHE, 'tiles'), { recursive: true });
 fs.mkdirSync(path.join(CACHE, 'geocode'), { recursive: true });
+fs.mkdirSync(path.join(CACHE, 'entrances'), { recursive: true });
+
+// Public Overpass servers, tried in turn. They are often busy or down.
+const OVERPASS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+];
+// After every server fails, wait this long before asking again, so players are not kept waiting.
+const OVERPASS_RETRY_MS = 10 * 60 * 1000;
+const OVERPASS_TIMEOUT_MS = 8000;
+let overpassDownUntil = 0;
 
 let template = null;
 let templateAt = 0;
@@ -155,6 +169,60 @@ async function photon(query) {
   return null;
 }
 
+function tileBounds(x, y) {
+  const n = 1 << ZOOM;
+  const lon = (i) => (i / n) * 360 - 180;
+  const lat = (j) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * j) / n))) * 180) / Math.PI;
+  return { south: lat(y + 1), west: lon(x), north: lat(y), east: lon(x + 1) };
+}
+
+// Doors marked in OpenStreetMap (entrance=*) inside a tile. Kept on disk once found.
+async function entrances(x, y) {
+  const file = path.join(CACHE, 'entrances', `${ZOOM}_${x}_${y}.json`);
+  try {
+    const stat = fs.statSync(file);
+    if (Date.now() - stat.mtimeMs < TILE_MAX_AGE_DAYS * 86400 * 1000) return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {}
+  if (Date.now() < overpassDownUntil) return staleEntrances(file);
+  const key = `entrances ${x}/${y}`;
+  if (!inFlight.has(key)) {
+    inFlight.set(key, fetchEntrances(x, y, file).finally(() => inFlight.delete(key)));
+  }
+  return inFlight.get(key);
+}
+
+async function fetchEntrances(x, y, file) {
+  const b = tileBounds(x, y);
+  const query = `[out:json][timeout:15];node["entrance"](${b.south},${b.west},${b.north},${b.east});out;`;
+  for (const server of OVERPASS) {
+    try {
+      const reply = await fetch(server, {
+        method: 'POST',
+        headers: { 'User-Agent': USER_AGENT, 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'data=' + encodeURIComponent(query),
+        signal: AbortSignal.timeout(OVERPASS_TIMEOUT_MS),
+      });
+      if (!reply.ok) throw new Error(`HTTP ${reply.status}`);
+      // A broken server answers 200 with an HTML error page.
+      const json = JSON.parse(await reply.text());
+      const points = (json.elements || [])
+        .filter((e) => e.type === 'node')
+        .map((e) => [e.lat, e.lon, String(e.tags?.entrance || 'yes')]);
+      const result = { available: true, points };
+      fs.writeFileSync(file, JSON.stringify(result));
+      return result;
+    } catch (error) {
+      console.warn(`Overpass ${server} failed for ${x},${y}:`, error.message);
+    }
+  }
+  overpassDownUntil = Date.now() + OVERPASS_RETRY_MS;
+  return staleEntrances(file);
+}
+
+function staleEntrances(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return { available: false, points: [] }; }
+}
+
 function send(response, status, body, headers = {}) {
   response.writeHead(status, { 'Access-Control-Allow-Origin': '*', ...headers });
   response.end(body);
@@ -184,6 +252,14 @@ const server = http.createServer(async (request, response) => {
         'Cache-Control': 'public, max-age=86400',
         Vary: 'Accept-Encoding',
       });
+    }
+
+    const doors = url.pathname.match(/^\/api\/entrances\/(\d+)\/(\d+)\/(\d+)\.json$/);
+    if (doors) {
+      const [z, x, y] = doors.slice(1).map(Number);
+      const size = 1 << ZOOM;
+      if (z !== ZOOM || x >= size || y >= size) return sendJson(response, 404, { error: `only zoom ${ZOOM} tiles` });
+      return sendJson(response, 200, await entrances(x, y));
     }
 
     if (url.pathname === '/api/geocode') {

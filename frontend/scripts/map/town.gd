@@ -216,7 +216,7 @@ func _is_queued(at: Vector2i) -> bool:
 	return at == _reading_tile or _to_read.any(func(job: Array) -> bool: return job[0] == at)
 
 
-func _on_tile_loaded(at: Vector2i, bytes: PackedByteArray, ok: bool) -> void:
+func _on_tile_loaded(at: Vector2i, bytes: PackedByteArray, ok: bool, entrances: Array = []) -> void:
 	if world.has_tile(at) or _is_queued(at):
 		return
 	if not ok:
@@ -227,7 +227,7 @@ func _on_tile_loaded(at: Vector2i, bytes: PackedByteArray, ok: bool) -> void:
 		else:
 			_retry_at[at] = Time.get_ticks_msec() / 1000.0 + RETRY_TIME
 		return
-	_to_read.append([at, bytes])
+	_to_read.append([at, bytes, entrances])
 	_read_next()
 
 
@@ -241,7 +241,7 @@ func _read_next() -> void:
 	var budget := FrameBudget.new(get_tree(), _read_ms)
 	var tile: VectorTile = await VectorTile.decode(job[1], PackedStringArray(WorldMap.LAYERS), budget)
 	budget.usec = int(_read_ms * 1000.0)
-	await world.add_tile(job[0], tile, budget)
+	await world.add_tile(job[0], tile, budget, job[2])
 	_loaded_count += 1
 	_reading = false
 	_reading_tile = Vector2i(1 << 30, 0)

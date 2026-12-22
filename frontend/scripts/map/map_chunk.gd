@@ -56,9 +56,15 @@ static func wall_pieces(wall: Dictionary) -> Array[Dictionary]:
 		return pieces
 	var along := (b - a) / length
 	var stretch := along * WALL_THICKNESS / 2.0
-	if wall.door and length >= WorldMap.DOOR_WIDTH + 0.2:
-		var middle := (a + b) / 2.0
-		var gap := along * WorldMap.DOOR_WIDTH / 2.0
+	var width: float = wall.get("door_width", WorldMap.DOOR_WIDTH)
+	if wall.door and length < width + 0.2:
+		width = WorldMap.DOOR_WIDTH
+	if wall.door and length >= width + 0.2:
+		# The door goes where the map says, kept whole on the wall.
+		var wanted: Vector2 = wall.get("door_at", (a + b) / 2.0)
+		var along_at := clampf((wanted - a).dot(along), width / 2.0 + 0.1, length - width / 2.0 - 0.1)
+		var middle := a + along * along_at
+		var gap := along * width / 2.0
 		pieces.append({ "a": a - stretch, "b": middle - gap, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false })
 		pieces.append({ "a": middle + gap, "b": b + stretch, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false })
 		pieces.append({ "a": middle - gap, "b": middle + gap, "bottom": DOOR_TOP, "top": WALL_HEIGHT, "lintel": true })

@@ -13,7 +13,7 @@ func _run() -> void:
 	var only := OS.get_cmdline_user_args()
 	for test in ["test_movement", "test_shooting", "test_zombies_idle_until_close", "test_house", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_magazine", "test_landscape", "test_wave_and_upgrade",
-			"test_same_seed_same_arena", "test_touch"]:
+			"test_same_seed_same_arena", "test_touch", "test_door_clues"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -240,9 +240,9 @@ func test_real_map() -> void:
 	var doors: Array[Dictionary] = []
 	for id: int in testable:
 		doors.append_array(world.walls_of(id).filter(func(w: Dictionary) -> bool: return w.door))
-	doors.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return (p.a + p.b).distance_to(spot * 2.0) < (q.a + q.b).distance_to(spot * 2.0))
+	doors.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return p.door_at.distance_to(spot) < q.door_at.distance_to(spot))
 	var wall: Dictionary = doors[0]
-	var middle: Vector2 = (wall.a + wall.b) / 2.0
+	var middle: Vector2 = wall.door_at
 	var across: Vector2 = (wall.b - wall.a).orthogonal().normalized()
 	if not Geometry2D.is_point_in_polygon(middle + across, world.buildings[wall.building]):
 		across = -across
@@ -258,6 +258,55 @@ func test_real_map() -> void:
 	await frames(30)
 	check(town.active_building == wall.building and town.reveal_amount() == 1.0, "and lights up once the player is through the door")
 	game.free()
+
+
+func test_door_clues() -> void:
+	# A 10 x 8 m house (real meters) north of an east-west road.
+	var world := WorldMap.new(40.0, -80.0)
+	var k := WorldMap.SCALE
+	var house := PackedVector2Array([Vector2(0, 0), Vector2(10, 0), Vector2(10, 8), Vector2(0, 8)])
+	for i in house.size():
+		house[i] *= k
+	world._add_building(house)
+	world._add_road(PackedVector2Array([Vector2(-40, 20) * k, Vector2(50, 20) * k]), 6.0 * k, false)
+	world._walls.resize(world.buildings.size())
+	var id := world.buildings.size() - 1
+	var doors := world.walls_of(id).filter(func(w: Dictionary) -> bool: return w.door)
+	var front: Dictionary = doors.filter(func(w: Dictionary) -> bool: return w.door_at.y > 7.0 * k)[0] if doors.any(func(w: Dictionary) -> bool: return w.door_at.y > 7.0 * k) else {}
+	check(not front.is_empty(), "with no clues, the front door faces the street")
+	check(doors.any(func(w: Dictionary) -> bool: return w.door_at.y < 1.0 * k), "and a back door faces away from it")
+
+	# A driveway ending at the east wall, near its north end.
+	world._walls.fill(null)
+	world._add_clue(Vector2(12, 2) * k, false)
+	doors = world.walls_of(id).filter(func(w: Dictionary) -> bool: return w.door)
+	var side: Array = doors.filter(func(w: Dictionary) -> bool: return w.door_at.x > 9.0 * k)
+	check(side.size() == 1 and side[0].door_at.y < 4.0 * k, "a door goes where a driveway ends")
+
+	# A marked entrance beats the guesses.
+	world._walls.fill(null)
+	world._add_clue(Vector2(0, 5) * k, true)
+	doors = world.walls_of(id).filter(func(w: Dictionary) -> bool: return w.door)
+	var west: Array = doors.filter(func(w: Dictionary) -> bool: return w.door_at.x < 1.0 * k)
+	check(not west.is_empty() and absf(west[0].door_at.y - 5.0 * k) < 0.5 * k, "a marked entrance gets a door right there")
+	check(doors[0].door_at.x < 1.0 * k or west.size() == 1, "and it is a door")
+
+	# A big store gets a wide front entrance.
+	var store := PackedVector2Array([Vector2(100, 0), Vector2(140, 0), Vector2(140, 30), Vector2(100, 30)])
+	for i in store.size():
+		store[i] *= k
+	world._add_building(store)
+	world._walls.resize(world.buildings.size())
+	world._walls.fill(null)
+	var store_doors := world.walls_of(world.buildings.size() - 1).filter(func(w: Dictionary) -> bool: return w.door)
+	check(store_doors.size() >= 2, "a big store has more than one door (%d)" % store_doors.size())
+	check(store_doors.any(func(w: Dictionary) -> bool: return w.door_width > WorldMap.DOOR_WIDTH), "and a wide front entrance")
+	# The door is cut where it says, not at the wall's middle.
+	for wall: Dictionary in world.walls_of(id):
+		if wall.door:
+			var lintel: Array = MapChunk.wall_pieces(wall).filter(func(p: Dictionary) -> bool: return p.lintel)
+			check(lintel.size() == 1 and ((lintel[0].a + lintel[0].b) / 2.0).distance_to(wall.door_at) < 0.01, "the doorway is cut at the door's spot")
+			break
 
 
 func test_streaming() -> void:
