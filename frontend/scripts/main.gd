@@ -71,6 +71,7 @@ func _ready() -> void:
 	admin.opened_changed.connect(_fit_screen.unbind(1))
 	touch.blockers.append(admin.open_button)
 	touch.blockers.append(hud.hotbar)
+	touch.blockers.append(touch.sprint_button)
 	_fit_screen()
 	if run_seed == 0:
 		run_seed = randi_range(1, 999_999)

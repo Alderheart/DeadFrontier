@@ -2,11 +2,11 @@
 
 A top-down 3D zombie roguelike on real streets, made with Godot 4.8 and GDScript.
 
-Hunt down waves of zombies, which stand idle until they see you or hear your gun, pick one of three upgrades after each wave, and start over when you die. The arena layout and upgrade offers come from a seed.
+Explore while zombies stand idle, outdoors and in dark buildings, until they see you or hear your gun. Start over when you die. For how the code fits together, see the [game guide](../docs/game-guide.md).
 
-**Phone controls:** left thumb moves, right thumb aims and fires. Tap the gun panel to reload. Landscape only. The Admin menu can switch to **Tap to shoot**: the player is drawn on the right half of the screen, the left thumb still moves, and tapping anywhere around the player shoots that way. Hold to keep firing. Each phone remembers its choice. Styles are listed in `touch_controls.gd`.
+**Phone controls:** left thumb moves, right thumb aims and fires. Hold SPRINT to run while energy lasts. Tap the gun panel to reload. Landscape only. The Admin menu can switch to **Tap to shoot**: the player is drawn on the right half of the screen, the left thumb still moves, and tapping anywhere around the player shoots that way. Hold to keep firing. Each phone remembers its choice. Styles are listed in `touch_controls.gd`.
 
-**Computer controls:** WASD or arrows to move, mouse to aim, left click or Space to shoot, R to reload, or to restart after dying.
+**Computer controls:** WASD or arrows to move, Shift to sprint, mouse to aim, left click or Space to shoot, R to reload, or to restart after dying.
 
 - `tools/test.sh` runs the headless gameplay tests.
 - `tools/export_web.sh` builds the browser version into `build/web`. Merging into `main` does this on GitHub and puts the result live.
@@ -17,4 +17,3 @@ Hunt down waves of zombies, which stand idle until they see you or hear your gun
 - The **Admin** button (top right, or the ` key) takes an address or "lat, lon" and starts a run there. `?lat=...&lon=...` in the page address does the same.
 - `guns/` holds one file per gun: icon, damage, fire rate, magazine, reload time and how far away zombies hear it (`hearing_range`, in meters).
 - `models/` holds the player, pistol and zombie. `tools/make_characters.gd` makes their meshes, pixel-art textures and animations; edit it and run it again to change them. `player_model.gd` and `zombie_model.gd` play the animations.
-- `scripts/upgrades.gd` holds the upgrade pool.

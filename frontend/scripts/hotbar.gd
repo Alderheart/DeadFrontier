@@ -1,13 +1,18 @@
 class_name Hotbar
 extends Control
-## The bar at the bottom middle of the screen: the health bar, and under it six
-## item slots. The gun sits in the first. Keys 1 to 6, the mouse wheel or a tap
+## The bar at the bottom middle of the screen: the energy and health bars,
+## and under them six item slots. The gun sits in the first. Keys 1 to 6, the mouse wheel or a tap
 ## picks the slot in hand; only the gun can fire.
 
 const SLOTS := 6
 const SLOT_SIZE := 46.0
 const GAP := 4.0
-const HEALTH_HEIGHT := 9.0
+const BAR_HEIGHT := 9.0
+## The energy bar is at the top, then the health bar, then the slots.
+const HEALTH_TOP := BAR_HEIGHT + 3.0
+const SLOTS_TOP := HEALTH_TOP + BAR_HEIGHT + 6.0
+## How faint the energy bar is while the player is too tired to sprint.
+const TIRED_ALPHA := 0.5
 const BOTTOM_MARGIN := 10.0
 
 var player: Player:
@@ -18,6 +23,7 @@ var selected := 0
 
 var _slots: Array[Panel] = []
 var _icons: Array[TextureRect] = []
+var _energy: ProgressBar
 var _health: ProgressBar
 var _plain := StyleBoxFlat.new()
 var _chosen := StyleBoxFlat.new()
@@ -25,7 +31,7 @@ var _chosen := StyleBoxFlat.new()
 
 func _ready() -> void:
 	var width := SLOTS * SLOT_SIZE + (SLOTS - 1) * GAP
-	var height := HEALTH_HEIGHT + 6.0 + SLOT_SIZE
+	var height := SLOTS_TOP + SLOT_SIZE
 	set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	offset_left = -width / 2.0
 	offset_right = width / 2.0
@@ -33,21 +39,8 @@ func _ready() -> void:
 	offset_bottom = -BOTTOM_MARGIN
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	_health = ProgressBar.new()
-	_health.name = "Health"
-	_health.show_percentage = false
-	_health.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_health.position = Vector2.ZERO
-	_health.size = Vector2(width, HEALTH_HEIGHT)
-	var back := StyleBoxFlat.new()
-	back.bg_color = Color(0, 0, 0, 0.55)
-	back.set_corner_radius_all(3)
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color("d8403a")
-	fill.set_corner_radius_all(3)
-	_health.add_theme_stylebox_override("background", back)
-	_health.add_theme_stylebox_override("fill", fill)
-	add_child(_health)
+	_energy = _add_bar("Energy", Color("e3b23c"), 0.0, width)
+	_health = _add_bar("Health", Color("d8403a"), HEALTH_TOP, width)
 
 	_plain.bg_color = Color(0.08, 0.08, 0.09, 0.6)
 	_plain.border_color = Color(0.55, 0.55, 0.55, 0.8)
@@ -58,7 +51,7 @@ func _ready() -> void:
 	for i in SLOTS:
 		var slot := Panel.new()
 		slot.name = "Slot%d" % (i + 1)
-		slot.position = Vector2(i * (SLOT_SIZE + GAP), HEALTH_HEIGHT + 6.0)
+		slot.position = Vector2(i * (SLOT_SIZE + GAP), SLOTS_TOP)
 		slot.size = Vector2.ONE * SLOT_SIZE
 		slot.mouse_filter = Control.MOUSE_FILTER_STOP
 		slot.gui_input.connect(_on_slot_input.bind(i))
@@ -82,6 +75,27 @@ func _ready() -> void:
 	select(0)
 
 
+func _add_bar(bar_name: String, color: Color, top: float, width: float) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.name = bar_name
+	bar.show_percentage = false
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Without this the bar moves in steps of 1.
+	bar.step = 0.0
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0, 0, 0, 0.55)
+	back.set_corner_radius_all(3)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = color
+	fill.set_corner_radius_all(3)
+	bar.add_theme_stylebox_override("background", back)
+	bar.add_theme_stylebox_override("fill", fill)
+	bar.position = Vector2(0, top)
+	bar.size = Vector2(width, BAR_HEIGHT)
+	add_child(bar)
+	return bar
+
+
 func set_health(health: float, max_health: float) -> void:
 	_health.max_value = max_health
 	_health.value = health
@@ -89,6 +103,10 @@ func set_health(health: float, max_health: float) -> void:
 
 func health_bar() -> ProgressBar:
 	return _health
+
+
+func energy_bar() -> ProgressBar:
+	return _energy
 
 
 ## The things in the slots. Only the gun so far.
@@ -109,6 +127,10 @@ func _hold() -> void:
 
 
 func _process(_delta: float) -> void:
+	if player:
+		_energy.max_value = player.max_energy
+		_energy.value = player.energy
+		_energy.modulate.a = TIRED_ALPHA if player.is_tired() else 1.0
 	var things := items()
 	for i in SLOTS:
 		_icons[i].texture = things[i].icon if things[i] is Gun else null

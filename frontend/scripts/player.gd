@@ -4,6 +4,10 @@ extends CharacterBody3D
 signal health_changed(health: float, max_health: float)
 signal died
 
+## Seconds to get most of the way (63%) to a new speed, and to a stop. Kept short:
+## enough to give the body some weight without making the controls feel slow.
+const START_TIME := 0.06
+const STOP_TIME := 0.045
 const RANGE := 30.0
 ## Where the model holds the gun, and how far ahead of the body its barrel ends.
 const MUZZLE_HEIGHT := 1.45
@@ -20,6 +24,16 @@ const STAIRS_REACH := 9.0
 
 @export var max_health := 100.0
 @export var speed := 5.4
+## Sprinting multiplies the speed by this.
+@export var sprint_boost := 1.6
+@export var max_energy := 100.0
+## Energy per second, used while sprinting and won back otherwise.
+@export var sprint_cost := 25.0
+@export var energy_recovery := 20.0
+## Seconds after a sprint before energy starts coming back.
+@export var recovery_delay := 0.6
+## Having run out, the player cannot sprint again until this much is back.
+@export var tired_until := 25.0
 @export var gun: Gun
 
 ## Tests turn this off and call aim_at() themselves.
@@ -38,6 +52,12 @@ var held_tap := Vector2.INF
 var town: Town
 var health := 0.0
 var ammo := 0
+## Set by SprintButton.
+var sprint_held := false
+var sprinting := false
+var energy := 0.0
+var _tired := false
+var _recovery_wait := 0.0
 var _cooldown := 0.0
 var _reload_left := 0.0
 var _tracer_left := 0.0
@@ -51,6 +71,7 @@ var _tap_waiting := false
 
 func _ready() -> void:
 	health = max_health
+	energy = max_energy
 	# A copy, so upgrades last for this run only.
 	gun = gun.duplicate()
 	# The tracer jumps from shot to shot. Smoothing it would draw a streak between them.
@@ -65,7 +86,14 @@ func _physics_process(delta: float) -> void:
 	# Turn the input by the camera's yaw, so "up" is up on the screen.
 	var camera := get_viewport().get_camera_3d()
 	var yaw := camera.global_rotation.y if camera else 0.0
-	velocity = Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw) * speed
+	_update_sprint(input != Vector2.ZERO, delta)
+	var wanted := Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw) * speed
+	if sprinting:
+		wanted *= sprint_boost
+	var ease_time := STOP_TIME if wanted == Vector3.ZERO else START_TIME
+	velocity = velocity.lerp(wanted, 1.0 - exp(-delta / ease_time))
+	if velocity.distance_to(wanted) < 0.05:
+		velocity = wanted # the curve alone never quite gets there
 	move_and_slide()
 	if town:
 		global_position.y = town.height_at(global_position)
@@ -240,6 +268,26 @@ func take_damage(amount: float) -> void:
 func heal(amount: float) -> void:
 	health = minf(health + amount, max_health)
 	health_changed.emit(health, max_health)
+
+
+func _update_sprint(moving: bool, delta: float) -> void:
+	var asked := sprint_held if touch_mode else Input.is_action_pressed("sprint")
+	sprinting = asked and moving and not _tired
+	if sprinting:
+		energy = maxf(energy - sprint_cost * delta, 0.0)
+		_tired = energy == 0.0
+		_recovery_wait = recovery_delay
+	elif _recovery_wait > 0.0:
+		_recovery_wait -= delta
+	else:
+		energy = minf(energy + energy_recovery * delta, max_energy)
+		if energy >= tired_until:
+			_tired = false
+
+
+## True from running out of energy until enough is back to sprint again.
+func is_tired() -> bool:
+	return _tired
 
 
 ## Reuses one mesh. Building a new one for every shot caused hitches on phones.
