@@ -11,7 +11,7 @@ const AIM_ASSIST_DEGREES := 12.0
 const TRACER_TIME := 0.05
 
 @export var max_health := 100.0
-@export var speed := 6.0
+@export var speed := 5.4
 @export var gun: Gun
 
 ## Tests turn this off and call aim_at() themselves.

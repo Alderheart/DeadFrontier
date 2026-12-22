@@ -213,7 +213,7 @@ func _spawn_zombie(at: Vector3) -> void:
 	zombie.target = player
 	zombie.town = town
 	zombie.max_health = 30.0 + wave * 5.0
-	zombie.speed = minf(rng.randf_range(2.2, 3.2) + wave * 0.1, 5.0)
+	zombie.speed = minf(rng.randf_range(2.2, 3.2) + wave * 0.1, 5.0) * 0.9
 	zombie.position = at
 	zombie.died.connect(_on_zombie_died)
 	add_child(zombie)
