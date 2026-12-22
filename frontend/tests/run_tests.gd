@@ -414,19 +414,11 @@ func test_overture() -> void:
 	var plain := WorldMap.new(40.7945, -80.1365)
 	await plain.add_tile(Vector2i(4544, 6155), tile)
 	plain.fixed = true
-	# Without Overture, houses in residential areas get backyard fences.
-	var generated := 0
-	var bad := 0
-	var start := Time.get_ticks_msec()
+	# Without fence data, no fences are made up.
+	var made_up := 0
 	for chunk: Vector2i in plain._chunk_areas:
-		for fence: Dictionary in plain.fences_of(chunk):
-			generated += 1
-			var points: PackedVector2Array = fence.points
-			var far_end := points[0] if plain.building_at(points[1], 0.4) >= 0 else points[1]
-			if plain._near_road(far_end, 0.5) or plain.in_water(far_end):
-				bad += 1
-	print("     %d backyard fence sides worked out in %d ms" % [generated, Time.get_ticks_msec() - start])
-	check(generated > 100 and bad == 0, "houses get backyard fences clear of roads and water (%d sides, %d bad)" % [generated, bad])
+		made_up += plain.fences_of(chunk).size()
+	check(made_up == 0, "with no fence data there are no fences (%d)" % made_up)
 
 	# With Overture: facts for a mapped building, a traced building, a business, a fence.
 	var world := WorldMap.new(40.7945, -80.1365)

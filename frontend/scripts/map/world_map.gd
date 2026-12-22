@@ -69,13 +69,6 @@ const STREET_TREE_STEP := 18.0
 const STREET_TREE_CHANCE := 0.65
 ## Fences from Overture: kind -> [height, thickness], world units.
 const FENCE_SHAPES := { "fence": [1.4, 0.1], "wall": [1.7, 0.3], "hedge": [1.5, 0.7] }
-## Backyards of houses get a fence of this depth where the map has no fences
-## around them. Real meters.
-const YARD_DEPTH := 8.0
-const MIN_YARD_DEPTH := 3.0
-const GATE := 1.4
-## House sizes that get a backyard fence. Real square meters.
-const YARD_HOUSE_AREA := Vector2(35.0, 350.0)
 ## Building classes from Overture that count as houses.
 const HOUSE_CLASSES := ["house", "detached", "semidetached_house", "terrace", "residential", "bungalow", "cabin", "farm", "static_caravan"]
 ## Kinds of area that are not drawn, only used to grow trees.
@@ -126,11 +119,12 @@ var _chunk_facts := {}
 var _chunk_places := {}
 ## Chunk -> fences from Overture that start in it: { "points", "kind", "bounds" }.
 var _chunk_data_fences := {}
+## Chunk -> every fence that reaches into it.
+var _chunk_fences_reaching := {}
 ## Tiles Overture has answered for, so missing fences mean there are none.
 var _overture_tiles := {}
 ## Building id -> its facts, once matched.
 var _facts := {}
-var _fence_cache := {}
 ## Chunk -> trees mapped one by one in OpenStreetMap, as points.
 var _chunk_mapped_trees := {}
 ## Chunk -> door clues: { "point": Vector2, "entrance": bool }.
@@ -458,7 +452,10 @@ func _add_overture(at: Vector2i, data: Dictionary, tile_rect: Rect2) -> void:
 		if not FENCE_SHAPES.has(kind):
 			continue
 		for line in _geo_lines(row.get("g")):
-			_chunk_data_fences.get_or_add(chunk_of(line[0]), []).append({ "points": line, "kind": kind, "bounds": _bounds_of(line) })
+			var fence := { "points": line, "kind": kind, "bounds": _bounds_of(line) }
+			_chunk_data_fences.get_or_add(chunk_of(line[0]), []).append(fence)
+			for chunk in chunks_in(fence.bounds):
+				_chunk_fences_reaching.get_or_add(chunk, []).append(fence)
 
 
 ## What Overture says about a building: { "height", "floors", "class",
@@ -500,124 +497,29 @@ func use_of(id: int) -> String:
 	return ""
 
 
-## True when Overture has answered for the tiles around a point.
-func _overture_knows(spot: Vector2) -> bool:
-	return _overture_tiles.has(Vector2i(_tile_position_of(spot).floor()))
-
-
-## Fences that start in a chunk: from the map, and around backyards of houses
-## the map has none for. { "points", "kind", "bounds" }.
+## Fences, walls and hedges from the map that start in a chunk:
+## { "points", "kind", "bounds" }. Only real ones; none are made up.
 func fences_of(chunk: Vector2i) -> Array:
-	if _fence_cache.has(chunk):
-		return _fence_cache[chunk]
-	var fences: Array = _chunk_data_fences.get(chunk, []).duplicate()
-	for id in buildings_in(chunk):
-		if owners[id] == chunk:
-			fences.append_array(_yard_fence(id))
-	if _settled(chunk):
-		_fence_cache[chunk] = fences
-	return fences
+	return _chunk_data_fences.get(chunk, [])
 
 
-## Works out a chunk's water, trees and fences ahead of building it or its
+## Works out a chunk's water and trees ahead of building it or its
 ## neighbours, which need them too. True if it did any work.
 func prepare(chunk: Vector2i) -> bool:
-	if not _settled(chunk) or _fence_cache.has(chunk):
+	if not _settled(chunk) or _tree_cache.has(chunk):
 		return false
 	water_in(chunk)
 	trees_in(chunk)
-	fences_of(chunk)
 	return true
 
 
 func fences_near(rect: Rect2) -> Array:
 	var found := []
-	for chunk in chunks_in(rect.grow(YARD_DEPTH * SCALE + 30.0)):
-		for fence: Dictionary in fences_of(chunk):
-			if fence.bounds.intersects(rect):
+	for chunk in chunks_in(rect):
+		for fence: Dictionary in _chunk_fences_reaching.get(chunk, []):
+			if fence.bounds.intersects(rect) and not found.any(func(other: Dictionary) -> bool: return is_same(other, fence)):
 				found.append(fence)
 	return found
-
-
-## A fence around the back of a house: two sides and the back, with a gate in
-## one side, kept off other buildings, roads, paths and water.
-func _yard_fence(id: int) -> Array:
-	var real_area := _area(buildings[id]) / (SCALE * SCALE)
-	if real_area < YARD_HOUSE_AREA.x or real_area > YARD_HOUSE_AREA.y:
-		return []
-	var use := use_of(id)
-	var middle := _middle(buildings[id])
-	if not (use == "house" or use == "residential" or (use.is_empty() and areas_in(chunk_of(middle)).any(func(a: Dictionary) -> bool: return a.kind == "yard" and Geometry2D.is_point_in_polygon(middle, a.polygon)))):
-		return []
-	# Where the map knows fences, it knows there are none here.
-	if _overture_knows(middle):
-		for chunk in chunks_in(bounds[id].grow(20.0)):
-			for fence: Dictionary in _chunk_data_fences.get(chunk, []):
-				if fence.bounds.intersects(bounds[id].grow(20.0)):
-					return []
-	# The back is the side away from the nearest street.
-	var street := Vector2.INF
-	var best := INF
-	var nearby_roads := []
-	for chunk in chunks_in(bounds[id].grow(ROAD_SEARCH)):
-		for road: Dictionary in roads_in(chunk):
-			nearby_roads.append(road)
-			if road.footpath:
-				continue
-			var points: PackedVector2Array = road.points
-			for i in range(1, points.size()):
-				var on := Geometry2D.get_closest_point_to_segment(middle, points[i - 1], points[i])
-				if on.distance_to(middle) < best:
-					best = on.distance_to(middle)
-					street = on
-	if street == Vector2.INF:
-		return []
-	var back := (middle - street).normalized()
-	var across := back.orthogonal()
-	# The house's extent along and across the back direction.
-	var far := -INF
-	var left := INF
-	var right := -INF
-	for p in buildings[id]:
-		far = maxf(far, (p - middle).dot(back))
-		left = minf(left, (p - middle).dot(across))
-		right = maxf(right, (p - middle).dot(across))
-	left -= 1.0 * SCALE
-	right += 1.0 * SCALE
-	# Start the sides a little inside the house, so they meet its wall.
-	var near := far - 1.0 * SCALE
-	var clear := func(a: Vector2, b: Vector2) -> bool:
-		var steps := maxi(2, ceili(a.distance_to(b) / 1.5))
-		for s in steps + 1:
-			var p := a.lerp(b, float(s) / steps)
-			var mine := contains(id, p, 0.3)
-			if not mine and (building_at(p, 0.6) >= 0 or in_water(p, 0.3)):
-				return false
-			for road: Dictionary in nearby_roads:
-				var points: PackedVector2Array = road.points
-				for i in range(1, points.size()):
-					if p.distance_to(Geometry2D.get_closest_point_to_segment(p, points[i - 1], points[i])) < road.width / 2.0 + 0.6:
-						return false
-		return true
-	var corner := func(along: float, side: float) -> Vector2: return middle + back * along + across * side
-	var depth := YARD_DEPTH * SCALE
-	while depth >= MIN_YARD_DEPTH * SCALE:
-		if clear.call(corner.call(far + depth, left), corner.call(far + depth, right)):
-			break
-		depth -= 1.0 * SCALE
-	if depth < MIN_YARD_DEPTH * SCALE:
-		return []
-	var fences := []
-	var add := func(a: Vector2, b: Vector2) -> void:
-		var exact: bool = clear.call(a.lerp(b, 0.15), b)
-		if exact:
-			fences.append({ "points": PackedVector2Array([a, b]), "kind": "fence", "bounds": _bounds_of(PackedVector2Array([a, b])) })
-	var gate := GATE * SCALE
-	# Left side, with the gate next to the house.
-	add.call(corner.call(far + gate, left), corner.call(far + depth, left))
-	add.call(corner.call(far + depth, left), corner.call(far + depth, right))
-	add.call(corner.call(far + depth, right), corner.call(near, right))
-	return fences
 
 
 func _near_fence(spot: Vector2, margin: float) -> bool:
