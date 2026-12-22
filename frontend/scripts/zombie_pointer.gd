@@ -25,9 +25,11 @@ func _process(_delta: float) -> void:
 			# Work from the ground, because points behind the camera do not project.
 			var offset := (nearest.global_position - from).rotated(Vector3.UP, -camera.global_rotation.y)
 			var direction := Vector2(offset.x, offset.z * absf(sin(camera.global_rotation.x)))
-			var center := size / 2.0
-			var limit := center - Vector2.ONE * MARGIN
-			var shrink := minf(limit.x / maxf(absf(direction.x), 0.01), limit.y / maxf(absf(direction.y), 0.01))
+			# The player is not always drawn in the middle of the screen.
+			var center := camera.unproject_position(from)
+			var room := Vector2(size.x - center.x if direction.x > 0.0 else center.x,
+					size.y - center.y if direction.y > 0.0 else center.y) - Vector2.ONE * MARGIN
+			var shrink := minf(room.x / maxf(absf(direction.x), 0.01), room.y / maxf(absf(direction.y), 0.01))
 			_at = center + direction * shrink
 			_angle = direction.angle()
 			_shown = true

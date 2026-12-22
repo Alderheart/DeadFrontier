@@ -1,14 +1,31 @@
 class_name TouchControls
 extends Control
-## Two floating thumbsticks. The left half of the screen moves the player and
-## the right half aims and fires. Each stick starts where the thumb lands.
-## Also decides between touch controls and keyboard and mouse.
+## Controls for thumbs, in one of several styles picked in the admin menu. In all
+## of them a floating stick on the left half of the screen moves the player. It
+## starts where the thumb lands. Also decides between touch controls and
+## keyboard and mouse.
 
 signal touch_mode_changed(on: bool)
+signal style_changed
+
+## To add a style, add it here and handle what is new about it below.
+## "taps": the other fingers shoot at the spot they touch, instead of using a
+## second stick on the right half.
+## "player_at": where the player is drawn, from 0 at the left edge to 1 at the right.
+## "sprint_at": the middle of the sprint button, from the bottom right corner.
+const STYLES := {
+	"two_sticks": { "name": "Two sticks", "taps": false, "player_at": 0.5, "sprint_at": Vector2(-75, -236) },
+	"tap_to_shoot": { "name": "Tap to shoot", "taps": true, "player_at": 0.75, "sprint_at": Vector2(-75, -85) },
+}
+const DEFAULT_STYLE := "two_sticks"
+const SETTINGS := "user://settings.cfg"
 
 const REACH := 60.0
 const DEAD_ZONE := 0.2
 const CIRCLE := preload("res://ui/circle.svg")
+
+## A key of STYLES. Kept on this device. Change it with set_style().
+static var style := _saved_style()
 
 @onready var player: Player = owner.get_node("../Player")
 @onready var gun_panel: GunPanel = $"../GunPanel"
@@ -27,9 +44,11 @@ var _fingers := {}
 ## Buttons on screen. Touches on them are left for the button.
 var blockers: Array[Control] = []
 var _last_touch_msec := -1000
+var _has_tapped := false
 
 
 func _ready() -> void:
+	sprint_button.center_offset = STYLES[style].sprint_at
 	_set_touch_mode(_is_phone_or_tablet())
 
 
@@ -45,15 +64,50 @@ func _input(event: InputEvent) -> void:
 		elif blockers.any(func(c: Control) -> bool: return c.is_visible_in_tree() and c.get_global_rect().has_point(event.position)):
 			pass
 		elif enabled:
-			var left: bool = event.position.x < size.x / 2.0
-			if not _fingers.values().any(func(f: Dictionary) -> bool: return f.left == left):
-				_fingers[event.index] = { "left": left, "origin": event.position, "now": event.position }
+			_add_finger(event.index, event.position)
 		_update_sticks()
 	elif event is InputEventScreenDrag and _fingers.has(event.index):
 		_fingers[event.index].now = event.position
 		_update_sticks()
 	elif event is InputEventKey or (event is InputEventMouse and not _is_fake_mouse(event)):
 		_set_touch_mode(false)
+
+
+func _add_finger(index: int, at: Vector2) -> void:
+	var taps: bool = STYLES[style].taps
+	var left := at.x < size.x / 2.0
+	var taken := _fingers.values().any(func(f: Dictionary) -> bool: return f.left == left)
+	if taps and left and taken:
+		left = false # the stick is in use, so this finger is reaching over to shoot
+	elif taken and not taps:
+		return
+	_fingers[index] = { "left": left, "origin": at, "now": at }
+	if taps and not left:
+		_has_tapped = true
+		player.tap(at)
+
+
+func set_style(id: String) -> void:
+	style = id
+	var settings := ConfigFile.new()
+	settings.load(SETTINGS) # keeps whatever else is in it
+	settings.set_value("touch", "style", id)
+	settings.save(SETTINGS)
+	_release_all()
+	sprint_button.center_offset = STYLES[style].sprint_at
+	style_changed.emit()
+
+
+static func _saved_style() -> String:
+	var settings := ConfigFile.new()
+	settings.load(SETTINGS)
+	var id: Variant = settings.get_value("touch", "style", DEFAULT_STYLE)
+	return id if id is String and STYLES.has(id) else DEFAULT_STYLE
+
+
+## Where the player should be drawn across the screen, from 0 to 1.
+func player_at() -> float:
+	return STYLES[style].player_at if player.touch_mode else 0.5
 
 
 ## Godot mimics a mouse from touches. In browsers some of those events are not
@@ -95,12 +149,15 @@ func _update_sticks() -> void:
 		return
 	player.move_stick = Vector2.ZERO
 	player.aim_stick = Vector2.ZERO
+	player.held_tap = Vector2.INF
 	for finger: Dictionary in _fingers.values():
 		var stick: Vector2 = ((finger.now - finger.origin) / REACH).limit_length()
 		if stick.length() < DEAD_ZONE:
 			stick = Vector2.ZERO
 		if finger.left:
 			player.move_stick = stick
+		elif STYLES[style].taps:
+			player.held_tap = finger.now
 		else:
 			player.aim_stick = stick
 	queue_redraw()
@@ -110,7 +167,14 @@ func _draw() -> void:
 	if not enabled:
 		return
 	_draw_stick(true, "MOVE")
-	_draw_stick(false, "SHOOT")
+	if not STYLES[style].taps:
+		_draw_stick(false, "SHOOT")
+		return
+	for finger: Dictionary in _fingers.values():
+		if not finger.left:
+			_draw_disc(finger.now, 34.0, Color(1, 1, 1, 0.25))
+	if not _has_tapped:
+		_draw_label(Vector2(size.x * player_at(), size.y - 110.0), "TAP TO SHOOT")
 
 
 func _draw_stick(left: bool, label: String) -> void:
@@ -125,7 +189,11 @@ func _draw_stick(left: bool, label: String) -> void:
 	_draw_disc(center, REACH + 14.0, Color(1, 1, 1, alpha * 0.5))
 	_draw_disc(knob, 28.0, Color(1, 1, 1, alpha))
 	if alpha < 0.4:
-		draw_string(get_theme_default_font(), center + Vector2(-60, 6), label, HORIZONTAL_ALIGNMENT_CENTER, 120, 15, Color(1, 1, 1, 0.7))
+		_draw_label(center, label)
+
+
+func _draw_label(center: Vector2, label: String) -> void:
+	draw_string(get_theme_default_font(), center + Vector2(-60, 6), label, HORIZONTAL_ALIGNMENT_CENTER, 120, 15, Color(1, 1, 1, 0.7))
 
 
 ## draw_circle() builds new geometry on every redraw, which is slow on phones.
