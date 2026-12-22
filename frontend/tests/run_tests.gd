@@ -14,7 +14,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_magazine", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_door_clues", "test_outdoors", "test_overture",
-			"test_models", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs"]:
+			"test_models", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -1340,3 +1340,44 @@ func test_ragdolls_on_stairs() -> void:
 			ragdoll.free()
 	check(houses == 4, "tried in %d houses" % houses)
 	game.free()
+
+
+func test_minimap_doors() -> void:
+	# The offline house has two doors outside and four between rooms.
+	var game := await new_game()
+	var marks := 0
+	for chunk: MapChunk in game.town.chunks.values():
+		marks += _door_marks(chunk).size()
+	check(marks == 2, "the minimap marks outside doors, not those between rooms (%d)" % marks)
+	game.free()
+
+	game = await new_game(7, await fixture_world())
+	var world: WorldMap = game.town.world
+	var doors := 0
+	var missed := 0
+	for chunk: MapChunk in game.town.chunks.values():
+		var at := _door_marks(chunk)
+		for id in world.buildings_in(chunk.chunk):
+			if world.owners[id] != chunk.chunk or not chunk.minimap_mesh:
+				continue
+			for wall in world.walls_of(id):
+				if wall.door:
+					doors += 1
+					if not at.any(func(mark: Vector2) -> bool: return mark.distance_to(wall.door_at) < 0.1):
+						missed += 1
+	check(doors > 10 and missed == 0, "every door on a real street is marked where it is (%d doors, %d missed)" % [doors, missed])
+	game.free()
+
+
+## The middle of each door drawn on a chunk's part of the minimap.
+func _door_marks(chunk: MapChunk) -> Array[Vector2]:
+	var marks: Array[Vector2] = []
+	if chunk.minimap_doors:
+		var points: PackedVector2Array = chunk.minimap_doors.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		# Two triangles each.
+		for i in range(0, points.size(), 6):
+			var box := Rect2(points[i], Vector2.ZERO)
+			for k in range(1, 6):
+				box = box.expand(points[i + k])
+			marks.append(box.get_center())
+	return marks

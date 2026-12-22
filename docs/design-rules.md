@@ -43,7 +43,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - Bottom middle: six item slots with the health bar above them, laid out like Minecraft's.
 - Top left: the held gun's icon with its magazine, current / maximum. No card behind it.
-- Top right: the minimap, with the Admin button under it.
+- Top right: the minimap, with the Admin button under it. It marks the doors of buildings, and has N, E, S and W on its borders.
 
 ## Size and speed
 
