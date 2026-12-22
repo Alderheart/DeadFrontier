@@ -32,6 +32,10 @@ const GROUND_SHADER := preload("res://shaders/ground.gdshader")
 const GRASS := preload("res://textures/grass.png")
 const ASPHALT := preload("res://textures/asphalt.png")
 const CONCRETE := preload("res://textures/concrete.png")
+const SIDEWALK := preload("res://textures/sidewalk.png")
+const SIDEWALK_SHADER := preload("res://shaders/sidewalk.gdshader")
+const LEAVES := preload("res://textures/leaves.png")
+const BARK := preload("res://textures/bark.png")
 
 var world: WorldMap
 var loader: MapLoader
@@ -94,11 +98,20 @@ func _ready() -> void:
 	water.roughness = 0.15
 	water.metallic_specular = 0.8
 	water.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var trunk := StandardMaterial3D.new()
-	trunk.vertex_color_use_as_albedo = true
+	var trunk := ShaderMaterial.new()
+	trunk.shader = CROWN_SHADER
+	trunk.set_shader_parameter("albedo_texture", BARK)
+	trunk.set_shader_parameter("brightest", _brightest(BARK))
+	trunk.set_shader_parameter("tile_size", 1.5)
+	trunk.set_shader_parameter("clear_view", false)
 	crown_material.shader = CROWN_SHADER
+	crown_material.set_shader_parameter("albedo_texture", LEAVES)
+	crown_material.set_shader_parameter("brightest", _brightest(LEAVES))
+	var sidewalk := ShaderMaterial.new()
+	sidewalk.shader = SIDEWALK_SHADER
+	sidewalk.set_shader_parameter("slab_texture", SIDEWALK)
 	_materials = { "walls": walls_material, "darkness": darkness_material, "wood": wood, "asphalt": asphalt, "paving": paving,
-			"land": land, "water": water, "trunk": trunk, "crown": crown_material }
+			"land": land, "water": water, "trunk": trunk, "crown": crown_material, "sidewalk": sidewalk }
 
 	# The ground goes on forever. It is one big square that follows the player.
 	_ground = MeshInstance3D.new()
@@ -118,15 +131,30 @@ static func _ground_material(texture: Texture2D) -> ShaderMaterial:
 	material.shader = GROUND_SHADER
 	material.set_shader_parameter("albedo_texture", texture)
 	material.set_shader_parameter("texture_pixels", float(texture.get_width()))
-	# Average brightness, in the linear colour the shader works in.
+	material.set_shader_parameter("average", _average_light(texture))
+	return material
+
+
+## A texture's brightest pixel, as stored (not turned into linear colour).
+static func _brightest(texture: Texture2D) -> float:
+	var image := texture.get_image()
+	var most := 0.0
+	for y in image.get_height():
+		for x in image.get_width():
+			var c := image.get_pixel(x, y)
+			most = maxf(most, c.r * 0.3 + c.g * 0.59 + c.b * 0.11)
+	return most
+
+
+## A texture's average brightness, in the linear colour shaders work in.
+static func _average_light(texture: Texture2D) -> float:
 	var image := texture.get_image()
 	var total := 0.0
 	for y in image.get_height():
 		for x in image.get_width():
 			var c := image.get_pixel(x, y).srgb_to_linear()
 			total += c.r * 0.3 + c.g * 0.59 + c.b * 0.11
-	material.set_shader_parameter("average", total / (image.get_width() * image.get_height()))
-	return material
+	return total / (image.get_width() * image.get_height())
 
 
 func _exit_tree() -> void:

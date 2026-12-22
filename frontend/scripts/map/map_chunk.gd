@@ -121,15 +121,23 @@ func _add_buildings(world: WorldMap, materials: Dictionary) -> void:
 func _add_roads(world: WorldMap, materials: Dictionary) -> void:
 	var roads := MeshBuilder.new()
 	var paths := MeshBuilder.new()
+	var sidewalks := MeshBuilder.new()
 	for road: Dictionary in world.roads_in(chunk):
+		if road.get("slabs", false):
+			var start: Vector2 = road.points[0]
+			sidewalks.add_path(road.points, road.width / 2.0, 0.0, fposmod(start.x * 0.37 + start.y * 0.71, 97.0))
+			continue
 		var target := paths if road.footpath else roads
 		target.add_strip(road.points, road.width / 2.0, 0.0)
 	var road_mesh := _add_mesh("Roads", roads.commit(), materials.asphalt, false)
 	var path_mesh := _add_mesh("Footpaths", paths.commit(), materials.paving, false)
+	var sidewalk_mesh := _add_mesh("Sidewalks", sidewalks.commit(), materials.sidewalk, false)
 	if road_mesh:
 		road_mesh.position.y = 0.012
 	if path_mesh:
 		path_mesh.position.y = 0.006
+	if sidewalk_mesh:
+		sidewalk_mesh.position.y = 0.008
 
 
 ## Grass, parks and woods as patches of ground, and water, which blocks the way.
@@ -394,10 +402,13 @@ func _add_minimap(world: WorldMap) -> void:
 	for road: Dictionary in world.roads_in(chunk):
 		var line: PackedVector2Array = road.points
 		var half_width: float = road.width / 2.0
+		var color := MINIMAP_PATH if road.footpath else MINIMAP_ROAD
 		for i in range(1, line.size()):
 			var side := (line[i] - line[i - 1]).orthogonal().normalized() * half_width
-			add.call(PackedVector2Array([line[i - 1] - side, line[i] - side, line[i] + side, line[i - 1] + side]),
-					MINIMAP_PATH if road.footpath else MINIMAP_ROAD)
+			add.call(PackedVector2Array([line[i - 1] - side, line[i] - side, line[i] + side, line[i - 1] + side]), color)
+		# A round joint at each point, so bends and junctions leave no notch.
+		for point in line:
+			add.call(_circle(point, half_width), color)
 	for crate in world.crates_near(WorldMap.chunk_rect(chunk)):
 		if WorldMap.chunk_of(crate.rect.get_center()) == chunk:
 			add.call(WorldMap._rect_polygon(crate.rect), MINIMAP_CRATE)
