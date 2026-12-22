@@ -20,26 +20,67 @@ const NAV_BORDER := 1.0
 const NAV_CELL := 0.05
 const EDGE_SNAP := 0.03
 const EDGE_GRID := 0.2
+## Walls in houses are drawn in pieces this long at most, so only the part
+## between the player and the camera drops out of the way.
+const WALL_PIECE := 3.0
+const STEPS := 10
+const RAIL_HEIGHT := 0.8
+const RAIL_THICKNESS := 0.1
+const STAIR_COLOR := Color("6e4c31")
+const RAIL_COLOR := Color("9a7a55")
+const FLOOR_COLOR := Color(0.4, 0.29, 0.2)
+const ROOF_COLOR := Color(0.02, 0.022, 0.03)
 
 var chunk: Vector2i
 var nav_region := RID()
 var nav_polygon: NavigationPolygon
+## Navmeshes of upper floors.
+var upper_regions: Array[RID] = []
 ## The chunk drawn flat for the minimap, in world meters (x, z).
 var minimap_mesh: ArrayMesh
 
 
-func build(world: WorldMap, at: Vector2i, materials: Dictionary, nav_map: RID) -> void:
+var _jobs: Array[Callable] = []
+var _walls := MeshBuilder.new()
+var _floors := MeshBuilder.new()
+var _darkness := MeshBuilder.new()
+var _wall_body: StaticBody3D
+var _rail_body: StaticBody3D
+
+
+## Gets ready to build a chunk. Call work() until it returns true.
+func start(world: WorldMap, at: Vector2i, materials: Dictionary, nav_maps: Array[RID]) -> void:
 	chunk = at
 	name = "Chunk%d_%d" % [at.x, at.y]
-	_add_land(world, materials)
-	_add_roads(world, materials)
-	_add_trees(world, materials)
-	_add_fences(world)
-	_add_street_objects(world, materials)
-	_add_crates(world)
-	_add_buildings(world, materials)
-	_add_navigation(world, nav_map)
-	_add_minimap(world)
+	_jobs = [_add_land.bind(world, materials), _add_roads.bind(world, materials), _add_trees.bind(world, materials),
+			_add_fences.bind(world), _add_street_objects.bind(world, materials), _add_crates.bind(world)]
+	for id in world.buildings_in(chunk):
+		if world.owners[id] == chunk:
+			_jobs.append(_add_building.bind(world, id))
+	_jobs.append(_finish_buildings.bind(materials))
+	_jobs.append(_add_navigation.bind(world, nav_maps[0]))
+	_jobs.append(_add_upper_navigation.bind(world, nav_maps))
+	_jobs.append(_add_minimap.bind(world))
+
+
+## Builds until a time in microseconds, so a big chunk is spread over a few
+## frames. True once all is built.
+func work(world: WorldMap, until: int) -> bool:
+	# The navmesh needs the houses of neighbouring chunks that reach in here too.
+	if not world.plan_houses(world.buildings_near(WorldMap.chunk_rect(chunk).grow(NAV_BORDER + AGENT_RADIUS * 2.0 + 1.0)), until):
+		return false
+	while not _jobs.is_empty():
+		_jobs.pop_front().call()
+		if Time.get_ticks_usec() >= until:
+			break
+	return _jobs.is_empty()
+
+
+## Builds all of a chunk at once.
+func build(world: WorldMap, at: Vector2i, materials: Dictionary, nav_maps: Array[RID]) -> void:
+	start(world, at, materials, nav_maps)
+	while not work(world, Time.get_ticks_usec() + 1_000_000):
+		pass
 
 
 func _exit_tree() -> void:
@@ -50,6 +91,9 @@ func release_navigation() -> void:
 	if nav_region.is_valid():
 		NavigationServer2D.free_rid(nav_region)
 		nav_region = RID()
+	for region in upper_regions:
+		NavigationServer2D.free_rid(region)
+	upper_regions.clear()
 
 
 ## The solid parts of a wall: two pieces beside a doorway and a lintel over it,
@@ -81,42 +125,142 @@ static func wall_pieces(wall: Dictionary) -> Array[Dictionary]:
 	return pieces
 
 
-func _add_buildings(world: WorldMap, materials: Dictionary) -> void:
-	var walls := MeshBuilder.new()
-	var floors := MeshBuilder.new()
-	var darkness := MeshBuilder.new()
-	var body: StaticBody3D = null
-	for id in world.buildings_in(chunk):
-		if world.owners[id] != chunk:
+func _add_building(world: WorldMap, id: int) -> void:
+	var plan := world.plan_of(id)
+	if _wall_body == null:
+		_wall_body = _add_body("Walls", WALL_LAYER)
+	for level in plan.levels.size() if plan else 1:
+		for wall in world.walls_on(id, level):
+			_add_wall(wall, id, level, plan != null)
+	var outline := world.buildings[id]
+	_floors.color = FLOOR_COLOR
+	_floors.add_flat(outline, 0.02, Vector2(0, id), Vector2.ZERO)
+	# Just above the walls, so the tops of the inner ones do not show the layout.
+	_darkness.add_prism(outline, WALL_HEIGHT + 0.02, Vector2(0, id))
+	if plan == null:
+		return
+	_add_floors(plan, id, outline)
+	if not plan.stairs.is_empty() and _rail_body == null:
+		# Like fences, they stop people but not bullets.
+		_rail_body = _add_body("Rails", WATER_LAYER)
+	for flight in plan.stairs:
+		_add_stairs(plan, flight, id)
+
+
+func _finish_buildings(materials: Dictionary) -> void:
+	_add_mesh("Walls", _walls.commit(), materials.walls, true)
+	_add_mesh("Floors", _floors.commit(), materials.floors, false)
+	_add_mesh("Darkness", _darkness.commit(), materials.darkness, false)
+	_walls = null
+	_floors = null
+	_darkness = null
+
+
+func _add_body(body_name: String, layer: int) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = body_name
+	body.collision_layer = layer
+	body.collision_mask = 0
+	add_child(body)
+	return body
+
+
+## One wall of a building, drawn and solid. Its number and floor go in the UVs,
+## for shaders/building_walls.gdshader.
+func _add_wall(wall: Dictionary, id: int, level: int, in_pieces: bool) -> void:
+	var base := level * HousePlan.FLOOR_HEIGHT
+	# Upper walls reach down to the top of the ones below.
+	var foot := base - (HousePlan.FLOOR_HEIGHT - WALL_HEIGHT) if level > 0 else 0.0
+	for piece in wall_pieces(wall):
+		var p: Vector2 = piece.a
+		var q: Vector2 = piece.b
+		var bottom: float = base + piece.bottom if piece.lintel else foot
+		var top: float = base + piece.top
+		var uv := Vector2((1.0 if piece.lintel else 0.0) + level * 2.0, id)
+		if in_pieces:
+			var count := ceili(p.distance_to(q) / WALL_PIECE)
+			for n in count:
+				var from := p.lerp(q, float(n) / count)
+				var to := p.lerp(q, float(n + 1) / count)
+				_walls.add_box(from, to, bottom, top, WALL_THICKNESS, uv, (from + to) / 2.0)
+		else:
+			_walls.add_box(p, q, bottom, top, WALL_THICKNESS, uv, (wall.a + wall.b) / 2.0)
+		if not piece.lintel:
+			_add_blocker(_wall_body, p, q, bottom, top, WALL_THICKNESS)
+
+
+static func _add_blocker(body: StaticBody3D, p: Vector2, q: Vector2, bottom: float, top: float, thickness: float) -> void:
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(p.distance_to(q), top - bottom, thickness)
+	shape.shape = box
+	var centre := (p + q) / 2.0
+	shape.position = Vector3(centre.x, (top + bottom) / 2.0, centre.y)
+	shape.rotation.y = -(q - p).angle()
+	body.add_child(shape)
+
+
+## Room floors in their colours, and for upper floors, a dark roof over the
+## parts of the house that do not go up. UV holds the floor and the building's
+## number, for shaders/building_floor.gdshader.
+func _add_floors(plan: HousePlan, id: int, outline: PackedVector2Array) -> void:
+	for level in plan.levels.size():
+		var height := level * HousePlan.FLOOR_HEIGHT
+		var uv := Vector2(level, id)
+		var from := _floors.vertices.size()
+		for room: Dictionary in plan.levels[level].rooms:
+			if room.type == "stairs":
+				continue
+			_floors.color = HouseRules.ROOMS[room.type].floor
+			for part: PackedVector2Array in room.parts:
+				_floors.add_flat(part, height + 0.03, uv, Vector2.ZERO)
+		if level == 0:
 			continue
-		if body == null:
-			body = StaticBody3D.new()
-			body.name = "Walls"
-			body.collision_layer = WALL_LAYER
-			body.collision_mask = 0
-			add_child(body)
-		for wall in world.walls_of(id):
-			var middle: Vector2 = (wall.a + wall.b) / 2.0
-			for piece in wall_pieces(wall):
-				var p: Vector2 = piece.a
-				var q: Vector2 = piece.b
-				walls.add_box(p, q, piece.bottom, piece.top, WALL_THICKNESS, Vector2(1.0 if piece.lintel else 0.0, id), middle)
-				if not piece.lintel:
-					var shape := CollisionShape3D.new()
-					var box := BoxShape3D.new()
-					box.size = Vector3(p.distance_to(q), piece.top - piece.bottom, WALL_THICKNESS)
-					shape.shape = box
-					var centre := (p + q) / 2.0
-					shape.position = Vector3(centre.x, (piece.top + piece.bottom) / 2.0, centre.y)
-					shape.rotation.y = -(q - p).angle()
-					body.add_child(shape)
-		var outline := world.buildings[id]
-		floors.add_flat(outline, 0.02, Vector2.ZERO, Vector2.ZERO)
-		# Just above the walls, so the tops of the inner ones do not show the layout.
-		darkness.add_prism(outline, WALL_HEIGHT + 0.02, Vector2(0, id))
-	_add_mesh("Walls", walls.commit(), materials.walls, true)
-	_add_mesh("Floors", floors.commit(), materials.wood, false)
-	_add_mesh("Darkness", darkness.commit(), materials.darkness, false)
+		# Zombies do not see through _floors.
+		var slab := ConcavePolygonShape3D.new()
+		slab.backface_collision = true
+		slab.set_faces(_floors.vertices.slice(from))
+		var shape := CollisionShape3D.new()
+		shape.shape = slab
+		_add_body("Slab", Zombie.WALL_MASK).add_child(shape)
+		var roof: Array[PackedVector2Array] = [outline]
+		var below := plan.flight_from(level - 1)
+		if not below.is_empty():
+			roof = WorldMap._cut_out(roof, HousePlan.stairs_outline(below))
+		_floors.color = ROOF_COLOR
+		for piece in roof:
+			_floors.add_flat(piece, height - 0.08, uv, Vector2.ZERO)
+
+
+## A flight of stairs: solid steps, a banister, and a railing around the
+## opening on the floor above.
+func _add_stairs(plan: HousePlan, flight: Dictionary, id: int) -> void:
+	var base: float = flight.level * HousePlan.FLOOR_HEIGHT
+	var above := base + HousePlan.FLOOR_HEIGHT
+	var middle: Vector2 = (flight.foot_a + flight.foot_b) / 2.0
+	var run: Vector2 = flight.run
+	var width: float = flight.foot_a.distance_to(flight.foot_b)
+	# Seen only with the house open, since the top step is above the dark lid.
+	var uv := Vector2(flight.level, id)
+	var inside_only := Vector2(1, 0)
+	for i in STEPS:
+		var top := base + (i + 0.5) / STEPS * HousePlan.FLOOR_HEIGHT
+		var from := float(i) / STEPS
+		var to := float(i + 1) / STEPS
+		_floors.color = STAIR_COLOR.lightened(0.06 * (i % 2) + 0.012 * i)
+		_floors.add_box(middle + run * from, middle + run * to, base, top, width, uv, inside_only)
+		_floors.color = RAIL_COLOR
+		_floors.add_box(flight.rail_a + run * from, flight.rail_a + run * to, top, top + RAIL_HEIGHT, RAIL_THICKNESS, uv, inside_only)
+	_add_blocker(_rail_body, flight.rail_a, flight.rail_b, base, above + 1.0, 0.2)
+	var upper := Vector2(flight.level + 1, id)
+	_floors.add_box(flight.rail_a, flight.rail_b, above, above + RAIL_HEIGHT, RAIL_THICKNESS, upper, inside_only)
+	if plan.flight_from(flight.level + 1).is_empty():
+		_floors.add_box(flight.foot_a, flight.foot_b, above, above + RAIL_HEIGHT, RAIL_THICKNESS, upper, inside_only)
+		_add_blocker(_rail_body, flight.foot_a, flight.foot_b, above, above + 1.0, 0.2)
+	if flight.level == 0:
+		# The high end cannot be walked into from below. On other floors that is
+		# where the flight from below arrives.
+		_add_blocker(_rail_body, flight.foot_a + run, flight.foot_b + run, base, above - 0.4, 0.2)
 
 
 func _add_roads(world: WorldMap, materials: Dictionary) -> void:
@@ -338,10 +482,11 @@ func _add_navigation(world: WorldMap, nav_map: RID) -> void:
 	source.add_traversable_outline(WorldMap._rect_polygon(area))
 	var near := area.grow(1.0)
 	for id in world.buildings_near(near):
-		for wall in world.walls_of(id):
-			for piece in wall_pieces(wall):
-				if not piece.lintel:
-					source.add_obstruction_outline(_box_outline(piece.a, piece.b, WALL_THICKNESS))
+		_block_walls(source, world.walls_on(id, 0))
+		var plan := world.plan_of(id)
+		if plan:
+			for flight in plan.stairs:
+				source.add_obstruction_outline(_stairs_obstacle(flight))
 	for crate in world.crates_near(near):
 		source.add_obstruction_outline(WorldMap._rect_polygon(crate.rect))
 	for at in WorldMap.chunks_in(near):
@@ -368,6 +513,44 @@ func _add_navigation(world: WorldMap, nav_map: RID) -> void:
 	nav_region = NavigationServer2D.region_create()
 	NavigationServer2D.region_set_navigation_polygon(nav_region, polygon)
 	NavigationServer2D.region_set_map(nav_region, nav_map)
+
+
+## The stairs and their railing. A little extra keeps zombies from catching on
+## the end of the railing as they turn around it.
+static func _stairs_obstacle(flight: Dictionary) -> PackedVector2Array:
+	return Geometry2D.offset_polygon(HousePlan.stairs_outline(flight), 0.2, Geometry2D.JOIN_MITER)[0]
+
+
+static func _block_walls(source: NavigationMeshSourceGeometryData2D, walls: Array[Dictionary]) -> void:
+	for wall in walls:
+		for piece in wall_pieces(wall):
+			if not piece.lintel:
+				source.add_obstruction_outline(_box_outline(piece.a, piece.b, WALL_THICKNESS))
+
+
+## Upper floors have navigation maps of their own, one for each floor number.
+## Town.find_path() joins them up at the stairs.
+func _add_upper_navigation(world: WorldMap, nav_maps: Array[RID]) -> void:
+	for id in world.buildings_in(chunk):
+		var plan := world.plan_of(id) if world.owners[id] == chunk else null
+		for level in range(1, plan.levels.size() if plan else 0):
+			var source := NavigationMeshSourceGeometryData2D.new()
+			for room: Dictionary in plan.levels[level].rooms:
+				for part: PackedVector2Array in room.parts:
+					# Grown a little, so rooms run into each other.
+					for grown in Geometry2D.offset_polygon(part, 0.05):
+						source.add_traversable_outline(grown)
+			_block_walls(source, world.walls_on(id, level))
+			for flight in plan.stairs:
+				source.add_obstruction_outline(_stairs_obstacle(flight))
+			var polygon := NavigationPolygon.new()
+			polygon.agent_radius = AGENT_RADIUS
+			polygon.cell_size = NAV_CELL
+			NavigationServer2D.bake_from_source_geometry_data(polygon, source)
+			var region := NavigationServer2D.region_create()
+			NavigationServer2D.region_set_navigation_polygon(region, polygon)
+			NavigationServer2D.region_set_map(region, nav_maps[level])
+			upper_regions.append(region)
 
 
 ## Neighbouring chunks bake the points along their shared edge a few

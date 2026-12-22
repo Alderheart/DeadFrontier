@@ -98,6 +98,8 @@ func _walk_to(goal: Vector3, delta: float) -> void:
 	direction.y = 0.0
 	velocity = direction.normalized() * speed
 	move_and_slide()
+	if town:
+		global_position.y = town.height_at(global_position)
 	look_at(global_position + direction)
 	model.walk(speed)
 
@@ -164,13 +166,19 @@ func _idle(delta: float) -> void:
 	rotation.y += _idle_turn * delta
 
 
-func take_damage(amount: float) -> void:
+## If this kills it, `knockback` is how fast, and which way, the body is thrown
+## from `at`, the spot that was hit.
+func take_damage(amount: float, knockback := Vector3.ZERO, at := global_position) -> void:
 	if health <= 0.0:
 		return
 	health -= amount
 	if health <= 0.0:
 		remove_from_group("zombies")
 		died.emit()
+		# The body takes the model with it.
+		set_physics_process(false)
+		var floors: Array[Shape3D] = town.solid_floors_at(global_position) if town else []
+		Ragdoll.drop(model, get_parent(), floors, velocity if model.is_walking() else Vector3.ZERO, knockback, at)
 		queue_free()
 	else:
 		alert()

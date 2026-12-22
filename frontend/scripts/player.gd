@@ -4,6 +4,10 @@ extends CharacterBody3D
 signal health_changed(health: float, max_health: float)
 signal died
 
+## Seconds to get most of the way (63%) to a new speed, and to a stop. Kept short:
+## enough to give the body some weight without making the controls feel slow.
+const START_TIME := 0.06
+const STOP_TIME := 0.045
 const RANGE := 30.0
 ## Where the model holds the gun, and how far ahead of the body its barrel ends.
 const MUZZLE_HEIGHT := 1.45
@@ -11,9 +15,25 @@ const MUZZLE_REACH := 0.8
 const HIT_MASK := 0b101 # world and zombies
 const AIM_ASSIST_DEGREES := 12.0
 const TRACER_TIME := 0.05
+## A tap this close to a zombie on screen, in pixels, is meant for it.
+const TAP_RADIUS := 45.0
+## A tap waits this long for the gun to be ready, and keeps the player facing it.
+const TAP_TIME := 0.3
+## Zombies on the stairs this close, in meters, are shot at up or down the slope.
+const STAIRS_REACH := 9.0
 
 @export var max_health := 100.0
 @export var speed := 5.4
+## Sprinting multiplies the speed by this.
+@export var sprint_boost := 1.6
+@export var max_energy := 100.0
+## Energy per second, used while sprinting and won back otherwise.
+@export var sprint_cost := 25.0
+@export var energy_recovery := 20.0
+## Seconds after a sprint before energy starts coming back.
+@export var recovery_delay := 0.6
+## Having run out, the player cannot sprint again until this much is back.
+@export var tired_until := 25.0
 @export var gun: Gun
 
 ## Tests turn this off and call aim_at() themselves.
@@ -26,11 +46,24 @@ var can_fire := true
 var holding_gun := true
 var move_stick := Vector2.ZERO
 var aim_stick := Vector2.ZERO
+## Where on the screen a finger is held down to shoot, or INF. See also tap().
+var held_tap := Vector2.INF
+## Says how high the player stands indoors, on stairs and upper floors.
+var town: Town
 var health := 0.0
 var ammo := 0
+## Set by SprintButton.
+var sprint_held := false
+var sprinting := false
+var energy := 0.0
+var _tired := false
+var _recovery_wait := 0.0
 var _cooldown := 0.0
 var _reload_left := 0.0
 var _tracer_left := 0.0
+var _tap_spot := Vector2.ZERO
+var _tap_left := 0.0
+var _tap_waiting := false
 
 @onready var tracer: MeshInstance3D = $Tracer
 @onready var model: PlayerModel = $Visual
@@ -38,6 +71,7 @@ var _tracer_left := 0.0
 
 func _ready() -> void:
 	health = max_health
+	energy = max_energy
 	# A copy, so upgrades last for this run only.
 	gun = gun.duplicate()
 	# The tracer jumps from shot to shot. Smoothing it would draw a streak between them.
@@ -52,25 +86,40 @@ func _physics_process(delta: float) -> void:
 	# Turn the input by the camera's yaw, so "up" is up on the screen.
 	var camera := get_viewport().get_camera_3d()
 	var yaw := camera.global_rotation.y if camera else 0.0
-	velocity = Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw) * speed
+	_update_sprint(input != Vector2.ZERO, delta)
+	var wanted := Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw) * speed
+	if sprinting:
+		wanted *= sprint_boost
+	var ease_time := STOP_TIME if wanted == Vector3.ZERO else START_TIME
+	velocity = velocity.lerp(wanted, 1.0 - exp(-delta / ease_time))
+	if velocity.distance_to(wanted) < 0.05:
+		velocity = wanted # the curve alone never quite gets there
 	move_and_slide()
+	if town:
+		global_position.y = town.height_at(global_position)
 	model.velocity = velocity
 	model.show_gun(holding_gun)
 
 	var firing := false
 	if touch_mode:
 		# In touch mode every tap also counts as a left click, so ignore "shoot".
-		firing = aim_stick != Vector2.ZERO
-		if firing:
+		if held_tap.is_finite():
+			_tap_spot = held_tap
+			_tap_left = TAP_TIME
+		else:
+			_tap_left -= delta
+		firing = aim_stick != Vector2.ZERO or held_tap.is_finite() or (_tap_waiting and _tap_left > 0.0)
+		if aim_stick != Vector2.ZERO:
 			_aim_along(Vector3(aim_stick.x, 0, aim_stick.y).rotated(Vector3.UP, yaw))
+		elif _tap_left > 0.0 and camera:
+			_aim_at_screen(_tap_spot, camera)
 		elif velocity.length() > 0.5:
 			aim_at(global_position + velocity)
 	else:
 		firing = Input.is_action_pressed("shoot")
 	if mouse_aim and not touch_mode and camera:
 		var mouse := get_viewport().get_mouse_position()
-		var plane := Plane(Vector3.UP, global_position.y + MUZZLE_HEIGHT)
-		var hit: Variant = plane.intersects_ray(camera.project_ray_origin(mouse), camera.project_ray_normal(mouse))
+		var hit: Variant = _under_screen(mouse, camera)
 		if hit != null:
 			aim_at(hit)
 
@@ -88,10 +137,19 @@ func _physics_process(delta: float) -> void:
 	_cooldown -= delta
 	if firing and can_fire and holding_gun and _cooldown <= 0.0 and not is_reloading():
 		_cooldown = gun.fire_interval
+		_tap_waiting = false
 		shoot()
 		ammo -= 1
 		if ammo == 0:
 			reload()
+
+
+## Shoots once at a spot on the screen, even if the finger is already gone by the
+## next physics frame.
+func tap(at: Vector2) -> void:
+	_tap_spot = at
+	_tap_left = TAP_TIME
+	_tap_waiting = true
 
 
 func reload() -> void:
@@ -114,6 +172,35 @@ func aim_at(point: Vector3) -> void:
 		look_at(point)
 
 
+## The point under a spot on the screen, at the height shots fly. Null when none is.
+func _under_screen(at: Vector2, camera: Camera3D) -> Variant:
+	var plane := Plane(Vector3.UP, global_position.y + MUZZLE_HEIGHT)
+	return plane.intersects_ray(camera.project_ray_origin(at), camera.project_ray_normal(at))
+
+
+## Aims at the zombie under a finger, or else the way the finger is.
+func _aim_at_screen(at: Vector2, camera: Camera3D) -> void:
+	var best := TAP_RADIUS
+	var tapped: Zombie = null
+	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
+		var middle := zombie.global_position + Vector3.UP
+		if not zombie.visible or camera.is_position_behind(middle):
+			continue
+		var distance := camera.unproject_position(middle).distance_to(at)
+		if distance < best:
+			best = distance
+			tapped = zombie
+	if tapped:
+		aim_at(tapped.global_position)
+		return
+	var hit: Variant = _under_screen(at, camera)
+	if hit != null:
+		var direction: Vector3 = hit - global_position
+		direction.y = 0.0
+		if direction.length() > 0.1:
+			_aim_along(direction)
+
+
 ## Thumbs are imprecise, so snap to the zombie nearest the aimed direction.
 func _aim_along(direction: Vector3) -> void:
 	var best := deg_to_rad(AIM_ASSIST_DEGREES)
@@ -121,7 +208,9 @@ func _aim_along(direction: Vector3) -> void:
 	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
 		if not zombie.visible:
 			continue # hidden in a dark building
-		var angle := direction.angle_to(zombie.global_position - global_position)
+		var toward := zombie.global_position - global_position
+		toward.y = 0.0
+		var angle := direction.angle_to(toward)
 		if angle < best:
 			best = angle
 			point = zombie.global_position
@@ -131,16 +220,37 @@ func _aim_along(direction: Vector3) -> void:
 func shoot() -> void:
 	var from := global_position + Vector3.UP * MUZZLE_HEIGHT
 	var to := from - global_basis.z * RANGE
+	var uphill := _zombie_on_stairs()
+	if uphill:
+		to = from + (uphill.global_position + Vector3.UP * MUZZLE_HEIGHT - from).normalized() * RANGE
 	var query := PhysicsRayQueryParameters3D.create(from, to, HIT_MASK)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit:
 		to = hit.position
 		if hit.collider is Zombie:
-			hit.collider.take_damage(gun.damage)
+			hit.collider.take_damage(gun.damage, (to - from).normalized() * gun.knockback, to)
 	# The shot is tested from the body, so it cannot start inside a wall, but drawn from the barrel.
 	_draw_tracer(from.move_toward(to, MUZZLE_REACH), to)
 	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
 		zombie.hear_gunshot(global_position, gun.hearing_range)
+
+
+## Shots fly level, which would miss a zombie higher or lower on the stairs.
+## This finds one the player is facing, to tilt the shot at. Null when none is.
+func _zombie_on_stairs() -> Zombie:
+	var best: Zombie = null
+	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
+		var toward := zombie.global_position - global_position
+		var climb := absf(toward.y)
+		toward.y = 0.0
+		if climb < 0.3 or not zombie.visible or toward.length() > STAIRS_REACH:
+			continue
+		# How far the aimed line passes from the middle of the zombie.
+		var ahead := toward.dot(-global_basis.z)
+		if ahead > 0.0 and (toward + global_basis.z * ahead).length() < 0.6 \
+				and (best == null or ahead < (best.global_position - global_position).length()):
+			best = zombie
+	return best
 
 
 func take_damage(amount: float) -> void:
@@ -158,6 +268,26 @@ func take_damage(amount: float) -> void:
 func heal(amount: float) -> void:
 	health = minf(health + amount, max_health)
 	health_changed.emit(health, max_health)
+
+
+func _update_sprint(moving: bool, delta: float) -> void:
+	var asked := sprint_held if touch_mode else Input.is_action_pressed("sprint")
+	sprinting = asked and moving and not _tired
+	if sprinting:
+		energy = maxf(energy - sprint_cost * delta, 0.0)
+		_tired = energy == 0.0
+		_recovery_wait = recovery_delay
+	elif _recovery_wait > 0.0:
+		_recovery_wait -= delta
+	else:
+		energy = minf(energy + energy_recovery * delta, max_energy)
+		if energy >= tired_until:
+			_tired = false
+
+
+## True from running out of energy until enough is back to sprint again.
+func is_tired() -> bool:
+	return _tired
 
 
 ## Reuses one mesh. Building a new one for every shot caused hitches on phones.

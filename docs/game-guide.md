@@ -1,0 +1,149 @@
+# Game guide
+
+How the game fits together. For what it should be like, see [design-rules.md](design-rules.md); for why it is this way, [decisions.md](decisions.md).
+
+## The short version
+
+You are dropped on a real street. The map streams in around you from OpenStreetMap and Overture data. Zombies stand about outdoors and wait in dark buildings until they see you or hear your gun. When you die, the run is over.
+
+```mermaid
+flowchart LR
+  OFM[OpenFreeMap, Overpass, Overture] --> BE[backend<br/>server.js, overture.js]
+  BE <--> DB[(SQLite<br/>store.js)]
+  BE -->|/api| ML[MapLoader<br/>downloads tiles]
+  ML --> T[Town<br/>streams the world]
+  T --> WM[WorldMap<br/>what is where]
+  WM --> MC[MapChunk<br/>meshes, colliders, navmesh]
+  T --> MC
+  T -->|chunk_built| M[main.gd<br/>runs the game]
+  M --> Z[Zombies]
+  T -->|find_path| Z
+  P[Player] -->|hear_gunshot| Z
+```
+
+## Frontend
+
+Scripts are in `frontend/scripts/`, and the map's are in `scripts/map/`.
+
+### A run: `main.gd`
+
+Starts a run, fills chunks with zombies and handles death. It loads the tiles around the start, picks a spot on the nearest road, and waits for the first chunks. A restart reloads the scene but keeps the world already read (`_last_world`).
+
+Everything random comes from `run_seed`. Each chunk's zombies are seeded by the run and the chunk, so a seed replays the same run on the same map. Trees and doors depend only on the place, so they are the same in every run.
+
+### The map
+
+| Part | Its job |
+| --- | --- |
+| `MapLoader` | Downloads tiles and their extras. Uses the backend in a browser and OpenFreeMap directly otherwise |
+| `VectorTile` | Decodes a tile |
+| `WorldMap` | Knows what is where: buildings, doors, roads, water, trees, fences. No nodes and no drawing |
+| `HousePlan` | Lays out one house: rooms, inner walls and stairs on each floor. The rules it follows are in `HouseRules` |
+| `StreetObjects` | Turns the map's points for traffic lights, stop signs, crosswalks, benches and so on into objects at the kerb, a tile at a time |
+| `MapChunk` | Builds one 64 m square of it: meshes, colliders, navmeshes, minimap |
+| `Town` | Decides which chunks exist, reads tiles, darkens buildings, finds paths |
+| `MeshBuilder` | Merges triangles into one mesh |
+| `FrameBudget` | Spreads slow work over frames |
+
+- **Coordinates:** meters from the starting place, X east and Z south. On the ground, `Vector2(x, y)` means world `(x, z)`. Real places are multiplied by `WorldMap.SCALE`.
+- **Order matters:** a chunk is built only when every tile within `CHUNK_MARGIN` of it has been read, because doors depend on nearby roads and paths. Results that depend on neighbours are kept only once those tiles are in (`_settled`).
+- **Owners:** a building can cross chunks. The chunk holding its middle builds it (`owners`).
+- **Building ids:** a building's id is its index in `WorldMap.buildings`. It is also written into the mesh (`UV.y`), which is how the shaders know which building to open up.
+- **Houses:** `WorldMap.plan_of(id)` gives a house's plan, or null when the building is one open room. `walls_of()` gives only the outer walls; `walls_on(id, level)` gives all of a floor's. Planning is slow, so it is done ahead of the player, a bit each frame. See [`frontend/HOUSES.md`](../frontend/HOUSES.md).
+- **Floors:** `level` 0 is the ground, and each one is `HousePlan.FLOOR_HEIGHT` higher. The floor is written into the mesh too (`UV.x`), and `Town` tells the shaders which one to show. The player and zombies take their height from `Town.height_at()` each step, not from gravity or by standing on colliders. An upper floor's collider is on layer 4 only, so it blocks zombies' sight and nothing else.
+- **Dark insides:** a black solid fills every building (`building_darkness.gdshader`) and fades for the one the player is in. `Town` also hides the zombies in the others.
+- **No network:** the game falls back to a small walled yard with one house, from `offline_house.txt`. Most tests run there.
+
+### Player and guns
+
+`player.gd` moves, aims, shoots and reloads. A gun is a `Gun` resource in `frontend/guns/`; add one by adding a `.tres` file. A shot is an instant ray, and then every zombie is told about the noise.
+
+`touch_controls.gd` sets `touch_mode`, the sticks and the taps on the player. It has several styles, listed in `STYLES`; the admin menu shows a button for each, and the choice is kept on the device. A style also says where on screen the player is drawn (`CameraRig.place_player()`) and where the sprint button goes. In touch mode the "shoot" action is ignored, because Godot also turns taps into clicks.
+
+### Zombies: `zombie.gd`
+
+```mermaid
+stateDiagram-v2
+  IDLE --> CHASING: sees the player, or is shot
+  IDLE --> INVESTIGATING: hears a gunshot
+  INVESTIGATING --> CHASING: sees the player, or is shot
+  INVESTIGATING --> IDLE: finds nobody
+```
+
+- Seeing takes distance (`NOTICE_RANGE`) and a clear line past walls and trees. Hearing takes only distance.
+- They move along `Town.find_path()`, worked out about four times a second. Without a path they head straight for the target.
+- Paths are points seen from above, even up stairs. Each floor number has its own navigation map, and `find_path()` joins them at the stairs.
+- `frozen` stops them while the ground under them is not built.
+- `main.gd` spawns them and removes those in chunks left behind, except chasing ones.
+
+### Dead zombies: `ragdoll.gd`
+
+- `Zombie.take_damage()` hands the zombie's model to a new `Ragdoll`, which gives it jointed physics bodies, throws it, and deletes all the physics once it lies still. What is left is a posed model.
+- How hard it is thrown is `knockback` on each gun, times the slider in the Admin menu (`Ragdoll.force_scale`), which is only for trying values out.
+- The living walk without a floor, at `Town.height_at()`, so floors have no colliders a body could use. Each falling body brings its own: the ground, plus `HousePlan.solid_floors()` in a house.
+
+### Models and textures
+
+Generated files; change the script, not the output:
+
+| Script in `frontend/tools/` | Makes |
+| --- | --- |
+| `make_characters.gd`, with `model_sculptor.gd` | `models/*.glb` and their `.png` |
+| `make_street_objects.gd`, with `model_sculptor.gd` | `models/street_objects.glb` and its `.png`: one texture for every kind, so a chunk draws all its objects at once |
+| `make_textures.gd` | `textures/*.png` |
+
+`player_model.gd` and `zombie_model.gd` play the animations. Walking speed is matched to the feet by `WALK_LENGTH`.
+
+### Screen
+
+`scenes/hud.tscn` holds the gun panel, hotbar, touch sticks and messages. The minimap and admin menu are added by `main.gd`. Add anything new that can be tapped to `touch.blockers`, or a thumb on it also moves or fires. (The gun panel has its own check in `touch_controls.gd`.)
+
+## Backend
+
+Plain Node with no packages. Routes are listed in [`backend/README.md`](../backend/README.md).
+
+- `server.js`: the routes, tiles, address lookups, and marked entrances and trees.
+- `overture.js`: runs DuckDB to cut an area out of Overture. The first visit to a new area starts this in the background, and the game goes without until it is done.
+- A kind of row added later has a name in `overture_extras`. On start, the server adds it to stored areas that lack it, in the background, and leaves their other rows alone.
+- `store.js`: the only file that touches the database.
+
+An answer of `available: false` means "not known yet", not "nothing there".
+
+## Physics layers
+
+| Layer | Bit | On it | Stops |
+| --- | --- | --- | --- |
+| 1 world | 1 | Walls, tree trunks, crates | People and bullets |
+| 2 player | 2 | The player | Zombies |
+| 3 zombies | 4 | Zombies | People and bullets |
+| 4 house walls | 8 | Walls and trunks, as well as layer 1 | Zombies' sight |
+| 5 water and fences | 16 | Water, fences, stair railings and street objects | People, not bullets |
+| 6 ragdoll floor | 32 | The ground and floors under a falling body | Only falling bodies |
+
+## If you change this, check that
+
+| Change | Also check |
+| --- | --- |
+| How zombies move or their states | `_empty()` in `main.gd`, zombie colours in `minimap.gd`, `zombie_model.gd` (stride), `Town.find_path()`, and `test_zombies_idle_until_close`, `test_hearing`, `test_zombies_fill_the_map`, `test_stairs` |
+| Something solid on the map | Three places: its collider, its hole in the navmesh (`_add_navigation`), and `WorldMap.is_open()`, so nothing spawns in it. Usually `_add_minimap` and `_room_for_tree()` too |
+| The size of the player or zombies | Scenes, `MapChunk.AGENT_RADIUS`, `DOOR_WIDTH`, `MUZZLE_HEIGHT`, `WALK_LENGTH` |
+| How houses are laid out | [`frontend/HOUSES.md`](../frontend/HOUSES.md), and `test_house_plans`. `tools/draw_houses.gd` draws plans of real houses to look at |
+| Anything placed or measured by height | The player and zombies can be upstairs, so compare heights as well as places on the map |
+| Walls or doors | `wall_pieces()` feeds the mesh, colliders and navmesh. Also `building_walls.gdshader` and `offline_house.txt` |
+| The floors or stairs of a house | `HousePlan.height_at()` for the living and `solid_floors()` for dead bodies |
+| A kind of street object | Its class in `overture.js`, its mesh in `make_street_objects.gd`, and `KINDS`, `SOLIDS`, `REACH`, `KERB_GAP` and `WALL_GAP` in `street_objects.gd` |
+| Bones or the size of the zombie model | `PARTS` in `ragdoll.gd` |
+| What a tile's extras hold | Both ends: `server.js` or `overture.js`, and `MapLoader` with `WorldMap.add_tile()` |
+| The map layers read | `WorldMap.LAYERS`; layers not listed are never decoded |
+| Where the player is drawn, or the camera's angle or height | `_out_of_view()` and `MIN_SPAWN_DISTANCE` in `main.gd`, `zombie_pointer.gd`, and `test_tap_to_shoot` |
+| An effect that appears mid-game | Add it to `WarmUp` in `main.tscn`, or its first use stutters |
+| Stored tables | The live database is not rebuilt by a new version. See [`deploy/README.md`](../deploy/README.md) |
+
+## Tests
+
+`frontend/tests/run_tests.gd` plays the real game without a screen. Map tests use one saved tile of Zelienople, Pennsylvania, so they need no network. Set `game.world` to test a map you make yourself. There are no backend tests; the build only checks that it starts.
+
+## Known leftovers
+
+- `zombie_pointer.gd` shows an arrow when three or fewer zombies exist. It was made for finishing a wave.
+- `Player.heal()` is not used by anything yet.

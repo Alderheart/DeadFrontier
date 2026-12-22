@@ -25,6 +25,10 @@ func walk(speed: float) -> void:
 	_play("walk", speed / WALK_LENGTH)
 
 
+func is_walking() -> bool:
+	return _player.assigned_animation == "walk"
+
+
 func attack() -> void:
 	_play("attack", 1.0)
 

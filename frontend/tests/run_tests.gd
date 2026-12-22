@@ -11,10 +11,12 @@ func _initialize() -> void:
 ## Pass test names after "--" to run only those, e.g. -- test_house test_streaming
 func _run() -> void:
 	var only := OS.get_cmdline_user_args()
-	for test in ["test_movement", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
+	# Not whatever was last picked on this computer.
+	TouchControls.style = TouchControls.DEFAULT_STYLE
+	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_magazine", "test_landscape", "test_zombies_fill_the_map",
-			"test_same_seed_same_arena", "test_touch", "test_door_clues", "test_outdoors", "test_overture",
-			"test_street_objects", "test_models"]:
+			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
+			"test_street_objects", "test_models", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -86,6 +88,80 @@ func test_movement() -> void:
 		await process_frame
 		var aim := Vector2.from_angle(game.hud.get_node("Pointer")._angle)
 		check(game.hud.get_node("Pointer")._shown and aim.dot(Vector2(spot.x, spot.z).normalized()) > 0.95, "the arrow points to a zombie at %s" % spot)
+	game.free()
+
+
+func test_sprint() -> void:
+	var game := await new_game()
+	keep_one_zombie(game).set_physics_process(false)
+	var player: Player = game.player
+	player.global_position = Vector3.ZERO
+	Input.action_press("move_up")
+	await frames(2)
+	check(player.velocity.length() > 0.5 and player.velocity.length() < player.speed * 0.8, "walking takes a moment to get up to speed")
+	await frames(16)
+	check(is_equal_approx(player.velocity.length(), player.speed), "but only a moment")
+	Input.action_release("move_up")
+	await frames(2)
+	check(player.velocity.length() > 0.5, "stopping takes a moment too")
+	await frames(14)
+	check(player.velocity == Vector3.ZERO, "and then the player stands still")
+	check(player.energy == player.max_energy, "walking uses no energy")
+
+	Input.action_press("sprint")
+	await frames(10)
+	check(player.energy == player.max_energy, "nor does standing still with sprint held")
+	player.global_position = Vector3.ZERO
+	Input.action_press("move_up")
+	await frames(20)
+	check(player.velocity.length() > player.speed * 1.5, "sprinting is faster")
+	await frames(2)
+	var bars: Hotbar = game.hud.hotbar
+	check(player.energy < player.max_energy and absf(bars.energy_bar().value - player.energy) < 1.0, "it uses energy, and the bar shows it")
+	check(bars.energy_bar().get_global_rect().end.y <= bars.health_bar().get_global_rect().position.y, "the energy bar is above the health bar")
+	for i in 300:
+		player.global_position = Vector3.ZERO
+		await physics_frame
+		if player.is_tired():
+			break
+	check(player.is_tired() and player.energy == 0.0, "energy runs out")
+	for i in 20:
+		player.global_position = Vector3.ZERO
+		await physics_frame
+	check(is_equal_approx(player.velocity.length(), player.speed), "then the player walks, even with sprint held")
+	Input.action_release("move_up")
+	Input.action_release("sprint")
+	await frames(130)
+	check(not player.is_tired() and player.energy >= player.tired_until, "resting brings energy back")
+
+	# On a phone, with the left thumb on the stick.
+	player.global_position = Vector3.ZERO
+	touch(0, Vector2(100, 400), true)
+	drag(0, Vector2(100, 340))
+	var button: SprintButton = game.touch.sprint_button
+	touch(1, button.get_global_rect().get_center(), true)
+	await frames(15)
+	check(player.sprinting and player.velocity.length() > player.speed * 1.5, "holding the button sprints")
+	check(player.aim_stick == Vector2.ZERO and player.ammo == player.gun.magazine_size, "without firing")
+	touch(1, button.get_global_rect().get_center(), false)
+	await frames(2)
+	check(not player.sprinting and player.move_stick != Vector2.ZERO, "letting go walks on")
+	touch(1, button.get_global_rect().get_center(), true)
+	await frames(2)
+	paused = true
+	await process_frame
+	paused = false
+	check(not player.sprint_held, "a pause lets go of the button")
+	touch(1, Vector2.ZERO, false)
+	touch(0, Vector2.ZERO, false)
+	await frames(2)
+	game.touch._set_touch_mode(true)
+	var screen := game.get_viewport().get_visible_rect()
+	check(screen.encloses(button.get_global_rect()), "the button is on screen")
+	for other: Control in [game.admin.open_button, game.hud.get_node("Minimap"), bars]:
+		check(not button.get_global_rect().intersects(other.get_global_rect()), "and clear of %s" % other.name)
+	game.touch.enabled = false
+	check(not button.is_visible_in_tree(), "it goes away with the sticks")
 	game.free()
 
 
@@ -451,7 +527,7 @@ func test_outdoors() -> void:
 	for chunk: Vector2i in busy.slice(0, 12):
 		var timer := Time.get_ticks_usec()
 		var piece := MapChunk.new()
-		piece.build(world, chunk, town._materials, town.nav_map)
+		piece.build(world, chunk, town._materials, town.nav_maps)
 		worst = maxi(worst, Time.get_ticks_usec() - timer)
 		piece.release_navigation()
 		piece.free()
@@ -602,6 +678,227 @@ func game_with_fences_check(world: WorldMap) -> void:
 	game.free()
 
 
+func test_house_plans() -> void:
+	var world := await fixture_world()
+	# The same town, for a run that starts about 400 m away.
+	var moved := WorldMap.new(40.7970, -80.1330)
+	await moved.add_tile(Vector2i(4544, 6155), await VectorTile.decode(FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf"), PackedStringArray(WorldMap.LAYERS)))
+	moved.fixed = true
+	var houses := 0
+	var divided := 0
+	var tall := 0
+	var lacking := 0
+	var cut_off := 0
+	var rooms := 0
+	var gaps := 0
+	var holes := 0
+	var differs := 0
+	var blocked_doors := 0
+	for id in range(0, world.buildings.size(), 7):
+		if not world.is_house(id):
+			continue
+		houses += 1
+		var plan := world.plan_of(id)
+		if plan == null:
+			continue
+		divided += 1
+		tall += int(plan.levels.size() > 1)
+		var types := {}
+		for level in plan.levels.size():
+			var floor_rooms: Array = plan.levels[level].rooms
+			rooms += floor_rooms.size()
+			for room: Dictionary in floor_rooms:
+				types[room.type] = true
+			cut_off += _rooms_cut_off(world, id, level)
+			if level > 0:
+				holes += _holes_in_walls(plan, level)
+		if not ["living", "kitchen", "bath", "main_bedroom"].all(func(type: String) -> bool: return types.has(type)):
+			lacking += 1
+		var covered := 0.0
+		for room: Dictionary in plan.levels[0].rooms:
+			covered += room.area
+		if absf(covered * WorldMap.SCALE * WorldMap.SCALE / WorldMap._area(world.buildings[id]) - 1.0) > 0.03:
+			gaps += 1
+		for wall in world.walls_of(id):
+			if wall.door and plan.levels[0].walls.any(func(inner: Dictionary) -> bool: return minf(inner.a.distance_to(wall.door_at), inner.b.distance_to(wall.door_at)) < wall.door_width / 2.0):
+				blocked_doors += 1
+		var again := moved.plan_of(id)
+		if again == null or again.levels.size() != plan.levels.size() or again.levels[0].rooms.map(func(r: Dictionary) -> String: return r.type) != plan.levels[0].rooms.map(func(r: Dictionary) -> String: return r.type):
+			differs += 1
+	check(houses > 100 and divided >= houses * 0.95, "nearly every house gets rooms (%d of %d, %.1f rooms each)" % [divided, houses, float(rooms) / divided])
+	check(tall > divided / 4 and tall < divided, "some have an upstairs (%d)" % tall)
+	check(lacking <= divided / 50, "houses have a living room, kitchen, bath and bedroom (%d lack one)" % lacking)
+	check(cut_off <= rooms / 500, "rooms can be walked to from the hall (%d of %d cannot)" % [cut_off, rooms])
+	check(holes == 0, "upper floors are walled in all round (%d holes)" % holes)
+	check(gaps <= divided / 50, "rooms fill the house (%d with gaps)" % gaps)
+	check(blocked_doors <= divided / 50, "no inner wall ends in an outside doorway (%d do)" % blocked_doors)
+	# Rounding tips a few close calls the other way.
+	check(differs <= divided / 20, "a house has the same rooms wherever the run starts (%d differ)" % differs)
+
+
+## Places at the edge of an upper floor with no wall.
+func _holes_in_walls(plan: HousePlan, level: int) -> int:
+	var holes := 0
+	var walls: Array = plan.levels[level].walls
+	for room: Dictionary in plan.levels[level].rooms:
+		for part: PackedVector2Array in room.parts:
+			for i in part.size():
+				var a := part[i - 1]
+				var b := part[i]
+				for n in floori(a.distance_to(b)):
+					var spot := a.lerp(b, (n + 0.5) / floori(a.distance_to(b)))
+					var side := (b - a).orthogonal().normalized() * 0.08
+					if plan.room_at(spot + side, level).is_empty() == plan.room_at(spot - side, level).is_empty():
+						continue
+					if not walls.any(func(wall: Dictionary) -> bool: return spot.distance_to(Geometry2D.get_closest_point_to_segment(spot, wall.a, wall.b)) < 0.25):
+						holes += 1
+	return holes
+
+
+## How many rooms on a floor no doorway leads to.
+func _rooms_cut_off(world: WorldMap, id: int, level: int) -> int:
+	var plan := world.plan_of(id)
+	var rooms: Array = plan.levels[level].rooms
+	var next_to := {}
+	for wall: Dictionary in plan.levels[level].walls:
+		if wall.door:
+			var across: Vector2 = (wall.b - wall.a).orthogonal().normalized()
+			var one := _room_beside(plan, level, wall.door_at, across)
+			var two := _room_beside(plan, level, wall.door_at, -across)
+			if one < 0 or two < 0:
+				continue
+			next_to.get_or_add(one, []).append(two)
+			next_to.get_or_add(two, []).append(one)
+	var first := 0
+	for i in rooms.size():
+		if rooms[i].type == "hall":
+			first = i
+			break
+	var reached := { first: true }
+	var queue := [first]
+	while not queue.is_empty():
+		for other: int in next_to.get(queue.pop_back(), []):
+			if not reached.has(other):
+				reached[other] = true
+				queue.append(other)
+	return rooms.filter(func(r: Dictionary) -> bool: return r.type != "stairs").size() - reached.size()
+
+
+## The room on one side of a doorway. A sliver of floor right beside a slanted
+## wall may belong to none, so this looks a bit further too.
+func _room_beside(plan: HousePlan, level: int, door: Vector2, side: Vector2) -> int:
+	for far: float in [0.3, 0.7, 1.1]:
+		var room := plan.room_at(door + side * far, level)
+		if not room.is_empty():
+			return plan.levels[level].rooms.find(room)
+	return -1
+
+
+func test_stairs() -> void:
+	var world := await fixture_world()
+	var game := await new_game(7, world)
+	var town: Town = game.town
+	var player: Player = game.player
+	var here := Vector2(player.global_position.x, player.global_position.z)
+	var id := -1
+	for other in world.buildings_near(Rect2(here, Vector2.ZERO).grow(90.0)):
+		var found := world.plan_of(other)
+		if found and found.levels.size() > 1 and (id < 0 or world.bounds[other].get_center().distance_to(here) < world.bounds[id].get_center().distance_to(here)):
+			id = other
+	var plan := world.plan_of(id)
+	var flight := plan.flight_from(0)
+	var zombie := keep_one_zombie(game)
+	zombie.set_physics_process(false)
+	zombie.global_position = Vector3(999, 0, 999)
+	var foot := HousePlan.stairs_end(flight, false)
+	var top := HousePlan.stairs_end(flight, true)
+	var up: Vector2 = flight.run.normalized()
+	player.max_health = 1.0e6
+	player.health = 1.0e6
+	player.global_position = Vector3(foot.x, 0, foot.y)
+	await town.build_around(foot)
+	await frames(40)
+	check(town.active_building == id and town.active_level == 0, "at the foot of the stairs, the ground floor shows")
+	player.touch_mode = true
+	player.move_stick = up
+	var highest_step := 0.0
+	var before := 0.0
+	for i in 100:
+		await physics_frame
+		highest_step = maxf(highest_step, absf(player.global_position.y - before))
+		before = player.global_position.y
+		if Vector2(player.global_position.x, player.global_position.z).distance_to(top) < 0.4:
+			break
+	player.move_stick = Vector2.ZERO
+	await frames(30)
+	check(is_equal_approx(player.global_position.y, HousePlan.FLOOR_HEIGHT), "walking up the stairs leads to the next floor")
+	check(highest_step < 0.2, "smoothly (%.2f m a step at most)" % highest_step)
+	check(town.active_level == 1 and town.walls_material.get_shader_parameter("level") == 1.0, "and that floor shows")
+
+	# From up here, walking about never leads off the floor or into the stairwell.
+	var fell := false
+	for i in 16:
+		player.move_stick = Vector2.from_angle(TAU * i / 16.0)
+		if absf(angle_difference(player.move_stick.angle(), (-up).angle())) < 1.6:
+			continue
+		await frames(25)
+		fell = fell or player.global_position.y < HousePlan.FLOOR_HEIGHT - 0.01
+	player.move_stick = Vector2.ZERO
+	check(not fell and plan.room_at(Vector2(player.global_position.x, player.global_position.z), 1).get("type", "") != "", "walls and railings keep the player upstairs")
+
+	# Zombies: every upstairs room is within reach, in and out.
+	var outside := world.start_near(here)
+	var street := Vector3(outside.x, 0, outside.y)
+	var missed := 0
+	var rooms: Array = plan.levels[1].rooms.filter(func(r: Dictionary) -> bool: return r.type != "stairs")
+	for room: Dictionary in rooms:
+		var biggest: PackedVector2Array = room.parts[0]
+		for part: PackedVector2Array in room.parts:
+			if WorldMap._area(part) > WorldMap._area(biggest):
+				biggest = part
+		var middle := WorldMap._middle(biggest)
+		var spot := Vector3(middle.x, HousePlan.FLOOR_HEIGHT, middle.y)
+		if not reachable(town, street, spot) or not reachable(town, spot, street):
+			missed += 1
+	check(missed == 0, "zombies can get to every upstairs room (%d of %d missed)" % [missed, rooms.size()])
+	player.global_position = Vector3(top.x, HousePlan.FLOOR_HEIGHT, top.y)
+	zombie.global_position = Vector3(top.x, 0, top.y) + Vector3(up.x, 0, up.y) * 0.2
+	zombie.set_physics_process(true)
+	await frames(30)
+	check(zombie.state == Zombie.State.IDLE and not zombie.visible, "a zombie right below does not see the player through the floor, nor the other way round")
+	zombie.global_position = street
+	zombie.speed = 5.0
+	zombie.alert()
+	var health := player.health
+	await frames(60 * 25)
+	check(player.health < health and zombie.global_position.y > 2.0, "an awake one comes in from the street and up the stairs")
+	# It is shot on the stairs, though the gun is held level.
+	zombie.set_physics_process(false)
+	var halfway: Vector2 = foot + (top - foot) * 0.5
+	zombie.global_position = Vector3(halfway.x, HousePlan.FLOOR_HEIGHT * 0.5, halfway.y)
+	player.global_position = Vector3(top.x, HousePlan.FLOOR_HEIGHT, top.y)
+	await frames(12)
+	player.aim_at(zombie.global_position)
+	var zombie_health := zombie.health
+	player.shoot()
+	check(zombie.health < zombie_health, "a shot down the stairs hits")
+	zombie.global_position = Vector3(999, 0, 999)
+
+	player.move_stick = -up
+	await frames(100)
+	player.move_stick = Vector2.ZERO
+	await frames(30)
+	check(player.global_position.y == 0.0 and town.active_level == 0 and town.walls_material.get_shader_parameter("level") == 0.0, "and the player walks back down")
+	# A zombie left upstairs comes down after a player outside.
+	zombie.global_position = Vector3(top.x, HousePlan.FLOOR_HEIGHT, top.y)
+	player.global_position = street
+	zombie.set_physics_process(true)
+	health = player.health
+	await frames(60 * 25)
+	check(player.health < health, "a zombie upstairs comes down and out after the player")
+	game.free()
+
+
 func test_streaming() -> void:
 	var world := await fixture_world()
 	var game := await new_game(7, world)
@@ -699,7 +996,11 @@ func test_admin_menu() -> void:
 	AdminMenu.invincible = false
 	game._clear_zombies()
 	await frames(1)
-	check(get_nodes_of_type(game).is_empty(), "clear zombies kills them all")
+	check(get_nodes_of_type(game).is_empty(), "clear zombies removes them all")
+	check(get_nodes_in_group("ragdolls").is_empty(), "without a heap of bodies")
+	admin._force.value = 2.0
+	check(Ragdoll.force_scale == 2.0, "the knockback slider changes the force")
+	Ragdoll.force_scale = 1.0
 	game.free()
 
 
@@ -890,6 +1191,99 @@ func test_touch() -> void:
 	game.free()
 
 
+func test_tap_to_shoot() -> void:
+	var original := root.size
+	root.size = Vector2i(844, 390)
+	var game := await new_game()
+	var player: Player = game.player
+	var camera := root.get_camera_3d()
+	var controls: TouchControls = game.touch
+	controls._set_touch_mode(true)
+	var screen := game.get_viewport().get_visible_rect().size
+	var across := func() -> float: return camera.unproject_position(game.camera_rig.global_position).x / screen.x
+	check(absf(across.call() - 0.5) < 0.01, "with two sticks the player is in the middle")
+	game.admin.toggle()
+	game.admin.style_buttons.tap_to_shoot.pressed.emit()
+	game.admin.toggle()
+	check(absf(across.call() - 0.75) < 0.01, "tap to shoot draws the player in the middle of the right half")
+	check(TouchControls._saved_style() == "tap_to_shoot", "the choice is saved on the device")
+	check(controls.sprint_button.get_global_rect().position.y > screen.y * 0.7, "the sprint button moves to the free corner")
+	var here := camera.unproject_position(player.global_position)
+	var north := camera.unproject_position(player.global_position + Vector3.FORWARD * 5.0)
+	check(absf(here.x - north.x) < 1.0 and north.y < here.y, "north is still straight up the screen")
+
+	# No spot that can hold a new zombie may be on screen.
+	var seen := 0
+	for x in range(-60, 61):
+		for z in range(-60, 61):
+			var spot := player.global_position + Vector3(x, 0, z)
+			if game._out_of_view(spot) and Rect2(Vector2.ZERO, screen).grow(-20.0).has_point(camera.unproject_position(spot)) and not camera.is_position_behind(spot):
+				seen += 1
+	check(seen == 0, "zombies are not placed in view on the wide side (%d spots)" % seen)
+
+	var zombie := keep_one_zombie(game)
+	zombie.set_physics_process(false)
+	zombie.max_health = 1.0e6
+	player.global_position = Vector3.ZERO
+	game.camera_rig.global_position = Vector3.ZERO
+	var middle := camera.unproject_position(Vector3.UP * Player.MUZZLE_HEIGHT)
+	for turn in 8:
+		var way := Vector3.FORWARD.rotated(Vector3.UP, turn * TAU / 8.0)
+		zombie.global_position = way * 2.5
+		zombie.health = zombie.max_health
+		player.ammo = 12
+		await frames(20)
+		var spot := camera.unproject_position(zombie.global_position + Vector3.UP * 1.8)
+		check(spot.x > screen.x / 2.0, "a zombie at %d degrees is on the right half" % (turn * 45))
+		touch(1, spot, true)
+		touch(1, spot, false) # gone before physics runs
+		await frames(3)
+		check(zombie.health == zombie.max_health - player.gun.damage, "a quick tap on it hits, once")
+	zombie.global_position = Vector3(0, 0, 40)
+	await frames(30)
+	var ammo := player.ammo
+	touch(0, Vector2(100, 400), true)
+	drag(0, Vector2(100, 340))
+	await frames(5)
+	check(player.velocity.z < -1.0 and player.ammo == ammo, "the left stick moves without firing")
+	touch(1, middle + Vector2(120, 0), true)
+	await frames(40)
+	check(player.ammo <= ammo - 3 and -player.global_basis.z.x > 0.95, "holding keeps firing that way while walking another")
+	touch(1, Vector2.ZERO, false)
+	await frames(1)
+	ammo = player.ammo
+	await frames(40)
+	check(player.ammo == ammo and -player.global_basis.z.z < -0.95, "letting go stops, and the player faces ahead again")
+	touch(1, Vector2(300, 200), true)
+	touch(1, Vector2.ZERO, false)
+	await frames(3)
+	check(player.ammo == ammo - 1 and player.velocity.z < -1.0, "a second finger can shoot on the left half too")
+	await frames(20)
+	ammo = player.ammo
+	touch(1, game.hud.get_node("Minimap").get_global_rect().get_center(), true)
+	touch(1, Vector2.ZERO, false)
+	await frames(3)
+	check(player.ammo == ammo - 1, "taps go through the minimap, which covers ground close to the player")
+	await frames(20)
+	ammo = player.ammo
+	for control: Control in [game.hud.hotbar._slots[0], controls.sprint_button, game.admin.open_button]:
+		touch(1, control.get_global_rect().get_center(), true)
+		await frames(3)
+		touch(1, Vector2.ZERO, false)
+		await frames(3)
+	check(player.ammo == ammo, "taps on the hotbar, sprint button and Admin button do not shoot")
+	touch(0, Vector2.ZERO, false)
+	await frames(2)
+
+	paused = false # the tap on the Admin button opened the menu
+	controls._set_touch_mode(false)
+	check(absf(across.call() - 0.5) < 0.01, "keyboard and mouse put the player back in the middle")
+	controls.set_style(TouchControls.DEFAULT_STYLE)
+	root.size = original
+	await process_frame
+	game.free()
+
+
 ## Removes all zombies but one, which is outdoors if any are.
 func keep_one_zombie(game: Node3D) -> Zombie:
 	var zombies := get_nodes_of_type(game)
@@ -966,4 +1360,140 @@ func test_models() -> void:
 	zombie.global_position = player.global_position + Vector3(0, 0, 1)
 	await frames(50)
 	check(clips.assigned_animation == "attack", "and claws at the player in reach")
+	game.free()
+
+
+## Spawns a zombie at a spot and kills it with a shot from the player's gun.
+func shoot_dead(game: Node3D, at: Vector3, knockback: float) -> Ragdoll:
+	game._spawn_zombie(at, RandomNumberGenerator.new())
+	var zombie: Zombie = get_nodes_in_group("zombies")[-1]
+	await frames(2)
+	zombie.health = 1.0
+	game.player.gun.knockback = knockback
+	game.player.aim_at(at)
+	game.player.shoot()
+	return get_nodes_in_group("ragdolls")[-1]
+
+
+func bodies_in(node: Node) -> int:
+	return node.find_children("*", "PhysicsBody3D", true, false).size() + node.find_children("*", "Joint3D", true, false).size()
+
+
+## How far `bone` is bent forward from its parent, in degrees. Knees go below 0.
+func bend_of(ragdoll: Ragdoll, bone: String) -> float:
+	var skeleton := ragdoll._skeleton
+	var down := skeleton.get_bone_pose_rotation(skeleton.find_bone(bone)) * Vector3.DOWN
+	return rad_to_deg(atan2(-down.z, -down.y))
+
+
+func test_ragdolls() -> void:
+	var game := await new_game()
+	AdminMenu.invincible = true
+	for zombie: Zombie in get_nodes_of_type(game):
+		zombie.free()
+	seed(5)
+	var thrown := {}
+	for knockback: float in [5.0, 12.0]:
+		var from := Vector3(0, 0, -4)
+		var ragdoll := await shoot_dead(game, from, knockback)
+		check(ragdoll.falling and bodies_in(ragdoll) > 10, "a killed zombie becomes a physics body")
+		check(get_nodes_of_type(game).all(func(z: Zombie) -> bool: return z.is_queued_for_deletion()), "and is no longer a zombie")
+		var waited := 0
+		while ragdoll.falling and waited < 300:
+			await frames(1)
+			waited += 1
+		await frames(2)
+		print("     thrown at %s m/s, it lay still after %.1f s" % [knockback, waited / 60.0])
+		check(not ragdoll.falling and bodies_in(ragdoll) == 0, "once still, nothing of it is physical")
+		var lies := ragdoll.lies_at()
+		check(lies.y > 0.0 and lies.y < 0.45, "it lies on the ground (%.2f m up)" % lies.y)
+		thrown[knockback] = from.z - lies.z
+		ragdoll.free()
+	check(thrown[12.0] > thrown[5.0] + 1.0, "more knockback throws it further (%.1f m, %.1f m)" % [thrown[5.0], thrown[12.0]])
+
+	# Hard against the front wall of the house, which is at z = -8.
+	var town: Town = game.town
+	var wall := Vector3(-6, 0, -7.3)
+	game.player.global_position = wall + Vector3(0, 0, 4)
+	var stopped := await shoot_dead(game, wall, 20.0)
+	await frames(120)
+	check(town.building_at(stopped.lies_at()) < 0, "walls stop a body (%s, thrown from %s)" % [stopped.lies_at(), wall])
+
+	stopped._age = Ragdoll.LIFETIME
+	stopped._settle()
+	await frames(int(Ragdoll.SINK_TIME * 60.0) + 10)
+	check(not is_instance_valid(stopped), "in time it sinks away")
+	AdminMenu.invincible = false
+	game.free()
+
+
+func test_ragdoll_limits() -> void:
+	var game := await new_game()
+	for zombie: Zombie in get_nodes_of_type(game):
+		zombie.free()
+	seed(9)
+	var most_falling := 0
+	var knees := Vector2(INF, -INF)
+	var elbows := Vector2(INF, -INF)
+	for i in Ragdoll.MAX_BODIES + 5:
+		game._spawn_zombie(Vector3(-20 + i % 5 * 3, 0, 20 + i / 5 * 3), RandomNumberGenerator.new())
+		var zombie: Zombie = get_nodes_in_group("zombies")[-1]
+		var way := Vector3.FORWARD.rotated(Vector3.UP, i * 1.3)
+		zombie.take_damage(1000.0, way * (2.0 + i % 4 * 3.0), zombie.global_position + Vector3.UP * 1.4)
+		for step in 8:
+			await process_frame
+			var falling := get_nodes_in_group("ragdolls").filter(func(r: Ragdoll) -> bool: return r.falling)
+			most_falling = maxi(most_falling, falling.size())
+			for ragdoll: Ragdoll in falling:
+				for side: String in ["R", "L"]:
+					var knee := bend_of(ragdoll, "shin_" + side)
+					var elbow := bend_of(ragdoll, "forearm_" + side)
+					knees = Vector2(minf(knees.x, knee), maxf(knees.y, knee))
+					elbows = Vector2(minf(elbows.x, elbow), maxf(elbows.y, elbow))
+	check(most_falling == Ragdoll.MAX_FALLING, "only so many fall at once (%d)" % most_falling)
+	check(get_nodes_in_group("ragdolls").size() <= Ragdoll.MAX_BODIES, "and only so many lie about (%d)" % get_nodes_in_group("ragdolls").size())
+	check(knees.y < 30.0 and knees.x > -160.0, "knees do not bend the wrong way (%s)" % knees)
+	check(elbows.x > -30.0 and elbows.y < 165.0, "nor do elbows (%s)" % elbows)
+	game.free()
+
+
+func test_ragdolls_on_stairs() -> void:
+	var game := await new_game(7, await fixture_world())
+	for zombie: Zombie in get_nodes_of_type(game):
+		zombie.free()
+	seed(3)
+	var world: WorldMap = game.world
+	var houses := 0
+	for id in world.buildings.size():
+		var plan := world.plan_of(id) if houses < 4 else null
+		if plan == null or plan.stairs.is_empty():
+			continue
+		houses += 1
+		var flight := plan.flight_from(0)
+		var foot := HousePlan.stairs_end(flight, false, 0.0)
+		var middle: Vector2 = foot + flight.run / 2.0
+		var top := HousePlan.stairs_end(flight, true)
+		await game.town.build_around(middle)
+		for zombie: Zombie in get_nodes_of_type(game):
+			zombie.free()
+		for spot: Vector2 in [middle, top]:
+			var height := HousePlan.FLOOR_HEIGHT * (0.5 if spot == middle else 1.0)
+			game._spawn_zombie(Vector3(spot.x, height, spot.y), RandomNumberGenerator.new())
+			var zombie: Zombie = get_nodes_in_group("zombies")[-1]
+			var before := Time.get_ticks_usec()
+			zombie.take_damage(1000.0, Vector3(2, 0, 1), zombie.global_position + Vector3.UP * 1.4)
+			var took := (Time.get_ticks_usec() - before) / 1000.0
+			var ragdoll: Ragdoll = get_nodes_in_group("ragdolls")[-1]
+			while ragdoll.falling:
+				await frames(1)
+			var lies := ragdoll.lies_at()
+			var skeleton := ragdoll._skeleton
+			var lowest := INF
+			for bone: String in ["head", "chest", "hips", "shin_R", "shin_L"]:
+				var at := skeleton.to_global(skeleton.get_bone_global_pose(skeleton.find_bone(bone)).origin)
+				lowest = minf(lowest, at.y - plan.height_at(at))
+			check(absf(lies.y - plan.height_at(lies)) < 0.7 and lowest > -0.35, "killed %s, it lies on what is under it (hips %.2f m up, %.2f above that, lowest %.2f, %.1f ms)" % [
+				"on the stairs" if spot == middle else "upstairs", lies.y, lies.y - plan.height_at(lies), lowest, took])
+			ragdoll.free()
+	check(houses == 4, "tried in %d houses" % houses)
 	game.free()

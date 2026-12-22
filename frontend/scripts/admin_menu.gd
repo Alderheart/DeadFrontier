@@ -1,12 +1,13 @@
 class_name AdminMenu
 extends Control
-## Testing tools. Opens with the ` key, or the Admin button that shows when the
-## page address has ?admin in it. Pauses the game while open.
+## Testing tools. Opens with the ` key or the Admin button at the top right.
+## Pauses the game while open.
 ##
 ## "Go to" takes an address or "lat, lon" and starts a run there.
 
 signal go_to(lat: float, lon: float, place: String)
 signal clear_zombies
+signal touch_style_picked(id: String)
 signal opened_changed(open: bool)
 
 ## Survives restarts and teleports.
@@ -15,12 +16,15 @@ static var invincible := false
 ## Returns a line about the world, shown at the bottom.
 var info: Callable
 var open_button: Button
+## Touch control style -> the button that picks it.
+var style_buttons := {}
 
 var _panel: Control
 var _field: LineEdit
 var _go: Button
 var _status: Label
 var _info: Label
+var _force: HSlider
 var _geocoder: Geocoder
 var _busy := false
 var _page_box := -1
@@ -110,6 +114,45 @@ func _ready() -> void:
 	close.pressed.connect(toggle)
 	buttons.add_child(close)
 
+	var styles := HBoxContainer.new()
+	styles.add_theme_constant_override("separation", 10)
+	rows.add_child(styles)
+	var styles_label := Label.new()
+	styles_label.text = "Touch controls:"
+	styles.add_child(styles_label)
+	var group := ButtonGroup.new()
+	for id: String in TouchControls.STYLES:
+		var pick := Button.new()
+		pick.name = id
+		pick.text = TouchControls.STYLES[id].name
+		pick.toggle_mode = true
+		pick.button_group = group
+		pick.custom_minimum_size.y = 40
+		pick.button_pressed = id == TouchControls.style
+		pick.pressed.connect(func() -> void: touch_style_picked.emit(id))
+		styles.add_child(pick)
+		style_buttons[id] = pick
+
+	var force := HBoxContainer.new()
+	force.add_theme_constant_override("separation", 10)
+	rows.add_child(force)
+	var force_label := Label.new()
+	force_label.custom_minimum_size.x = 190
+	force.add_child(force_label)
+	_force = HSlider.new()
+	_force.max_value = 4.0
+	_force.step = 0.25
+	_force.custom_minimum_size.y = 40
+	_force.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_force.size_flags_vertical = Control.SIZE_FILL
+	_force.value = Ragdoll.force_scale
+	var show_force := func(value: float) -> void:
+		Ragdoll.force_scale = value
+		force_label.text = "Death knockback: x%.2f" % value
+	show_force.call(_force.value)
+	_force.value_changed.connect(show_force)
+	force.add_child(_force)
+
 	_info = Label.new()
 	_info.add_theme_font_size_override("font_size", 13)
 	_info.modulate = Color(1, 1, 1, 0.7)
@@ -131,6 +174,7 @@ func toggle() -> void:
 	if _panel.visible:
 		_status.text = ""
 		_update_info()
+		style_buttons[TouchControls.style].button_pressed = true
 		if _uses_page_box():
 			_place_page_box()
 		else:

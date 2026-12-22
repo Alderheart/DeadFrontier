@@ -281,7 +281,7 @@ func _read_roads(tile: VectorTile, at: Vector2i, budget: FrameBudget) -> void:
 		for line: PackedVector2Array in feature.parts:
 			var points := PackedVector2Array()
 			for point in line:
-				points.append(_world._to_meters(Vector2(at) + point / extent))
+				points.append(_world._tile_point(at, point / extent))
 			var width: float = WorldMap.ROAD_WIDTHS[kind]
 			# Bridges and tunnels meet nothing they cross, but still have lights at their ends.
 			_roads.append({ "points": points, "half": width * WorldMap.SCALE / 2.0, "foot": WorldMap.FOOTPATHS.has(kind),
