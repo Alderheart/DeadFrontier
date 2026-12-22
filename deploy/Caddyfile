@@ -10,7 +10,7 @@ http://:8060 {
 	handle /api/* {
 		reverse_proxy 127.0.0.1:8070
 	}
-	root * /home/ubuntu/dead-frontier/frontend/build/web
+	root * /home/ubuntu/dead-frontier-live/current/web
 	# Always check for a newer build, but reuse unchanged files.
 	header Cache-Control no-cache
 	file_server {

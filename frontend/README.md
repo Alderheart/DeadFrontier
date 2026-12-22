@@ -9,8 +9,8 @@ Hunt down waves of zombies, which stand idle until they see you or hear your gun
 **Computer controls:** WASD or arrows to move, mouse to aim, left click or Space to shoot, R to reload, or to restart after dying.
 
 - `tools/test.sh` runs the headless gameplay tests.
-- `tools/export_web.sh` rebuilds the browser version, which is served live from `build/web`.
-- `../deploy/` holds the web server, run as a user service. The VPS's Cloudflare tunnel serves it at https://zombies.foxxed.dev.
+- `tools/export_web.sh` builds the browser version into `build/web`. Merging into `main` does this on GitHub and puts the result live.
+- `../deploy/` explains how builds reach https://zombies.foxxed.dev.
 - `tools/export.sh` builds Windows and Linux into `build/`.
 - `scripts/map/` builds the world from real OpenStreetMap buildings and roads, as vector tiles. In a browser they come from the backend; other builds fetch them from OpenFreeMap directly. The world is endless: tiles download ahead of the player and the world is built in 64 m chunks around them (`town.gd`, `map_chunk.gd`, `world_map.gd`). Without a connection, it falls back to a small offline yard whose house is drawn in `offline_house.txt`.
 - The **Admin** button (top right, or the ` key) takes an address or "lat, lon" and starts a run there. `?lat=...&lon=...` in the page address does the same.

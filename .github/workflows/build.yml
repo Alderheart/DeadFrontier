@@ -1,0 +1,101 @@
+# Builds the browser version of the game.
+#
+# On a pull request this only checks that the game builds and its tests pass.
+# On main, it also publishes the build as a release, which the VPS picks up
+# within a minute or so (see deploy/README.md).
+name: Build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One build of main at a time, so builds are published in order.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GODOT_VERSION: 4.8-stable
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Restore Godot
+        id: godot
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.local/bin/godot
+            ~/.local/share/godot/export_templates
+          key: godot-web-${{ env.GODOT_VERSION }}
+      - name: Download Godot
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          url="https://github.com/godotengine/godot/releases/download/$GODOT_VERSION"
+          editor="Godot_v${GODOT_VERSION}_linux.x86_64"
+          templates="Godot_v${GODOT_VERSION}_export_templates.tpz"
+          target="$HOME/.local/share/godot/export_templates/${GODOT_VERSION/-/.}"
+          mkdir -p "$RUNNER_TEMP/godot" "$target" ~/.local/bin
+          cd "$RUNNER_TEMP/godot"
+          curl -fsSL --retry 3 --remote-name-all "$url/SHA512-SUMS.txt" "$url/$editor.zip" "$url/$templates"
+          grep -E "  ($editor.zip|$templates)\$" SHA512-SUMS.txt | sha512sum --check --strict
+          unzip -q "$editor.zip"
+          install "$editor" ~/.local/bin/godot
+          # The full set of templates is over a gigabyte, and only this one is used.
+          unzip -qj "$templates" templates/version.txt templates/web_nothreads_release.zip -d "$target"
+
+      - name: Build the browser version
+        run: frontend/tools/export_web.sh
+      - name: Run the game tests
+        run: frontend/tools/test.sh
+      - name: Check that the backend starts
+        run: |
+          PORT=8099 CACHE_DIR="$RUNNER_TEMP/cache" node backend/server.js &
+          curl -fsS --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:8099/api/health
+
+      - name: Pack
+        run: deploy/pack.sh "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dead-frontier
+          path: out/
+          retention-days: 7
+
+  publish:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dead-frontier
+          path: out
+      # The release appears only once its files are uploaded, so the VPS never sees half of one.
+      - name: Publish the release
+        run: |
+          gh release create "build-$GITHUB_RUN_NUMBER" out/* --latest --target "$GITHUB_SHA" \
+            --title "Build $GITHUB_RUN_NUMBER" --generate-notes
+      - name: Remove all but the last 10 builds
+        run: |
+          gh release list --limit 100 --json tagName --jq '.[].tagName | select(startswith("build-"))' \
+            | sort -t- -k2,2nr | tail -n +11 \
+            | while read -r tag; do gh release delete "$tag" --yes --cleanup-tag; done

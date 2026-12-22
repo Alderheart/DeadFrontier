@@ -3,7 +3,7 @@ Description=Dead Frontier backend (map data)
 After=network-online.target
 
 [Service]
-ExecStart=/usr/bin/node /home/ubuntu/dead-frontier/backend/server.js
+ExecStart=/usr/bin/node /home/ubuntu/dead-frontier-live/current/backend/server.js
 Environment=PORT=8070
 Environment=CACHE_DIR=/home/ubuntu/dead-frontier/backend/cache
 Restart=on-failure
