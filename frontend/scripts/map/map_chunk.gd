@@ -9,6 +9,10 @@ const WALL_HEIGHT := 3.4
 const WALL_THICKNESS := 0.26
 const DOOR_TOP := 2.8
 const WALL_LAYER := 9 # world, plus house walls for zombie sight
+## Water stops the player and zombies, but not bullets.
+const WATER_LAYER := 16
+const TRUNK_COLOR := Color("4a3a2c")
+const CANOPY_COLORS := { "wood": Color("3a5a32"), "park": Color("4a6c38"), "grass": Color("527238") }
 const AGENT_RADIUS := 0.6
 ## The navmesh is baked a little past the chunk's edges, then cut back to them,
 ## so neighbouring navmeshes meet edge to edge.
@@ -27,7 +31,9 @@ var minimap_mesh: ArrayMesh
 func build(world: WorldMap, at: Vector2i, materials: Dictionary, nav_map: RID) -> void:
 	chunk = at
 	name = "Chunk%d_%d" % [at.x, at.y]
+	_add_land(world, materials)
 	_add_roads(world, materials)
+	_add_trees(world, materials)
 	_add_crates(world)
 	_add_buildings(world, materials)
 	_add_navigation(world, nav_map)
@@ -131,6 +137,102 @@ func _add_roads(world: WorldMap, materials: Dictionary) -> void:
 		path_mesh.position.y = 0.006
 
 
+## Grass, parks and woods as patches of ground, and water, which blocks the way.
+func _add_land(world: WorldMap, materials: Dictionary) -> void:
+	var land := MeshBuilder.new()
+	var water := MeshBuilder.new()
+	var order := ["grass", "park", "wood"]
+	for area: Dictionary in world.areas_in(chunk):
+		if area.kind == "water":
+			water.add_flat(area.polygon, 0.0, Vector2.ZERO, Vector2.ZERO)
+		else:
+			land.color = WorldMap.AREA_COLORS[area.kind]
+			land.add_flat(area.polygon, 0.001 * (order.find(area.kind) + 1), Vector2.ZERO, Vector2.ZERO)
+	for stream: Dictionary in world.streams_in(chunk):
+		_add_strip(water, stream.points, stream.width / 2.0, 0.0)
+	var land_mesh := _add_mesh("Land", land.commit(), materials.land, false)
+	if land_mesh:
+		land_mesh.position.y = 0.001
+	var water_mesh := _add_mesh("Water", water.commit(), materials.water, false)
+	if water_mesh:
+		water_mesh.position.y = 0.005
+	var blocked := world.water_in(chunk)
+	if blocked.is_empty():
+		return
+	var body := StaticBody3D.new()
+	body.name = "WaterEdge"
+	body.collision_layer = WATER_LAYER
+	body.collision_mask = 0
+	add_child(body)
+	for piece in blocked:
+		var shape := CollisionPolygon3D.new()
+		shape.polygon = piece
+		shape.depth = 3.0
+		# Its outline lies on the ground, standing 3 m tall.
+		shape.rotation.x = PI / 2.0
+		shape.position.y = 1.5
+		body.add_child(shape)
+
+
+## Trees: a trunk to hide behind, and a crown that thins out over the player.
+func _add_trees(world: WorldMap, materials: Dictionary) -> void:
+	var trees := world.trees_in(chunk)
+	if trees.is_empty():
+		return
+	var trunks := MeshBuilder.new()
+	var crowns := MeshBuilder.new()
+	trunks.color = TRUNK_COLOR
+	var body := StaticBody3D.new()
+	body.name = "Trees"
+	body.collision_layer = WALL_LAYER
+	body.collision_mask = 0
+	add_child(body)
+	var cylinder := CylinderShape3D.new()
+	cylinder.radius = WorldMap.TRUNK_RADIUS
+	cylinder.height = 3.0
+	for tree: Dictionary in trees:
+		var at: Vector2 = tree.at
+		var height: float = tree.height
+		var radius: float = tree.radius
+		trunks.add_box(at - Vector2(WorldMap.TRUNK_RADIUS, 0), at + Vector2(WorldMap.TRUNK_RADIUS, 0), 0.0, height * 0.5, WorldMap.TRUNK_RADIUS * 2.0, Vector2.ZERO, Vector2.ZERO)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash(at)
+		crowns.color = CANOPY_COLORS[tree.kind].lightened(rng.randf_range(-0.08, 0.12))
+		_add_crown(crowns, at, radius, height * 0.42, height, rng.randf() * TAU)
+		var shape := CollisionShape3D.new()
+		shape.shape = cylinder
+		shape.position = Vector3(at.x, 1.5, at.y)
+		body.add_child(shape)
+	_add_mesh("Trunks", trunks.commit(), materials.trunk, true)
+	_add_mesh("Crowns", crowns.commit(), materials.crown, true)
+
+
+## A low-poly crown: two eight-sided cones, joined at the widest ring.
+static func _add_crown(builder: MeshBuilder, at: Vector2, radius: float, bottom: float, top: float, turn: float) -> void:
+	var waist := lerpf(bottom, top, 0.4)
+	var low := Vector3(at.x, bottom, at.y)
+	var high := Vector3(at.x, top, at.y)
+	var ring: Array[Vector3] = []
+	for i in 8:
+		var offset := Vector2.from_angle(turn + TAU * i / 8.0) * radius
+		ring.append(Vector3(at.x + offset.x, waist, at.y + offset.y))
+	for i in 8:
+		var a := ring[i]
+		var b := ring[(i + 1) % 8]
+		var up := (b - a).cross(high - a).normalized()
+		builder.add_triangle(a, b, high, -up if up.y < 0.0 else up, Vector2.ZERO, Vector2.ZERO)
+		var down := (b - a).cross(low - a).normalized()
+		builder.add_triangle(a, low, b, down if down.y < 0.0 else -down, Vector2.ZERO, Vector2.ZERO)
+
+
+static func _add_strip(builder: MeshBuilder, points: PackedVector2Array, half_width: float, height: float) -> void:
+	for i in points.size():
+		builder.add_flat(_circle(points[i], half_width), height, Vector2.ZERO, Vector2.ZERO)
+		if i > 0:
+			var side := (points[i] - points[i - 1]).orthogonal().normalized() * half_width
+			builder.add_flat(PackedVector2Array([points[i - 1] - side, points[i] - side, points[i] + side, points[i - 1] + side]), height, Vector2.ZERO, Vector2.ZERO)
+
+
 func _add_crates(world: WorldMap) -> void:
 	var boxes := MeshBuilder.new()
 	var body: StaticBody3D = null
@@ -175,6 +277,11 @@ func _add_navigation(world: WorldMap, nav_map: RID) -> void:
 					source.add_obstruction_outline(_box_outline(piece.a, piece.b, WALL_THICKNESS))
 	for crate in world.crates_near(near):
 		source.add_obstruction_outline(WorldMap._rect_polygon(crate.rect))
+	for at in WorldMap.chunks_in(near):
+		for piece in world.water_in(at):
+			source.add_obstruction_outline(piece)
+	for tree: Dictionary in world.trees_near(near):
+		source.add_obstruction_outline(WorldMap._rect_polygon(Rect2(tree.at, Vector2.ZERO).grow(WorldMap.TRUNK_RADIUS)))
 	var polygon := NavigationPolygon.new()
 	polygon.agent_radius = AGENT_RADIUS
 	polygon.cell_size = NAV_CELL
@@ -214,6 +321,7 @@ const MINIMAP_ROAD := Color(0.36, 0.38, 0.42)
 const MINIMAP_PATH := Color(0.42, 0.40, 0.35)
 const MINIMAP_BUILDING := Color(0.78, 0.77, 0.74)
 const MINIMAP_CRATE := Color(0.55, 0.42, 0.28)
+const MINIMAP_TREE := Color(0.20, 0.32, 0.18)
 
 
 func _add_minimap(world: WorldMap) -> void:
@@ -224,6 +332,15 @@ func _add_minimap(world: WorldMap) -> void:
 		for index in triangles:
 			points.append(outline[index])
 			colors.append(color)
+	for area: Dictionary in world.areas_in(chunk):
+		add.call(area.polygon, WorldMap.AREA_COLORS[area.kind].lightened(0.08))
+	for stream: Dictionary in world.streams_in(chunk):
+		var line: PackedVector2Array = stream.points
+		for i in range(1, line.size()):
+			var side: Vector2 = (line[i] - line[i - 1]).orthogonal().normalized() * stream.width / 2.0
+			add.call(PackedVector2Array([line[i - 1] - side, line[i] - side, line[i] + side, line[i - 1] + side]), WorldMap.AREA_COLORS.water.lightened(0.08))
+	for tree: Dictionary in world.trees_in(chunk):
+		add.call(_circle(tree.at, tree.radius * 0.8), MINIMAP_TREE)
 	for road: Dictionary in world.roads_in(chunk):
 		var line: PackedVector2Array = road.points
 		var half_width: float = road.width / 2.0

@@ -13,7 +13,7 @@ func _run() -> void:
 	var only := OS.get_cmdline_user_args()
 	for test in ["test_movement", "test_shooting", "test_zombies_idle_until_close", "test_house", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_magazine", "test_landscape", "test_wave_and_upgrade",
-			"test_same_seed_same_arena", "test_touch", "test_door_clues"]:
+			"test_same_seed_same_arena", "test_touch", "test_door_clues", "test_outdoors"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -307,6 +307,91 @@ func test_door_clues() -> void:
 			var lintel: Array = MapChunk.wall_pieces(wall).filter(func(p: Dictionary) -> bool: return p.lintel)
 			check(lintel.size() == 1 and ((lintel[0].a + lintel[0].b) / 2.0).distance_to(wall.door_at) < 0.01, "the doorway is cut at the door's spot")
 			break
+
+
+func test_outdoors() -> void:
+	var start := Time.get_ticks_msec()
+	var world := await fixture_world()
+	print("     reading the tile took %d ms" % (Time.get_ticks_msec() - start))
+	var kinds := {}
+	var water_chunks: Array[Vector2i] = []
+	var trees := 0
+	start = Time.get_ticks_msec()
+	for chunk: Vector2i in world._chunk_areas:
+		for area: Dictionary in world.areas_in(chunk):
+			kinds[area.kind] = kinds.get(area.kind, 0) + 1
+		if not world.water_in(chunk).is_empty():
+			water_chunks.append(chunk)
+		trees += world.trees_in(chunk).size()
+	print("     areas %s, %d trees, %d chunks with water, worked out in %d ms" % [kinds, trees, water_chunks.size(), Time.get_ticks_msec() - start])
+	check(kinds.has("wood") and kinds.has("grass") and kinds.has("water"), "woods, grass and water come from the map")
+	check(trees > 100, "woods grow trees (%d)" % trees)
+	# Trees stay off roads and out of buildings and water.
+	var misplaced := 0
+	for chunk: Vector2i in world._chunk_areas:
+		for tree: Dictionary in world.trees_in(chunk):
+			if world.building_at(tree.at, 1.0) >= 0 or world._near_road(tree.at, 0.5) or world.in_water(tree.at):
+				misplaced += 1
+	check(misplaced == 0, "trees grow clear of roads, buildings and water (%d misplaced)" % misplaced)
+	check(world.trees_in(Vector2i(3, 4)) == world.trees_in(Vector2i(3, 4)), "the same place grows the same trees")
+	# Water blocks the way, but not where a road crosses it.
+	var wet := Vector2.INF
+	for chunk in water_chunks:
+		for piece in world.water_in(chunk):
+			var middle := WorldMap._middle(piece)
+			if Geometry2D.is_point_in_polygon(middle, piece):
+				wet = middle
+	check(wet != Vector2.INF and not world.is_open(wet, 0.5), "water is not open ground")
+	var bridged := 0
+	for chunk in water_chunks:
+		for road: Dictionary in world.roads_in(chunk):
+			for point: Vector2 in road.points:
+				for area: Dictionary in world.areas_in(chunk):
+					if area.kind == "water" and Geometry2D.is_point_in_polygon(point, area.polygon) and not world.in_water(point):
+						bridged += 1
+	print("     %d road points cross water" % bridged)
+
+	# A hole in an area is cut out, even one wholly inside a chunk.
+	var ring := WorldMap.new()
+	var square := PackedVector2Array([Vector2(0, 0), Vector2(60, 0), Vector2(60, 60), Vector2(0, 60)])
+	var hole := PackedVector2Array([Vector2(20, 20), Vector2(40, 20), Vector2(40, 40), Vector2(20, 40)])
+	var holes: Array[PackedVector2Array] = [hole]
+	ring._add_area("water", square, holes, WorldMap._rect_polygon(Rect2(-100, -100, 300, 300)))
+	check(ring.in_water(Vector2(10, 10)) and not ring.in_water(Vector2(30, 30)), "an island in a lake is dry land")
+
+	# In the game: trees stop bullets, water stops the player.
+	var game := await new_game(7, world)
+	var town: Town = game.town
+	var tree: Dictionary = {}
+	var player_at := Vector2(game.player.global_position.x, game.player.global_position.z)
+	for chunk: Vector2i in world._chunk_areas:
+		for found: Dictionary in world.trees_in(chunk):
+			if tree.is_empty() or found.at.distance_to(player_at) < tree.at.distance_to(player_at):
+				tree = found
+	check(not tree.is_empty(), "there are trees to find")
+
+	if not tree.is_empty():
+		start = Time.get_ticks_msec()
+		await town.build_around(tree.at)
+		check(town.is_built(Vector3(tree.at.x, 0, tree.at.y)), "the woods build (%d ms with settling)" % (Time.get_ticks_msec() - start))
+		await physics_frame
+		var at := Vector3(tree.at.x, 1.0, tree.at.y)
+		var query := PhysicsRayQueryParameters3D.create(at + Vector3(4, 0, 0), at, Player.HIT_MASK)
+		var hit: Dictionary = game.player.get_world_3d().direct_space_state.intersect_ray(query)
+		check(not hit.is_empty() and Vector2(hit.position.x, hit.position.z).distance_to(tree.at) < 0.6, "a tree trunk stops bullets")
+	# Building the busiest woods and water chunks must stay quick.
+	var busy: Array = world._chunk_areas.keys()
+	busy.sort_custom(func(p: Vector2i, q: Vector2i) -> bool: return world.trees_in(p).size() + world.water_in(p).size() * 20 > world.trees_in(q).size() + world.water_in(q).size() * 20)
+	var worst := 0
+	for chunk: Vector2i in busy.slice(0, 12):
+		var timer := Time.get_ticks_usec()
+		var piece := MapChunk.new()
+		piece.build(world, chunk, town._materials, town.nav_map)
+		worst = maxi(worst, Time.get_ticks_usec() - timer)
+		piece.release_navigation()
+		piece.free()
+	print("     slowest busy chunk built in %.1f ms" % (worst / 1000.0))
+	game.free()
 
 
 func test_streaming() -> void:

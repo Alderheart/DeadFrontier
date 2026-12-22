@@ -45,7 +45,20 @@ const BACK_DOOR_AREA := 40.0
 const BIG_ENTRANCE_AREA := 600.0
 const WIDE_DOOR := 3.4
 const CREDIT := "© OpenStreetMap contributors, OpenFreeMap"
-const LAYERS := ["building", "transportation"]
+const LAYERS := ["building", "transportation", "landcover", "park", "water", "waterway"]
+## Outdoor ground drawn from the map. Water stops people walking (bridges and
+## other roads over it do not), and woods and parks grow trees.
+const AREA_COLORS := {
+	"grass": Color("56653f"),
+	"park": Color("5b6d43"),
+	"wood": Color("3d4830"),
+	"water": Color("35586f"),
+}
+## Kind -> [grid spacing, chance of a tree in each grid square]. World units.
+const TREE_GRID := { "wood": [9.0, 0.6], "park": [16.0, 0.35], "grass": [16.0, 0.2] }
+const TRUNK_RADIUS := 0.35
+## Streams and ditches are drawn, but shallow enough to wade. Real meters.
+const STREAM_WIDTHS := { "stream": 1.5, "ditch": 1.0, "drain": 1.0, "canal": 5.0 }
 
 ## Latitude and longitude of the origin.
 var lat := 0.0
@@ -73,6 +86,15 @@ var _chunk_buildings := {}
 var _chunk_roads := {}
 ## Chunk -> ids of crates that reach into it.
 var _chunk_crates := {}
+## Chunk -> outdoor areas cut to fit it: { "kind", "polygon" }.
+var _chunk_areas := {}
+## Chunk -> streams cut to fit it: { "points", "width" }.
+var _chunk_streams := {}
+## Chunk -> water people cannot cross (water with roads cut out), and trees:
+## { "at": Vector2, "radius": float, "height": float, "kind": String }.
+## Kept once every tile they depend on is read.
+var _water_cache := {}
+var _tree_cache := {}
 ## Chunk -> door clues: { "point": Vector2, "entrance": bool }.
 var _chunk_clues := {}
 ## Tiles read so far.
@@ -213,6 +235,46 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 						_add_road(piece, ROAD_WIDTHS[kind] * SCALE, FOOTPATHS.has(kind))
 			if budget:
 				await budget.check()
+	for layer_name: String in ["landcover", "park", "water"]:
+		if not tile.layers.has(layer_name):
+			continue
+		var layer: Dictionary = tile.layers[layer_name]
+		var extent := float(layer.extent)
+		for feature: Dictionary in layer.features:
+			var kind := _area_kind(layer_name, str(feature.props.get("class", "")))
+			if feature.shape != VectorTile.Shape.POLYGON or kind.is_empty():
+				continue
+			var outer := PackedVector2Array()
+			var holes: Array[PackedVector2Array] = []
+			for ring: PackedVector2Array in feature.parts:
+				var points := PackedVector2Array()
+				for point in ring:
+					points.append(_to_meters(Vector2(at) + point / extent))
+				if VectorTile.is_outer_ring(ring):
+					_add_area(kind, outer, holes, tile_polygon)
+					outer = points
+					holes = []
+				else:
+					holes.append(points)
+			_add_area(kind, outer, holes, tile_polygon)
+			if budget:
+				await budget.check()
+	if tile.layers.has("waterway"):
+		var layer: Dictionary = tile.layers.waterway
+		var extent := float(layer.extent)
+		for feature: Dictionary in layer.features:
+			var kind: String = str(feature.props.get("class", ""))
+			if feature.shape != VectorTile.Shape.LINE or not STREAM_WIDTHS.has(kind) or str(feature.props.get("brunnel", "")) == "tunnel":
+				continue
+			for line: PackedVector2Array in feature.parts:
+				var points := PackedVector2Array()
+				for point in line:
+					points.append(_to_meters(Vector2(at) + point / extent))
+				for piece in Geometry2D.intersect_polyline_with_polygon(points, tile_polygon):
+					for chunk in chunks_in(_bounds_of(piece)):
+						for bit in Geometry2D.intersect_polyline_with_polygon(piece, _rect_polygon(chunk_rect(chunk))):
+							if bit.size() >= 2:
+								_chunk_streams.get_or_add(chunk, []).append({ "points": bit, "width": STREAM_WIDTHS[kind] * SCALE })
 	for entrance: Array in entrances:
 		var spot := _to_meters(tile_position(float(entrance[0]), float(entrance[1])))
 		if tile_rect.has_point(spot):
@@ -242,6 +304,147 @@ func _add_road(points: PackedVector2Array, width: float, footpath: bool) -> void
 				if not _chunk_roads.has(chunk):
 					_chunk_roads[chunk] = []
 				_chunk_roads[chunk].append({ "points": piece, "width": width, "footpath": footpath })
+
+
+static func _area_kind(layer_name: String, kind: String) -> String:
+	match layer_name:
+		"water":
+			return "water"
+		"park":
+			return "park"
+		"landcover":
+			return "wood" if kind == "wood" else "grass" if kind == "grass" else ""
+	return ""
+
+
+## Keeps the part of an area inside one tile, split up by chunk, with its holes
+## (clearings, islands) cut out.
+func _add_area(kind: String, outer: PackedVector2Array, holes: Array[PackedVector2Array], tile_polygon: PackedVector2Array) -> void:
+	if outer.size() < 3:
+		return
+	for clipped in Geometry2D.intersect_polygons(outer, tile_polygon):
+		for chunk in chunks_in(_bounds_of(clipped)):
+			var chunk_box := chunk_rect(chunk)
+			var pieces := Geometry2D.intersect_polygons(clipped, _rect_polygon(chunk_box))
+			for hole in holes:
+				if _bounds_of(hole).intersects(chunk_box):
+					pieces = _cut_out(pieces, hole)
+			for piece in pieces:
+				if piece.size() >= 3 and _area(piece) > 0.5:
+					_chunk_areas.get_or_add(chunk, []).append({ "kind": kind, "polygon": piece })
+
+
+## Shapes with a hole cut out. A hole wholly inside a shape would leave a ring,
+## which cannot be drawn as one outline, so such a shape is halved first.
+static func _cut_out(pieces: Array[PackedVector2Array], hole: PackedVector2Array) -> Array[PackedVector2Array]:
+	var hole_box := _bounds_of(hole)
+	var cut: Array[PackedVector2Array] = []
+	for piece in pieces:
+		var box := _bounds_of(piece)
+		if not box.intersects(hole_box):
+			cut.append(piece)
+			continue
+		var halves: Array[PackedVector2Array] = [piece]
+		if box.encloses(hole_box):
+			var split := hole_box.get_center().x
+			var big := box.grow(1.0)
+			halves = Geometry2D.intersect_polygons(piece, _rect_polygon(Rect2(big.position, Vector2(split - big.position.x, big.size.y))))
+			halves.append_array(Geometry2D.intersect_polygons(piece, _rect_polygon(Rect2(Vector2(split, big.position.y), Vector2(big.end.x - split, big.size.y)))))
+		for half in halves:
+			for left in Geometry2D.clip_polygons(half, hole):
+				cut.append(left)
+	return cut
+
+
+func areas_in(chunk: Vector2i) -> Array:
+	return _chunk_areas.get(chunk, [])
+
+
+func streams_in(chunk: Vector2i) -> Array:
+	return _chunk_streams.get(chunk, [])
+
+
+## The water in a chunk that blocks the way, with roads and paths over it left open.
+func water_in(chunk: Vector2i) -> Array[PackedVector2Array]:
+	if _water_cache.has(chunk):
+		return _water_cache[chunk]
+	var pieces: Array[PackedVector2Array] = []
+	for area: Dictionary in areas_in(chunk):
+		if area.kind == "water":
+			pieces.append(area.polygon)
+	if not pieces.is_empty():
+		for road: Dictionary in roads_in(chunk):
+			for deck in Geometry2D.offset_polyline(road.points, road.width / 2.0 + 0.3):
+				pieces = _cut_out(pieces, deck)
+	if _settled(chunk):
+		_water_cache[chunk] = pieces
+	return pieces
+
+
+func in_water(spot: Vector2, margin := 0.0) -> bool:
+	for chunk in chunks_in(Rect2(spot, Vector2.ZERO).grow(margin)):
+		for piece in water_in(chunk):
+			if Geometry2D.is_point_in_polygon(spot, piece) or (margin > 0.0 and _distance_to_outline(spot, piece) < margin):
+				return true
+	return false
+
+
+## Trees growing in a chunk. The same place always grows the same trees.
+func trees_in(chunk: Vector2i) -> Array:
+	if _tree_cache.has(chunk):
+		return _tree_cache[chunk]
+	var trees := []
+	var box := chunk_rect(chunk)
+	var areas := areas_in(chunk).filter(func(area: Dictionary) -> bool: return TREE_GRID.has(area.kind))
+	for kind: String in TREE_GRID:
+		var mine := areas.filter(func(area: Dictionary) -> bool: return area.kind == kind)
+		if mine.is_empty():
+			continue
+		var spacing: float = TREE_GRID[kind][0]
+		var chance: float = TREE_GRID[kind][1]
+		var first := Vector2i((box.position / spacing).floor())
+		var last := Vector2i((box.end / spacing).ceil())
+		for x in range(first.x, last.x):
+			for y in range(first.y, last.y):
+				var rng := RandomNumberGenerator.new()
+				rng.seed = hash([x, y, kind])
+				if rng.randf() > chance:
+					continue
+				var spot := (Vector2(x, y) + Vector2(rng.randf_range(0.15, 0.85), rng.randf_range(0.15, 0.85))) * spacing
+				var radius := rng.randf_range(1.8, 2.8) if kind == "wood" else rng.randf_range(2.2, 3.4)
+				var height := rng.randf_range(4.5, 6.5)
+				if not box.has_point(spot) or not mine.any(func(area: Dictionary) -> bool: return Geometry2D.is_point_in_polygon(spot, area.polygon)):
+					continue
+				if building_at(spot, 2.0) >= 0 or _near_road(spot, 1.2) or in_water(spot, 0.8) or not crates_near(Rect2(spot, Vector2.ZERO).grow(1.0)).is_empty():
+					continue
+				trees.append({ "at": spot, "radius": radius, "height": height, "kind": kind })
+	if _settled(chunk):
+		_tree_cache[chunk] = trees
+	return trees
+
+
+func trees_near(rect: Rect2) -> Array:
+	var found := []
+	for chunk in chunks_in(rect):
+		for tree: Dictionary in trees_in(chunk):
+			if rect.has_point(tree.at):
+				found.append(tree)
+	return found
+
+
+## True once everything that can change a chunk's water or trees has been read.
+func _settled(chunk: Vector2i) -> bool:
+	return missing_tiles(chunk_rect(chunk).grow(CHUNK_MARGIN)).is_empty()
+
+
+func _near_road(spot: Vector2, margin: float) -> bool:
+	for chunk in chunks_in(Rect2(spot, Vector2.ZERO).grow(margin + 20.0)):
+		for road: Dictionary in roads_in(chunk):
+			var points: PackedVector2Array = road.points
+			for i in range(1, points.size()):
+				if spot.distance_to(Geometry2D.get_closest_point_to_segment(spot, points[i - 1], points[i])) < road.width / 2.0 + margin:
+					return true
+	return false
 
 
 func _add_clue(point: Vector2, entrance: bool) -> void:
@@ -344,7 +547,9 @@ func is_open(spot: Vector2, margin: float) -> bool:
 	for id in buildings_near(around):
 		if contains(id, spot, margin):
 			return false
-	return crates_near(around).is_empty()
+	if not crates_near(around).is_empty() or in_water(spot, margin):
+		return false
+	return trees_near(around.grow(TRUNK_RADIUS)).all(func(tree: Dictionary) -> bool: return tree.at.distance_to(spot) > margin + TRUNK_RADIUS)
 
 
 ## A building's walls, as { "a", "b", "door", "building" }, plus "door_at" and

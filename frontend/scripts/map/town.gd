@@ -23,6 +23,7 @@ const RETRY_TIME := 5.0
 const MAX_FAILURES := 3
 const WALLS_SHADER := preload("res://shaders/building_walls.gdshader")
 const DARKNESS_SHADER := preload("res://shaders/building_darkness.gdshader")
+const CROWN_SHADER := preload("res://shaders/tree_crown.gdshader")
 
 var world: WorldMap
 var loader: MapLoader
@@ -30,6 +31,7 @@ var player: Node3D
 ## The building the player is in, or -1.
 var active_building := -1
 var walls_material := ShaderMaterial.new()
+var crown_material := ShaderMaterial.new()
 var darkness_material := ShaderMaterial.new()
 ## The zombies' navigation map. Each chunk adds its piece.
 var nav_map := RID()
@@ -74,7 +76,19 @@ func _ready() -> void:
 	asphalt.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var paving: StandardMaterial3D = asphalt.duplicate()
 	paving.albedo_color = Color("6f6a5e")
-	_materials = { "walls": walls_material, "darkness": darkness_material, "wood": wood, "asphalt": asphalt, "paving": paving }
+	var land := StandardMaterial3D.new()
+	land.vertex_color_use_as_albedo = true
+	land.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var water := StandardMaterial3D.new()
+	water.albedo_color = WorldMap.AREA_COLORS.water
+	water.roughness = 0.15
+	water.metallic_specular = 0.8
+	water.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var trunk := StandardMaterial3D.new()
+	trunk.vertex_color_use_as_albedo = true
+	crown_material.shader = CROWN_SHADER
+	_materials = { "walls": walls_material, "darkness": darkness_material, "wood": wood, "asphalt": asphalt, "paving": paving,
+			"land": land, "water": water, "trunk": trunk, "crown": crown_material }
 
 	# The ground goes on forever. It is one big square that follows the player.
 	_ground = MeshInstance3D.new()
@@ -262,6 +276,7 @@ func _physics_process(delta: float) -> void:
 	if inside != active_building:
 		_enter(inside)
 	walls_material.set_shader_parameter("player_xz", _player_spot())
+	crown_material.set_shader_parameter("player_pos", player.get_global_transform_interpolated().origin)
 	var camera := get_viewport().get_camera_3d()
 	if camera:
 		walls_material.set_shader_parameter("to_camera", Vector2(camera.global_basis.z.x, camera.global_basis.z.z).normalized())
