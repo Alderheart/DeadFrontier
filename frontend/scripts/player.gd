@@ -11,6 +11,8 @@ const MUZZLE_REACH := 0.8
 const HIT_MASK := 0b101 # world and zombies
 const AIM_ASSIST_DEGREES := 12.0
 const TRACER_TIME := 0.05
+## Zombies on the stairs this close, in meters, are shot at up or down the slope.
+const STAIRS_REACH := 9.0
 
 @export var max_health := 100.0
 @export var speed := 5.4
@@ -26,6 +28,8 @@ var can_fire := true
 var holding_gun := true
 var move_stick := Vector2.ZERO
 var aim_stick := Vector2.ZERO
+## Says how high the player stands indoors, on stairs and upper floors.
+var town: Town
 var health := 0.0
 var ammo := 0
 var _cooldown := 0.0
@@ -54,6 +58,8 @@ func _physics_process(delta: float) -> void:
 	var yaw := camera.global_rotation.y if camera else 0.0
 	velocity = Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw) * speed
 	move_and_slide()
+	if town:
+		global_position.y = town.height_at(global_position)
 	model.velocity = velocity
 	model.show_gun(holding_gun)
 
@@ -121,7 +127,9 @@ func _aim_along(direction: Vector3) -> void:
 	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
 		if not zombie.visible:
 			continue # hidden in a dark building
-		var angle := direction.angle_to(zombie.global_position - global_position)
+		var toward := zombie.global_position - global_position
+		toward.y = 0.0
+		var angle := direction.angle_to(toward)
 		if angle < best:
 			best = angle
 			point = zombie.global_position
@@ -131,6 +139,9 @@ func _aim_along(direction: Vector3) -> void:
 func shoot() -> void:
 	var from := global_position + Vector3.UP * MUZZLE_HEIGHT
 	var to := from - global_basis.z * RANGE
+	var uphill := _zombie_on_stairs()
+	if uphill:
+		to = from + (uphill.global_position + Vector3.UP * MUZZLE_HEIGHT - from).normalized() * RANGE
 	var query := PhysicsRayQueryParameters3D.create(from, to, HIT_MASK)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit:
@@ -141,6 +152,24 @@ func shoot() -> void:
 	_draw_tracer(from.move_toward(to, MUZZLE_REACH), to)
 	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
 		zombie.hear_gunshot(global_position, gun.hearing_range)
+
+
+## Shots fly level, which would miss a zombie higher or lower on the stairs.
+## This finds one the player is facing, to tilt the shot at. Null when none is.
+func _zombie_on_stairs() -> Zombie:
+	var best: Zombie = null
+	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
+		var toward := zombie.global_position - global_position
+		var climb := absf(toward.y)
+		toward.y = 0.0
+		if climb < 0.3 or not zombie.visible or toward.length() > STAIRS_REACH:
+			continue
+		# How far the aimed line passes from the middle of the zombie.
+		var ahead := toward.dot(-global_basis.z)
+		if ahead > 0.0 and (toward + global_basis.z * ahead).length() < 0.6 \
+				and (best == null or ahead < (best.global_position - global_position).length()):
+			best = zombie
+	return best
 
 
 func take_damage(amount: float) -> void:

@@ -98,6 +98,8 @@ func _walk_to(goal: Vector3, delta: float) -> void:
 	direction.y = 0.0
 	velocity = direction.normalized() * speed
 	move_and_slide()
+	if town:
+		global_position.y = town.height_at(global_position)
 	look_at(global_position + direction)
 	model.walk(speed)
 
