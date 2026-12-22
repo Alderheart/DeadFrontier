@@ -1,0 +1,74 @@
+# Design rules
+
+What Mark has asked for. These win over anyone's own taste. If a new request goes against one, follow the request and update the rule.
+
+[Our own choices](#our-own-choices) at the end were made while building and never ruled on, so they are easier to change.
+
+## The game
+
+- It is played in a browser and is made for phones first. Computers get WASD and the mouse. The game works out which one it is on.
+- Landscape only.
+- Not like Vampire Survivors: zombies do not stream towards you. They stand idle until they notice you.
+- No waves, no zombies-left count and no kill count.
+- The world is continuous. You can start at any address and keep walking, and it must stay smooth.
+
+## Look
+
+- **Pixel art, in higher definition than Minecraft.** Pixels are visible and crisp, but much finer than Minecraft's.
+- **Models are angular.** Use flat faces at whatever angles are needed. No curves, and no bodies built from boxes like a Minecraft player.
+- **Ground textures tile without showing it.** Tiles blend into each other and are turned all four ways to hide the repeat.
+- **Sidewalks are slabs that follow the sidewalk** and turn with it, not a grid laid over the map.
+- Tree leaves and trunks are textured too.
+- The camera looks straight up the map, not along a diagonal, from a steep angle close to overhead.
+
+## Map
+
+- Streets, buildings, parks and water come from real map data.
+- **Never invent fences.** Draw one only where the map data has it.
+- Doors go where the map data suggests: a marked entrance, then the end of a driveway or path, then the side facing the street.
+- Sidewalks must not sit right up against the houses.
+- Trees grow on ordinary streets as well as in parks. Use mapped trees where there are any.
+- Houses get rooms from a set of rules drawn from real houses, written so more can be added. Stairs are objects the player walks up to reach another floor. (Being built.)
+- The inside of a building stays dark until the player goes in.
+- OpenFreeMap is the base map, with Overture's details layered on top.
+- For testing, Illinois and North Carolina are loaded ahead of time.
+
+## Zombies
+
+- They see within one radius, and hear gunshots within another, larger one.
+- They ragdoll when they die, and stop being physics objects once they lie still, to keep the game fast.
+- How hard a body is thrown depends on the weapon (a pistol less than a shotgun) and is adjustable.
+
+## Screen
+
+- Bottom middle: six item slots with the health bar above them, laid out like Minecraft's.
+- Top left: the held gun's icon with its magazine, current / maximum. No card behind it.
+- Top right: the minimap, with the Admin button under it.
+
+## Size and speed
+
+Mark tuned these by eye. Do not change them as a side effect.
+
+- Real places are drawn at twice life size (`WorldMap.SCALE`), so buildings are not dwarfed by the player.
+- The player and zombies are 10% bigger and 10% slower than first built. Mark wanted both changed together.
+- Walls and doorways were made 30% bigger.
+
+## How we work
+
+- Changes start in the repo and go through a pull request. Merging one builds the game and puts it live.
+- The game and the backend live in one repo, in `frontend/` and `backend/`.
+- SQLite is the backend's storage for now.
+
+## Our own choices
+
+Made while building, and mentioned to Mark, who has not ruled on them:
+
+- Zombies that hear a shot walk to where it was fired, and chase only once they see the player. Sound goes through walls.
+- Once a zombie is chasing, it never gives up.
+- Water blocks walking, but bullets fly over it. Streams can be waded. Roads and paths cross water as bridges.
+- Trees stop bullets. Fences stop people but not bullets.
+- Ammo is unlimited; reloading only costs time. An empty hotbar slot cannot fire.
+- Areas you leave are emptied of zombies and filled again when you return.
+- The pick-one-of-three upgrades went when waves did. They could come back in another form.
+- Bodies stay for 20 seconds and then sink away, with at most 20 lying about.
+- "Clear zombies" in the Admin menu leaves no bodies.
