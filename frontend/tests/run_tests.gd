@@ -13,7 +13,8 @@ func _run() -> void:
 	var only := OS.get_cmdline_user_args()
 	for test in ["test_movement", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_magazine", "test_landscape", "test_zombies_fill_the_map",
-			"test_same_seed_same_arena", "test_touch", "test_door_clues", "test_outdoors", "test_overture"]:
+			"test_same_seed_same_arena", "test_touch", "test_door_clues", "test_outdoors", "test_overture",
+			"test_house_plans", "test_stairs"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -450,7 +451,7 @@ func test_outdoors() -> void:
 	for chunk: Vector2i in busy.slice(0, 12):
 		var timer := Time.get_ticks_usec()
 		var piece := MapChunk.new()
-		piece.build(world, chunk, town._materials, town.nav_map)
+		piece.build(world, chunk, town._materials, town.nav_maps)
 		worst = maxi(worst, Time.get_ticks_usec() - timer)
 		piece.release_navigation()
 		piece.free()
@@ -536,6 +537,227 @@ func game_with_fences_check(world: WorldMap) -> void:
 	check(game.player.get_world_3d().direct_space_state.intersect_ray(query).is_empty(), "bullets fly over fences")
 	query.collision_mask = 0b10000
 	check(not game.player.get_world_3d().direct_space_state.intersect_ray(query).is_empty(), "but people cannot walk through them")
+	game.free()
+
+
+func test_house_plans() -> void:
+	var world := await fixture_world()
+	# The same town, for a run that starts about 400 m away.
+	var moved := WorldMap.new(40.7970, -80.1330)
+	await moved.add_tile(Vector2i(4544, 6155), await VectorTile.decode(FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf"), PackedStringArray(WorldMap.LAYERS)))
+	moved.fixed = true
+	var houses := 0
+	var divided := 0
+	var tall := 0
+	var lacking := 0
+	var cut_off := 0
+	var rooms := 0
+	var gaps := 0
+	var holes := 0
+	var differs := 0
+	var blocked_doors := 0
+	for id in range(0, world.buildings.size(), 7):
+		if not world.is_house(id):
+			continue
+		houses += 1
+		var plan := world.plan_of(id)
+		if plan == null:
+			continue
+		divided += 1
+		tall += int(plan.levels.size() > 1)
+		var types := {}
+		for level in plan.levels.size():
+			var floor_rooms: Array = plan.levels[level].rooms
+			rooms += floor_rooms.size()
+			for room: Dictionary in floor_rooms:
+				types[room.type] = true
+			cut_off += _rooms_cut_off(world, id, level)
+			if level > 0:
+				holes += _holes_in_walls(plan, level)
+		if not ["living", "kitchen", "bath", "main_bedroom"].all(func(type: String) -> bool: return types.has(type)):
+			lacking += 1
+		var covered := 0.0
+		for room: Dictionary in plan.levels[0].rooms:
+			covered += room.area
+		if absf(covered * WorldMap.SCALE * WorldMap.SCALE / WorldMap._area(world.buildings[id]) - 1.0) > 0.03:
+			gaps += 1
+		for wall in world.walls_of(id):
+			if wall.door and plan.levels[0].walls.any(func(inner: Dictionary) -> bool: return minf(inner.a.distance_to(wall.door_at), inner.b.distance_to(wall.door_at)) < wall.door_width / 2.0):
+				blocked_doors += 1
+		var again := moved.plan_of(id)
+		if again == null or again.levels.size() != plan.levels.size() or again.levels[0].rooms.map(func(r: Dictionary) -> String: return r.type) != plan.levels[0].rooms.map(func(r: Dictionary) -> String: return r.type):
+			differs += 1
+	check(houses > 100 and divided >= houses * 0.95, "nearly every house gets rooms (%d of %d, %.1f rooms each)" % [divided, houses, float(rooms) / divided])
+	check(tall > divided / 4 and tall < divided, "some have an upstairs (%d)" % tall)
+	check(lacking <= divided / 50, "houses have a living room, kitchen, bath and bedroom (%d lack one)" % lacking)
+	check(cut_off <= rooms / 500, "rooms can be walked to from the hall (%d of %d cannot)" % [cut_off, rooms])
+	check(holes == 0, "upper floors are walled in all round (%d holes)" % holes)
+	check(gaps <= divided / 50, "rooms fill the house (%d with gaps)" % gaps)
+	check(blocked_doors <= divided / 50, "no inner wall ends in an outside doorway (%d do)" % blocked_doors)
+	# Rounding tips a few close calls the other way.
+	check(differs <= divided / 20, "a house has the same rooms wherever the run starts (%d differ)" % differs)
+
+
+## Places at the edge of an upper floor with no wall.
+func _holes_in_walls(plan: HousePlan, level: int) -> int:
+	var holes := 0
+	var walls: Array = plan.levels[level].walls
+	for room: Dictionary in plan.levels[level].rooms:
+		for part: PackedVector2Array in room.parts:
+			for i in part.size():
+				var a := part[i - 1]
+				var b := part[i]
+				for n in floori(a.distance_to(b)):
+					var spot := a.lerp(b, (n + 0.5) / floori(a.distance_to(b)))
+					var side := (b - a).orthogonal().normalized() * 0.3
+					if plan.room_at(spot + side, level).is_empty() == plan.room_at(spot - side, level).is_empty():
+						continue
+					if not walls.any(func(wall: Dictionary) -> bool: return spot.distance_to(Geometry2D.get_closest_point_to_segment(spot, wall.a, wall.b)) < 0.25):
+						holes += 1
+	return holes
+
+
+## How many rooms on a floor no doorway leads to.
+func _rooms_cut_off(world: WorldMap, id: int, level: int) -> int:
+	var plan := world.plan_of(id)
+	var rooms: Array = plan.levels[level].rooms
+	var next_to := {}
+	for wall: Dictionary in plan.levels[level].walls:
+		if wall.door:
+			var across: Vector2 = (wall.b - wall.a).orthogonal().normalized()
+			var one := _room_beside(plan, level, wall.door_at, across)
+			var two := _room_beside(plan, level, wall.door_at, -across)
+			if one < 0 or two < 0:
+				continue
+			next_to.get_or_add(one, []).append(two)
+			next_to.get_or_add(two, []).append(one)
+	var first := 0
+	for i in rooms.size():
+		if rooms[i].type == "hall":
+			first = i
+			break
+	var reached := { first: true }
+	var queue := [first]
+	while not queue.is_empty():
+		for other: int in next_to.get(queue.pop_back(), []):
+			if not reached.has(other):
+				reached[other] = true
+				queue.append(other)
+	return rooms.filter(func(r: Dictionary) -> bool: return r.type != "stairs").size() - reached.size()
+
+
+## The room on one side of a doorway. A sliver of floor right beside a slanted
+## wall may belong to none, so this looks a bit further too.
+func _room_beside(plan: HousePlan, level: int, door: Vector2, side: Vector2) -> int:
+	for far: float in [0.3, 0.7, 1.1]:
+		var room := plan.room_at(door + side * far, level)
+		if not room.is_empty():
+			return plan.levels[level].rooms.find(room)
+	return -1
+
+
+func test_stairs() -> void:
+	var world := await fixture_world()
+	var game := await new_game(7, world)
+	var town: Town = game.town
+	var player: Player = game.player
+	var here := Vector2(player.global_position.x, player.global_position.z)
+	var id := -1
+	for other in world.buildings_near(Rect2(here, Vector2.ZERO).grow(90.0)):
+		var found := world.plan_of(other)
+		if found and found.levels.size() > 1 and (id < 0 or world.bounds[other].get_center().distance_to(here) < world.bounds[id].get_center().distance_to(here)):
+			id = other
+	var plan := world.plan_of(id)
+	var flight := plan.flight_from(0)
+	var zombie := keep_one_zombie(game)
+	zombie.set_physics_process(false)
+	zombie.global_position = Vector3(999, 0, 999)
+	var foot := HousePlan.stairs_end(flight, false)
+	var top := HousePlan.stairs_end(flight, true)
+	var up: Vector2 = flight.run.normalized()
+	player.max_health = 1.0e6
+	player.health = 1.0e6
+	player.global_position = Vector3(foot.x, 0, foot.y)
+	await town.build_around(foot)
+	await frames(40)
+	check(town.active_building == id and town.active_level == 0, "at the foot of the stairs, the ground floor shows")
+	player.touch_mode = true
+	player.move_stick = up
+	var highest_step := 0.0
+	var before := 0.0
+	for i in 100:
+		await physics_frame
+		highest_step = maxf(highest_step, absf(player.global_position.y - before))
+		before = player.global_position.y
+		if Vector2(player.global_position.x, player.global_position.z).distance_to(top) < 0.4:
+			break
+	player.move_stick = Vector2.ZERO
+	await frames(30)
+	check(is_equal_approx(player.global_position.y, HousePlan.FLOOR_HEIGHT), "walking up the stairs leads to the next floor")
+	check(highest_step < 0.2, "smoothly (%.2f m a step at most)" % highest_step)
+	check(town.active_level == 1 and town.walls_material.get_shader_parameter("level") == 1.0, "and that floor shows")
+
+	# From up here, walking about never leads off the floor or into the stairwell.
+	var fell := false
+	for i in 16:
+		player.move_stick = Vector2.from_angle(TAU * i / 16.0)
+		if absf(angle_difference(player.move_stick.angle(), (-up).angle())) < 1.6:
+			continue
+		await frames(25)
+		fell = fell or player.global_position.y < HousePlan.FLOOR_HEIGHT - 0.01
+	player.move_stick = Vector2.ZERO
+	check(not fell and plan.room_at(Vector2(player.global_position.x, player.global_position.z), 1).get("type", "") != "", "walls and railings keep the player upstairs")
+
+	# Zombies: every upstairs room is within reach, in and out.
+	var outside := world.start_near(here)
+	var street := Vector3(outside.x, 0, outside.y)
+	var missed := 0
+	var rooms: Array = plan.levels[1].rooms.filter(func(r: Dictionary) -> bool: return r.type != "stairs")
+	for room: Dictionary in rooms:
+		var biggest: PackedVector2Array = room.parts[0]
+		for part: PackedVector2Array in room.parts:
+			if WorldMap._area(part) > WorldMap._area(biggest):
+				biggest = part
+		var middle := WorldMap._middle(biggest)
+		var spot := Vector3(middle.x, HousePlan.FLOOR_HEIGHT, middle.y)
+		if not reachable(town, street, spot) or not reachable(town, spot, street):
+			missed += 1
+	check(missed == 0, "zombies can get to every upstairs room (%d of %d missed)" % [missed, rooms.size()])
+	player.global_position = Vector3(top.x, HousePlan.FLOOR_HEIGHT, top.y)
+	zombie.global_position = Vector3(top.x, 0, top.y) + Vector3(up.x, 0, up.y) * 0.2
+	zombie.set_physics_process(true)
+	await frames(30)
+	check(zombie.state == Zombie.State.IDLE and not zombie.visible, "a zombie right below does not see the player through the floor, nor the other way round")
+	zombie.global_position = street
+	zombie.speed = 5.0
+	zombie.alert()
+	var health := player.health
+	await frames(60 * 25)
+	check(player.health < health and zombie.global_position.y > 2.0, "an awake one comes in from the street and up the stairs")
+	# It is shot on the stairs, though the gun is held level.
+	zombie.set_physics_process(false)
+	var halfway: Vector2 = foot + (top - foot) * 0.5
+	zombie.global_position = Vector3(halfway.x, HousePlan.FLOOR_HEIGHT * 0.5, halfway.y)
+	player.global_position = Vector3(top.x, HousePlan.FLOOR_HEIGHT, top.y)
+	await frames(12)
+	player.aim_at(zombie.global_position)
+	var zombie_health := zombie.health
+	player.shoot()
+	check(zombie.health < zombie_health, "a shot down the stairs hits")
+	zombie.global_position = Vector3(999, 0, 999)
+
+	player.move_stick = -up
+	await frames(100)
+	player.move_stick = Vector2.ZERO
+	await frames(30)
+	check(player.global_position.y == 0.0 and town.active_level == 0 and town.walls_material.get_shader_parameter("level") == 0.0, "and the player walks back down")
+	# A zombie left upstairs comes down after a player outside.
+	zombie.global_position = Vector3(top.x, HousePlan.FLOOR_HEIGHT, top.y)
+	player.global_position = street
+	zombie.set_physics_process(true)
+	health = player.health
+	await frames(60 * 25)
+	check(player.health < health, "a zombie upstairs comes down and out after the player")
 	game.free()
 
 
