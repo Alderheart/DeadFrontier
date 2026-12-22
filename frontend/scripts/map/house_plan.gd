@@ -35,6 +35,7 @@ var stairs: Array[Dictionary] = []
 ## How far the layout is from the rules. 0 is perfect.
 var score := 0.0
 
+var _solid: Array[Shape3D] = []
 var _rng := RandomNumberGenerator.new()
 ## The outline and main block, in real meters, turned so the front is at the
 ## top (y smallest) for each of three ways to face.
@@ -159,6 +160,37 @@ func off_stairs(spot: Vector2, level: int) -> Vector2:
 
 func level_at(height: float) -> int:
 	return clampi(roundi(height / FLOOR_HEIGHT), 0, levels.size() - 1)
+
+
+## The upper floors and the stairs as solid shapes, for dead bodies to land on.
+## The living need none, as they stand at height_at().
+func solid_floors() -> Array[Shape3D]:
+	if not _solid.is_empty():
+		return _solid
+	for level in range(1, levels.size()):
+		for room: Dictionary in levels[level].rooms:
+			if room.type == "stairs":
+				continue
+			for part: PackedVector2Array in room.parts:
+				for piece in Geometry2D.decompose_polygon_in_convex(part):
+					_solid.append(_slab(piece, func(_spot: Vector2) -> float: return level * FLOOR_HEIGHT))
+	for flight in stairs:
+		# A ramp through the middle of the steps.
+		var outline := stairs_outline(flight)
+		_solid.append(_slab(outline, func(spot: Vector2) -> float:
+			return (flight.level + (spot - flight.foot_a).dot(flight.run) / flight.run.length_squared()) * FLOOR_HEIGHT))
+	return _solid
+
+
+static func _slab(outline: PackedVector2Array, height: Callable) -> ConvexPolygonShape3D:
+	var points := PackedVector3Array()
+	for corner in outline:
+		var top: float = height.call(corner)
+		points.append(Vector3(corner.x, top, corner.y))
+		points.append(Vector3(corner.x, top - 0.3, corner.y))
+	var shape := ConvexPolygonShape3D.new()
+	shape.points = points
+	return shape
 
 
 ## The four corners of a flight, seen from above.

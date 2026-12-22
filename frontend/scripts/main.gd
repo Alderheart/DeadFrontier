@@ -166,7 +166,8 @@ func _go_to(lat: float, lon: float, _place: String) -> void:
 
 func _clear_zombies() -> void:
 	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
-		zombie.take_damage(1.0e9)
+		# Without bodies, since dozens falling at once would stall a phone.
+		zombie.queue_free()
 
 
 func _admin_info() -> String:

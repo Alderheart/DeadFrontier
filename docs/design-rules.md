@@ -36,6 +36,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 ## Zombies
 
 - They see within one radius, and hear gunshots within another, larger one.
+- They ragdoll when they die, and stop being physics objects once they lie still, to keep the game fast.
+- How hard a body is thrown depends on the weapon (a pistol less than a shotgun) and is adjustable.
 
 ## Screen
 
@@ -68,3 +70,5 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Ammo is unlimited; reloading only costs time. An empty hotbar slot cannot fire.
 - Areas you leave are emptied of zombies and filled again when you return.
 - The pick-one-of-three upgrades went when waves did. They could come back in another form.
+- Bodies stay for 20 seconds and then sink away, with at most 20 lying about.
+- "Clear zombies" in the Admin menu leaves no bodies.

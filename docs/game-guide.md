@@ -71,6 +71,12 @@ stateDiagram-v2
 - `frozen` stops them while the ground under them is not built.
 - `main.gd` spawns them and removes those in chunks left behind, except chasing ones.
 
+### Dead zombies: `ragdoll.gd`
+
+- `Zombie.take_damage()` hands the zombie's model to a new `Ragdoll`, which gives it jointed physics bodies, throws it, and deletes all the physics once it lies still. What is left is a posed model.
+- How hard it is thrown is `knockback` on each gun, times the slider in the Admin menu (`Ragdoll.force_scale`), which is only for trying values out.
+- The living walk without a floor, at `Town.height_at()`, so floors have no colliders a body could use. Each falling body brings its own: the ground, plus `HousePlan.solid_floors()` in a house.
+
 ### Models and textures
 
 Generated files; change the script, not the output:
@@ -104,7 +110,8 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | 2 player | 2 | The player | Zombies |
 | 3 zombies | 4 | Zombies | People and bullets |
 | 4 house walls | 8 | Walls and trunks, as well as layer 1 | Zombies' sight |
-| 5 (unnamed) | 16 | Water and fences | People, not bullets |
+| 5 water and fences | 16 | Water, fences and stair railings | People, not bullets |
+| 6 ragdoll floor | 32 | The ground and floors under a falling body | Only falling bodies |
 
 ## If you change this, check that
 
@@ -114,6 +121,8 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | Something solid on the map | Three places: its collider, its hole in the navmesh (`_add_navigation`), and `WorldMap.is_open()`, so nothing spawns in it. Usually `_add_minimap` and `_room_for_tree()` too |
 | The size of the player or zombies | Scenes, `MapChunk.AGENT_RADIUS`, `DOOR_WIDTH`, `MUZZLE_HEIGHT`, `WALK_LENGTH` |
 | Walls or doors | `wall_pieces()` feeds the mesh, colliders and navmesh. Also `building_walls.gdshader` and `offline_house.txt` |
+| The floors or stairs of a house | `HousePlan.height_at()` for the living and `solid_floors()` for dead bodies |
+| Bones or the size of the zombie model | `PARTS` in `ragdoll.gd` |
 | What a tile's extras hold | Both ends: `server.js` or `overture.js`, and `MapLoader` with `WorldMap.add_tile()` |
 | The map layers read | `WorldMap.LAYERS`; layers not listed are never decoded |
 | An effect that appears mid-game | Add it to `WarmUp` in `main.tscn`, or its first use stutters |

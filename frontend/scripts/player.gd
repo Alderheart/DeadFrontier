@@ -175,7 +175,7 @@ func shoot() -> void:
 	if hit:
 		to = hit.position
 		if hit.collider is Zombie:
-			hit.collider.take_damage(gun.damage)
+			hit.collider.take_damage(gun.damage, (to - from).normalized() * gun.knockback, to)
 	# The shot is tested from the body, so it cannot start inside a wall, but drawn from the barrel.
 	_draw_tracer(from.move_toward(to, MUZZLE_REACH), to)
 	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
