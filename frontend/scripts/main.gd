@@ -11,7 +11,7 @@ const MIN_SPAWN_DISTANCE := 26.0
 const MIN_INDOOR_DISTANCE := 10.0
 ## Zombies waiting in each built chunk, outdoors.
 const OUTDOOR_ZOMBIES := Vector2i(1, 2)
-## The chance that a building with a door has a zombie inside.
+## The chance that each floor of a building with a door has a zombie on it.
 const INDOOR_CHANCE := 0.4
 ## No more than this many at once, so a phone keeps up.
 const MAX_ZOMBIES := 45
@@ -86,6 +86,7 @@ func _ready() -> void:
 	var start := world.start_near(Vector2.ZERO)
 	await town.build_around(start)
 	town.player = player
+	player.town = town
 	player.position = Vector3(start.x, 0, start.y)
 	player.reset_physics_interpolation()
 	hud.set_credit(world.credit)
@@ -220,9 +221,13 @@ func _populate(chunk: Vector2i) -> void:
 			if spots.size() == outdoors:
 				break
 	for id in world.buildings_in(chunk):
-		if world.owners[id] == chunk and world.has_door(id) and chunk_rng.randf() < INDOOR_CHANCE \
-				and not town.contains(id, player.global_position, 2.0):
-			var spot := town.point_inside(chunk_rng, id)
+		if world.owners[id] != chunk or not world.has_door(id) or town.contains(id, player.global_position, 2.0):
+			continue
+		var plan := world.plan_of(id)
+		for level in plan.levels.size() if plan else 1:
+			if chunk_rng.randf() >= INDOOR_CHANCE:
+				continue
+			var spot := town.point_inside(chunk_rng, id, level)
 			if spot.is_finite() and spot.distance_to(player.global_position) >= MIN_INDOOR_DISTANCE:
 				spots.append(spot)
 	var room := MAX_ZOMBIES - get_tree().get_nodes_in_group("zombies").size()

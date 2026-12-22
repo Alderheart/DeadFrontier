@@ -25,8 +25,9 @@ const SECOND_DOOR_AREA := 250.0
 const MIN_BUILDING_AREA := 15.0
 ## Building outlines come rounded to about half a meter. This straightens them.
 const SIMPLIFY := 0.35
-## How far from a building a door looks for a road to face.
-const ROAD_SEARCH := 30.0
+## How far from a building a door looks for a road to face. Farther ones count
+## as this far.
+const ROAD_SEARCH := 60.0
 const ROAD_WIDTHS := {
 	"motorway": 14.0, "trunk": 12.0, "primary": 10.0, "secondary": 9.0, "tertiary": 8.0,
 	"minor": 7.0, "service": 4.5, "track": 3.0, "path": 2.0, "raceway": 8.0, "busway": 7.0,
@@ -73,6 +74,8 @@ const STREET_TREE_CHANCE := 0.65
 const FENCE_SHAPES := { "fence": [1.4, 0.1], "wall": [1.7, 0.3], "hedge": [1.5, 0.7] }
 ## Building classes from Overture that count as houses.
 const HOUSE_CLASSES := ["house", "detached", "semidetached_house", "terrace", "residential", "bungalow", "cabin", "farm", "static_caravan"]
+## Microseconds a frame spent planning houses ahead of the player.
+const PLAN_BUDGET_USEC := 2000
 ## Kinds of area that are not drawn, only used to grow trees.
 const HIDDEN_AREAS := ["yard"]
 const TRUNK_RADIUS := 0.35
@@ -99,6 +102,14 @@ var crates: Array[Dictionary] = []
 ## Each building's walls, as { "a", "b", "door": bool, "building": int }, worked
 ## out when first needed. Null until then.
 var _walls: Array = []
+## Building id -> its HousePlan, or null when it is not divided into rooms.
+var _plans := {}
+## Plans being worked on, by building id.
+var _drafts := {}
+## Chunks whose houses are all planned.
+var _planned := {}
+## Ids of buildings whose inner walls come from a drawn floor plan.
+var fixed_plans := {}
 ## Chunk -> ids of buildings that reach into it.
 var _chunk_buildings := {}
 ## Chunk -> road pieces cut to fit it: { "points", "width", "footpath", "lined", "slabs" }.
@@ -241,7 +252,7 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 					continue
 				var outline := PackedVector2Array()
 				for point in ring:
-					outline.append(_to_meters(Vector2(at) + point / extent))
+					outline.append(_tile_point(at, point / extent))
 				outline = _tidy(outline)
 				if outline.size() >= 3 and _area(outline) >= MIN_BUILDING_AREA * SCALE * SCALE:
 					_add_building(outline)
@@ -258,7 +269,7 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 				for line: PackedVector2Array in feature.parts:
 					var points := PackedVector2Array()
 					for point in line:
-						points.append(_to_meters(Vector2(at) + point / extent))
+						points.append(_tile_point(at, point / extent))
 					streets.append({ "points": points, "bounds": _bounds_of(points).grow(SIDEWALK_REACH * SCALE), "half": ROAD_WIDTHS[kind] * SCALE / 2.0 })
 		for feature: Dictionary in layer.features:
 			var kind: String = str(feature.props.get("class", ""))
@@ -269,7 +280,7 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 			for line: PackedVector2Array in feature.parts:
 				var points := PackedVector2Array()
 				for point in line:
-					points.append(_to_meters(Vector2(at) + point / extent))
+					points.append(_tile_point(at, point / extent))
 				if leads_to_door:
 					for end in [points[0], points[-1]]:
 						if tile_rect.has_point(end):
@@ -297,7 +308,7 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 			for ring: PackedVector2Array in feature.parts:
 				var points := PackedVector2Array()
 				for point in ring:
-					points.append(_to_meters(Vector2(at) + point / extent))
+					points.append(_tile_point(at, point / extent))
 				if VectorTile.is_outer_ring(ring):
 					_add_area(kind, outer, holes, tile_polygon)
 					outer = points
@@ -317,14 +328,14 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 			for line: PackedVector2Array in feature.parts:
 				var points := PackedVector2Array()
 				for point in line:
-					points.append(_to_meters(Vector2(at) + point / extent))
+					points.append(_tile_point(at, point / extent))
 				for piece in Geometry2D.intersect_polyline_with_polygon(points, tile_polygon):
 					for chunk in chunks_in(_bounds_of(piece)):
 						for bit in Geometry2D.intersect_polyline_with_polygon(piece, _rect_polygon(chunk_rect(chunk))):
 							if bit.size() >= 2:
 								_chunk_streams.get_or_add(chunk, []).append({ "points": bit, "width": STREAM_WIDTHS[kind] * SCALE })
 	for entrance: Array in entrances:
-		var spot := _to_meters(tile_position(float(entrance[0]), float(entrance[1])))
+		var spot := from_lat_lon(float(entrance[0]), float(entrance[1]))
 		if not tile_rect.has_point(spot):
 			continue
 		if entrance.size() > 2 and str(entrance[2]) == "tree":
@@ -400,7 +411,7 @@ static func _beside_street(points: PackedVector2Array, streets: Array[Dictionary
 # --- Overture: building facts, businesses and fences ---
 
 func _lon_lat(pair: Variant) -> Vector2:
-	return _to_meters(tile_position(float(pair[1]), float(pair[0])))
+	return from_lat_lon(float(pair[1]), float(pair[0]))
 
 
 ## Rings or lines from a GeoJSON geometry, in meters. Polygons give their outer rings.
@@ -509,10 +520,32 @@ func fences_of(chunk: Vector2i) -> Array:
 ## Works out a chunk's water and trees ahead of building it or its
 ## neighbours, which need them too. True if it did any work.
 func prepare(chunk: Vector2i) -> bool:
-	if not _settled(chunk) or _tree_cache.has(chunk):
+	if not _settled(chunk):
 		return false
-	water_in(chunk)
-	trees_in(chunk)
+	if not _tree_cache.has(chunk):
+		water_in(chunk)
+		trees_in(chunk)
+		return true
+	if _planned.has(chunk):
+		return false
+	if plan_houses(buildings_in(chunk), Time.get_ticks_usec() + PLAN_BUDGET_USEC):
+		_planned[chunk] = true
+	return true
+
+
+## Works on the plans of some buildings until a time in microseconds. True once
+## all of them are done.
+func plan_houses(ids: PackedInt32Array, until: int) -> bool:
+	for id in ids:
+		if _plans.has(id) or not _settled(owners[id]):
+			continue
+		var plan := _draft(id)
+		while plan and not plan.work():
+			if Time.get_ticks_usec() >= until:
+				return false
+		plan_of(id)
+		if Time.get_ticks_usec() >= until:
+			return false
 	return true
 
 
@@ -778,6 +811,7 @@ func _add_plan(plan: String, middle: Vector2) -> void:
 			var half_step := Vector2(0, CELL / 2.0) if column % 2 == 0 else Vector2(CELL / 2.0, 0)
 			walls.append({ "a": at - half_step, "b": at + half_step, "door": symbol == "D", "building": id })
 	_walls[id] = walls
+	fixed_plans[id] = true
 
 
 # --- Looking things up ---
@@ -921,10 +955,80 @@ func walls_of(id: int) -> Array[Dictionary]:
 				# Kept whole on the wall, clear of the corners.
 				var along := clampf((picked[n].at - a).dot((b - a) / length), width / 2.0 + 0.3, length - width / 2.0 - 0.3)
 				wall.door = true
+				wall.front = n == 0
 				wall.door_at = a + (b - a) / length * along
 				wall.door_width = width
 		walls.append(wall)
 	_walls[id] = walls
+	return walls
+
+
+## A house's rooms, inner walls and stairs, or null when it is one open room.
+func plan_of(id: int) -> HousePlan:
+	if _plans.has(id):
+		return _plans[id]
+	var plan := _draft(id)
+	while plan and not plan.work():
+		pass
+	if plan and plan.failed():
+		plan = null
+	_drafts.erase(id)
+	# Tiles still to come can bring facts and doors, so only now is it final.
+	if _settled(owners[id]):
+		_plans[id] = plan
+	return plan
+
+
+## The unfinished plan for a building, or null if it gets none.
+func _draft(id: int) -> HousePlan:
+	if not _drafts.has(id):
+		# Buildings from a drawn floor plan already have their inner walls.
+		if fixed_plans.has(id) or not is_house(id) or not has_door(id):
+			return null
+		_drafts[id] = HousePlan.new(buildings[id], walls_of(id), floors_of(id), _place_seed(id))
+	return _drafts[id]
+
+
+## True for buildings people live in, by their use if known, or else their size.
+func is_house(id: int) -> bool:
+	var use := use_of(id)
+	var real_area := _area(buildings[id]) / (SCALE * SCALE)
+	if use == "house":
+		return true
+	return (use.is_empty() or use == "residential") and real_area >= HouseRules.HOUSE_AREA.x and real_area <= HouseRules.HOUSE_AREA.y
+
+
+## How many floors a house has: what the map says, or a guess from its height,
+## or else from its footprint.
+func floors_of(id: int) -> int:
+	var facts := facts_of(id)
+	if facts.floors > 0:
+		return mini(facts.floors, HouseRules.MAX_FLOORS)
+	if facts.height > 0.0:
+		return 3 if facts.height >= HouseRules.THREE_FLOORS_HEIGHT else 2 if facts.height >= HouseRules.TWO_FLOORS_HEIGHT else 1
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([_place_seed(id), "floors"])
+	var big := clampf(_area(buildings[id]) / (SCALE * SCALE) / HouseRules.BIG_FOOTPRINT, 0.0, 1.0)
+	return 2 if rng.randf() < lerpf(HouseRules.TWO_FLOORS_CHANCE.x, HouseRules.TWO_FLOORS_CHANCE.y, big) else 1
+
+
+## A number for a building's place on Earth, the same wherever a run starts.
+func _place_seed(id: int) -> int:
+	# Not to_lat_lon(), whose Vector2 is too coarse for this.
+	var at := _middle(buildings[id]) / SCALE
+	var point_lat := lat - at.y / 110574.0
+	var point_lon := lon + at.x / (111320.0 * cos(deg_to_rad(lat)))
+	return hash([roundi(point_lat * 1.0e5), roundi(point_lon * 1.0e5)])
+
+
+## Every wall on one floor of a building, inner and outer.
+func walls_on(id: int, level: int) -> Array[Dictionary]:
+	var plan := plan_of(id)
+	var walls: Array[Dictionary] = []
+	if level == 0:
+		walls.append_array(walls_of(id))
+	if plan and level < plan.levels.size():
+		walls.append_array(plan.levels[level].walls)
 	return walls
 
 
@@ -949,7 +1053,7 @@ func _outside_point(id: int, middle: Vector2, normal: Vector2) -> Variant:
 
 
 func _distance_to_road(point: Vector2) -> float:
-	var best := 1.0e6
+	var best := ROAD_SEARCH
 	for chunk in chunks_in(Rect2(point, Vector2.ZERO).grow(ROAD_SEARCH)):
 		for road: Dictionary in roads_in(chunk):
 			if road.footpath:
@@ -999,8 +1103,8 @@ func _tile_position_of(point: Vector2) -> Vector2:
 
 ## A tile's area in meters. Tile edges run north-south and east-west, so it is a rectangle.
 func tile_rect_of(at: Vector2i) -> Rect2:
-	var north_west := _to_meters(Vector2(at))
-	var south_east := _to_meters(Vector2(at + Vector2i.ONE))
+	var north_west := _tile_point(at, Vector2.ZERO)
+	var south_east := _tile_point(at, Vector2.ONE)
 	return Rect2(north_west, south_east - north_west)
 
 
@@ -1010,10 +1114,17 @@ static func tile_position(point_lat: float, point_lon: float) -> Vector2:
 	return Vector2((point_lon + 180.0) / 360.0 * n, (1.0 - asinh(tan(lat_rad)) / PI) / 2.0 * n)
 
 
-func _to_meters(at_tile: Vector2) -> Vector2:
+## A spot in a tile, from 0 to 1 across it, in meters. The sums stay in plain
+## numbers, because a Vector2 holding a whole tile position is only good to
+## about a meter, which bends the walls of houses.
+func _tile_point(at: Vector2i, within: Vector2) -> Vector2:
 	var n := float(1 << ZOOM)
-	var point_lon := at_tile.x / n * 360.0 - 180.0
-	var point_lat := rad_to_deg(atan(sinh(PI * (1.0 - 2.0 * at_tile.y / n))))
+	var point_lon := (at.x + within.x) / n * 360.0 - 180.0
+	var point_lat := rad_to_deg(atan(sinh(PI * (1.0 - 2.0 * (at.y + within.y) / n))))
+	return from_lat_lon(point_lat, point_lon)
+
+
+func from_lat_lon(point_lat: float, point_lon: float) -> Vector2:
 	return Vector2((point_lon - lon) * 111320.0 * cos(deg_to_rad(lat)), (lat - point_lat) * 110574.0) * SCALE
 
 
