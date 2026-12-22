@@ -4,6 +4,7 @@
 //   GET /api/tiles/14/{x}/{y}.pbf    -> an OpenStreetMap vector tile (buildings, roads)
 //   GET /api/geocode?q=...           -> { lat, lon, name } for an address
 //   GET /api/entrances/14/{x}/{y}.json -> { available, points: [[lat, lon, kind]] }
+//     (marked doors, plus single trees with kind "tree")
 //       doors marked in OpenStreetMap inside a tile, from Overpass
 //
 // Tiles come from OpenFreeMap and are kept on disk, so each one is downloaded
@@ -176,9 +177,9 @@ function tileBounds(x, y) {
   return { south: lat(y + 1), west: lon(x), north: lat(y), east: lon(x + 1) };
 }
 
-// Doors marked in OpenStreetMap (entrance=*) inside a tile. Kept on disk once found.
+// Doors (entrance=*) and single trees (natural=tree) marked in OpenStreetMap inside a tile. Kept on disk once found.
 async function entrances(x, y) {
-  const file = path.join(CACHE, 'entrances', `${ZOOM}_${x}_${y}.json`);
+  const file = path.join(CACHE, 'entrances', `${ZOOM}_${x}_${y}_v2.json`);
   try {
     const stat = fs.statSync(file);
     if (Date.now() - stat.mtimeMs < TILE_MAX_AGE_DAYS * 86400 * 1000) return JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -193,7 +194,8 @@ async function entrances(x, y) {
 
 async function fetchEntrances(x, y, file) {
   const b = tileBounds(x, y);
-  const query = `[out:json][timeout:15];node["entrance"](${b.south},${b.west},${b.north},${b.east});out;`;
+  const box = `(${b.south},${b.west},${b.north},${b.east})`;
+  const query = `[out:json][timeout:15];(node["entrance"]${box};node["natural"="tree"]${box};);out;`;
   for (const server of OVERPASS) {
     try {
       const reply = await fetch(server, {
@@ -207,7 +209,7 @@ async function fetchEntrances(x, y, file) {
       const json = JSON.parse(await reply.text());
       const points = (json.elements || [])
         .filter((e) => e.type === 'node')
-        .map((e) => [e.lat, e.lon, String(e.tags?.entrance || 'yes')]);
+        .map((e) => [e.lat, e.lon, e.tags?.natural === 'tree' && !e.tags?.entrance ? 'tree' : String(e.tags?.entrance || 'yes')]);
       const result = { available: true, points };
       fs.writeFileSync(file, JSON.stringify(result));
       return result;

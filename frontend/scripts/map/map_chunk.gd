@@ -12,7 +12,7 @@ const WALL_LAYER := 9 # world, plus house walls for zombie sight
 ## Water stops the player and zombies, but not bullets.
 const WATER_LAYER := 16
 const TRUNK_COLOR := Color("4a3a2c")
-const CANOPY_COLORS := { "wood": Color("3a5a32"), "park": Color("4a6c38"), "grass": Color("527238") }
+const CANOPY_COLORS := { "wood": Color("3a5a32"), "park": Color("4a6c38"), "grass": Color("527238"), "yard": Color("4d6e36"), "street": Color("557a3a") }
 const AGENT_RADIUS := 0.6
 ## The navmesh is baked a little past the chunk's edges, then cut back to them,
 ## so neighbouring navmeshes meet edge to edge.
@@ -143,6 +143,8 @@ func _add_land(world: WorldMap, materials: Dictionary) -> void:
 	var water := MeshBuilder.new()
 	var order := ["grass", "park", "wood"]
 	for area: Dictionary in world.areas_in(chunk):
+		if WorldMap.HIDDEN_AREAS.has(area.kind):
+			continue
 		if area.kind == "water":
 			water.add_flat(area.polygon, 0.0, Vector2.ZERO, Vector2.ZERO)
 		else:
@@ -333,7 +335,8 @@ func _add_minimap(world: WorldMap) -> void:
 			points.append(outline[index])
 			colors.append(color)
 	for area: Dictionary in world.areas_in(chunk):
-		add.call(area.polygon, WorldMap.AREA_COLORS[area.kind].lightened(0.08))
+		if not WorldMap.HIDDEN_AREAS.has(area.kind):
+			add.call(area.polygon, WorldMap.AREA_COLORS[area.kind].lightened(0.08))
 	for stream: Dictionary in world.streams_in(chunk):
 		var line: PackedVector2Array = stream.points
 		for i in range(1, line.size()):

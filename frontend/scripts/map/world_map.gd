@@ -51,7 +51,7 @@ const BACK_DOOR_AREA := 40.0
 const BIG_ENTRANCE_AREA := 600.0
 const WIDE_DOOR := 3.4
 const CREDIT := "© OpenStreetMap contributors, OpenFreeMap"
-const LAYERS := ["building", "transportation", "landcover", "park", "water", "waterway"]
+const LAYERS := ["building", "transportation", "landcover", "landuse", "park", "water", "waterway"]
 ## Outdoor ground drawn from the map. Water stops people walking (bridges and
 ## other roads over it do not), and woods and parks grow trees.
 const AREA_COLORS := {
@@ -61,7 +61,14 @@ const AREA_COLORS := {
 	"water": Color("35586f"),
 }
 ## Kind -> [grid spacing, chance of a tree in each grid square]. World units.
-const TREE_GRID := { "wood": [9.0, 0.6], "park": [16.0, 0.35], "grass": [16.0, 0.2] }
+const TREE_GRID := { "wood": [9.0, 0.6], "park": [16.0, 0.35], "grass": [16.0, 0.2], "yard": [14.0, 0.22] }
+## Streets that get a row of trees along each side, between kerb and sidewalk.
+const TREE_LINED := ["minor", "tertiary", "secondary"]
+## Spacing between street trees, and the chance each place has one. World units.
+const STREET_TREE_STEP := 18.0
+const STREET_TREE_CHANCE := 0.65
+## Kinds of area that are not drawn, only used to grow trees.
+const HIDDEN_AREAS := ["yard"]
 const TRUNK_RADIUS := 0.35
 ## Streams and ditches are drawn, but shallow enough to wade. Real meters.
 const STREAM_WIDTHS := { "stream": 1.5, "ditch": 1.0, "drain": 1.0, "canal": 5.0 }
@@ -101,6 +108,8 @@ var _chunk_streams := {}
 ## Kept once every tile they depend on is read.
 var _water_cache := {}
 var _tree_cache := {}
+## Chunk -> trees mapped one by one in OpenStreetMap, as points.
+var _chunk_mapped_trees := {}
 ## Chunk -> door clues: { "point": Vector2, "entrance": bool }.
 var _chunk_clues := {}
 ## Tiles read so far.
@@ -250,10 +259,10 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 				# Each tile keeps only its own part of a road, then each chunk its own.
 				for piece in Geometry2D.intersect_polyline_with_polygon(points, tile_polygon):
 					if piece.size() >= 2:
-						_add_road(piece, ROAD_WIDTHS[kind] * SCALE, FOOTPATHS.has(kind))
+						_add_road(piece, ROAD_WIDTHS[kind] * SCALE, FOOTPATHS.has(kind), TREE_LINED.has(kind))
 			if budget:
 				await budget.check()
-	for layer_name: String in ["landcover", "park", "water"]:
+	for layer_name: String in ["landcover", "landuse", "park", "water"]:
 		if not tile.layers.has(layer_name):
 			continue
 		var layer: Dictionary = tile.layers[layer_name]
@@ -295,7 +304,11 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 								_chunk_streams.get_or_add(chunk, []).append({ "points": bit, "width": STREAM_WIDTHS[kind] * SCALE })
 	for entrance: Array in entrances:
 		var spot := _to_meters(tile_position(float(entrance[0]), float(entrance[1])))
-		if tile_rect.has_point(spot):
+		if not tile_rect.has_point(spot):
+			continue
+		if entrance.size() > 2 and str(entrance[2]) == "tree":
+			_chunk_mapped_trees.get_or_add(chunk_of(spot), PackedVector2Array()).append(spot)
+		else:
 			_add_clue(spot, true)
 	# Only now, so nothing builds on a half-read tile.
 	_tiles[at] = true
@@ -315,13 +328,13 @@ func _add_building(outline: PackedVector2Array) -> int:
 	return id
 
 
-func _add_road(points: PackedVector2Array, width: float, footpath: bool) -> void:
+func _add_road(points: PackedVector2Array, width: float, footpath: bool, lined := false) -> void:
 	for chunk in chunks_in(_bounds_of(points)):
 		for piece in Geometry2D.intersect_polyline_with_polygon(points, _rect_polygon(chunk_rect(chunk))):
 			if piece.size() >= 2:
 				if not _chunk_roads.has(chunk):
 					_chunk_roads[chunk] = []
-				_chunk_roads[chunk].append({ "points": piece, "width": width, "footpath": footpath })
+				_chunk_roads[chunk].append({ "points": piece, "width": width, "footpath": footpath, "lined": lined })
 
 
 ## A footpath with its points near a street moved to a set distance from it,
@@ -369,6 +382,8 @@ static func _area_kind(layer_name: String, kind: String) -> String:
 			return "park"
 		"landcover":
 			return "wood" if kind == "wood" else "grass" if kind == "grass" else ""
+		"landuse":
+			return "yard" if kind == "residential" else ""
 	return ""
 
 
@@ -470,12 +485,70 @@ func trees_in(chunk: Vector2i) -> Array:
 				var height := rng.randf_range(4.5, 6.5)
 				if not box.has_point(spot) or not mine.any(func(area: Dictionary) -> bool: return Geometry2D.is_point_in_polygon(spot, area.polygon)):
 					continue
-				if building_at(spot, 2.0) >= 0 or _near_road(spot, 1.2) or in_water(spot, 0.8) or not crates_near(Rect2(spot, Vector2.ZERO).grow(1.0)).is_empty():
-					continue
-				trees.append({ "at": spot, "radius": radius, "height": height, "kind": kind })
+				if _room_for_tree(spot, 1.2):
+					trees.append({ "at": spot, "radius": radius, "height": height, "kind": kind })
+	# Trees mapped one by one are real; generated street trees keep clear of them.
+	var mapped: PackedVector2Array = _chunk_mapped_trees.get(chunk, PackedVector2Array())
+	for spot in mapped:
+		if _room_for_tree(spot, 0.6):
+			var rng := RandomNumberGenerator.new()
+			rng.seed = hash(spot)
+			trees.append({ "at": spot, "radius": rng.randf_range(2.2, 3.2), "height": rng.randf_range(4.5, 6.5), "kind": "street" })
+	if mapped.is_empty():
+		_add_street_trees(chunk, trees)
 	if _settled(chunk):
 		_tree_cache[chunk] = trees
 	return trees
+
+
+## A row of trees along each side of a residential street, in the verge between
+## the kerb and the sidewalk.
+func _add_street_trees(chunk: Vector2i, trees: Array) -> void:
+	for road: Dictionary in roads_in(chunk):
+		if not road.get("lined", false):
+			continue
+		var points: PackedVector2Array = road.points
+		var offset: float = road.width / 2.0 + VERGE * SCALE / 2.0
+		for i in range(1, points.size()):
+			var a := points[i - 1]
+			var b := points[i]
+			var length := a.distance_to(b)
+			if length < 1.0:
+				continue
+			var along := (b - a) / length
+			# Places sit on a grid along the street's direction, so they line up
+			# from one chunk to the next.
+			var start := ceilf(a.dot(along) / STREET_TREE_STEP) * STREET_TREE_STEP - a.dot(along)
+			var d := start
+			while d < length:
+				for side: float in [-1.0, 1.0]:
+					var spot := a + along * d + along.orthogonal() * side * offset
+					var rng := RandomNumberGenerator.new()
+					rng.seed = hash([snappedf(spot.x, 1.0), snappedf(spot.y, 1.0), "street"])
+					if rng.randf() > STREET_TREE_CHANCE or not chunk_rect(chunk).has_point(spot):
+						continue
+					if trees.any(func(tree: Dictionary) -> bool: return tree.at.distance_to(spot) < 6.0):
+						continue
+					if _room_for_tree(spot, 0.8):
+						trees.append({ "at": spot, "radius": rng.randf_range(2.0, 3.0), "height": rng.randf_range(4.8, 6.5), "kind": "street" })
+				d += STREET_TREE_STEP
+
+
+## True when a tree can stand here: off roads and paths, clear of buildings,
+## their doors, water and crates.
+func _room_for_tree(spot: Vector2, road_margin: float) -> bool:
+	if building_at(spot, 2.0) >= 0 or _near_road(spot, road_margin) or in_water(spot, 0.8):
+		return false
+	if not crates_near(Rect2(spot, Vector2.ZERO).grow(1.0)).is_empty():
+		return false
+	for id in buildings_near(Rect2(spot, Vector2.ZERO).grow(6.0)):
+		# Doors are only placed once all the clues around are in.
+		if _walls[id] == null and not _settled(owners[id]):
+			continue
+		for wall in walls_of(id):
+			if wall.door and wall.door_at.distance_to(spot) < 4.0:
+				return false
+	return true
 
 
 func trees_near(rect: Rect2) -> Array:

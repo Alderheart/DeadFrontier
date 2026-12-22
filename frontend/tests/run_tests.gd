@@ -336,6 +336,17 @@ func test_outdoors() -> void:
 			if world.building_at(tree.at, 1.0) >= 0 or world._near_road(tree.at, 0.5) or world.in_water(tree.at):
 				misplaced += 1
 	check(misplaced == 0, "trees grow clear of roads, buildings and water (%d misplaced)" % misplaced)
+	var by_kind := {}
+	var by_doors := 0
+	for chunk: Vector2i in world._chunk_areas:
+		for tree: Dictionary in world.trees_in(chunk):
+			by_kind[tree.kind] = by_kind.get(tree.kind, 0) + 1
+			for id in world.buildings_near(Rect2(tree.at, Vector2.ZERO).grow(6.0)):
+				if world.walls_of(id).any(func(w: Dictionary) -> bool: return w.door and w.door_at.distance_to(tree.at) < 4.0):
+					by_doors += 1
+	print("     trees by kind: %s" % by_kind)
+	check(by_kind.get("street", 0) > 100 and by_kind.get("yard", 0) > 100, "streets and yards have trees too")
+	check(by_doors == 0, "no tree stands in front of a door (%d)" % by_doors)
 	check(world.trees_in(Vector2i(3, 4)) == world.trees_in(Vector2i(3, 4)), "the same place grows the same trees")
 	# Water blocks the way, but not where a road crosses it.
 	var wet := Vector2.INF
