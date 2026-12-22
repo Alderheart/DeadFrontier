@@ -79,6 +79,7 @@ func _ready() -> void:
 	# The ground goes on forever. It is one big square that follows the player.
 	_ground = MeshInstance3D.new()
 	_ground.name = "Ground"
+	_ground.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(240, 240)
 	var grass := StandardMaterial3D.new()

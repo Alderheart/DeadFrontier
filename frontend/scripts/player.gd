@@ -35,6 +35,8 @@ func _ready() -> void:
 	health = max_health
 	# A copy, so upgrades last for this run only.
 	gun = gun.duplicate()
+	# The tracer jumps from shot to shot. Smoothing it would draw a streak between them.
+	tracer.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	ammo = gun.magazine_size
 
 

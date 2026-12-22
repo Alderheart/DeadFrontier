@@ -38,10 +38,11 @@ func _ready() -> void:
 	open_button.focus_mode = Control.FOCUS_NONE
 	open_button.anchor_left = 1.0
 	open_button.anchor_right = 1.0
+	# Under the minimap.
 	open_button.offset_left = -96.0
 	open_button.offset_right = -16.0
-	open_button.offset_top = 14.0
-	open_button.offset_bottom = 54.0
+	open_button.offset_top = 14.0 + Minimap.SIZE + 8.0
+	open_button.offset_bottom = 54.0 + Minimap.SIZE + 8.0
 	open_button.visible = false
 	open_button.pressed.connect(toggle)
 	add_child(open_button)

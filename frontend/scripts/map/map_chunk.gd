@@ -20,6 +20,8 @@ const EDGE_GRID := 0.2
 var chunk: Vector2i
 var nav_region := RID()
 var nav_polygon: NavigationPolygon
+## The chunk drawn flat for the minimap, in world meters (x, z).
+var minimap_mesh: ArrayMesh
 
 
 func build(world: WorldMap, at: Vector2i, materials: Dictionary, nav_map: RID) -> void:
@@ -29,6 +31,7 @@ func build(world: WorldMap, at: Vector2i, materials: Dictionary, nav_map: RID) -
 	_add_crates(world)
 	_add_buildings(world, materials)
 	_add_navigation(world, nav_map)
+	_add_minimap(world)
 
 
 func _exit_tree() -> void:
@@ -199,6 +202,43 @@ static func _line_up_edges(polygon: NavigationPolygon, rect: Rect2) -> void:
 				v.x = snappedf(v.x, EDGE_GRID)
 		vertices[i] = v
 	polygon.vertices = vertices
+
+
+const MINIMAP_ROAD := Color(0.36, 0.38, 0.42)
+const MINIMAP_PATH := Color(0.42, 0.40, 0.35)
+const MINIMAP_BUILDING := Color(0.78, 0.77, 0.74)
+const MINIMAP_CRATE := Color(0.55, 0.42, 0.28)
+
+
+func _add_minimap(world: WorldMap) -> void:
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	var add := func(outline: PackedVector2Array, color: Color) -> void:
+		var triangles := Geometry2D.triangulate_polygon(outline)
+		for index in triangles:
+			points.append(outline[index])
+			colors.append(color)
+	for road: Dictionary in world.roads_in(chunk):
+		var line: PackedVector2Array = road.points
+		var half_width: float = road.width / 2.0
+		for i in range(1, line.size()):
+			var side := (line[i] - line[i - 1]).orthogonal().normalized() * half_width
+			add.call(PackedVector2Array([line[i - 1] - side, line[i] - side, line[i] + side, line[i - 1] + side]),
+					MINIMAP_PATH if road.footpath else MINIMAP_ROAD)
+	for crate in world.crates_near(WorldMap.chunk_rect(chunk)):
+		if WorldMap.chunk_of(crate.rect.get_center()) == chunk:
+			add.call(WorldMap._rect_polygon(crate.rect), MINIMAP_CRATE)
+	for id in world.buildings_in(chunk):
+		if world.owners[id] == chunk:
+			add.call(world.buildings[id], MINIMAP_BUILDING)
+	if points.is_empty():
+		return
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_COLOR] = colors
+	minimap_mesh = ArrayMesh.new()
+	minimap_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 
 
 static func _box_outline(a: Vector2, b: Vector2, thickness: float) -> PackedVector2Array:

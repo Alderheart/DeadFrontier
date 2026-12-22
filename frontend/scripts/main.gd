@@ -44,6 +44,12 @@ signal map_ready
 func _ready() -> void:
 	get_window().size_changed.connect(_fit_screen)
 	touch.touch_mode_changed.connect(_fit_screen.unbind(1))
+	var minimap := Minimap.new()
+	minimap.name = "Minimap"
+	minimap.town = town
+	minimap.player = player
+	hud.add_child(minimap)
+	hud.move_child(minimap, 0)
 	admin = AdminMenu.new()
 	admin.name = "Admin"
 	hud.add_child(admin)
@@ -69,6 +75,7 @@ func _ready() -> void:
 	await town.build_around(start)
 	town.player = player
 	player.position = Vector3(start.x, 0, start.y)
+	player.reset_physics_interpolation()
 	hud.set_credit(world.credit)
 	$CameraRig.global_position = player.position
 	player.set_physics_process(true)
@@ -210,6 +217,7 @@ func _spawn_zombie(at: Vector3) -> void:
 	zombie.position = at
 	zombie.died.connect(_on_zombie_died)
 	add_child(zombie)
+	zombie.reset_physics_interpolation()
 
 
 func _on_zombie_died() -> void:

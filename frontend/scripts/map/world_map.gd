@@ -8,6 +8,10 @@ extends RefCounted
 ## a small walled yard with one house instead.
 
 const ZOOM := 14
+## Real places are drawn this many times bigger than life, so buildings and
+## streets look roomy next to the player. Sizes below are real meters unless
+## they say otherwise.
+const SCALE := 2.0
 const CHUNK_SIZE := 64.0
 ## Tiles this far around a chunk must be read before it is built, so buildings
 ## crossing into it and the roads their doors face are known.
@@ -167,7 +171,7 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null) -> voi
 				for point in ring:
 					outline.append(_to_meters(Vector2(at) + point / extent))
 				outline = _tidy(outline)
-				if outline.size() >= 3 and _area(outline) >= MIN_BUILDING_AREA:
+				if outline.size() >= 3 and _area(outline) >= MIN_BUILDING_AREA * SCALE * SCALE:
 					_add_building(outline)
 			if budget:
 				await budget.check()
@@ -185,7 +189,7 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null) -> voi
 				# Each tile keeps only its own part of a road, then each chunk its own.
 				for piece in Geometry2D.intersect_polyline_with_polygon(points, tile_polygon):
 					if piece.size() >= 2:
-						_add_road(piece, ROAD_WIDTHS[kind], FOOTPATHS.has(kind))
+						_add_road(piece, ROAD_WIDTHS[kind] * SCALE, FOOTPATHS.has(kind))
 			if budget:
 				await budget.check()
 	# Only now, so nothing builds on a half-read tile.
@@ -319,7 +323,7 @@ func walls_of(id: int) -> Array[Dictionary]:
 		if outside != null:
 			choices.append({ "edge": i, "score": length * 0.3 - _distance_to_road(outside) })
 	choices.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return p.score > q.score)
-	var doors: Array = choices.slice(0, 2 if _area(outline) >= SECOND_DOOR_AREA else 1).map(func(c: Dictionary) -> int: return c.edge)
+	var doors: Array = choices.slice(0, 2 if _area(outline) >= SECOND_DOOR_AREA * SCALE * SCALE else 1).map(func(c: Dictionary) -> int: return c.edge)
 	var walls: Array[Dictionary] = []
 	for i in outline.size():
 		walls.append({ "a": outline[i - 1], "b": outline[i], "door": doors.has(i), "building": id })
@@ -391,8 +395,8 @@ func start_near(near: Vector2) -> Vector2:
 
 ## Where a point in meters is, in tile units at ZOOM.
 func _tile_position_of(point: Vector2) -> Vector2:
-	var point_lon := lon + point.x / (111320.0 * cos(deg_to_rad(lat)))
-	var point_lat := lat - point.y / 110574.0
+	var point_lon := lon + point.x / SCALE / (111320.0 * cos(deg_to_rad(lat)))
+	var point_lat := lat - point.y / SCALE / 110574.0
 	return tile_position(point_lat, point_lon)
 
 
@@ -413,12 +417,12 @@ func _to_meters(at_tile: Vector2) -> Vector2:
 	var n := float(1 << ZOOM)
 	var point_lon := at_tile.x / n * 360.0 - 180.0
 	var point_lat := rad_to_deg(atan(sinh(PI * (1.0 - 2.0 * at_tile.y / n))))
-	return Vector2((point_lon - lon) * 111320.0 * cos(deg_to_rad(lat)), (lat - point_lat) * 110574.0)
+	return Vector2((point_lon - lon) * 111320.0 * cos(deg_to_rad(lat)), (lat - point_lat) * 110574.0) * SCALE
 
 
 ## Latitude and longitude of a point in meters.
 func to_lat_lon(point: Vector2) -> Vector2:
-	return Vector2(lat - point.y / 110574.0, lon + point.x / (111320.0 * cos(deg_to_rad(lat))))
+	return Vector2(lat - point.y / SCALE / 110574.0, lon + point.x / SCALE / (111320.0 * cos(deg_to_rad(lat))))
 
 
 ## Drops the repeated last point, near-duplicate points and wobbles.
@@ -433,7 +437,7 @@ static func _tidy(outline: PackedVector2Array) -> PackedVector2Array:
 			var here := outline[i]
 			var after := outline[(i + 1) % outline.size()]
 			var off_line := here.distance_to(Geometry2D.get_closest_point_to_segment(here, before, after))
-			if here.distance_to(before) < 0.4 or off_line < SIMPLIFY:
+			if here.distance_to(before) < 0.4 * SCALE or off_line < SIMPLIFY * SCALE:
 				outline.remove_at(i)
 				changed = true
 				break

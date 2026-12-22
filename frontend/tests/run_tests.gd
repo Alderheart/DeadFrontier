@@ -322,6 +322,12 @@ func test_admin_menu() -> void:
 	var game := await new_game()
 	var admin: AdminMenu = game.admin
 	check(not admin.is_open() and admin.open_button.visible, "the admin menu starts closed, with its button showing")
+	var minimap: Minimap = game.hud.get_node("Minimap")
+	var screen := Rect2(Vector2.ZERO, game.hud.get_viewport().get_visible_rect().size)
+	var map_rect := minimap.get_global_rect()
+	check(screen.encloses(map_rect) and map_rect.end.x > screen.size.x - 30.0 and map_rect.position.y < 30.0, "the minimap is in the top right")
+	check(not map_rect.intersects(admin.open_button.get_global_rect()) and admin.open_button.get_global_rect().position.y > map_rect.end.y, "the Admin button sits under it")
+	check(game.town.chunks.values().any(func(c: MapChunk) -> bool: return c.minimap_mesh != null), "chunks bring their minimap drawing")
 	var key := InputEventKey.new()
 	key.physical_keycode = KEY_QUOTELEFT
 	key.pressed = true

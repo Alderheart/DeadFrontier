@@ -58,6 +58,10 @@ restart={
 "events": [Object(InputEventKey,"device":-1,"physical_keycode":82)]
 }
 
+[physics]
+
+common/physics_interpolation=true
+
 [navigation]
 
 world/map_use_async_iterations=false
