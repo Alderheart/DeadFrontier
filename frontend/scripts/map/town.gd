@@ -240,6 +240,12 @@ func _process(delta: float) -> void:
 			for y in range(-LOAD_RING - 1, LOAD_RING + 2):
 				if world.prepare(chunk + Vector2i(x, y)):
 					return
+		# Then the tree meshes of the chunks just past those built.
+		for x in range(-LOAD_RING - 1, LOAD_RING + 2):
+			for y in range(-LOAD_RING - 1, LOAD_RING + 2):
+				var next := chunk + Vector2i(x, y)
+				if not chunks.has(next) and world.prepare_tree_meshes(next):
+					return
 
 
 ## Works out which chunks to keep, frees the rest and asks for tiles.
@@ -247,6 +253,7 @@ func _plan(here: Vector2i) -> void:
 	_planned_from = here
 	_plan_timer = 0.25
 	_wanted = _chunks_wanted(here)
+	world.drop_tree_meshes_beyond(here, LOAD_RING + 2)
 	for chunk: Vector2i in chunks.keys():
 		var away: Vector2i = (chunk - here).abs()
 		if maxi(away.x, away.y) > KEEP_RING and not _wanted.has(chunk):
@@ -319,7 +326,7 @@ func _read_next() -> void:
 	var budget := FrameBudget.new(get_tree(), _read_ms)
 	var tile: VectorTile = await VectorTile.decode(job[1], PackedStringArray(WorldMap.LAYERS), budget)
 	budget.usec = int(_read_ms * 1000.0)
-	await world.add_tile(job[0], tile, budget, job[2].get("entrances", []), job[2].get("overture", {}))
+	await world.add_tile(job[0], tile, budget, job[2].get("entrances", []), job[2].get("overture", {}), job[2].get("canopy", {}))
 	_loaded_count += 1
 	_reading = false
 	_reading_tile = Vector2i(1 << 30, 0)
