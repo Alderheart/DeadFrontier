@@ -32,6 +32,12 @@ const ROAD_WIDTHS := {
 	"minor": 7.0, "service": 4.5, "track": 3.0, "path": 2.0, "raceway": 8.0, "busway": 7.0,
 }
 const FOOTPATHS := ["path", "track"]
+## Sidewalks are often mapped right up against the houses (or the houses reach
+## the property line), with the street drawn narrower than it really is. A
+## footpath this close beside a street is moved in to leave this much grass
+## between it and the kerb. Real meters.
+const SIDEWALK_REACH := 12.0
+const VERGE := 1.8
 ## Where these end at a building, there is likely a door: driveways, and paths
 ## that people walk ("path" class subclasses).
 const DOOR_PATHS := ["footway", "path", "steps", "pedestrian"]
@@ -215,6 +221,16 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 	if tile.layers.has("transportation"):
 		var layer: Dictionary = tile.layers.transportation
 		var extent := float(layer.extent)
+		# Streets first, so sidewalks can be lined up with them.
+		var streets: Array[Dictionary] = []
+		for feature: Dictionary in layer.features:
+			var kind: String = str(feature.props.get("class", ""))
+			if feature.shape == VectorTile.Shape.LINE and ROAD_WIDTHS.has(kind) and not FOOTPATHS.has(kind) and kind != "service":
+				for line: PackedVector2Array in feature.parts:
+					var points := PackedVector2Array()
+					for point in line:
+						points.append(_to_meters(Vector2(at) + point / extent))
+					streets.append({ "points": points, "bounds": _bounds_of(points).grow(SIDEWALK_REACH * SCALE), "half": ROAD_WIDTHS[kind] * SCALE / 2.0 })
 		for feature: Dictionary in layer.features:
 			var kind: String = str(feature.props.get("class", ""))
 			if feature.shape != VectorTile.Shape.LINE or not ROAD_WIDTHS.has(kind):
@@ -229,6 +245,8 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 					for end in [points[0], points[-1]]:
 						if tile_rect.has_point(end):
 							_add_clue(end, false)
+				if kind == "path":
+					points = _beside_street(points, streets, ROAD_WIDTHS.path * SCALE / 2.0)
 				# Each tile keeps only its own part of a road, then each chunk its own.
 				for piece in Geometry2D.intersect_polyline_with_polygon(points, tile_polygon):
 					if piece.size() >= 2:
@@ -304,6 +322,43 @@ func _add_road(points: PackedVector2Array, width: float, footpath: bool) -> void
 				if not _chunk_roads.has(chunk):
 					_chunk_roads[chunk] = []
 				_chunk_roads[chunk].append({ "points": piece, "width": width, "footpath": footpath })
+
+
+## A footpath with its points near a street moved to a set distance from it,
+## kerb plus verge. Points are moved one by one, so paths that share a point
+## (a sidewalk and its crossing) still meet.
+static func _beside_street(points: PackedVector2Array, streets: Array[Dictionary], half_width: float) -> PackedVector2Array:
+	# Points every few meters, so a long straight sidewalk follows its street.
+	var dense := PackedVector2Array()
+	for i in points.size():
+		if i > 0:
+			var steps := floori(points[i - 1].distance_to(points[i]) / (4.0 * SCALE))
+			for s in range(1, steps + 1):
+				dense.append(points[i - 1].lerp(points[i], float(s) / (steps + 1)))
+		dense.append(points[i])
+	var moved := dense.duplicate()
+	for i in dense.size():
+		var point := dense[i]
+		# Every street nearby pushes the point to its own distance, so a corner
+		# ends up clear of both streets.
+		var push := Vector2.ZERO
+		for street: Dictionary in streets:
+			if not street.bounds.has_point(point):
+				continue
+			var line: PackedVector2Array = street.points
+			var best := SIDEWALK_REACH * SCALE
+			var closest := Vector2.INF
+			for j in range(1, line.size()):
+				var on := Geometry2D.get_closest_point_to_segment(point, line[j - 1], line[j])
+				if on.distance_to(point) < best:
+					best = on.distance_to(point)
+					closest = on
+			var target: float = street.half + VERGE * SCALE + half_width
+			# Paths crossing the street, and those already close enough, stay put.
+			if closest != Vector2.INF and best > target:
+				push += (closest - point) / best * (best - target)
+		moved[i] = point + push
+	return moved
 
 
 static func _area_kind(layer_name: String, kind: String) -> String:

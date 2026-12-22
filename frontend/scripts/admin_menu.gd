@@ -6,7 +6,7 @@ extends Control
 ## "Go to" takes an address or "lat, lon" and starts a run there.
 
 signal go_to(lat: float, lon: float, place: String)
-signal clear_wave
+signal clear_zombies
 signal opened_changed(open: bool)
 
 ## Survives restarts and teleports.
@@ -100,9 +100,9 @@ func _ready() -> void:
 	shield.toggled.connect(func(on: bool) -> void: invincible = on)
 	buttons.add_child(shield)
 	var clear := Button.new()
-	clear.text = "Clear wave"
+	clear.text = "Clear zombies"
 	clear.pressed.connect(func() -> void:
-		clear_wave.emit()
+		clear_zombies.emit()
 		toggle())
 	buttons.add_child(clear)
 	var close := Button.new()

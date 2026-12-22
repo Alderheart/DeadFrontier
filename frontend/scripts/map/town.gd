@@ -23,6 +23,10 @@ const RETRY_TIME := 5.0
 const MAX_FAILURES := 3
 const WALLS_SHADER := preload("res://shaders/building_walls.gdshader")
 const DARKNESS_SHADER := preload("res://shaders/building_darkness.gdshader")
+## A chunk was built, or taken down when the player moved away.
+signal chunk_built(chunk: Vector2i)
+signal chunk_freed(chunk: Vector2i)
+
 const CROWN_SHADER := preload("res://shaders/tree_crown.gdshader")
 
 var world: WorldMap
@@ -190,6 +194,7 @@ func _plan(here: Vector2i) -> void:
 		if maxi(away.x, away.y) > KEEP_RING and not _wanted.has(chunk):
 			chunks[chunk].queue_free()
 			chunks.erase(chunk)
+			chunk_freed.emit(chunk)
 	if loader == null:
 		return
 	var now := Time.get_ticks_msec() / 1000.0
@@ -224,6 +229,7 @@ func _build(chunk: Vector2i) -> void:
 	node.build(world, chunk, _materials, nav_map)
 	add_child(node)
 	chunks[chunk] = node
+	chunk_built.emit(chunk)
 
 
 func _is_queued(at: Vector2i) -> bool:
@@ -311,39 +317,24 @@ func find_path(from: Vector3, to: Vector3) -> PackedVector2Array:
 	return NavigationServer2D.map_get_path(nav_map, Vector2(from.x, from.z), Vector2(to.x, to.z), true)
 
 
-## A free point outdoors on built ground, ideally at least `min_distance` from `avoid`.
-func random_open_point(rng: RandomNumberGenerator, avoid: Vector3, min_distance: float) -> Vector3:
-	var middle := Vector2(avoid.x, avoid.z)
-	for attempt in 400:
-		# In a crowded place, settle for closer spots rather than none.
-		var low := min_distance * (1.0 - attempt / 400.0)
-		var spot := middle + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(low, low + 30.0)
-		if chunks.has(WorldMap.chunk_of(spot)) and world.is_open(spot, 0.8):
-			return Vector3(spot.x, 0, spot.y)
-	return avoid
-
-
-## Free points inside built buildings that have a door, away from `avoid`.
-func random_indoor_points(rng: RandomNumberGenerator, count: int, avoid: Vector3) -> Array[Vector3]:
-	var candidates: Array[int] = []
-	for chunk: Vector2i in chunks:
-		for id in world.buildings_in(chunk):
-			if world.owners[id] == chunk and not candidates.has(id) and world.has_door(id) and not contains(id, avoid, 2.0):
-				candidates.append(id)
-	candidates.sort()
-	var points: Array[Vector3] = []
-	if candidates.is_empty():
-		return points
-	for attempt in count * 30:
-		if points.size() == count:
-			break
-		var building: int = candidates[rng.randi_range(0, candidates.size() - 1)]
-		var rect := world.bounds[building]
+## A free point outdoors in a chunk, or INF when none turns up.
+func open_point_in(rng: RandomNumberGenerator, chunk: Vector2i) -> Vector3:
+	var rect := WorldMap.chunk_rect(chunk)
+	for attempt in 30:
 		var spot := Vector2(rng.randf_range(rect.position.x, rect.end.x), rng.randf_range(rect.position.y, rect.end.y))
-		if Geometry2D.is_point_in_polygon(spot, world.buildings[building]) and not near_wall(building, spot, 0.7) \
-				and points.all(func(p: Vector3) -> bool: return Vector2(p.x, p.z).distance_to(spot) > 1.0):
-			points.append(Vector3(spot.x, 0, spot.y))
-	return points
+		if world.is_open(spot, 0.8):
+			return Vector3(spot.x, 0, spot.y)
+	return Vector3.INF
+
+
+## A free point inside a building, clear of its walls, or INF when none turns up.
+func point_inside(rng: RandomNumberGenerator, building: int) -> Vector3:
+	var rect := world.bounds[building]
+	for attempt in 30:
+		var spot := Vector2(rng.randf_range(rect.position.x, rect.end.x), rng.randf_range(rect.position.y, rect.end.y))
+		if Geometry2D.is_point_in_polygon(spot, world.buildings[building]) and not near_wall(building, spot, 0.7):
+			return Vector3(spot.x, 0, spot.y)
+	return Vector3.INF
 
 
 func near_wall(building: int, spot: Vector2, margin: float) -> bool:

@@ -20,6 +20,8 @@ var mouse_aim := true
 var touch_mode := false
 ## Off while a menu is open, so clicking a button does not waste a round.
 var can_fire := true
+## False while the hotbar has an empty slot in hand.
+var holding_gun := true
 var move_stick := Vector2.ZERO
 var aim_stick := Vector2.ZERO
 var health := 0.0
@@ -79,7 +81,7 @@ func _physics_process(delta: float) -> void:
 		tracer.hide()
 
 	_cooldown -= delta
-	if firing and can_fire and _cooldown <= 0.0 and not is_reloading():
+	if firing and can_fire and holding_gun and _cooldown <= 0.0 and not is_reloading():
 		_cooldown = gun.fire_interval
 		shoot()
 		ammo -= 1

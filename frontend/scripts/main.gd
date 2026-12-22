@@ -1,13 +1,22 @@
 extends Node3D
-## Runs one roguelike run on a real place: waves of idle zombies to hunt down, an
-## upgrade pick between waves, and permadeath. Everything random comes from `rng`,
-## so a seed replays a run on the same map.
+## Runs one roguelike run on a real place, with permadeath. Zombies wait about
+## the streets and in the buildings, filling in as the map builds around the
+## player. Everything random comes from the run's seed, so a seed replays a run
+## on the same map.
 
 const ZOMBIE := preload("res://scenes/zombie.tscn")
 ## Far enough that zombies do not appear on screen.
 const MIN_SPAWN_DISTANCE := 23.0
+## Indoors they are out of sight, so they may be closer.
+const MIN_INDOOR_DISTANCE := 10.0
+## Zombies waiting in each built chunk, outdoors.
+const OUTDOOR_ZOMBIES := Vector2i(1, 2)
+## The chance that a building with a door has a zombie inside.
+const INDOOR_CHANCE := 0.4
+## No more than this many at once, so a phone keeps up.
+const MAX_ZOMBIES := 45
 
-enum State { FIGHTING, UPGRADING, DEAD }
+enum State { PLAYING, DEAD }
 
 ## 0 picks a random seed.
 @export var run_seed := 0
@@ -24,11 +33,10 @@ static var next_place := Vector2.INF
 static var _last_world: WorldMap
 
 var rng := RandomNumberGenerator.new()
-var state := State.FIGHTING
-var wave := 0
-var kills := 0
-var alive := 0
-var offers: Array[Dictionary] = []
+var state := State.PLAYING
+## Chunks that have had their zombies put in. Leaving a chunk empties it, so
+## coming back finds it filled again.
+var populated := {}
 var _restarting := false
 var started := false
 var admin: AdminMenu
@@ -56,9 +64,10 @@ func _ready() -> void:
 	admin.open_button.visible = true
 	admin.info = _admin_info
 	admin.go_to.connect(_go_to)
-	admin.clear_wave.connect(_clear_wave)
+	admin.clear_zombies.connect(_clear_zombies)
 	admin.opened_changed.connect(_fit_screen.unbind(1))
 	touch.blockers.append(admin.open_button)
+	touch.blockers.append(hud.hotbar)
 	_fit_screen()
 	if run_seed == 0:
 		run_seed = randi_range(1, 999_999)
@@ -81,11 +90,19 @@ func _ready() -> void:
 	player.set_physics_process(true)
 	player.health_changed.connect(hud.set_health)
 	player.died.connect(_on_player_died)
-	hud.upgrade_chosen.connect(choose_upgrade)
 	hud.restart_pressed.connect(restart)
 	hud.set_health(player.health, player.max_health)
 	hud.gun_panel.player = player
-	start_wave()
+	hud.hotbar.player = player
+	town.chunk_built.connect(_populate)
+	town.chunk_freed.connect(_empty)
+	var built: Array = town.chunks.keys()
+	built.sort()
+	for chunk: Vector2i in built:
+		_populate(chunk)
+	if not player.touch_mode:
+		hud.key_help.show()
+		get_tree().create_timer(20.0).timeout.connect(hud.key_help.hide)
 	started = true
 	map_ready.emit()
 
@@ -145,9 +162,7 @@ func _go_to(lat: float, lon: float, _place: String) -> void:
 	get_tree().reload_current_scene()
 
 
-func _clear_wave() -> void:
-	if state != State.FIGHTING:
-		return
+func _clear_zombies() -> void:
 	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
 		zombie.take_damage(1.0e9)
 
@@ -180,63 +195,57 @@ func _fit_screen() -> void:
 	var upright := player.touch_mode and window.size.y > window.size.x
 	get_tree().paused = upright or (admin != null and admin.is_open())
 	hud.turn_phone.visible = upright
-	hud.key_help.visible = not player.touch_mode and wave <= 1
+	if player.touch_mode:
+		hud.key_help.hide()
 
 
-func start_wave() -> void:
-	wave += 1
-	# Some wait in dark buildings, out of sight.
-	var indoors := town.random_indoor_points(rng, 2 + wave, player.position)
-	for i in 5 + wave * 3:
-		if i < indoors.size():
-			_spawn_zombie(indoors[i])
-		else:
-			_spawn_zombie(town.random_open_point(rng, player.position, MIN_SPAWN_DISTANCE))
-	state = State.FIGHTING
-	touch.enabled = true
-	player.can_fire = true
-	hud.key_help.visible = not player.touch_mode and wave == 1
-	_update_hud()
-
-
-func choose_upgrade(index: int) -> void:
-	if state != State.UPGRADING or index >= offers.size():
+## Puts zombies in a newly built chunk: a few outdoors, out of the player's
+## sight, and some waiting in dark buildings.
+func _populate(chunk: Vector2i) -> void:
+	if populated.has(chunk) or state == State.DEAD:
 		return
-	Upgrades.apply(offers[index].id, player)
-	hud.hide_upgrades()
-	start_wave()
+	populated[chunk] = true
+	var chunk_rng := RandomNumberGenerator.new()
+	chunk_rng.seed = hash([run_seed, chunk])
+	var spots: Array[Vector3] = []
+	var outdoors := chunk_rng.randi_range(OUTDOOR_ZOMBIES.x, OUTDOOR_ZOMBIES.y)
+	for attempt in outdoors * 6:
+		var spot := town.open_point_in(chunk_rng, chunk)
+		if spot.is_finite() and spot.distance_to(player.global_position) >= MIN_SPAWN_DISTANCE:
+			spots.append(spot)
+			if spots.size() == outdoors:
+				break
+	for id in world.buildings_in(chunk):
+		if world.owners[id] == chunk and world.has_door(id) and chunk_rng.randf() < INDOOR_CHANCE \
+				and not town.contains(id, player.global_position, 2.0):
+			var spot := town.point_inside(chunk_rng, id)
+			if spot.is_finite() and spot.distance_to(player.global_position) >= MIN_INDOOR_DISTANCE:
+				spots.append(spot)
+	var room := MAX_ZOMBIES - get_tree().get_nodes_in_group("zombies").size()
+	for spot in spots.slice(0, maxi(room, 0)):
+		_spawn_zombie(spot, chunk_rng)
 
 
-func _spawn_zombie(at: Vector3) -> void:
-	alive += 1
+## Takes away the waiting zombies in a chunk left behind. Chasing ones follow on.
+func _empty(chunk: Vector2i) -> void:
+	populated.erase(chunk)
+	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
+		if zombie.state == Zombie.State.IDLE and WorldMap.chunk_of(Vector2(zombie.global_position.x, zombie.global_position.z)) == chunk:
+			zombie.queue_free()
+
+
+func _spawn_zombie(at: Vector3, from: RandomNumberGenerator) -> void:
 	var zombie: Zombie = ZOMBIE.instantiate()
 	zombie.target = player
 	zombie.town = town
-	zombie.max_health = 30.0 + wave * 5.0
-	zombie.speed = minf(rng.randf_range(2.2, 3.2) + wave * 0.1, 5.0) * 0.9
+	zombie.max_health = 35.0
+	zombie.speed = from.randf_range(2.2, 3.2) * 0.9
 	zombie.position = at
-	zombie.died.connect(_on_zombie_died)
 	add_child(zombie)
 	zombie.reset_physics_interpolation()
-
-
-func _on_zombie_died() -> void:
-	alive -= 1
-	kills += 1
-	_update_hud()
-	if state == State.FIGHTING and alive == 0:
-		state = State.UPGRADING
-		player.can_fire = false
-		touch.enabled = false
-		offers = Upgrades.roll(rng, 3)
-		hud.show_upgrades(offers)
 
 
 func _on_player_died() -> void:
 	state = State.DEAD
 	touch.enabled = false
-	hud.show_game_over(wave, kills, run_seed)
-
-
-func _update_hud() -> void:
-	hud.set_status(wave, alive, kills)
+	hud.show_game_over(run_seed)

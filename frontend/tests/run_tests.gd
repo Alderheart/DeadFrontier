@@ -12,7 +12,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var only := OS.get_cmdline_user_args()
 	for test in ["test_movement", "test_shooting", "test_zombies_idle_until_close", "test_house", "test_real_map",
-			"test_streaming", "test_admin_menu", "test_magazine", "test_landscape", "test_wave_and_upgrade",
+			"test_streaming", "test_admin_menu", "test_magazine", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_door_clues", "test_outdoors"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
@@ -100,14 +100,14 @@ func test_shooting() -> void:
 	check(zombie.health < zombie.max_health, "a shot damages the zombie")
 	await frames(120)
 	Input.action_release("shoot")
-	check(game.kills == 1, "enough shots kill it")
+	check(not is_instance_valid(zombie), "enough shots kill it")
 	game.free()
 
 
 func test_zombies_idle_until_close() -> void:
 	var game := await new_game()
 	var zombies := get_nodes_of_type(game)
-	check(zombies.size() == 8, "the whole wave is there from the start")
+	check(zombies.size() >= 3, "zombies are waiting from the start (%d)" % zombies.size())
 	var before := zombies.map(func(z: Zombie) -> Vector3: return z.global_position)
 	await frames(60 * 10)
 	check(zombies.map(func(z: Zombie) -> Vector3: return z.global_position) == before, "far zombies stay put")
@@ -143,7 +143,10 @@ func test_house() -> void:
 	var player: Player = game.player
 	var inside := func(z: Zombie) -> bool: return town.building_at(z.global_position) == 0
 	var indoors := get_nodes_of_type(game).filter(inside)
-	check(indoors.size() == 3, "some zombies wait in the house")
+	var rng := RandomNumberGenerator.new()
+	game._spawn_zombie(town.point_inside(rng, 0), rng)
+	indoors = get_nodes_of_type(game).filter(inside)
+	check(not indoors.is_empty(), "zombies can wait in the house")
 	check(town.active_building == -1 and town.reveal_amount() == 0.0, "the house starts dark")
 	await frames(10)
 	check(indoors.all(func(z: Zombie) -> bool: return not z.visible), "zombies in the dark are hidden")
@@ -234,7 +237,7 @@ func test_real_map() -> void:
 			unreachable += 1
 	check(testable.size() >= 10 and unreachable <= testable.size() / 10, "zombies can walk into buildings with doors (%d of %d unreachable)" % [unreachable, testable.size()])
 	var indoors := get_nodes_of_type(game).filter(func(z: Zombie) -> bool: return town.building_at(z.global_position) >= 0)
-	check(indoors.size() == 3, "zombies wait inside real buildings")
+	check(indoors.size() >= 1, "zombies wait inside real buildings (%d)" % indoors.size())
 
 	# Walk in through the nearest door.
 	var doors: Array[Dictionary] = []
@@ -402,6 +405,8 @@ func test_streaming() -> void:
 	var zombie := keep_one_zombie(game)
 	zombie.global_position = player.global_position + Vector3(20, 0, 0)
 	zombie.set_physics_process(false)
+	# Only a chasing zombie stays when its chunk goes; waiting ones are taken away.
+	zombie.alert()
 	var first := WorldMap.chunk_of(Vector2(player.global_position.x, player.global_position.z))
 
 	# Paths cross from chunk to chunk. Try open spots either side of a chunk edge.
@@ -444,7 +449,7 @@ func test_streaming() -> void:
 	check(not town.chunks.has(first), "chunks far behind are freed (%d built)" % town.chunks.size())
 	check(town.chunks.size() <= 25, "only a few chunks are kept")
 	print("     slowest frame while walking: %.1f ms" % (slowest / 1000.0))
-	check(zombie.frozen, "a zombie left behind waits")
+	check(zombie.frozen, "a chasing zombie left behind waits")
 	player.set_physics_process(true)
 	player.global_position = zombie.global_position + Vector3(-3, 0, 0)
 	await frames(30)
@@ -487,8 +492,9 @@ func test_admin_menu() -> void:
 	game.player.take_damage(50.0)
 	check(game.player.health == game.player.max_health, "invincible stops damage")
 	AdminMenu.invincible = false
-	game._clear_wave()
-	check(game.state == game.State.UPGRADING, "clear wave kills the wave")
+	game._clear_zombies()
+	await frames(1)
+	check(get_nodes_of_type(game).is_empty(), "clear zombies kills them all")
 	game.free()
 
 
@@ -526,10 +532,6 @@ func test_magazine() -> void:
 	await frames(2)
 	check(player.is_reloading() and game.touch._fingers.is_empty(), "tapping the panel reloads without moving")
 	touch(0, Vector2.ZERO, false)
-	Upgrades.apply(&"damage", player)
-	game.free()
-	game = await new_game()
-	check(game.player.gun.damage == 15.0, "gun upgrades do not leak into the next run")
 	game.free()
 
 
@@ -564,25 +566,45 @@ func test_landscape() -> void:
 	game.free()
 
 
-func test_wave_and_upgrade() -> void:
+func test_zombies_fill_the_map() -> void:
 	var game := await new_game()
-	game.player.max_health = 1.0e6
-	game.player.health = 1.0e6
-	for zombie: Zombie in get_nodes_of_type(game):
-		zombie.take_damage(1.0e6)
-	check(game.state == game.State.UPGRADING, "clearing the wave offers upgrades")
-	check(game.offers.size() == 3, "three upgrades are offered")
-	var ammo: int = game.player.ammo
-	Input.action_press("shoot")
-	await frames(5)
-	Input.action_release("shoot")
-	check(game.player.ammo == ammo, "clicking in the menu does not fire")
-	check(game.hud.choices.get_child(0).disabled, "buttons ignore taps at first")
-	await create_timer(0.7).timeout
-	check(not game.hud.choices.get_child(0).disabled, "then they work")
-	game.hud.choices.get_child(0).pressed.emit()
-	check(game.wave == 2 and game.alive == 11, "picking one starts a bigger wave")
-	check(not game.hud.panel.visible, "the upgrade panel closes")
+	var town: Town = game.town
+	check(game.populated.size() == town.chunks.size(), "every built chunk gets its zombies")
+	var player_at: Vector3 = game.player.global_position
+	var outdoors := get_nodes_of_type(game).filter(func(z: Zombie) -> bool: return town.building_at(z.global_position) < 0)
+	check(outdoors.all(func(z: Zombie) -> bool: return z.global_position.distance_to(player_at) >= game.MIN_SPAWN_DISTANCE - 0.01), "none appear in sight of the player")
+	check(not game.hud.has_node("Status") and not game.hud.has_node("Health"), "no wave, zombie or kill counters")
+	# Leaving a chunk takes its waiting zombies away; coming back fills it again.
+	var chunk: Vector2i = town.chunks.keys()[0]
+	var in_chunk := func() -> int: return get_nodes_of_type(game).filter(func(z: Zombie) -> bool: return not z.is_queued_for_deletion() and WorldMap.chunk_of(Vector2(z.global_position.x, z.global_position.z)) == chunk).size()
+	var before: int = in_chunk.call()
+	game._empty(chunk)
+	check(in_chunk.call() == 0 and not game.populated.has(chunk), "a chunk left behind is emptied")
+	await frames(1)
+	game._populate(chunk)
+	check(in_chunk.call() == before, "and filled again on the way back (%d)" % before)
+	game.free()
+
+	# The hotbar: six slots, the gun in the first, health above.
+	game = await new_game()
+	var bar: Hotbar = game.hud.hotbar
+	await frames(1)
+	check(bar._slots.size() == 6 and bar._icons[0].texture == game.player.gun.icon and bar._icons[1].texture == null, "six slots, the gun in the first")
+	check(bar.health_bar().get_global_rect().end.y <= bar._slots[0].get_global_rect().position.y, "the health bar sits above the slots")
+	var screen := game.get_viewport().get_visible_rect()
+	check(absf(bar.get_global_rect().get_center().x - screen.get_center().x) < 2.0 and screen.end.y - bar.get_global_rect().end.y < 20.0, "at the bottom middle")
+	game.player.take_damage(10.0)
+	check(bar.health_bar().value == game.player.health, "it shows the player's health")
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_2
+	key.pressed = true
+	Input.parse_input_event(key)
+	await frames(2)
+	check(bar.selected == 1 and not game.player.holding_gun, "2 picks the second slot, which holds nothing to fire")
+	key.physical_keycode = KEY_1
+	Input.parse_input_event(key)
+	await frames(2)
+	check(bar.selected == 0 and game.player.holding_gun, "1 takes the gun back")
 	game.free()
 
 
@@ -641,13 +663,10 @@ func test_touch() -> void:
 	touch(1, Vector2(800, 340), false)
 	await frames(2)
 	check(player.aim_stick == Vector2.ZERO and player.move_stick != Vector2.ZERO, "sticks release separately")
-	zombie.take_damage(1.0e6)
-	check(player.move_stick == Vector2.ZERO, "opening the upgrade menu releases the sticks")
-	await create_timer(0.7).timeout
 	# The left thumb is still down, so this tap is the second finger.
-	touch(1, game.hud.choices.get_child(1).get_global_rect().get_center(), true)
+	touch(1, game.hud.hotbar._slots[2].get_global_rect().get_center(), true)
 	await frames(2)
-	check(game.wave == 2, "a second finger can pick an upgrade")
+	check(game.hud.hotbar.selected == 2, "a second finger can pick a hotbar slot")
 	touch(1, Vector2.ZERO, false)
 	touch(0, Vector2.ZERO, false)
 	await frames(2)
@@ -665,13 +684,12 @@ func test_touch() -> void:
 	game.free()
 
 
-## Removes the rest of the wave without counting kills. Keeps one outdoors.
+## Removes all zombies but one, which is outdoors if any are.
 func keep_one_zombie(game: Node3D) -> Zombie:
 	var zombies := get_nodes_of_type(game)
 	zombies.sort_custom(func(a: Zombie, b: Zombie) -> bool: return game.town.building_at(a.global_position) < game.town.building_at(b.global_position))
 	for zombie: Zombie in zombies.slice(1):
 		zombie.free()
-	game.alive = 1
 	return zombies[0]
 
 
