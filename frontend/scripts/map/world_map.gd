@@ -41,6 +41,8 @@ const VERGE := 1.8
 ## Where these end at a building, there is likely a door: driveways, and paths
 ## that people walk ("path" class subclasses).
 const DOOR_PATHS := ["footway", "path", "steps", "pedestrian"]
+## Paths of these kinds are paved with slabs that follow them, like sidewalks.
+const SLAB_PATHS := ["footway", "sidewalk", "crossing", "pedestrian", "steps"]
 ## A marked entrance this close to a wall puts the door there. Real meters.
 const ENTRANCE_REACH := 1.5
 ## A driveway or path ending this close to a wall puts a door there. Real meters.
@@ -99,7 +101,7 @@ var crates: Array[Dictionary] = []
 var _walls: Array = []
 ## Chunk -> ids of buildings that reach into it.
 var _chunk_buildings := {}
-## Chunk -> road pieces cut to fit it: { "points", "width", "footpath" }.
+## Chunk -> road pieces cut to fit it: { "points", "width", "footpath", "lined", "slabs" }.
 var _chunk_roads := {}
 ## Chunk -> ids of crates that reach into it.
 var _chunk_crates := {}
@@ -277,7 +279,8 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 				# Each tile keeps only its own part of a road, then each chunk its own.
 				for piece in Geometry2D.intersect_polyline_with_polygon(points, tile_polygon):
 					if piece.size() >= 2:
-						_add_road(piece, ROAD_WIDTHS[kind] * SCALE, FOOTPATHS.has(kind), TREE_LINED.has(kind))
+						_add_road(piece, ROAD_WIDTHS[kind] * SCALE, FOOTPATHS.has(kind), TREE_LINED.has(kind),
+								kind == "path" and SLAB_PATHS.has(str(feature.props.get("subclass", ""))))
 			if budget:
 				await budget.check()
 	for layer_name: String in ["landcover", "landuse", "park", "water"]:
@@ -348,13 +351,13 @@ func _add_building(outline: PackedVector2Array) -> int:
 	return id
 
 
-func _add_road(points: PackedVector2Array, width: float, footpath: bool, lined := false) -> void:
+func _add_road(points: PackedVector2Array, width: float, footpath: bool, lined := false, slabs := false) -> void:
 	for chunk in chunks_in(_bounds_of(points)):
 		for piece in Geometry2D.intersect_polyline_with_polygon(points, _rect_polygon(chunk_rect(chunk))):
 			if piece.size() >= 2:
 				if not _chunk_roads.has(chunk):
 					_chunk_roads[chunk] = []
-				_chunk_roads[chunk].append({ "points": piece, "width": width, "footpath": footpath, "lined": lined })
+				_chunk_roads[chunk].append({ "points": piece, "width": width, "footpath": footpath, "lined": lined, "slabs": slabs })
 
 
 ## A footpath with its points near a street moved to a set distance from it,
