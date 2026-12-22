@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="4"]
 [ext_resource type="PackedScene" path="res://scenes/hud.tscn" id="5"]
 [ext_resource type="Script" path="res://scripts/warm_up.gd" id="6"]
+[ext_resource type="PackedScene" path="res://models/zombie.glb" id="7"]
 
 [sub_resource type="Environment" id="env"]
 background_mode = 1
@@ -68,5 +69,8 @@ outline_modulate = Color(0, 0, 0, 0.01)
 outline_size = 24
 font_size = 160
 text = "!"
+
+[node name="Zombie" parent="WarmUp" instance=ExtResource("7")]
+transform = Transform3D(0.01, 0, 0, 0, 0.01, 0, 0, 0, 0.01, 0, 0.9, 0)
 
 [node name="Hud" parent="." instance=ExtResource("5")]

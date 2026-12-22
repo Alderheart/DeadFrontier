@@ -13,7 +13,8 @@ func _run() -> void:
 	var only := OS.get_cmdline_user_args()
 	for test in ["test_movement", "test_shooting", "test_zombies_idle_until_close", "test_house", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_magazine", "test_landscape", "test_zombies_fill_the_map",
-			"test_same_seed_same_arena", "test_touch", "test_door_clues", "test_outdoors", "test_overture"]:
+			"test_same_seed_same_arena", "test_touch", "test_door_clues", "test_outdoors", "test_overture",
+			"test_models"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -787,3 +788,56 @@ func keep_one_zombie(game: Node3D) -> Zombie:
 
 func get_nodes_of_type(game: Node) -> Array:
 	return game.get_children().filter(func(n: Node) -> bool: return n is Zombie)
+
+
+## Where a bone is, seen from the character: +X right, -Z ahead.
+func bone_at(model: Node3D, bone: String) -> Vector3:
+	var skeleton: Skeleton3D = model.get_node("Model/Skeleton3D")
+	return skeleton.get_bone_global_pose(skeleton.find_bone(bone)).origin
+
+
+## How far the feet travel sideways (x) and ahead (z) over a second.
+func foot_travel(model: Node3D) -> Vector3:
+	var low := Vector3.INF
+	var high := -Vector3.INF
+	for i in 60:
+		await process_frame
+		low = low.min(bone_at(model, "foot_R"))
+		high = high.max(bone_at(model, "foot_R"))
+	return high - low
+
+
+func test_models() -> void:
+	var game := await new_game()
+	var player: Player = game.player
+	player.touch_mode = false
+	var zombie := keep_one_zombie(game)
+	zombie.set_physics_process(false)
+	zombie.global_position = Vector3(0, 0, 40)
+	player.aim_at(player.global_position + Vector3.FORWARD)
+	await frames(30)
+	check((await foot_travel(player.model)).length() < 0.05, "standing, the player's feet stay put")
+	Input.action_press("move_up")
+	await frames(20)
+	var travel := await foot_travel(player.model)
+	check(travel.z > 0.5 and travel.x < 0.3, "walking ahead, the legs stride ahead (%s)" % travel)
+	check(bone_at(player.model, "hand_R").z < -0.35 and bone_at(player.model, "hand_L").z < -0.35, "with both hands on the gun out in front")
+	Input.action_release("move_up")
+	Input.action_press("move_right")
+	await frames(20)
+	travel = await foot_travel(player.model)
+	check(travel.x > 0.5 and travel.z < 0.4, "walking sideways, they stride sideways (%s)" % travel)
+	Input.action_release("move_right")
+	player.holding_gun = false
+	await frames(2)
+	check(not player.model.get_node("Model/Skeleton3D/Pistol").visible, "an empty hotbar slot puts the gun away")
+
+	# Headless runs draw nothing, so nothing counts as on screen.
+	zombie.get_node("OnScreen").queue_free()
+	zombie.model.process_mode = Node.PROCESS_MODE_INHERIT
+	zombie.model.walk(2.5)
+	await frames(20)
+	travel = await foot_travel(zombie.model)
+	check(travel.z > 0.4, "a zombie's legs walk (%s)" % travel)
+	check(bone_at(zombie.model, "hand_L").z < -0.35, "and its arms reach out")
+	game.free()

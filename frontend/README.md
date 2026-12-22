@@ -15,4 +15,5 @@ Hunt down waves of zombies, which stand idle until you get close or shoot them, 
 - `scripts/map/` builds the world from real OpenStreetMap buildings and roads, as vector tiles. In a browser they come from the backend; other builds fetch them from OpenFreeMap directly. The world is endless: tiles download ahead of the player and the world is built in 64 m chunks around them (`town.gd`, `map_chunk.gd`, `world_map.gd`). Without a connection, it falls back to a small offline yard whose house is drawn in `offline_house.txt`.
 - The **Admin** button (top right, or the ` key) takes an address or "lat, lon" and starts a run there. `?lat=...&lon=...` in the page address does the same.
 - `guns/` holds one file per gun: icon, damage, fire rate, magazine and reload time.
+- `models/` holds the player, pistol and zombie. `tools/make_characters.gd` makes their meshes, pixel-art textures and animations; edit it and run it again to change them. `player_model.gd` and `zombie_model.gd` play the animations.
 - `scripts/upgrades.gd` holds the upgrade pool.
