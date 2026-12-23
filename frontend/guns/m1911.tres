@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="Gun" format=3]
+
+[ext_resource type="Script" path="res://scripts/gun.gd" id="1"]
+[ext_resource type="Texture2D" path="res://guns/m1911.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "m1911"
+name = "M1911"
+type = "pistol"
+damage = 18.0
+magazine_size = 7
+power = 3.0
+ammo_type = ".45"
+icon = ExtResource("2")
+fire_interval = 0.22
+reload_time = 1.2
+hearing_range = 25.0
