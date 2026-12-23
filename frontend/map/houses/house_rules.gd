@@ -73,7 +73,7 @@ const FLATS_ABOVE_SHOP := 600.0
 const SHOP_DEPTH := 4.0
 const WING_ROOM := 90.0
 ## Rooms a home's front door may open into.
-const HOME_ENTRY := ["entry", "living", "dining", "kitchen"]
+const HOME_ENTRY := ["entry", "living"]
 const OTHER_TRIES := 5
 
 # --- Rooms ---

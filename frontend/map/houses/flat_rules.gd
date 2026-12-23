@@ -7,6 +7,10 @@ class_name FlatRules
 ## the same few homes over and over along it, each the mirror image of the next,
 ## and the same floor stacked on itself.
 
+## Smaller buildings than this have one home on each floor, beside the stairs, like
+## a two-flat in Chicago. Their rooms follow the rules for one-floor houses.
+const ONE_HOME_BELOW := 200.0
+
 ## The hallway every home opens onto.
 const HALL := 1.8
 ## A row of homes is at least this deep, and at least HOMES_BOTH_SIDES when there
@@ -61,6 +65,9 @@ const WINDOWS := {
 	"bedroom": ["sash", 1.6, 4.2],
 	"main_bedroom": ["sash", 1.6, 4.2],
 	"kitchen": ["sash", 1.6, 5.0],
+	"family": ["wide", 3.0, 6.5],
+	"office": ["sash", 1.6, 4.2],
+	"sunroom": ["wide", 3.0, 4.0],
 	"dining": ["sash", 1.6, 4.2],
 	"hall": ["sash", 1.6, 4.2],
 	"bath": ["small", 1.0, 6.0],

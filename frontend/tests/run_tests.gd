@@ -1711,6 +1711,23 @@ func test_flats() -> void:
 	check(dark <= lived_in / 20, "living rooms and bedrooms have windows (%d of %d do not)" % [dark, lived_in])
 	check(windows > homes * 2 and misplaced == 0, "windows are on outside walls, clear of doors (%d of %d are not)" % [misplaced, windows])
 	check(windows_above >= above * 0.99, "and right above each other (%d of %d)" % [windows_above, above])
+	# Small ones have one home on each floor, with its own kitchen and bath.
+	var small := 0
+	var whole := 0
+	for id in range(0, world.buildings.size(), 7):
+		var area := WorldMap._area(world.buildings[id]) / (WorldMap.SCALE * WorldMap.SCALE)
+		if area < 80.0 or area > 180.0 or not world.has_door(id) or small >= 30:
+			continue
+		var plan := HousePlan.new(world.buildings[id], world.walls_of(id), 2, id, "flats")
+		while not plan.work():
+			pass
+		if plan.failed() or plan.levels.size() < 2:
+			continue
+		small += 1
+		whole += int(plan.levels.all(func(level: Dictionary) -> bool:
+			return ["living", "kitchen", "bath", "main_bedroom"].all(func(type: String) -> bool:
+				return level.rooms.any(func(room: Dictionary) -> bool: return room.type == type))))
+	check(small >= 20 and whole >= small * 0.9, "small ones have a whole home on each floor (%d of %d)" % [whole, small])
 	print("  slowest step of planning flats: %.1f ms" % (slowest / 1000.0))
 
 

@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: Apartment buildings are worked out, not picked from random tries
+
+Flats shared the way offices are laid out: a few random sketches, and the best one kept. Homes came out in different widths, mirrored by chance, and upper floors had other homes than the ones below, so nothing repeated. Mark asked for rules that make a building look like apartments. Now `FlatPlan` cuts the outline into bars, keeps the ways to the doors and stairs free, and fills the rest with one standard home. Chance only picks between one and two bedrooms. Wings used to be ground floor only, which cut L and U shaped buildings short upstairs, so flats now build them on every floor.
+
+Very small buildings gave mostly hallway that way, so they have one home on each floor, from the house rules.
+
 ## 2026-12-23: The game server is this same Godot project, one process for each game
 
 Zombies, paths, houses and combat already exist in GDScript. Rewriting the rules in Node would mean keeping two copies that agree exactly, and letting one player's phone run the game would end it whenever that phone locks. One process for each game means that a crash or a slow moment touches one group. Phones reach it by WebSocket, because browsers have no plain UDP and Cloudflare passes WebSockets through as set up now. The backend starts the processes, so the server needed no new services or ports.

@@ -77,6 +77,8 @@ var _homes := 0
 ## What FlatPlan draws from, and whether it still might.
 var _seed := 0
 var _as_flats := false
+## A small block of flats: one home on each floor, laid out like a one-floor house.
+var _stacked := false
 ## The garage that is one of its rooms, as GarageMaker makes them, or empty.
 var _garage := {}
 
@@ -90,6 +92,10 @@ func _init(outline: PackedVector2Array, outer_walls: Array[Dictionary], floors: 
 	_floors = clampi(floors, 1, HouseRules.MAX_FLOORS)
 	_outline = outline
 	_footprint = WorldMap._area(outline) / (WorldMap.SCALE * WorldMap.SCALE)
+	if _as_flats and _footprint < FlatRules.ONE_HOME_BELOW:
+		_stacked = true
+		_as_flats = false
+		_kind = "house"
 	_outer_walls = outer_walls
 	if kind == "house" and garage.get("attached", false):
 		_garage = garage
@@ -119,7 +125,9 @@ func work() -> bool:
 			_landing = HouseRules.LANDING
 			_flight_length = HouseRules.STAIR_LENGTH
 			return false
-	var most: int = 0 if _as_flats else HouseRules.TRIES if _kind == "house" else HouseRules.OTHER_TRIES
+	elif _stacked and _level > 0 and _best.is_empty():
+		_best = _ground.merged({ "level": 1 }, true)
+	var most: int = 0 if _as_flats or (_stacked and _level > 0) else HouseRules.TRIES if _kind == "house" else HouseRules.OTHER_TRIES
 	if _tries < most and not (_tries >= HouseRules.FEWEST_TRIES and _best.get("score", INF) < HouseRules.GOOD_ENOUGH):
 		_tries += 1
 		var drawn := {}
@@ -519,7 +527,7 @@ func _sketch_ground() -> Dictionary:
 	if left < -0.01 or (left > 0.01 and left < narrowest - 0.01) or wide - hall < narrowest:
 		return {}
 	var spine := Rect2(block.position.x + left, block.position.y, hall, block.size.y)
-	var drawn := { "view": facing, "spine": spine, "cells": [], "program": "ground" if _floors > 1 else "only", "level": 0, "score": 0.0 if facing == 0 else 12.0 }
+	var drawn := { "view": facing, "spine": spine, "cells": [], "program": "ground" if _floors > 1 and not _stacked else "only", "level": 0, "score": 0.0 if facing == 0 else 12.0 }
 	if _floors > 1:
 		# The stairs go against a wall of the hall: the outer one if there is one.
 		var stair_left := left < 0.01 or (wide - hall - left > 0.01 and _rng.randf() < 0.5)
@@ -895,7 +903,15 @@ func _add_row(cells: Array, row: Rect2, along: int, hall_first: bool, rows: Stri
 		var count := maxi(1, roundi(length / clampf(wanted / depth, 7.0, 24.0)))
 		for i in count:
 			_homes += 1
-			_add_home(add, length * i / count, length * (i + 1) / count, depth, _homes, _rng.randf() < 0.5)
+			var from := length * i / count
+			var to := length * (i + 1) / count
+			FlatPlan.place_home(func(type: String, left: float, right: float, near: float, far: float) -> void:
+				# Every other one is a mirror image.
+				if i % 2 == 1:
+					add.call(type, to - right, to - left, near, far, _homes)
+				else:
+					add.call(type, from + left, from + right, near, far, _homes)
+			, to - from, depth)
 		return
 	var list: Array = HouseRules.ROWS[rows]
 	var bigger := maxf(1.0, floor_area / HouseRules.MOST_ROOMS / 22.0)
@@ -921,47 +937,6 @@ func _add_row(cells: Array, row: Rect2, along: int, hall_first: bool, rows: Stri
 		for n in entry.size():
 			add.call(entry[n], from, to, depth * n / entry.size(), depth * (n + 1) / entry.size(), 0)
 		from = to
-
-
-## One home in a block of flats, between `from` and `to` along the hall. People
-## come in by the kitchen or dining room, with the living room at the window.
-func _add_home(add: Callable, from: float, to: float, depth: float, home: int, turned: bool) -> void:
-	var wide := to - from
-	var place := func(type: String, left: float, right: float, near: float, far: float) -> void:
-		if turned:
-			add.call(type, to - right, to - left, near, far, home)
-		else:
-			add.call(type, from + left, from + right, near, far, home)
-	const BATH := 2.2
-	if depth < BATH + HouseRules.ROOMS.bedroom.side:
-		# Too shallow for two rooms, one behind the other.
-		if wide < 6.5:
-			place.call("living", 0.0, wide, 0.0, depth)
-			return
-		var bath := maxf(HouseRules.ROOMS.bath.side, minf(wide * 0.2, 2.6))
-		place.call("bath", 0.0, bath, 0.0, depth)
-		place.call("living", bath, bath + (wide - bath) * 0.58, 0.0, depth)
-		place.call("bedroom", bath + (wide - bath) * 0.58, wide, 0.0, depth)
-		return
-	var big := wide >= 10.5
-	var side := clampf(wide * 0.27, 2.7, 4.5) if big else 0.0
-	var middle := side + (wide - side) * 0.52
-	if big:
-		var kitchen := clampf(depth * 0.45, 2.5, depth - 2.6)
-		place.call("kitchen", 0.0, side, 0.0, kitchen)
-		place.call("bedroom", 0.0, side, kitchen, depth)
-	if depth >= 6.0:
-		var front := clampf(depth * 0.42, 2.7, depth - 3.2)
-		place.call("dining" if big else "kitchen", side, middle, 0.0, front)
-		place.call("living", side, middle, front, depth)
-	else:
-		place.call("living", side, middle, 0.0, depth)
-	var closet := wide - middle >= HouseRules.ROOMS.bath.side + HouseRules.ROOMS.closet.side
-	var split := middle + (wide - middle) * (0.55 if closet else 1.0)
-	place.call("bath", middle, split, 0.0, BATH)
-	if closet:
-		place.call("closet", split, wide, 0.0, BATH)
-	place.call("main_bedroom" if big else "bedroom", middle, wide, BATH, depth)
 
 
 ## A big room at the street, and a strip of small ones behind it with the stairs.
@@ -1158,11 +1133,11 @@ static func _link(types: Array, homes: Array, shared: Dictionary) -> Dictionary:
 	var root := types.find("hall")
 	if root < 0:
 		root = maxi(types.find("living"), 0)
-	# A home with an entry is entered nowhere else.
+	# A home has one door: into its entry, or its living room if it has none.
 	var entries := {}
 	for i in types.size():
-		if types[i] == "entry":
-			entries[homes[i]] = true
+		if types[i] == "entry" or (types[i] == "living" and not entries.has(homes[i])):
+			entries[homes[i]] = types[i]
 	var near := {}
 	for pair: Vector2i in shared:
 		near.get_or_add(pair.x, []).append(pair.y)
@@ -1176,7 +1151,7 @@ static func _link(types: Array, homes: Array, shared: Dictionary) -> Dictionary:
 			if reached.has(other):
 				continue
 			var cost := _door_cost(types, homes, newest, other)
-			if types[newest] == "hall" and types[other] != "entry" and entries.has(homes[other]):
+			if types[newest] == "hall" and homes[other] > 0 and types[other] != entries.get(homes[other], types[other]):
 				cost = maxf(cost, 100.0)
 			if not ways.has(other) or cost < ways[other][0]:
 				ways[other] = [cost, newest]
@@ -1336,7 +1311,7 @@ func _add_level(half: Dictionary) -> void:
 		stairs.append({ "level": level, "foot_a": to_world * flight.position, "foot_b": to_world * Vector2(flight.end.x, flight.position.y),
 				"run": to_world.basis_xform(Vector2(0, flight.size.y)),
 				"rail_a": to_world * Vector2(open_x, flight.position.y), "rail_b": to_world * Vector2(open_x, flight.end.y) })
-	if drawn.has("nooks"):
+	if drawn.has("nooks") or _stacked:
 		windows.append(FlatPlan.windows(rooms, edges.outer, to_world, walls.filter(func(w: Dictionary) -> bool: return w.get("outer", false)) if level > 0 else _outer_walls))
 	levels.append({ "rooms": rooms, "walls": walls, "bent": links.wrong })
 

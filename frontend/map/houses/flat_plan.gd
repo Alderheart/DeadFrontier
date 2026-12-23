@@ -15,6 +15,9 @@ extends RefCounted
 ## In a bar, "along" is measured on the axis its hallway runs on, and "across" on
 ## the other.
 
+## Sides of two blocks this close are the same wall on the map.
+const CLOSE := 0.6
+
 ## [room type, Rect2, home, view], as HousePlan reads them. The view is the bar's
 ## outline, which the cell is cut to.
 var cells: Array = []
@@ -25,6 +28,8 @@ var stairs := Rect2()
 var spine := Rect2()
 
 var _rng: RandomNumberGenerator
+## Each { "view", "block": its Rect2, "axis": along, "halls": where each hallway
+## starts across it, "rows": the rows beside them, with their "slots" kept free }
 var _bars: Array[Dictionary] = []
 ## Parts too small for homes, which can still be the way from one bar to another.
 var _small: Array[Dictionary] = []
@@ -94,12 +99,28 @@ func _cut_bars(shape: PackedVector2Array, block: Rect2, depth: int) -> void:
 	var bar := _new_bar(view)
 	_bars.append(bar)
 	for wing: PackedVector2Array in view.wings:
-		var part := HousePlan._main_block(wing)
+		var part := _snapped(HousePlan._main_block(wing))
 		if depth < 4 and minf(part.size.x, part.size.y) >= FlatRules.PART_SIDE and part.get_area() >= FlatRules.PART_AREA:
 			_cut_bars(wing, part, depth + 1)
 			continue
 		_small.append({ "shape": wing, "block": part, "beside": bar })
 	view.wings = []
+
+
+## A block with its sides moved onto those of the bars beside it. They are the same
+## line on the map, but can be found a hand's width apart, which would leave a wall
+## across the hallway.
+func _snapped(block: Rect2) -> Rect2:
+	var low := block.position
+	var high := block.end
+	for bar in _bars:
+		var axis := _touch(block, bar.block)
+		if axis >= 0:
+			if absf(low[axis] - bar.block.end[axis]) < CLOSE:
+				low[axis] = bar.block.end[axis]
+			else:
+				high[axis] = bar.block.position[axis]
+	return Rect2(low, high - low)
 
 
 static func _new_bar(view: Dictionary) -> Dictionary:
@@ -212,7 +233,7 @@ func _add_link(joined: Array, left: Array) -> bool:
 static func _touch(p: Rect2, q: Rect2) -> int:
 	for normal in 2:
 		var side := 1 - normal
-		if (absf(p.position[normal] - q.end[normal]) < 0.6 or absf(p.end[normal] - q.position[normal]) < 0.6) \
+		if (absf(p.position[normal] - q.end[normal]) < CLOSE or absf(p.end[normal] - q.position[normal]) < CLOSE) \
 				and minf(p.end[side], q.end[side]) - maxf(p.position[side], q.position[side]) >= FlatRules.HALL + 0.1:
 			return normal
 	return -1
@@ -224,7 +245,7 @@ func _join(bar: Dictionary, other: Dictionary) -> bool:
 	var normal := _touch(mine, its)
 	if normal >= 0:
 		var side := 1 - normal
-		var after := absf(mine.position[normal] - its.end[normal]) < 0.6
+		var after := absf(mine.position[normal] - its.end[normal]) < CLOSE
 		var shared := Vector2(maxf(mine.position[side], its.position[side]), minf(mine.end[side], its.end[side]))
 		var spot := Vector2.ZERO
 		spot[normal] = its.end[normal] if after else its.position[normal]
@@ -518,20 +539,23 @@ func _add_stairs(bar: Dictionary, row: Dictionary, slot: Dictionary) -> void:
 
 ## One home, between `from` and `to` along the hallway.
 func _add_home(bar: Dictionary, row: Dictionary, from: float, to: float, turned: bool) -> void:
-	var wide := to - from
-	var deep: float = row.to - row.from
-	if wide < HouseRules.ROOMS.living.side:
+	if to - from < HouseRules.ROOMS.living.side:
 		_add(bar, FlatRules.SHARED[1], from, to, row.from, row.to)
 		return
 	_homes += 1
-	# `left` and `right` run along the hallway, and `near` and `far` away from it.
-	var place := func(type: String, left: float, right: float, near: float, far: float) -> void:
+	place_home(func(type: String, left: float, right: float, near: float, far: float) -> void:
 		var low := to - right if turned else from + left
 		var high := to - left if turned else from + right
 		if row.hall_first:
 			_add(bar, type, low, high, row.from + near, row.from + far, _homes)
 		else:
 			_add(bar, type, low, high, row.to - far, row.to - near, _homes)
+	, to - from, row.to - row.from)
+
+
+## The rooms of a home that takes up `wide` of the hallway and is `deep`. `place`
+## gets each one's type, where it is along the hallway, and how far from it.
+static func place_home(place: Callable, wide: float, deep: float) -> void:
 	if deep < FlatRules.DEEP_ROW:
 		_place_shallow(place, wide, deep)
 		return
@@ -569,7 +593,7 @@ func _add_home(bar: Dictionary, row: Dictionary, from: float, to: float, turned:
 
 ## A home with its rooms in one line along the hallway. People come in by the
 ## living room.
-func _place_shallow(place: Callable, wide: float, deep: float) -> void:
+static func _place_shallow(place: Callable, wide: float, deep: float) -> void:
 	var at := 0.0
 	if deep >= 4.7 and wide >= 5.8:
 		at = clampf(wide * 0.28, 2.5, 3.4)
