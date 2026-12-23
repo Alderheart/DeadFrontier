@@ -309,33 +309,43 @@ static func _steepness(block: Dictionary) -> float:
 	return block.rise / (block.rect.size[1 - block.along] + MapChunk.WALL_THICKNESS) * 2.0
 
 
-## Points a wing's ridge the way the wing sticks out, and ends it at the ridge of the
-## block it turns off from. Any further and it would come out on the other side.
+## Points a wing's ridge the way the wing sticks out, and ends it inside the block it
+## turns off from: at that one's ridge, as any further it would come out on the other
+## side, or just inside its end when both run the same way.
 static func _turn_off(block: Dictionary, fresh: Rect2, made: Array[Dictionary]) -> void:
 	var rect: Rect2 = block.rect
-	var missing := rect.size - fresh.size
-	if maxf(missing.x, missing.y) < 1.0:
-		return
-	var axis := 0 if missing.x > missing.y else 1
-	block.along = axis
 	var from := made[0]
 	var most := 0.0
 	for other in made:
-		var shared: float = rect.intersection(other.rect).get_area()
+		var shared: float = rect.grow(0.5).intersection(other.rect).get_area()
 		if shared > most:
 			most = shared
 			from = other
-	var middle: float = from.rect.get_center()[axis]
-	var before: bool = fresh.get_center()[axis] < rect.get_center()[axis]
-	if from.along == axis or not (rect.position[axis] < middle and rect.end[axis] > middle):
-		return
-	if before:
-		rect.end[axis] = middle
-	else:
-		rect.size[axis] = rect.end[axis] - middle
-		rect.position[axis] = middle
+	var before: Vector2 = from.rect.position - fresh.position
+	var after: Vector2 = fresh.end - from.rect.end
+	var axis := 0 if maxf(before.x, after.x) > maxf(before.y, after.y) else 1
+	block.along = axis
+	# Only as wide as what sticks out, unless that would leave a mere strip.
+	if fresh.size[1 - axis] > MIN_BLOCK_SIDE * WorldMap.SCALE:
+		rect.position[1 - axis] = maxf(rect.position[1 - axis], fresh.position[1 - axis] - 0.6)
+		rect.size[1 - axis] = minf(block.rect.end[1 - axis], fresh.end[1 - axis] + 0.6) - rect.position[1 - axis]
 	block.rect = rect
-	block.ends[int(before)] = End.OPEN
+	if before[axis] > 0.6 and after[axis] > 0.6:
+		return # it sticks out on both sides
+	var low := before[axis] > after[axis]
+	var inside: float = from.rect.get_center()[axis]
+	if from.along == axis:
+		var deep: float = minf(from.rect.size[1 - axis], from.rect.size[axis]) / 2.0
+		inside = from.rect.position[axis] + deep if low else from.rect.end[axis] - deep
+	if inside <= rect.position[axis] + 0.1 or inside >= rect.end[axis] - 0.1:
+		return
+	if low:
+		rect.size[axis] = inside - rect.position[axis]
+	else:
+		rect.size[axis] = rect.end[axis] - inside
+		rect.position[axis] = inside
+	block.rect = rect
+	block.ends[int(low)] = End.OPEN
 
 
 ## What an end of a block looks like.

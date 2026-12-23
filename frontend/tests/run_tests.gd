@@ -1851,9 +1851,10 @@ func test_furnished_house() -> void:
 	zombie.set_physics_process(false)
 	player.max_health = 1.0e6
 	player.health = 1.0e6
-	# Close by, or the house can be taken down while the test waits.
+	# Both close by, or the house and the zombie can be taken away while the test waits.
 	var corner := world.bounds[id].end + Vector2.ONE * 2.0
 	player.global_position = Vector3(corner.x, 0, corner.y)
+	zombie.global_position = player.global_position
 	await town.build_around(world.bounds[id].get_center())
 	check(world.floors_seen(id) == 2 and town.floors_material.get_shader_parameter("active_building") != float(id), "it stays closed while the player is outside")
 	zombie.global_position = town.point_inside(RandomNumberGenerator.new(), id, 1)
