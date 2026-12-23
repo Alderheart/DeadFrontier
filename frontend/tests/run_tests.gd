@@ -3286,7 +3286,7 @@ func test_vitals() -> void:
 	var rules: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../backend/vitals.json")))
 	for part in BodyHealth.PARTS:
 		check(rules.health[part].max == player.body.most[part] and rules.health[part].hit_chance == player.body.hit_chance[part] and rules.health[part].get("loses", {}) == player.body.loses.get(part, {}), "the game and the backend agree on the %s" % part)
-	for id in Player.VITALS.slice(1):
+	for id in Condition.VITALS.slice(1):
 		check(rules[id].max == player.get("max_" + id), "the game and the backend agree on the most %s" % id)
 	check(rules.thirst.loss_per_minute == player.thirst_loss and rules.hunger.loss_per_minute == player.hunger_loss, "and on how fast thirst and hunger go")
 
@@ -4911,7 +4911,7 @@ func test_melee() -> void:
 	Input.action_release("shoot")
 	await frames(2)
 	player.energy = player.max_energy
-	player._tired = false
+	player.condition.tired = false
 
 	# Changing items does not skip the recovery.
 	Input.action_press("shoot")
