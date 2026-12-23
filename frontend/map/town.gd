@@ -98,8 +98,6 @@ var chunks := {}
 ## Tiles that downloaded but failed too often, counted as empty.
 var skipped_tiles := 0
 
-## The furniture and rugs of closed buildings, which each chunk draws.
-var _closed_materials: Array[ShaderMaterial] = []
 var _materials := {}
 var _ground_materials: Array[ShaderMaterial] = []
 var _to_read: Array = []
@@ -119,14 +117,13 @@ var _fade: Tween
 var _reveal := 0.0
 var _hide_timer := 0.0
 var _level_fade: Tween
-## The furniture of the building the player is in, a mesh for each floor. What shows
-## of it in closed ones is in the chunks' own meshes.
+## The furniture of the building the player is in, a mesh for each floor.
 var _furniture: Array[MeshInstance3D] = []
 ## The rugs under it, which have a picture of their own.
 var _rugs: Array[MeshInstance3D] = []
 var _shown_level := 0
 var _level_open := 1.0
-## The walls around the player, for sight_angle(): { "a", "b", "top", "across", "half" }, with a to the west,
+## The walls around the player, for sight_angle(): { "a", "b", "top", "eaves", "across", "half" }, with a to the west,
 ## with the height of their tops.
 var _close_walls: Array[Dictionary] = []
 var _close_walls_at := Vector2.INF
@@ -188,7 +185,6 @@ func _ready() -> void:
 		_furniture.append(_add_furnishing("Furniture%d" % level, FURNITURE))
 		_rugs.append(_add_furnishing("Rugs%d" % level, Furniture.RUG_PICTURE))
 		_rugs[level].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_closed_materials = [_furniture_material(FURNITURE), _furniture_material(Furniture.RUG_PICTURE)]
 	var plants := ShaderMaterial.new()
 	plants.shader = PLANT_SHADER
 	plants.set_shader_parameter("albedo_texture", PLANTS)
@@ -197,8 +193,7 @@ func _ready() -> void:
 	road_paint.shader = ROAD_PAINT_SHADER
 	_materials = { "walls": walls_material, "darkness": darkness_material, "floors": floors_material, "roofs": roofs_material, "asphalt": asphalt, "paving": paving,
 			"land": land, "water": water, "trunk": trunk, "crown": crown_material, "sidewalk": sidewalk, "driveway": driveway,
-			"street_objects": street_objects_material, "cars": cars_material, "road_paint": road_paint, "plants": plants,
-			"furniture": _closed_materials[0], "rugs": _closed_materials[1] }
+			"street_objects": street_objects_material, "cars": cars_material, "road_paint": road_paint, "plants": plants }
 
 	# The ground goes on forever. It is one big square that follows the player.
 	_ground = MeshInstance3D.new()
@@ -548,7 +543,8 @@ func sight_angle(feet: Vector3) -> float:
 		if a.x > width or b.x < -width:
 			continue
 		var above: float = wall.top - feet.y
-		var tall := above > MapChunk.WALL_HEIGHT + 0.01
+		# The low wall round a flat roof does not make it tall.
+		var tall := above > MapChunk.WALL_HEIGHT + RoofMaker.PARAPET + 0.01
 		if above <= 0.0 or not (tall or wall.across):
 			continue
 		# Only the part of the wall south of that width.
@@ -558,7 +554,7 @@ func sight_angle(feet: Vector3) -> float:
 		if south < -wall.half:
 			continue
 		if wall.across:
-			var angle := atan2(above, maxf(south - wall.half - SIGHT_ROOM, 0.0))
+			var angle := atan2(above, maxf(south - wall.half - wall.get("eaves", 0.0) - SIGHT_ROOM, 0.0))
 			steepest = maxf(steepest, minf(angle, CameraRig.MOST_TILT if tall else CameraRig.LOW_WALL_TILT))
 		else:
 			var angle := atan2(above - SHOULDERS, maxf(south - wall.half, 0.0))
@@ -572,6 +568,7 @@ func _find_close_walls(spot: Vector2) -> void:
 	for id in world.buildings_near(area):
 		# The building the player is in shows one floor, and others all of them.
 		var inside := id == active_building
+		var pitched := RoofMaker.is_pitched(world, id)
 		for level in range(active_level, active_level + 1) if inside else range(world.floors_seen(id)):
 			for wall in world.walls_on(id, level) if inside else world.shell_on(id, level):
 				if not area.intersects(Rect2(wall.a, Vector2.ZERO).expand(wall.b), true):
@@ -585,7 +582,10 @@ func _find_close_walls(spot: Vector2) -> void:
 					_close_walls.append({
 						"a": a if a.x <= b.x else b,
 						"b": b if a.x <= b.x else a,
-						"top": level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT,
+						"top": level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT + (0.0 if inside or pitched else RoofMaker.PARAPET),
+						# How far the roof sticks out past it. Slopes behind the eaves are
+						# flatter than the camera looks, so they hide nothing more.
+						"eaves": RoofMaker.OVERHANG if pitched and not inside else 0.0,
 						"across": along.x >= along.y,
 						# Half its thickness, measured straight up the screen.
 						"half": MapChunk.WALL_THICKNESS / 2.0 / maxf(along.x, 0.05),
@@ -772,16 +772,12 @@ func _set_level(level: int) -> void:
 func _add_furnishing(called: String, picture: Texture2D) -> MeshInstance3D:
 	var drawn := MeshInstance3D.new()
 	drawn.name = called
-	drawn.material_override = _furniture_material(picture)
-	add_child(drawn)
-	return drawn
-
-
-static func _furniture_material(picture: Texture2D) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = FURNITURE_SHADER
 	material.set_shader_parameter("albedo_texture", picture)
-	return material
+	drawn.material_override = material
+	add_child(drawn)
+	return drawn
 
 
 ## Shows the furniture of the floor shown and those below it, which can be seen
@@ -806,7 +802,7 @@ func _set_level_open(amount: float) -> void:
 
 
 func _set_active(building: int) -> void:
-	for material: ShaderMaterial in [floors_material, walls_material, roofs_material, darkness_material] + _closed_materials:
+	for material: ShaderMaterial in [floors_material, walls_material, roofs_material, darkness_material]:
 		material.set_shader_parameter("active_building", float(building))
 	var furniture := world.furniture_of(building) if building >= 0 else null
 	for level in _furniture.size():

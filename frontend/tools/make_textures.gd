@@ -479,7 +479,7 @@ func _save_roof_tiles() -> void:
 				_paint_roof_tile(picture, kind, Rect2i(cuts[i] + shift, rows[row], cuts[i + 1] - cuts[i], rows[row + 1] - rows[row]), number * 37 % 256, slip)
 	for y in ROOF_SIZE:
 		for x in ROOF_SIZE:
-			var light := 0.55 + (_hash(x, y, 95) - 0.5) * 0.22 + (_noise(x / 2.0, y / 2.0, 8, 96) - 0.5) * 0.2
+			var light := 0.55 + (_hash(x, y, 95) - 0.5) * 0.22 + (_noise(x / 2.0, y / 2.0, 8, 96) - 0.5) * 0.06
 			picture.set_pixel(ROOF_SIZE * ROOF_TILES.size() + x, y, Color(snappedf(light, 0.06), _hash(x, y, 97), 0.0))
 	_write(picture, "houses/roof_tiles")
 

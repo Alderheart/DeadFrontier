@@ -51,8 +51,6 @@ var _walls := MeshBuilder.new()
 var _floors := MeshBuilder.new()
 var _roofs := MeshBuilder.new()
 var _darkness := MeshBuilder.new()
-var _furniture := MeshBuilder.new()
-var _rugs := MeshBuilder.new()
 var _wall_body: StaticBody3D
 var _rail_body: StaticBody3D
 var _furniture_body: StaticBody3D
@@ -233,18 +231,10 @@ static func _wall_foot(level: int) -> float:
 	return (level - 1) * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT - 0.1 if level > 0 else 0.0
 
 
-## One floor's furniture: what is bumped into, and what can be seen of it while the
-## building is closed. Town draws it once the player comes in.
+## One floor's furniture, only as what is bumped into. Town draws it once the player
+## comes in, since the roof hides it until then.
 func _add_furniture(world: WorldMap, id: int, level: int) -> void:
 	var furniture := world.furniture_of(id)
-	var floors := maxi(world.floors_seen(id), world.plan_of(id).levels.size())
-	if level + 1 == floors:
-		furniture.add_pieces(_furniture, level, id)
-		furniture.add_rugs(_rugs, level, id)
-	elif world.has_rooms_on(id, level + 1):
-		var under := world.plan_of(id).upper_outline
-		furniture.add_pieces(_furniture, level, id, under)
-		furniture.add_rugs(_rugs, level, id, under)
 	for solid: Dictionary in furniture.levels[level].solids:
 		if _furniture_body == null:
 			# Like street objects, it stops people but not bullets.
@@ -262,15 +252,11 @@ func _finish_buildings(materials: Dictionary) -> void:
 	_add_mesh("Walls", _walls.commit(), materials.walls, true)
 	_add_mesh("Roofs", _roofs.commit(), materials.roofs, true)
 	_add_mesh("Floors", _floors.commit(), materials.floors, false)
-	_add_mesh("ClosedFurniture", _furniture.commit(), materials.furniture, false)
-	_add_mesh("ClosedRugs", _rugs.commit(), materials.rugs, false)
 	_add_mesh("Darkness", _darkness.commit(), materials.darkness, false)
 	_walls = null
 	_roofs = null
 	_floors = null
 	_darkness = null
-	_furniture = null
-	_rugs = null
 
 
 func _add_body(body_name: String, layer: int) -> StaticBody3D:

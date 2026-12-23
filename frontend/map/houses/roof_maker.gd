@@ -51,10 +51,10 @@ enum Cover { SHINGLES, SLATES, CLAY, GRAVEL, TRIM }
 ## The colors each cover comes in.
 const COLORS := {
 	Cover.SHINGLES: [Color("4b4d52"), Color("5d5248"), Color("6b5140"), Color("52594f"), Color("6a665f"), Color("734a3c")],
-	Cover.SLATES: [Color("4a5563"), Color("565a60"), Color("4f5a55"), Color("5d5661")],
-	Cover.CLAY: [Color("96523a"), Color("86452f"), Color("a2684a")],
+	Cover.SLATES: [Color("525c67"), Color("5c5f64"), Color("56605a"), Color("625d5c")],
+	Cover.CLAY: [Color("8c5a48"), Color("7d5243"), Color("97705a")],
 }
-const GRAVEL_COLOR := Color("6d6a65")
+const GRAVEL_COLOR := Color("8d8982")
 const TRIM_COLOR := Color("a39c8e")
 
 enum End { GABLE, HIP, OPEN }
@@ -107,7 +107,7 @@ func _init(world: WorldMap, id: int) -> void:
 	_rng.seed = hash([world._place_seed(id), "roof"])
 	var kind := world.kind_of(id)
 	var luck := _rng.randf()
-	cover = Cover.SHINGLES if luck < 0.6 else (Cover.SLATES if luck < 0.8 else Cover.CLAY)
+	cover = Cover.SHINGLES if luck < 0.6 else (Cover.SLATES if luck < 0.86 else Cover.CLAY)
 	_color = COLORS[cover][_rng.randi() % COLORS[cover].size()].lightened(_rng.randf_range(0.06, 0.2))
 	_pitch = CHURCH_PITCH if kind == "church" else _rng.randf_range(PITCH.x, PITCH.y)
 	var style := _rng.randf()
@@ -136,11 +136,19 @@ func draw(roofs: MeshBuilder, walls: MeshBuilder) -> void:
 			if block.level == top.level:
 				_draw_block(block)
 				bare = WorldMap._cut_out(bare, WorldMap._rect_polygon(block.rect))
+		if not blocks.any(func(block: Dictionary) -> bool: return block.level == top.level):
+			# Only a ledge, where the floor above stands back a little. It covers the
+			# wall and has no eaves.
+			for lid in Geometry2D.offset_polygon(shape, MapChunk.WALL_THICKNESS / 2.0, Geometry2D.JOIN_MITER):
+				_add_slope(lid, Vector2.ZERO, 0.01, Vector2.DOWN, func(_a: Vector2, _b: Vector2) -> bool: return false)
+			continue
 		for piece in bare:
 			# Slivers along the walls are under the eaves.
 			for wide in Geometry2D.offset_polygon(piece, -0.12, Geometry2D.JOIN_MITER):
-				for lid in Geometry2D.offset_polygon(wide, 0.12 + MapChunk.WALL_THICKNESS / 2.0 + OVERHANG, Geometry2D.JOIN_MITER):
-					_add_slope(lid, Vector2.ZERO, 0.01, Vector2.DOWN, func(_a: Vector2, _b: Vector2) -> bool: return true)
+				# Beside a higher wall it is only a ledge.
+				var eaves: bool = top.above.is_empty()
+				for lid in Geometry2D.offset_polygon(wide, 0.12 + MapChunk.WALL_THICKNESS / 2.0 + (OVERHANG if eaves else 0.0), Geometry2D.JOIN_MITER):
+					_add_slope(lid, Vector2.ZERO, 0.01, Vector2.DOWN, func(_a: Vector2, _b: Vector2) -> bool: return eaves)
 
 
 # --- From the outline to blocks ---
@@ -391,7 +399,9 @@ func _room_for(shape: PackedVector2Array, above: PackedVector2Array) -> Array[Pa
 		room = WorldMap._cut_out(room, _frame * above)
 	for other in _world.buildings_near(_world.bounds[_id].grow(OVERHANG * 2.0)):
 		if other != _id:
-			room = WorldMap._cut_out(room, _frame * _world.buildings[other])
+			# Neighbours on the map can overlap a little. Both keep their whole roof.
+			for part in Geometry2D.clip_polygons(_frame * _world.buildings[other], shape):
+				room = WorldMap._cut_out(room, part)
 	return room
 
 
@@ -475,9 +485,7 @@ func _add_slope(shape: PackedVector2Array, climb: Vector2, start: float, uphill:
 	var slant := _to_world.basis_xform(climb)
 	var normal := Vector3(-slant.x, 1.0, -slant.y).normalized()
 	var across := uphill.orthogonal()
-	var place := func(p: Vector2) -> Vector3:
-		var spot := _to_world * p
-		return Vector3(spot.x, _base + climb.dot(p) + start, spot.y)
+	var place := func(p: Vector2) -> Vector3: return _place(p, climb.dot(p) + start)
 	for room in _mask:
 		for piece in Geometry2D.intersect_polygons(shape, room):
 			var triangles := Geometry2D.triangulate_polygon(piece)
@@ -519,29 +527,50 @@ func _add_board(a: Vector3, b: Vector3, out: Vector3) -> void:
 
 ## The row of bent tiles over a ridge or hip, from one height above the walls to another.
 func _add_cap(a: Vector2, b: Vector2, low: float, high: float) -> void:
-	if a.distance_to(b) < 0.1:
-		return
 	const WIDTH := 0.17
-	var side := (b - a).orthogonal().normalized() * WIDTH
-	var length := a.distance_to(b)
 	_roofs.color = Color(_color.darkened(0.12), cover / 10.0)
-	var place := func(p: Vector2, height: float) -> Vector3:
-		var spot := _to_world * p
-		return Vector3(spot.x, _base + height, spot.y)
-	for way: float in [-1.0, 1.0]:
-		var top_a: Vector3 = place.call(a, low + 0.09)
-		var top_b: Vector3 = place.call(b, high + 0.09)
-		var foot_a: Vector3 = place.call(a + side * way, low + 0.01)
-		var foot_b: Vector3 = place.call(b + side * way, high + 0.01)
-		var normal := (top_b - top_a).cross(foot_a - top_a).normalized()
-		if normal.y < 0.0:
-			normal = -normal
-		for corners: Array in [[[top_a, 0.0, 0.0], [top_b, length, 0.0], [foot_b, length, WIDTH]], [[top_a, 0.0, 0.0], [foot_b, length, WIDTH], [foot_a, 0.0, WIDTH]]]:
-			if (corners[1][0] - corners[0][0] as Vector3).cross(corners[2][0] - corners[0][0]).dot(normal) > 0.0:
-				corners.reverse()
-			for corner: Array in corners:
-				# Tiles along it, one after the other, each showing its lower edge.
-				_put(corner[0], normal, Vector2(corner[2], corner[1]))
+	for part in _kept(a, b, low, high):
+		var side := (part.b - part.a as Vector2).orthogonal().normalized() * WIDTH
+		var length: float = part.a.distance_to(part.b)
+		for way: float in [-1.0, 1.0]:
+			var top_a := _place(part.a, part.low + 0.09)
+			var top_b := _place(part.b, part.high + 0.09)
+			var foot_a := _place(part.a + side * way, part.low + 0.01)
+			var foot_b := _place(part.b + side * way, part.high + 0.01)
+			var normal := (top_b - top_a).cross(foot_a - top_a).normalized()
+			if normal.y < 0.0:
+				normal = -normal
+			for corners: Array in [[[top_a, 0.0, 0.0], [top_b, length, 0.0], [foot_b, length, WIDTH]], [[top_a, 0.0, 0.0], [foot_b, length, WIDTH], [foot_a, 0.0, WIDTH]]]:
+				if (corners[1][0] - corners[0][0] as Vector3).cross(corners[2][0] - corners[0][0]).dot(normal) > 0.0:
+					corners.reverse()
+				for corner: Array in corners:
+					# Tiles along it, one after the other, each showing its lower edge.
+					_put(corner[0], normal, Vector2(corner[2], corner[1]))
+
+
+## The parts of a sloping line that are over the building. A block can reach past
+## the outline, where a corner of the building is cut off: [{ "a", "b", "low", "high" }]
+func _kept(a: Vector2, b: Vector2, low: float, high: float) -> Array[Dictionary]:
+	var parts: Array[Dictionary] = []
+	var length := a.distance_to(b)
+	if length < 0.1:
+		return parts
+	for room in _mask:
+		for line in Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([a, b]), room):
+			var from := line[0]
+			var to := line[-1]
+			if from.distance_to(a) > to.distance_to(a):
+				from = line[-1]
+				to = line[0]
+			if from.distance_to(to) > 0.1:
+				parts.append({ "a": from, "b": to, "low": lerpf(low, high, from.distance_to(a) / length), "high": lerpf(low, high, to.distance_to(a) / length) })
+	return parts
+
+
+## A place in the frame, at a height above the walls, in the world.
+func _place(p: Vector2, height: float) -> Vector3:
+	var spot := _to_world * p
+	return Vector3(spot.x, _base + height, spot.y)
 
 
 func _put(at: Vector3, normal: Vector3, tile: Vector2) -> void:
@@ -554,16 +583,14 @@ func _put(at: Vector3, normal: Vector3, tile: Vector2) -> void:
 
 ## The bit of wall under a gable: from corner a to b, up to a peak.
 func _add_gable(a: Vector2, b: Vector2, peak: Vector2, rise: float, out: Vector2) -> void:
-	var corners: Array[Vector3] = []
-	for p: Vector2 in [a, b, peak]:
-		var spot := _to_world * p
-		corners.append(Vector3(spot.x, _base - 0.1, spot.y))
-	corners[2].y = _base + rise
 	var facing := _to_world.basis_xform(out)
 	var normal := Vector3(facing.x, 0.0, facing.y)
-	if (corners[1] - corners[0]).cross(corners[2] - corners[0]).dot(normal) > 0.0:
-		corners.reverse()
-	_walls.add_triangle(corners[0], corners[1], corners[2], normal, _uv, Vector2.ZERO)
+	for foot: Vector2 in [a, b]:
+		for part in _kept(foot, peak, 0.0, rise):
+			var corners: Array[Vector3] = [_place(part.a, -0.1), _place(part.b, -0.1), _place(part.b, part.high), _place(part.a, part.low)]
+			if (corners[1] - corners[0]).cross(corners[2] - corners[0]).dot(normal) > 0.0:
+				corners.reverse()
+			_walls.add_quad(corners[0], corners[1], corners[2], corners[3], normal, _uv, Vector2.ZERO)
 
 
 ## A flat roof with a low wall round it.
