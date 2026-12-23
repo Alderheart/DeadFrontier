@@ -28,9 +28,19 @@ Both AI models are free and run on your own machine: no account, no key, no cost
 
 If the repainted gun has a changed shape, the tool says so. Try another `--seed`.
 
+## Other weapons
+
+The tool works for anything held in the hand. Say what it is with `--what`, which can also ask the AI for a change, and where the art goes with `--folder`:
+
+```sh
+.venv/bin/python gun_art.py photos/hammer.jpg --name hammer --folder items --flip \
+  --what "claw hammer, with a shiny grey steel head, claw and neck, and only the grip made of brown wood"
+```
+
 ## Photos
 
 | File | Shows | From | License |
 | --- | --- | --- | --- |
 | `m1911.jpg` | Springfield M1911-A1, made smaller | [Jan Hrdonka, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:1911A1-JH01.jpg) | Public domain |
 | `glock19.jpg` | Glock 19 | [US Bureau of Alcohol, Tobacco, Firearms and Explosives, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Glock_19_(transparent_background).jpg) | Public domain |
+| `hammer.jpg` | Hultafors claw hammer, made smaller | [Dmitry G, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Hultafors_HHSH_16.JPG) | Public domain |
