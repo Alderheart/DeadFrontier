@@ -2597,6 +2597,7 @@ func test_ragdolls_on_stairs() -> void:
 			var before := Time.get_ticks_usec()
 			zombie.take_damage(1000.0, Vector3(2, 0, 1), zombie.global_position + Vector3.UP * 1.4)
 			var took := (Time.get_ticks_usec() - before) / 1000.0
+			check(game.blood._indoors and absf(game.blood._floor_at(Vector3(spot.x, height + 1.4, spot.y)) - height) < 0.05, "its blood falls to the floor it was on")
 			var ragdoll: Ragdoll = get_nodes_in_group("ragdolls")[-1]
 			while ragdoll.falling:
 				await frames(1)
