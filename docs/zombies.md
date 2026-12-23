@@ -1,6 +1,6 @@
 # Zombie types and their animations
 
-What a new type of zombie needs. For how zombies behave, see the [game guide](game-guide.md#zombies-zombiegd).
+What a new type of zombie needs. The types so far are a man and a woman, and a fat man and woman. For how zombies behave, see the [game guide](game-guide.md#zombies-zombiegd).
 
 ## Animations
 
@@ -25,9 +25,9 @@ Every type's model must hold every clip marked "yes", under exactly this name. A
 
 If it has the same skeleton, it gets all the animations for free: only its body is new.
 
-1. **Body:** in `frontend/tools/make_characters.gd`, copy `_zombie_female()` as a start, and call the new function from `_init()`. End it with `_save(name, s, _zombie_animations())`. Many zombies are on a phone's screen at once, so stay near the present 850 to 950 triangles and one 128 × 256 texture.
+1. **Body:** in `frontend/tools/make_characters.gd`, copy `_zombie_female()` as a start, and call the new function from `_init()`. End it with `_save(name, s, _zombie_animations())`. Many zombies are on a phone's screen at once, so stay near the present 850 to 1,050 triangles and one 128 × 256 texture.
 2. **Files:** run the script, then the import, as its header says. Give the model a material like `zombie_female.tres`, and point to it from the `.glb.import` file as `zombie_female.glb.import` does.
-3. **Code:** add it to `Kind` and `MAX_HEALTH` in `zombie.gd`, and to `BODIES` and `HEIGHTS` in `zombie_model.gd`. It then turns up as often as each of the others, because `_spawn_zombie()` in `main.gd` picks evenly.
+3. **Code:** add it to `Kind`, `MAX_HEALTH` and `SHARES` (how often it turns up) in `zombie.gd`, and to `BODIES` and `HEIGHTS` in `zombie_model.gd`.
 4. **Test:** add how many hits it takes to `test_zombie_kinds`.
 
 All types share the same speed, damage and collision shape for now. One that differs in those needs code for it.
@@ -38,4 +38,5 @@ All types share the same speed, damage and collision shape for now. One that dif
 - **A new clip for all types:** add it to `_zombie_animations()`, a function that plays it to `ZombieModel`, the table above, and the check in `test_zombie_kinds`.
 - **A new walk** also needs its stride in `ZombieModel.WALKS`, or the feet skate. The test measures it.
 - **A type that moves in its own way**, such as a crawler, can have its own set with the same clip names. Its walks must keep the strides in `WALKS`, which all types share.
-- **A different skeleton** must keep the bone names, and needs its own `PARTS` in `ragdoll.gd` if its proportions differ.
+- **A wider body**, like the fat ones: set `_build` in `make_characters.gd` before making it. It moves the shoulders and hips out, and `_make_room()` bends every pose to fit, so the arms reach round the belly and new clips need nothing extra. In `zombie_model.gd`, set how thick its parts are for the ragdoll, as `FAT` does, or the dead body sinks into the ground. The fat bodies still fit the shared collision shape.
+- **Any other skeleton** must keep the bone names, with every bone upright at rest. `PARTS` in `ragdoll.gd` holds the bones' heights, which all types share.

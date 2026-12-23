@@ -5,10 +5,12 @@ signal died
 
 ## Investigating zombies heard a gunshot and are walking to where it was fired.
 enum State { IDLE, INVESTIGATING, CHASING }
-enum Kind { MALE, FEMALE }
+enum Kind { MALE, FEMALE, FAT_MALE, FAT_FEMALE }
 
-## The M1911 needs two hits for a male and one for a female, the G19 three and two.
-const MAX_HEALTH := {Kind.MALE: 35.0, Kind.FEMALE: 18.0}
+## In hits from the M1911: two, one, four and three. From the G19: three, two, six and four.
+const MAX_HEALTH := {Kind.MALE: 35.0, Kind.FEMALE: 18.0, Kind.FAT_MALE: 70.0, Kind.FAT_FEMALE: 45.0}
+## How often each turns up, next to the others. One zombie in five is fat.
+const SHARES := {Kind.MALE: 4, Kind.FEMALE: 4, Kind.FAT_MALE: 1, Kind.FAT_FEMALE: 1}
 
 const ATTACK_RANGE := 1.3
 const ATTACK_INTERVAL := 0.8
@@ -61,6 +63,11 @@ var _search_left := 0.0
 
 @onready var alert_mark: Label3D = $Alert
 @onready var model: ZombieModel = $Visual
+
+
+## Picks a kind at random, by SHARES.
+static func random_kind(from: RandomNumberGenerator) -> Kind:
+	return SHARES.keys()[from.rand_weighted(PackedFloat32Array(SHARES.values()))]
 
 
 func _ready() -> void:
