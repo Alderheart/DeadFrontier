@@ -1,5 +1,5 @@
 extends SceneTree
-## Makes the player and zombie models in res://models. Run:
+## Makes the player and zombie models in res://models, and the hammer's texture in res://items/models. Run:
 ##   tools/godot.sh --script res://tools/make_characters.gd
 ##   tools/godot.sh --import
 ##
@@ -30,6 +30,7 @@ const BONES := {
 	"shin.L": ["thigh.L", Vector3(-0.095, 0.49, 0)],
 	"foot.L": ["shin.L", Vector3(-0.095, 0.09, 0)],
 }
+const ARM_BONES := ["upper_arm.R", "forearm.R", "hand.R", "upper_arm.L", "forearm.L", "hand.L"]
 const SIDES := {"R": 1.0, "L": -1.0}
 ## The ball of the foot, which it rolls over, from the ankle.
 const BALL := Vector3(0, -0.09, -0.12)
@@ -47,6 +48,8 @@ const LEATHER := ["2e2018", "412d21", "573d2c", "6d4f39"]
 const TROUSERS := ["4c4433", "605640", "756a4f", "8b7f61"]
 const CANVAS := ["6b4a22", "86602d", "a3783a", "bd9149", "d3aa60"]
 const RUBBER := ["8f8a7e", "aaa598"]
+const RUBBER_GRIP := ["5e1716", "7d201d", "9c2b25"]
+const STEEL := ["4b515b", "69717d", "8b939e", "b0b7bf", "d2d7db"]
 const METAL := ["1d1f24", "2b2e35", "3d424b", "5a606b"]
 const ROT := ["3f5236", "546b45", "6c8757", "86a36b", "a3bd83"]
 const ROT_HAIR := ["1c1a17", "2b2722", "3b362e"]
@@ -180,6 +183,8 @@ func _player() -> void:
 
 	var gun := Sculptor.new()
 	_pistol(gun)
+	var hammer := Sculptor.new()
+	_hammer(hammer)
 
 	var animations := {}
 	animations["idle-loop"] = _animate(2.8, func(t: float) -> Dictionary: return _player_idle_pose(t))
@@ -190,8 +195,14 @@ func _player() -> void:
 		animations["walk_%d-loop" % (i * 45)] = _animate(1.0, _player_walk_pose.bind(way))
 		animations["run_%d-loop" % (i * 45)] = _animate(1.0, _player_run_pose.bind(way, false))
 		animations["run_aim_%d-loop" % (i * 45)] = _animate(1.0, _player_run_pose.bind(way, true))
+	# The clips above hold a gun. These are the arms alone, laid over them for
+	# everything else. They keep step with the legs.
+	for grip: String in ["melee", "empty"]:
+		animations["arms_%s_idle-loop" % grip] = _animate(2.8, _player_arms_pose.bind(grip, "idle"), KEYS_PER_LOOP, ARM_BONES)
+		for gait: String in ["walk", "run"]:
+			animations["arms_%s_%s-loop" % [grip, gait]] = _animate(1.0, _player_arms_pose.bind(grip, gait), KEYS_PER_LOOP, ARM_BONES)
 	animations["die"] = _animate(DYING_SECONDS, _player_dying_pose, 40)
-	_save("player", s, animations, {"Pistol": gun})
+	_save("player", s, animations, {"Pistol": gun, "Hammer": hammer})
 
 
 ## Drawn pointing forward from the right wrist, then hung on the hand at rest.
@@ -212,6 +223,41 @@ func _pistol(s: Sculptor) -> void:
 		[Sculptor.hexagon(Vector3(0, 0.040, -0.095), 0.022, 0.032), hand]], grip)
 	var wrist := Transform3D(Basis(), BONES["hand.R"][1])
 	s.transform_from(0, wrist * Transform3D(_pointing_hand().inverse(), Vector3.ZERO))
+
+
+## A claw hammer, drawn in the hanging right hand: the handle points forward out
+## of the thumb side of the fist, and the striking face looks down. With the
+## forearm level, that puts the head up and the face forward.
+func _hammer(s: Sculptor) -> void:
+	var hand := _on("hand.R")
+	var handle := func(p: Vector3, _n: Vector3, noise: float) -> Color:
+		return _shade(RUBBER_GRIP if p.z > -0.045 else CANVAS, 0.5, noise)
+	var steel := func(_p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.y < -0.8:
+			return _shade(STEEL, 0.95, noise) # the worn striking face
+		return _shade(STEEL, 0.5 + n.y * 0.15 - n.z * 0.1, noise, 0.3)
+	# A slice across the handle, and one across the head.
+	var across := func(z: float, wide: float, tall: float) -> PackedVector3Array:
+		var points := PackedVector3Array()
+		for corner: Vector2 in [Vector2(0.5, -1), Vector2(1, 0), Vector2(0.5, 1), Vector2(-0.5, 1), Vector2(-1, 0), Vector2(-0.5, -1)]:
+			points.append(Vector3(corner.x * wide, corner.y * tall, z))
+		return points
+	s.loft([[across.call(0.105, 0.016, 0.022), hand], [across.call(0.085, 0.021, 0.028), hand],
+		[across.call(-0.045, 0.018, 0.024), hand], [across.call(-0.10, 0.013, 0.017), hand],
+		[across.call(-0.285, 0.014, 0.019), hand]], handle)
+	var slab := func(y: float, wide: float, deep: float, z := -0.265) -> PackedVector3Array:
+		return Sculptor.hexagon(Vector3(0, y, z), wide, deep)
+	s.loft([[slab.call(-0.090, 0.028, 0.030), hand], [slab.call(-0.062, 0.030, 0.032), hand],
+		[slab.call(-0.050, 0.019, 0.021), hand], [slab.call(-0.028, 0.019, 0.022), hand],
+		[slab.call(-0.018, 0.025, 0.030), hand], [slab.call(0.022, 0.025, 0.030), hand],
+		[slab.call(0.040, 0.026, 0.020, -0.270), hand]], steel)
+	# Two claws that bend back towards the handle, with a gap between for nails.
+	for x: float in [-0.015, 0.015]:
+		var claw := func(y: float, z: float, wide: float, deep: float) -> PackedVector3Array:
+			return Sculptor.hexagon(Vector3(x * (1.0 + (y - 0.03) * 5.0), y, z), wide, deep)
+		s.loft([[claw.call(0.030, -0.270, 0.012, 0.018), hand], [claw.call(0.070, -0.258, 0.011, 0.013), hand],
+			[claw.call(0.112, -0.226, 0.008, 0.007), hand]], steel)
+	s.transform_from(0, Transform3D(Basis(), BONES["hand.R"][1] + Vector3(0, -0.045, 0)))
 
 
 # --- The zombie ---
@@ -471,7 +517,8 @@ func _player_walk_pose(t: float, way: float) -> Dictionary:
 
 ## Longer strides than the walk, with knees and heels up, a deeper lean, and
 ## both feet off the ground between steps. Unless shooting, the gun is pulled in
-## to the chest and swings with the shoulders.
+## to the chest. The hands hardly follow the steps, which come four a second and
+## made the gun jitter; PlayerJoints adds a slow drift instead.
 func _player_run_pose(t: float, way: float, aiming: bool) -> Dictionary:
 	var swing := sin(t * TAU + 0.4)
 	var bounce := cos(t * TAU * 2.0 - 0.9)
@@ -479,17 +526,49 @@ func _player_run_pose(t: float, way: float, aiming: bool) -> Dictionary:
 		return _step(phase, 0.25, 0.36, -0.60, 0.40, 62.0))
 	pose.hips = Vector3(0, -0.085 - bounce * 0.042, 0)
 	if aiming:
-		pose.arms = _player_arms(Vector3(swing * 0.012, -bounce * 0.022, 0))
+		pose.arms = _player_arms(Vector3(swing * 0.006, -bounce * 0.006, 0))
 		return pose
 	# Leaning into it moves the chest, and the arms go with it.
-	var carried := Vector3(sin(way), 0, -cos(way)) * 0.08
-	var sway := Vector3(swing * 0.055, absf(swing) * 0.02 - bounce * 0.03, swing * 0.02)
-	pose.chest_turn = pose.chest_turn * _turn(0, swing * 10.0)
+	var carried := Vector3(sin(way), 0, -cos(way)) * 0.08 + Vector3(swing * 0.010, -bounce * 0.008, 0)
 	pose.arms = {
-		"R": {"at": Vector3(0.055, 1.13, -0.27) + carried + sway, "pole": Vector3(1, -0.55, 0.5), "turn": _turn(-16, 14.0 + swing * 12.0) * _pointing_hand()},
-		"L": {"at": Vector3(-0.045, 1.115, -0.29) + carried + sway, "pole": Vector3(-1, -0.55, 0.5), "turn": _turn(-16, -24.0 + swing * 12.0) * _pointing_hand()},
+		"R": {"at": Vector3(0.055, 1.13, -0.27) + carried, "pole": Vector3(1, -0.55, 0.5), "turn": _turn(-16, 14.0 + swing * 1.5) * _pointing_hand()},
+		"L": {"at": Vector3(-0.045, 1.115, -0.29) + carried, "pole": Vector3(-1, -0.55, 0.5), "turn": _turn(-16, -24.0 + swing * 1.5) * _pointing_hand()},
 	}
 	return pose
+
+
+## Arms for a one-handed melee weapon or for nothing, on the matching body.
+## Each swings against the leg on its side.
+func _player_arms_pose(t: float, grip: String, gait: String) -> Dictionary:
+	var pose := _player_idle_pose(t)
+	var melee := grip == "melee"
+	if gait == "idle":
+		var breath := sin(t * TAU)
+		pose.arms = {
+			"R": _hanging_arm("R", 12.0 + breath, 82.0 + breath * 2.0, 14.0, 12.0) if melee else _hanging_arm("R", 1.0 + breath, 17.0 + breath, 9.0),
+			"L": _hanging_arm("L", 14.0 + breath, 46.0 + breath * 2.0, 16.0) if melee else _hanging_arm("L", 2.0 + breath, 19.0 + breath, 9.0)}
+		return pose
+	var run := gait == "run"
+	pose = _player_run_pose(t, 0.0, false) if run else _player_walk_pose(t, 0.0)
+	# The right foot is furthest ahead when the loop starts.
+	var ahead := cos(t * TAU)
+	pose.arms = {}
+	for side: String in SIDES:
+		var forward := -ahead if side == "R" else ahead # from -1 to 1
+		if side == "R" and melee:
+			# The weapon stays up and ready, so this arm swings less.
+			pose.arms[side] = _hanging_arm(side, 8.0 + forward * 24.0, 92.0 + forward * 8.0, 16.0, 10.0) if run \
+				else _hanging_arm(side, 12.0 + forward * 9.0, 80.0 + forward * 4.0, 14.0, 12.0)
+		else:
+			pose.arms[side] = _hanging_arm(side, 6.0 + forward * 44.0, 88.0 + forward * 16.0, 13.0) if run \
+				else _hanging_arm(side, 3.0 + forward * 24.0, 24.0 + forward * 13.0, 9.0)
+	return pose
+
+
+## An arm by its joints, in degrees: how far it swings forward from the shoulder,
+## bends at the elbow, stands out from the side, and tips the hand up.
+func _hanging_arm(side: String, swing: float, bend: float, out: float, wrist := 0.0) -> Dictionary:
+	return {"shoulder": _turn(swing, 0, SIDES[side] * out), "elbow": _turn(bend, SIDES[side] * bend * 0.12), "wrist": _turn(wrist)}
 
 
 ## What walking and running share: the lean, the twist of the hips and the legs.
@@ -671,8 +750,13 @@ func _solve(pose: Dictionary) -> Dictionary:
 	at.chest = at.spine + turns.spine * (rest.call("chest") - rest.call("spine"))
 	for side: String in SIDES:
 		var arm: Dictionary = pose.arms[side]
-		_bend(turns, at, "chest", ["upper_arm." + side, "forearm." + side, "hand." + side], arm.at, arm.pole, Vector3.BACK)
-		turns["hand." + side] = arm.turn
+		if arm.has("shoulder"):
+			turns["upper_arm." + side] = pose.chest_turn * arm.shoulder
+			turns["forearm." + side] = turns["upper_arm." + side] * arm.elbow
+			turns["hand." + side] = turns["forearm." + side] * arm.wrist
+		else:
+			_bend(turns, at, "chest", ["upper_arm." + side, "forearm." + side, "hand." + side], arm.at, arm.pole, Vector3.BACK)
+			turns["hand." + side] = arm.turn
 		var leg: Dictionary = pose.legs[side]
 		var knee: Vector3 = leg.turn * Vector3.FORWARD
 		_bend(turns, at, "hips", ["thigh." + side, "shin." + side, "foot." + side], leg.at, leg.get("knee", Vector3(knee.x, 0, knee.z).normalized() + pose.hips_turn * Vector3.FORWARD), Vector3.FORWARD)
@@ -711,22 +795,26 @@ func _aim(to: Vector3, pole: Vector3, rest_pole: Vector3) -> Basis:
 
 # --- Saving ---
 
-func _animate(seconds: float, pose_at: Callable, keys := KEYS_PER_LOOP) -> Animation:
+## Makes a clip of the whole body, or of only some `bones`.
+func _animate(seconds: float, pose_at: Callable, keys := KEYS_PER_LOOP, bones: Array = BONES.keys()) -> Animation:
 	var animation := Animation.new()
 	animation.length = seconds
 	animation.loop_mode = Animation.LOOP_LINEAR
 	var tracks := {}
-	for bone: String in BONES:
+	for bone: String in bones:
 		tracks[bone] = animation.add_track(Animation.TYPE_ROTATION_3D)
 		animation.track_set_path(tracks[bone], NodePath("Skeleton3D:" + _bone_name(bone)))
-	var hips := animation.add_track(Animation.TYPE_POSITION_3D)
-	animation.track_set_path(hips, NodePath("Skeleton3D:hips"))
+	var hips := -1
+	if bones.has("hips"):
+		hips = animation.add_track(Animation.TYPE_POSITION_3D)
+		animation.track_set_path(hips, NodePath("Skeleton3D:hips"))
 	for key in keys + 1:
 		var t := float(key) / keys
 		var solved := _solve(pose_at.call(t))
-		for bone: String in BONES:
+		for bone: String in bones:
 			animation.rotation_track_insert_key(tracks[bone], t * seconds, solved.turns[bone])
-		animation.position_track_insert_key(hips, t * seconds, solved.hips)
+		if hips >= 0:
+			animation.position_track_insert_key(hips, t * seconds, solved.hips)
 	return animation
 
 
@@ -757,7 +845,7 @@ func _save(model_name: String, body: Sculptor, animations: Dictionary, extras :=
 	for part: String in parts:
 		var made: Dictionary = parts[part].finish(hash(model_name + part))
 		var file := model_name if part == "Body" else part.to_lower()
-		made.image.save_png("res://models/%s.png" % file)
+		made.image.save_png("res://%s/%s.png" % ["items/models" if part == "Hammer" else "models", file])
 		var material := StandardMaterial3D.new()
 		material.resource_name = file
 		material.albedo_texture = ImageTexture.create_from_image(made.image)
