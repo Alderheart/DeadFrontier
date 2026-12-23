@@ -73,6 +73,8 @@ const WINDOWS := {
 	"bath": ["small", 1.0, 6.0],
 	"ensuite": ["small", 1.0, 6.0],
 	"laundry": ["small", 1.0, 4.0],
+	# The laundry is storage upstairs, and its windows go on up.
+	"storage": ["small", 1.0, 4.0],
 }
 ## Kept free beside a window: corners, other rooms' walls and doorways.
 const WINDOW_MARGIN := 0.4
