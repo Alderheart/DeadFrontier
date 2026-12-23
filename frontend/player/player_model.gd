@@ -8,10 +8,10 @@ extends Node3D
 ## follows the player's place each physics step instead.
 
 ## How far one loop of the walk carries the body, in meters. The feet are
-## planted for 0.32 of the loop and pass over 0.8 m, drawn 1.1 times life size.
-const WALK_LENGTH := 0.8 / 0.32 * 1.1
+## planted for 0.32 of the loop and pass over 0.8 m, drawn 1.21 times life size.
+const WALK_LENGTH := 0.8 / 0.32 * 1.21
 ## The same for the run, whose feet are planted for 0.25 of it and pass over 0.96 m.
-const RUN_LENGTH := 0.96 / 0.25 * 1.1
+const RUN_LENGTH := 0.96 / 0.25 * 1.21
 ## At and above this speed the walk is played in full; below, it eases into standing.
 const FULL_WALK_SPEED := 2.0
 ## How fast the legs follow a change of speed.
@@ -19,10 +19,10 @@ const STRIDE_SPEED := 14.0
 ## How quickly the hips and the chest turn: higher is quicker. They speed up and
 ## slow down smoothly, and are most of the way round after 4 / this many seconds.
 ## The chest leads. Both hurry when the gun has to point somewhere.
-const HIPS_TURN := 13.0
-const CHEST_TURN := 18.0
-const HIPS_TURN_AIMING := 28.0
-const CHEST_TURN_AIMING := 45.0
+const HIPS_TURN := 15.6
+const CHEST_TURN := 21.6
+const HIPS_TURN_AIMING := 33.6
+const CHEST_TURN_AIMING := 54.0
 ## The chest turns at most this far from the hips, in radians.
 const MAX_TWIST := 1.2
 ## Standing, the hips and feet stay put until the aim is this far round.
@@ -30,7 +30,7 @@ const PLANTED_TWIST := 0.6
 ## Slower than this, in meters a second, the player counts as standing.
 const STANDING_SPEED := 0.4
 ## Radians of lean for each radian a second of turning on the move, and the most.
-const LEAN := 0.018
+const LEAN := 0.015
 const MAX_LEAN := 0.16
 ## How fast the gun comes up to shoot while running, and goes back to the chest.
 const RAISE_SPEED := 30.0

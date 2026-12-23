@@ -18,16 +18,16 @@ const OUTSIDE_WALL_CHANCE := 0.2
 const INDOOR_CHANCE := 0.2
 const INDOOR_SITTING := 0.6
 ## Room around the middle of a lying body, and around its feet when it sits.
-const LYING_ROOM := 1.15
-const SITTING_ROOM := 0.4
+const LYING_ROOM := 1.27
+const SITTING_ROOM := 0.44
 ## How far a sitting body's legs reach from the wall's middle line.
-const LEGS := 1.35
+const LEGS := 1.49
 const DOOR_GAP := 2.0
 ## About how far a bush reaches from its middle.
 const BUSH := 0.9
 ## A wall must be this long to sit against, and the body this far from its ends.
-const SHORTEST_WALL := 2.4
-const CORNER_GAP := 0.9
+const SHORTEST_WALL := 2.6
+const CORNER_GAP := 1.0
 ## The camera looks north, so a wall hides whoever sits on its north side. Walls may
 ## face this far north, from 0 to 1.
 const MOST_NORTH := 0.3

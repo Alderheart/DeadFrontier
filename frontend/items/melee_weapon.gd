@@ -15,7 +15,7 @@ const DAMAGE_TYPES := ["blunt", "sharp"]
 const TARGETS := {"blunt": 2, "sharp": 3}
 const IMPACT := {"blunt": 1.0, "sharp": 0.6}
 ## From the middle of the player to the far end of the arm, in meters.
-const ARM_REACH := 0.95
+const ARM_REACH := 1.05
 
 @export_group("Also in the backend")
 @export var type := "melee"
