@@ -14,7 +14,7 @@ func _run() -> void:
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map",
-			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_outdoors", "test_overture", "test_medical",
 			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
@@ -165,7 +165,7 @@ func test_sprint() -> void:
 	game.touch._set_touch_mode(true)
 	var screen := game.get_viewport().get_visible_rect()
 	check(screen.encloses(button.get_global_rect()), "the button is on screen")
-	for other: Control in [game.admin.open_button, game.hud.get_node("Minimap"), game.hud.gun_panel, game.hud.hotbar, bars]:
+	for other: Control in [game.settings.open_button, game.hud.get_node("Minimap"), game.hud.gun_panel, game.hud.hotbar, bars]:
 		check(not button.get_global_rect().intersects(other.get_global_rect()), "and clear of %s" % other.name)
 	game.touch.enabled = false
 	check(not button.is_visible_in_tree(), "it goes away with the sticks")
@@ -1789,23 +1789,26 @@ func test_streaming() -> void:
 
 func test_admin_menu() -> void:
 	var game := await new_game()
+	var settings: SettingsMenu = game.settings
 	var admin: AdminMenu = game.admin
-	check(not admin.is_open() and admin.open_button.visible, "the admin menu starts closed, with its button showing")
+	check(not settings.is_open() and settings.open_button.is_visible_in_tree(), "the settings start closed, with the gear showing")
 	var minimap: Minimap = game.hud.get_node("Minimap")
 	var screen := Rect2(Vector2.ZERO, game.hud.get_viewport().get_visible_rect().size)
 	var map_rect := minimap.get_global_rect()
 	check(screen.encloses(map_rect) and map_rect.position.x < 30.0 and map_rect.position.y < 30.0, "the minimap is in the top left")
 	var gun_rect: Rect2 = game.hud.gun_panel.get_global_rect()
 	check(gun_rect.position.x >= map_rect.end.x and gun_rect.position.x < map_rect.end.x + 20.0 and gun_rect.position.y < 30.0, "with the gun panel just right of it")
-	var button_rect := admin.open_button.get_global_rect()
-	check(screen.encloses(button_rect) and button_rect.end.x > screen.size.x - 30.0 and button_rect.position.y < 30.0, "the Admin button is in the top right")
+	var gear_rect := settings.open_button.get_global_rect()
+	check(gear_rect.position.x == map_rect.position.x and gear_rect.position.y >= map_rect.end.y and gear_rect.position.y < map_rect.end.y + 20.0, "and the gear just under it")
 	check(game.town.chunks.values().any(func(c: MapChunk) -> bool: return c.minimap_mesh != null), "chunks bring their minimap drawing")
 	var key := InputEventKey.new()
 	key.physical_keycode = KEY_QUOTELEFT
 	key.pressed = true
 	Input.parse_input_event(key)
 	await frames(2)
-	check(admin.is_open() and paused, "the ` key opens it and pauses the game")
+	check(admin.is_visible_in_tree() and paused, "the ` key opens Admin and pauses the game")
+	admin.show_category("World")
+	admin._update_info()
 	check(admin._info.text.contains("Chunks built"), "it shows where you are")
 	var geocoder := Geocoder.new()
 	root.add_child(geocoder)
@@ -1819,8 +1822,13 @@ func test_admin_menu() -> void:
 	admin._search()
 	await process_frame
 	check(asked == [Vector2(41.5, -80.25)], "Go sends the player there")
-	admin.toggle()
-	check(not admin.is_open() and not paused, "closing it unpauses")
+	settings.close()
+	check(not admin.is_visible_in_tree() and not paused, "closing it unpauses")
+	check(admin.category_buttons.size() == 4, "it has its categories")
+	for title: String in admin.category_buttons:
+		admin.category_buttons[title].pressed.emit()
+		check(admin._pages.keys().all(func(p: String) -> bool: return admin._pages[p].visible == (p == title)), "%s shows its own rows only" % title)
+	admin.show_category("Items")
 	AdminMenu.invincible = true
 	game.player.take_damage(50.0)
 	check(game.player.health == game.player.max_health, "invincible stops damage")
@@ -1835,41 +1843,82 @@ func test_admin_menu() -> void:
 	game.free()
 
 
-## Every way out of the menu has to work with thumbs, on any shape of screen.
-func test_admin_by_touch() -> void:
+## Every way in and out of both sidebars has to work with thumbs, on any shape of screen.
+func test_settings_by_touch() -> void:
 	var before := root.size
 	for shape: Vector2i in [Vector2i(2340, 1080), Vector2i(1334, 750), Vector2i(1440, 1080)]:
 		root.size = shape
 		var game := await new_game()
 		game.touch._set_touch_mode(true)
+		var settings: SettingsMenu = game.settings
 		var admin: AdminMenu = game.admin
-		for way: Button in [admin.close_button, admin.open_button]:
-			await tap(admin.open_button)
-			check(admin.is_open() and paused, "a tap opens the menu at %s" % shape)
+		var screen: Rect2 = game.hud.get_viewport().get_visible_rect()
+		var camera := root.get_camera_3d()
+		await tap(settings.open_button)
+		check(settings.is_open() and not admin.is_visible_in_tree() and paused and not game.touch.enabled, "a tap on the gear opens the settings at %s" % shape)
+		var first := settings.settings.get_global_rect()
+		check(is_equal_approx(first.end.x, screen.end.x) and is_equal_approx(first.size.y, screen.size.y), "along the whole right edge")
+		await tap(settings.admin_tab)
+		first = settings.settings.get_global_rect()
+		var second := admin.get_global_rect()
+		check(is_equal_approx(second.end.x, screen.end.x) and is_equal_approx(second.size.y, screen.size.y) and is_equal_approx(first.end.x, second.position.x), "Admin opens to the right of them, and they move over")
+		check(first.position.x > settings.open_button.get_global_rect().end.x + 100.0, "with some of the game still showing")
+		var player_x := camera.unproject_position(game.camera_rig.global_position).x
+		check(absf(player_x - first.position.x / 2.0) < 5.0, "and the player in the middle of it")
+		for way: Button in [settings.settings.close_button, admin.close_button]:
 			var rect := way.get_global_rect()
-			check(Rect2(Vector2.ZERO, game.hud.get_viewport().get_visible_rect().size).encloses(rect) and rect.size.y >= 40.0 and way.text == "Close", "a big Close button is on the screen")
-			await tap(way)
-			check(not admin.is_open() and not paused, "and a tap on it closes the menu")
-		check(admin.open_button.text == "Admin", "then the button says Admin again")
+			check(screen.encloses(rect) and rect.size.y >= 44.0 and rect.size.x >= 90.0, "a big Close button is on the screen")
+		await tap(admin.close_button)
+		check(settings.is_open() and not admin.is_visible_in_tree() and paused, "Admin's Close leaves the settings open")
+		await tap(settings.settings.close_button)
+		check(not settings.is_open() and not paused and game.touch.enabled, "their own Close goes back to the game")
+		await tap(settings.open_button)
+		await tap(settings.admin_tab)
+		await tap(settings.open_button)
+		check(not settings.is_open() and not admin.is_visible_in_tree() and not paused, "the gear closes both")
+		await tap(settings.open_button)
+		await tap_at(Vector2(200, 400))
+		check(not settings.is_open() and not paused, "so does a tap on the game")
+		await tap(settings.open_button)
+		check(settings.is_open() and not admin.is_visible_in_tree(), "it opens on the settings again")
+		await tap_at(settings.settings.get_global_rect().position + Vector2(30, 300))
+		check(settings.is_open(), "a tap between its buttons does nothing")
+		settings.close()
 		# A thumb resting on the stick takes the only finger Godot makes clicks from.
 		touch(0, Vector2(100, 400), true)
 		await frames(2)
-		await tap(admin.open_button, 1)
-		check(admin.is_open(), "it opens with a thumb on the stick")
+		await tap(settings.open_button, 1)
+		check(settings.is_open(), "it opens with a thumb on the stick")
+		await tap(settings.admin_tab, 1)
+		check(admin.is_visible_in_tree(), "Admin too")
 		await tap(admin.close_button, 1)
-		check(not admin.is_open(), "and closes")
+		check(settings.is_open() and not admin.is_visible_in_tree(), "which closes")
+		await tap(settings.settings.close_button, 1)
+		check(not settings.is_open(), "and so do the settings")
+		await tap(settings.open_button, 1)
+		await tap_at(Vector2(200, 400), 1)
+		check(not settings.is_open(), "or by a tap on the game")
 		touch(0, Vector2(100, 400), false)
 		await frames(2)
+		check(game.player.move_stick == Vector2.ZERO, "and the thumb is not stuck on the stick")
+		game.player.health = 0.0
+		game.player.died.emit()
+		await tap(settings.open_button)
+		await tap(settings.open_button)
+		check(not settings.is_open() and not game.touch.enabled, "the dead can open it, and get no sticks back")
 		paused = false
 		game.free()
 	root.size = before
 
 
 ## Presses a button with a finger. Waits for drawn frames, which is when input arrives.
-func tap(button: Button, index := 0) -> void:
+func tap(button: Control, index := 0) -> void:
 	for i in 2:
 		await process_frame # lets a menu that just opened lay itself out
-	var at := button.get_global_rect().get_center()
+	await tap_at(button.get_global_rect().get_center(), index)
+
+
+func tap_at(at: Vector2, index := 0) -> void:
 	for pressed: bool in [true, false]:
 		touch(index, at, pressed)
 		for i in 3:
@@ -1887,7 +1936,9 @@ func test_items() -> void:
 	var first := player.gun
 	player.ammo = 3
 	player.reload()
-	admin.toggle()
+	game.settings.open()
+	game.settings.show_admin(true)
+	admin.show_category("Items")
 	await process_frame
 	await process_frame # lets the menu lay itself out
 	var kind: Gun = kinds.filter(func(i: Item) -> bool: return i is Gun)[-1]
@@ -1902,7 +1953,7 @@ func test_items() -> void:
 	check(second != null and second.id == kind.id and second != kind, "a tap puts a copy in the first empty slot")
 	check(bar.selected == 1 and player.gun == second and player.ammo == second.magazine_size, "in hand and loaded")
 	check(bar._slots[1].item == second and admin._status.text.contains("slot 2"), "the slot shows it, and the menu says where it went")
-	admin.toggle()
+	game.settings.close()
 	check(first.ammo == 3 and not player.is_reloading(), "changing guns breaks off the reload")
 	await frames(2)
 	check(game.hud.gun_panel.ammo.text == "%d / %d" % [second.ammo, second.magazine_size], "the panel shows the new gun")
@@ -1948,7 +1999,7 @@ func test_vitals() -> void:
 		var screen := game.get_viewport().get_visible_rect()
 		check(screen.encloses(rect) and absf(rect.get_center().x - screen.get_center().x) <= 1.0 and rect.position.y < 30.0, "the bars are at the top middle at %s" % shape[0])
 		check(bars.cell("energy").position.y == 0.0 and (bars.cell("thirst").position.y == 0.0) == (shape[1] == 4), "%d to a row" % shape[1])
-		for other: Control in [game.hud.gun_panel, game.admin.open_button, game.hud.get_node("Minimap")]:
+		for other: Control in [game.hud.gun_panel, game.settings.open_button, game.hud.get_node("Minimap")]:
 			check(not rect.intersects(other.get_global_rect()), "clear of %s" % other.name)
 	root.size = window
 
@@ -2338,7 +2389,7 @@ func test_inventory() -> void:
 	await frames(1)
 	var rects := bag._slots.values().map(func(s: ItemSlot) -> Rect2: return s.get_global_rect())
 	rects.append(bag._close.get_global_rect())
-	rects.append(game.admin.open_button.get_global_rect())
+	check(not game.settings.open_button.is_visible_in_tree(), "the gear button goes away, as the inventory needs its place")
 	var screen := root.get_visible_rect()
 	check(rects.all(func(r: Rect2) -> bool: return screen.encloses(r) and rects.filter(func(o: Rect2) -> bool: return o.intersects(r)).size() == 1), "wearing everything, it fits the screen and nothing overlaps")
 	var jeans_worn := player.items[Belongings.slot_for("pants")]
@@ -2442,11 +2493,11 @@ func test_inventory() -> void:
 	Input.parse_input_event(key)
 	await frames(2)
 	check(bag.is_open(), "I opens it as well")
-	game.admin.toggle()
-	check(not bag.is_open() and paused, "the admin menu takes its place")
+	game.settings.toggle()
+	check(not bag.is_open() and paused, "the settings take its place")
 	bag.open()
 	check(not bag.is_open(), "and keeps it shut")
-	game.admin.toggle()
+	game.settings.toggle()
 	player.take_damage(1.0e6)
 	bag.open()
 	check(not bag.is_open() and not paused, "the dead cannot open it")
@@ -2632,9 +2683,9 @@ func test_tap_to_shoot() -> void:
 	var screen := game.get_viewport().get_visible_rect().size
 	var across := func() -> float: return camera.unproject_position(game.camera_rig.global_position).x / screen.x
 	check(absf(across.call() - 0.5) < 0.01, "with two sticks the player is in the middle")
-	game.admin.toggle()
-	game.admin.style_buttons.tap_to_shoot.pressed.emit()
-	game.admin.toggle()
+	game.settings.open()
+	game.settings.style_buttons.tap_to_shoot.pressed.emit()
+	game.settings.close()
 	check(absf(across.call() - 0.75) < 0.01, "tap to shoot draws the player in the middle of the right half")
 	check(TouchControls._saved_style() == "tap_to_shoot", "the choice is saved on the device")
 	check(controls.sprint_button.get_global_rect().position.y > screen.y * 0.7, "the sprint button moves to the free corner")
@@ -2708,16 +2759,16 @@ func test_tap_to_shoot() -> void:
 	check(player.ammo == ammo - 1, "taps go through the minimap, which covers ground close to the player")
 	await frames(20)
 	ammo = player.ammo
-	for control: Control in [game.hud.hotbar._slots[0], controls.sprint_button, game.admin.open_button]:
+	for control: Control in [game.hud.hotbar._slots[0], controls.sprint_button, game.settings.open_button]:
 		touch(1, control.get_global_rect().get_center(), true)
 		await frames(3)
 		touch(1, Vector2.ZERO, false)
 		await frames(3)
-	check(player.ammo == ammo, "taps on the hotbar, sprint button and Admin button do not shoot")
+	check(player.ammo == ammo, "taps on the hotbar, sprint button and gear do not shoot")
 	touch(0, Vector2.ZERO, false)
 	await frames(2)
 
-	paused = false # the tap on the Admin button opened the menu
+	game.settings.close() # the tap on the gear opened it
 	controls._set_touch_mode(false)
 	check(absf(across.call() - 0.5) < 0.01, "keyboard and mouse put the player back in the middle")
 	controls.set_style(TouchControls.DEFAULT_STYLE)

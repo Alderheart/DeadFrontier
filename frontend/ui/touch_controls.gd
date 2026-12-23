@@ -1,6 +1,6 @@
 class_name TouchControls
 extends Control
-## Controls for thumbs, in one of several styles picked in the admin menu. In all
+## Controls for thumbs, in one of several styles picked in the settings. In all
 ## of them a floating stick on the left half of the screen moves the player. It
 ## starts where the thumb lands. Also decides between touch controls and
 ## keyboard and mouse.
