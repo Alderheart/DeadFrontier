@@ -164,7 +164,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - From outside, no building is taller than the three floors that can be climbed inside, even where the real one is. Parts of a house that have only a ground floor stay low.
 - A female zombie has 18 health and a male 35. She is also drawn 6% shorter.
 - A fat male has 70 health and a fat female 45: four and three hits from the M1911. About one zombie in five is fat. They are as fast as the others.
-- One zombie in 26 is muscular. The man has 140 health and the woman 100: eight and six hits from the M1911. They hit for 42 and 36, and wind up about as fast as a standard zombie. They always run, at 7.0 and 7.4 m/s, so a player who walks (5.4) is caught and one who sprints (8.6) gets away. They walk at 4.0.
+- One zombie in 26 is muscular. The man has 140 health and the woman 100: eight and six hits from the M1911. They hit for 42 and 36, so one hit to the head or two to the torso kill, and wind up about as fast as a standard zombie. They always run, at 7.0 and 7.4 m/s, so a player who walks (5.4) is caught and one who sprints (8.6) gets away. They walk at 4.0.
 - 15% of standard zombies run, at about 4.7 m/s, and 8% of fat ones, at about 3.9. Whether one does shows only once it is after the player: to a noise they all walk.
 - The player starts with the Bobcat. It kills a male zombie in four hits and a female in two. The M1911 takes two and one. The Glock 19 takes three and two, and a full one kills the most before reloading. Ammo type does nothing yet.
 - Zombies hear the Bobcat from 18 m, and the other two from 25 m, because a .22 is quieter.
