@@ -8,17 +8,17 @@ Mark said on 2026-12-23 that the game will be multiplayer: small groups first, o
 | --- | --- | --- |
 | 1 | **Shared world:** seed, starting place and exact map come from the backend | Done |
 | 2 | **Game server and movement:** two people walking in the same street | Done |
-| 3 | **Zombies and combat** | Next |
-| 4 | **Items, ammo, health, energy, thirst, hunger, and the admin menu's powers** | |
+| 3 | **Zombies and combat** | Done |
+| 4 | **Items, ammo, health, energy, thirst, hunger, and the admin menu's powers** | Next |
 | 5 | **Getting together:** names, inviting friends, rejoining | |
 
 Other threads change the game meanwhile. Before changing something in the system being moved, ask the thread "Move game to multiplayer backend".
 
 ## The short version
 
-Today every phone runs its own complete game. The backend gives everyone in a game the same world, serves stats, and stores the bars exactly as the phone reports them. Each game has a server of its own, which knows where the players are and shows them to each other, but not yet their zombies or shots.
+Everyone in a game has the same world, sees the others and fights the same zombies, which run on the game's own server. Each phone still keeps its player's health, bars, ammo and items, and the backend stores the bars exactly as the phone reports them.
 
-- **Must move to a server:** everything about zombies, every hit and all damage, ammo and reloading, the four bars, what everyone carries, and the admin menu's powers.
+- **Must move to a server:** ammo and reloading, the four bars, what everyone carries, and the admin menu's powers.
 - **Must be identical on the server and every phone:** the map, houses, furniture and cars. The same code builds them in both places, from the seed and map the backend gives. See [the game guide](game-guide.md#a-run-maingd).
 - **Stays on the phone:** drawing, camera, controls, minimap, blood, ragdolls, bullet trails and menus.
 
@@ -40,17 +40,11 @@ It used about 230 MB of memory. So one small group fits easily, and running the 
 | What | Today | What has to change |
 | --- | --- | --- |
 | **Sprinting** | The server checks that nobody is faster than a sprint, but not whether they have the energy | The server counts energy, with the other bars |
-| **Shooting** | `Player.shoot()` picks the stray, casts the ray, and damages the zombie | The server does all three, and checks fire rate, ammo and reloading. It must allow for the shooter seeing zombies slightly in the past. The phone shows flash and trail at once |
-| **Melee** | `Player.strike()` finds and hits zombies on the phone | The server runs the swing's timing and decides who is hit. The short freeze on a hit becomes only a picture |
-| **Damage, stagger and death** | The zombie calls `Player.take_damage()` directly | Decided on the server and sent to everyone near |
-| **Zombies** | `zombie.gd` thinks, moves and attacks, with one `target`: the one player | Runs only on the server; phones draw what they are told. It must choose between players, and needs a rule for when its target dies or leaves, as it never gives up a chase now |
-| **Spawning** | `main.gd` fills a chunk out of sight of one player, 50 at most in the whole game | Out of sight of every player, with a limit that suits a group. Phones cannot work zombies out from the seed, because where they appear also depends on where the player is |
-| **What has been killed** | Leaving a chunk empties it, and coming back fills it again (`_empty()`) | The server keeps a chunk while anyone is near and remembers it afterwards |
-| **Corpses that get up** | Each phone decides when, by its own player (`corpse.gd`, `risen`) | The server decides, by whichever player comes near. Phones must not be told which bodies can rise |
-| **Noise** | `shoot()` tells every zombie | The same, on the server, for any player's shot |
+| **Shooting and melee** | The server checks what the phone says was hit, but not ammo, reloading or energy, and takes the phone's word for how much hurt arms weaken a blow | It checks those too |
+| **Damage and death** | The server says how hard a zombie hit. The phone works out the part of the body and the armor, and says when its player is dead | Decided on the server |
 | **Health, energy, thirst, hunger** | The phone changes them, and reports them every five seconds. The backend checks only that they are in range | The server changes them. The phone only shows them |
 | **Items, ammo, hotbar** | Exist only on the phone, and are lost on a reload | The server holds them and allows or refuses each move. Without this, items can be duplicated. The rules are already being split from the screen into `Belongings`, in the open inventory pull requests |
-| **Admin menu** | Everyone sees it: go anywhere, be invincible, clear zombies, give items. It acts on the phone | The server must do these, and only for people who are allowed. Otherwise anyone can use them on everyone |
+| **Admin menu** | Everyone sees it: go anywhere, be invincible, clear zombies, give items. It acts on the phone, and clearing zombies on the server for anyone who asks | The server must do these, and only for people who are allowed. Otherwise anyone can use them on everyone |
 | **Who a player is** | A random id in the browser, which is also the only proof of being that player | Other players must never see it. Give each a separate public id and a name. Accounts can come later |
 
 Finding weapons, ammo with weight and cost, and food are planned but not built. They should start out on the server.
@@ -63,6 +57,12 @@ Finding weapons, ammo with weight and cost, and food are planned but not built. 
 - A test should compare what a phone builds with what the server builds. Rounding could differ between them.
 - If joining fails because of a bad connection, the phone starts a game of its own.
 
+## Still open about zombies
+
+- A chunk that everyone has left forgets who was killed there, and is filled again when someone comes back. In a lasting world the server should remember.
+- Phones are told about zombies in dark buildings nearby, though they do not show them. A cheater could.
+- Everyone starts in the same spot, and a game that is under way can be joined by anyone with its address, also by someone who has just died in it and reloads the page.
+
 ## What stays on the phone
 
 - **Drawing:** chunk meshes, shaders, dark insides, trees, plants, furniture meshes, and the camera's tilt.
@@ -74,15 +74,12 @@ Finding weapons, ammo with weight and cost, and food are planned but not built. 
 
 To make cheating harder, the server should send a phone only what is near it, and no zombies in dark buildings the player has not entered.
 
-**Already in the right place:** stats of guns, melee weapons and zombies, the admin site, map data and address lookups. One change: a game should use one set of stats, held by the server, instead of each phone asking for its own.
+**Already in the right place:** stats of guns, melee weapons and zombies, the admin site, map data and address lookups. Damage goes by the server's stats, but phones still ask for their own to show and to aim with.
 
 ## What multiplayer breaks
 
-- **Pausing.** For now a paused player stands still for the others. The inventory, the admin menu and an upright phone all pause the game (`_fit_screen()`). A shared game cannot pause, so a player can be attacked while sorting a bag.
-- **Restarting.** Dying reloads the whole scene, and starts a new game away from the group.
-- **What one player sees decides what happens.** `Town` hides zombies by the building the one player is in, and that same `visible` decides whether a corpse may rise and what a shot can be aimed at. What is true and what one player sees must be separated.
-- **One of everything.** `Zombie.target`, `Corpse.target`, the camera and the screen all assume one player.
-- **Updates.** A new build ends no game by itself, but people with the old page and the new one cannot meet until all have reloaded, and are told so. A change to the backend cuts every connection for a few seconds.
+- **What one player sees decides what happens.** `Town` hides zombies by the building the one player is in, and that same `visible` decides what a shot can be aimed at. That is right for the phone's own controls, but nothing on the server may ask it.
+- **Updates.** A new build ends no game by itself, but a change to the backend cuts every connection for a few seconds. Those who still have the old page then go on alone, and are told to reload.
 
 ## Writing new features meanwhile
 
@@ -93,8 +90,6 @@ Keep what happens apart from how it is shown. A function that changes health, it
 Ask Mark when the work reaches one of these. Do not guess.
 
 - How many can be in a group. The server stops at eight for now, only to protect itself.
-- Whether players can hurt each other.
-- What happens when one dies: watch, come back, or be revived. And whether the run ends only when all are dead.
 - What a player keeps from one run to the next.
 - Whether players need accounts, or an invite link and a name are enough.
 - Whether single-player without a connection must keep working.

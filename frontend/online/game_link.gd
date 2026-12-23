@@ -1,36 +1,70 @@
 class_name GameLink
 extends Node
 ## The phone's connection to the game server, which it opens through the backend. Says
-## where the player is, and shows the others. The player is moved here, at once, and the
-## server only puts them back if they could not have got there.
+## where the player is and what their attacks hit, and shows the others and the zombies.
+## The player is moved here, at once, and the server only puts them back if they could
+## not have got there.
 ##
-## Without a connection the game plays on alone, and this keeps trying.
+## The server runs the zombies, so nothing goes on without it. While the connection is
+## gone the game stands still, and if it does not come back, this gives up and the player
+## goes on alone.
 
+## Seconds between tries.
 const FIRST_WAIT := 1.0
-const LONGEST_WAIT := 60.0
-## Most seconds between tries while the others have another build of the game.
-const OTHER_BUILD_WAIT := 8.0
+const LONGEST_WAIT := 4.0
 ## A connection that has not opened by then never will. The server may have to start.
 const OPENING_TIME := 25.0
+## Seconds of trying to get back in before the player goes on alone.
+const PATIENCE := 25.0
+## So many tries that fail at once, before ever getting in, and there is no server.
+const MOST_TRIES := 3
+## The server says something many times a second. After this long without, the game
+## stands still, ...
+const QUIET := 2.0
+## ... and after this long the connection counts as gone.
+const DEAF := 10.0
 ## How quickly the idea of the server's clock follows when messages take longer.
 const CLOCK_DRIFT := 0.02
 
 ## Tells the player something, for some seconds.
 signal said(text: String, seconds: float)
+## The first others have come, the last have gone, or someone watched has left.
+signal others_changed
+## `holding` changed.
+signal held
+## There is no getting back in. Not sent before start().
+signal gave_up
+## The player is dead and sees this one now.
+signal watching(other: OtherPlayer)
+## Everyone is dead. `next` is for ServedGame.go_on_to().
+signal ended(next: Dictionary)
 
 ## The same person after a dropped connection. Not the id in PlayerRecord, which is
 ## secret and the same in every tab.
 static var _key := ""
 
 var player: Player
+## Where the zombies go. It must be in the scene by start().
+var horde: Horde
 var others := {}
+## True while the game has to stand still, waiting for the server.
+var holding := false
+var _zombies := {}
+## Where bodies got up before there was a horde to tell.
+var _risen: Array[Vector3] = []
 var _address := ""
 var _socket: WebSocketPeer
 var _greeted := false
 var _welcomed := false
+var _started := false
+var _given_up := false
+var _tries := 0
 var _opening := 0.0
 var _wait := 0.0
 var _next_wait := FIRST_WAIT
+## Seconds since the server last said something, and since it was last there at all.
+var _silence := 0.0
+var _gone_for := 0.0
 var _since_sent := 0.0
 var _look := {}
 var _put_back := 0
@@ -56,16 +90,37 @@ func open_at(address: String, who: Player) -> void:
 		_key = Crypto.new().generate_random_bytes(16).hex_encode()
 	_address = address
 	player = who
+	player.fired.connect(_on_fired)
+	player.struck.connect(_on_struck)
 	set_physics_process(true)
 	_connect()
 
 
+## Waits until it is in the game. False if that takes longer, or cannot be.
+func join(seconds: float) -> bool:
+	var until := _now() + seconds
+	while not _welcomed and not _given_up and _now() < until:
+		await get_tree().physics_frame
+	return _welcomed
+
+
+## The player is on their streets now, so the server may hear where.
+func start(whose: Horde) -> void:
+	horde = whose
+	horde.risen_at.append_array(_risen)
+	_started = true
+	_silence = 0.0
+
+
 func _connect() -> void:
 	_socket = WebSocketPeer.new()
+	# Many zombies can come near at once.
+	_socket.inbound_buffer_size = 1 << 18
 	_greeted = false
 	_welcomed = false
 	_has_clock = false
 	_opening = 0.0
+	_silence = 0.0
 	_put_back = 0
 	if _socket.connect_to_url(_address) != OK:
 		_lost()
@@ -76,6 +131,11 @@ func is_open() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	if _started and not _welcomed:
+		_gone_for += delta
+		if _gone_for > PATIENCE:
+			_give_up("The connection was lost, so you are on your own now.")
+			return
 	if _socket == null:
 		_wait -= delta
 		if _wait <= 0.0:
@@ -86,8 +146,10 @@ func _physics_process(delta: float) -> void:
 	if state == WebSocketPeer.STATE_OPEN and not _greeted:
 		_greeted = true
 		_look = OtherPlayer.look_of(player)
-		_socket.send(Wire.json(Wire.FromPhone.HELLO, { "build": Wire.build(), "key": _key, "look": _look }))
-	while _socket.get_available_packet_count() > 0:
+		_say(Wire.FromPhone.HELLO, { "build": Wire.build(), "key": _key, "look": _look })
+	_silence += delta
+	while _socket and _socket.get_available_packet_count() > 0:
+		_silence = 0.0
 		_hear(_socket.get_packet())
 	if state == WebSocketPeer.STATE_CLOSED:
 		_lost()
@@ -97,13 +159,31 @@ func _physics_process(delta: float) -> void:
 		if _opening > OPENING_TIME:
 			_lost()
 		return
+	if not _started:
+		return
+	if _silence > DEAF:
+		_lost()
+		return
+	_hold(_silence > QUIET)
 	_since_sent += delta
 	if _since_sent >= 1.0 / Wire.RATE - 0.001:
 		_since_sent = 0.0
 		_tell()
-	var now := _now() + _clock - OtherPlayer.DELAY
+	var now := _shown_time()
 	for other: OtherPlayer in others.values():
 		other.show_at(now)
+
+
+func _hold(wait: bool) -> void:
+	if wait == holding:
+		return
+	holding = wait
+	held.emit()
+
+
+func _say(kind: Wire.FromPhone, value: Dictionary) -> void:
+	if _socket and _socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		_socket.send(Wire.json(kind, value))
 
 
 ## Sends where the player is, and how they look if that changed.
@@ -111,7 +191,7 @@ func _tell() -> void:
 	var look := OtherPlayer.look_of(player)
 	if look != _look:
 		_look = look
-		_socket.send(Wire.json(Wire.FromPhone.LOOK, look))
+		_say(Wire.FromPhone.LOOK, look)
 	var pose := Wire.Pose.new()
 	pose.at = player.global_position
 	pose.turn = player.global_rotation.y
@@ -120,12 +200,35 @@ func _tell() -> void:
 		pose.flags |= Wire.Pose.AIMING
 	if player.model.tracking:
 		pose.flags |= Wire.Pose.TRACKING
-	if player.health <= 0.0:
+	if not player.is_alive():
 		pose.flags |= Wire.Pose.DEAD
+	if get_tree().paused and not holding:
+		pose.flags |= Wire.Pose.PAUSED
 	var out := Wire.start(Wire.FromPhone.MOVED)
 	out.put_u8(_put_back)
 	Wire.put_pose(out, pose)
 	_socket.send(out.data_array)
+
+
+func _on_fired(with: Gun, to: Vector3, zombie: Zombie) -> void:
+	var shot := { "gun": with.id, "to": Wire.list(to) }
+	if zombie and zombie.remote:
+		shot.zombie = zombie.remote.id
+		shot.at = Wire.list(to)
+	_say(Wire.FromPhone.SHOT, shot)
+
+
+func _on_struck(with: MeleeWeapon, hits: Array[Array]) -> void:
+	var told := []
+	for hit in hits:
+		if hit[0].remote:
+			told.append({ "zombie": hit[0].remote.id, "at": Wire.list(hit[1]) })
+	_say(Wire.FromPhone.BLOW, { "weapon": with.id, "keeps": player.body.keeps("melee_damage"), "hits": told })
+
+
+## The admin menu's.
+func clear_zombies() -> void:
+	_say(Wire.FromPhone.CLEAR, {})
 
 
 func _hear(message: PackedByteArray) -> void:
@@ -133,11 +236,8 @@ func _hear(message: PackedByteArray) -> void:
 		return
 	var from := StreamPeerBuffer.new()
 	from.data_array = message
-	match from.get_u8():
-		Wire.FromServer.WELCOME:
-			_welcomed = true
-			_next_wait = FIRST_WAIT
-			_other_builds = 0
+	var kind := from.get_u8()
+	match kind:
 		Wire.FromServer.OTHERS:
 			var time := from.get_u32() / 1000.0
 			_set_clock(time)
@@ -145,16 +245,108 @@ func _hear(message: PackedByteArray) -> void:
 				var id := from.get_u16()
 				var pose := Wire.get_pose(from)
 				_other(id).hear(time, pose)
-		Wire.FromServer.LOOKS:
-			var told := Wire.read_json(message)
-			_other(int(told.get("id", 0))).use_look(told.get("look"))
-		Wire.FromServer.LEFT:
-			_forget(int(Wire.read_json(message).get("id", 0)))
+		Wire.FromServer.ZOMBIES:
+			var time := from.get_u32() / 1000.0
+			_set_clock(time)
+			while from.get_available_bytes() >= 2 + Wire.ZOMBIE_BYTES:
+				var id := from.get_u16()
+				var state := Wire.get_zombie(from)
+				if is_instance_valid(_zombies.get(id)):
+					_zombies[id].remote.hear(time, state)
 		Wire.FromServer.PUT_BACK:
 			_put_back = from.get_u8()
 			player.global_position = Wire.get_place(from)
 			player.velocity = Vector3.ZERO
 			player.reset_physics_interpolation()
+		_:
+			_hear_of(kind, Wire.read_json(message))
+
+
+## The same for what comes as JSON.
+func _hear_of(kind: int, told: Dictionary) -> void:
+	var id := int(told.get("id", 0))
+	match kind:
+		Wire.FromServer.WELCOME:
+			_welcomed = true
+			_next_wait = FIRST_WAIT
+			_other_builds = 0
+			_tries = 0
+			_gone_for = 0.0
+			for known: int in _zombies.keys():
+				_remove_zombie(known) # the server tells of them anew
+			for at: Array in told.get("risen", []):
+				_remove_body(Wire.place(at))
+			_hold(false)
+		Wire.FromServer.LOOKS:
+			_other(id).use_look(told.get("look"))
+		Wire.FromServer.LEFT:
+			_forget(id)
+		Wire.FromServer.ZOMBIE:
+			_add_zombie(id, told)
+		Wire.FromServer.GONE:
+			_remove_zombie(id)
+		Wire.FromServer.DIED:
+			if is_instance_valid(_zombies.get(id)):
+				_zombies[id].die(Wire.place(told.push), Wire.place(told.at))
+			_zombies.erase(id)
+		Wire.FromServer.RISEN:
+			_remove_body(Wire.place(told.at))
+		Wire.FromServer.HURT:
+			player.take_damage(told.damage)
+		Wire.FromServer.STAGGERED:
+			player.stagger(told.seconds, Wire.place(told.push))
+		Wire.FromServer.SHOTS:
+			var to := Wire.place(told.to)
+			if others.has(id):
+				others[id].show_shot(to, told.power, told.reach)
+				if told.hit and Blood.current:
+					Blood.current.shot(to, others[id].global_position.direction_to(to), told.power)
+		Wire.FromServer.BLOWS:
+			_show_blows(id, told)
+		Wire.FromServer.WATCH:
+			watching.emit(_other(id))
+		Wire.FromServer.OVER:
+			ended.emit(told)
+
+
+func _show_blows(id: int, told: Dictionary) -> void:
+	if not others.has(id) or not Blood.current:
+		return
+	for item in Item.all():
+		if item.id == told.weapon and item is MeleeWeapon:
+			for hit: Dictionary in told.hits:
+				Blood.current.struck(Wire.place(hit.at), Wire.place(hit.away), -others[id].global_basis.x, item)
+
+
+func _add_zombie(id: int, told: Dictionary) -> void:
+	if horde == null or _zombies.has(id):
+		return
+	var zombie: Zombie = Horde.ZOMBIE.instantiate()
+	zombie.remote = ZombiePuppet.new()
+	zombie.remote.id = id
+	zombie.remote.clock = _shown_time
+	zombie.kind = int(told.kind) as Zombie.Kind
+	zombie.walk = int(told.walk)
+	zombie.pace = told.pace
+	zombie.run_luck = told.luck
+	zombie.rises_with = told.rises
+	zombie.rises_facing = told.turn
+	horde.add(zombie, Wire.place(told.at))
+	zombie.rotation.y = told.turn
+	_zombies[id] = zombie
+
+
+func _remove_zombie(id: int) -> void:
+	if is_instance_valid(_zombies.get(id)):
+		_zombies[id].queue_free()
+	_zombies.erase(id)
+
+
+func _remove_body(at: Vector3) -> void:
+	if horde:
+		horde.remove_body(at)
+	else:
+		_risen.append(at)
 
 
 ## The message that took the least time says best what the server's clock is.
@@ -162,6 +354,11 @@ func _set_clock(time: float) -> void:
 	var ahead := time - _now()
 	_clock = ahead if not _has_clock or ahead > _clock else lerpf(_clock, ahead, CLOCK_DRIFT)
 	_has_clock = true
+
+
+## What time it is on the server's clock for what is seen here.
+func _shown_time() -> float:
+	return _now() + _clock - OtherPlayer.DELAY
 
 
 static func _now() -> float:
@@ -179,6 +376,7 @@ func _other(id: int) -> OtherPlayer:
 		# Beside the player and not in here, so that they stand still with the rest of
 		# the picture while the game is paused.
 		player.get_parent().add_child(other)
+		others_changed.emit()
 	return others[id]
 
 
@@ -186,35 +384,59 @@ func _forget(id: int) -> void:
 	if others.has(id):
 		others[id].leave()
 		others.erase(id)
+		others_changed.emit()
 
 
 func _lost() -> void:
 	var code := _socket.get_close_code()
 	var reason := _socket.get_close_reason()
+	_socket.close()
 	_socket = null
 	_welcomed = false
 	for id: int in others.keys():
 		_forget(id)
+	_tries += 1
 	if code == Wire.CLOSE_FULL:
-		said.emit("This game is full, so you are on your own.", 6.0)
-		set_physics_process(false)
-		return
-	if code == Wire.CLOSE_REPLACED:
-		set_physics_process(false)
+		_give_up("This game is full, so you are on your own.")
 		return
 	if code == Wire.CLOSE_OTHER_BUILD:
 		# The first time it may be the server that is old, and then it makes way.
 		_other_builds += 1
 		if reason == "others":
-			# Whichever of them is behind, this helps. Keep asking until they have.
-			if _other_builds == 1:
-				said.emit("The game was updated. Everyone here must reload the page to play together.", 10.0)
-			_next_wait = minf(_next_wait, OTHER_BUILD_WAIT)
-		elif _other_builds > 2:
-			set_physics_process(false)
+			_give_up("The game was updated, so you are on your own. Everyone must reload the page to play together.")
 			return
+		if _other_builds > 2:
+			_give_up("The game was updated. Reload the page to play with others.")
+			return
+	elif not _started and _tries >= MOST_TRIES:
+		_give_up("Couldn't reach the game server, so you are on your own.")
+		return
+	if _started:
+		_hold(true)
 	_wait = _next_wait
 	_next_wait = minf(_next_wait * 2.0, LONGEST_WAIT)
+
+
+## Ends all this. The player goes on without the others.
+func _give_up(why: String) -> void:
+	_given_up = true
+	close()
+	said.emit(why, 8.0)
+	if _started:
+		gave_up.emit()
+
+
+func close() -> void:
+	set_physics_process(false)
+	_welcomed = false
+	if _socket:
+		_socket.close()
+		_socket = null
+	for id: int in others.keys():
+		_forget(id)
+	for id: int in _zombies.keys():
+		_remove_zombie(id)
+	_hold(false)
 
 
 func _exit_tree() -> void:

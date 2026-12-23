@@ -2,6 +2,8 @@ class_name Zombie
 extends CharacterBody3D
 
 signal died
+## It was hit so hard that it died: the speed it is thrown at, and from where.
+signal killed(knockback: Vector3, at: Vector3)
 
 ## Investigating zombies heard a gunshot or a blow and are walking to where it was.
 ## Rising ones were lying dead (see Corpse) and are getting up.
@@ -11,6 +13,8 @@ enum Kind { MALE, FEMALE, FAT_MALE, FAT_FEMALE, MUSCULAR_MALE, MUSCULAR_FEMALE, 
 ## The parts of an attack. Once the strike starts it can no longer turn, so the
 ## player can step aside.
 enum Attack { NONE, WINDUP, STRIKE, RECOVERY }
+## What its body is doing, for phones that are only told about it.
+enum Act { IDLE, WALK, RUN, WINDUP, STRIKE, RECOVERY, STAGGER, RISE }
 
 ## Each kind's stats as the game holds them. Use type_of(), which has the backend's.
 const TYPES := {
@@ -65,7 +69,21 @@ const HEARD_COLOR := Color(1, 0.85, 0.3)
 const REPATH_INTERVAL := 0.25
 const PATH_POINT_REACHED := 0.6
 
-var target: Player
+## The one it is after, or was last.
+var target: Survivor
+## Everyone it can go after. Without any it knows only its target.
+var survivors: Array[Survivor] = []
+## Set on a phone when the game server runs this zombie, which then only shows it.
+var remote: ZombiePuppet
+## The group it joins. See Horde.
+var group := "zombies"
+## False where nobody sees it die.
+var leaves_body := true
+var act := Act.IDLE
+## How long an act takes that has an end, in seconds.
+var act_time := 0.0
+## Goes up with each new act, so that two in a row can be told apart.
+var act_count := 0
 ## Finds paths. Without it, zombies head straight for the player.
 var town: Town
 ## Set while the ground under the zombie is not built.
@@ -143,7 +161,7 @@ func refresh_type() -> void:
 
 
 func _ready() -> void:
-	add_to_group("zombies")
+	add_to_group(group)
 	refresh_type()
 	model.become(kind, walk)
 	if kind == Kind.CRAWLER:
@@ -153,32 +171,38 @@ func _ready() -> void:
 		rotation.y = rises_facing
 		state = State.RISING
 		_rise_left = model.rise(rises_with)
+		_note(Act.RISE, _rise_left)
 
 
 func _physics_process(delta: float) -> void:
+	if remote:
+		remote.show_on(self)
+		return
 	_cooldown -= delta
 	if state == State.RISING:
 		_rise_left -= delta
 		if _rise_left <= 0.0:
 			state = State.IDLE
-			if target and target.health > 0.0:
+			_choose_target()
+			if target and target.is_alive():
 				alert()
 		return
-	if target == null or target.health <= 0.0 or frozen:
+	_choose_target()
+	if target == null or not target.is_alive() or frozen:
 		_attack = Attack.NONE
-		model.idle()
+		perform(Act.IDLE)
 		return
 	if _stagger_left > 0.0:
 		_reel(delta)
 		return
 	if state == State.IDLE:
-		model.idle()
+		perform(Act.IDLE)
 		_idle(delta)
 		return
 	if state == State.INVESTIGATING and _notices_target():
 		alert()
 	if _reaction > 0.0:
-		model.idle()
+		perform(Act.IDLE)
 		_reaction -= delta
 		alert_mark.visible = _reaction > 0.0
 		return
@@ -193,10 +217,53 @@ func _physics_process(delta: float) -> void:
 		if _cooldown <= 0.0:
 			_start_part(Attack.WINDUP)
 		else:
-			model.idle()
+			perform(Act.IDLE)
 			_turn_to_target(delta)
 		return
 	_walk_to(target.global_position, delta)
+
+
+## Shows what it does now. The same one again goes on, unless it is one with an end.
+func perform(which: Act, seconds := 0.0) -> void:
+	if which != act or which > Act.RUN:
+		_note(which, seconds)
+	match which:
+		Act.IDLE: model.idle()
+		Act.WALK: model.walk(speed)
+		Act.RUN: model.run(run_speed)
+		Act.STAGGER: model.stagger(seconds)
+		Act.RISE: model.rise(rises_with)
+		_: model.attack(which - Act.WINDUP, seconds)
+
+
+func _note(which: Act, seconds: float) -> void:
+	act = which
+	act_time = seconds
+	act_count += 1
+
+
+## Goes after the nearest survivor, but does not change its mind in a chase until
+## that one is dead or gone.
+func _choose_target() -> void:
+	if state == State.CHASING and _is_there(target) and target.is_alive():
+		return
+	var chased := target
+	var nearest := INF
+	for one in survivors:
+		var away := global_position.distance_to(one.global_position)
+		if one.is_alive() and away < nearest:
+			nearest = away
+			target = one
+	if not _is_there(target):
+		target = null
+	if state == State.CHASING and target != chased and target:
+		# It has to notice the next one first.
+		state = State.IDLE
+		_attack = Attack.NONE
+
+
+func _is_there(one: Variant) -> bool:
+	return is_instance_valid(one) and (survivors.is_empty() or survivors.has(one))
 
 
 func _update_attack(delta: float) -> void:
@@ -222,7 +289,7 @@ func _start_part(part: Attack) -> void:
 	_attack = part
 	_attack_time = 0.0
 	_has_struck = _has_struck and part != Attack.WINDUP
-	model.attack(part - 1, _part_time())
+	perform((Act.WINDUP + part - Attack.WINDUP) as Act, _part_time())
 
 
 ## Seconds the current part of the attack takes.
@@ -275,15 +342,12 @@ func _walk_to(goal: Vector3, delta: float) -> void:
 	if town:
 		global_position.y = town.height_at(global_position)
 	look_at(global_position + direction)
-	if running:
-		model.run(run_speed)
-	else:
-		model.walk(speed)
+	perform(Act.RUN if running else Act.WALK)
 
 
 ## Wakes the zombie. It chases the player from then on.
 func alert() -> void:
-	if state == State.CHASING or state == State.RISING:
+	if state == State.CHASING or state == State.RISING or target == null:
 		return
 	state = State.CHASING
 	meet()
@@ -298,7 +362,7 @@ func meet() -> void:
 ## Tells the zombie there was a gunshot or a blow at `at`. Sound goes through walls. It walks
 ## there, and only chases if it sees the player on the way.
 func hear(at: Vector3, hearing_range: float) -> void:
-	if state == State.CHASING or state == State.RISING or global_position.distance_to(at) > hearing_range:
+	if remote or state == State.CHASING or state == State.RISING or global_position.distance_to(at) > hearing_range:
 		return
 	_heard_at = at
 	_search_left = SEARCH_TIME
@@ -313,12 +377,18 @@ func hear(at: Vector3, hearing_range: float) -> void:
 func _react(mark: String, color: Color, toward: Vector3) -> void:
 	_reaction = type.reaction_time
 	_repath = 0.0
-	alert_mark.text = mark
-	alert_mark.modulate = color
-	alert_mark.show()
+	show_mark(mark, color)
 	toward.y = global_position.y
 	if not toward.is_equal_approx(global_position):
 		look_at(toward)
+
+
+## Shows "!" or "?" overhead, or nothing for an empty text.
+func show_mark(mark: String, color := SAW_COLOR) -> void:
+	alert_mark.visible = not mark.is_empty()
+	if alert_mark.visible:
+		alert_mark.text = mark
+		alert_mark.modulate = color
 
 
 func _investigate(delta: float) -> void:
@@ -329,13 +399,28 @@ func _investigate(delta: float) -> void:
 	_walk_to(_heard_at, delta)
 
 
+## Looks for anyone near enough to see, who then is its target.
 func _notices_target() -> bool:
-	return global_position.distance_to(target.global_position) <= type.notice_range and _can_see_target()
+	if _notices(target):
+		return true
+	for one in survivors:
+		if one != target and one.is_alive() and _notices(one):
+			target = one
+			return true
+	return false
+
+
+func _notices(one: Survivor) -> bool:
+	return global_position.distance_to(one.global_position) <= type.notice_range and _can_see(one)
 
 
 func _can_see_target() -> bool:
+	return _can_see(target)
+
+
+func _can_see(one: Survivor) -> bool:
 	var eyes := Vector3.UP * EYES
-	var query := PhysicsRayQueryParameters3D.create(global_position + eyes, target.global_position + eyes, WALL_MASK)
+	var query := PhysicsRayQueryParameters3D.create(global_position + eyes, one.global_position + eyes, WALL_MASK)
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
@@ -353,7 +438,7 @@ func _idle(delta: float) -> void:
 ## do nothing else meanwhile. Being hit again starts it over. One that is still
 ## getting up is too low to reel, so there a blow only hurts.
 func stagger(seconds: float, push: Vector3) -> void:
-	if health <= 0.0 or state == State.RISING:
+	if remote or health <= 0.0 or state == State.RISING:
 		return
 	_attack = Attack.NONE
 	_stagger_left = seconds
@@ -362,7 +447,7 @@ func stagger(seconds: float, push: Vector3) -> void:
 	_repath = 0.0
 	if not push.is_zero_approx():
 		look_at(global_position - push)
-	model.stagger(seconds)
+	perform(Act.STAGGER, seconds)
 
 
 ## Where its body is hit by something level that reached it at `at`.
@@ -390,23 +475,35 @@ func _reel(delta: float) -> void:
 
 ## Any hit breaks off an attack that has not landed yet.
 ## If this kills it, `knockback` is how fast, and which way, the body is thrown
-## from `at`, the spot that was hit.
-func take_damage(amount: float, knockback := Vector3.ZERO, at := global_position) -> void:
-	if health <= 0.0:
+## from `at`, the spot that was hit. It goes after whoever hit it, if it was not
+## after anyone yet.
+func take_damage(amount: float, knockback := Vector3.ZERO, at := global_position, by: Survivor = null) -> void:
+	if remote or health <= 0.0:
 		return
 	health -= amount
+	if by and state != State.CHASING:
+		target = by
 	if health <= 0.0:
-		remove_from_group("zombies")
-		died.emit()
-		# The body takes the model with it.
-		set_physics_process(false)
-		var floors: Array[Shape3D] = town.solid_floors_at(global_position) if town else []
-		Ragdoll.drop(model, get_parent(), floors, velocity if model.is_moving() else Vector3.ZERO, knockback, at)
-		queue_free()
-		if Blood.current:
-			Blood.current.death(at, knockback)
+		die(knockback, at)
 	else:
 		alert()
 		if is_attacking():
 			knockback.y = 0.0
 			stagger(FLINCH_TIME, knockback.normalized() * FLINCH_PUSH)
+
+
+## Leaves a body, thrown as in take_damage().
+func die(knockback: Vector3, at: Vector3) -> void:
+	health = 0.0
+	remove_from_group(group)
+	died.emit()
+	killed.emit(knockback, at)
+	set_physics_process(false)
+	queue_free()
+	if not leaves_body:
+		return
+	# The body takes the model with it.
+	var floors: Array[Shape3D] = town.solid_floors_at(global_position) if town else []
+	Ragdoll.drop(model, get_parent(), floors, velocity if model.is_moving() else Vector3.ZERO, knockback, at)
+	if Blood.current:
+		Blood.current.death(at, knockback)

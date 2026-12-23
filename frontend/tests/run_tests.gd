@@ -16,7 +16,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight",
-			"test_wire", "test_game_server", "test_several_players", "test_crawlers",
+			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
@@ -299,7 +299,7 @@ func test_house() -> void:
 	var inside := func(z: Zombie) -> bool: return town.building_at(z.global_position) == 0
 	var indoors := get_nodes_of_type(game).filter(inside)
 	var rng := RandomNumberGenerator.new()
-	game._spawn_zombie(town.point_inside(rng, 0), rng)
+	game.horde.spawn(town.point_inside(rng, 0), rng)
 	indoors = get_nodes_of_type(game).filter(inside)
 	check(not indoors.is_empty(), "zombies can wait in the house")
 	check(town.active_building == -1 and town.reveal_amount() == 0.0, "the house starts dark")
@@ -388,6 +388,7 @@ func test_camera_tilt() -> void:
 
 	# Aiming and spawning work from the steeper angle too, with the player off to the side.
 	rig.place_player(0.75)
+	game.horde.view_shift = rig.view_shift
 	check(absf(camera.unproject_position(rig.global_position).x / root.get_visible_rect().size.x - 0.75) < 0.01, "tap to shoot still draws the player on the right")
 	var worst := 0.0
 	for turn in 8:
@@ -400,7 +401,7 @@ func test_camera_tilt() -> void:
 	for x in range(-60, 61):
 		for z in range(-60, 61):
 			var spot := player.global_position + Vector3(x, 0, z)
-			if game._out_of_view(spot) and not camera.is_position_behind(spot) and root.get_visible_rect().has_point(camera.unproject_position(spot)):
+			if game.horde.out_of_view(spot) and not camera.is_position_behind(spot) and root.get_visible_rect().has_point(camera.unproject_position(spot)):
 				seen += 1
 	check(seen == 0, "and zombies are not placed in view (%d spots)" % seen)
 
@@ -2268,7 +2269,7 @@ func test_furnished_house() -> void:
 	zombie.global_position = town.point_inside(RandomNumberGenerator.new(), id, 1)
 	await frames(10)
 	check(not zombie.visible, "and a zombie up there does not show")
-	game._spawn_zombie(zombie.global_position, RandomNumberGenerator.new())
+	game.horde.spawn(zombie.global_position, RandomNumberGenerator.new())
 	var newcomer: Zombie = get_nodes_in_group("zombies")[-1]
 	check(not newcomer.visible, "not even in the frame it appears")
 	newcomer.free()
@@ -3578,19 +3579,19 @@ func test_landscape() -> void:
 func test_zombies_fill_the_map() -> void:
 	var game := await new_game()
 	var town: Town = game.town
-	check(game.populated.size() == town.chunks.size(), "every built chunk gets its zombies")
+	check(game.horde.populated.size() == town.chunks.size(), "every built chunk gets its zombies")
 	var player_at: Vector3 = game.player.global_position
 	var outdoors := get_nodes_of_type(game).filter(func(z: Zombie) -> bool: return town.building_at(z.global_position) < 0)
-	check(outdoors.all(func(z: Zombie) -> bool: return z.global_position.distance_to(player_at) >= game.MIN_SPAWN_DISTANCE - 0.01), "none appear in sight of the player")
+	check(outdoors.all(func(z: Zombie) -> bool: return z.global_position.distance_to(player_at) >= Horde.MIN_SPAWN_DISTANCE - 0.01), "none appear in sight of the player")
 	check(not game.hud.has_node("Status") and not game.hud.has_node("Health"), "no wave, zombie or kill counters")
 	# Leaving a chunk takes its waiting zombies away; coming back fills it again.
 	var chunk: Vector2i = town.chunks.keys()[0]
 	var in_chunk := func() -> int: return get_nodes_of_type(game).filter(func(z: Zombie) -> bool: return not z.is_queued_for_deletion() and WorldMap.chunk_of(Vector2(z.global_position.x, z.global_position.z)) == chunk).size()
 	var before: int = in_chunk.call()
-	game._empty(chunk)
-	check(in_chunk.call() == 0 and not game.populated.has(chunk), "a chunk left behind is emptied")
+	game.horde.empty(chunk)
+	check(in_chunk.call() == 0 and not game.horde.populated.has(chunk), "a chunk left behind is emptied")
 	await frames(1)
-	game._populate(chunk)
+	game.horde.populate(chunk)
 	check(in_chunk.call() == before, "and filled again on the way back (%d)" % before)
 	game.free()
 
@@ -3964,7 +3965,7 @@ func test_tap_to_shoot() -> void:
 	for x in range(-60, 61):
 		for z in range(-60, 61):
 			var spot := player.global_position + Vector3(x, 0, z)
-			if game._out_of_view(spot) and Rect2(Vector2.ZERO, screen).grow(-20.0).has_point(camera.unproject_position(spot)) and not camera.is_position_behind(spot):
+			if game.horde.out_of_view(spot) and Rect2(Vector2.ZERO, screen).grow(-20.0).has_point(camera.unproject_position(spot)) and not camera.is_position_behind(spot):
 				seen += 1
 	check(seen == 0, "zombies are not placed in view on the wide side (%d spots)" % seen)
 
@@ -4139,7 +4140,7 @@ func test_zombie_kinds() -> void:
 	var runners := 0
 	var others := 0
 	for i in 700:
-		game._spawn_zombie(Vector3(999, 0, 999), rng)
+		game.horde.spawn(Vector3(999, 0, 999), rng)
 		var zombie: Zombie = game.get_child(-1)
 		seen[[zombie.kind, zombie.walk]] = true
 		if zombie.kind in strong:
@@ -4950,7 +4951,7 @@ func test_turning() -> void:
 
 	# Shots go where the player aims at once, and the gun gets there right after.
 	var zombie_at := player.global_position + Vector3(4, 0, 0)
-	game._spawn_zombie(zombie_at, RandomNumberGenerator.new())
+	game.horde.spawn(zombie_at, RandomNumberGenerator.new())
 	var zombie: Zombie = get_nodes_in_group("zombies")[-1]
 	zombie.set_physics_process(false)
 	zombie.max_health = 1.0e6
@@ -4974,7 +4975,7 @@ func test_turning() -> void:
 
 ## Spawns a zombie at a spot and kills it with a shot from the player's gun.
 func shoot_dead(game: Node3D, at: Vector3, power: float) -> Ragdoll:
-	game._spawn_zombie(at, RandomNumberGenerator.new())
+	game.horde.spawn(at, RandomNumberGenerator.new())
 	var zombie: Zombie = get_nodes_in_group("zombies")[-1]
 	await frames(2)
 	zombie.health = 1.0
@@ -5048,7 +5049,7 @@ func test_ragdoll_limits() -> void:
 	var knees_wrong := 0
 	var elbows_wrong := 0
 	for i in Ragdoll.MAX_BODIES + 5:
-		game._spawn_zombie(Vector3(-20 + i % 5 * 3, 0, 20 + i / 5 * 3), rng)
+		game.horde.spawn(Vector3(-20 + i % 5 * 3, 0, 20 + i / 5 * 3), rng)
 		var zombie: Zombie = get_nodes_in_group("zombies")[-1]
 		var way := Vector3.FORWARD.rotated(Vector3.UP, i * 1.3)
 		zombie.take_damage(1000.0, way * (2.0 + i % 4 * 3.0), zombie.global_position + Vector3.UP * 1.4)
@@ -5096,7 +5097,7 @@ func test_ragdolls_on_stairs() -> void:
 			zombie.free()
 		for spot: Vector2 in [middle, top]:
 			var height := HousePlan.FLOOR_HEIGHT * (0.5 if spot == middle else 1.0)
-			game._spawn_zombie(Vector3(spot.x, height, spot.y), rng)
+			game.horde.spawn(Vector3(spot.x, height, spot.y), rng)
 			var zombie: Zombie = get_nodes_in_group("zombies")[-1]
 			var before := Time.get_ticks_usec()
 			zombie.take_damage(1000.0, Vector3(2, 0, 1), zombie.global_position + Vector3.UP * 1.4)
@@ -5165,7 +5166,7 @@ func test_corpse_places() -> void:
 	var rising := corpses.filter(func(c: Corpse) -> bool: return c.rises)
 	check(not rising.is_empty() and rising.size() < corpses.size(), "some of them can get up (%d of %d)" % [rising.size(), corpses.size()])
 	var chunk := WorldMap.chunk_of(Vector2(corpses[0].position.x, corpses[0].position.z))
-	game._empty(chunk)
+	game.horde.empty(chunk)
 	check(corpses[0].is_queued_for_deletion(), "a chunk left behind loses its corpses")
 	game.free()
 
@@ -5175,9 +5176,9 @@ func lay_corpse(game: Node3D, at: Vector3, clip: String, rises: bool) -> Corpse:
 	corpse.clip = clip
 	corpse.place = [at, clip]
 	corpse.position = at
-	corpse.target = game.player
+	corpse.survivors = game.horde.survivors
 	corpse.rises = rises
-	corpse.woke.connect(game._raise)
+	corpse.woke.connect(game.horde.raise)
 	game.add_child(corpse)
 	return corpse
 
@@ -5326,24 +5327,14 @@ func test_wire() -> void:
 ## Two phones meet on a server in this same process, over a real connection.
 func test_game_server() -> void:
 	print("Playing together")
-	var server_world := SubViewport.new() # with a physics world of its own
-	server_world.own_world_3d = true
-	root.add_child(server_world)
-	var server := GameServer.new()
-	server_world.add_child(server)
-	check(server.listen(), "the game server takes connections")
-	server.use_world(await fixture_world())
-	var game := await new_game(7, await fixture_world())
-	keep_one_zombie(game).queue_free()
+	var server := await _new_server()
+	var game := await _new_online_game(server)
 	var player: Player = game.player
-	var link := GameLink.new()
-	game.add_child(link)
-	GameLink._key = ""
-	link.open_at("ws://127.0.0.1:%d" % server.port, player)
+	var link: GameLink = game.link
 	# The second phone is only its connection.
 	var friend := WebSocketPeer.new()
 	friend.connect_to_url("ws://127.0.0.1:%d" % server.port)
-	check(await wait_until(func() -> bool: friend.poll(); return link.is_open() and friend.get_ready_state() == WebSocketPeer.STATE_OPEN), "both get in")
+	check(await wait_until(func() -> bool: friend.poll(); return friend.get_ready_state() == WebSocketPeer.STATE_OPEN), "both get in")
 	friend.send(Wire.json(Wire.FromPhone.HELLO, { "build": Wire.build(), "key": "a friend's own key", "look": { "body": "woman", "hand": "melee", "outfit": { "shirt": { "look": "tshirt", "tint": "ff0000" } } } }))
 	var spot := player.global_position + Vector3(1.0, 0.0, 0.0)
 	var say := func(at: Vector3, flags := 0, knows := 0) -> void:
@@ -5414,7 +5405,192 @@ func test_game_server() -> void:
 	check(old.get_close_code() == Wire.CLOSE_OTHER_BUILD and old.get_close_reason() == "others", "and told why")
 	check(not server.is_abandoned(), "the server runs on for those in it")
 	game.free()
-	server_world.free()
+	server.get_parent().free()
+
+
+## A game server on the test map, without zombies.
+func _new_server() -> GameServer:
+	var server_world := SubViewport.new() # with a physics world of its own
+	server_world.own_world_3d = true
+	server_world.process_mode = Node.PROCESS_MODE_ALWAYS # a menu on the phone does not stop it
+	root.add_child(server_world)
+	var server := GameServer.new()
+	server_world.add_child(server)
+	check(server.listen(), "the game server takes connections")
+	server.combat.horde.spawned.connect(func(zombie: Zombie) -> void:
+		if not zombie.has_meta("wanted"):
+			zombie.free.call_deferred())
+	server.use_world(await fixture_world(), 7)
+	return server
+
+
+## A phone that plays there.
+func _new_online_game(server: GameServer) -> Node3D:
+	var game := await new_game(7, await fixture_world())
+	for zombie in game.horde.zombies():
+		zombie.free()
+	GameLink._key = ""
+	game.link = GameLink.new()
+	game.add_child(game.link)
+	game.link.open_at("ws://127.0.0.1:%d" % server.port, game.player)
+	check(await game.link.join(5.0), "the phone gets in")
+	game.play_online()
+	return game
+
+
+## Only one of these keeps standing on the server.
+func _serve_zombie(server: GameServer, at: Vector3, kind := Zombie.Kind.MALE) -> Zombie:
+	var zombie: Zombie = Horde.ZOMBIE.instantiate()
+	zombie.set_meta("wanted", true)
+	zombie.kind = kind
+	server.combat.horde.add(zombie, at)
+	return zombie
+
+
+func test_served_zombies() -> void:
+	print("Zombies from the game server")
+	var server := await _new_server()
+	var game := await _new_online_game(server)
+	var player: Player = game.player
+	var link: GameLink = game.link
+	check(await wait_until(func() -> bool: return server.guests.size() == 1 and server.guests[0].body != null and server.town.is_built(player.global_position), 1500), "the server knows where the player is")
+	var seen := func() -> Zombie:
+		var all: Array = game.horde.zombies()
+		return all[0] if all.size() == 1 else null
+
+	# Showing them.
+	var zombie := _serve_zombie(server, player.global_position + Vector3(0, 0, -7))
+	zombie.type.notice_range = 0.0
+	check(await wait_until(func() -> bool: return seen.call() != null), "a zombie on the server comes to the phone")
+	var shown: Zombie = seen.call()
+	check(shown.remote != null and shown.kind == zombie.kind and shown.global_position.distance_to(zombie.global_position) < 0.3, "of the same kind and in the same place")
+
+	# Hitting them.
+	player.aim_at(shown.global_position)
+	player.gun.damage = 1.0 # the phone does not get to say how much
+	player.shoot()
+	var full := zombie.max_health
+	check(shown.health == shown.max_health, "the phone does not decide what a shot does")
+	check(await wait_until(func() -> bool: return zombie.health < full), "but the server does")
+	check(is_equal_approx(full - zombie.health, server.combat._items[player.gun.id].damage), "with its own idea of the gun")
+	check(zombie.state == Zombie.State.CHASING and zombie.target == server.guests[0].body, "and then it is after that player")
+	check(await wait_until(func() -> bool: return shown.state == Zombie.State.CHASING and shown.met and shown.alert_mark.visible), "which the phone shows")
+	check(await wait_until(func() -> bool: return shown.act == Zombie.Act.WALK, 600), "it comes walking")
+	check(await wait_until(func() -> bool: return player.health < player.max_health, 2400), "and hurts the player")
+	check(shown.global_position.distance_to(zombie.global_position) < 0.8, "from where it is seen")
+
+	# What cannot be.
+	var guest: GameServer.Guest = server.guests[0]
+	var id: int = shown.remote.id
+	var there := zombie.global_position + Vector3.UP
+	check(server.combat._hit(guest, { "zombie": float(id), "at": Wire.list(there) }, 5.0) == zombie, "a fair hit counts")
+	check(server.combat._hit(guest, { "zombie": float(id), "at": Wire.list(there + Vector3(5, 0, 0)) }, 30.0) == null, "one where the zombie is not does not")
+	check(server.combat._hit(guest, { "zombie": 9999.0, "at": Wire.list(there) }, 30.0) == null, "nor one on nobody")
+	check(server.combat._hit(guest, { "zombie": "x", "at": [1.0] }, 30.0) == null, "nor nonsense")
+	guest.attack_time = ServerCombat.SAVED_UP
+	var allowed := 0
+	for i in 100:
+		allowed += int(server.combat._may_attack(guest, 0.5))
+	check(allowed <= 5, "nobody shoots a hundred times at once")
+	guest.attack_time = 1.0
+
+	# Dying.
+	zombie.take_damage(1e6, Vector3(0, 0, -5), there)
+	check(await wait_until(func() -> bool: return game.horde.zombies().is_empty()), "it dies on the phone too")
+	check(game.get_children().any(func(node: Node) -> bool: return node is Ragdoll), "and leaves a body there")
+
+	# Far away ones are not told of.
+	var far := _serve_zombie(server, player.global_position + Vector3(ServerCombat.FORGET + 20.0, 0, 0))
+	await frames(20)
+	check(game.horde.zombies().is_empty(), "a zombie far away is not the phone's business")
+	far.global_position = player.global_position + Vector3(20, 0, 0)
+	check(await wait_until(func() -> bool: return seen.call() != null), "until it comes near")
+	far.global_position = player.global_position + Vector3(ServerCombat.FORGET + 20.0, 0, 0)
+	check(await wait_until(func() -> bool: return game.horde.zombies().is_empty()), "and not once it is gone again")
+
+	# Bodies that get up.
+	var at := player.global_position + Vector3(0, 0, 4)
+	for horde: Horde in [server.combat.horde, game.horde]:
+		var luck := RandomNumberGenerator.new()
+		horde._lay_corpse({ "place": ["test"], "clip": Corpse.LYING[0], "at": Vector2(at.x, at.z), "level": 0, "turn": 0.0, "luck": luck })
+	var ours: Array = game.horde.corpses().filter(func(corpse: Corpse) -> bool: return corpse.place == ["test"])
+	check(not ours.is_empty() and ours.all(func(corpse: Corpse) -> bool: return not corpse.rises), "bodies on the phone do not get up by themselves")
+	server.combat.horde.raise(server.combat.horde.corpses().filter(func(corpse: Corpse) -> bool: return corpse.place == ["test"])[0])
+	check(await wait_until(func() -> bool: return not game.horde.corpses().any(func(corpse: Corpse) -> bool: return corpse.place == ["test"])), "one that gets up there no longer lies here")
+
+	# Menus.
+	game.settings.open()
+	check(paused and await wait_until(func() -> bool: return server.combat.horde.place.process_mode == Node.PROCESS_MODE_DISABLED), "a menu stops the zombies for someone alone")
+	game.settings.close()
+	check(not paused and await wait_until(func() -> bool: return server.combat.horde.place.process_mode != Node.PROCESS_MODE_DISABLED), "and they go on after it")
+
+	# No connection.
+	link._socket.close()
+	check(await wait_until(func() -> bool: return link.holding) and paused, "the game stands still without the server")
+	link._address = "ws://127.0.0.1:1"
+	link._gone_for = GameLink.PATIENCE
+	check(await wait_until(func() -> bool: return game.link == null) and not paused, "until it gives up")
+	check(not game.horde.only_bodies and not game.horde.zombies().is_empty() and game.horde.zombies().all(func(one: Zombie) -> bool: return one.remote == null), "and then the phone has zombies of its own")
+	game.free()
+	server.get_parent().free()
+
+
+## When one of a group dies they watch, and the run ends with the last one.
+func test_dying_together() -> void:
+	print("Dying in a group")
+	var server := await _new_server()
+	var game := await _new_online_game(server)
+	var player: Player = game.player
+	var link: GameLink = game.link
+	var friend := WebSocketPeer.new()
+	var phones := [friend] # a lambda would keep to the first one
+	friend.connect_to_url("ws://127.0.0.1:%d" % server.port)
+	await wait_until(func() -> bool: friend.poll(); return friend.get_ready_state() == WebSocketPeer.STATE_OPEN)
+	friend.send(Wire.json(Wire.FromPhone.HELLO, { "build": Wire.build(), "key": "a friend's own key", "look": {} }))
+	var spot := player.global_position + Vector3(3.0, 0.0, 0.0)
+	var say := func(flags := 0) -> void:
+		var pose := Wire.Pose.new()
+		pose.at = spot
+		pose.flags = flags
+		var out := Wire.start(Wire.FromPhone.MOVED)
+		out.put_u8(0)
+		Wire.put_pose(out, pose)
+		phones[0].send(out.data_array)
+	check(await wait_until(func() -> bool: say.call(); friend.poll(); return link.others.size() == 1), "a friend is there")
+	var other: OtherPlayer = link.others.values()[0]
+
+	game.settings.open()
+	check(not paused and player.busy, "a menu does not stop the game for the two of them")
+	game.settings.close()
+	check(not player.busy, "and the player can go on after it")
+
+	friend.send(Wire.json(Wire.FromPhone.SHOT, { "gun": player.gun.id, "to": Wire.list(player.global_position + Vector3.UP * 1.6) }))
+	check(await wait_until(func() -> bool: friend.poll(); return other._flash.visible), "the friend's shot is seen")
+	check(player.health == player.max_health, "and passes through the player")
+
+	player.take_damage(1e6, "head")
+	check(not player.is_alive() and await wait_until(func() -> bool: say.call(); friend.poll(); return game._watched == other), "the dead player watches the friend")
+	check(game.camera_rig.target == other and game.town.player == other, "and sees the streets around them")
+	game.restart()
+	check(not game._restarting and not game.hud.panel.visible, "there is no new run while the friend lives")
+
+	# The friend's connection drops for a moment.
+	friend.close()
+	check(await wait_until(func() -> bool: friend.poll(); return link.others.is_empty()), "the friend is gone")
+	await frames(20)
+	check(game._watched == null and server.ended.is_empty() and game.camera_rig.target == player, "the run waits for them")
+	friend = WebSocketPeer.new()
+	phones[0] = friend
+	friend.connect_to_url("ws://127.0.0.1:%d" % server.port)
+	await wait_until(func() -> bool: friend.poll(); return friend.get_ready_state() == WebSocketPeer.STATE_OPEN)
+	friend.send(Wire.json(Wire.FromPhone.HELLO, { "build": Wire.build(), "key": "a friend's own key", "look": {} }))
+	check(await wait_until(func() -> bool: say.call(); friend.poll(); return game._watched != null), "and they are watched again")
+	say.call(Wire.Pose.DEAD)
+	check(await wait_until(func() -> bool: friend.poll(); return not server.ended.is_empty() and game._over), "it ends when both are dead")
+	check(await wait_until(func() -> bool: return game.hud.panel.visible, 600), "and then there can be a new one")
+	ServedGame.go_on_to({})
+	game.free()
+	server.get_parent().free()
 
 
 ## A spot against the outside of a house wall, and one straight through it.

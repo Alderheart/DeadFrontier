@@ -67,7 +67,8 @@ func nearest() -> Vehicle:
 ## What the player can do now, for ActionButtons.
 func possible() -> Array[String]:
 	var can: Array[String] = []
-	if player.health <= 0.0 or interactions.is_open():
+	# The game goes on behind a menu when friends are there.
+	if player.health <= 0.0 or player.busy or interactions.is_open():
 		return can
 	if driven:
 		if not driven.state.running:
