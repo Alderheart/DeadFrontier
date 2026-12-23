@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
-// Street objects: their pixel-art texture, with holes where it is clear, as in
-// a bus shelter's glass. Like tree crowns, whatever is between the camera and
+// Street objects and fences: their pixel-art texture, with holes where it is clear,
+// as in a bus shelter's glass, and tinted by the vertex color where there is one. Like tree crowns, whatever is between the camera and
 // the player thins out in a dither pattern so the player stays in view.
 
 uniform sampler2D albedo_texture : source_color, filter_nearest;
@@ -31,6 +31,6 @@ void fragment() {
 	if (keep < (pattern[index] + 0.5) / 16.0) {
 		discard;
 	}
-	ALBEDO = colour.rgb;
+	ALBEDO = colour.rgb * COLOR.rgb;
 	ROUGHNESS = 0.95;
 }
