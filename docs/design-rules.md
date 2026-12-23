@@ -37,7 +37,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 ## Map
 
 - Streets, buildings, parks and water come from real map data.
-- **Never invent fences.** Draw one only where the map data has it. The same goes for traffic lights, stop signs, crosswalks and other street objects.
+- **Never invent fences.** Draw one only where the map data has it. The same goes for traffic lights, stop signs, crosswalks and other street objects, except benches and trash cans in cities.
+- **City streets get a bench now and then, and some intersections a trash can.** Only occasionally: most intersections must have none.
 - Broken-down cars stand about at random: sedans, pickup trucks, SUVs, minivans and sports cars, and crashed sedans, pickups and SUVs. How common each kind and color is follows real roads.
 - Every kind of car also has a clean model that is not broken, to use for vehicles later.
 - **What is made up stays put.** Trees, plants, sidewalks, cars and the like are the same at a place wherever the run started and from whichever way the player comes.
@@ -45,6 +46,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Sidewalks must not sit right up against the houses.
 - **Sidewalks are made up where the map lacks them.** They must connect crosswalks, must not overlap a building, and run along roads. Mark asked for more rules like these; all of them are listed in [`sidewalk_maker.gd`](../frontend/map/ground/sidewalk_maker.gd).
 - **Houses have driveways where it makes sense, always joined to a road.** They come from the seed of the place. The rules are listed in [`driveway_maker.gd`](../frontend/map/ground/driveway_maker.gd).
+- **A driveway always leads to a garage.** The garage is a big room of the house with space for one or two cars, or stands apart from it, as many do in Chicago. Small houses get one for a single car. A house without a driveway needs none. Garage doors are open or closed at random.
 - Trees grow on ordinary streets as well as in parks. Use mapped trees where there are any. How many grow follows map data on real tree cover.
 - Houses get rooms from a set of rules drawn from real houses, written so more can be added. Rooms suit the size and use of the building, and every building with more than one floor gets stairs. Stairs are objects the player walks up to reach another floor. The rules are in [houses.md](houses.md).
 - Rooms are furnished by what they are: a table and chairs in a dining room, a bed and nightstand in a bedroom, a couch and a TV on its stand in a living room, a sink and toilet in a half bath, and a shower as well in a full one. A home office has a desk with a computer and an office chair. A kitchen has a full set: counters, an island, a stovetop and a sink. Bookshelves decorate home offices, bedrooms and living rooms.
@@ -159,10 +161,13 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Three in ten dead zombies can get up. They stir when the player is within 3 to 6.5 m and in plain view, up to 1.5 seconds later, and take 2.4 seconds to stand. Shots do not wake them, and lying bodies cannot be hit. One that is getting up can be, but does not stagger.
 - Dead zombies lie outdoors and in buildings of every kind. None sit on the north side of a wall, where the camera could not see them.
 - Water blocks walking, but bullets fly over it. Streams can be waded. Roads and paths cross water as bridges.
-- Not every house has a driveway: about one in eight with room for one goes without, and so do those the map already gives one. Three in five are light concrete slabs and the rest asphalt. They are empty: no cars stand on them.
+- Not every house has a driveway: about one in eight with room for one goes without, and so do those the map already gives one. Three in five are light concrete slabs and the rest asphalt. They are empty: cars stand in the garage.
+- A house with no room for a garage, in it, behind it or at its alley, gets no driveway. Garages that stand apart are made up where the map has none.
+- Half the garage doors are closed. Nobody opens or closes them. A closed one stops people, bullets and zombies' sight, and the way in is through the house or a side door.
+- Cars in garages are never crashed, but as old and rusty as those on the street. The clean models are kept for vehicles that drive. One in four of the garages for one car is empty, and about one in seven of those for two. Sports cars are commoner there than on the street.
 - Bushes, tufts and flowers are only for show: people, bullets and zombies' sight pass through them. Bushes are likelier beside houses, never before a door.
 - Trees stop bullets. Fences stop people but not bullets.
-- Cars stop people and bullets, but shots pass over a hood or a truck's bed, and zombies see over them. They stand only on streets, never on a crosswalk, and cannot be driven, searched or blown up.
+- Cars stop people and bullets, but shots pass over a hood or a truck's bed, and zombies see over them. They stand only on streets and in garages, never on a crosswalk, and cannot be driven, searched or blown up.
 - Ammo is unlimited for now; reloading only costs time. Mark's [weapon plan](weapons.md) replaces this with ammo that has weight and cost. An empty hotbar slot cannot fire.
 - Dead zombies in a closed building are hidden like the living ones, because some of them get up. From outside its top floor shows, since there are no roofs. The dimness takes away half the light.
 - Zombies use stairs, both ways. Bullets pass over stair railings.

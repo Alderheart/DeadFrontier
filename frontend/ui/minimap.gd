@@ -1,7 +1,7 @@
 class_name Minimap
 extends Control
 ## A small north-up map in the top left corner: streets, buildings and their
-## doors, the player and the zombies the player has met. Each chunk brings its own
+## doors, the player, other players and the zombies the player has met. Each chunk brings its own
 ## flat meshes, so a frame costs a few draw calls.
 ##
 ## The map is first drawn very small, one pixel for each pixel of the art, and
@@ -20,6 +20,10 @@ const CORNER := Vector2(12, 14)
 ## The arrow's width in pixels, and how many directions it is drawn in.
 const ARROW := 13
 const ARROW_TURNS := 16
+## Turns the player's blue arrow yellow, for other players. Green would not show on grass.
+const FRIEND := Color(3.0, 1.5, 0.3)
+## How far from the edge the arrow of a player beyond it stays, in pixels of the art.
+const EDGE := 5
 ## The map's width in pixels. One more on each side than fits in the frame, as
 ## the map slides by parts of a pixel while the player walks.
 const MAP := FRAME - RIM * 2 + 2
@@ -126,11 +130,19 @@ func _draw_people() -> void:
 		var at := _ground.position + (pixel + Vector2(0.5, 0.5)) * PIXEL
 		if reach.has_point(at):
 			_over.draw_texture_rect(art, Rect2(at - extent / 2.0, extent), false)
-	var way: Vector3 = player.model.facing()
+	for other: OtherPlayer in get_tree().get_nodes_in_group("other_players"):
+		# One further off waits at the edge, so that friends can find each other.
+		var off := Vector2(other.global_position.x - player.global_position.x, other.global_position.z - player.global_position.z) / METERS * PIXEL
+		var most := _over.size / 2.0 - Vector2.ONE * EDGE * PIXEL
+		_draw_arrow(_over.size / 2.0 + off.clamp(-most, most), other.model.facing(), FRIEND)
+	_draw_arrow(_over.size / 2.0, player.model.facing(), Color.WHITE)
+
+
+func _draw_arrow(at: Vector2, way: Vector3, tint: Color) -> void:
 	var turn := posmod(roundi(Vector2.UP.angle_to(Vector2(way.x, way.z)) / TAU * ARROW_TURNS), ARROW_TURNS)
 	var width := ARROW * PIXEL
-	_over.draw_texture_rect_region(PLAYER, Rect2(_over.size / 2.0 - Vector2.ONE * width / 2.0, Vector2.ONE * width),
-			Rect2(turn * ARROW, 0, ARROW, ARROW))
+	_over.draw_texture_rect_region(PLAYER, Rect2(at - Vector2.ONE * width / 2.0, Vector2.ONE * width),
+			Rect2(turn * ARROW, 0, ARROW, ARROW), tint)
 
 
 ## Where a flat mesh lies, in world meters.

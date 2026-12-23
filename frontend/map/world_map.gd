@@ -187,15 +187,23 @@ var _canopy := {}
 var _tree_meshes := {}
 ## Chunk -> its PlantBed, grown ahead in idle frames and taken when it is built.
 var _plant_beds := {}
-## Chunk -> door clues: { "point": Vector2, "entrance": bool, "only": id or -1 }.
+## Chunk -> door clues: { "point": Vector2, "entrance": bool }.
 var _chunk_clues := {}
 ## Chunk -> street objects standing in it, and crosswalks (see StreetObjects).
 var _chunk_objects := {}
 var _chunk_crossings := {}
+## Chunk -> places where a made-up bench or trash can may stand, and those that
+## turned out to have room (see StreetFurniture).
+var _chunk_furniture_places := {}
+var _street_furniture_cache := {}
 ## Chunk -> cars that may stand in it, and those that do, kept once every tile
 ## they depend on is read (see Cars).
 var _chunk_car_places := {}
 var _car_cache := {}
+var _chunk_garage_cars := {}
+## Building -> its garage, as GarageMaker makes them: a room of a house, or the whole
+## building.
+var garages := {}
 ## Tiles read so far.
 var _tiles := {}
 
@@ -415,11 +423,12 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 			_chunk_mapped_trees.get_or_add(chunk_of(spot), []).append({ "at": spot, "place": [float(entrance[0]), float(entrance[1])] })
 		else:
 			_add_clue(spot, true)
+	var mapped: StreetObjects = null
 	if overture.get("available", false):
 		_add_overture(at, overture, tile_rect, names)
-		var crossings := await _add_street_objects(at, tile, overture.get("street", []), budget)
+		mapped = await _add_street_objects(at, tile, overture.get("street", []), budget)
 		var maker := SidewalkMaker.new()
-		await maker.make(self, tile_rect, streets + lanes, paved, crossings, edge_buildings, budget)
+		await maker.make(self, tile_rect, streets + lanes, paved, mapped.crossings, edge_buildings, budget)
 		for line in maker.walks:
 			_add_road(line, SidewalkMaker.WIDTH, true, true, "walk")
 		for line in maker.joins:
@@ -432,8 +441,20 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 		_chunk_medical.get_or_add(chunk_of(spot), []).append({ "at": spot, "kind": str(row.kind), "name": str(row.n) })
 	var driveway_maker := DrivewayMaker.new()
 	await driveway_maker.make(self, tile_rect, names, edge_buildings, streets, lanes, paths, budget)
+	for garage in driveway_maker.garages:
+		_add_garage(garage)
 	for driveway in driveway_maker.driveways:
 		_add_driveway(driveway)
+	if mapped:
+		var ways: Array[Array] = []
+		for line in paths:
+			ways.append([line, SidewalkMaker.WIDTH / 2.0, _bounds_of(line).grow(6.0)])
+		for driveway in driveway_maker.driveways:
+			ways.append([driveway.points, driveway.half, _bounds_of(driveway.points).grow(driveway.half + 3.0)])
+		for place in StreetFurniture.places(streets, mapped, ways, tile_rect):
+			_chunk_furniture_places.get_or_add(chunk_of(place.at), []).append(place)
+	if budget:
+		await budget.check()
 	_find_street_tree_places(streets, tile_rect)
 	for place in Cars.places(streets, tile_rect):
 		_chunk_car_places.get_or_add(chunk_of(place.at), []).append(place)
@@ -537,9 +558,23 @@ func _add_driveway(driveway: Dictionary) -> void:
 				if piece.size() >= 2:
 					_chunk_roads.get_or_add(chunk, []).append({ "points": piece, "width": part[1], "footpath": false, "slabs": false,
 							"made": "driveway", "house": driveway.house })
-	# A garage's door goes where the driveway ends. The house keeps its own doors.
-	if driveway.garage >= 0:
-		_add_clue(driveway.points[-1], false, driveway.garage)
+
+
+## Adds a garage as DrivewayMaker makes them: a room of a house, a mapped building or
+## one that is made up.
+func _add_garage(garage: Dictionary) -> void:
+	if garage.building < 0:
+		# None of its own tile are in the way, but one of the next may have been traced
+		# into it.
+		for id in buildings_near(_bounds_of(garage.shape)):
+			if not Geometry2D.intersect_polygons(garage.shape, buildings[id]).is_empty():
+				return
+		garage.building = _add_building(garage.shape)
+	elif garage.attached:
+		buildings[garage.building] = GarageMaker.with_corners(buildings[garage.building], garage.shape)
+	garages[garage.building] = garage
+	for car: Dictionary in garage.cars:
+		_chunk_garage_cars.get_or_add(chunk_of(car.at), []).append(car)
 
 
 ## Made-up driveways that reach into a chunk, as DrivewayMaker makes them.
@@ -671,21 +706,41 @@ func _add_overture(at: Vector2i, data: Dictionary, tile_rect: Rect2, names: Dict
 				_chunk_fences_reaching.get_or_add(chunk, []).append(fence)
 
 
-func _add_street_objects(at: Vector2i, tile: VectorTile, rows: Array, budget: FrameBudget) -> Array[Dictionary]:
-	if rows.is_empty():
-		return []
+func _add_street_objects(at: Vector2i, tile: VectorTile, rows: Array, budget: FrameBudget) -> StreetObjects:
 	var street := StreetObjects.new()
 	await street.place(self, rows, tile, at, budget)
 	for object in street.objects:
 		_chunk_objects.get_or_add(chunk_of(object.at), []).append(object)
 	for crossing in street.crossings:
 		_chunk_crossings.get_or_add(chunk_of(crossing.at), []).append(crossing)
-	return street.crossings
+	return street
 
 
 ## Traffic lights, hydrants and so on in a chunk: { "kind", "at", "turn", "reach", "bounds" }.
+## Both the map's own and made-up benches and trash cans.
 func objects_in(chunk: Vector2i) -> Array:
-	return _chunk_objects.get(chunk, [])
+	return _chunk_objects.get(chunk, []) + _street_furniture_in(chunk)
+
+
+func _street_furniture_in(chunk: Vector2i) -> Array:
+	if _street_furniture_cache.has(chunk):
+		return _street_furniture_cache[chunk]
+	if not _settled(chunk):
+		return []
+	_street_furniture_cache[chunk] = _chunk_furniture_places.get(chunk, []).filter(func(place: Dictionary) -> bool:
+		return StreetFurniture.has_room(self, place))
+	return _street_furniture_cache[chunk]
+
+
+## Places for made-up benches and trash cans near a spot, whether or not they
+## turn out to have room.
+func furniture_places_near(spot: Vector2, reach: float) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for chunk in chunks_in(Rect2(spot, Vector2.ZERO).grow(reach)):
+		for place: Dictionary in _chunk_furniture_places.get(chunk, []):
+			if place.at.distance_to(spot) < reach:
+				found.append(place)
+	return found
 
 
 ## Crosswalks painted in a chunk: { "at", "along", "width", "lines" }.
@@ -702,6 +757,16 @@ func objects_near(rect: Rect2) -> Array:
 	return found
 
 
+## Only those from the map, for whatever is placed before the made-up ones.
+func mapped_objects_near(rect: Rect2) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for chunk in chunks_in(rect.grow(2.0)):
+		for object: Dictionary in _chunk_objects.get(chunk, []):
+			if object.bounds.intersects(rect):
+				found.append(object)
+	return found
+
+
 func _near_object(spot: Vector2, margin: float) -> bool:
 	return objects_near(Rect2(spot, Vector2.ZERO).grow(margin + 0.01)).any(func(object: Dictionary) -> bool:
 		return object.at.distance_to(spot) < object.reach + margin)
@@ -712,6 +777,7 @@ func cars_in(chunk: Vector2i) -> Array:
 	if _car_cache.has(chunk):
 		return _car_cache[chunk]
 	var cars: Array = _chunk_car_places.get(chunk, []).filter(func(car: Dictionary) -> bool: return Cars.has_room(self, car))
+	cars.append_array(_chunk_garage_cars.get(chunk, []))
 	if _settled(chunk):
 		_car_cache[chunk] = cars
 	return cars
@@ -780,6 +846,8 @@ func use_of(id: int) -> String:
 	var facts := facts_of(id)
 	if not facts.medical.is_empty():
 		return "medical"
+	if garages.has(id) and not garages[id].attached:
+		return "outbuilding"
 	if HOUSE_CLASSES.has(facts.class) and facts.class != "residential":
 		return "house"
 	if not facts.subtype.is_empty():
@@ -884,12 +952,20 @@ func take_plants(chunk: Vector2i) -> PlantBed:
 
 
 ## Forgets trees and plants made ahead for chunks the player has left far behind.
-func drop_greenery_beyond(here: Vector2i, reach: int) -> void:
+func drop_greenery_beyond(here: Array[Vector2i], reach: int) -> void:
 	for made: Dictionary in [_tree_meshes, _plant_beds]:
 		for chunk: Vector2i in made.keys():
-			var away: Vector2i = (chunk - here).abs()
-			if maxi(away.x, away.y) > reach:
+			if steps_to_nearest(chunk, here) > reach:
 				made.erase(chunk)
+
+
+## How many chunks away the nearest of some others is, counting corners as one step.
+static func steps_to_nearest(chunk: Vector2i, others: Array[Vector2i]) -> int:
+	var fewest := 1 << 30
+	for other in others:
+		var away := (chunk - other).abs()
+		fewest = mini(fewest, maxi(away.x, away.y))
+	return fewest
 
 
 func _build_tree_meshes(chunk: Vector2i) -> Array:
@@ -1134,6 +1210,11 @@ func _room_for_tree(spot: Vector2, road_margin: float) -> bool:
 	return not near_door(spot, 4.0)
 
 
+func _near_mapped_tree(spot: Vector2, reach: float) -> bool:
+	return chunks_in(Rect2(spot, Vector2.ZERO).grow(reach)).any(func(chunk: Vector2i) -> bool:
+		return _chunk_mapped_trees.get(chunk, []).any(func(tree: Dictionary) -> bool: return tree.at.distance_to(spot) < reach))
+
+
 ## True within `reach` of a building's outside door.
 func near_door(spot: Vector2, reach: float) -> bool:
 	for id in buildings_near(Rect2(spot, Vector2.ZERO).grow(reach + 2.0)):
@@ -1183,12 +1264,11 @@ func on_street(spot: Vector2) -> bool:
 	return false
 
 
-## `only` is the building the clue is for, or -1 for whichever is close.
-func _add_clue(point: Vector2, entrance: bool, only := -1) -> void:
+func _add_clue(point: Vector2, entrance: bool) -> void:
 	var chunk := chunk_of(point)
 	if not _chunk_clues.has(chunk):
 		_chunk_clues[chunk] = []
-	_chunk_clues[chunk].append({ "point": point, "entrance": entrance, "only": only })
+	_chunk_clues[chunk].append({ "point": point, "entrance": entrance })
 
 
 func _clues_near(rect: Rect2) -> Array:
@@ -1301,7 +1381,9 @@ func is_open(spot: Vector2, margin: float) -> bool:
 
 
 ## A building's walls, as { "a", "b", "door", "building" }, plus "door_at" and
-## "door_width" on walls with a door. Doors go, best first:
+## "door_width" on walls with a door. A garage's door also has "garage", the number of
+## its paint, and "closed", which is true when nobody and nothing gets through it.
+## Other doors go, best first:
 ## 1. where OpenStreetMap marks an entrance,
 ## 2. where a driveway or footpath ends at the building,
 ## 3. on a long wall facing the nearest road.
@@ -1312,11 +1394,30 @@ func walls_of(id: int) -> Array[Dictionary]:
 		return _walls[id]
 	var outline := buildings[id]
 	var real_area := _area(outline) / (SCALE * SCALE)
-	# Each clue speaks for the one wall it is nearest.
-	var clues := _clues_near(bounds[id].grow(PATH_END_REACH * SCALE)).filter(func(found: Dictionary) -> bool: return found.only < 0 or found.only == id)
-	for found: Dictionary in clues:
+	var garage: Dictionary = garages.get(id, {})
+	var garage_edge := -1
+	# Walls that other doors keep off: a garage's own, or just the one with its door.
+	var taken := {}
+	if not garage.is_empty():
 		var nearest := INF
 		for i in outline.size():
+			var a := outline[i - 1]
+			var b := outline[i]
+			if garage.attached and GarageMaker.has_wall(garage, a, b):
+				taken[i] = true
+			var away: float = Geometry2D.get_closest_point_to_segment(garage.door_at, a, b).distance_to(garage.door_at)
+			if away < nearest and a.distance_to(b) > garage.door_width:
+				nearest = away
+				garage_edge = i
+		taken[garage_edge] = true
+	# Each clue speaks for the one wall it is nearest.
+	var clues := _clues_near(bounds[id].grow(PATH_END_REACH * SCALE))
+	for found: Dictionary in clues:
+		found.edge = -1
+		var nearest := INF
+		for i in outline.size():
+			if taken.has(i):
+				continue
 			var away := Geometry2D.get_closest_point_to_segment(found.point, outline[i - 1], outline[i]).distance_to(found.point)
 			if away < nearest:
 				nearest = away
@@ -1326,7 +1427,7 @@ func walls_of(id: int) -> Array[Dictionary]:
 		var a := outline[i - 1]
 		var b := outline[i]
 		var length := a.distance_to(b)
-		if length < MIN_DOOR_WALL:
+		if length < MIN_DOOR_WALL or taken.has(i):
 			continue
 		var normal := (b - a).orthogonal().normalized()
 		var outside: Variant = _outside_point(id, (a + b) / 2.0, normal)
@@ -1385,6 +1486,14 @@ func walls_of(id: int) -> Array[Dictionary]:
 				wall.front = n == 0
 				wall.door_at = a + (b - a) / length * along
 				wall.door_width = width
+		if i == garage_edge:
+			wall.door = true
+			wall.front = false
+			wall.door_at = garage.door_at
+			wall.door_width = garage.door_width
+			wall.garage = garage.paint
+			# With no other way in, it stands open.
+			wall.closed = garage.closed and not picked.is_empty()
 		walls.append(wall)
 	_walls[id] = walls
 	return walls
@@ -1455,7 +1564,7 @@ func _draft(id: int) -> HousePlan:
 		var kind := kind_of(id)
 		if kind.is_empty():
 			return null
-		_drafts[id] = HousePlan.new(buildings[id], walls_of(id), floors_of(id), _place_seed(id), kind)
+		_drafts[id] = HousePlan.new(buildings[id], walls_of(id), floors_of(id), _place_seed(id), kind, garages.get(id, {}))
 	return _drafts[id]
 
 
@@ -1492,6 +1601,8 @@ func kind_of(id: int) -> String:
 ## or else from its footprint.
 func floors_of(id: int) -> int:
 	var facts := facts_of(id)
+	if garages.has(id) and not garages[id].attached:
+		return 1
 	if not is_house(id):
 		if facts.floors > 0:
 			return mini(facts.floors, HouseRules.MAX_FLOORS)

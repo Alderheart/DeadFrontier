@@ -468,7 +468,7 @@ func _update_swing(weapon: MeleeWeapon, firing: bool, delta: float) -> void:
 		return
 	if _hit_stop > 0.0:
 		_hit_stop -= delta
-		model.swing_at(_swing - 1 + _swing_time / _swing_part(weapon))
+		model.swing_at(swing_point())
 		return
 	_swing_time += delta
 	if _swing_time >= _swing_part(weapon):
@@ -483,7 +483,7 @@ func _update_swing(weapon: MeleeWeapon, firing: bool, delta: float) -> void:
 			_hit_stop = HIT_STOP
 			if Blood.current:
 				Blood.current.hold(HIT_STOP)
-	model.swing_at(_swing - 1 + _swing_time / _swing_part(weapon))
+	model.swing_at(swing_point())
 
 
 ## Seconds the current part of the swing takes. At half the speed it takes twice as long.
@@ -533,6 +533,11 @@ func strike(weapon: MeleeWeapon) -> int:
 
 func is_swinging() -> bool:
 	return _swing != Swing.NONE
+
+
+## How far the swing is, as PlayerModel.swing_at() takes it.
+func swing_point() -> float:
+	return _swing - 1 + _swing_time / _swing_part(held as MeleeWeapon) if is_swinging() else -1.0
 
 
 ## True once a swing can no longer be turned.

@@ -8,6 +8,8 @@ extends Node3D
 const WALL_HEIGHT := 3.4
 const WALL_THICKNESS := 0.26
 const DOOR_TOP := 2.8
+## Of a closed garage door, which is set back in its wall.
+const SHUT_DOOR_THICKNESS := 0.1
 const WALL_LAYER := 9 # world, plus house walls for zombie sight
 ## Water stops the player and zombies, but not bullets.
 const WATER_LAYER := 16
@@ -136,6 +138,8 @@ static func wall_pieces(wall: Dictionary) -> Array[Dictionary]:
 		pieces.append({ "a": start, "b": middle - gap, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false, "first": true })
 		pieces.append({ "a": middle + gap, "b": end, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false, "last": true })
 		pieces.append({ "a": middle - gap, "b": middle + gap, "bottom": DOOR_TOP, "top": WALL_HEIGHT, "lintel": true })
+		if wall.get("closed", false):
+			pieces.append({ "a": middle - gap, "b": middle + gap, "bottom": 0.0, "top": DOOR_TOP, "lintel": false, "shut": true })
 	else:
 		pieces.append({ "a": start, "b": end, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false, "first": true, "last": true })
 	return pieces
@@ -179,7 +183,7 @@ func _add_building(world: WorldMap, id: int) -> void:
 	if plan == null:
 		_add_walls(world, id, 0, 0)
 	var outline := world.buildings[id]
-	_floors.color = FLOOR_COLOR
+	_floors.color = HouseRules.ROOMS.garage.floor if world.garages.has(id) and plan == null else FLOOR_COLOR
 	_floors.add_flat(outline, 0.02, Vector2(0, id), Vector2.ZERO)
 	# Never one lid above another, or it would be darker there.
 	_darkness.add_sides(outline, WALL_HEIGHT + 0.02, Vector2(0, id))
@@ -294,6 +298,11 @@ func _add_wall(wall: Dictionary, id: int, level: int) -> void:
 		var q: Vector2 = piece.b
 		var bottom: float = base + piece.bottom if piece.lintel else foot
 		var top: float = base + piece.top
+		if piece.has("shut"):
+			var side := (q - p).normalized().orthogonal() * SHUT_DOOR_THICKNESS / 2.0
+			_walls.add_block([p + side, q + side, q - side, p - side], bottom, top, Vector2(level, id), Vector2(wall.garage, 0.0), true, true)
+			_add_blocker(_wall_body, p, q, bottom, top, WALL_THICKNESS)
+			continue
 		_walls.add_block(_drawn_corners(wall, piece), bottom, top, Vector2(level, id), Vector2.ZERO,
 				wall.has("miters") and piece.get("first", false), wall.has("miters") and piece.get("last", false))
 		if not piece.lintel:
@@ -693,6 +702,11 @@ static func _stairs_obstacle(flight: Dictionary) -> PackedVector2Array:
 
 static func _block_walls(source: NavigationMeshSourceGeometryData2D, walls: Array[Dictionary]) -> void:
 	for wall in walls:
+		if wall.get("closed", false):
+			# Nobody walks through, so it is all one wall. Outlines that only touch can
+			# spoil the bake.
+			wall = wall.duplicate()
+			wall.door = false
 		for piece in wall_pieces(wall):
 			if not piece.lintel:
 				source.add_obstruction_outline(_box_outline(piece.a, piece.b, WALL_THICKNESS))
@@ -906,7 +920,7 @@ func _add_minimap(world: WorldMap) -> void:
 			continue
 		for wall: Dictionary in world.walls_of(id):
 			# The drawn floor plan of the offline house lists inner doors too.
-			if wall.door and _on_outline(world.buildings[id], (wall.a + wall.b) / 2.0):
+			if wall.door and not wall.get("closed", false) and _on_outline(world.buildings[id], (wall.a + wall.b) / 2.0):
 				var at: Vector2 = wall.get("door_at", (wall.a + wall.b) / 2.0)
 				var half: Vector2 = (wall.b - wall.a).normalized() * maxf(MINIMAP_DOOR_LENGTH, wall.get("door_width", 0.0)) / 2.0
 				add.call(_box_outline(at - half, at + half, MINIMAP_DOOR_THICKNESS), MINIMAP_DOOR)

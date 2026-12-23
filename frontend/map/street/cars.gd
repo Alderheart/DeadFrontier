@@ -95,12 +95,18 @@ static func _stop(rng: RandomNumberGenerator, on: Vector2, along: Vector2, half:
 	# Its corners stay on the road, however it is turned.
 	var reach := maxf(0.0, half - EDGE_GAP - absf(sin(skew)) * size.y - cos(skew) * size.x)
 	var turned := heading.rotated(skew)
-	var car := { "kind": kind, "color": color, "turn": atan2(-turned.x, -turned.y), "luck": rng.randi() }
+	return stand(kind, color, on + Vector2(-heading.y, heading.x) * clampf(aside, -reach, reach), turned, rng.randi())
+
+
+## A car with its footprint's middle at `middle`, facing `heading`.
+static func stand(kind: String, color: Color, middle: Vector2, heading: Vector2, luck: int) -> Dictionary:
+	var car := { "kind": kind, "color": color, "turn": atan2(-heading.x, -heading.y), "luck": luck }
+	var solid: Array = SOLIDS[kind][0]
 	# The footprint is not always centred on the car.
-	car.at = on + Vector2(-heading.y, heading.x) * clampf(aside, -reach, reach) - (SOLIDS[kind][0][0] as Vector2).rotated(-car.turn)
+	car.at = middle - (solid[0] as Vector2).rotated(-car.turn)
 	var outline := PackedVector2Array()
 	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
-		outline.append(car.at + (SOLIDS[kind][0][0] + size * corner).rotated(-car.turn))
+		outline.append(car.at + (solid[0] + solid[1] * corner).rotated(-car.turn))
 	car.outline = outline
 	car.bounds = WorldMap._bounds_of(outline)
 	return car
