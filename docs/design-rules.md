@@ -64,7 +64,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Top right: the minimap, with the Admin button under it. It marks the doors of buildings, and has N, E, S and W on its borders.
 - The touch controls are pixel art like the rest of the game, see-through but easy to make out, with icons and no text.
 - The admin menu can give the player any item in the game.
-- Touch controls come in styles to experiment with, switched in the admin menu. In **Two sticks**, the right thumb aims with a stick that has two tiers: a small push aims without firing, and all the way fires. Its art shows both. It is 15% bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction.
+- Touch controls come in styles to experiment with, switched in the admin menu. In **Two sticks**, the right thumb aims with a stick that has two tiers: a small push aims without firing, and all the way fires. Its art shows both. It is 15% bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction. Nothing is drawn for the taps: no hint, and no mark under the finger.
 
 ## Size and speed
 

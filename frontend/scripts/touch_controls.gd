@@ -31,8 +31,6 @@ const AIM_BASE := preload("res://ui/stick_aim_base.png")
 const AIM_BASE_FIRING := preload("res://ui/stick_aim_base_firing.png")
 const AIM_KNOB := preload("res://ui/stick_aim.png")
 const AIM_KNOB_FIRING := preload("res://ui/stick_aim_firing.png")
-const TAP_MARK := preload("res://ui/tap_mark.png")
-const TAP_HINT := preload("res://ui/tap_hint.png")
 ## How wide one pixel of that art is drawn.
 const PIXEL := 2.0
 ## How solid a control looks while no thumb is on it.
@@ -58,7 +56,6 @@ var _fingers := {}
 ## Buttons on screen. Touches on them are left for the button.
 var blockers: Array[Control] = []
 var _last_touch_msec := -1000
-var _has_tapped := false
 
 
 func _ready() -> void:
@@ -104,7 +101,6 @@ func _add_finger(index: int, at: Vector2) -> void:
 		origin = at.clamp(room, size - room)
 	_fingers[index] = { "left": left, "origin": origin, "now": at }
 	if taps and not left:
-		_has_tapped = true
 		player.tap(at)
 
 
@@ -195,12 +191,6 @@ func _draw() -> void:
 			_draw_stick(false, AIM_BASE_FIRING, AIM_KNOB_FIRING, AIM_REACH)
 		else:
 			_draw_stick(false, AIM_BASE, AIM_KNOB, AIM_REACH)
-		return
-	for finger: Dictionary in _fingers.values():
-		if not finger.left:
-			_draw_art(TAP_MARK, finger.now)
-	if not _has_tapped:
-		_draw_art(TAP_HINT, Vector2(size.x * player_at(), size.y - 110.0))
 
 
 func _draw_stick(left: bool, base_art: Texture2D, knob_art: Texture2D, reach: float) -> void:
