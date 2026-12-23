@@ -20,7 +20,7 @@ const SUN_WHEN_LOW := Color(1.0, 0.8, 0.6)
 ## there is more of this then.
 const SKY_AT_NOON := 0.5
 const SKY_WHEN_LOW := 0.85
-const SKY_WITHOUT_SUN := 1.1
+const SKY_WITHOUT_SUN := 1.5
 ## Seconds between moves of the sun. Turning it every frame makes the edges of
 ## shadows crawl, and one of these steps is too small to see.
 const STEP := 1.0

@@ -31,6 +31,13 @@ func _init() -> void:
 	top_level = true
 
 
+func _notification(what: int) -> void:
+	# The player cannot hide it while the game is paused, and the game stays in
+	# view behind the inventory.
+	if what == NOTIFICATION_PAUSED:
+		hide()
+
+
 ## Turns towards the aim and returns the way the line now points. Call it every
 ## physics step while aiming, before point().
 func turn_to(way: Vector3, delta: float) -> Vector3:

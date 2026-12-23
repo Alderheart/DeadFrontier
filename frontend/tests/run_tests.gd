@@ -17,7 +17,7 @@ func _run() -> void:
 			"test_streaming", "test_admin_menu", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_wire", "test_game_server", "test_several_players",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_outdoors", "test_overture", "test_medical",
-			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_day_clock", "test_daylight", "test_cars", "test_made_sidewalks"]:
+			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_day_clock", "test_daylight", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -1350,7 +1350,7 @@ func test_street_objects() -> void:
 	for chunk: Vector2i in world._chunk_crossings:
 		crossings.append_array(world.crossings_in(chunk))
 	var of := func(kind: String) -> Array: return objects.filter(func(o: Dictionary) -> bool: return o.kind == kind)
-	check(StreetObjects.SOLIDS.keys().all(func(kind: String) -> bool: return not of.call(kind).is_empty()), "every kind of street object is placed")
+	check(StreetObjects.KINDS.values().all(func(kind: String) -> bool: return not of.call(kind).is_empty()), "every kind of street object is placed")
 	check(crossings.size() >= 10, "crosswalks are painted (%d)" % crossings.size())
 	var streets := []
 	for chunk: Vector2i in world._chunk_roads:
@@ -1405,6 +1405,49 @@ func test_street_objects() -> void:
 		nearest = minf(nearest, light.at.distance_to(Geometry2D.get_closest_point_to_segment(light.at, path[i - 1], path[i])))
 	check(path.size() > 2 and nearest > 0.5, "and zombies walk around them (%.1f m)" % nearest)
 	game.free()
+
+
+func test_street_furniture() -> void:
+	print("Benches and trash cans on city streets")
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
+	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/zelienople_street_objects.json"))
+	# As the map has it, and with every building a shop or every one a house.
+	var made := {}
+	var intersections := 0
+	for use: String in ["", "commercial", "house"]:
+		var world := WorldMap.new(40.7925, -80.1364)
+		var buildings := []
+		if not use.is_empty():
+			var plain := WorldMap.new(40.7925, -80.1364)
+			await plain.add_tile(Vector2i(4544, 6155), tile)
+			for outline in plain.buildings:
+				var facts := { "c": lon_lat(world, WorldMap._middle(outline)), "o": true, "st": "residential" if use == "house" else use }
+				if use == "house":
+					facts.cl = "house"
+				buildings.append(facts)
+		await world.add_tile(Vector2i(4544, 6155), tile, null, [], { "available": true, "street": rows, "buildings": buildings })
+		world.fixed = true
+		var found := []
+		for chunk: Vector2i in world._chunk_furniture_places:
+			found.append_array(world._street_furniture_in(chunk))
+		made[use] = found
+		if use != "commercial":
+			continue
+		var cans := found.filter(func(o: Dictionary) -> bool: return o.kind == "TrashCan")
+		var street := StreetObjects.new()
+		await street.place(world, [], tile, Vector2i(4544, 6155))
+		var corners := street.junctions().filter(func(j: Dictionary) -> bool: return j.streets >= 3)
+		intersections = corners.filter(func(j: Dictionary) -> bool: return StreetFurniture._in_city(world, j.at)).size()
+		var with_can := corners.filter(func(j: Dictionary) -> bool: return cans.any(func(o: Dictionary) -> bool: return o.at.distance_to(j.at) < 32.0)).size()
+		check(with_can > 3 and with_can < intersections * 0.6, "some city intersections have trash cans, but not most (%d of %d)" % [with_can, intersections])
+		check(cans.all(func(o: Dictionary) -> bool: return corners.any(func(j: Dictionary) -> bool: return o.at.distance_to(j.at) < 40.0)), "and trash cans are only there")
+		check(found.size() - cans.size() >= 5, "there are benches (%d)" % (found.size() - cans.size()))
+		check(found.all(func(o: Dictionary) -> bool: return not world.on_street(o.at) and not world.on_sidewalk(o.at) and (o.kind == "TrashCan" or world.on_sidewalk(o.at, 4.0))), "none stands on a street or a sidewalk, and benches are beside one")
+		check(not found.any(func(o: Dictionary) -> bool: return world.building_at(o.at, 1.5) >= 0 or world.near_door(o.at, 3.9)), "and clear of walls and doors")
+		check(not found.any(func(o: Dictionary) -> bool: return world.trees_near(o.bounds.grow(1.0)).any(func(t: Dictionary) -> bool: return t.at.distance_to(o.at) < o.reach + 0.5)), "trees leave room for them")
+		check(found.all(func(o: Dictionary) -> bool: return world.objects_near(o.bounds).has(o)), "and they are solid like other street objects")
+	check(made.house.is_empty(), "none among houses")
 
 
 func test_cars() -> void:
@@ -2440,6 +2483,14 @@ func test_shot_effects() -> void:
 	var strong: BulletTrail = player._trails[1]
 	check(player.muzzle_flash.scale.x > weak_flash * 2.0, "more power makes a much bigger flash")
 	check(strong.scale.x > weak_trail and strong.scale.x < weak_trail * 2.0, "and a slightly thicker trail")
+	player._aim_line.point(player.global_position, player.global_position + way * 5.0)
+	# The inventory and settings pause the game, but leave it in view behind them.
+	paused = true
+	await frames(30)
+	await process_frame
+	check(not player.muzzle_flash.visible and not strong.visible, "a pause leaves neither hanging in the air")
+	check(not player._aim_line.visible, "nor the aiming line")
+	paused = false
 	game.free()
 
 
