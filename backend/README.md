@@ -1,6 +1,6 @@
 # Dead Frontier backend
 
-Serves map data for the game. Needs Node 22 or newer, and no packages.
+Serves map data and the guns' stats for the game. Needs Node 22 or newer, and no packages.
 
 ```
 node server.js            # listens on 127.0.0.1:8070
@@ -9,6 +9,7 @@ node server.js            # listens on 127.0.0.1:8070
 | Route | What it returns |
 | --- | --- |
 | `GET /api/health` | `{ "ok": true }` |
+| `GET /api/guns` | `{ "guns": [...] }`, each with `id`, `name`, `type`, `damage`, `magazine_size`, `power` (1 to 10) and `ammo_type` |
 | `GET /api/tiles/14/{x}/{y}.pbf` | An OpenStreetMap vector tile with buildings and roads (zoom 14 only), gzipped |
 | `GET /api/geocode?q=...` | `{ "lat", "lon", "name" }` for an address, or 404 |
 | `GET /api/entrances/14/{x}/{y}.json` | Doors and single trees marked in OpenStreetMap, from Overpass |
@@ -18,6 +19,10 @@ node server.js            # listens on 127.0.0.1:8070
 Everything fetched is kept in one SQLite database, `cache/backend.sqlite`, through `store.js` (Node's built-in `node:sqlite`). Tiles come from [OpenFreeMap](https://openfreemap.org) and are kept for 30 days, so each one is downloaded once for all players; if OpenFreeMap is down, older tiles are still served. Address lookups go to Nominatim (at most one a second, as its rules ask), with Photon as a backup.
 
 Tree canopy comes from the USDA Forest Service's [NLCD Tree Canopy Cover](https://data.fs.usda.gov/geodata/rastergateway/treecanopycover/) (public domain, 30 m pixels), sampled through its public image service in one request per tile and kept in SQLite (`canopy.js`). Outside the contiguous US there is none, and the game uses its base tree density.
+
+## Guns
+
+`guns.json` holds every gun's stats, and `guns.js` checks them when the backend starts. The game asks for them once per page load. To change a stat, edit `guns.json` and the same stat in `../frontend/guns/`, which the game uses when there is no backend; a test fails if the two differ. `id` ties the two together, so never change it.
 
 ## Overture Maps
 
