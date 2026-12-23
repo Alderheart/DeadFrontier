@@ -1714,6 +1714,46 @@ func has_rooms_on(id: int, level: int) -> bool:
 	return plan != null and level < plan.levels.size()
 
 
+## The parts of a building with nothing over them but the roof, lowest first:
+## [{ "level": the floor under it, "outline", "above": the outline of the floors that
+## stand beside it, or empty }]
+func tops_of(id: int) -> Array[Dictionary]:
+	var tops: Array[Dictionary] = []
+	var plan := plan_of(id)
+	var floors := maxi(floors_seen(id), plan.levels.size() if plan else 1)
+	for level in floors:
+		var parts: Array[PackedVector2Array] = [plan.upper_outline if level > 0 and has_rooms_on(id, level) else buildings[id]]
+		var above := PackedVector2Array()
+		if level + 1 < floors:
+			if not has_rooms_on(id, level + 1):
+				continue # the next floor covers all of it
+			# Only the parts of the house that do not go up any further.
+			above = plan.upper_outline
+			parts = _joined(_cut_out(parts, above))
+		for part in parts:
+			tops.append({ "level": level, "outline": part, "above": above })
+	return tops
+
+
+## Puts pieces that share an edge back together, as cutting can leave them in more
+## pieces than there are.
+static func _joined(pieces: Array[PackedVector2Array]) -> Array[PackedVector2Array]:
+	var joined: Array[PackedVector2Array] = []
+	for piece in pieces:
+		var whole := piece
+		var i := 0
+		while i < joined.size():
+			var both := Geometry2D.merge_polygons(whole, joined[i])
+			if both.size() == 1:
+				whole = both[0]
+				joined.remove_at(i)
+				i = 0
+			else:
+				i += 1
+		joined.append(whole)
+	return joined
+
+
 ## The walls of one floor that are seen from outside.
 func shell_on(id: int, level: int) -> Array[Dictionary]:
 	if level == 0:

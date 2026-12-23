@@ -12,6 +12,10 @@ The sun never goes lower than 20 degrees, or whole streets would lie in shadow, 
 
 Roads and sidewalks used to get only the light of the sky, so shadows stopped at the edge of the grass. Now the sun lights them too, and their colors are scaled to look about as before.
 
+## 2026-12-23: Melee weapons have a speed of their own
+
+A swing's pace came from weight alone, and even a weightless weapon would have been only a tenth quicker than the hammer. Mark wanted the pocket knife fast. Making weight count for more would have changed the hammer and made heavy weapons unusable, so `speed` divides the times instead. It also divides the stagger and the energy: a knife that staggered as its weight says would have held a zombie still for good, and one that cost as much would have drained the bar in seconds.
+
 ## 2026-12-23: Apartment buildings are worked out, not picked from random tries
 
 Flats shared the way offices are laid out: a few random sketches, and the best one kept. Homes came out in different widths, mirrored by chance, and upper floors had other homes than the ones below, so nothing repeated. Mark asked for rules that make a building look like apartments. Now `FlatPlan` cuts the outline into bars, keeps the ways to the doors and stairs free, and fills the rest with one standard home. Chance only picks between one and two bedrooms. Wings used to be ground floor only, which cut L and U shaped buildings short upstairs, so flats now build them on every floor.
@@ -33,6 +37,14 @@ Benches and trash cans go on city streets, but the map does not say which those 
 Zombies, paths, houses and combat already exist in GDScript. Rewriting the rules in Node would mean keeping two copies that agree exactly, and letting one player's phone run the game would end it whenever that phone locks. One process for each game means that a crash or a slow moment touches one group. Phones reach it by WebSocket, because browsers have no plain UDP and Cloudflare passes WebSockets through as set up now. The backend starts the processes, so the server needed no new services or ports.
 
 The proposal was that phones send what the player wants to do, and the server moves them. Instead the phone moves its player and the server checks each move. Walking then feels the same as alone on any connection, and there is one way of moving instead of two that must agree. A cheater can at most move at full sprint, not through walls.
+
+## 2026-12-23: Roofs are overlapping blocks, not one worked-out surface
+
+The exact way to roof any outline is a "straight skeleton", which finds every ridge and valley. It is slow and fragile on real outlines, whose walls are never quite square, and it only makes hips. Instead an outline is cut into rectangles, each gets a simple roof, and they overlap. Whatever lies under another slope is hidden by it, so valleys come for free. It takes about half a millisecond a building. The cost is some triangles nobody sees, and that a round building gets a blocky roof.
+
+Roofs hide the rooms and furniture that had just been made visible in closed buildings, so chunks no longer draw that furniture. This gives phones back what it cost.
+
+Gables that face north are hips instead. The camera looks north and never sees that side, but a gable there would hide players and make the camera tilt more.
 
 ## 2026-12-23: Backyards are made up, fences included
 
@@ -60,7 +72,7 @@ They were filled with an opaque black solid, which is cheap to draw and hid ever
 
 Each wall, floor and piece of furniture could have been darkened in its own shader instead. But the walls' inner and outer faces are one mesh, and anything new put in a house would have to know about it. A layer dims whatever is under it. There is never more than one over any spot, which keeps the dimness even and the cost to phones low.
 
-Furniture of closed buildings is now merged into each chunk's mesh, but only what can be seen: the top floor, and lower parts that do not go up. It casts no shadows. In a small town this drew up to 53,000 more triangles in a frame and at most eight more meshes. The building the player is in still has its own furniture meshes, which cast shadows and fade by floor.
+*Since there are roofs, furniture of closed buildings is no longer drawn at all.* Furniture of closed buildings is now merged into each chunk's mesh, but only what can be seen: the top floor, and lower parts that do not go up. It casts no shadows. In a small town this drew up to 53,000 more triangles in a frame and at most eight more meshes. The building the player is in still has its own furniture meshes, which cast shadows and fade by floor.
 
 ## 2026-12-23: The camera tilts for fewer walls
 

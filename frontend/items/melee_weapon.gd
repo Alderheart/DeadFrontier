@@ -5,7 +5,7 @@ extends Item
 ##
 ## A swing has three parts: winding up, the strike and recovering. How long each
 ## takes, what it costs and what it does to a zombie all follow from the weapon's
-## power, length, weight and damage type. Only damage and noise are apart.
+## power, length, weight, speed and damage type. Only damage and noise are apart.
 ##
 ## As with guns, the backend's numbers win, and a test checks that the two agree.
 
@@ -27,6 +27,10 @@ const ARM_REACH := 1.05
 @export var length := 0.35
 ## In kilograms. Heavier swings slower and tires more, but staggers for longer.
 @export var weight := 0.6
+## How many times as fast it swings as its weight alone would have it, for something
+## quick such as a knife. Each swing then costs that much less energy and staggers that
+## much more briefly, or a fast weapon would hold a zombie still for good.
+@export_range(0.5, 3.0) var speed := 1.0
 @export_enum("blunt", "sharp") var damage_type := "blunt"
 ## Zombies this close, in meters, hear it hit one of them. Blunt weapons are louder
 ## than sharp ones, and all are quieter than any gun.
@@ -39,21 +43,21 @@ func is_weapon() -> bool:
 
 ## Seconds spent drawing the weapon back.
 func windup_time() -> float:
-	return 0.28 + 0.07 * weight
+	return (0.28 + 0.07 * weight) / speed
 
 
 ## Seconds the weapon takes to come round. It hits partway through.
 func strike_time() -> float:
-	return 0.15 + 0.02 * weight
+	return (0.15 + 0.02 * weight) / speed
 
 
 ## Seconds of following through and getting back on guard.
 func recovery_time() -> float:
-	return 0.36 + 0.10 * weight
+	return (0.36 + 0.10 * weight) / speed
 
 
 func energy_cost() -> float:
-	return 12.0 + 5.0 * weight
+	return (12.0 + 5.0 * weight) / speed
 
 
 ## How far from the player's middle it touches a body, in meters.
@@ -68,7 +72,7 @@ func targets() -> int:
 
 ## Seconds a zombie that is hit reels for.
 func stagger_time() -> float:
-	return (0.52 + 0.12 * weight) * STAGGER[damage_type]
+	return (0.52 + 0.12 * weight) * STAGGER[damage_type] / speed
 
 
 ## How fast a zombie that is hit is pushed back at first, in meters a second.
@@ -91,6 +95,8 @@ func use_stats(stats: Dictionary) -> void:
 			set(key, stats[key])
 	if stats.get("power") is float:
 		power = clampf(stats.power, 1.0, 10.0)
+	if stats.get("speed") is float:
+		speed = clampf(stats.speed, 0.5, 3.0)
 	if stats.get("hearing_range") is float and stats.hearing_range >= 0.0:
 		hearing_range = stats.hearing_range
 	if stats.get("damage_type") in DAMAGE_TYPES:

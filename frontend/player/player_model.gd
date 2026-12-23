@@ -44,8 +44,9 @@ const UPPER_BONES := ["spine", "chest", "head"]
 ## in the recovery it goes back.
 const SWING_IN := 0.45
 const SWING_OUT := 0.4
-## The middle of the hammer's head from the right wrist, as make_characters.gd draws it.
-const TIP := Vector3(0, -0.045, -0.265)
+## What the streak of a swing follows, from the right wrist: the middle of the hammer's
+## head and of the knife's blade, as make_characters.gd draws them.
+const TIPS := {"melee": Vector3(0, -0.045, -0.265), "knife": Vector3(0, -0.045, -0.13)}
 ## The clips that move the whole body hold a pistol. Those that start with "rifle_"
 ## are the upper body alone, for each of the same ways of moving.
 const HOLDS := ["", "rifle_"]
@@ -135,6 +136,7 @@ var _trail := SwingTrail.new()
 @onready var _rifle: MeshInstance3D = $Model/Skeleton3D/Rifle
 @onready var _pistol_skin := _pistol.skin
 @onready var _hammer: MeshInstance3D = $Model/Skeleton3D/Hammer
+@onready var _knife: MeshInstance3D = $Model/Skeleton3D/Knife
 
 
 func _ready() -> void:
@@ -144,7 +146,7 @@ func _ready() -> void:
 	hand.bone_name = "hand_R"
 	$Model/Skeleton3D.add_child(hand)
 	_trail.tip = Node3D.new()
-	_trail.tip.position = TIP
+	_trail.tip.position = TIPS.melee
 	hand.add_child(_trail.tip)
 	add_child(_trail)
 	_hips = _player.global_rotation.y
@@ -329,7 +331,9 @@ func hold(item: Item) -> void:
 static func kind_of(item: Item) -> String:
 	if item is Gun:
 		return "rifle" if item.type == "rifle" else "gun"
-	return "melee" if item is MeleeWeapon else "empty"
+	if item is MeleeWeapon:
+		return "knife" if item.damage_type == "sharp" else "melee"
+	return "empty"
 
 
 ## How many times as large as the model a pistol is drawn.
@@ -337,12 +341,17 @@ static func size_of(item: Item) -> float:
 	return item.real_length() / PISTOL_LENGTH if item is Gun and item.type == "pistol" else 1.0
 
 
-## The same by what kind of thing it is, "gun", "rifle", "melee" or "empty", and its size.
+## The same by what kind of thing it is, "gun", "rifle", "melee" (the hammer),
+## "knife" or "empty", and its size.
 func hold_kind(kind: String, size := 1.0) -> void:
-	_grip = kind
+	# A knife is held as the hammer is.
+	_grip = "melee" if kind == "knife" else kind
 	_pistol.visible = _grip == "gun"
 	_rifle.visible = _grip == "rifle"
-	_hammer.visible = _grip == "melee"
+	_hammer.visible = kind == "melee"
+	_knife.visible = kind == "knife"
+	if _trail.tip and TIPS.has(kind):
+		_trail.tip.position = TIPS[kind]
 	if kind == "gun":
 		_size_pistol(size)
 
