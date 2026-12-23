@@ -3488,6 +3488,32 @@ func test_magazine() -> void:
 	await frames(2)
 	check(player.is_reloading() and game.touch._fingers.is_empty(), "tapping the panel reloads without moving")
 	touch(0, Vector2.ZERO, false)
+	await frames(80)
+
+	var button: ReloadButton = game.touch.reload_button
+	touch(0, button.get_global_rect().get_center(), true)
+	await frames(2)
+	check(not player.is_reloading() and button.modulate.a < 1.0, "the reload button is faint and does nothing with a full magazine")
+	touch(0, Vector2.ZERO, false)
+	player.ammo = 3
+	await frames(2)
+	check(button.modulate.a == 1.0, "it lights up once a round is gone")
+	touch(0, button.get_global_rect().get_center(), true)
+	await frames(2)
+	check(player.is_reloading() and game.touch._fingers.is_empty() and player.ammo == 3, "tapping it reloads without aiming or firing")
+	touch(0, Vector2.ZERO, false)
+	await frames(80)
+	check(player.ammo == 7, "and fills the magazine")
+	var screen := game.get_viewport().get_visible_rect()
+	for style: String in TouchControls.STYLES:
+		game.touch.set_style(style)
+		var place := button.get_global_rect()
+		check(screen.encloses(place) and place.position.x > screen.size.x / 2.0, "it is on the right side in %s" % style)
+		game.hud.actions.offer(["start", "leave"] as Array[String])
+		for other: Control in [game.touch.sprint_button, game.hud.actions, game.settings.open_button, game.hud.gun_panel, game.hud.hotbar]:
+			check(not place.intersects(other.get_global_rect()), "clear of %s" % other.name)
+	game.touch.set_style(TouchControls.DEFAULT_STYLE)
+	game.hud.actions.offer([] as Array[String])
 	await frames(2) # deliver the release here, or the next test's game gets it
 	game.free()
 
@@ -4064,13 +4090,14 @@ func test_tap_to_shoot() -> void:
 	await frames(3)
 	check(player.ammo == ammo - 1, "taps go through the minimap, which covers ground close to the player")
 	await frames(20)
+	player.ammo = player.gun.magazine_size # or the reload button would reload
 	ammo = player.ammo
-	for control: Control in [game.hud.hotbar._slots[0], controls.sprint_button, game.settings.open_button]:
+	for control: Control in [game.hud.hotbar._slots[0], controls.sprint_button, controls.reload_button, game.settings.open_button]:
 		touch(1, control.get_global_rect().get_center(), true)
 		await frames(3)
 		touch(1, Vector2.ZERO, false)
 		await frames(3)
-	check(player.ammo == ammo, "taps on the hotbar, sprint button and gear do not shoot")
+	check(player.ammo == ammo, "taps on the hotbar, sprint and reload buttons and gear do not shoot")
 	touch(0, Vector2.ZERO, false)
 	game.settings.close() # the tap on the gear opened it
 	await frames(20)

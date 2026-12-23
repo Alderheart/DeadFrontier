@@ -98,6 +98,7 @@ func _ready() -> void:
 	touch.blockers.append(settings.open_button)
 	touch.blockers.append(hud.hotbar)
 	touch.blockers.append(touch.sprint_button)
+	touch.blockers.append(touch.reload_button)
 	_fit_screen()
 	player.set_physics_process(false)
 	if not offline:
