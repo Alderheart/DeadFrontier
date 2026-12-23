@@ -1,16 +1,18 @@
 # Dead Frontier backend
 
-Serves map data and the weapons' stats for the game, and keeps how each player is doing. Needs Node 22 or newer, and no packages.
+Serves map data and the stats of weapons, gear and zombies for the game, keeps how each player is doing, and runs the admin site where the stats are changed. Needs Node 22 or newer, and no packages.
 
 ```
-node server.js            # listens on 127.0.0.1:8070
+node server.js            # the game's part on 127.0.0.1:8070, the admin site on 127.0.0.1:8071
 ```
 
 | Route | What it returns |
 | --- | --- |
 | `GET /api/health` | `{ "ok": true }` |
-| `GET /api/guns` | `{ "guns": [...] }`, each with `id`, `name`, `type`, `damage`, `magazine_size`, `power` and `accuracy` (both 1 to 10) and `ammo_type` |
+| `GET /api/guns` | `{ "guns": [...] }`, each with `id`, `name`, `type`, `damage`, `magazine_size`, `power` and `accuracy` (both 1 to 10), `ammo_type`, `fire_interval` and `reload_time` (seconds) and `hearing_range` (meters) |
 | `GET /api/melee` | `{ "melee": [...] }`, each with `id`, `name`, `type`, `damage`, `length` (meters), `weight` (kilograms) and `damage_type` (`blunt` or `sharp`) |
+| `GET /api/gear` | `{ "gear": [...] }`, each with `id`, `name`, `type` (where it is worn) and `protection` (percent less damage) |
+| `GET /api/zombies` | `{ "zombies": [...] }`, one for each type, with `id`, `name` and the stats in `zombies.js` |
 | `GET /api/players/{id}` | `{ "vitals", "saved" }`: the maximum of `health`, `energy`, `thirst` and `hunger` and how fast the last two run down, then the player's own values, or null for a new player |
 | `PUT /api/players/{id}` | Saves `{ "health", "energy", "thirst", "hunger" }` |
 | `GET /api/tiles/14/{x}/{y}.pbf` | An OpenStreetMap vector tile with buildings and roads (zoom 14 only), gzipped |
@@ -40,11 +42,29 @@ node tools/medical-list.js IL NC
 
 ## Guns
 
-`guns.json` holds every gun's stats, and `guns.js` checks them when the backend starts. The game asks for them once per page load. To change a stat, edit `guns.json` and the same stat in `../frontend/guns/`, which the game uses when there is no backend; a test fails if the two differ. `id` ties the two together, so never change it.
+`guns.json` holds every gun's stats, and `guns.js` checks them when the backend starts. The game asks for them at the start of every run. To try values out, use the [admin site](#admin-site). To change what a gun starts out with, edit `guns.json` and the same stat in `../frontend/guns/`, which the game uses when there is no backend; a test fails if the two differ. `id` ties the two together, so never change it.
 
 ## Melee weapons
 
 `melee.json` and `melee.js` do the same for melee weapons, whose copies are in `../frontend/items/`.
+
+## Gear
+
+`gear.json` and `gear.js` do the same for clothes, vests and backpacks, whose copies are in `../frontend/gear/`.
+
+## Zombies
+
+`zombies.json` and `zombies.js` do the same for the types of zombie, whose copies are in `../frontend/zombies/types/`.
+
+## Admin site
+
+A page in `admin/` with a slider for every stat of weapons, gear and zombies, served by `admin.js` on a port of its own. **It has no sign-in**: whoever reaches the port can change the game. See [`../deploy/README.md`](../deploy/README.md) for what guards it.
+
+- What can be changed, how far, and the text beside it come from `STATS` in `guns.js`, `melee.js`, `gear.js` and `zombies.js`. A stat added there appears on the page by itself.
+- Weapons are in sections by their `type`; `WEAPON_TYPES` in `admin/admin.js` gives the sections' names and order.
+- The zombies on the cards are pictures, made from the game's models by `../frontend/tools/draw_zombies.gd`. Run it again after changing a model or adding a type.
+- `tuning.js` keeps what differs from the `.json` files in the database, so a new build does not undo it, and a new number in a `.json` file does nothing for a stat that was changed on the site until it is reset there. Every change is kept in `tuning_changes`, and the page lists the last 50.
+- The game's own copies do not follow. They count only when the backend cannot be reached.
 
 ## Players
 
@@ -60,4 +80,4 @@ There are no accounts. The game makes up a random id of 32 hex digits and keeps 
 - Anywhere else, the first request for a tile answers `available: false` and fetches the 4 x 4 tiles around it in the background (about 30 s); later requests get the data. The game does without until then.
 - Street objects were added later. When the server starts, it adds them to stored areas that lack them, one area at a time in the background, and leaves everything else in those areas alone. Tiles are served as before meanwhile. `overture_extras` lists the areas that are done. To add another kind of row later, do the same with a new name.
 
-Settings come from the environment: `PORT`, `HOST` and `CACHE_DIR`. On the VPS it runs as the `dead-frontier-backend` user service; see `../deploy/`.
+Settings come from the environment: `PORT`, `ADMIN_PORT`, `HOST` and `CACHE_DIR`. On the VPS it runs as the `dead-frontier-backend` user service; see `../deploy/`.

@@ -1,6 +1,6 @@
 # How buildings are laid out
 
-Every house gets rooms, and stairs if it has more than one floor. The rules come from how American houses are really planned: center-hall and side-hall colonials, ranches, foursquares and small cottages. The numbers live in [`house_rules.gd`](../frontend/map/houses/house_rules.gd), and `house_plan.gd` applies them. All sizes there are real meters; the game draws them twice as big.
+Every house gets rooms, and stairs if it has more than one floor. The rules come from how American houses are really planned: center-hall and side-hall colonials, ranches, foursquares and small cottages. The numbers live in [`house_rules.gd`](../frontend/map/houses/house_rules.gd), and `house_plan.gd` applies them. All sizes there are real meters; the game draws them 2.2 times as big (`WorldMap.SCALE`).
 
 ## The rules
 
@@ -30,7 +30,7 @@ Every house gets rooms, and stairs if it has more than one floor. The rules come
 
 **Odd outlines.** The biggest rectangle in the outline is the main block. What sticks out becomes a garage, sunroom, family room or office, on the ground floor only. Small bumps just widen the room beside them.
 
-**The same every visit.** A house's layout depends only on where it stands and what the map says about it, not on the run. Starting from another place can tip a few houses (about 1 in 60) to another layout.
+**The same every visit.** A house's layout depends only on where it stands and what the map says about it, not on the run. Its furniture does change from run to run. Starting from another place can tip a few houses (about 1 in 60) to another layout.
 
 These are preferences, not laws. About three dozen layouts are drawn for each floor, scored against the rules, and the best one is kept.
 
@@ -48,12 +48,19 @@ Wide buildings get more halls, about one every 15 m. Very big ones get bigger ro
 
 ## Furniture
 
-Living and family rooms, dining rooms, bedrooms and bathrooms are furnished; other rooms stay empty for now.
+[`furniture_rules.gd`](../frontend/map/houses/furniture_rules.gd) lists every kind of furniture with the room types it may stand in, how likely it is there and how many fit. `furniture.gd` lays each room out from the run's seed: first what such a room always has, then extras in an order the seed picks, until about a third of the floor is taken. The rooms themselves stay the same every run; only what is in them changes.
+
+Rooms not named here stay empty for now.
 
 - **Living room:** a TV stand against a wall and a couch facing it, against the wall across or out in the room when that is too far. Couches have two to four seats, in three styles and many colours. Some turn a corner or have an armchair beside them.
 - **Dining room:** a table in the middle for as many people as fit, with chairs around it.
 - **Bedroom:** a double bed in the middle of a wall with nightstands, or a single bed in the corner of a small room.
 - **Bathroom:** a toilet, a sink with a mirror (on a cabinet, or on a foot where space is tight), and in full ones a shower in a corner. Each has room to stand in front of it.
+
+- **Office:** a desk with a computer and an office chair, against a wall or looking out into the room, and usually bookshelves. Shops, offices and schools get the same, with more desks in big rooms.
+- **Kitchen:** a row of counters with a fridge, a stove and a sink, along one wall, round a corner or on two walls. Bigger kitchens get more counters, and most of those with room get an island with stools or a small table.
+- **Extras:** bookshelves in offices, bedrooms and living and family rooms, an armchair in some of these, and sometimes a desk in a bedroom.
+- **Rugs:** three flat pictures, Persian, braided and round, or striped. They lie in most bedrooms and living and family rooms, in front of the couch, across the foot of a double bed or beside a single one. Nothing has to make way for them, and people walk over them.
 
 All furniture is drawn 10% bigger than it was modelled. `SIZE` in `furniture.gd` changes all of it at once.
 
@@ -65,7 +72,7 @@ Doorways stay clear, and nothing is placed that would cut off a part of the room
 - Which rooms a house gets, and at what size: `PROGRAMS` and `FILLERS`.
 - A new kind of room: add a line to `ROOMS`, then name it in `PROGRAMS`, or in `ROWS` for other buildings.
 - A new kind of building: add a line to `KINDS`, and say what gets it in `KIND_OF_USE`.
-- Furniture for another kind of room: `ROOMS` in `furniture.gd`.
+- Which rooms a piece of furniture may stand in, how often, and its colours: `ITEMS` and the lists below it in `furniture_rules.gd`. A new piece that stands against a wall needs only its model and a line there. Something arranged in its own way also needs a `_place_` function in `furniture.gd`.
 - Hall and stair sizes, and how floors are guessed: the constants with those names.
 
 To see the result without playing, draw plans of real houses, from `frontend/`:

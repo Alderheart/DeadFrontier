@@ -12,15 +12,49 @@ An address is not a building: its point is often on the street or at the gate. T
 
 The register names clinics by who is paid, so some names are a company's, and some clinics have closed.
 
+## 2026-12-23: Gear keeps its contents when taken off
+
+Mark asked for room to come from what is worn, and left open what happens to things in gear that is taken off. The other options were to refuse taking off anything that is not empty, which makes changing a backpack a chore on a phone, or to spill the things, but nothing can lie on the ground yet. So each piece of gear holds its own things.
+
+## 2026-12-23: Rooms grew by drawing the whole map bigger
+
+Mark wanted rooms 10% larger. Making only buildings bigger would push them over sidewalks, driveways and each other. Fitting fewer, larger rooms into the same outlines would cost small houses their dining rooms and bathrooms. So `WorldMap.SCALE` went from 2 to 2.2: every house keeps its layout and every room is 10% longer and wider. Streets and yards grow with them, so places are 10% farther apart. Furniture, trees, cars, doorways and wall heights are not measured in real meters and kept their size.
+
+## 2026-12-23: One number sets the pace of a zombie's attack
+
+A type could have had separate times for winding up, striking and recovering. Mark asked for one field for speed, so the three are fixed shares of it. A slower type then gives more warning as well as attacking less often, which is what makes its harder hit fair. The game deals damage at one moment of the strike and not where the drawn claws pass, as with the player's swing.
+
+## 2026-12-23: A corpse is swapped for a zombie when it gets up
+
+A body that can get up could have been a zombie all along, in a state of its own. Then everything that looks at zombies would have to leave it out: the minimap, aim assist, tapping, swings, gunshots. Forgetting one would tell the player which bodies are alive. So all bodies are the same plain `Corpse`, which also costs a phone almost nothing, and a zombie takes its place in the same pose the moment it stirs. The cost is that bodies on the ground cannot be hit.
+
+They follow the run's seed, like furniture and unlike cars, so a street someone knows holds new surprises.
+
+## 2026-12-23: Furniture follows the run's seed, and rooms follow the place
+
+Mark asked for rooms to be decorated from the seed. Rooms and stairs still depend only on the place, so a street someone knows keeps its houses, but what stands in them is new every run. Seeding furniture by place too, as it was, made every run at one address look the same inside.
+
+Each kind of furniture names the rooms it may stand in, instead of each room naming one fixed arrangement. So a new piece turns up in every fitting room with one line, and two rooms of a kind differ in more than where the couch is. What makes a room what it is (a bed, a stove) is never left to chance.
+
+## 2026-12-23: Stats changed on the admin site live in the database
+
+This partly replaces "Gun stats come from the backend, with a copy in the game" below. Mark wanted a website with sliders for balancing. It could have written to `guns.json` through a pull request, which keeps every change reviewed, but then each try takes a build and several minutes. So a change goes in SQLite and counts from the next run. The `.json` files still hold what everything starts out with, and the site can go back to it. What Git would have given, a history and a way to undo, the site has itself.
+
+A stat that differs from its file is stored alone, not the whole weapon, so new stats and new numbers in the files still arrive with a build.
+
+The site has no accounts of its own. Cloudflare Access already guards Mark's other sites, and a password of ours would be one more thing to get wrong. It listens on its own port, so that nothing on the game's public address can reach it.
+
 ## 2026-12-23: Low plants are leaning pictures, and nothing bumps into them
 
 A tuft or flower is one flat picture of two triangles. It leans back to face the camera, which always looks north and steeply down, so crossing two pictures as many games do would cost twice as much and show little more. If the camera ever turns, this has to change. All of a chunk's are one mesh.
 
 Bushes could have blocked the way as trees do. That would mean colliders, holes in the navmesh and another thing to get stuck on with a thumb stick, for something that is only decoration.
 
-## 2026-12-23: Blood is moved by a shader, not by particle nodes
+## 2026-12-23: Blood is drawn by a shader, not by particle nodes
 
-Godot's particle nodes would have needed one for each burst, and landing on the ground, leaving a splat there and stopping at walls is work they do poorly in a browser. Moving each drop in a script is too slow on a phone. So the script works out once where a drop lands, and the shader does the rest. All blood is one draw call, drops become their own splats, and nothing runs while no blood is about. The cost is that a drop cannot react to anything after it is launched.
+Godot's particle nodes would have needed one for each burst, and leaving spatter on the ground is work they do poorly in a browser. Moving each piece in a script is too slow on a phone. So the script writes a piece once, and the shader does the rest. All blood is one draw call, and nothing runs while no blood is about. The cost is that a piece cannot react to anything after it appears.
+
+The first version threw angular drops that each left a round splat. Mark found it far too much, and the drops strange. Now the spray is pixels and thin streaks, and a hit leaves a single spatter made of many specks.
 
 ## 2026-12-23: The game reports the player's health and hunger, and the backend keeps them
 
@@ -149,6 +183,10 @@ Overture has few fences, so houses without one were first given a backyard fence
 
 The other option was taller buildings that only look taller, which is far less work. Mark asked for stairs to other floors, starting with houses. Heights and floor counts were already stored from Overture. Upper floors cover only the main block of a house, and are not visible from outside yet.
 
+## 2026-12-23: Tall buildings stop at three floors outside too
+
+Mark asked for buildings to show their full height from outside. Real heights were the other option, but the camera is only about 21 m up and floors are 3.6 m, so a five-floor building would reach into its view, and pulling the camera back would make everything smaller. Three is also as far as the player can climb, so a building looks the same outside as in. To follow Mark's rule that walls never move, the camera tilts further behind a tall building instead.
+
 ## 2026-12-22: SQLite, behind one file
 
 Mark chose SQLite for now. Node has it built in, so the backend still needs no packages. All reads and writes go through `backend/store.js`, so moving to another database means changing that file only.
@@ -172,6 +210,8 @@ Mark removed waves and their counters; they are not part of this game. Zombies n
 OpenStreetMap often maps a sidewalk right against the houses, while our streets were drawn narrower than real ones. A path running along a street is moved to just past the kerb, with a strip of grass between. The drawn map therefore differs from the raw data on purpose.
 
 ## 2026-12-22: Real places are drawn at twice life size
+
+Now 2.2 times: see "Rooms grew by drawing the whole map bigger".
 
 At true scale the player looked far too big beside the buildings, and rooms were cramped. `WorldMap.SCALE` applies to everything from the map. Constants marked "real meters" are multiplied by it; "world units" are not.
 

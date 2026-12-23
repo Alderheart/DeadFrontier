@@ -1,26 +1,24 @@
-class_name GunStats
+class_name ServedStats
 extends Node
-## Gets the stats of guns and melee weapons from the backend. Without one, or if
-## it does not answer, they keep the stats in their own files.
+## Gets the stats of guns, melee weapons, gear and types of zombie from the backend.
+## Without one, or if it does not answer, they keep the stats in their own files.
 
 signal loaded
 
 const TIMEOUT := 10.0
 ## What to ask for, each at /api/ and its name. The answer has a list by that name.
-const LISTS := ["guns", "melee"]
+const LISTS := ["guns", "melee", "gear", "zombies"]
 
-## Stats by weapon id. Kept between runs, so a page asks for them once.
+## Stats by id. Kept between runs, so that only a page's first run can start
+## before they are in.
 static var _by_id := {}
-## The lists that have been answered.
-static var _read := {}
 
 
-## Asks the backend, unless it has answered before. `loaded` tells when it has,
-## once for each list.
+## Asks the backend. `loaded` tells when it has answered, once for each list. Every
+## run asks again, because the admin site can change them at any time.
 func fetch() -> void:
 	for list: String in LISTS:
-		if not _read.has(list):
-			_fetch(list)
+		_fetch(list)
 
 
 func _fetch(list: String) -> void:
@@ -48,13 +46,12 @@ func read(text: String) -> void:
 	var json: Variant = JSON.parse_string(text)
 	for list: String in LISTS:
 		if json is Dictionary and json.get(list) is Array:
-			_read[list] = true
 			for stats: Variant in json[list]:
 				if stats is Dictionary and stats.get("id") is String:
 					_by_id[stats.id] = stats
 	loaded.emit()
 
 
-## The backend's stats for a gun or melee weapon. Empty when there are none.
-static func of(item: Item) -> Dictionary:
-	return _by_id.get(item.id, {})
+## The backend's stats for the thing with this id. Empty when there are none.
+static func of(id: String) -> Dictionary:
+	return _by_id.get(id, {})

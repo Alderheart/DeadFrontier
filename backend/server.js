@@ -1,9 +1,11 @@
-// Dead Frontier backend. It serves map data and the weapons' stats, and keeps
-// how each player is doing:
+// Dead Frontier backend. It serves map data and the stats of weapons and zombies, and keeps
+// how each player is doing. The admin site is on a port of its own (admin.js):
 //
 //   GET /api/health                  -> { ok: true }
-//   GET /api/guns                    -> { guns: [{ id, name, type, damage, ... }] } (guns.js)
-//   GET /api/melee                   -> { melee: [{ id, name, type, damage, ... }] } (melee.js)
+//   GET /api/guns                    -> { guns: [{ id, name, type, damage, ... }] } (guns.js, tuning.js)
+//   GET /api/melee                   -> { melee: [{ id, name, type, damage, ... }] } (melee.js, tuning.js)
+//   GET /api/gear                    -> { gear: [{ id, name, type, protection }] } (gear.js, tuning.js)
+//   GET /api/zombies                 -> { zombies: [{ id, name, health, speed, ... }] } (zombies.js, tuning.js)
 //   GET /api/players/{id}            -> { vitals: { health: { max }, ... }, saved: { health, energy, thirst, hunger } or null }
 //   PUT /api/players/{id}            <- { health, energy, thirst, hunger } (vitals.js)
 //   GET /api/tiles/14/{x}/{y}.pbf    -> an OpenStreetMap vector tile (buildings, roads)
@@ -36,12 +38,13 @@ const zlib = require('node:zlib');
 const { Store } = require('./store');
 const { Overture } = require('./overture');
 const { Canopy } = require('./canopy');
-const { guns } = require('./guns');
-const { melee } = require('./melee');
 const { medicalTile, medicalPlaces } = require('./medical');
+const { Tuning } = require('./tuning');
+const { createAdmin } = require('./admin');
 const { vitals, readValues } = require('./vitals');
 
 const PORT = Number(process.env.PORT || 8070);
+const ADMIN_PORT = Number(process.env.ADMIN_PORT || 8071);
 const HOST = process.env.HOST || '127.0.0.1';
 const CACHE = path.resolve(process.env.CACHE_DIR || path.join(__dirname, 'cache'));
 const TILEJSON = 'https://tiles.openfreemap.org/planet';
@@ -56,14 +59,15 @@ const GEOCODE_GAP_MS = 1100;
 // There are no accounts. The game makes up a long random id, and whoever knows it is that player.
 const PLAYER_ID = /^[0-9a-f]{32}$/;
 const PLAYER_MAX_AGE_DAYS = 90;
-// A player's values take about a hundred bytes.
-const MAX_BODY_BYTES = 1024;
+// A player's values take about a hundred bytes, and changes to everything on the admin site a few thousand.
+const MAX_BODY_BYTES = 16 * 1024;
 
 const store = new Store(path.join(CACHE, 'backend.sqlite'));
 const moved = store.importFileCache(CACHE);
 if (moved) console.log(`Moved ${moved} cached tiles into SQLite`);
 const forgotten = store.forgetPlayers(Date.now() - PLAYER_MAX_AGE_DAYS * 86400 * 1000);
 if (forgotten) console.log(`Forgot ${forgotten} players not seen for ${PLAYER_MAX_AGE_DAYS} days`);
+const tuning = new Tuning(store);
 const overture = new Overture(store, CACHE);
 // tileBounds is a function declaration below, so it is ready here.
 const canopy = new Canopy(store, tileBounds);
@@ -295,8 +299,10 @@ const server = http.createServer(async (request, response) => {
     if (who && ['GET', 'HEAD', 'PUT'].includes(request.method)) return await player(request, response, who[1]);
     if (request.method !== 'GET' && request.method !== 'HEAD') return sendJson(response, 405, { error: 'GET only' });
     if (url.pathname === '/api/health') return sendJson(response, 200, { ok: true });
-    if (url.pathname === '/api/guns') return sendJson(response, 200, { guns });
-    if (url.pathname === '/api/melee') return sendJson(response, 200, { melee });
+    if (url.pathname === '/api/guns') return sendJson(response, 200, { guns: tuning.all('guns') });
+    if (url.pathname === '/api/melee') return sendJson(response, 200, { melee: tuning.all('melee') });
+    if (url.pathname === '/api/gear') return sendJson(response, 200, { gear: tuning.all('gear') });
+    if (url.pathname === '/api/zombies') return sendJson(response, 200, { zombies: tuning.all('zombies') });
 
     const match = url.pathname.match(/^\/api\/tiles\/(\d+)\/(\d+)\/(\d+)\.pbf$/);
     if (match) {
@@ -368,3 +374,8 @@ server.listen(PORT, HOST, () => {
   console.log(`Dead Frontier backend on http://${HOST}:${PORT}`);
   overture.addMissingStreet();
 });
+
+const admin = createAdmin(tuning, readJson);
+// The game must keep running without the admin site, such as when its port is taken.
+admin.on('error', (error) => console.error('The admin site is not running:', error.message));
+admin.listen(ADMIN_PORT, HOST, () => console.log(`Admin site on http://${HOST}:${ADMIN_PORT}`));

@@ -37,6 +37,8 @@ var state := State.PLAYING
 ## Chunks that have had their zombies put in. Leaving a chunk empties it, so
 ## coming back finds it filled again.
 var populated := {}
+## Places of dead zombies that got up. They are not found lying there again.
+var risen := {}
 var _restarting := false
 var started := false
 var admin: AdminMenu
@@ -85,11 +87,11 @@ func _ready() -> void:
 	player.set_physics_process(false)
 	if not offline:
 		# Not waited for: it runs beside the map download, which takes longer.
-		var gun_stats := GunStats.new()
-		gun_stats.name = "GunStats"
-		add_child(gun_stats)
-		gun_stats.loaded.connect(player.refresh_gun)
-		gun_stats.fetch()
+		var stats := ServedStats.new()
+		stats.name = "ServedStats"
+		add_child(stats)
+		stats.loaded.connect(_use_stats)
+		stats.fetch()
 	var record := PlayerRecord.new()
 	record.name = "PlayerRecord"
 	record.player = player
@@ -100,8 +102,10 @@ func _ready() -> void:
 		world = await _load_world()
 	if world == null:
 		world = WorldMap.offline_yard(rng)
+		world.begin_run(run_seed)
 		town.open(world)
 	elif town.world == null:
+		world.begin_run(run_seed)
 		town.open(world)
 	var start := world.start_near(Vector2.ZERO)
 	await town.build_around(start)
@@ -143,6 +147,7 @@ func _load_world() -> WorldMap:
 	var map := _last_world
 	if map == null or map.lat != place.x or map.lon != place.y:
 		map = WorldMap.new(place.x, place.y)
+	map.begin_run(run_seed)
 	var loader := MapLoader.new()
 	loader.name = "MapLoader"
 	add_child(loader)
@@ -195,26 +200,37 @@ func _clear_zombies() -> void:
 	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
 		# Without bodies, since dozens falling at once would stall a phone.
 		zombie.queue_free()
+	# Those that would have got up are now as dead as the rest.
+	for corpse: Corpse in get_tree().get_nodes_in_group("corpses"):
+		corpse.rises = false
+		corpse.set_physics_process(false)
 
 
 func _give_item(item: Item) -> void:
 	if not started:
 		admin.say("Wait until the map has loaded.")
 		return
-	var slot := hud.hotbar.give(item)
-	if slot == -1:
-		admin.say("There is no room for that. The bag is full.")
-	elif slot >= Player.HOTBAR_SLOTS:
-		admin.say("%s is in your bag." % player.items[slot].name)
-	elif slot < Player.WEAPON_SLOTS:
-		admin.say("%s is in slot %d, in your hand." % [player.items[slot].name, slot + 1])
+	var place := hud.hotbar.give(item)
+	if place == Belongings.NOWHERE:
+		admin.say("There is no room for that in what you are wearing.")
+		return
+	var given := player.belongings.at(place).name
+	if Belongings.is_cell(place):
+		admin.say("%s is in your %s." % [given, player.items[place.x].name.to_lower()])
+	elif place.x < Belongings.WEAPON_SLOTS:
+		admin.say("%s is in slot %d, in your hand." % [given, place.x + 1])
+	elif place.x < Belongings.HOTBAR_SLOTS:
+		admin.say("%s is in slot %d." % [given, place.x + 1])
 	else:
-		admin.say("%s is in slot %d." % [player.items[slot].name, slot + 1])
+		admin.say("You are wearing the %s." % given.to_lower())
 
 
 func _on_inventory_toggled(open: bool) -> void:
 	# Lets go of the sticks, as the game will not see the thumbs leave them.
 	touch.enabled = not open
+	# The inventory has no background, so these would show through between its slots.
+	for part: Control in [hud.get_node("Minimap"), hud.gun_panel, hud.vital_bars, hud.hotbar, hud.get_node("Pointer"), hud.message, hud.key_help]:
+		part.modulate.a = 0.0 if open else 1.0
 	_fit_screen()
 
 
@@ -280,6 +296,37 @@ func _populate(chunk: Vector2i) -> void:
 	var room := MAX_ZOMBIES - get_tree().get_nodes_in_group("zombies").size()
 	for spot in spots.slice(0, maxi(room, 0)):
 		_spawn_zombie(spot, chunk_rng)
+	for place in CorpsePlaces.in_chunk(town, chunk):
+		_lay_corpse(place)
+
+
+## Puts a dead zombie at one of CorpsePlaces, and decides whether it can get up.
+func _lay_corpse(place: Dictionary) -> void:
+	if risen.has(place.place):
+		return
+	var corpse := Corpse.new()
+	corpse.place = place.place
+	corpse.clip = place.clip
+	corpse.position = Vector3(place.at.x, place.level * HousePlan.FLOOR_HEIGHT, place.at.y)
+	corpse.rotation.y = place.turn
+	corpse.target = player
+	var fate: RandomNumberGenerator = place.luck
+	corpse.kind = Zombie.random_kind(fate)
+	# Never right where the run starts, before the player has looked around.
+	corpse.rises = fate.randf() < Corpse.RISE_CHANCE and corpse.position.distance_to(player.global_position) > MIN_INDOOR_DISTANCE
+	corpse.wake_range = fate.randf_range(Corpse.WAKE_RANGE.x, Corpse.WAKE_RANGE.y)
+	corpse.wake_delay = fate.randf_range(Corpse.WAKE_DELAY.x, Corpse.WAKE_DELAY.y)
+	corpse.woke.connect(_raise)
+	add_child(corpse)
+
+
+## Swaps a corpse for a zombie in the same pose, which gets up.
+func _raise(corpse: Corpse) -> void:
+	risen[corpse.place] = true
+	var fate := PlaceSeed.rng([run_seed, corpse.place], "risen")
+	_spawn_zombie(corpse.position, fate, corpse)
+	corpse.queue_free()
+	corpse.hide()
 
 
 ## True when a spot outdoors is too far away to be on screen. The player is not
@@ -295,15 +342,29 @@ func _empty(chunk: Vector2i) -> void:
 	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
 		if zombie.state != Zombie.State.CHASING and WorldMap.chunk_of(Vector2(zombie.global_position.x, zombie.global_position.z)) == chunk:
 			zombie.queue_free()
+	for corpse: Corpse in get_tree().get_nodes_in_group("corpses"):
+		if WorldMap.chunk_of(Vector2(corpse.position.x, corpse.position.z)) == chunk:
+			corpse.queue_free()
 
 
-func _spawn_zombie(at: Vector3, from: RandomNumberGenerator) -> void:
+## The backend's stats can arrive once the run is under way.
+func _use_stats() -> void:
+	player.refresh_gun()
+	get_tree().call_group("zombies", "refresh_type")
+
+
+## Of a kind of its own, or getting up as `corpse` if given.
+func _spawn_zombie(at: Vector3, from: RandomNumberGenerator, corpse: Corpse = null) -> void:
 	var zombie: Zombie = ZOMBIE.instantiate()
 	zombie.target = player
 	zombie.town = town
-	zombie.speed = from.randf_range(2.2, 3.2) * 0.99
+	zombie.pace = from.randf_range(-1.0, 1.0)
 	zombie.kind = Zombie.random_kind(from)
 	zombie.walk = from.randi() % ZombieModel.WALKS.size()
+	if corpse:
+		zombie.kind = corpse.kind
+		zombie.rises_with = corpse.clip
+		zombie.rises_facing = corpse.rotation.y
 	zombie.position = at
 	add_child(zombie)
 	zombie.reset_physics_interpolation()

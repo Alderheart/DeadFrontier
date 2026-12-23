@@ -5,11 +5,11 @@ extends SkeletonModifier3D
 ## planted and step round one at a time as the body turns over them.
 
 ## A planted foot steps once the body has left it this far behind, in meters or radians.
-const STEP_DISTANCE := 0.09
+const STEP_DISTANCE := 0.1
 const STEP_TURN := 0.4
 ## Seconds a step takes, and how high it lifts the foot, in meters.
 const STEP_TIME := 0.12
-const STEP_LIFT := 0.09
+const STEP_LIFT := 0.1
 ## The other foot may lift once a step is this far along, from 0 to 1.
 const NEXT_STEP := 0.7
 ## How fast the feet pass between walking and standing planted.
@@ -26,6 +26,9 @@ var twist := 0.0
 var lean := 0.0
 ## From 0 to 1, how much the chest and what it carries drift about on a run.
 var drift := 0.0
+## How the upper body is thrown about by a hit: the axis it bends around, as long as
+## the angle in radians, in the skeleton's space.
+var jolt := Vector3.ZERO
 ## True while the player stands still.
 var standing := true
 ## Steps taken to turn on the spot.
@@ -51,6 +54,9 @@ func _process_modification_with_delta(delta: float) -> void:
 	var bend := Basis(Vector3.UP, twist / 2.0) * Basis(Vector3.BACK, lean / 2.0)
 	for bone: String in ["spine", "chest"]:
 		_turn(skeleton, skeleton.find_bone(bone), bend)
+	if not jolt.is_zero_approx():
+		for bone: String in ["spine", "chest", "head"]:
+			_turn(skeleton, skeleton.find_bone(bone), Basis(jolt.normalized(), jolt.length() / 3.0))
 	_time += delta
 	if drift > 0.0:
 		# Two slow waves that never line up the same way twice, so no pattern shows.

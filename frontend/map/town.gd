@@ -13,10 +13,10 @@ const EXIT_MARGIN := 0.5
 const SIGHT_ROOM := 0.4
 ## Half the width of the player that it keeps in view. Less than the gap between
 ## the player's middle and a wall beside them, which hides nothing.
-const SIGHT_WIDTH := 0.35
+const SIGHT_WIDTH := 0.39
 ## How far around the player the walls are kept, and how far the player may walk
 ## before they are looked up again.
-const CLOSE_WALLS := 6.0
+const CLOSE_WALLS := 9.0
 const CLOSE_WALLS_STEP := 3.0
 ## Chunks this many steps from the player's chunk are built...
 const LOAD_RING := 1
@@ -106,9 +106,12 @@ var _level_fade: Tween
 ## The furniture of the building the player is in, a mesh for each floor. The
 ## others are closed, so theirs is not drawn at all.
 var _furniture: Array[MeshInstance3D] = []
+## The rugs under it, which have a picture of their own.
+var _rugs: Array[MeshInstance3D] = []
 var _shown_level := 0
 var _level_open := 1.0
-## The walls around the player, for sight_angle(): { "a", "b", "building" }.
+## The walls around the player, for sight_angle(): { "a", "b", "top" },
+## with the height of their tops.
 var _close_walls: Array[Dictionary] = []
 var _close_walls_at := Vector2.INF
 var _close_walls_in := Vector2i(-1, -1)
@@ -161,14 +164,9 @@ func _ready() -> void:
 	cars_material.shader = CAR_SHADER
 	cars_material.set_shader_parameter("albedo_texture", CARS)
 	for level in HouseRules.MAX_FLOORS:
-		var material := ShaderMaterial.new()
-		material.shader = FURNITURE_SHADER
-		material.set_shader_parameter("albedo_texture", FURNITURE)
-		var drawn := MeshInstance3D.new()
-		drawn.name = "Furniture%d" % level
-		drawn.material_override = material
-		add_child(drawn)
-		_furniture.append(drawn)
+		_furniture.append(_add_furnishing("Furniture%d" % level, FURNITURE))
+		_rugs.append(_add_furnishing("Rugs%d" % level, Furniture.RUG_PICTURE))
+		_rugs[level].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var plants := ShaderMaterial.new()
 	plants.shader = PLANT_SHADER
 	plants.set_shader_parameter("albedo_texture", PLANTS)
@@ -395,6 +393,11 @@ func _build(chunk: Vector2i) -> void:
 func _add_chunk(node: MapChunk) -> void:
 	add_child(node)
 	chunks[node.chunk] = node
+	for axis in 2:
+		var step := Vector2i.RIGHT if axis == 0 else Vector2i.DOWN
+		for first: Vector2i in [node.chunk - step, node.chunk]:
+			if chunks.has(first) and chunks.has(first + step):
+				MapChunk.join(chunks[first], chunks[first + step], axis, WorldMap.chunk_rect(first + step).position[axis])
 	chunk_built.emit(node.chunk)
 
 
@@ -462,10 +465,20 @@ func _physics_process(delta: float) -> void:
 		for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
 			# Darkness hides zombies already. This also hides their "!" marks.
 			zombie.visible = _shows(zombie.global_position)
+			if zombie.visible and not zombie.met and _in_view(zombie.global_position):
+				zombie.meet()
 			# Zombies left behind wait where they are until their chunk is back.
 			zombie.frozen = not is_built(zombie.global_position)
 		for ragdoll: Ragdoll in get_tree().get_nodes_in_group("ragdolls"):
 			ragdoll.visible = _shows(ragdoll.lies_at())
+		for corpse: Corpse in get_tree().get_nodes_in_group("corpses"):
+			corpse.visible = _shows(corpse.global_position)
+
+
+## True when someone standing at a point is on screen.
+func _in_view(feet: Vector3) -> bool:
+	var camera := get_viewport().get_camera_3d()
+	return camera != null and camera.is_position_in_frustum(feet + Vector3.UP)
 
 
 ## How steeply the camera, due south, must look down to see the player over the
@@ -494,10 +507,10 @@ func sight_angle(feet: Vector3) -> float:
 				lerpf(a.y, b.y, clampf((SIGHT_WIDTH - a.x) / length, 0.0, 1.0)))
 		if south < -MapChunk.WALL_THICKNESS / 2.0:
 			continue
-		var level := active_level if wall.building == active_building else 0
-		var above := level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT - feet.y
+		var above: float = wall.top - feet.y
 		if above > 0.0:
-			steepest = maxf(steepest, atan2(above, maxf(south - MapChunk.WALL_THICKNESS / 2.0 - SIGHT_ROOM, 0.0)))
+			var angle := atan2(above, maxf(south - MapChunk.WALL_THICKNESS / 2.0 - SIGHT_ROOM, 0.0))
+			steepest = maxf(steepest, minf(angle, CameraRig.MOST_TILT if above > MapChunk.WALL_HEIGHT + 0.01 else CameraRig.LOW_WALL_TILT))
 	return steepest
 
 
@@ -505,9 +518,12 @@ func _find_close_walls(spot: Vector2) -> void:
 	_close_walls.clear()
 	var area := Rect2(spot, Vector2.ZERO).grow(CLOSE_WALLS)
 	for id in world.buildings_near(area):
-		for wall in world.walls_on(id, active_level if id == active_building else 0):
-			if area.intersects(Rect2(wall.a, Vector2.ZERO).expand(wall.b), true):
-				_close_walls.append({ "a": wall.a, "b": wall.b, "building": id })
+		# The building the player is in shows one floor, and others all of them.
+		var inside := id == active_building
+		for level in range(active_level, active_level + 1) if inside else range(world.floors_seen(id)):
+			for wall in world.walls_on(id, level) if inside else world.shell_on(id, level):
+				if area.intersects(Rect2(wall.a, Vector2.ZERO).expand(wall.b), true):
+					_close_walls.append({ "a": wall.a, "b": wall.b, "top": level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT })
 
 
 ## True outdoors, and on the player's floor of the building they are in.
@@ -605,24 +621,29 @@ func open_point_in(rng: RandomNumberGenerator, chunk: Vector2i) -> Vector3:
 	var rect := WorldMap.chunk_rect(chunk)
 	for attempt in 30:
 		var spot := Vector2(rng.randf_range(rect.position.x, rect.end.x), rng.randf_range(rect.position.y, rect.end.y))
-		if world.is_open(spot, 0.8):
+		if world.is_open(spot, 0.88):
 			return Vector3(spot.x, 0, spot.y)
 	return Vector3.INF
 
 
-## A free point on one floor of a building, clear of its walls, or INF when none turns up.
-func point_inside(rng: RandomNumberGenerator, building: int, level := 0) -> Vector3:
+## A free point on one floor of a building, `margin` clear of its walls, or INF when none turns up.
+func point_inside(rng: RandomNumberGenerator, building: int, level := 0, margin := 0.77) -> Vector3:
 	var rect := world.bounds[building]
-	var plan := world.plan_of(building)
 	for attempt in 30:
 		var spot := Vector2(rng.randf_range(rect.position.x, rect.end.x), rng.randf_range(rect.position.y, rect.end.y))
-		if Geometry2D.is_point_in_polygon(spot, world.buildings[building]) and not near_wall(building, spot, 0.7, level):
-			if level > 0 and plan.room_at(spot, level).is_empty():
-				continue # over a part of the house that does not go up
-			if plan and world.furniture_of(building).blocks(spot, level, 0.6):
-				continue
+		if is_free_inside(building, level, spot, margin):
 			return Vector3(spot.x, level * HousePlan.FLOOR_HEIGHT, spot.y)
 	return Vector3.INF
+
+
+## True when a spot on one floor of a building is `margin` clear of walls, stairs and furniture.
+func is_free_inside(building: int, level: int, spot: Vector2, margin: float) -> bool:
+	if not Geometry2D.is_point_in_polygon(spot, world.buildings[building]) or near_wall(building, spot, margin, level):
+		return false
+	var plan := world.plan_of(building)
+	if level > 0 and plan.room_at(spot, level).is_empty():
+		return false # over a part of the house that does not go up
+	return plan == null or not world.furniture_of(building).blocks(spot, level, margin - 0.1)
 
 
 ## True close to a wall or on the stairs.
@@ -680,12 +701,24 @@ func _set_level(level: int) -> void:
 	_show_furniture()
 
 
+func _add_furnishing(called: String, picture: Texture2D) -> MeshInstance3D:
+	var material := ShaderMaterial.new()
+	material.shader = FURNITURE_SHADER
+	material.set_shader_parameter("albedo_texture", picture)
+	var drawn := MeshInstance3D.new()
+	drawn.name = called
+	drawn.material_override = material
+	add_child(drawn)
+	return drawn
+
+
 ## Shows the furniture of the floor shown, and of the one below while the floor
 ## shown is still coming or going.
 func _show_furniture() -> void:
 	for level in _furniture.size():
-		_furniture[level].visible = level == _shown_level or (level == _shown_level - 1 and _level_open < 1.0)
-		_furniture[level].material_override.set_shader_parameter("level_open", _level_open if level == _shown_level and level > 0 else 1.0)
+		for drawn: MeshInstance3D in [_furniture[level], _rugs[level]]:
+			drawn.visible = level == _shown_level or (level == _shown_level - 1 and _level_open < 1.0)
+			drawn.material_override.set_shader_parameter("level_open", _level_open if level == _shown_level and level > 0 else 1.0)
 
 
 func _set_level_open(amount: float) -> void:
@@ -702,12 +735,14 @@ func _set_active(building: int) -> void:
 	var furniture := world.furniture_of(building) if building >= 0 else null
 	for level in _furniture.size():
 		_furniture[level].mesh = furniture.mesh_of(level) if furniture else null
+		_rugs[level].mesh = furniture.rugs_of(level) if furniture else null
 	_show_furniture()
 
 
 func _set_open(amount: float) -> void:
 	_reveal = amount
 	darkness_material.set_shader_parameter("reveal", amount)
+	walls_material.set_shader_parameter("reveal", amount)
 
 
 ## How open the building the player is in is, from 0 to 1.

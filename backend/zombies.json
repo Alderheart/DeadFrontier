@@ -1,0 +1,58 @@
+[
+  {
+    "id": "man",
+    "name": "Man",
+    "health": 35,
+    "speed": 2.67,
+    "speed_variation": 18.5,
+    "damage": 13,
+    "attack_interval": 1.2,
+    "stagger": 0.35,
+    "attack_range": 1.45,
+    "notice_range": 7.5,
+    "reaction_time": 0.4,
+    "share": 4
+  },
+  {
+    "id": "woman",
+    "name": "Woman",
+    "health": 18,
+    "speed": 2.67,
+    "speed_variation": 18.5,
+    "damage": 8,
+    "attack_interval": 0.9,
+    "stagger": 0.25,
+    "attack_range": 1.45,
+    "notice_range": 7.5,
+    "reaction_time": 0.4,
+    "share": 4
+  },
+  {
+    "id": "fat_man",
+    "name": "Fat man",
+    "health": 70,
+    "speed": 2.67,
+    "speed_variation": 18.5,
+    "damage": 26,
+    "attack_interval": 1.9,
+    "stagger": 0.65,
+    "attack_range": 1.45,
+    "notice_range": 7.5,
+    "reaction_time": 0.4,
+    "share": 1
+  },
+  {
+    "id": "fat_woman",
+    "name": "Fat woman",
+    "health": 45,
+    "speed": 2.67,
+    "speed_variation": 18.5,
+    "damage": 18,
+    "attack_interval": 1.5,
+    "stagger": 0.5,
+    "attack_range": 1.45,
+    "notice_range": 7.5,
+    "reaction_time": 0.4,
+    "share": 1
+  }
+]

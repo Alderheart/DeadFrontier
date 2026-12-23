@@ -7,6 +7,9 @@
 //   entrances       doors and single trees from Overpass, per tile
 //   players         each player's health, energy, thirst and hunger, by the id
 //                   their browser made up
+//   tuned_stats     stats of weapons and zombies changed on the admin site, where
+//                   they differ from guns.json and the like (tuning.js)
+//   tuning_changes  every such change ever made
 //   overture_rows   Overture buildings, fences, places and street objects, per tile
 //   overture_areas  the tile ranges Overture rows cover, once complete
 //   overture_extras kinds of row added since the first areas were stored, and
@@ -45,6 +48,11 @@ class Store {
         PRIMARY KEY (x, y)) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS players (
         id TEXT PRIMARY KEY, vitals TEXT, saved_at INTEGER) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS tuned_stats (
+        owner TEXT, stat TEXT, value TEXT,
+        PRIMARY KEY (owner, stat)) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS tuning_changes (
+        id INTEGER PRIMARY KEY, owner TEXT, stat TEXT, before TEXT, after TEXT, made_at INTEGER);
       CREATE TABLE IF NOT EXISTS overture_rows (
         tx INTEGER, ty INTEGER, kind TEXT, data TEXT);
       CREATE INDEX IF NOT EXISTS overture_rows_tile ON overture_rows (tx, ty);
@@ -67,6 +75,11 @@ class Store {
       player: this.db.prepare('SELECT vitals FROM players WHERE id = ?'),
       putPlayer: this.db.prepare('INSERT OR REPLACE INTO players VALUES (?, ?, ?)'),
       forgetPlayers: this.db.prepare('DELETE FROM players WHERE saved_at < ?'),
+      tunedStats: this.db.prepare('SELECT owner, stat, value FROM tuned_stats'),
+      putTunedStat: this.db.prepare('INSERT OR REPLACE INTO tuned_stats VALUES (?, ?, ?)'),
+      dropTunedStat: this.db.prepare('DELETE FROM tuned_stats WHERE owner = ? AND stat = ?'),
+      tuningChanges: this.db.prepare('SELECT * FROM tuning_changes ORDER BY id DESC LIMIT ?'),
+      addTuningChange: this.db.prepare('INSERT INTO tuning_changes (owner, stat, before, after, made_at) VALUES (?, ?, ?, ?, ?)'),
       overture: this.db.prepare('SELECT kind, data FROM overture_rows WHERE tx = ? AND ty = ?'),
       area: this.db.prepare('SELECT * FROM overture_areas WHERE ? BETWEEN x0 AND x1 AND ? BETWEEN y0 AND y1 ORDER BY (x1 - x0) LIMIT 1'),
       areas: this.db.prepare('SELECT * FROM overture_areas ORDER BY name'),
@@ -132,6 +145,37 @@ class Store {
   // Drops players not seen since a time. Returns how many.
   forgetPlayers(before) {
     return Number(this.statements.forgetPlayers.run(before).changes);
+  }
+
+  // { id: { stat: value } }, only what was changed on the admin site.
+  tunedStats() {
+    const byOwner = {};
+    for (const row of this.statements.tunedStats.all()) (byOwner[row.owner] ||= {})[row.stat] = JSON.parse(row.value);
+    return byOwner;
+  }
+
+  // The last changes, newest first: [{ owner, stat, before, after, at }].
+  tuningChanges(limit) {
+    return this.statements.tuningChanges.all(limit).map((row) => ({
+      owner: row.owner, stat: row.stat, before: JSON.parse(row.before), after: JSON.parse(row.after), at: row.made_at,
+    }));
+  }
+
+  // Saves [{ owner, stat, before, after, isOriginal }] all at once. A value back
+  // at its original is dropped rather than kept.
+  tune(changes) {
+    this.db.exec('BEGIN');
+    try {
+      for (const { owner, stat, before, after, isOriginal } of changes) {
+        if (isOriginal) this.statements.dropTunedStat.run(owner, stat);
+        else this.statements.putTunedStat.run(owner, stat, JSON.stringify(after));
+        this.statements.addTuningChange.run(owner, stat, JSON.stringify(before), JSON.stringify(after), Date.now());
+      }
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   // The Overture area holding a tile, or null when none has been made.

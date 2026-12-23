@@ -4,20 +4,16 @@ extends CharacterBody3D
 signal health_changed(health: float, max_health: float)
 signal died
 
-## What the player can carry. In `items`, the hotbar's weapons come first, then its
-## other items, then the bag.
-const WEAPON_SLOTS := 2
-const HOTBAR_SLOTS := WEAPON_SLOTS + 4
-const BAG_SLOTS := 36
-const SLOTS := HOTBAR_SLOTS + BAG_SLOTS
+## What a new run starts out wearing.
+const OUTFIT: Array[Gear] = [preload("res://gear/backpack.tres"), preload("res://gear/jacket.tres"), preload("res://gear/tshirt.tres"), preload("res://gear/jeans.tres")]
 ## Seconds to get most of the way (63%) to a new speed, and to a stop. Kept short:
 ## enough to give the body some weight without making the controls feel slow.
 const START_TIME := 0.06
 const STOP_TIME := 0.045
 const RANGE := 30.0
 ## Where the model holds the gun, and how far ahead of the body its barrel ends.
-const MUZZLE_HEIGHT := 1.45
-const MUZZLE_REACH := 0.8
+const MUZZLE_HEIGHT := 1.6
+const MUZZLE_REACH := 0.88
 const HIT_MASK := 0b101 # world and zombies
 const AIM_ASSIST_DEGREES := 12.0
 ## Enough that a new shot never cuts short a trail still in the air.
@@ -37,8 +33,8 @@ const TAP_TIME := 0.3
 const STAIRS_REACH := 9.0
 ## How far the dead body reaches from where the player stood, in meters: ahead
 ## to the hands, and back to the feet.
-const BODY_AHEAD := 1.35
-const BODY_BEHIND := 0.75
+const BODY_AHEAD := 1.49
+const BODY_BEHIND := 0.83
 ## What a falling body should not end up inside: walls, trees, railings and fences.
 const FALL_MASK := 0b10001
 ## The parts of a swing with a melee weapon. Once the strike starts, the player is
@@ -60,6 +56,13 @@ const SWING_BUFFER := 0.3
 ## A zombie this much higher or lower, on stairs, is out of a swing's reach.
 const SWING_CLIMB := 1.2
 const WALL_MASK := 0b1
+## Walking speed while staggered, as a share of the usual.
+const STAGGER_SPEED := 0.25
+## How quickly being pushed back wears off: higher is quicker.
+const PUSH_FADE := 7.0
+## After a stagger, hits only hurt for this long. Otherwise a crowd could keep the
+## player from ever acting again.
+const STEADY_TIME := 0.7
 ## What keeps the player going. Each has a value and a maximum by these names, and
 ## all are best when full: at 0 thirst the player is parched.
 const VITALS: Array[String] = ["health", "energy", "thirst", "hunger"]
@@ -107,9 +110,11 @@ var held_tap := Vector2.INF
 ## Says how high the player stands indoors, on stairs and upper floors.
 var town: Town
 var health := 0.0
-## What is in each slot of the hotbar and the bag, or null. Change it with
-## put_item() and move_item().
-var items: Array[Item] = []
+var belongings := Belongings.new()
+## What is in each slot, or null: weapons, hands and then what is worn.
+var items: Array[Item]:
+	get:
+		return belongings.slots
 ## What is in hand, or null. Change it with hold().
 var held: Item
 ## Rounds in the magazine of the gun in hand.
@@ -130,6 +135,7 @@ var _cooldown := 0.0
 var _reload_left := 0.0
 var _trails: Array[BulletTrail] = []
 var _next_trail := 0
+var _aim_line := AimLine.new()
 var _tap_spot := Vector2.ZERO
 var _tap_left := 0.0
 var _tap_waiting := false
@@ -141,6 +147,9 @@ var _hit_stop := 0.0
 ## Seconds that a press still counts for.
 var _swing_asked := 0.0
 var _was_firing := false
+var _stagger_left := 0.0
+var _steady_left := 0.0
+var _pushed := Vector3.ZERO
 
 @onready var muzzle_flash: MuzzleFlash = $MuzzleFlash
 @onready var model: PlayerModel = $Visual
@@ -148,14 +157,17 @@ var _was_firing := false
 
 func _ready() -> void:
 	use_vitals({}, {})
-	items.resize(SLOTS)
 	put_item(0, gun)
+	for gear in OUTFIT:
+		belongings.add(_new_item(gear))
 	hold(0)
 	for i in TRAIL_COUNT:
 		var trail := BulletTrail.new()
 		trail.hide()
 		_trails.append(trail)
 		add_child(trail)
+	_aim_line.hide()
+	add_child(_aim_line)
 	model.walk_speed = speed
 	model.run_speed = speed * sprint_boost
 
@@ -167,13 +179,16 @@ func _physics_process(delta: float) -> void:
 	# Turn the input by the camera's yaw, so "up" is up on the screen.
 	var camera := get_viewport().get_camera_3d()
 	var yaw := camera.global_rotation.y if camera else 0.0
+	_update_stagger(delta)
 	_update_sprint(input != Vector2.ZERO, delta)
 	thirst = maxf(thirst - thirst_loss * delta / 60.0, 0.0)
 	hunger = maxf(hunger - hunger_loss * delta / 60.0, 0.0)
 	var wanted := Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw) * speed
 	if sprinting:
 		wanted *= sprint_boost
-	if is_swinging():
+	if is_staggered():
+		wanted = wanted * STAGGER_SPEED + _pushed
+	elif is_swinging():
 		wanted *= SWING_SPEED[_swing]
 		if _hit_stop > 0.0:
 			wanted = Vector3.ZERO
@@ -219,7 +234,9 @@ func _physics_process(delta: float) -> void:
 	var aiming := firing or (touch_mode and aim_stick != Vector2.ZERO)
 	model.aiming = can_fire and holding_gun and (aiming or _cooldown > -GUN_UP_TIME)
 
-	if is_reloading():
+	if is_staggered():
+		pass # a reload waits too
+	elif is_reloading():
 		_reload_left -= delta
 		if not is_reloading():
 			ammo = gun.magazine_size
@@ -227,7 +244,7 @@ func _physics_process(delta: float) -> void:
 		reload()
 
 	_cooldown -= delta
-	if firing and can_fire and holding_gun and _cooldown <= 0.0 and not is_reloading():
+	if firing and can_fire and not is_staggered() and holding_gun and _cooldown <= 0.0 and not is_reloading():
 		_cooldown = gun.fire_interval
 		_tap_waiting = false
 		shoot()
@@ -238,6 +255,7 @@ func _physics_process(delta: float) -> void:
 	if held is MeleeWeapon:
 		_update_swing(held, firing, delta)
 	_was_firing = firing
+	_update_aim_line(firing, delta)
 
 
 ## Shoots once at a spot on the screen, even if the finger is already gone by the
@@ -248,57 +266,40 @@ func tap(at: Vector2) -> void:
 	_tap_waiting = true
 
 
-## Takes the backend's stats for every weapon carried, which can arrive mid-run.
+## Takes the backend's stats for every weapon and piece of gear carried, which can arrive mid-run.
 func refresh_gun() -> void:
-	for item in items:
-		if item is MeleeWeapon:
-			item.use_stats(GunStats.of(item))
+	for item in belongings.all():
+		if item is MeleeWeapon or item is Gear:
+			item.use_stats(ServedStats.of(item.id))
 		var carried := item as Gun
 		if carried:
 			var was_full := carried.ammo == carried.magazine_size
-			carried.use_stats(GunStats.of(carried))
+			carried.use_stats(ServedStats.of(carried.id))
 			carried.ammo = carried.magazine_size if was_full else mini(carried.ammo, carried.magazine_size)
 
 
 ## Puts a new item of this kind in a slot, in place of what was there. Guns come loaded.
 func put_item(slot: int, kind: Item) -> void:
+	items[slot] = _new_item(kind)
+
+
+## Gives the player a new item of this kind. Returns its place, see Belongings, or
+## Belongings.NOWHERE when there is no room.
+func take_item(kind: Item) -> Vector3i:
+	return belongings.add(_new_item(kind))
+
+
+func _new_item(kind: Item) -> Item:
 	# A copy, so upgrades last for this run only and two of a kind stay apart.
 	var item: Item = kind.duplicate()
 	if item is Gun:
-		item.use_stats(GunStats.of(item))
+		item.use_stats(ServedStats.of(item.id))
 		item.ammo = item.magazine_size
-	elif item is MeleeWeapon:
-		item.use_stats(GunStats.of(item))
-	items[slot] = item
-
-
-## The hotbar has slots for weapons and slots for everything else. The bag takes both.
-func fits(slot: int, item: Item) -> bool:
-	return item == null or slot >= HOTBAR_SLOTS or item.is_weapon() == (slot < WEAPON_SLOTS)
-
-
-## The first empty slot for an item of this kind, in the hotbar if there is one and
-## else in the bag. -1 when there is no room.
-func room_for(kind: Item) -> int:
-	for slot in SLOTS:
-		if items[slot] == null and fits(slot, kind):
-			return slot
-	return -1
-
-
-## True when what is in one slot can trade places with what is in the other.
-func can_move(from: int, to: int) -> bool:
-	return fits(to, items[from]) and fits(from, items[to])
-
-
-## Trades what is in two slots, either of which may be empty. Call hold() afterwards.
-func move_item(from: int, to: int) -> bool:
-	if not can_move(from, to):
-		return false
-	var item := items[from]
-	items[from] = items[to]
-	items[to] = item
-	return true
+	elif item is MeleeWeapon or item is Gear:
+		item.use_stats(ServedStats.of(item.id))
+	if item is Gear:
+		item.dye_it()
+	return item
 
 
 ## Takes what is in a hotbar slot in hand. Changing guns breaks off a reload, so the
@@ -388,10 +389,7 @@ func _aim_along(direction: Vector3) -> void:
 
 func shoot() -> void:
 	var from := global_position + Vector3.UP * MUZZLE_HEIGHT
-	var to := from - global_basis.z * RANGE
-	var uphill := _zombie_on_stairs()
-	if uphill:
-		to = from + (uphill.global_position + Vector3.UP * MUZZLE_HEIGHT - from).normalized() * RANGE
+	var to := _aimed_to(from)
 	# Only sideways: up or down would not show from above.
 	to = from + (to - from).rotated(Vector3.UP, gun.stray())
 	var query := PhysicsRayQueryParameters3D.create(from, to, HIT_MASK)
@@ -412,12 +410,38 @@ func shoot() -> void:
 		zombie.hear_gunshot(global_position, gun.hearing_range)
 
 
+## Where a shot from there flies to if nothing is in the way and it does not stray.
+func _aimed_to(from: Vector3) -> Vector3:
+	var uphill := _zombie_on_stairs()
+	if uphill:
+		return from + (uphill.global_position + Vector3.UP * MUZZLE_HEIGHT - from).normalized() * RANGE
+	return from - global_basis.z * RANGE
+
+
+## Shows where the gun points while the aim stick is pushed, but not far enough to fire.
+func _update_aim_line(firing: bool, delta: float) -> void:
+	if firing or not touch_mode or aim_stick == Vector2.ZERO or not holding_gun or not can_fire:
+		_aim_line.hide()
+		return
+	var from := global_position + Vector3.UP * MUZZLE_HEIGHT
+	var to := from + _aim_line.turn_to(_aimed_to(from) - from, delta)
+	var query := PhysicsRayQueryParameters3D.create(from, to, HIT_MASK)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	while hit and hit.collider is Zombie and not hit.collider.visible:
+		# Stopping there would give away a zombie hidden in a dark building.
+		query.exclude += [hit.rid]
+		hit = get_world_3d().direct_space_state.intersect_ray(query)
+	if hit:
+		to = hit.position
+	_aim_line.point(from.move_toward(to, MUZZLE_REACH), to)
+
+
 ## Winds up, strikes and recovers, one swing at a time. Holding the button down
 ## swings again after each recovery.
 func _update_swing(weapon: MeleeWeapon, firing: bool, delta: float) -> void:
 	_swing_asked = SWING_BUFFER if firing and not _was_firing else _swing_asked - delta
 	if not is_swinging():
-		if (firing or _swing_asked > 0.0) and can_fire and _cooldown <= 0.0 and not _tired:
+		if (firing or _swing_asked > 0.0) and can_fire and not is_staggered() and _cooldown <= 0.0 and not _tired:
 			_tap_waiting = false
 			_swing_asked = 0.0
 			_has_struck = false
@@ -533,15 +557,42 @@ func _zombie_on_stairs() -> Zombie:
 func take_damage(amount: float) -> void:
 	if health <= 0.0 or AdminMenu.invincible:
 		return
-	health = maxf(health - amount, 0.0)
+	health = maxf(health - amount * (1.0 - belongings.protection() / 100.0), 0.0)
 	health_changed.emit(health, max_health)
 	if health == 0.0:
 		set_physics_process(false)
 		_end_swing()
 		muzzle_flash.hide()
+		_aim_line.hide()
 		var way := _way_to_fall()
 		model.die(way.x, way.y)
 		died.emit()
+
+
+## Knocks the player off balance for some seconds, pushed back at first at the speed
+## `push`. It breaks off a swing, and until it ends the player can neither attack,
+## reload nor sprint.
+func stagger(seconds: float, push: Vector3) -> void:
+	if health <= 0.0 or seconds <= 0.0 or is_staggered() or _steady_left > 0.0:
+		return
+	_stagger_left = seconds
+	_pushed = push
+	_break_off_swing()
+	model.stagger(seconds, push)
+
+
+func is_staggered() -> bool:
+	return _stagger_left > 0.0
+
+
+func _update_stagger(delta: float) -> void:
+	_steady_left -= delta
+	if not is_staggered():
+		return
+	_stagger_left -= delta
+	_pushed *= exp(-PUSH_FADE * delta)
+	if not is_staggered():
+		_steady_left = STEADY_TIME
 
 
 ## Finds room for the body to lie: the way the hips face if it fits there, or else the
@@ -565,7 +616,7 @@ func _way_to_fall() -> Vector2:
 ## How far a body can lie that way before something solid, measured for both shoulders.
 func _room_along(way: Vector3, reach: float) -> float:
 	var room := reach
-	for side: float in [-0.3, 0.3]:
+	for side: float in [-0.33, 0.33]:
 		var from := global_position + way.cross(Vector3.UP) * side
 		var to := _ground_along(way, reach) + way.cross(Vector3.UP) * side
 		var query := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 0.5, to + Vector3.UP * 0.5, FALL_MASK)
@@ -617,7 +668,7 @@ func heal(amount: float) -> void:
 
 func _update_sprint(moving: bool, delta: float) -> void:
 	var asked := sprint_held if touch_mode else Input.is_action_pressed("sprint")
-	sprinting = asked and moving and not _tired and not is_swinging()
+	sprinting = asked and moving and not _tired and not is_swinging() and not is_staggered()
 	if sprinting:
 		energy = maxf(energy - sprint_cost * delta, 0.0)
 		_tired = energy == 0.0

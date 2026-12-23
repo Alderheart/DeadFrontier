@@ -1,8 +1,8 @@
 class_name Hotbar
 extends Control
 ## The bar at the bottom middle of the screen: two weapon slots, one above the
-## other, four slots for other items, and the bag that opens the Inventory. The
-## slots show the first of Player.items. Keys 1 to 6, the mouse wheel or a tap
+## other, beside them the two slots called hands for other things, and the bag that
+## opens the Inventory. The slots show the first of Player.items. Keys 1 to 4, the mouse wheel or a tap
 ## picks the slot in hand. An empty slot leaves the hands empty.
 
 const GAP := 4.0
@@ -29,7 +29,7 @@ func _ready() -> void:
 	var small := ItemSlot.size_of(false, TouchControls.PIXEL)
 	var step := small + Vector2.ONE * GAP
 	var items_left := weapon.x + GROUP_GAP
-	var slots_width := items_left + step.x + small.x
+	var slots_width := items_left + small.x
 	var bag_size := BAG.get_size() * TouchControls.PIXEL
 	var width := slots_width + GROUP_GAP + bag_size.x
 	var height := step.y + small.y
@@ -40,15 +40,14 @@ func _ready() -> void:
 	offset_bottom = -BOTTOM_MARGIN
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	for i in Player.HOTBAR_SLOTS:
-		var slot := ItemSlot.new(i < Player.WEAPON_SLOTS)
+	for i in Belongings.HOTBAR_SLOTS:
+		var slot := ItemSlot.new(i < Belongings.WEAPON_SLOTS)
 		slot.name = "Slot%d" % (i + 1)
 		slot.number = i + 1
-		if i < Player.WEAPON_SLOTS:
+		if i < Belongings.WEAPON_SLOTS:
 			slot.position = Vector2(0, i * step.y)
 		else:
-			var at := i - Player.WEAPON_SLOTS
-			slot.position = Vector2(items_left, 0) + Vector2(at % 2, at / 2) * step
+			slot.position = Vector2(items_left, (i - Belongings.WEAPON_SLOTS) * step.y)
 		slot.gui_input.connect(_on_slot_input.bind(i))
 		add_child(slot)
 		_slots.append(slot)
@@ -66,19 +65,17 @@ func _ready() -> void:
 	select(0)
 
 
-## Gives the player a new item of this kind, in the hotbar if a slot for it is free
-## and else in the bag. A weapon that gets a slot is taken in hand. Returns the slot,
-## or -1 when there is no room.
-func give(kind: Item) -> int:
-	var slot := player.room_for(kind)
-	if slot != -1:
-		player.put_item(slot, kind)
-		select(slot if slot < Player.WEAPON_SLOTS else selected)
-	return slot
+## Gives the player a new item of this kind. A weapon that gets a slot is taken in
+## hand. Returns its place, or Belongings.NOWHERE when there is no room.
+func give(kind: Item) -> Vector3i:
+	var place := player.take_item(kind)
+	var in_weapon_slot := place != Belongings.NOWHERE and place.x < Belongings.WEAPON_SLOTS
+	select(place.x if in_weapon_slot else selected)
+	return place
 
 
 func select(index: int) -> void:
-	selected = posmod(index, Player.HOTBAR_SLOTS)
+	selected = posmod(index, Belongings.HOTBAR_SLOTS)
 	for i in _slots.size():
 		_slots[i].chosen = i == selected
 	_hold()
@@ -107,7 +104,7 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var digit: int = event.physical_keycode - KEY_1
-		if digit >= 0 and digit < Player.HOTBAR_SLOTS:
+		if digit >= 0 and digit < Belongings.HOTBAR_SLOTS:
 			select(digit)
 			get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed:

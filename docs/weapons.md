@@ -1,6 +1,6 @@
 # Weapons
 
-Mark's plan for weapon categories and progression, from 2026-12-23. **Most of it is not built yet:** the game has two pistols, the M1911 and the G19, with unlimited ammo, and one melee weapon, a hammer. Each category fills a niche, so a new weapon should keep both the strengths and the downsides of its own.
+Mark's plan for weapon categories and progression, from 2026-12-23. **Most of it is not built yet:** the game has three pistols, the Beretta 21A Bobcat, the M1911 and the Glock 19, with unlimited ammo, and one melee weapon, a hammer. Each category fills a niche, so a new weapon should keep both the strengths and the downsides of its own.
 
 ## Categories
 
@@ -25,6 +25,16 @@ What the table cannot say:
 
 SMGs, snipers and machine guns start to appear mid-game. Pistols are the mainstay. Mark has not said when melee, shotguns and rifles appear.
 
+### Pistol tiers
+
+Weakest first. Mark placed the Bobcat. The other two follow hits to kill, as a default he has not ruled on and can change.
+
+| Tier | Pistol | Why it is there |
+| --- | --- | --- |
+| 1 | Beretta 21A Bobcat, .22 LR, 7 rounds | Mark wanted a starter that is cheap, common and easy to find. Weak, but heard from less far away than the others |
+| 2 | Glock 19, 9mm, 15 rounds | Kills a male zombie in three hits instead of four, and has twice the magazine |
+| 3 | M1911, .45, 7 rounds | Kills a male zombie in two hits and a female in one |
+
 ## What the game still needs
 
 | The plan needs | Today |
@@ -34,16 +44,17 @@ SMGs, snipers and machine guns start to appear mid-game. Pistols are the mainsta
 | Range | `accuracy` makes far shots miss more, but a hit does the same damage at any distance, and every gun reaches 30 m |
 | Bullets that go through bodies | A shot stops at the first thing it hits |
 | Several pellets a shot, for shotguns | One ray a shot |
-| Stopping power | `power` throws the body of a killed zombie. It does nothing to a living one, which only melee staggers |
+| Stopping power | `power` throws the body of a killed zombie. It does nothing to a living one: a shot of any power only breaks off an attack |
 | More melee weapons | Only the hammer. A new one needs its length, weight, damage and damage type; timing, reach, cost and stagger follow from those (`melee_weapon.gd`) |
 | Large guns being awkward indoors | Every gun handles the same everywhere |
 | Zooming out, and not firing on the move, for snipers | Neither. Zooming out also changes where zombies may spawn unseen: see "Where the player is drawn" in the [game guide](game-guide.md#if-you-change-this-check-that) |
-| Getting better weapons as a run goes on | The player starts with the M1911 and finds nothing |
+| Getting better weapons as a run goes on | The player starts with the Bobcat and finds nothing |
 
 ## Not decided
 
 Ask Mark when the work reaches one of these. Do not guess.
 
+- How many pistol tiers there are.
 - What "mid-game" is measured by: time, distance, places searched or something else.
 - How weapons, ammo and modifications are found or bought, and what "expensive" is paid in.
 - Whether melee stamina is the same bar as sprinting energy. For now it is.

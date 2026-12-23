@@ -12,6 +12,8 @@ Adding a file? [`docs/folders.md`](docs/folders.md) says where it goes.
 
 Working on weapons, ammo or progression? Read [`docs/weapons.md`](docs/weapons.md) too: Mark's plan, and what is still undecided.
 
+The game will be multiplayer. Before building a feature that changes health, items, zombies or the world, read [`docs/multiplayer.md`](docs/multiplayer.md): what has to run on a server, and how to write new code so that it can move there.
+
 Adding a type of zombie, or an animation for them? [`docs/zombies.md`](docs/zombies.md) lists every animation a type needs.
 
 ## Keep the docs true

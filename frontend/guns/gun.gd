@@ -14,6 +14,10 @@ const KNOCKBACK_PER_POWER := 5.0 / 3.0
 ## about 10 m, and about half the time from 25 m.
 const STRAY_PER_POINT := 0.75
 
+## The cells each type of gun takes in worn gear, across and down. A type that is
+## not listed goes by its `cells`.
+const BAG_SIZES := {"pistol": Vector2i(2, 2)}
+
 @export_group("Also in the backend")
 @export var type := ""
 @export var damage := 15.0
@@ -25,8 +29,9 @@ const STRAY_PER_POINT := 0.75
 @export_range(1.0, 10.0) var accuracy := 6.0
 @export var ammo_type := ""
 
-@export_group("Only here")
+## Seconds from one shot to the next.
 @export var fire_interval := 0.22
+## In seconds.
 @export var reload_time := 1.2
 ## Zombies this close, in meters, hear it fire.
 @export var hearing_range := 25.0
@@ -38,6 +43,10 @@ var ammo := 0
 
 func is_weapon() -> bool:
 	return true
+
+
+func bag_size() -> Vector2i:
+	return BAG_SIZES.get(type, cells)
 
 
 ## How fast a kill throws the body back, in meters a second.
@@ -67,6 +76,11 @@ func use_stats(stats: Dictionary) -> void:
 		damage = stats.damage
 	if stats.get("magazine_size") is float and stats.magazine_size >= 1.0:
 		magazine_size = int(stats.magazine_size)
+	for key: String in ["fire_interval", "reload_time"]:
+		if stats.get(key) is float and stats[key] > 0.0:
+			set(key, stats[key])
+	if stats.get("hearing_range") is float and stats.hearing_range >= 0.0:
+		hearing_range = stats.hearing_range
 	if stats.get("power") is float:
 		power = clampf(stats.power, 1.0, 10.0)
 	if stats.get("accuracy") is float:

@@ -11,7 +11,7 @@ const DOOR_TOP := 2.8
 const WALL_LAYER := 9 # world, plus house walls for zombie sight
 ## Water stops the player and zombies, but not bullets.
 const WATER_LAYER := 16
-const AGENT_RADIUS := 0.6
+const AGENT_RADIUS := 0.66
 ## The navmesh is baked a little past the chunk's edges, then cut back to them,
 ## so neighbouring navmeshes meet edge to edge.
 const NAV_BORDER := 1.0
@@ -38,6 +38,8 @@ var minimap_mesh: ArrayMesh
 ## The outside doors of its buildings, apart from the rest so the minimap can
 ## draw them over the ground of neighbouring chunks.
 var minimap_doors: ArrayMesh
+## Where its bushes stand, on the map.
+var bushes := PackedVector2Array()
 
 
 var _jobs: Array[Callable] = []
@@ -102,17 +104,21 @@ func release_navigation() -> void:
 
 
 ## The solid parts of a wall: two pieces beside a doorway and a lintel over it,
-## or one piece. { "a", "b", "bottom", "top", "lintel" }, with ends stretched by
-## half the wall's thickness so walls meeting at a corner leave no gap.
+## or one piece. { "a", "b", "bottom", "top", "lintel" }, with ends stretched
+## so walls meeting at a corner leave no gap: by "reach" if the wall has it (see
+## WorldMap.corner_reach()), or else by half its thickness.
 static func wall_pieces(wall: Dictionary) -> Array[Dictionary]:
 	var a: Vector2 = wall.a
 	var b: Vector2 = wall.b
 	var length := a.distance_to(b)
 	var pieces: Array[Dictionary] = []
-	if length < 0.05:
+	# Outer walls have to join up, however short.
+	if length < (0.001 if wall.has("miters") else 0.05):
 		return pieces
 	var along := (b - a) / length
-	var stretch := along * WALL_THICKNESS / 2.0
+	var reach: Vector2 = wall.get("reach", Vector2.ONE * WALL_THICKNESS / 2.0)
+	var start := a - along * reach.x
+	var end := b + along * reach.y
 	var width: float = wall.get("door_width", WorldMap.DOOR_WIDTH)
 	if wall.door and length < width + 0.2:
 		width = WorldMap.DOOR_WIDTH
@@ -122,12 +128,39 @@ static func wall_pieces(wall: Dictionary) -> Array[Dictionary]:
 		var along_at := clampf((wanted - a).dot(along), width / 2.0 + 0.1, length - width / 2.0 - 0.1)
 		var middle := a + along * along_at
 		var gap := along * width / 2.0
-		pieces.append({ "a": a - stretch, "b": middle - gap, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false })
-		pieces.append({ "a": middle + gap, "b": b + stretch, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false })
+		pieces.append({ "a": start, "b": middle - gap, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false, "first": true })
+		pieces.append({ "a": middle + gap, "b": end, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false, "last": true })
 		pieces.append({ "a": middle - gap, "b": middle + gap, "bottom": DOOR_TOP, "top": WALL_HEIGHT, "lintel": true })
 	else:
-		pieces.append({ "a": a - stretch, "b": b + stretch, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false })
+		pieces.append({ "a": start, "b": end, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false, "first": true, "last": true })
 	return pieces
+
+
+## The corners of a wall's piece as drawn. The ends of an outer wall are cut at a
+## slant, to meet the next wall at exactly the same points.
+static func _drawn_corners(wall: Dictionary, piece: Dictionary) -> PackedVector2Array:
+	var p: Vector2 = piece.a
+	var q: Vector2 = piece.b
+	var side := (q - p).normalized().orthogonal() * WALL_THICKNESS / 2.0
+	var corners := PackedVector2Array([p + side, q + side, q - side, p - side])
+	if not wall.has("miters") and not piece.lintel:
+		# An inner wall reaches the outer face of the wall it ends at. A hair less,
+		# or its end shows through there as specks.
+		var back := (q - p).normalized() * 0.01
+		corners[0] += back
+		corners[3] += back
+		corners[1] -= back
+		corners[2] -= back
+	elif not piece.lintel:
+		var a: Vector2 = wall.a
+		var b: Vector2 = wall.b
+		if piece.get("first", false):
+			corners[0] = a + wall.miters[0]
+			corners[3] = a - wall.miters[0]
+		if piece.get("last", false):
+			corners[1] = b + wall.miters[1]
+			corners[2] = b - wall.miters[1]
+	return corners
 
 
 func _add_building(world: WorldMap, id: int) -> void:
@@ -145,6 +178,15 @@ func _add_building(world: WorldMap, id: int) -> void:
 	_floors.add_flat(outline, 0.02, Vector2(0, id), Vector2.ZERO)
 	# Just above the walls, so the tops of the inner ones do not show the layout.
 	_darkness.add_prism(outline, WALL_HEIGHT + 0.02, Vector2(0, id))
+	for level in range(1, world.floors_seen(id)):
+		var lid: Array[PackedVector2Array] = [outline]
+		if world.has_rooms_on(id, level):
+			lid.clear()
+			lid.append(plan.upper_outline)
+		else:
+			_jobs.push_front(_add_shell.bind(world, id, level))
+		for part in lid:
+			_darkness.add_flat(part, level * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT + 0.02, Vector2(level, id), Vector2.ZERO)
 	if plan == null:
 		return
 	_add_floors(plan, id, outline)
@@ -163,6 +205,21 @@ func _add_walls(world: WorldMap, id: int, level: int, from: int) -> void:
 		_add_wall(wall, id, level)
 	if from + WALLS_AT_ONCE < walls.size():
 		_jobs.push_front(_add_walls.bind(world, id, level, from + WALLS_AT_ONCE))
+
+
+## The outside of a floor nobody can get to. Only drawn: there is nothing up
+## there to stop.
+func _add_shell(world: WorldMap, id: int, level: int) -> void:
+	for wall in world.shell_on(id, level):
+		for piece in wall_pieces(wall):
+			_walls.add_block(_drawn_corners(wall, piece), _wall_foot(level), level * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT, Vector2(level, id), Vector2.ZERO,
+					piece.get("first", false), piece.get("last", false))
+
+
+## Where a floor's walls start. Upper ones reach a little below the top of the
+## ones they stand on, or specks of the dark inside show along the joint.
+static func _wall_foot(level: int) -> float:
+	return (level - 1) * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT - 0.1 if level > 0 else 0.0
 
 
 ## What the furniture is bumped into with. Town draws it, once the player comes in.
@@ -202,14 +259,16 @@ func _add_body(body_name: String, layer: int) -> StaticBody3D:
 ## for houses/building_walls.gdshader.
 func _add_wall(wall: Dictionary, id: int, level: int) -> void:
 	var base := level * HousePlan.FLOOR_HEIGHT
-	# Upper walls reach down to the top of the ones below.
-	var foot := base - (HousePlan.FLOOR_HEIGHT - WALL_HEIGHT) if level > 0 else 0.0
+	var foot := _wall_foot(level)
+	# Upstairs, the inner walls are left out while the building is closed.
+	var inner := Vector2(1.0 if level > 0 and not wall.get("outer", false) else 0.0, 0.0)
 	for piece in wall_pieces(wall):
 		var p: Vector2 = piece.a
 		var q: Vector2 = piece.b
 		var bottom: float = base + piece.bottom if piece.lintel else foot
 		var top: float = base + piece.top
-		_walls.add_box(p, q, bottom, top, WALL_THICKNESS, Vector2(level, id), Vector2.ZERO)
+		_walls.add_block(_drawn_corners(wall, piece), bottom, top, Vector2(level, id), inner,
+				wall.has("miters") and piece.get("first", false), wall.has("miters") and piece.get("last", false))
 		if not piece.lintel:
 			_add_blocker(_wall_body, p, q, bottom, top, WALL_THICKNESS)
 
@@ -386,6 +445,7 @@ func _add_trees(world: WorldMap, materials: Dictionary) -> void:
 ## Tufts of grass and flowers. Too small for their shadows to be worth drawing.
 func _add_plants(materials: Dictionary) -> void:
 	_add_mesh("Plants", _plants.pictures.commit(), materials.plants, false)
+	bushes = _plants.bushes
 	_plants = null
 
 
@@ -612,7 +672,78 @@ static func _line_up_edges(polygon: NavigationPolygon, rect: Rect2, world: World
 		elif on_top and not on_side:
 			v.x = world.seam_point(Vector2.AXIS_Y, v.y, v.x, EDGE_REACH)
 		vertices[i] = v
+	# A thin sliver along the side is pressed flat by that. It must go, because an
+	# edge cannot join three polygons.
+	var kept: Array[PackedInt32Array] = []
+	for i in polygon.get_polygon_count():
+		var corners := polygon.get_polygon(i)
+		var box := Rect2(vertices[corners[0]], Vector2.ZERO)
+		for corner in corners:
+			box = box.expand(vertices[corner])
+		if minf(box.size.x, box.size.y) > 0.0:
+			kept.append(corners)
+	polygon.clear_polygons()
 	polygon.vertices = vertices
+	for corners in kept:
+		polygon.add_polygon(corners)
+
+
+## Gives two neighbouring chunks the same points along the side they share, which
+## runs along `line` on `axis`. A wall that only just reaches it can leave a point in
+## one navmesh that the other lacks, and edges that differ are closed to zombies.
+static func join(a: MapChunk, b: MapChunk, axis: int, line: float) -> void:
+	var in_a := a._points_on(axis, line)
+	var in_b := b._points_on(axis, line)
+	a._split_edges(axis, line, in_b)
+	b._split_edges(axis, line, in_a)
+
+
+## The places along one side where this chunk's navmesh has points.
+func _points_on(axis: int, line: float) -> PackedFloat32Array:
+	var found := PackedFloat32Array()
+	if nav_polygon:
+		for v in nav_polygon.get_vertices():
+			if v[axis] == line and not found.has(v[1 - axis]):
+				found.append(v[1 - axis])
+	return found
+
+
+## Adds the points in `at` that lie in the middle of this navmesh's edges on a side.
+func _split_edges(axis: int, line: float, at: PackedFloat32Array) -> void:
+	if nav_polygon == null:
+		return
+	var vertices := nav_polygon.get_vertices()
+	var polygons: Array[PackedInt32Array] = []
+	var changed := false
+	for i in nav_polygon.get_polygon_count():
+		var corners := nav_polygon.get_polygon(i)
+		var made := PackedInt32Array()
+		for k in corners.size():
+			made.append(corners[k])
+			var from := vertices[corners[k]]
+			var to := vertices[corners[(k + 1) % corners.size()]]
+			if from[axis] != line or to[axis] != line:
+				continue
+			var low := minf(from[1 - axis], to[1 - axis])
+			var high := maxf(from[1 - axis], to[1 - axis])
+			var between := Array(at).filter(func(along: float) -> bool: return along > low and along < high)
+			between.sort()
+			if from[1 - axis] > to[1 - axis]:
+				between.reverse()
+			for along: float in between:
+				var point := Vector2(line, line)
+				point[1 - axis] = along
+				made.append(vertices.size())
+				vertices.append(point)
+				changed = true
+		polygons.append(made)
+	if not changed:
+		return
+	nav_polygon.clear_polygons()
+	nav_polygon.vertices = vertices
+	for corners in polygons:
+		nav_polygon.add_polygon(corners)
+	NavigationServer2D.region_set_navigation_polygon(nav_region, nav_polygon)
 
 
 ## Minimap colors carry in their alpha what they are, so that

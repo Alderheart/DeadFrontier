@@ -1,7 +1,7 @@
 extends SceneTree
 ## Makes the furniture in res://map/houses/furniture.glb: dining tables and chairs,
-## beds, nightstands, the parts couches are put together from, TV stands, and
-## what is in a bathroom. Run:
+## beds, nightstands, the parts couches are put together from, TV stands, desks,
+## bookshelves, and what is in bathrooms and kitchens. Run:
 ##   tools/godot.sh --script res://tools/make_furniture.gd
 ##   tools/godot.sh --import
 ##
@@ -11,7 +11,9 @@ extends SceneTree
 ##
 ## Each piece stands on the origin and faces -Z, away from the wall it stands
 ## at: people sit down, get out of bed and watch TV on that side. Cloth is
-## painted pale, because the game tints it (see map/houses/furniture.gd).
+## painted pale, because the game tints it (see map/houses/furniture_rules.gd).
+## So are kitchen cabinets and worktops. Whatever keeps its own colours, such as
+## the books on a shelf, is a piece of its own at the same spot.
 ## A couch is CouchArm, CouchSeat, ..., CouchArm in a line along X. The end of
 ## each part is at x = 0 and it reaches towards +X.
 
@@ -31,6 +33,13 @@ const CERAMIC := ["a9b0b0", "c5cbca", "dde1df", "f0f2f0", "fafbfa"]
 const WATER := ["5f8f9f", "7eaebb", "a3cad2"]
 const MIRROR := ["6f8790", "8fa8b0", "b3c8cd", "dbe8ea"]
 const TILE := ["6f9299", "88aab0", "a2c0c4", "bad3d5"]
+
+const STEEL := ["6d757b", "8a9298", "a5adb2", "bfc6ca", "d6dbde"]
+const STONE := ["bdbab2", "d2cfc8", "e2e0da", "eeece7", "f7f6f2"]
+const BOOKS := ["8b2f2b", "2f4f73", "3f6b4a", "b58a3a", "5c3f66", "c9bda0", "2e3338", "a8562f", "4a7f80", "7a2f45"]
+## The height each shelf of a bookcase stands at, and last its top.
+const SHELVES := [0.1, 0.56, 1.0, 1.42, 1.86]
+const SHELVES_LOW := [0.1, 0.52, 0.94]
 
 const NONE := {}
 const SEAT_WIDTH := 0.78
@@ -56,6 +65,14 @@ func _init() -> void:
 		"Nightstand": _nightstand.bind(true), "NightstandPlain": _nightstand.bind(false),
 		"TvSmall": _tv.bind(1.6, 1.25), "TvBig": _tv.bind(2.3, 1.7),
 		"Toilet": _toilet, "SinkPedestal": _sink_pedestal, "SinkCabinet": _sink_cabinet, "Shower": _shower,
+		"Desk": _desk, "Computer": _computer, "OfficeChair": _office_chair,
+		"Bookshelf": _bookshelf.bind(1.0, SHELVES), "BooksA": _books.bind(1.0, SHELVES, 1), "BooksB": _books.bind(1.0, SHELVES, 2),
+		"BookshelfLow": _bookshelf.bind(1.2, SHELVES_LOW), "BooksLow": _books.bind(1.2, SHELVES_LOW, 3),
+		"CounterDoors": _counter.bind(0.7, 2, 0), "CounterDrawers": _counter.bind(0.7, 1, 3), "CounterCorner": _counter.bind(0.66, 0, 0),
+		"Worktop": _worktop.bind(Vector2(0.7, 0.66), false), "WorktopSink": _worktop.bind(Vector2(0.7, 0.66), true), "WorktopCorner": _worktop.bind(Vector2(0.66, 0.66), false),
+		"KitchenTap": _kitchen_tap, "Stove": _stove, "Hood": _hood, "Fridge": _fridge, "WallCabinet": _wall_cabinet, "Microwave": _microwave,
+		"IslandLong": _island.bind(2.1), "IslandShort": _island.bind(1.4), "Stool": _stool,
+		"IslandTopLong": _worktop.bind(Vector2(2.2, 0.98), false), "IslandTopShort": _worktop.bind(Vector2(1.5, 0.98), false),
 	}
 	for style in 3:
 		pieces["CouchArm%d" % style] = _couch_arm.bind(style)
@@ -447,6 +464,305 @@ func _shower(s: Sculptor) -> void:
 	_block(s, Vector3(-0.02, 1.77, HALF - 0.3), Vector3(0.02, 1.81, HALF - 0.06), 0.005, 0.0, steel)
 	s.loft([[_ring(1.7, 0.1, 0.1, HALF - 0.3), NONE], [_ring(1.78, 0.04, 0.04, HALF - 0.3), NONE]], steel)
 	_block(s, Vector3(-0.07, 0.95, HALF - 0.12), Vector3(0.07, 1.01, HALF - 0.05), 0.02, 0.01, _plain(METAL, 0.95))
+
+
+# --- Home office ---
+
+## A box with plain corners, for things too small for more.
+func _box(s: Sculptor, low: Vector3, high: Vector3, paint: Callable, lean := Vector3.ZERO, bottom := false) -> void:
+	var rings := []
+	for y: float in [low.y, high.y]:
+		var ring := PackedVector3Array([Vector3(high.x, y, low.z), Vector3(high.x, y, high.z), Vector3(low.x, y, high.z), Vector3(low.x, y, low.z)])
+		rings.append([_moved(ring, lean) if y == high.y else ring, NONE])
+	s.loft(rings, paint, bottom)
+
+
+func _desk(s: Sculptor) -> void:
+	var drawers := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.z < -0.8:
+			for y: float in [0.2, 0.4, 0.59]:
+				if absf(p.x - 0.5) < 0.06 and absf(p.y - y) < 0.016:
+					return Color(METAL[3])
+			if absf(p.y - 0.3) < 0.013 or absf(p.y - 0.5) < 0.013 or absf(p.x - 0.5) > 0.175 or p.y < 0.07:
+				return Color(WOOD[0])
+		return _wood(0, 0.42).call(p, n, noise)
+	_block(s, Vector3(-0.75, 0.7, -0.35), Vector3(0.75, 0.77, 0.35), 0.05, 0.015, _wood(0, 0.58, 0.24))
+	_block(s, Vector3(0.3, 0.03, -0.29), Vector3(0.7, 0.7, 0.3), 0.02, 0.0, drawers)
+	_block(s, Vector3(-0.7, 0.0, -0.29), Vector3(-0.64, 0.7, 0.3), 0.01, 0.0, _wood(1, 0.42))
+	# A panel at the back, seen when the desk looks out into the room.
+	_box(s, Vector3(-0.64, 0.25, 0.24), Vector3(0.3, 0.7, 0.28), _wood(0, 0.36))
+
+
+## What stands on the desk: a screen, a keyboard, a mouse, papers and the computer.
+func _computer(s: Sculptor) -> void:
+	const TOP := 0.77
+	var dark := _plain(PLASTIC, 0.6)
+	_block(s, Vector3(-0.15, TOP, 0.06), Vector3(0.15, TOP + 0.02, 0.26), 0.04, 0.005, dark)
+	_box(s, Vector3(-0.03, TOP + 0.02, 0.17), Vector3(0.03, TOP + 0.16, 0.21), dark)
+	var screen := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.z > -0.8 or absf(p.x) > 0.305 or p.y < TOP + 0.135 or p.y > TOP + 0.475:
+			return _shade(PLASTIC, 0.6, noise)
+		# Still on: a window with lines of text on a blue screen.
+		var at := Vector2(p.x + 0.08, p.y - TOP - 0.31)
+		if absf(at.x) < 0.17 and absf(at.y) < 0.11:
+			if at.y > 0.075:
+				return Color("3a6ea8")
+			return Color("5d6b78") if fposmod(at.y, 0.05) < 0.025 and at.x < 0.12 and at.x > -0.14 else Color("e4e8ea")
+		return _shade(["1d3f63", "28557f", "336a99"], 0.5 + p.y - TOP - 0.3, noise, 0.2)
+	_block(s, Vector3(-0.33, TOP + 0.11, 0.12), Vector3(0.33, TOP + 0.5, 0.17), 0.01, 0.01, screen)
+	var keys := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.y > 0.8 and fposmod(p.x, 0.05) > 0.024 and fposmod(p.z, 0.05) > 0.024:
+			return Color(METAL[3])
+		return _shade(PLASTIC, 0.7, noise)
+	_box(s, Vector3(-0.24, TOP, -0.24), Vector3(0.18, TOP + 0.025, -0.08), keys)
+	_block(s, Vector3(0.25, TOP, -0.22), Vector3(0.31, TOP + 0.03, -0.11), 0.015, 0.01, dark)
+	var paper := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		return Color("8b9298") if n.y > 0.8 and fposmod(p.z, 0.05) < 0.024 and absf(p.x + 0.53) < 0.08 else _shade(SHEET, 0.8, noise, 0.2)
+	_box(s, Vector3(-0.64, TOP, -0.18), Vector3(-0.42, TOP + 0.015, 0.12), paper)
+	s.loft([[_moved(Sculptor.octagon(TOP, 0.04, 0.04, 0.04), Vector3(-0.5, 0, 0.23)), NONE], [_moved(Sculptor.octagon(TOP + 0.1, 0.045, 0.045, 0.045), Vector3(-0.5, 0, 0.23)), NONE]], _plain(PAPER, 0.6), false)
+	var tower := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.z < -0.8:
+			if absf(p.x - 0.56) < 0.015 and absf(p.y - TOP - 0.36) < 0.015:
+				return Color("3ddc84")
+			if p.y < TOP + 0.22 and p.y > TOP + 0.05 and fposmod(p.y, 0.05) < 0.025:
+				return Color(PLASTIC[0])
+		return _shade(PLASTIC, 0.75, noise)
+	_block(s, Vector3(0.47, TOP, -0.1), Vector3(0.65, TOP + 0.42, 0.3), 0.01, 0.01, tower)
+
+
+func _office_chair(s: Sculptor) -> void:
+	# Nearly black, so the tint of the cloth does not show on it.
+	var dark := _plain(PLASTIC, 0.75)
+	for i in 5:
+		var out := Vector3(0, 0, -0.29).rotated(Vector3.UP, i * TAU / 5.0)
+		_leg(s, out * 0.15 + Vector3(0, 0.05, 0), out * 0.15 + Vector3(0, 0.13, 0), 0.05, dark, 1.0)
+		var side := out.rotated(Vector3.UP, PI / 2.0) * 0.09
+		s.loft([[PackedVector3Array([side + Vector3(0, 0.07, 0), side + Vector3(0, 0.13, 0), -side + Vector3(0, 0.13, 0), -side + Vector3(0, 0.07, 0)]), NONE],
+				[PackedVector3Array([out + side + Vector3(0, 0.05, 0), out + side + Vector3(0, 0.09, 0), out - side + Vector3(0, 0.09, 0), out - side + Vector3(0, 0.05, 0)]), NONE]], dark, false)
+		_leg(s, out * 0.93, out * 0.93 + Vector3(0, 0.06, 0), 0.06, dark, 1.0)
+	_leg(s, Vector3(0, 0.1, 0), Vector3(0, 0.42, 0), 0.07, dark, 1.0)
+	_block(s, Vector3(-0.25, 0.42, -0.25), Vector3(0.25, 0.53, 0.23), 0.08, 0.04, _cloth(0.62))
+	_box(s, Vector3(-0.04, 0.44, 0.22), Vector3(0.04, 0.68, 0.27), dark, Vector3(0, 0, 0.03))
+	_block(s, Vector3(-0.23, 0.6, 0.2), Vector3(0.23, 1.12, 0.28), 0.03, 0.05, _cloth(0.6), Vector3(0, 0, 0.09))
+	for side: float in [-1.0, 1.0]:
+		_leg(s, Vector3(side * 0.27, 0.46, 0.05), Vector3(side * 0.29, 0.7, 0.05), 0.04, dark, 1.0)
+		_block(s, Vector3(side * 0.29 - 0.035, 0.69, -0.13), Vector3(side * 0.29 + 0.035, 0.73, 0.16), 0.015, 0.01, dark)
+
+
+## An open bookcase. `shelves` holds the height of each board.
+func _bookshelf(s: Sculptor, width: float, shelves: Array) -> void:
+	var x := width / 2.0
+	var top: float = shelves[-1]
+	for side: float in [-1.0, 1.0]:
+		_box(s, Vector3(side * (x - 0.025) - 0.025, 0, -0.17), Vector3(side * (x - 0.025) + 0.025, top, 0.17), _wood(1, 0.45))
+	for y: float in shelves:
+		if y == top:
+			_block(s, Vector3(-x - 0.02, y, -0.18), Vector3(x + 0.02, y + 0.05, 0.17), 0.02, 0.01, _wood(0, 0.6))
+		else:
+			_box(s, Vector3(-x + 0.05, y - 0.04, -0.15), Vector3(x - 0.05, y, 0.15), _wood(0, 0.55))
+	_box(s, Vector3(-x + 0.05, 0.02, 0.13), Vector3(x - 0.05, top, 0.16), _wood(1, 0.22))
+
+
+## Books for a bookcase, in bunches of a few that stand, lean or lie.
+func _books(s: Sculptor, width: float, shelves: Array, seed_value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	for i in shelves.size():
+		var y: float = shelves[i] + (0.05 if i == shelves.size() - 1 else 0.0)
+		var space: float = shelves[i + 1] - y - 0.09 if i < shelves.size() - 1 else 0.28
+		var x := -width / 2.0 + 0.07
+		while x < width / 2.0 - 0.14:
+			# Only a few things stand on the top.
+			if rng.randf() < (0.12 if i < shelves.size() - 1 else 0.6):
+				x += rng.randf_range(0.08, 0.2)
+				continue
+			var wide := minf(rng.randf_range(0.1, 0.26), width / 2.0 - 0.07 - x)
+			var first := rng.randi_range(0, BOOKS.size() - 1)
+			if rng.randf() < 0.16 and wide > 0.16:
+				for k in rng.randi_range(2, 3):
+					_box(s, Vector3(x, y + k * 0.055, -0.1), Vector3(x + wide, y + k * 0.055 + 0.05, 0.08), _plain([BOOKS[(first + k * 3) % BOOKS.size()]]))
+			else:
+				var high := space * rng.randf_range(0.68, 1.0)
+				var spines := func(p: Vector3, n: Vector3, _noise: float) -> Color:
+					var book := floori((p.x - x) / 0.05)
+					var color := Color(BOOKS[posmod(first + book * 7 + book * book, BOOKS.size())])
+					if n.y > 0.8:
+						return Color(SHEET[2]) if fposmod(p.x - x, 0.05) > 0.024 else color
+					if n.z < -0.8 and (absf(p.y - y - high * 0.78) < 0.013 or absf(p.y - y - high * 0.2) < 0.013) and posmod(book, 3) != 1:
+						return color.lightened(0.45)
+					return color.darkened(0.25) if fposmod(p.x - x, 0.05) < 0.025 else color
+				_box(s, Vector3(x, y, -0.12), Vector3(x + wide, y + high, 0.08), spines)
+			x += wide + 0.012
+
+
+# --- Kitchen ---
+
+## The cupboard under a worktop, in pale paint. `drawers` go across it instead
+## of `doors`.
+func _counter(s: Sculptor, width: float, doors: int, drawers: int) -> void:
+	var x := width / 2.0
+	var front := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.z < -0.8:
+			if p.y < 0.1:
+				return Color(METAL[0])
+			if drawers > 0:
+				var step := 0.76 / drawers
+				var up := fposmod(p.y - 0.1, step)
+				if up < 0.025 or absf(p.x) > x - 0.025:
+					return Color(CLOTH[0])
+				if absf(p.x) < 0.09 and absf(up - step * 0.68) < 0.014:
+					return Color(METAL[2])
+			elif doors > 0:
+				if absf(p.x) < 0.013 or absf(p.x) > x - 0.025 or p.y < 0.125 or p.y > 0.835:
+					return Color(CLOTH[0])
+				if absf(absf(p.x) - 0.06) < 0.014 and absf(p.y - 0.68) < 0.07:
+					return Color(METAL[2])
+				# A sunken panel in each door.
+				var off := Vector2(absf(absf(p.x) - x / 2.0) - x / 2.0 + 0.09, absf(p.y - 0.48) - 0.27)
+				if maxf(off.x, off.y) < 0.0 and maxf(off.x, off.y) > -0.025:
+					return Color(CLOTH[1])
+		return _shade(CLOTH, 0.72, noise, 0.14)
+	_box(s, Vector3(-x, 0.0, -0.29), Vector3(x, 0.86, 0.33), front)
+
+
+func _worktop(s: Sculptor, size: Vector2, sink: bool) -> void:
+	var half := size / 2.0
+	var stone := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if sink and n.y > 0.8:
+			var off := Vector2(absf(p.x) - 0.25, absf(p.z + 0.05) - 0.18)
+			var far := maxf(off.x, off.y)
+			if far < 0.0:
+				if absf(p.x) < 0.026 and absf(p.z + 0.05) < 0.026:
+					return Color(METAL[0])
+				return Color(STEEL[4]) if far > -0.026 else _shade(METAL, 0.95 if p.z < -0.05 else 0.7, noise, 0.15)
+		var fleck := _blotch(p, 30.0, 4.0)
+		return _shade(STONE, (0.62 if n.y > 0.8 else 0.35) + (fleck - 0.5) * 0.5, noise, 0.25)
+	_box(s, Vector3(-half.x, 0.86, -half.y), Vector3(half.x, 0.92, half.y), stone, Vector3.ZERO, true)
+
+
+func _kitchen_tap(s: Sculptor) -> void:
+	var steel := _plain(STEEL, 0.7)
+	_leg(s, Vector3(0, 0.92, 0.22), Vector3(0, 1.2, 0.22), 0.045, steel, 1.0)
+	_box(s, Vector3(-0.02, 1.17, 0.0), Vector3(0.02, 1.21, 0.24), steel, Vector3.ZERO, true)
+	_box(s, Vector3(-0.02, 1.11, 0.0), Vector3(0.02, 1.17, 0.04), steel)
+	_box(s, Vector3(0.06, 0.92, 0.2), Vector3(0.1, 0.99, 0.24), steel)
+
+
+## An oven with four burners on top, a pot and a pan.
+func _stove(s: Sculptor) -> void:
+	var front := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.z < -0.8:
+			if p.y < 0.08:
+				return Color(METAL[0])
+			if p.y > 0.78:
+				var knob := fposmod(p.x + 0.35, 0.14) - 0.07
+				return Color(METAL[0]) if Vector2(knob, p.y - 0.84).length() < 0.03 else _shade(STEEL, 0.45, noise, 0.15)
+			if absf(p.y - 0.71) < 0.014 and absf(p.x) < 0.26:
+				return Color(STEEL[4])
+			if absf(p.x) < 0.23 and absf(p.y - 0.44) < 0.14:
+				return _shade(SCREEN, 0.85 if fposmod(p.x + p.y, 0.4) < 0.05 else 0.4, noise, 0.15)
+			if absf(p.y - 0.235) < 0.013:
+				return Color(METAL[1])
+		return _shade(STEEL, 0.6, noise, 0.15)
+	_box(s, Vector3(-0.345, 0.0, -0.32), Vector3(0.345, 0.9, 0.33), front)
+	var top := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.y > 0.8:
+			var at := Vector2(absf(p.x) - 0.17, absf(p.z + 0.02) - 0.14)
+			var far := at.length()
+			if far < 0.035 or (far > 0.075 and far < 0.105):
+				return Color(METAL[2])
+			if far < 0.12 and minf(absf(at.x), absf(at.y)) < 0.013:
+				return Color(METAL[3])
+		return _shade(PLASTIC, 0.55, noise)
+	_box(s, Vector3(-0.345, 0.9, -0.32), Vector3(0.345, 0.925, 0.3), top)
+	_box(s, Vector3(-0.345, 0.9, 0.29), Vector3(0.345, 1.06, 0.33), front)
+	var pot := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.y > 0.8 and Vector2(p.x + 0.17, p.z - 0.12).length() < 0.075:
+			return _shade(["7d4a26", "93592f", "a96c3a"], 0.5, noise)
+		return _shade(STEEL, 0.7 + n.y * 0.2, noise, 0.15)
+	var back := Vector3(-0.17, 0, 0.12)
+	s.loft([[_moved(Sculptor.octagon(0.93, 0.095, 0.095, 0.095), back), NONE], [_moved(Sculptor.octagon(1.05, 0.1, 0.1, 0.1), back), NONE]], pot, false)
+	var pan := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		return _shade(PLASTIC, 0.35 if n.y > 0.8 and Vector2(p.x - 0.17, p.z + 0.16).length() < 0.085 else 0.95, noise)
+	var near := Vector3(0.17, 0, -0.16)
+	s.loft([[_moved(Sculptor.octagon(0.93, 0.08, 0.08, 0.08), near), NONE], [_moved(Sculptor.octagon(0.965, 0.11, 0.11, 0.11), near), NONE]], pan, false)
+	_box(s, Vector3(0.15, 0.95, -0.44), Vector3(0.19, 0.975, -0.26), _plain(PLASTIC, 0.8), Vector3.ZERO, true)
+
+
+## The hood over the stove, narrow enough to see the burners under it.
+func _hood(s: Sculptor) -> void:
+	var steel := _plain(STEEL, 0.55, 0.15)
+	s.loft([[_outline(Vector3(-0.33, 0, 0.0), Vector3(0.33, 0, 0.33), 1.62, 0.02, 0.0), NONE], [_outline(Vector3(-0.33, 0, 0.0), Vector3(0.33, 0, 0.33), 1.68, 0.02, 0.0), NONE],
+			[_outline(Vector3(-0.13, 0, 0.13), Vector3(0.13, 0, 0.33), 1.86, 0.02, 0.0), NONE], [_outline(Vector3(-0.13, 0, 0.13), Vector3(0.13, 0, 0.33), 2.3, 0.02, 0.0), NONE]], steel)
+
+
+func _fridge(s: Sculptor) -> void:
+	var front := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.z < -0.8:
+			if absf(p.y - 1.28) < 0.013 or p.y < 0.06:
+				return Color(METAL[0])
+			if absf(p.x + 0.33) < 0.014 and ((p.y > 0.85 and p.y < 1.22) or (p.y > 1.34 and p.y < 1.58)):
+				return Color(METAL[1])
+			# Notes and magnets.
+			if absf(p.x - 0.12) < 0.07 and absf(p.y - 1.1) < 0.09:
+				return Color(PAPER[2]) if absf(p.x - 0.12) < 0.014 and p.y > 1.16 else Color(SHEET[3])
+			if absf(p.x + 0.08) < 0.05 and absf(p.y - 1.02) < 0.05:
+				return Color("e8cf6a")
+			if absf(p.x - 0.2) < 0.026 and absf(p.y - 1.5) < 0.026:
+				return Color("4a7fb0")
+		return _shade(STEEL, 0.72 + n.y * 0.15, noise, 0.14)
+	_block(s, Vector3(-0.41, 0.0, -0.4), Vector3(0.41, 1.85, 0.32), 0.02, 0.02, front)
+
+
+func _wall_cabinet(s: Sculptor) -> void:
+	var doors := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.z < -0.8:
+			if absf(p.x) < 0.013 or absf(p.x) > 0.325 or p.y < 1.525 or p.y > 2.075:
+				return Color(CLOTH[0])
+			if absf(absf(p.x) - 0.06) < 0.014 and absf(p.y - 1.62) < 0.05:
+				return Color(METAL[2])
+		return _shade(CLOTH, 0.72 + n.y * 0.12, noise, 0.14)
+	_box(s, Vector3(-0.35, 1.5, 0.03), Vector3(0.35, 2.1, 0.33), doors, Vector3.ZERO, true)
+
+
+func _microwave(s: Sculptor) -> void:
+	var front := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.z < -0.8:
+			if absf(p.x + 0.06) < 0.15 and absf(p.y - 1.06) < 0.09:
+				return _shade(SCREEN, 0.5, noise)
+			if absf(p.x - 0.18) < 0.04 and absf(p.y - 1.13) < 0.025:
+				return Color("3ddc84")
+			if absf(p.x - 0.18) < 0.04 and p.y < 1.08 and fposmod(p.y, 0.05) < 0.025:
+				return Color(STEEL[4])
+		return _shade(METAL, 0.6 + n.y * 0.2, noise, 0.15)
+	_block(s, Vector3(-0.25, 0.92, -0.12), Vector3(0.25, 1.2, 0.27), 0.01, 0.01, front)
+
+
+## The base of an island. The stools are at -Z, under the edge of its top, and the
+## doors on the other side.
+func _island(s: Sculptor, length: float) -> void:
+	var x := length / 2.0
+	var panels := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if absf(n.y) < 0.5:
+			if p.y < 0.1:
+				return Color(METAL[0])
+			var across := fposmod((p.x if absf(n.z) > 0.8 else p.z + 0.1) + length / 2.0, 0.7)
+			if across < 0.025 or p.y > 0.835 or p.y < 0.125:
+				return Color(CLOTH[0])
+			if n.z > 0.8 and absf(across - 0.6) < 0.014 and absf(p.y - 0.68) < 0.07:
+				return Color(METAL[2])
+			if absf(absf(across - 0.36) - 0.24) < 0.013 and p.y > 0.2 and p.y < 0.76:
+				return Color(CLOTH[1])
+		return _shade(CLOTH, 0.72, noise, 0.14)
+	_box(s, Vector3(-x, 0.0, -0.2), Vector3(x, 0.86, 0.44), panels)
+
+
+func _stool(s: Sculptor) -> void:
+	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		_leg(s, Vector3(corner.x * 0.17, 0, corner.y * 0.17), Vector3(corner.x * 0.11, 0.64, corner.y * 0.11), 0.05, _wood(1, 0.4), 0.9)
+	for side: float in [-1.0, 1.0]:
+		_box(s, Vector3(-0.14, 0.24, side * 0.145 - 0.015), Vector3(0.14, 0.27, side * 0.145 + 0.015), _wood(0, 0.35))
+	s.loft([[Sculptor.octagon(0.63, 0.18, 0.18, 0.18), NONE], [Sculptor.octagon(0.67, 0.19, 0.19, 0.19), NONE], [Sculptor.octagon(0.7, 0.16, 0.16, 0.16), NONE]], _wood(0, 0.6))
 
 
 func _save(names: Array[String], meshes: Array[ArrayMesh], image: Image) -> void:

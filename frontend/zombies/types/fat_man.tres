@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ZombieType" format=3]
+
+[ext_resource type="Script" path="res://zombies/zombie_type.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "fat_man"
+name = "Fat man"
+health = 70.0
+speed = 2.67
+speed_variation = 18.5
+damage = 26.0
+attack_interval = 1.9
+stagger = 0.65
+attack_range = 1.45
+notice_range = 7.5
+reaction_time = 0.4
+share = 1.0

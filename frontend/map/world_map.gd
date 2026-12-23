@@ -11,11 +11,11 @@ const ZOOM := 14
 ## Real places are drawn this many times bigger than life, so buildings and
 ## streets look roomy next to the player. Sizes below are real meters unless
 ## they say otherwise.
-const SCALE := 2.0
+const SCALE := 2.2
 const CHUNK_SIZE := 64.0
 ## Tiles this far around a chunk must be read before it is built, so buildings
 ## crossing into it and the roads their doors face are known.
-const CHUNK_MARGIN := 40.0
+const CHUNK_MARGIN := 44.0
 const DOOR_WIDTH := 2.1
 ## Shorter walls cannot hold a doorway.
 const MIN_DOOR_WALL := 3.0
@@ -27,7 +27,7 @@ const MIN_BUILDING_AREA := 15.0
 const SIMPLIFY := 0.35
 ## How far from a building a door looks for a road to face. Farther ones count
 ## as this far.
-const ROAD_SEARCH := 60.0
+const ROAD_SEARCH := 66.0
 const ROAD_WIDTHS := {
 	"motorway": 14.0, "trunk": 12.0, "primary": 10.0, "secondary": 9.0, "tertiary": 8.0,
 	"minor": 7.0, "service": 4.5, "track": 3.0, "path": 2.0, "raceway": 8.0, "busway": 7.0,
@@ -103,6 +103,8 @@ var lon := 0.0
 var credit := CREDIT
 ## True when no more tiles will come, so missing ones count as empty.
 var fixed := false
+## Furniture is laid out from this, so it is different every run. See begin_run().
+var run_seed := 0
 ## Nobody leaves this area. Unlimited on a real map.
 var limits := Rect2(-1.0e7, -1.0e7, 2.0e7, 2.0e7)
 
@@ -704,6 +706,17 @@ func prepare(chunk: Vector2i) -> bool:
 	return true
 
 
+## Starts another run on this map. The buildings stay, with other furniture in them.
+func begin_run(with_seed: int) -> void:
+	if with_seed == run_seed:
+		return
+	run_seed = with_seed
+	_furniture.clear()
+	_furnishing.clear()
+	_planned.clear()
+	_seams.clear()
+
+
 ## Works on the plans of some buildings until a time in microseconds. True once
 ## all of them are done.
 func plan_houses(ids: PackedInt32Array, until: int) -> bool:
@@ -1250,7 +1263,8 @@ func walls_of(id: int) -> Array[Dictionary]:
 				break
 	var walls: Array[Dictionary] = []
 	for i in outline.size():
-		var wall := { "a": outline[i - 1], "b": outline[i], "door": false, "building": id }
+		var wall := { "a": outline[i - 1], "b": outline[i], "door": false, "building": id, "reach": corner_reach(outline, i),
+				"miters": [corner_miter(outline, i - 1), corner_miter(outline, i)] }
 		for n in picked.size():
 			if picked[n].edge == i:
 				var a: Vector2 = wall.a
@@ -1306,7 +1320,7 @@ func _furnish(id: int) -> Furniture:
 		var walls := []
 		for level in plan.levels.size():
 			walls.append(walls_on(id, level))
-		_furnishing[id] = Furniture.new(plan, walls, hash([_place_seed(id), "furniture"]))
+		_furnishing[id] = Furniture.new(plan, walls, hash([_place_seed(id), "furniture", run_seed]))
 	return _furnishing[id]
 
 
@@ -1405,6 +1419,60 @@ func walls_on(id: int, level: int) -> Array[Dictionary]:
 	if plan and level < plan.levels.size():
 		walls.append_array(plan.levels[level].walls)
 	return walls
+
+
+## How many floors a building shows from outside. It can have fewer inside, when
+## there was no room for stairs or nobody can get in.
+func floors_seen(id: int) -> int:
+	return 1 if fixed_plans.has(id) else floors_of(id)
+
+
+## True when a floor seen from outside has rooms of its own. The others are only
+## the building's outline, raised.
+func has_rooms_on(id: int, level: int) -> bool:
+	var plan := plan_of(id)
+	return plan != null and level < plan.levels.size()
+
+
+## The walls of one floor that are seen from outside.
+func shell_on(id: int, level: int) -> Array[Dictionary]:
+	if level == 0:
+		return walls_of(id)
+	if has_rooms_on(id, level):
+		return plan_of(id).levels[level].walls.filter(func(wall: Dictionary) -> bool: return wall.get("outer", false))
+	var walls: Array[Dictionary] = []
+	for wall in walls_of(id):
+		walls.append({ "a": wall.a, "b": wall.b, "door": false, "level": level, "reach": wall.reach, "miters": wall.miters })
+	return walls
+
+
+## How far the wall from corner i - 1 of an outline to corner i goes on past each
+## of them (x at the first), so that its outer face meets the next wall's exactly.
+static func corner_reach(outline: PackedVector2Array, i: int) -> Vector2:
+	var count := outline.size()
+	var reach := Vector2.ZERO
+	for end in 2:
+		var corner := outline[(i - 1 + end + count) % count]
+		var before := corner - outline[(i - 2 + end + count) % count]
+		var after := outline[(i + end) % count] - corner
+		var half := MapChunk.WALL_THICKNESS / 2.0
+		# Beside a wall shorter than it is thick, just far enough to cover it.
+		if minf(before.length(), after.length()) < MapChunk.WALL_THICKNESS:
+			reach[end] = half
+		else:
+			reach[end] = clampf(half * tan(absf(before.angle_to(after)) / 2.0), 0.01, half * 3.0)
+	return reach
+
+
+## From an outline's corner to where the faces of its two walls meet, on one side;
+## the other side is the opposite. Both walls are drawn to these very points, or
+## specks of the dark inside show between them.
+static func corner_miter(outline: PackedVector2Array, i: int) -> Vector2:
+	var corner := outline[i]
+	var one := (corner - outline[i - 1]).orthogonal().normalized()
+	var two := (outline[(i + 1) % outline.size()] - corner).orthogonal().normalized()
+	var half := MapChunk.WALL_THICKNESS / 2.0
+	return ((one + two) / maxf(1.0 + one.dot(two), 0.01) * half).limit_length(half * 3.0)
 
 
 func has_door(id: int) -> bool:
