@@ -35,6 +35,9 @@ const MAX_LEAN := 0.16
 ## How fast the gun comes up to shoot while running, and goes back to the chest.
 const RAISE_SPEED := 30.0
 const LOWER_SPEED := 7.0
+## Seconds to pass from holding one kind of thing to another.
+const GRIP_TIME := 0.15
+const ARM_BONES := ["upper_arm_R", "forearm_R", "hand_R", "upper_arm_L", "forearm_L", "hand_L"]
 ## The dying animation takes this long. In between these times it falls from the
 ## knees to the ground.
 const DYING_TIME := 1.3
@@ -51,6 +54,10 @@ var aiming := false
 ## True when the gun follows a mouse, so the chest must keep up with it.
 var tracking := false
 var _aim := 0.0
+## What the arms are doing: "gun", "melee" or "empty", and how far each of the
+## last two is blended in.
+var _grip := "gun"
+var _grips := {"melee": 0.0, "empty": 0.0}
 var _dying := -1.0
 var _fall_from := 0.0
 var _fall_turn := 0.0
@@ -67,7 +74,8 @@ var _tree := AnimationTree.new()
 var _joints := PlayerJoints.new()
 
 @onready var _player: Node3D = get_parent()
-@onready var _gun: MeshInstance3D = $Model/Skeleton3D/Pistol
+@onready var _pistol: MeshInstance3D = $Model/Skeleton3D/Pistol
+@onready var _hammer: MeshInstance3D = $Model/Skeleton3D/Hammer
 
 
 func _ready() -> void:
@@ -82,6 +90,16 @@ func _ready() -> void:
 		var blend := AnimationNodeBlend2.new()
 		blend.sync = true # so the feet keep step while one turns into the other
 		root.add_node(mix, blend)
+	# The arms for other things than guns are laid over the body, one after the other.
+	for grip: String in _grips:
+		root.add_node("arms_" + grip, _arms(grip))
+		var laid := AnimationNodeBlend2.new()
+		laid.sync = true
+		laid.filter_enabled = true
+		for bone: String in ARM_BONES:
+			laid.set_filter_path(NodePath("Skeleton3D:" + bone), true)
+		root.add_node(grip, laid)
+		root.connect_node(grip, 1, "arms_" + grip)
 	root.add_node("pace", AnimationNodeTimeScale.new())
 	root.add_node("die", _clip("die"))
 	var state := AnimationNodeTransition.new()
@@ -93,7 +111,9 @@ func _ready() -> void:
 	root.connect_node("aiming", 1, "run_aim")
 	root.connect_node("running", 0, "walk")
 	root.connect_node("running", 1, "aiming")
-	root.connect_node("pace", 0, "running")
+	root.connect_node("melee", 0, "running")
+	root.connect_node("empty", 0, "melee")
+	root.connect_node("pace", 0, "empty")
 	root.connect_node("state", 0, "pace")
 	root.connect_node("state", 1, "die")
 	root.connect_node("output", 0, "state")
@@ -170,11 +190,21 @@ func _process(delta: float) -> void:
 		_tree.set("parameters/%s/blend_position" % gait, way)
 	_tree.set("parameters/aiming/blend_amount", _aim)
 	_tree.set("parameters/running/blend_amount", running)
+	for grip: String in _grips:
+		_grips[grip] = move_toward(_grips[grip], float(grip == _grip), delta / GRIP_TIME)
+		_tree.set("parameters/%s/blend_amount" % grip, _grips[grip])
+		_tree.set("parameters/arms_%s/blend_position" % grip, way.length() + running)
+	# A gun carried at the chest drifts about slowly, out of step with the legs.
+	_joints.drift = running * (1.0 - _aim) * float(_grip == "gun")
 	_tree.set("parameters/pace/scale", maxf(speed / lerpf(WALK_LENGTH, RUN_LENGTH, running), 0.5))
 
 
-func show_gun(shown: bool) -> void:
-	_gun.visible = shown
+## Shows an item in the player's hand, and holds the arms to suit it. Null is
+## empty hands.
+func hold(item: Item) -> void:
+	_grip = "gun" if item is Gun else "melee" if item is MeleeWeapon else "empty"
+	_pistol.visible = _grip == "gun"
+	_hammer.visible = _grip == "melee"
 
 
 ## Plays the death. The body ends up face down, `turn` radians round from where
@@ -184,6 +214,7 @@ func die(turn: float, slope: float) -> void:
 	_fall_from = _hips
 	_fall_turn = turn
 	_joints.standing = false
+	_joints.drift = 0.0
 	_fall_slope = slope
 	# From here on it is moved every drawn frame, so physics must not smooth it again.
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -213,6 +244,18 @@ func _ways(gait: String) -> AnimationNodeBlendSpace2D:
 		var clip := "%s_%d" % [gait, i * 45]
 		ways.add_blend_point(_clip(clip), Vector2(sin(way), cos(way)), -1, clip)
 	return ways
+
+
+## The arms alone, from standing (0) through walking (1) to running (2).
+func _arms(grip: String) -> AnimationNodeBlendSpace1D:
+	var space := AnimationNodeBlendSpace1D.new()
+	space.sync = true
+	space.min_space = 0.0
+	space.max_space = 2.0
+	for i in 3:
+		var clip := "arms_%s_%s" % [grip, ["idle", "walk", "run"][i]]
+		space.add_blend_point(_clip(clip), i, -1, clip)
+	return space
 
 
 func _clip(clip: String) -> AnimationNodeAnimation:

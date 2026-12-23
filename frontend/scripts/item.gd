@@ -4,7 +4,7 @@ extends Resource
 ## has a folder with one .tres file for each item. Whatever is in FOLDERS can be
 ## given in the admin menu.
 
-const FOLDERS: Array[String] = ["res://guns/"]
+const FOLDERS: Array[String] = ["res://guns/", "res://items/"]
 
 @export var id := ""
 @export var name := ""

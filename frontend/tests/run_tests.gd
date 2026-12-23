@@ -16,7 +16,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_items", "test_magazine", "test_shot_effects", "test_gun_stats", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
-			"test_street_objects", "test_models", "test_running_and_dying", "test_turning", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees"]:
+			"test_street_objects", "test_models", "test_running_and_dying", "test_holding", "test_turning", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -1529,7 +1529,7 @@ func test_models() -> void:
 	travel = await foot_travel(player.model)
 	check(travel.x > 0.5 and travel.z < 0.4, "walking sideways, they stride sideways (%s)" % travel)
 	Input.action_release("move_right")
-	player.holding_gun = false
+	player.hold(2)
 	await frames(2)
 	check(not player.model.get_node("Model/Skeleton3D/Pistol").visible, "an empty hotbar slot puts the gun away")
 
@@ -1634,6 +1634,64 @@ func test_running_and_dying() -> void:
 			worst = maxf(worst, absf(at.y - game.town.height_at(at) - 0.18))
 		check(worst < 0.3, "on stairs, the body lies along them (%.2f m off at most)" % worst)
 		break
+	game.free()
+
+
+## The arms suit what is in hand: a gun, a melee weapon or nothing.
+func test_holding() -> void:
+	var game := await new_game()
+	var player: Player = game.player
+	player.touch_mode = true
+	game._clear_zombies()
+	var skeleton: Node3D = player.model.get_node("Model/Skeleton3D")
+	var hammer: Item = load("res://items/hammer.tres")
+	check(hammer is MeleeWeapon and Item.all().any(func(item: Item) -> bool: return item.id == "hammer"), "the hammer is one of the items")
+	player.items[1] = hammer
+	for slot in 3:
+		var what: String = ["a gun", "a hammer", "nothing"][slot]
+		player.hold(slot)
+		player.move_stick = Vector2.ZERO
+		player.sprint_held = false
+		await frames(30)
+		check(skeleton.get_node("Pistol").visible == (slot == 0) and skeleton.get_node("Hammer").visible == (slot == 1), "holding %s shows just that" % what)
+		var right := bone_at(player.model, "hand_R")
+		var left := bone_at(player.model, "hand_L")
+		if slot == 0:
+			check(right.distance_to(left) < 0.2, "a gun is held in both hands")
+		else:
+			check(left.x < -0.2 and left.y < 1.0 and right.x > 0.2, "holding %s, the arms are apart and the left one hangs" % what)
+		if slot == 1:
+			check(right.y > left.y + 0.05, "with the hammer held up in the right (%.2f m, the left %.2f)" % [right.y, left.y])
+		for running: bool in [false, true]:
+			player.energy = player.max_energy
+			player.move_stick = Vector2.UP
+			player.sprint_held = running
+			await frames(40)
+			var low := Vector3.INF
+			var high := -Vector3.INF
+			var opposite := 0.0
+			for i in 60:
+				await process_frame
+				var hand := bone_at(player.model, "hand_L")
+				low = low.min(hand)
+				high = high.max(hand)
+				opposite += (hand.z - bone_at(player.model, "hips").z + 0.1) * (bone_at(player.model, "foot_R").z - bone_at(player.model, "foot_L").z)
+			var swing := high - low
+			var gait := "running" if running else "walking"
+			if slot > 0:
+				check(swing.z > 0.15 and opposite > 0.0, "%s with %s, the free arm swings against the legs (%s)" % [gait, what, swing])
+			elif running:
+				check(swing.y < 0.03 and swing.x < 0.03, "running, the gun hardly bobs (%s)" % swing)
+	# A shot needs a gun, and dying works with any grip.
+	player.hold(1)
+	player.move_stick = Vector2.ZERO
+	player.aim_stick = Vector2.UP
+	var ammo := player.ammo
+	await frames(20)
+	check(player.ammo == ammo and not player.model.aiming, "a hammer does not shoot")
+	player.take_damage(1.0e6)
+	await frames(90)
+	check(bone_at(player.model, "head").y < 0.4, "and the player falls with it in hand")
 	game.free()
 
 
