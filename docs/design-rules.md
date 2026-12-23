@@ -20,7 +20,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Ground textures tile without showing it.** Tiles blend into each other and are turned all four ways to hide the repeat.
 - **Sidewalks are slabs that follow the sidewalk** and turn with it, not a grid laid over the map.
 - Tree leaves and trunks are textured too.
-- **Guns are stylized pixel art made from real photos**, with our own tool that mixes AI and code ([`tools/gun-art/`](../tools/gun-art/README.md)). There will be many, so they must look like one set.
+- **Guns are stylized pixel art made from real photos**, with our own tool that mixes AI and code ([`tools/gun-art/`](../tools/gun-art/README.md)). There will be many, so they must look like one set. Mark picked the look: repainted by AI, at a resolution halfway between the 96 and 56 pixel wide tests (`painted-medium`).
 - The camera looks straight up the map, not along a diagonal, from a steep angle close to overhead.
 
 ## Map

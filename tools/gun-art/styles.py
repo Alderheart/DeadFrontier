@@ -44,5 +44,7 @@ STYLES = {
     "gritty": replace(CLEAN, tones=5, patch=1, dither=0.9, detail=1.3, middle=0.38),
     "fine": replace(CLEAN, width=144, tones=8, patch=4, outline=False),
     "painted": replace(CLEAN, redraw=True),
+    # Mark's pick for every gun, halfway between the two around it.
+    "painted-medium": replace(CLEAN, width=76, tones=6, detail=0.95, patch=4, redraw=True),
     "painted-chunky": replace(CLEAN, width=56, tones=5, detail=1.1, patch=3, redraw=True),
 }

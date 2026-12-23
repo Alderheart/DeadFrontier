@@ -19,14 +19,14 @@ HERE = Path(__file__).resolve().parent
 GUNS = HERE.parents[1] / "frontend/guns"
 # The AI's steps are kept here, so trying another style takes a moment.
 WORK = HERE / "work"
-DEFAULT_STYLE = "clean"
+DEFAULT_STYLE = "painted-medium"
 # A redraw whose outline overlaps the photo's less than this is a different gun.
 MIN_OVERLAP = 0.9
 # The hotbar and the game's asphalt, to judge the art against.
 BACKGROUNDS = ("141415", "2a2e38", "56823f")
 
 
-def cutout_of(photo: Path, name: str, flip: bool, turn: float) -> Image.Image:
+def cutout_of(photo: Path, name: str, flip: bool, turn: float, no_wood: bool = False) -> Image.Image:
     """The gun from the photo, level and facing right."""
     path = WORK / f"{name}-cutout.png"
     if not path.exists() or path.stat().st_mtime < photo.stat().st_mtime:
@@ -38,6 +38,9 @@ def cutout_of(photo: Path, name: str, flip: bool, turn: float) -> Image.Image:
         gun = gun.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
     if turn:
         gun = gun.rotate(turn, Image.Resampling.BICUBIC, expand=True)
+    if no_wood:
+        # Without color, a photo's warm tint cannot pass for wood.
+        gun = Image.merge("RGBA", [gun.convert("L")] * 3 + [gun.getchannel("A")])
     return crop(gun)
 
 
@@ -100,11 +103,12 @@ def main() -> None:
     parser.add_argument("--compare", action="store_true", help="draw every style side by side in work/ instead")
     parser.add_argument("--flip", action="store_true", help="mirror the photo, if the gun points left")
     parser.add_argument("--turn", type=float, default=0.0, help="degrees to turn the gun, counterclockwise, to level it")
+    parser.add_argument("--no-wood", action="store_true", help="draw everything as metal, for guns with no wood on them")
     parser.add_argument("--seed", type=int, default=1, help="another number paints another version")
     parser.add_argument("--again", action="store_true", help="paint again, even if this seed was painted before")
     args = parser.parse_args()
 
-    cutout = cutout_of(args.photo, args.name, args.flip, args.turn)
+    cutout = cutout_of(args.photo, args.name, args.flip, args.turn, args.no_wood)
     chosen = STYLES if args.compare else {args.style: STYLES[args.style]}
     painted = None
     if any(style.redraw for style in chosen.values()):
