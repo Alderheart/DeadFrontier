@@ -8,7 +8,8 @@ extends Node
 ## `ok` false if it could not be downloaded. From the backend, each tile also
 ## brings extras: "entrances", the doors and trees OpenStreetMap marks on it as
 ## [lat, lon, kind], "overture", building types, fences and businesses, and
-## "canopy", how much of it is under trees.
+## "canopy", how much of it is under trees, and "medical", the buildings that are
+## hospitals and clinics.
 
 signal tile_loaded(at: Vector2i, bytes: PackedByteArray, ok: bool, extras: Dictionary)
 

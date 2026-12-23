@@ -126,6 +126,19 @@ func add_flat(outline: PackedVector2Array, height: float, uv: Vector2, uv2: Vect
 		add_triangle(Vector3(a.x, height, a.y), Vector3(b.x, height, b.y), Vector3(c.x, height, c.y), Vector3.UP, uv, uv2)
 
 
+## A flat shape on the ground with its own UVs at each corner. Its triangles face
+## down as those of add_strip() do, so that it gets the same light as a road.
+func add_flat_textured(outline: PackedVector2Array, height: float, corner_uvs: PackedVector2Array, corner_uv2s: PackedVector2Array) -> void:
+	var triangles := Geometry2D.triangulate_polygon(outline)
+	triangles.reverse()
+	for i in triangles:
+		vertices.append(Vector3(outline[i].x, height, outline[i].y))
+		normals.append(Vector3.UP)
+		colors.append(color)
+		uvs.append(corner_uvs[i])
+		uv2s.append(corner_uv2s[i])
+
+
 ## An outline raised into a solid with a lid.
 func add_prism(outline: PackedVector2Array, height: float, uv: Vector2) -> void:
 	add_flat(outline, height, uv, Vector2.ZERO)

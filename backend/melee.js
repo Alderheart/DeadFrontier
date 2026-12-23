@@ -8,9 +8,11 @@ const { text, inRange, oneOf } = require('./stat_checks');
 // What can be changed on the admin site, as in guns.js. A stat with `options` is a choice.
 const STATS = [
   { id: 'damage', label: 'Damage', min: 1, max: 100, step: 1, help: 'Health a hit takes from a zombie.' },
+  { id: 'power', label: 'Power', min: 1, max: 10, step: 0.1, help: 'How hard a hit pushes a zombie back and a kill throws the body, on the same scale as guns. Also how much blood there is.' },
   { id: 'length', label: 'Length', unit: 'm', min: 0.05, max: 3, step: 0.05, help: 'Longer reaches further.' },
-  { id: 'weight', label: 'Weight', unit: 'kg', min: 0.1, max: 20, step: 0.1, help: 'Heavier swings slower and costs more energy, but staggers for longer and pushes and throws harder.' },
+  { id: 'weight', label: 'Weight', unit: 'kg', min: 0.1, max: 20, step: 0.1, help: 'Heavier swings slower and costs more energy, but staggers for longer.' },
   { id: 'damage_type', label: 'Damage type', options: ['blunt', 'sharp'], help: 'Blunt staggers for longer and hits up to 2 zombies a swing. Sharp hits up to 3.' },
+  { id: 'hearing_range', label: 'Noise', unit: 'm', min: 0, max: 100, step: 1, help: 'Zombies this close hear a hit and come to look. Blunt weapons should be louder than sharp ones, and all quieter than guns.' },
 ];
 
 class MeleeWeapon {

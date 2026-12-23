@@ -62,7 +62,7 @@ class Games {
     return game;
   }
 
-  // { tile, entrances, overture, canopy }: the hash of each part of a tile, the same
+  // { tile, entrances, overture, ... }: the hash of each part of a tile, the same
   // for everyone in the game. An extra there was nothing of is null. Null when the
   // tile itself cannot be had yet.
   async parts(id, x, y) {

@@ -7,6 +7,7 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 | Folder | Holds |
 | --- | --- |
 | `frontend/` | The Godot project. Everything the game loads |
+| `backend/medical/` | Lists of real hospitals and clinics, one file for each state, made by `backend/tools/medical-list.js` |
 | `backend/` | The Node server, and the numbers it serves: `guns.json`, `melee.json`, `gear.json`, `zombies.json` and `vitals.json` |
 | `backend/admin/` | The admin site's page |
 | `deploy/` | Packing a build and running it on the server |
@@ -19,6 +20,7 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 | --- | --- |
 | `main/` | Starting and running a run: the main scene, camera, effect warm-up, the backend's address, the stats it serves |
 | `player/` | The player: scene, movement, animation, model, and what the backend keeps about them |
+| `player/clothes/` | Textures and materials of clothes as worn. The meshes are in `player.glb`, and the items in `gear/` |
 | `zombies/` | Zombies: scene, behaviour, animation, models, ragdolls, blood |
 | `zombies/types/` | One `.tres` file for each type of zombie, with its stats |
 | `guns/` | One `.tres` file and icon for each gun, the code they share, the flash and the bullet trail |
@@ -28,7 +30,7 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 | `items/models/` | Items that are not guns, as held in the hand |
 | `map/` | The world as a whole: what is where, chunks, streaming, paths |
 | `map/data/` | Fetching and decoding map data, and looking up addresses |
-| `map/ground/` | Grass, roads and sidewalks |
+| `map/ground/` | Grass, roads, sidewalks and driveways |
 | `map/houses/` | Buildings: floor plans, their rules, furniture, wall and floor shaders |
 | `map/street/` | Things standing on streets: traffic lights, signs, benches, cars |
 | `map/trees/` | Trees |

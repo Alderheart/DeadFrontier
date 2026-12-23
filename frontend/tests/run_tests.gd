@@ -15,8 +15,8 @@ func _run() -> void:
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
-			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
-			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
+			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_outdoors", "test_overture", "test_medical",
+			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -257,6 +257,22 @@ func test_hearing() -> void:
 		await physics_frame
 	check(zombie.state == Zombie.State.CHASING and zombie.alert_mark.text == "!", "it chases once it sees the player")
 	check(zombie.global_position.distance_to(player.global_position) > zombie.type.notice_range - 0.5, "as soon as they are in sight")
+	game.free()
+
+	# Blows are heard too, but less far.
+	game = await new_game()
+	zombie = keep_one_zombie(game)
+	player = game.player
+	var hammer: MeleeWeapon = load("res://items/hammer.tres")
+	player.global_position = Vector3.ZERO
+	player.aim_at(Vector3(-5, 0, 0))
+	zombie.global_position = Vector3(0, 0, hammer.hearing_range - 0.5)
+	check(player.strike(hammer) == 0 and zombie.state == Zombie.State.IDLE, "a swing through the air is silent")
+	dummy(game, Vector3(-1.3, 0, 0))
+	zombie.global_position = Vector3(0, 0, hammer.hearing_range + 0.5)
+	check(player.strike(hammer) == 1 and zombie.state == Zombie.State.IDLE, "out of earshot, a blow draws nobody")
+	zombie.global_position = Vector3(0, 0, hammer.hearing_range - 0.5)
+	check(player.strike(hammer) == 1 and zombie.state == Zombie.State.INVESTIGATING, "in earshot, it does")
 	game.free()
 
 	# Sound goes through walls, unlike sight.
@@ -628,6 +644,7 @@ func test_same_from_any_start() -> void:
 	var lengths: Array[float] = []
 	var seen_cars: Array[Dictionary] = []
 	var seen_plants: Array[PackedVector2Array] = []
+	var seen_driveways: Array[Dictionary] = []
 	for start: Vector2 in [Vector2(40.7945, -80.1365), Vector2(40.7871, -80.1502), Vector2(40.8302, -80.0903)]:
 		var world := WorldMap.new(start.x, start.y)
 		await world.add_tile(Vector2i(4544, 6155), tile, null, [], { "available": true, "street": rows })
@@ -647,6 +664,11 @@ func test_same_from_any_start() -> void:
 		for car: Dictionary in world.cars_near(Rect2(middle, Vector2.ZERO).grow(900.0)):
 			cars[[car.luck, car.kind, car.color]] = car.at - middle
 		seen_cars.append(cars)
+		var driveways := {}
+		for driveway in world.driveways_near(Rect2(middle, Vector2.ZERO).grow(900.0)):
+			# Drawn from its house's seed, so it names the driveway.
+			driveways[driveway.tag] = [driveway.points[1] - middle, driveway.paved]
+		seen_driveways.append(driveways)
 		var plants := PackedVector2Array()
 		var patch := Rect2(middle, Vector2.ZERO).grow(100.0)
 		for chunk in WorldMap.chunks_in(patch.grow(5.0)):
@@ -672,6 +694,10 @@ func test_same_from_any_start() -> void:
 	for other in seen_cars.slice(1):
 		var missing := seen_cars[0].keys().filter(func(car: Array) -> bool: return not other.has(car) or other[car].distance_to(seen_cars[0][car]) > 1.5)
 		check(seen_cars[0].size() > 30 and missing.size() <= 1, "the same cars stand there (%d of %d differ)" % [missing.size(), seen_cars[0].size()])
+	for other in seen_driveways.slice(1):
+		var missing := seen_driveways[0].keys().filter(func(tag: float) -> bool:
+			return not other.has(tag) or other[tag][1] != seen_driveways[0][tag][1] or other[tag][0].distance_to(seen_driveways[0][tag][0]) > 1.5)
+		check(seen_driveways[0].size() > 150 and missing.size() <= seen_driveways[0].size() / 50, "the same driveways lead to the houses (%d of %d differ)" % [missing.size(), seen_driveways[0].size()])
 	for other in seen.slice(1):
 		var missing := seen[0].keys().filter(func(tree: int) -> bool: return not other.has(tree) or other[tree].distance_to(seen[0][tree]) > 1.5)
 		# Rounding may tip the odd one that only just fits.
@@ -761,7 +787,7 @@ func test_served_game() -> void:
 func made_sidewalks(world: WorldMap) -> Array:
 	var made := []
 	for chunk: Vector2i in world._chunk_roads:
-		made.append_array(world.roads_in(chunk).filter(func(road: Dictionary) -> bool: return not road.made.is_empty()))
+		made.append_array(world.roads_in(chunk).filter(func(road: Dictionary) -> bool: return ["walk", "join"].has(road.made)))
 	return made
 
 
@@ -822,6 +848,97 @@ func test_made_sidewalks() -> void:
 	check(world.on_sidewalk(on), "a spot on one is on a sidewalk")
 	world._add_building(WorldMap._rect_polygon(Rect2(on, Vector2.ZERO).grow(4.0)))
 	check(not world.on_sidewalk(on, 1.0), "and no longer once a building stands there")
+
+
+func test_driveways() -> void:
+	print("Houses get driveways that join the street")
+	var world := await fixture_world()
+	var driveways := world.driveways_near(world.tile_rect_of(Vector2i(4544, 6155)))
+	var houses := range(world.buildings.size()).filter(func(id: int) -> bool: return world.is_house(id)).size()
+	print("     %d driveways for %d houses" % [driveways.size(), houses])
+	check(driveways.size() > houses * 0.4 and driveways.size() < houses, "most houses with room get one")
+	var loose := 0
+	var in_walls := 0
+	var overlapping := 0
+	var overgrown := 0
+	var blocked := 0
+	var garages := 0
+	var wrong_doors := 0
+	for driveway in driveways:
+		# A road just past the tile's edge comes with the next tile.
+		var road_at: Vector2 = driveway.kerb - driveway.out * driveway.road.half * 1.2
+		loose += int(world.tile_rect_of(Vector2i(4544, 6155)).has_point(road_at) and not world.on_street(driveway.points[0]))
+		for id in world.buildings_near(driveway.bounds):
+			in_walls += int(not Geometry2D.intersect_polygons(driveway.outline, world.buildings[id]).is_empty())
+		for other in world.driveways_near(driveway.bounds):
+			overlapping += int(other.house != driveway.house and not Geometry2D.intersect_polygons(driveway.outline, other.outline).is_empty())
+		for tree: Dictionary in world.trees_near(driveway.bounds):
+			overgrown += int(Geometry2D.is_point_in_polygon(tree.at, driveway.outline))
+		# Someone can walk it from the kerb to its end.
+		for i in 11:
+			blocked += int(not world.is_open(driveway.kerb.lerp(driveway.points[1], i / 10.0), 0.5) and world.cars_near(driveway.bounds).is_empty())
+		if driveway.garage >= 0:
+			garages += 1
+			wrong_doors += int(not world.near_door(driveway.points[1], 6.0))
+	check(loose == 0, "every one reaches a road (%d do not)" % loose)
+	check(in_walls == 0, "none runs into a building (%d)" % in_walls)
+	check(overlapping == 0, "none overlaps another (%d)" % overlapping)
+	check(overgrown == 0, "no tree grows on one (%d)" % overgrown)
+	check(blocked == 0, "nothing stands in the way (%d spots)" % blocked)
+	check(garages > 10 and wrong_doors <= garages / 10, "garages have a door where theirs ends (%d of %d do not)" % [wrong_doors, garages])
+	var asphalt := driveways.filter(func(driveway: Dictionary) -> bool: return driveway.paved == "asphalt").size()
+	check(asphalt > driveways.size() * 0.25 and asphalt < driveways.size() * 0.55, "some are asphalt, most concrete (%d of %d)" % [asphalt, driveways.size()])
+
+	# One read later, as from the next tile, wins.
+	var on: Vector2 = (driveways[0].kerb + driveways[0].points[1]) / 2.0
+	check(world._near_road(on, 0.0) and not world.on_street(on), "a driveway is no street for cars")
+	world._add_building(WorldMap._rect_polygon(Rect2(on, Vector2.ZERO).grow(3.0)))
+	check(not world.driveways_near(world.tile_rect_of(Vector2i(4544, 6155))).any(func(driveway: Dictionary) -> bool: return is_same(driveway, driveways[0])) \
+			and not world._near_road(on, 0.0), "one is gone once a building stands on it")
+
+
+## Houses on a street running east at z 0, given as [middle, size], and the
+## driveways they get. `name` picks the luck.
+func made_driveways(houses: Array, lanes: Array[Dictionary] = [], name := "a") -> Array[Dictionary]:
+	var world := WorldMap.new()
+	var names := {}
+	for house: Array in houses:
+		var id := world._add_building(WorldMap._rect_polygon(Rect2(house[0] - house[1] / 2.0, house[1])))
+		names[id] = [name, id]
+	var none: Array[PackedVector2Array] = []
+	var streets: Array[Dictionary] = [{ "points": PackedVector2Array([Vector2(-200, 0), Vector2(200, 0)]), "half": 7.0, "kind": "minor", "level": "" }]
+	var maker := DrivewayMaker.new()
+	await maker.make(world, Rect2(-300, -300, 600, 600), names, none, streets, lanes, none)
+	return maker.driveways
+
+
+func test_driveway_rules() -> void:
+	print("Driveways go where they make sense")
+	var house := [Vector2(0, 40), Vector2(24, 18)]
+	var with_one := 0
+	var square := 0
+	for i in 100:
+		var made := await made_driveways([house], [], str(i))
+		with_one += made.size()
+		if not made.is_empty():
+			square += int(absf(made[0].out.y) > 0.99 and is_equal_approx(made[0].kerb.y, 7.0) and made[0].points[1].y > 25.0)
+	check(with_one > 75 and with_one < 98, "most houses get one, not all (%d of 100)" % with_one)
+	check(square == with_one, "straight from the kerb to the house (%d)" % square)
+	# A name whose luck gives it one.
+	var lucky := ""
+	for i in 100:
+		if not (await made_driveways([house], [], str(i))).is_empty():
+			lucky = str(i)
+			break
+	var lane: Array[Dictionary] = [{ "points": PackedVector2Array([Vector2(18, 0), Vector2(18, 45)]), "half": 4.5, "level": "", "service": "driveway" }]
+	check((await made_driveways([house], lane, lucky)).is_empty(), "a house with a mapped driveway gets no other")
+	check((await made_driveways([[Vector2(0, 17), Vector2(24, 18)], [Vector2(24, 17), Vector2(23, 18)], [Vector2(-24, 17), Vector2(23, 18)]], [], lucky)).all(func(driveway: Dictionary) -> bool: return driveway.house != 0),
+			"nor does one right at the street, wall to wall with its neighbours")
+	var garage := await made_driveways([house, [Vector2(18, 75), Vector2(12, 12)]], [], lucky)
+	check(garage.size() == 1 and garage[0].garage == 1 and garage[0].points[1].y > 67.0, "it leads past the house to a garage behind")
+	var alley: Array[Dictionary] = [{ "points": PackedVector2Array([Vector2(-200, 87), Vector2(200, 87)]), "half": 4.5, "level": "", "service": "alley" }]
+	check((await made_driveways([house, [Vector2(0, 75), Vector2(12, 12)]], alley, lucky)).is_empty(), "a garage right at an alley needs none")
+	check((await made_driveways([[Vector2(0, 170), Vector2(24, 18)]], [], lucky)).is_empty(), "nor does a house far from any street")
 
 
 func test_door_clues() -> void:
@@ -1039,6 +1156,32 @@ func test_overture() -> void:
 	check(data_fences.size() == 1, "fences from the map are kept")
 	check(not world.is_open(fence_at + Vector2(5, 0), 0.5), "a fence is not open ground")
 	await game_with_fences_check(world)
+
+
+func test_medical() -> void:
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
+	var plain := WorldMap.new(40.7945, -80.1365)
+	await plain.add_tile(Vector2i(4544, 6155), tile)
+	var homes: Array = range(plain.buildings.size()).filter(func(id: int) -> bool:
+		return plain.is_house(id) and Geometry2D.is_point_in_polygon(WorldMap._middle(plain.buildings[id]), plain.buildings[id])).slice(0, 4)
+	var spot := func(id: int) -> Array:
+		var at := plain.to_lat_lon(WorldMap._middle(plain.buildings[id]))
+		return [at.y, at.x]
+	# The first has both, the second a clinic, the third is a hospital only the map knows.
+	var world := WorldMap.new(40.7945, -80.1365)
+	await world.add_tile(Vector2i(4544, 6155), tile, null, [], { "available": true, "buildings": [{ "c": spot.call(homes[2]), "cl": "hospital", "st": "medical", "o": true }] }, {},
+			{ "available": true, "places": [
+		{ "c": spot.call(homes[0]), "kind": "hospital", "type": "general", "n": "Test Hospital" },
+		{ "c": spot.call(homes[0]), "kind": "clinic", "type": "clinic", "n": "Ward Clinic" },
+		{ "c": spot.call(homes[1]), "kind": "clinic", "type": "urgent care", "n": "Test Clinic" },
+	] })
+	world.fixed = true
+	var first := world.facts_of(homes[0])
+	check(first.medical == "hospital" and first.name == "Test Hospital", "a building on the list is a hospital, even with a clinic in it")
+	check(world.facts_of(homes[1]).medical == "clinic" and world.facts_of(homes[2]).medical == "hospital", "clinics and hospitals the map knows count too")
+	check(homes.slice(0, 3).all(func(id: int) -> bool: return world.use_of(id) == "medical" and world.kind_of(id) == HouseRules.KIND_OF_USE.medical), "they are laid out as medical buildings, not houses")
+	check(world.is_house(homes[3]) and world.facts_of(homes[3]).medical.is_empty(), "the house beside them stays a house")
 
 
 func test_street_objects() -> void:
@@ -2714,7 +2857,7 @@ func test_models() -> void:
 	var clips: AnimationPlayer = zombie.model.get_node("Model/AnimationPlayer")
 	zombie.set_physics_process(true)
 	zombie.global_position = player.global_position + Vector3(0, 0, 20)
-	zombie.hear_gunshot(zombie.global_position + Vector3(6, 0, 0), 30.0)
+	zombie.hear(zombie.global_position + Vector3(6, 0, 0), 30.0)
 	await frames(60)
 	check(zombie.state == Zombie.State.INVESTIGATING and clips.assigned_animation.begins_with("walk_"), "it walks towards a gunshot")
 	zombie._search_left = 0.0
@@ -2902,6 +3045,50 @@ func test_running_and_dying() -> void:
 			worst = maxf(worst, absf(at.y - game.town.height_at(at) - 0.18))
 		check(worst < 0.3, "on stairs, the body lies along them (%.2f m off at most)" % worst)
 		break
+	game.free()
+
+
+## The names of the player's meshes that show, but for what is in hand.
+func shown_parts(player: Player) -> Array[String]:
+	var parts: Array[String] = []
+	for part in player.model.get_node("Model/Skeleton3D").find_children("*", "MeshInstance3D", false):
+		if part.visible and not part.name in ["Pistol", "Hammer"]:
+			parts.append(String(part.name))
+	parts.sort()
+	return parts
+
+
+## What is worn shows on the body, and with nothing on there is only the body.
+func test_clothes() -> void:
+	var was := PlayerModel.body
+	PlayerModel.body = "man"
+	var game := await new_game()
+	var player: Player = game.player
+	game._clear_zombies()
+	await frames(3)
+	var dressed := shown_parts(player)
+	check(dressed.has("Body") and dressed.has("Jacket") and dressed.has("Boots") and dressed.has("Backpack"), "a run starts dressed (%s)" % [dressed])
+	check(not dressed.has("Woman") and not dressed.has("Tshirt"), "with one body, and nothing drawn under the jacket")
+	player.belongings.slots[Belongings.slot_for("jacket")] = null
+	await frames(3)
+	check(shown_parts(player).has("Tshirt") and not shown_parts(player).has("Jacket"), "taking off the jacket shows the shirt")
+	for kind in Belongings.GEAR:
+		player.belongings.slots[Belongings.slot_for(kind)] = null
+	await frames(3)
+	check(shown_parts(player) == (["Body"] as Array[String]), "with everything off, there is only the body (%s)" % [shown_parts(player)])
+	game.admin.body_buttons.woman.pressed.emit()
+	check(shown_parts(player) == (["Woman"] as Array[String]), "the admin menu changes who the player is")
+	check(PlayerModel._saved_body() == "woman", "and that is kept")
+
+	player.set_physics_process(false)
+	player.model.wear({ "pants": { "look": "jeans", "tint": Color.RED }, "shirt": { "look": "from the future", "tint": Color.GREEN } })
+	check(shown_parts(player) == (["Boots", "Jeans", "Tshirt", "Woman"] as Array[String]), "jeans go with boots, and a shirt without a model of its own still covers the body")
+	var skeleton: Node = player.model.get_node("Model/Skeleton3D")
+	check(skeleton.get_node("Jeans").get_active_material(0).albedo_color == Color.RED, "clothes take their color")
+	check(skeleton.get_node("Boots").get_active_material(0).albedo_color == Color.WHITE, "but the boots do not")
+	for slot: String in PlayerModel.LOOKS:
+		check(Belongings.GEAR.has(slot), "clothes for the %s go in a slot there is" % slot)
+	player.model.set_body(was)
 	game.free()
 
 
@@ -3263,13 +3450,30 @@ func test_melee_stats() -> void:
 		if item is MeleeWeapon:
 			check(ids.has(item.id), "the game's %s is in the backend" % item.id)
 
+	# How loud they are.
+	var quietest_gun := INF
+	var quietest_blunt := INF
+	var loudest := {"blunt": 0.0, "sharp": 0.0}
+	for item in Item.all():
+		if item is Gun:
+			quietest_gun = minf(quietest_gun, item.hearing_range)
+		elif item is MeleeWeapon:
+			loudest[item.damage_type] = maxf(loudest[item.damage_type], item.hearing_range)
+			if item.damage_type == "blunt":
+				quietest_blunt = minf(quietest_blunt, item.hearing_range)
+	check(loudest.blunt < quietest_gun and loudest.sharp < quietest_blunt, "guns are louder than blunt weapons, and those than sharp ones")
+
 	var hammer: MeleeWeapon = load("res://items/hammer.tres").duplicate()
 	var sledge: MeleeWeapon = hammer.duplicate()
-	sledge.use_stats({"length": 0.9, "weight": 4.5, "damage_type": "spongy", "damage": -1.0})
+	sledge.use_stats({"power": 99.0, "length": 0.9, "weight": 4.5, "damage_type": "spongy", "damage": -1.0})
 	check(sledge.damage == hammer.damage and sledge.damage_type == "blunt", "senseless stats are not used")
 	check(sledge.reach() > hammer.reach(), "longer reaches further")
 	check(sledge.windup_time() > hammer.windup_time() and sledge.recovery_time() > hammer.recovery_time() and sledge.energy_cost() > hammer.energy_cost(), "heavier is slower and more tiring")
-	check(sledge.stagger_time() > hammer.stagger_time() and sledge.knockback() > hammer.knockback(), "and hits harder")
+	check(sledge.stagger_time() > hammer.stagger_time(), "and staggers for longer")
+	check(sledge.power == 10.0 and sledge.push() > hammer.push() and sledge.knockback() > hammer.knockback(), "more power knocks back harder, up to 10")
+	var gun: Gun = load("res://guns/m1911.tres").duplicate()
+	gun.power = hammer.power
+	check(is_equal_approx(hammer.knockback(), gun.knockback()), "and throws a body as a gun of the same power does")
 	var blade: MeleeWeapon = hammer.duplicate()
 	blade.use_stats({"damage_type": "sharp"})
 	check(blade.stagger_time() < hammer.stagger_time() and blade.targets() > hammer.targets(), "sharp staggers less but cuts through more")
@@ -3280,8 +3484,8 @@ func test_melee_stats() -> void:
 	var served := ServedStats.new()
 	game.add_child(served)
 	served.loaded.connect(player.refresh_gun)
-	served.read('{"melee": [{"id": "hammer", "damage": 33, "weight": 2}]}')
-	check(player.items[1].damage == 33.0 and player.items[1].weight == 2.0, "the backend's stats reach a weapon already carried")
+	served.read('{"melee": [{"id": "hammer", "damage": 33, "power": 7, "weight": 2}]}')
+	check(player.items[1].damage == 33.0 and player.items[1].power == 7.0 and player.items[1].weight == 2.0, "the backend's stats reach a weapon already carried")
 	ServedStats._by_id = {}
 	game.free()
 
@@ -3623,7 +3827,7 @@ func test_minimap_met() -> void:
 	zombie.met = false
 	await frames(30)
 	check(not zombie.met, "a zombie off screen has not been met")
-	zombie.hear_gunshot(Vector3(0, 0, -28), 5.0)
+	zombie.hear(Vector3(0, 0, -28), 5.0)
 	check(not zombie.met, "nor has one that only heard a shot")
 	zombie.state = Zombie.State.IDLE
 	zombie.global_position = Vector3(-6, 0, -9.5) # in the dark house
