@@ -67,6 +67,7 @@ func _ready() -> void:
 	admin.info = _admin_info
 	admin.go_to.connect(_go_to)
 	admin.clear_zombies.connect(_clear_zombies)
+	admin.item_picked.connect(_give_item)
 	admin.touch_style_picked.connect(touch.set_style)
 	admin.opened_changed.connect(_fit_screen.unbind(1))
 	touch.blockers.append(admin.open_button)
@@ -178,6 +179,14 @@ func _clear_zombies() -> void:
 	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
 		# Without bodies, since dozens falling at once would stall a phone.
 		zombie.queue_free()
+
+
+func _give_item(item: Item) -> void:
+	if not started:
+		admin.say("Wait until the map has loaded.")
+		return
+	var slot := hud.hotbar.give(item)
+	admin.say("%s is in slot %d, in your hand." % [player.held.name, slot + 1])
 
 
 func _admin_info() -> String:
