@@ -77,6 +77,7 @@ target = NodePath("../Player")
 position = Vector3(0, 20.85, 9.72)
 rotation = Vector3(-1.134464, 0, 0)
 fov = 40.0
+near = 4.0
 current = true
 
 [node name="WarmUp" type="Node3D" parent="."]

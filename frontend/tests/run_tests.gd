@@ -868,6 +868,17 @@ func test_street_objects() -> void:
 	check(not objects.any(func(o: Dictionary) -> bool: return on_road.call(o.at)), "none stands on a road")
 	check(not objects.any(func(o: Dictionary) -> bool: return world.building_at(o.at, 0.2) >= 0), "or in a wall")
 	check(crossings.all(func(c: Dictionary) -> bool: return on_road.call(c.at)), "crosswalks are all on roads")
+	var overlaps := func(c: Dictionary, d: Dictionary) -> bool:
+		return c != d and not Geometry2D.intersect_polygons(StreetObjects._crossing_outline(c.at, c.along, c.width / 2.0, 0.0),
+				StreetObjects._crossing_outline(d.at, d.along, d.width / 2.0, 0.0)).is_empty()
+	check(not crossings.any(func(c: Dictionary) -> bool: return crossings.any(overlaps.bind(c))), "and none is painted over another")
+	for style: String in ["bars", "lines", "ladder"]:
+		var paint := MeshBuilder.new()
+		StreetObjects.paint_crossing(paint, { "at": Vector2.ZERO, "along": Vector2.UP, "width": 14.0, "lines": style == "lines", "ladder": style == "ladder" })
+		var widest := 0.0
+		for v in paint.vertices:
+			widest = maxf(widest, absf(v.x))
+		check(widest > 5.0 and widest < 7.0 - 0.6, "%s reach nearly from kerb to kerb and stay off the grass (%.1f m)" % [style, widest])
 	# The lights where Main Street crosses: one for each way in, facing it.
 	var junction := Vector2(-0.5, -12.5)
 	var lights: Array = of.call("TrafficLight").filter(func(o: Dictionary) -> bool: return o.at.distance_to(junction) < 25.0)

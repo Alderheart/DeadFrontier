@@ -52,10 +52,17 @@ func add_strip(points: PackedVector2Array, half_width: float, height: float) -> 
 ## A path on the ground with mitred bends, for textures that follow it. UV.x
 ## runs from -1 to 1 across it and UV.y holds its half width; UV2.x is the
 ## distance along it and UV2.y is `tag`, the same for the whole path.
-func add_path(points: PackedVector2Array, half_width: float, height: float, tag: float) -> void:
-	var count := points.size()
-	if count < 2:
+func add_path(line: PackedVector2Array, half_width: float, height: float, tag: float) -> void:
+	if line.size() < 2:
 		return
+	# A step much shorter than the path is wide would smear its texture over the
+	# whole bend. Both ends stay, since other paths meet them.
+	var points := PackedVector2Array([line[0]])
+	for i in range(1, line.size() - 1):
+		if minf(line[i].distance_to(points[-1]), line[i].distance_to(line[-1])) > half_width * 0.6:
+			points.append(line[i])
+	points.append(line[-1])
+	var count := points.size()
 	var lefts := PackedVector2Array()
 	var rights := PackedVector2Array()
 	var alongs := PackedFloat32Array()
@@ -74,8 +81,16 @@ func add_path(points: PackedVector2Array, half_width: float, height: float, tag:
 			side = before.orthogonal()
 		# Pushed out at a bend so the sides stay parallel, up to a limit for sharp ones.
 		var stretch := minf(1.0 / maxf(side.dot(before.orthogonal()), 0.01), 2.0)
-		lefts.append(points[i] - side * half_width * stretch)
-		rights.append(points[i] + side * half_width * stretch)
+		var left_at := points[i] - side * half_width * stretch
+		var right_at := points[i] + side * half_width * stretch
+		# The inside of a sharp bend can run backwards, folding the path over
+		# itself. It waits at the corner instead.
+		if i > 0 and (left_at - lefts[i - 1]).dot(before) < 0.0:
+			left_at = lefts[i - 1]
+		if i > 0 and (right_at - rights[i - 1]).dot(before) < 0.0:
+			right_at = rights[i - 1]
+		lefts.append(left_at)
+		rights.append(right_at)
 		alongs.append(along)
 	var left := Vector2(-1, half_width)
 	var right := Vector2(1, half_width)
