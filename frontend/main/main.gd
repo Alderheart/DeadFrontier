@@ -27,6 +27,7 @@ var _restarting := false
 var started := false
 var settings: SettingsMenu
 var interactions: InteractionMenu
+var vehicles: Vehicles
 var admin: AdminMenu
 ## The backend's game this is, or empty when the player is on their own.
 var game_id := ""
@@ -69,6 +70,11 @@ func _ready() -> void:
 	minimap.player = player
 	hud.add_child(minimap)
 	hud.move_child(minimap, 0)
+	hud.actions = ActionButtons.new()
+	hud.actions.name = "Actions"
+	hud.actions.player = player
+	hud.add_child(hud.actions)
+	touch.blockers.append(hud.actions)
 	interactions = InteractionMenu.new()
 	interactions.name = "Interactions"
 	interactions.opened_changed.connect(_on_interaction_toggled)
@@ -83,6 +89,7 @@ func _ready() -> void:
 	admin.clear_zombies.connect(_clear_zombies)
 	admin.item_picked.connect(_give_item)
 	admin.interaction_picked.connect(_try_interaction)
+	admin.vehicle_picked.connect(_spawn_vehicle)
 	admin.body_picked.connect(player.model.set_body)
 	settings.touch_style_picked.connect(touch.set_style)
 	settings.resized_sidebars.connect(_fit_screen)
@@ -161,6 +168,15 @@ func _ready() -> void:
 	hud.hotbar.player = player
 	hud.inventory.hotbar = hud.hotbar
 	hud.inventory.player = player
+	vehicles = Vehicles.new()
+	vehicles.name = "Vehicles"
+	vehicles.player = player
+	vehicles.town = town
+	vehicles.hud = hud
+	vehicles.interactions = interactions
+	add_child(vehicles)
+	vehicles.begin()
+	vehicles.seated_changed.connect(_update_touch)
 	horde.name = "Horde"
 	horde.town = town
 	horde.run_seed = run_seed
@@ -353,18 +369,33 @@ func _try_interaction(make: Callable) -> void:
 ## The game goes on, with the player's hands full.
 func _on_interaction_toggled(open: bool) -> void:
 	_fit_screen()
-	touch.enabled = not open and state != State.DEAD
+	_update_touch()
 	# What the panel covers, or what cannot be used meanwhile.
 	for part: Control in [hud.gun_panel, hud.hotbar, hud.key_help]:
 		part.modulate.a = 0.0 if open else 1.0
 	settings.open_button.visible = not open
 
 
+## The sticks are only there while the player can use them.
+func _update_touch() -> void:
+	touch.enabled = state != State.DEAD and not player.seated and not interactions.is_open() and not hud.inventory.is_open() and not settings.is_open()
+
+
+## Puts a locked car near the player, from the admin menu.
+func _spawn_vehicle(kind: String) -> void:
+	if not started or state == State.DEAD:
+		admin.say("Wait until the map has loaded." if not started else "Not while you are dead.")
+		return
+	var luck := RandomNumberGenerator.new()
+	var made := vehicles.spawn(kind, luck)
+	admin.say("A locked %s stands near you." % Vehicle.KINDS[kind].to_lower().replace("suv", "SUV") if made else "There is no room for a car near you.")
+
+
 func _on_inventory_toggled(open: bool) -> void:
 	# Lets go of the sticks, as the game will not see the thumbs leave them.
-	touch.enabled = not open
+	_update_touch()
 	# The inventory has no background, so these would show through between its slots.
-	for part: Control in [hud.get_node("Minimap"), hud.gun_panel, hud.vital_bars, hud.hotbar, hud.get_node("Pointer"), hud.message, hud.key_help]:
+	for part: Control in [hud.get_node("Minimap"), hud.gun_panel, hud.vital_bars, hud.hotbar, hud.get_node("Pointer"), hud.message, hud.key_help, hud.actions]:
 		part.modulate.a = 0.0 if open else 1.0
 	settings.open_button.visible = not open
 	_fit_screen()
@@ -373,8 +404,7 @@ func _on_inventory_toggled(open: bool) -> void:
 func _on_settings_toggled(open: bool) -> void:
 	if open:
 		hud.inventory.close()
-	# For the same reason as above. The dead have no sticks to get back.
-	touch.enabled = not open and state != State.DEAD
+	_update_touch()
 	_fit_screen()
 
 
@@ -428,7 +458,8 @@ func _on_player_died() -> void:
 	state = State.DEAD
 	ServedGame.leave_page()
 	interactions.close()
-	touch.enabled = false
+	vehicles.leave()
+	_update_touch()
 	if link == null:
 		_show_game_over()
 		return

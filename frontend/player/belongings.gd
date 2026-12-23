@@ -86,6 +86,11 @@ func find(item: Item) -> Vector3i:
 	return NOWHERE
 
 
+## True when a thing with this id is in a slot or in worn gear, where the player can reach it.
+func has(id: String) -> bool:
+	return all().any(func(item: Item) -> bool: return item.id == id and find(item) != NOWHERE)
+
+
 ## Every single thing, also what is in gear that is not worn.
 func all() -> Array[Item]:
 	var found: Array[Item] = []

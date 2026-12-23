@@ -31,7 +31,7 @@ flowchart LR
 
 ## Frontend
 
-Files are grouped by what they are about: `main/`, `player/`, `zombies/`, `guns/`, `items/`, `gear/`, `map/`, `interactions/` and `ui/` in `frontend/`. See [folders.md](folders.md).
+Files are grouped by what they are about: `main/`, `player/`, `zombies/`, `guns/`, `items/`, `gear/`, `map/`, `vehicles/`, `interactions/` and `ui/` in `frontend/`. See [folders.md](folders.md).
 
 ### A run: `main.gd`
 
@@ -203,7 +203,7 @@ Generated files; change the script, not the output:
 | `make_characters.gd`, with `model_sculptor.gd` | `player/player.glb`, `zombies/zombie.glb` (the man), `zombie_female.glb`, `zombie_fat.glb`, `zombie_fat_female.glb`, `zombie_muscular.glb`, `zombie_muscular_female.glb` and `zombie_crawler.glb` beside it, and their `.png`. Also the textures of what the player holds and wears, in `guns/models/`, `items/models/` and `player/clothes/` |
 | `draw_zombies.gd` | `backend/admin/zombies/*.png`, each type walking, for the admin site |
 | `make_street_objects.gd`, with `model_sculptor.gd` | `map/street/street_objects.glb` and its `.png`: one texture for every kind, so a chunk draws all its objects at once |
-| `make_cars.gd`, with `model_sculptor.gd` | `map/street/cars.glb` and its `.png`. Bodywork is grey with half its alpha, which `car.gdshader` tints with each car's color. Also `clean_cars.glb` and its `.png`, for vehicles that work: nothing uses them yet. Their wheels are separate nodes, and `car.gdshader`'s `paint` colors them |
+| `make_cars.gd`, with `model_sculptor.gd` | `map/street/cars.glb` and its `.png`. Bodywork is grey with half its alpha, which `car.gdshader` tints with each car's color. Also `clean_cars.glb` and its `.png`, for vehicles that work (`Vehicle`). Their wheels are separate nodes, and `car.gdshader`'s `paint` colors them |
 | `make_furniture.gd`, with `model_sculptor.gd` | `map/houses/furniture.glb` and its `.png`. Cloth is painted pale and tinted in the game |
 | `make_textures.gd` | `map/ground/*.png`, `map/trees/*.png`, `map/plants/plants.png`, `map/yards/yard.png`, `map/houses/rugs.png` and `map/houses/roof_tiles.png`, which holds numbers for `roof.gdshader` and not colors |
 | `make_controls.gd` | `gear/*.png`, and `ui/*.png`: the sticks, sprint and reload buttons, the icons of the player's bars, slots, bag, body and the minimap's frame and marks |
@@ -227,12 +227,20 @@ Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/REA
 
 ### Interactions: `interactions/`
 
-`InteractionMenu` is a panel over the game that shows one `Interaction`, such as `LockPicking` or `CarKey`. Open one with `main.interactions.open(interaction, subject, by_touch)`. When it ends, `finished` tells once what it was about and whether it was solved. What follows is up to the caller, so that a server can decide it later. So far only the admin menu opens them.
+`InteractionMenu` is a panel over the game that shows one `Interaction`, such as `LockPicking` or `CarKey`. Open one with `main.interactions.open(interaction, subject, by_touch)`. When it ends, `finished` tells once what it was about and whether it was solved. What follows is up to the caller, so that a server can decide it later. `Vehicles` and the admin menu open them.
 
 - **It does not pause**, because a shared game cannot. `Player.busy` keeps the player still, and the panel takes all input.
 - **Anything random comes from a seed** given to the interaction. `LockPuzzle` holds the rules of a lock without screen or controls, so a server can run it.
 - **Drawing** is 320 by 190 pixels in a viewport of its own, shown twice as large, so that things that turn stay on the same pixels.
 - **A new one** extends `Interaction`, gets a button in `AdminMenu._add_interactions()`, and has to work with thumbs, with a mouse, and with keys.
+
+### Working cars: `vehicles/`
+
+`Vehicles` holds the cars that work, finds the one the player is beside, and tells `ActionButtons` what can be done: pick the lock, get in, start, get out. A `Vehicle` is one car, and its `VehicleState` holds what it allows, without screen or controls, so that a server can run it. For now they are only on the phone that made them: other players do not see them.
+
+- **Being seated** is one value, `Player.seated`. Ask `Player.is_occupied()` before letting the player do anything with their hands or feet. A seated player stays where they stood beside the car and is only not drawn, because the game server puts back anyone who is inside something solid.
+- **A new car in the world** goes through `Town.park()`, which keeps it in `WorldMap.parked` for the run and bakes the navmeshes around it again, so that zombies walk round it. A car that drives will need another way.
+- **Something else to do with a thing close by** gets an entry in `ActionButtons.ACTIONS`.
 
 ## Backend
 

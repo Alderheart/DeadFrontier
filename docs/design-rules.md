@@ -145,6 +145,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Every one is played with touch and with mouse and keyboard.
 - **Picking a lock** takes two tools, one for each thumb: a wrench that turns the lock, and a pick that moves in and out. It has levels of difficulty.
 - **Starting a car** is moving the key to its slot and then turning it.
+- **The lock pick is an item**, drawn with the item painter like the weapons. It comes from the admin menu for now.
+- **The admin menu can put a working car near the player.** It is locked: its lock has to be picked to get in, and then it can be started. Driving comes later.
 
 ## Admin site
 
@@ -242,7 +244,10 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Windows are only for show: walls stop people, bullets and zombies' sight there too. Most houses have either curtains, blinds or bare glass; about one window in ten is smashed and one in fourteen is boarded up. Which ones is the same in every run.
 - Areas you leave are emptied of zombies and filled again when you return.
 - The 10% more zombies covers streets, buildings and the dead ones lying about. The limit on how many are there at once went from 45 to 50.
-- Nothing in the world opens an interaction yet: which doors and cars are locked, and where picks and keys come from, is for Mark to say. Until then they open from Minigames in the admin menu.
+- Only working cars open interactions so far. The wrecks on the street and all doors stay as they were. Both minigames can also be tried from Minigames in the admin menu.
+- A lock pick works from the hands or a pocket, and is not used up. Working cars have locks of level 2, and each its own. The key is in the car.
+- A working car stands on the street if there is one near, and can be any of the five kinds, in a color by chance. Once unlocked it stays so. The engine keeps running after the player gets out, and nothing turns it off yet.
+- A player in a car is not drawn, and zombies can still hurt them through the door.
 - The game goes on around an open interaction, and the player stands still and can be hurt. A hit does not close it, but dying does.
 - Locks have five levels, from two pins to six. Higher ones also want the wrench and the pins more exactly, and from the third on the pin to lift is not marked until the pick finds it. A pick that slips drops every pin but does not break.
 - The car key has no levels. It is held at START for 0.7 seconds, and springs back to ON when let go sooner.

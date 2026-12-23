@@ -15,7 +15,7 @@ signal style_changed
 ## "sprint_at": the middle of the sprint button, from the bottom right corner.
 ## "reload_at": the same for the reload button.
 const STYLES := {
-	"two_sticks": { "name": "Two sticks", "taps": false, "player_at": 0.5, "sprint_at": Vector2(-75, -258), "reload_at": Vector2(-165, -258) },
+	"two_sticks": { "name": "Two sticks", "taps": false, "player_at": 0.5, "sprint_at": Vector2(-75, -258), "reload_at": Vector2(-75, -348) },
 	"tap_to_shoot": { "name": "Tap to shoot", "taps": true, "player_at": 0.75, "sprint_at": Vector2(-75, -85), "reload_at": Vector2(-75, -175) },
 }
 const DEFAULT_STYLE := "two_sticks"
