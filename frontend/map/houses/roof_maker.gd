@@ -43,6 +43,14 @@ const MOST_BLOCKS := 7
 const CROSS_GABLE_ROOM := Vector2(7.5, 5.0)
 ## How much steeper that gable is than the roof it is on, so that it stands out.
 const CROSS_STEEPER := 1.7
+## How far back from the end of its block a gable follows the wall, as a part of the
+## block's length. Walls are not quite square, and corners can be cut off.
+const GABLE_DEPTH := 0.35
+## How far a crooked wall can stick out past the end of a block. World units.
+const CROOKED := 0.8
+## The most a block is made wider for them. More would lift the eaves off the rest of
+## the wall, and leave a gap there.
+const MOST_WIDER := 0.4
 ## A building with flats has a pitched roof up to this footprint. Real square meters.
 const PITCHED_FLATS := 420.0
 
@@ -78,6 +86,9 @@ var _hipped_wings := false
 var _color := GRAVEL_COLOR
 ## Where the roof being drawn may be, in the frame, and the height of its walls.
 var _mask: Array[PackedVector2Array] = []
+## The outside of its walls, which gables stand on, and the floor above, which hides them.
+var _faces: Array[PackedVector2Array] = []
+var _above: PackedVector2Array
 var _base := 0.0
 var _uv := Vector2.ZERO
 var _roofs: MeshBuilder
@@ -131,6 +142,8 @@ func draw(roofs: MeshBuilder, walls: MeshBuilder) -> void:
 			continue
 		var shape: PackedVector2Array = _frame * (top.outline as PackedVector2Array)
 		_mask = _room_for(shape, top.above)
+		_above = _frame * (top.above as PackedVector2Array)
+		_faces = Geometry2D.offset_polygon(shape, MapChunk.WALL_THICKNESS / 2.0, Geometry2D.JOIN_MITER)
 		var bare: Array[PackedVector2Array] = [shape]
 		for block in blocks:
 			if block.level == top.level:
@@ -418,6 +431,8 @@ func _room_for(shape: PackedVector2Array, above: PackedVector2Array) -> Array[Pa
 func _draw_block(block: Dictionary) -> void:
 	var rect: Rect2 = block.rect
 	var axis: int = block.along
+	if block.lean == 0 and not block.cross:
+		rect = _over_crooked_sides(rect, axis)
 	var half: float = (rect.size[1 - axis] + MapChunk.WALL_THICKNESS) / 2.0
 	var middle := rect.get_center()[1 - axis]
 	var rise: float = block.rise
@@ -438,7 +453,7 @@ func _draw_block(block: Dictionary) -> void:
 				up_side * way * climb, -(up_side * way * climb).dot(at.call(0.0, -way * half)), up_side * way,
 				func(a: Vector2, b: Vector2) -> bool: return minf(absf(a[1 - axis] - middle - way * half), absf(b[1 - axis] - middle - way * half)) > 0.02)
 		for s: float in [from, to]:
-			_add_gable(at.call(s, -way * half), at.call(s, way * half), at.call(s, way * half), rise, up_end * (1.0 if s == to else -1.0))
+			_add_gable(at.call(s, -way * half), at.call(s, way * half), at.call(s, way * half), rise, up_end * (1.0 if s == to else -1.0), (to - from) * GABLE_DEPTH)
 		return
 	var climb := rise / half
 	# Where the eaves and the ridge end.
@@ -450,9 +465,10 @@ func _draw_block(block: Dictionary) -> void:
 		var face: float = eaves[end] + out * MapChunk.WALL_THICKNESS / 2.0
 		match block.ends[end]:
 			End.GABLE:
+				face += out * _wall_past(at.call(face, -half), at.call(face, half), up_end * out)
 				eaves[end] = face + out * OVERHANG
 				ridge[end] = eaves[end]
-				_add_gable(at.call(face, -half), at.call(face, half), at.call(face, 0.0), rise, up_end * out)
+				_add_gable(at.call(face, -half), at.call(face, half), at.call(face, 0.0), rise, up_end * out, (to - from) * GABLE_DEPTH)
 			End.HIP:
 				# As steep as the sides, unless the two hips would pass each other.
 				var length: float = to - from + MapChunk.WALL_THICKNESS
@@ -474,6 +490,7 @@ func _draw_block(block: Dictionary) -> void:
 			return true
 		return not hidden.any(func(s: float) -> bool: return absf(a[axis] - s) < 0.01 and absf(b[axis] - s) < 0.01)
 	for side: float in [-1.0, 1.0]:
+		_close_eaves(at.call(ridge[1], side * half), at.call(ridge[1], 0.0), rise, up_end, ridge[1] - ridge[0], up_side * side)
 		var way := -up_side * side * climb
 		_add_slope([at.call(eaves[0], side * wide), at.call(eaves[1], side * wide), at.call(ridge[1], 0.0), at.call(ridge[0], 0.0)],
 				way, rise - way.dot(at.call(0.0, 0.0)), -up_side * side, is_edge)
@@ -498,13 +515,13 @@ func _add_slope(shape: PackedVector2Array, climb: Vector2, start: float, uphill:
 	var place := func(p: Vector2) -> Vector3: return _place(p, climb.dot(p) + start)
 	for room in _mask:
 		for piece in Geometry2D.intersect_polygons(shape, room):
-			var triangles := Geometry2D.triangulate_polygon(piece)
+			var triangles := _triangles(piece)
 			_roofs.color = Color(_color, cover / 10.0)
 			for i in range(0, triangles.size(), 3):
 				var corners: Array[Vector3] = []
 				var tiles: Array[Vector2] = []
 				for k in 3:
-					var p := piece[triangles[i + k]]
+					var p := triangles[i + k]
 					corners.append(place.call(p))
 					tiles.append(Vector2(p.dot(across), p.dot(uphill) * tilt))
 				if (corners[1] - corners[0]).cross(corners[2] - corners[0]).dot(normal) > 0.0:
@@ -523,6 +540,25 @@ func _add_slope(shape: PackedVector2Array, climb: Vector2, start: float, uphill:
 				var high_a: Vector3 = place.call(a)
 				var high_b: Vector3 = place.call(b)
 				_add_board(high_a, high_b, Vector3(out.x, 0.0, out.y))
+
+
+## The corners of the triangles that fill a shape. Where a neighbour cut the roof, a
+## shape can touch itself, and Godot then fills only some of it or nothing. A hair
+## smaller, it no longer does.
+static func _triangles(shape: PackedVector2Array) -> PackedVector2Array:
+	var corners := PackedVector2Array()
+	var filled := 0.0
+	for i in Geometry2D.triangulate_polygon(shape):
+		corners.append(shape[i])
+	for i in range(0, corners.size(), 3):
+		filled += absf((corners[i + 1] - corners[i]).cross(corners[i + 2] - corners[i])) / 2.0
+	if absf(filled - WorldMap._area(shape)) < 0.05:
+		return corners
+	corners.clear()
+	for piece in Geometry2D.offset_polygon(shape, -0.01):
+		for i in Geometry2D.triangulate_polygon(piece):
+			corners.append(piece[i])
+	return corners
 
 
 ## The board along an edge of the roof, which hangs down from it.
@@ -591,16 +627,88 @@ func _put(at: Vector3, normal: Vector3, tile: Vector2) -> void:
 	_roofs.uv2s.append(tile)
 
 
-## The bit of wall under a gable: from corner a to b, up to a peak.
-func _add_gable(a: Vector2, b: Vector2, peak: Vector2, rise: float, out: Vector2) -> void:
-	var facing := _to_world.basis_xform(out)
-	var normal := Vector3(facing.x, 0.0, facing.y)
+## A block made wide enough for crooked walls along its sides. The tops of those would
+## stick out through the low edge of the roof.
+func _over_crooked_sides(rect: Rect2, axis: int) -> Rect2:
+	var walls := rect.grow(MapChunk.WALL_THICKNESS / 2.0)
+	var across := Vector2.DOWN if axis == 0 else Vector2.RIGHT
+	var low := minf(_wall_past(walls.position, walls.end - across * walls.size, -across), MOST_WIDER)
+	var high := minf(_wall_past(walls.position + across * walls.size, walls.end, across), MOST_WIDER)
+	return Rect2(rect.position - across * low, rect.size + across * (low + high))
+
+
+## How far the walls go on past the end of a block, from corner a to b. A block ends
+## where most of a crooked wall is, and its roof has to cover all of it.
+func _wall_past(a: Vector2, b: Vector2, out: Vector2) -> float:
+	var most := 0.0
+	var ends := PackedVector2Array([a, b, b + out * CROOKED, a + out * CROOKED])
+	for face in _faces:
+		var turned := -1.0 if Geometry2D.is_polygon_clockwise(face) else 1.0
+		for i in face.size():
+			if (face[i] - face[i - 1]).orthogonal().normalized().dot(out) * turned < 0.7:
+				continue
+			for part in Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([face[i - 1], face[i]]), ends):
+				for point in part:
+					most = maxf(most, (point - a).dot(out))
+	return most
+
+
+## The bit of wall under a gable, whose corners are a and b where the roof meets the
+## walls. It stands on the building's own walls, up to `depth` behind the line from a
+## to b, or on that line where another part of the building goes on past it.
+func _add_gable(a: Vector2, b: Vector2, peak: Vector2, rise: float, out: Vector2, depth: float) -> void:
 	for foot: Vector2 in [a, b]:
-		for part in _kept(foot, peak, 0.0, rise):
-			var corners: Array[Vector3] = [_place(part.a, -0.1), _place(part.b, -0.1), _place(part.b, part.high), _place(part.a, part.low)]
-			if (corners[1] - corners[0]).cross(corners[2] - corners[0]).dot(normal) > 0.0:
+		if foot.distance_to(peak) < 0.1:
+			continue
+		for face in _faces:
+			var turned := -1.0 if Geometry2D.is_polygon_clockwise(face) else 1.0
+			for i in face.size():
+				var normal := (face[i] - face[i - 1]).orthogonal().normalized() * turned
+				if normal.dot(out) > -0.2:
+					_add_gable_piece(face[i - 1], face[i], foot, peak, rise, out, normal, depth)
+			for part in Geometry2D.offset_polygon(face, -0.25):
+				for line in Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([foot, peak]), part):
+					_add_gable_piece(line[0], line[-1], foot, peak, rise, out, out, 0.1)
+
+
+## The bit of wall between a side of the building and the eaves, where the wall stands
+## further in than most of that side. `foot` and `peak` are the ends of the slope at one
+## end of its ridge, and `depth` how far it goes back from there.
+func _close_eaves(foot: Vector2, peak: Vector2, rise: float, out: Vector2, depth: float, side: Vector2) -> void:
+	if depth < 0.1:
+		return
+	for face in _faces:
+		var turned := -1.0 if Geometry2D.is_polygon_clockwise(face) else 1.0
+		for i in face.size():
+			var normal := (face[i] - face[i - 1]).orthogonal().normalized() * turned
+			# The board along the eaves hides a small gap.
+			var inward := maxf((foot - face[i]).dot(side), (foot - face[i - 1]).dot(side))
+			if normal.dot(side) > 0.7 and inward * rise / foot.distance_to(peak) > EDGE:
+				_add_gable_piece(face[i - 1], face[i], foot, peak, rise, out, normal, depth)
+
+
+## The part of a wall from `one` to `two` that is under one slope of a gable, which
+## climbs from its foot to its peak.
+func _add_gable_piece(one: Vector2, two: Vector2, foot: Vector2, peak: Vector2, rise: float, out: Vector2, normal: Vector2, depth: float) -> void:
+	var width := foot.distance_to(peak)
+	var up := (peak - foot) / width
+	var ends := PackedVector2Array([foot - out * depth, foot + out * 0.15, peak + out * 0.15, peak - out * depth])
+	var facing := _to_world.basis_xform(normal)
+	for under in Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([one, two]), ends):
+		# Neighbours do not cut it as they cut the roof, or it would be open above a lower one.
+		var parts: Array[PackedVector2Array] = [under]
+		if not _above.is_empty():
+			parts = Geometry2D.clip_polyline_with_polygon(under, _above)
+		for part in parts:
+			var low := (part[0] - foot).dot(up) / width * rise
+			var high := (part[-1] - foot).dot(up) / width * rise
+			if part[0].distance_to(part[-1]) < 0.02 or maxf(low, high) < 0.05:
+				continue
+			var corners: Array[Vector3] = [_place(part[0], -0.1), _place(part[-1], -0.1), _place(part[-1], high), _place(part[0], low)]
+			var way := Vector3(facing.x, 0.0, facing.y)
+			if (corners[1] - corners[0]).cross(corners[2] - corners[0]).dot(way) > 0.0:
 				corners.reverse()
-			_walls.add_quad(corners[0], corners[1], corners[2], corners[3], normal, _uv, Vector2.ZERO)
+			_walls.add_quad(corners[0], corners[1], corners[2], corners[3], way, _uv, Vector2.ZERO)
 
 
 ## A flat roof with a low wall round it.
