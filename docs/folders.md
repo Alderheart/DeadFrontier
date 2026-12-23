@@ -7,7 +7,7 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 | Folder | Holds |
 | --- | --- |
 | `frontend/` | The Godot project. Everything the game loads |
-| `backend/` | The Node server, and the numbers it serves: `guns.json`, `melee.json`, `zombies.json` and `vitals.json` |
+| `backend/` | The Node server, and the numbers it serves: `guns.json`, `melee.json`, `gear.json`, `zombies.json` and `vitals.json` |
 | `backend/admin/` | The admin site's page |
 | `deploy/` | Packing a build and running it on the server |
 | `docs/` | Everything written about the game. A folder's `README.md` only says how to use that folder |

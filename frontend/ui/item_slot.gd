@@ -75,7 +75,7 @@ func _draw() -> void:
 	else:
 		draw_texture_rect(art, Rect2(Vector2.ZERO, size), false)
 	if item and item.icon and not lifted:
-		draw_icon(self, item.icon, Rect2(Vector2.ZERO, size).grow(-MARGIN * pixel), item.turned)
+		draw_icon(self, item.icon, Rect2(Vector2.ZERO, size).grow(-MARGIN * pixel), item.turned, item.tint)
 	elif meant_for:
 		draw_icon(self, meant_for, Rect2(Vector2.ZERO, size).grow(-MARGIN * pixel), false, MEANT_FOR)
 	if number > 0:

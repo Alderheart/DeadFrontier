@@ -1,0 +1,44 @@
+[
+  {
+    "id": "backpack",
+    "name": "Backpack",
+    "type": "backpack",
+    "protection": 0
+  },
+  {
+    "id": "vest",
+    "name": "Vest",
+    "type": "vest",
+    "protection": 0
+  },
+  {
+    "id": "jacket",
+    "name": "Jacket",
+    "type": "jacket",
+    "protection": 0
+  },
+  {
+    "id": "tshirt",
+    "name": "T-shirt",
+    "type": "shirt",
+    "protection": 1
+  },
+  {
+    "id": "pants",
+    "name": "Pants",
+    "type": "pants",
+    "protection": 0
+  },
+  {
+    "id": "jeans",
+    "name": "Jeans",
+    "type": "pants",
+    "protection": 3
+  },
+  {
+    "id": "cargo_pants",
+    "name": "Cargo pants",
+    "type": "pants",
+    "protection": 3
+  }
+]

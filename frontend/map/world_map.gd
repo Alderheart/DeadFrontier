@@ -1303,7 +1303,8 @@ func walls_of(id: int) -> Array[Dictionary]:
 				break
 	var walls: Array[Dictionary] = []
 	for i in outline.size():
-		var wall := { "a": outline[i - 1], "b": outline[i], "door": false, "building": id }
+		var wall := { "a": outline[i - 1], "b": outline[i], "door": false, "building": id, "reach": corner_reach(outline, i),
+				"miters": [corner_miter(outline, i - 1), corner_miter(outline, i)] }
 		for n in picked.size():
 			if picked[n].edge == i:
 				var a: Vector2 = wall.a
@@ -1479,8 +1480,37 @@ func shell_on(id: int, level: int) -> Array[Dictionary]:
 		return plan_of(id).levels[level].walls.filter(func(wall: Dictionary) -> bool: return wall.get("outer", false))
 	var walls: Array[Dictionary] = []
 	for wall in walls_of(id):
-		walls.append({ "a": wall.a, "b": wall.b, "door": false, "level": level })
+		walls.append({ "a": wall.a, "b": wall.b, "door": false, "level": level, "reach": wall.reach, "miters": wall.miters })
 	return walls
+
+
+## How far the wall from corner i - 1 of an outline to corner i goes on past each
+## of them (x at the first), so that its outer face meets the next wall's exactly.
+static func corner_reach(outline: PackedVector2Array, i: int) -> Vector2:
+	var count := outline.size()
+	var reach := Vector2.ZERO
+	for end in 2:
+		var corner := outline[(i - 1 + end + count) % count]
+		var before := corner - outline[(i - 2 + end + count) % count]
+		var after := outline[(i + end) % count] - corner
+		var half := MapChunk.WALL_THICKNESS / 2.0
+		# Beside a wall shorter than it is thick, just far enough to cover it.
+		if minf(before.length(), after.length()) < MapChunk.WALL_THICKNESS:
+			reach[end] = half
+		else:
+			reach[end] = clampf(half * tan(absf(before.angle_to(after)) / 2.0), 0.01, half * 3.0)
+	return reach
+
+
+## From an outline's corner to where the faces of its two walls meet, on one side;
+## the other side is the opposite. Both walls are drawn to these very points, or
+## specks of the dark inside show between them.
+static func corner_miter(outline: PackedVector2Array, i: int) -> Vector2:
+	var corner := outline[i]
+	var one := (corner - outline[i - 1]).orthogonal().normalized()
+	var two := (outline[(i + 1) % outline.size()] - corner).orthogonal().normalized()
+	var half := MapChunk.WALL_THICKNESS / 2.0
+	return ((one + two) / maxf(1.0 + one.dot(two), 0.01) * half).limit_length(half * 3.0)
 
 
 func has_door(id: int) -> bool:

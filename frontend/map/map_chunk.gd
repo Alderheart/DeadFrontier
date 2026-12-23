@@ -104,17 +104,21 @@ func release_navigation() -> void:
 
 
 ## The solid parts of a wall: two pieces beside a doorway and a lintel over it,
-## or one piece. { "a", "b", "bottom", "top", "lintel" }, with ends stretched by
-## half the wall's thickness so walls meeting at a corner leave no gap.
+## or one piece. { "a", "b", "bottom", "top", "lintel" }, with ends stretched
+## so walls meeting at a corner leave no gap: by "reach" if the wall has it (see
+## WorldMap.corner_reach()), or else by half its thickness.
 static func wall_pieces(wall: Dictionary) -> Array[Dictionary]:
 	var a: Vector2 = wall.a
 	var b: Vector2 = wall.b
 	var length := a.distance_to(b)
 	var pieces: Array[Dictionary] = []
-	if length < 0.05:
+	# Outer walls have to join up, however short.
+	if length < (0.001 if wall.has("miters") else 0.05):
 		return pieces
 	var along := (b - a) / length
-	var stretch := along * WALL_THICKNESS / 2.0
+	var reach: Vector2 = wall.get("reach", Vector2.ONE * WALL_THICKNESS / 2.0)
+	var start := a - along * reach.x
+	var end := b + along * reach.y
 	var width: float = wall.get("door_width", WorldMap.DOOR_WIDTH)
 	if wall.door and length < width + 0.2:
 		width = WorldMap.DOOR_WIDTH
@@ -124,12 +128,39 @@ static func wall_pieces(wall: Dictionary) -> Array[Dictionary]:
 		var along_at := clampf((wanted - a).dot(along), width / 2.0 + 0.1, length - width / 2.0 - 0.1)
 		var middle := a + along * along_at
 		var gap := along * width / 2.0
-		pieces.append({ "a": a - stretch, "b": middle - gap, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false })
-		pieces.append({ "a": middle + gap, "b": b + stretch, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false })
+		pieces.append({ "a": start, "b": middle - gap, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false, "first": true })
+		pieces.append({ "a": middle + gap, "b": end, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false, "last": true })
 		pieces.append({ "a": middle - gap, "b": middle + gap, "bottom": DOOR_TOP, "top": WALL_HEIGHT, "lintel": true })
 	else:
-		pieces.append({ "a": a - stretch, "b": b + stretch, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false })
+		pieces.append({ "a": start, "b": end, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false, "first": true, "last": true })
 	return pieces
+
+
+## The corners of a wall's piece as drawn. The ends of an outer wall are cut at a
+## slant, to meet the next wall at exactly the same points.
+static func _drawn_corners(wall: Dictionary, piece: Dictionary) -> PackedVector2Array:
+	var p: Vector2 = piece.a
+	var q: Vector2 = piece.b
+	var side := (q - p).normalized().orthogonal() * WALL_THICKNESS / 2.0
+	var corners := PackedVector2Array([p + side, q + side, q - side, p - side])
+	if not wall.has("miters") and not piece.lintel:
+		# An inner wall reaches the outer face of the wall it ends at. A hair less,
+		# or its end shows through there as specks.
+		var back := (q - p).normalized() * 0.01
+		corners[0] += back
+		corners[3] += back
+		corners[1] -= back
+		corners[2] -= back
+	elif not piece.lintel:
+		var a: Vector2 = wall.a
+		var b: Vector2 = wall.b
+		if piece.get("first", false):
+			corners[0] = a + wall.miters[0]
+			corners[3] = a - wall.miters[0]
+		if piece.get("last", false):
+			corners[1] = b + wall.miters[1]
+			corners[2] = b - wall.miters[1]
+	return corners
 
 
 func _add_building(world: WorldMap, id: int) -> void:
@@ -151,8 +182,7 @@ func _add_building(world: WorldMap, id: int) -> void:
 		var lid: Array[PackedVector2Array] = [outline]
 		if world.has_rooms_on(id, level):
 			lid.clear()
-			for room: Dictionary in plan.levels[level].rooms:
-				lid.append_array(room.parts)
+			lid.append(plan.upper_outline)
 		else:
 			_jobs.push_front(_add_shell.bind(world, id, level))
 		for part in lid:
@@ -181,12 +211,15 @@ func _add_walls(world: WorldMap, id: int, level: int, from: int) -> void:
 ## there to stop.
 func _add_shell(world: WorldMap, id: int, level: int) -> void:
 	for wall in world.shell_on(id, level):
-		_walls.add_box(wall.a, wall.b, _wall_foot(level), level * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT, WALL_THICKNESS, Vector2(level, id), Vector2.ZERO)
+		for piece in wall_pieces(wall):
+			_walls.add_block(_drawn_corners(wall, piece), _wall_foot(level), level * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT, Vector2(level, id), Vector2.ZERO,
+					piece.get("first", false), piece.get("last", false))
 
 
-## Where a floor's walls start. Upper ones reach down to the top of the ones below.
+## Where a floor's walls start. Upper ones reach a little below the top of the
+## ones they stand on, or specks of the dark inside show along the joint.
 static func _wall_foot(level: int) -> float:
-	return (level - 1) * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT if level > 0 else 0.0
+	return (level - 1) * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT - 0.1 if level > 0 else 0.0
 
 
 ## What the furniture is bumped into with. Town draws it, once the player comes in.
@@ -234,7 +267,8 @@ func _add_wall(wall: Dictionary, id: int, level: int) -> void:
 		var q: Vector2 = piece.b
 		var bottom: float = base + piece.bottom if piece.lintel else foot
 		var top: float = base + piece.top
-		_walls.add_box(p, q, bottom, top, WALL_THICKNESS, Vector2(level, id), inner)
+		_walls.add_block(_drawn_corners(wall, piece), bottom, top, Vector2(level, id), inner,
+				wall.has("miters") and piece.get("first", false), wall.has("miters") and piece.get("last", false))
 		if not piece.lintel:
 			_add_blocker(_wall_body, p, q, bottom, top, WALL_THICKNESS)
 
