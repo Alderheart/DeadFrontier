@@ -60,6 +60,7 @@ To try it on one computer: `frontend/tools/export_web.sh`, then run the backend 
 | `VectorTile` | Decodes a tile |
 | `WorldMap` | Knows what is where: buildings, doors, roads, water, trees, fences. No nodes and no drawing |
 | `HousePlan` | Lays out one building: rooms, inner walls and stairs on each floor. The rules it follows are in `HouseRules` |
+| `FlatPlan` | Sketches a block of flats for `HousePlan`: hallways, repeated homes and their windows. Its rules are in `FlatRules` and [apartments.md](apartments.md) |
 | `Furniture` | Furnishes one building's rooms, once it has a plan. Which furniture may go in which rooms is in `FurnitureRules` |
 | `StreetObjects` | Turns the map's points for traffic lights, stop signs, crosswalks, benches and so on into objects at the kerb, a tile at a time |
 | `StreetFurniture` | Makes up benches along city streets and trash cans at some of their intersections. Its rules are at the top of the file |
