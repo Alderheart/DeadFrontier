@@ -86,9 +86,11 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 ## Screen
 
 - **Top middle: four narrow bars, for health, energy, thirst and hunger.** The backend keeps track of all four.
-- Bottom middle: the hotbar. Two weapon slots, one above the other; to their right four slots, 2x2, for things that are **not** weapons; to the right of those a bag, drawn without a background, that opens the inventory.
-- The inventory is a panel in the middle of the screen: a 6x6 bag, for now, where things are dragged and dropped. On its left are the two weapon slots, and below them the 2x2, called quick access.
-- **Pistols take 2x2 cells of the bag**, not one.
+- Bottom middle: the hotbar. Two weapon slots, one above the other; to their right two slots called **Hands**, for things that are **not** weapons; to the right of those a bag, drawn without a background, that opens the inventory.
+- The inventory is laid out like Tarkov's, and has no background. Tabs at the top: Inventory and Health. On the left a grey, placeholder human body.
+- There are slots to wear a backpack, a vest, a jacket, a shirt and pants. **All room to carry things comes from what is worn**; there is no bag of its own.
+- Tapping a thing in the inventory turns it.
+- Pistols take 2x2 cells of that room, and the hammer 1x3.
 - The sprint button is on the right side.
 - Top left: the minimap. It shows a zombie only once the player has encountered it. It marks the doors of buildings, and has N, E, S and W on its borders. It is textured pixel art, to match the touch controls.
 - Right of the minimap: the held gun's icon with its magazine, current / maximum. No card behind it.
@@ -155,10 +157,12 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Damage, attack time and stagger: woman 8, 0.9 s, 0.25 s; man 13, 1.2 s, 0.35 s; fat woman 18, 1.5 s, 0.5 s; fat man 26, 1.9 s, 0.65 s. Slower is only about the attack: they all walk as fast as before.
 - A melee weapon's power is on the guns' scale, and also sets how far a zombie that lives is pushed. The hammer's is 3.3, which keeps it as it was.
 - The hammer does 20 damage: two hits for a male zombie, one for a female. Blunt weapons stagger for longer; sharp ones can hit three zombies a swing instead of two.
-- An item given in the admin menu goes in the first empty hotbar slot of its sort, or else in the bag. A weapon that gets a slot is taken in hand. When all is full, nothing is given.
-- The inventory's weapon slots and quick access are the hotbar's own slots, not copies. The bag holds weapons too.
-- The inventory pauses the game. A thing can also be tapped and then its new slot, instead of dragged. Dropping one on another swaps them, and if the other is too big for the place left in the bag, it goes where there is room. A thing cannot be dropped on two others at once.
-- A weapon in the hotbar takes one slot whatever its size. Everything but pistols takes one cell of the bag for now, the hammer too. Things cannot be turned.
+- An item given in the admin menu is worn or goes in the hotbar if a slot for it is free, or else in the first room there is. A weapon that gets a slot is taken in hand. When all is full, nothing is given.
+- A new run starts wearing a backpack, jacket, shirt and pants. How much room each gives, and how much each takes when carried, are our numbers.
+- **Gear that is taken off keeps what is in it.** Its things cannot be reached until it is worn again. It can be carried in the hands or in other gear, but nothing goes inside itself.
+- The inventory pauses the game, and dims it so that the slots can be read. Dropping one thing on another swaps them, and if the other is too big for the place left, it goes where there is room. A thing cannot be dropped on two others at once.
+- A long thing turns by itself while dragged over a place where it only fits that way. In a slot, size and turning do not matter.
+- The Health tab shows the body, redder the more hurt the player is, and the four bars with numbers. There are no injuries.
 - Picking an empty slot leaves the hands empty. There is no way yet to throw anything away.
 - Changing guns breaks off a reload. An empty gun reloads by itself when taken in hand.
 - Shops, offices, schools, churches and blocks of flats get rooms too, because most buildings downtown are not houses and stood empty. Sheds and garages stay one space.

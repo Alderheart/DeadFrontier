@@ -1,5 +1,6 @@
 extends SceneTree
-## Makes the pixel art for the touch controls, hotbar, inventory, minimap and the player's bars in res://ui. Run:
+## Makes the pixel art for the touch controls, hotbar, inventory, minimap and the player's bars in res://ui,
+## and the icons of gear in res://gear. Run:
 ##   tools/godot.sh --script res://tools/make_controls.gd
 ##
 ## The game draws each pixel TouchControls.PIXEL units wide. The plates are
@@ -123,6 +124,33 @@ const BACKPACK: Array[String] = [
 	"..odddddddddd",
 	"...oooooooooo",
 ]
+## Outlines for _sewn(). Half a figure, seen from the front.
+const BODY: Array[Vector2] = [
+	Vector2(26, 2), Vector2(21, 3), Vector2(18, 7), Vector2(18, 13), Vector2(20, 18), Vector2(23, 20), Vector2(23, 23),
+	Vector2(13, 26), Vector2(9, 30), Vector2(7, 40), Vector2(5, 52), Vector2(2, 65), Vector2(3, 71), Vector2(6, 71), Vector2(8, 66),
+	Vector2(11, 54), Vector2(14, 41), Vector2(16, 52), Vector2(14, 63), Vector2(14, 78), Vector2(16, 92), Vector2(16, 112),
+	Vector2(12, 118), Vector2(13, 120), Vector2(22, 120), Vector2(23, 112), Vector2(24, 92), Vector2(25, 72), Vector2(26, 70),
+]
+## Gear -> shapes, each a color and halves of its outline. Later ones lie on top.
+const CLOTHES := {
+	"vest": [
+		[Color("5a6044"), [Vector2(20, 13), Vector2(15, 9), Vector2(14, 3), Vector2(8, 3), Vector2(8, 13), Vector2(5, 17), Vector2(5, 37), Vector2(20, 37)]],
+		[Color("6d7352"), [Vector2(18, 22), Vector2(8, 22), Vector2(8, 33), Vector2(18, 33)]],
+		[Color("474c36"), [Vector2(18, 21), Vector2(8, 21), Vector2(8, 25), Vector2(18, 25)]],
+	],
+	"jacket": [
+		[Color("4d5f73"), [Vector2(20, 4), Vector2(13, 4), Vector2(6, 8), Vector2(2, 20), Vector2(1, 34), Vector2(7, 35), Vector2(9, 22), Vector2(9, 37), Vector2(20, 37)]],
+		[Color("37475a"), [Vector2(20, 9), Vector2(16, 3), Vector2(12, 4), Vector2(18, 14), Vector2(18, 37), Vector2(20, 37)]],
+		[Color("37475a"), [Vector2(16, 26), Vector2(11, 26), Vector2(11, 33), Vector2(16, 33)]],
+	],
+	"shirt": [
+		[Color("b5ad98"), [Vector2(20, 8), Vector2(16, 7), Vector2(14, 4), Vector2(7, 7), Vector2(1, 16), Vector2(6, 20), Vector2(9, 16), Vector2(9, 37), Vector2(20, 37)]],
+	],
+	"pants": [
+		[Color("5c564b"), [Vector2(20, 3), Vector2(10, 3), Vector2(7, 20), Vector2(6, 37), Vector2(15, 37), Vector2(19, 15), Vector2(20, 14)]],
+		[Color("3f3a32"), [Vector2(20, 3), Vector2(10, 3), Vector2(10, 7), Vector2(20, 7)]],
+	],
+}
 const LETTERS := {
 	"N": ["#...#", "##..#", "#.#.#", "#..##", "#...#"],
 	"E": ["#####", "#....", "####.", "#....", "#####"],
@@ -191,7 +219,10 @@ func _init() -> void:
 		_save("slot_weapon" + suffix, _slot(Vector2i(48, 23), chosen))
 		_save("slot_item" + suffix, _slot(Vector2i(23, 23), chosen))
 	_save("bag", _backpack())
-	_save("inventory_panel", _panel())
+	_save("body", _sewn(Vector2i(52, 122), [[STEEL[3], BODY]]))
+	_backpack().save_png("res://gear/backpack.png")
+	for gear: String in CLOTHES:
+		_sewn(Vector2i(40, 40), CLOTHES[gear]).save_png("res://gear/%s.png" % gear)
 	var cross := _canvas(15)
 	_paint(cross, ICON, func(at: Vector2) -> bool:
 		return absf(absf(at.x) - absf(at.y)) < 1.1 and maxf(absf(at.x), absf(at.y)) < 5.0)
@@ -299,6 +330,39 @@ func _knob(image: Image) -> void:
 				image.set_pixel(x, y, _steel(shade, 0.6))
 
 
+## Clothes and the body, from flat shapes given by the left half of their outline, from
+## the top down. The right half mirrors it. Each shape gets a light and a dark edge.
+func _sewn(extent: Vector2i, shapes: Array) -> Image:
+	var image := Image.create(extent.x, extent.y, false, Image.FORMAT_RGBA8)
+	var used: Array[Color] = []
+	for shape: Array in shapes:
+		var color: Color = shape[0]
+		var outlines: Array[PackedVector2Array] = []
+		for half: Array in shape.slice(1):
+			var left := PackedVector2Array(half)
+			outlines.append(left)
+			var right := PackedVector2Array()
+			for point in left:
+				right.append(Vector2(extent.x - point.x, point.y))
+			outlines.append(right)
+		var inside := func(x: int, y: int) -> bool:
+			return outlines.any(func(o: PackedVector2Array) -> bool: return Geometry2D.is_point_in_polygon(Vector2(x + 0.5, y + 0.5), o))
+		var tones: Array[Color] = [color.lightened(0.18), color, color.darkened(0.1), color.darkened(0.28)]
+		used.append_array(tones)
+		for y in extent.y:
+			for x in extent.x:
+				if not inside.call(x, y):
+					continue
+				var tone := 1 if _grit(x + 600, y) < 0.85 else 2
+				if not inside.call(x + 1, y) or not inside.call(x, y + 1) or not inside.call(x + 2, y):
+					tone = 3
+				elif not inside.call(x - 1, y) or not inside.call(x, y - 1):
+					tone = 0
+				image.set_pixel(x, y, tones[tone])
+	_outline(image, used)
+	return image
+
+
 ## How far a pixel is from the nearest edge of a picture with slanted corners.
 func _inward(at: Vector2i, extent: Vector2i, cut: int) -> int:
 	var far := extent - Vector2i.ONE - at
@@ -324,29 +388,6 @@ func _slot(extent: Vector2i, chosen: bool) -> Image:
 				image.set_pixel(x, y, ICON.darkened(0.0 if lit else 0.2) if chosen else _steel(shade, 0.9))
 			else:
 				image.set_pixel(x, y, Color(STEEL[1 if chosen else 0] if grit < 0.88 else STEEL[2], 0.7 if chosen else 0.55))
-	return image
-
-
-## The inventory's plate. It is stretched to size by repeating its middle, so each
-## of its pixels is saved as large as the game draws them.
-func _panel() -> Image:
-	var extent := Vector2i.ONE * 48
-	var image := Image.create(extent.x, extent.y, false, Image.FORMAT_RGBA8)
-	for y in extent.y:
-		for x in extent.x:
-			var inward := _inward(Vector2i(x, y), extent, 4)
-			var grit := _grit(x + 400, y)
-			if inward < 0:
-				continue
-			if inward == 0 or inward == 4:
-				image.set_pixel(x, y, OUTLINE)
-			elif inward < 4:
-				var lit := y < 4 or (x < 4 and y < extent.y - 4)
-				image.set_pixel(x, y, _steel((0.62 if lit else 0.35) + (grit - 0.5) * 0.25, 1.0))
-			else:
-				image.set_pixel(x, y, Color(STEEL[0] if grit < 0.93 else STEEL[1], 0.94))
-	var large := int(TouchControls.PIXEL)
-	image.resize(extent.x * large, extent.y * large, Image.INTERPOLATE_NEAREST)
 	return image
 
 
