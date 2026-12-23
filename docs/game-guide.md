@@ -29,7 +29,7 @@ flowchart LR
 
 ## Frontend
 
-Files are grouped by what they are about: `main/`, `player/`, `zombies/`, `guns/`, `items/`, `gear/`, `map/` and `ui/` in `frontend/`. See [folders.md](folders.md).
+Files are grouped by what they are about: `main/`, `player/`, `zombies/`, `guns/`, `items/`, `gear/`, `map/`, `interactions/` and `ui/` in `frontend/`. See [folders.md](folders.md).
 
 ### A run: `main.gd`
 
@@ -66,6 +66,8 @@ To try it on one computer: `frontend/tools/export_web.sh`, then run the backend 
 | `SidewalkMaker` | Makes up sidewalks that join crosswalks where the map has none, a tile at a time. Its rules are at the top of the file |
 | `DrivewayMaker` | Makes up driveways from houses to the street where the map has none, a tile at a time, and decides which garage each leads to. Its rules are at the top of the file |
 | `GarageMaker` | Finds room for a garage in a house, and picks its door and the cars in it |
+| `BackyardMaker` | Makes up backyards behind houses that stand alone, a tile at a time: fence, patio or porch, pool and garden. Its rules are at the top of the file |
+| `YardArt` | Draws a chunk's fences, porches, patios and pools |
 | `Cars` | Picks broken-down cars for the streets: which kind, its color and how it stopped, and whether it has room |
 | `PlaceSeed` | Random numbers fixed to a place on Earth, for everything made up |
 | `TreeKit` | Builds trees from parts. A kind of tree is a recipe in `SPECIES`, and `MIX` says which kinds grow where |
@@ -92,6 +94,8 @@ To try it on one computer: `frontend/tools/export_web.sh`, then run the backend 
 - **Sidewalks:** made-up ones are roads like mapped ones, marked by `made`. `on_sidewalk()` covers both. They need crosswalks, so there are none without Overture data, and they end at the edge of a tile.
 - **Driveways:** made-up ones are in `roads_in()` too, with `made` set to `"driveway"`, so trees and plants keep off them. They are not streets: `on_street()`, front doors and the starting spot ignore them. Chunks draw them from `driveways_in()`, below roads and sidewalks. Each ends at a garage door. They are placed after sidewalks and street objects and make way for those, so anything new that is placed before them needs a check in `_is_clear()`, and in `_has_room()` for made-up garages.
 - **Garages:** `WorldMap.garages` holds them by building: the house for one that is a room (`attached`), or else the garage itself. All is decided when the tile is read, before any house is planned. An attached one gets corners of its own in the house's outline, so it has whole walls to itself, and `HousePlan` divides only the rest of the house. Its door is an ordinary entry of `walls_of()` with `garage` set, and `closed` when it is shut; anything that treats doors as ways in has to look at `closed`. Its cars are in `cars_in()` like those on the street.
+- **Backyards:** `WorldMap.backyards` holds them by house, and `backyards_in()` by chunk. They are made after driveways and garages, and use `DrivewayMaker`'s lists of what is where, so those have first pick of a lot. None comes near the edge of a map tile, so no two tiles can disagree about one. The parts go where such things already are, so that trees, zombies and bullets need no new rules: fences and porch railings in `fences_of()`, pools in `water_in()`, tables and garden beds in `objects_in()`. Only patios and porches are new to the rest, and `_near_yard_floor()` keeps plants, trees and benches off them. The back door is in `walls_of()`, which every house plan starts from.
+- **Pools:** the ground has no holes, so the water is flat and `pool.gdshader` paints the walls and floor that would be seen through it.
 - **Trees:** `WorldMap.trees_in()` decides where they stand, with more of them where the tile's tree canopy is denser (`tree_density()`), and `TreeKit` decides what they look like. Their meshes are slow to make, so they are made ahead in idle frames (`prepare_tree_meshes()`).
 - **Low plants:** tufts, flowers and bushes are only meshes, so nothing has to make room for them; they keep off everything else. They are grown ahead, a few milliseconds a frame (`prepare_plants()`), and forgotten once their chunk is built. Bushes are added to the mesh of the tree crowns, so they thin out over the player too.
 - **Ground tiles:** `grass.png` holds several tiles (`Town.GRASS_TILES`), and `ground.gdshader` picks one for each place, the first ones most often. Tiles are counted from the corner of a map tile (`_anchor_ground()`), so patches of earth or clover stay put when a run starts elsewhere nearby.
@@ -183,8 +187,9 @@ Generated files; change the script, not the output:
 | `make_street_objects.gd`, with `model_sculptor.gd` | `map/street/street_objects.glb` and its `.png`: one texture for every kind, so a chunk draws all its objects at once |
 | `make_cars.gd`, with `model_sculptor.gd` | `map/street/cars.glb` and its `.png`. Bodywork is grey with half its alpha, which `car.gdshader` tints with each car's color. Also `clean_cars.glb` and its `.png`, for vehicles that work: nothing uses them yet. Their wheels are separate nodes, and `car.gdshader`'s `paint` colors them |
 | `make_furniture.gd`, with `model_sculptor.gd` | `map/houses/furniture.glb` and its `.png`. Cloth is painted pale and tinted in the game |
-| `make_textures.gd` | `map/ground/*.png`, `map/trees/*.png`, `map/plants/plants.png` and `map/houses/rugs.png` |
+| `make_textures.gd` | `map/ground/*.png`, `map/trees/*.png`, `map/plants/plants.png`, `map/yards/yard.png` and `map/houses/rugs.png` |
 | `make_controls.gd` | `gear/*.png`, and `ui/*.png`: the sticks, sprint button, the icons of the player's bars, slots, bag, body and the minimap's frame and marks |
+| `make_interactions.gd` | `interactions/*.png`: the lock, its tools, the ignition and the car key |
 
 Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/README.md), which is Python and not part of the game. Its `styles.py` holds the one look and the colors all guns share. All weapons are drawn at one scale from their real length, and the game reads that length back from the picture's width (`Item.real_length()`), so do not resize a finished picture. The steel and wood colors match the characters' in `make_characters.gd`.
 
@@ -201,6 +206,15 @@ Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/REA
 ### Screen
 
 `ui/hud.tscn` holds the gun panel, the player's bars, hotbar, inventory, touch sticks and messages. The hotbar and inventory draw their slots with `ItemSlot`. The inventory follows fingers itself, because Godot turns only the first one into clicks and the other thumb is often on the stick. The minimap and settings are added by `main.gd`. `SettingsMenu` is the gear and the sidebar it opens, and it holds the second one, `AdminMenu`; both are a `Sidebar`. A new admin tool goes in one of the categories there, or in a new one from `_add_category()`. `covered()` says how much of the screen they take, and `main.gd` moves the player out from under them. The minimap's compass letters are fixed because neither it nor the camera turns. `MapChunk` makes its flat meshes, with colors whose alpha says what each thing is (road, roof, water); `ui/minimap.gdshader` reads that to pick a texture. Its frame, arrow and zombie marks come from `tools/make_controls.gd`. Add anything new that can be tapped to `touch.blockers`, or a thumb on it also moves or fires. (The gun panel has its own check in `touch_controls.gd`.)
+
+### Interactions: `interactions/`
+
+`InteractionMenu` is a panel over the game that shows one `Interaction`, such as `LockPicking` or `CarKey`. Open one with `main.interactions.open(interaction, subject, by_touch)`. When it ends, `finished` tells once what it was about and whether it was solved. What follows is up to the caller, so that a server can decide it later. So far only the admin menu opens them.
+
+- **It does not pause**, because a shared game cannot. `Player.busy` keeps the player still, and the panel takes all input.
+- **Anything random comes from a seed** given to the interaction. `LockPuzzle` holds the rules of a lock without screen or controls, so a server can run it.
+- **Drawing** is 320 by 190 pixels in a viewport of its own, shown twice as large, so that things that turn stay on the same pixels.
+- **A new one** extends `Interaction`, gets a button in `AdminMenu._add_interactions()`, and has to work with thumbs, with a mouse, and with keys.
 
 ## Backend
 

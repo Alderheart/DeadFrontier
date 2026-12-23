@@ -8,6 +8,12 @@ A small choice that belongs to one function is better as a comment there.
 
 A swing's pace came from weight alone, and even a weightless weapon would have been only a tenth quicker than the hammer. Mark wanted the pocket knife fast. Making weight count for more would have changed the hammer and made heavy weapons unusable, so `speed` divides the times instead. It also divides the stagger and the energy: a knife that staggered as its weight says would have held a zombie still for good, and one that cost as much would have drained the bar in seconds.
 
+## 2026-12-23: Interactions do not pause the game
+
+The inventory and settings still pause, but a shared game cannot, so a new screen that did would have to be changed soon. Picking a lock with zombies about is also more exciting than in a frozen street. The player cannot fight meanwhile, so the panel closes with one tap and leaves the health bar, the minimap and the sides of the street in view.
+
+A lock is picked by lifting pins to a line, as real ones are, and not by finding one secret angle, as in many games. It gives both thumbs a job, and difficulty comes from the number of pins and how exact one has to be.
+
 ## 2026-12-23: What counts as a city street
 
 Benches and trash cans go on city streets, but the map does not say which those are. A street's class does not tell: a main road can run past fields, and a side street downtown is "minor" like one in a suburb. So `StreetFurniture` goes by the buildings: one that is no house close to the kerb, and at least one more nearby. That covers downtowns and small-town main streets, and leaves out houses and most shops behind a big car park.
@@ -17,6 +23,16 @@ Benches and trash cans go on city streets, but the map does not say which those 
 Zombies, paths, houses and combat already exist in GDScript. Rewriting the rules in Node would mean keeping two copies that agree exactly, and letting one player's phone run the game would end it whenever that phone locks. One process for each game means that a crash or a slow moment touches one group. Phones reach it by WebSocket, because browsers have no plain UDP and Cloudflare passes WebSockets through as set up now. The backend starts the processes, so the server needed no new services or ports.
 
 The proposal was that phones send what the player wants to do, and the server moves them. Instead the phone moves its player and the server checks each move. Walking then feels the same as alone on any connection, and there is one way of moving instead of two that must agree. A cheater can at most move at full sprint, not through walls.
+
+## 2026-12-23: Backyards are made up, fences included
+
+Mark had ruled out made-up fences, because they stood about at random. He then asked for backyards with fences, pools, patios and gardens, and the map has none of these. So fences are made up again, but only as part of a backyard: they join the house, leave a gate, and are shared by neighbors.
+
+Yards are laid out by tile after driveways and garages, not with each chunk, for the same reasons as driveways. Near the edge of a tile there are none. Settling there which of two tiles' yards gives way would have taken more rules than the few missing yards are worth.
+
+A pool could have been a real hole, but the ground is one flat mesh with paths and colliders on it. Its depth is painted by the shader instead, which looks right from the game's steep camera. The cost is that nothing can ever be in the water.
+
+Reading a tile takes about a tenth longer, spread over many frames, and a chunk about a millisecond more to build.
 
 ## 2026-12-23: Each game keeps its own version of the map
 
@@ -237,7 +253,7 @@ A gunshot sends zombies to where it was fired, rather than straight at the playe
 
 ## 2026-12-22: No made-up fences
 
-Overture has few fences, so houses without one were first given a backyard fence and gate. Mark did not want random fences. The generated ones were removed, and most houses have none.
+Overture has few fences, so houses without one were first given a backyard fence and gate. Mark did not want random fences. The generated ones were removed, and most houses have none. (Since 2026-12-23, backyards have made-up fences. See above.)
 
 ## 2026-12-22: Houses get floors you can climb
 
