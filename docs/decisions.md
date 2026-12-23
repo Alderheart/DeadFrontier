@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: The game reports the player's health and hunger, and the backend keeps them
+
+Mark wanted health, energy, thirst and hunger tracked in the backend. The backend could have worked them out itself, but then every hit, sprint and swing would have to go through it, and the game would stop when the connection does. So the game changes them and reports them every five seconds. The cost is that a player who knows how could send false numbers, which matters only once players share a world.
+
+There are no accounts, so a player is a random id kept in the browser. Another browser is another player. Accounts could later take over the same records.
+
 ## 2026-12-23: The camera tilts over walls instead of walls dropping
 
 Inside a building, walls between the player and the camera used to sink almost to the floor. Mark did not like them going up and down, so walls now stay put and the camera swings towards overhead when one hides the player. It works outdoors behind buildings too, which the old way did not.

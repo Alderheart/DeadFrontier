@@ -1,0 +1,6 @@
+{
+	"health": { "max": 100 },
+	"energy": { "max": 100 },
+	"thirst": { "max": 100, "loss_per_minute": 4 },
+	"hunger": { "max": 100, "loss_per_minute": 2.5 }
+}
