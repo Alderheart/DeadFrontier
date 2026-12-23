@@ -124,7 +124,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - A website of its own, at zombies-admin.foxxed.dev, for changing the game's attributes. It is not the Admin menu inside the game.
 - It has sliders for all aspects of every weapon, and a place for the stats of every type of zombie. More areas can follow.
-- Weapons are split up by type, and zombies show their model.
+- Tabs at the top switch between the types of weapon, so only one type shows at a time. Zombies show their model.
 - Every card starts collapsed, showing only bars with its stats.
 
 ## Size and speed
