@@ -24,11 +24,17 @@ const STILL_TIME := 0.25
 const MAX_FALL_TIME := 4.0
 ## A head this many meters above what is under it means the body is not lying down.
 const UPRIGHT := 0.83
-## A body held up by something is pushed over this often at most, ...
-const MAX_TOPPLES := 3
-## ... each time at this speed, in m/s. First after so many seconds on its feet,
-## and then every so many.
+## Nor does it lie when its back rises this steeply from the hips to the head, as the
+## share of its length. A wide body can end up sitting on its belly or its behind.
+const SITTING := 0.45
+## A body that something holds up, or that sits, is pushed over this often at most.
+## The later pushes let it through whatever is in its way.
+const MAX_TOPPLES := 6
+const TOPPLES_BLOCKED := 2
+## The first push is this fast, in m/s, and each one after that so much faster. The
+## first comes after so many seconds on its feet, and then one every so many.
 const TOPPLE_SPEED := 2.5
+const TOPPLE_GAIN := 0.5
 const TOPPLE_AFTER := 1.1
 const TOPPLE_INTERVAL := 0.6
 const SINK_TIME := 2.0
@@ -226,24 +232,36 @@ func _physics_process(delta: float) -> void:
 		fastest = maxf(fastest, body.linear_velocity.length())
 	_still = _still + delta if fastest < STILL_SPEED else 0.0
 	var over := _still >= STILL_TIME or _age >= MAX_FALL_TIME
-	if _topples < MAX_TOPPLES and (over or _age >= _next_topple):
+	# A body that lies still is looked at right away. One still moving gets its time.
+	if _topples < MAX_TOPPLES and (_still >= STILL_TIME or _age >= _next_topple):
 		_next_topple = _age + TOPPLE_INTERVAL
 		if is_upright():
 			_topple()
 			return
-	if over:
+	if over and (_topples == 0 or _still >= STILL_TIME or _age >= _next_topple):
 		_settle()
 
 
-## True while the head is well above the floor, or whatever else it could lie on.
+## True while the head is well above the floor, or whatever else it could lie on, or
+## well above the hips. Both are measured from what is under them, so that a body lying
+## on stairs does not count.
 func is_upright() -> bool:
 	var head: Vector3 = _bodies.head.global_position
-	var query := PhysicsRayQueryParameters3D.create(head, head + Vector3.DOWN * UPRIGHT, HIT_MASK)
-	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+	var hips: Vector3 = _bodies.hips.global_position
+	var height := _height_of(head)
+	return height > UPRIGHT or height - _height_of(hips) > SITTING * head.distance_to(hips)
 
 
-## Pushes over a body that a wall, a fence or a table holds up. The last time it
-## falls through whatever that is, since anything looks better than a standing corpse.
+## How far a point is above what is under it, up to a little over a person's height.
+func _height_of(point: Vector3) -> float:
+	var query := PhysicsRayQueryParameters3D.create(point, point + Vector3.DOWN * 2.5, HIT_MASK)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	return point.y - hit.position.y if hit else 2.5
+
+
+## Pushes over a body that a wall, a fence, a table or its own belly holds up. After a
+## few times it falls through whatever that is, since anything looks better than a
+## standing corpse.
 func _topple() -> void:
 	_topples += 1
 	_still = 0.0
@@ -251,12 +269,15 @@ func _topple() -> void:
 	var way: Vector3 = _bodies.hips.global_position - _bodies.head.global_position
 	way.y = 0.0
 	way = way.normalized() if way.length() > 0.1 else Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU)
+	# If that only sat it up, the other way, and then to either side.
+	way = way.rotated(Vector3.UP, [0.0, PI, PI / 2.0, -PI / 2.0][(_topples - 1) % 4])
+	var speed := TOPPLE_SPEED + TOPPLE_GAIN * (_topples - 1)
 	for body: RigidBody3D in _bodies.values():
 		body.sleeping = false
-		if _topples == MAX_TOPPLES:
+		if _topples > TOPPLES_BLOCKED:
 			body.collision_mask = FLOOR_LAYER
 	for bone: String in ["head", "chest"]:
-		_bodies[bone].linear_velocity = way * TOPPLE_SPEED
+		_bodies[bone].linear_velocity = way * speed
 
 
 func _process(_delta: float) -> void:
