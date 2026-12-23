@@ -15,6 +15,10 @@ WOOD_WARMTH = 0.022
 MIN_PIECE = 6
 # Warm spots smaller than this share of the gun are reflections, not wood.
 MIN_WOOD = 0.02
+# The same for a gun with a wooden stock, whose wood a band can cut in two.
+MIN_STOCK = 0.005
+# The AI outlines a wooden stock in black, up to this many pixels wide.
+STOCK_LINE = 2
 # At most about this percentage of the metal gets the two lightest tones.
 MAX_SHINE = 15
 # Metal at least this light in the middle is bright steel, not a black gun.
@@ -118,6 +122,16 @@ def _mend(cutout: Image.Image, cover: np.ndarray) -> np.ndarray:
     return inside | (np.asarray(thin) > MIN_THIN * 255)
 
 
+def _stock_line(wood: np.ndarray, inside: np.ndarray) -> np.ndarray:
+    """The black line the AI draws around a wooden stock, which is not metal."""
+    metal = inside & ~wood
+    # Neither a barrel nor a receiver is this thin.
+    thick = ndimage.binary_opening(metal, np.ones((STOCK_LINE + 1, STOCK_LINE + 1)))
+    by_wood = ndimage.binary_dilation(wood, CROSS, iterations=STOCK_LINE)
+    by_edge = ndimage.binary_dilation(~inside, CROSS, iterations=STOCK_LINE)
+    return metal & ~thick & by_wood & by_edge
+
+
 def _is_steel_and_black(photo: Image.Image, width: int) -> bool:
     """Whether the photo shows bright steel with large black parts, such as rubber grips."""
     rgb, cover = _shrink(crop(photo), width)
@@ -145,12 +159,14 @@ def _black_parts(light: np.ndarray, metal: np.ndarray) -> np.ndarray:
     return dark
 
 
-def pixelate(cutout: Image.Image, style: Style, length: float = SCALE_LENGTH, photo: Image.Image | None = None) -> Image.Image:
+def pixelate(cutout: Image.Image, style: Style, length: float = SCALE_LENGTH,
+             photo: Image.Image | None = None, stock: bool = False) -> Image.Image:
     """`cutout` is a side view of the gun with a transparent background,
     and `length` how long the real one is, in centimeters.
 
     When it was painted by the AI, `photo` is the cutout it was painted from. The
     AI tends to darken bright steel, and only the photo shows what it was.
+    `stock` says that it has a wooden stock, as a rifle does.
     """
     # The outline goes around the gun, so leave room for it.
     border = 1 if style.outline else 0
@@ -167,9 +183,15 @@ def pixelate(cutout: Image.Image, style: Style, length: float = SCALE_LENGTH, ph
     material = np.where(inside & (warmth > WOOD_WARMTH), WOODEN, METAL)
     pieces, count = ndimage.label(material == WOODEN)
     for piece in range(1, count + 1):
-        if (pieces == piece).sum() < MIN_WOOD * inside.sum():
+        if (pieces == piece).sum() < (MIN_STOCK if stock else MIN_WOOD) * inside.sum():
             material[pieces == piece] = METAL
     light = lab[..., 0]
+    if stock:
+        line = _stock_line(material == WOODEN, inside)
+        # It takes the shade of the wood beside it.
+        rows, columns = ndimage.distance_transform_edt(material != WOODEN, return_distances=False, return_indices=True)
+        light = np.where(line, light[rows, columns], light)
+        material[line] = WOODEN
     steel = _is_steel_and_black(photo or cutout, style.width)
     if steel:
         material[_black_parts(light, inside & (material == METAL))] = BLACKENED

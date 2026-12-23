@@ -1,6 +1,6 @@
 # Weapons
 
-Mark's plan for weapon categories and progression, from 2026-12-23. **Most of it is not built yet:** the game has three pistols, the Beretta 21A Bobcat, the M1911 and the Glock 19, with unlimited ammo, and one melee weapon, a hammer. Each category fills a niche, so a new weapon should keep both the strengths and the downsides of its own.
+Mark's plan for weapon categories and progression, from 2026-12-23. **Most of it is not built yet:** the game has three pistols, the Beretta 21A Bobcat, the M1911 and the Glock 19, one rifle, the Ruger 10/22, and one melee weapon, a hammer. Ammo is unlimited. Each category fills a niche, so a new weapon should keep both the strengths and the downsides of its own.
 
 ## Categories
 
@@ -17,7 +17,7 @@ Mark's plan for weapon categories and progression, from 2026-12-23. **Most of it
 What the table cannot say:
 
 - **Pistols** are the player's bread and butter. The cartridge decides the trade: a reasonable amount of ammo, or decent stopping power.
-- **Rifles** handle crowds because their larger bullets go through bodies.
+- **Rifles** handle crowds because their larger bullets go through bodies. The Ruger 10/22 is a small one: it fires the Bobcat's .22 LR, so it is quiet and light on damage for a rifle.
 - **SMGs** are a hybrid of rifles, shotguns and pistols.
 - **Snipers** zoom the map out while in use, so the player sees further. They are usually accurate.
 
