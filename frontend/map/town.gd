@@ -13,7 +13,7 @@ const EXIT_MARGIN := 0.5
 const SIGHT_ROOM := 0.4
 ## Half the width of the player that it keeps in view. Less than the gap between
 ## the player's middle and a wall beside them, which hides nothing.
-const SIGHT_WIDTH := 0.35
+const SIGHT_WIDTH := 0.39
 ## How far around the player the walls are kept, and how far the player may walk
 ## before they are looked up again.
 const CLOSE_WALLS := 9.0
@@ -106,6 +106,8 @@ var _level_fade: Tween
 ## The furniture of the building the player is in, a mesh for each floor. The
 ## others are closed, so theirs is not drawn at all.
 var _furniture: Array[MeshInstance3D] = []
+## The rugs under it, which have a picture of their own.
+var _rugs: Array[MeshInstance3D] = []
 var _shown_level := 0
 var _level_open := 1.0
 ## The walls around the player, for sight_angle(): { "a", "b", "top" },
@@ -162,14 +164,9 @@ func _ready() -> void:
 	cars_material.shader = CAR_SHADER
 	cars_material.set_shader_parameter("albedo_texture", CARS)
 	for level in HouseRules.MAX_FLOORS:
-		var material := ShaderMaterial.new()
-		material.shader = FURNITURE_SHADER
-		material.set_shader_parameter("albedo_texture", FURNITURE)
-		var drawn := MeshInstance3D.new()
-		drawn.name = "Furniture%d" % level
-		drawn.material_override = material
-		add_child(drawn)
-		_furniture.append(drawn)
+		_furniture.append(_add_furnishing("Furniture%d" % level, FURNITURE))
+		_rugs.append(_add_furnishing("Rugs%d" % level, Furniture.RUG_PICTURE))
+		_rugs[level].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var plants := ShaderMaterial.new()
 	plants.shader = PLANT_SHADER
 	plants.set_shader_parameter("albedo_texture", PLANTS)
@@ -396,6 +393,11 @@ func _build(chunk: Vector2i) -> void:
 func _add_chunk(node: MapChunk) -> void:
 	add_child(node)
 	chunks[node.chunk] = node
+	for axis in 2:
+		var step := Vector2i.RIGHT if axis == 0 else Vector2i.DOWN
+		for first: Vector2i in [node.chunk - step, node.chunk]:
+			if chunks.has(first) and chunks.has(first + step):
+				MapChunk.join(chunks[first], chunks[first + step], axis, WorldMap.chunk_rect(first + step).position[axis])
 	chunk_built.emit(node.chunk)
 
 
@@ -619,13 +621,13 @@ func open_point_in(rng: RandomNumberGenerator, chunk: Vector2i) -> Vector3:
 	var rect := WorldMap.chunk_rect(chunk)
 	for attempt in 30:
 		var spot := Vector2(rng.randf_range(rect.position.x, rect.end.x), rng.randf_range(rect.position.y, rect.end.y))
-		if world.is_open(spot, 0.8):
+		if world.is_open(spot, 0.88):
 			return Vector3(spot.x, 0, spot.y)
 	return Vector3.INF
 
 
 ## A free point on one floor of a building, `margin` clear of its walls, or INF when none turns up.
-func point_inside(rng: RandomNumberGenerator, building: int, level := 0, margin := 0.7) -> Vector3:
+func point_inside(rng: RandomNumberGenerator, building: int, level := 0, margin := 0.77) -> Vector3:
 	var rect := world.bounds[building]
 	for attempt in 30:
 		var spot := Vector2(rng.randf_range(rect.position.x, rect.end.x), rng.randf_range(rect.position.y, rect.end.y))
@@ -699,12 +701,24 @@ func _set_level(level: int) -> void:
 	_show_furniture()
 
 
+func _add_furnishing(called: String, picture: Texture2D) -> MeshInstance3D:
+	var material := ShaderMaterial.new()
+	material.shader = FURNITURE_SHADER
+	material.set_shader_parameter("albedo_texture", picture)
+	var drawn := MeshInstance3D.new()
+	drawn.name = called
+	drawn.material_override = material
+	add_child(drawn)
+	return drawn
+
+
 ## Shows the furniture of the floor shown, and of the one below while the floor
 ## shown is still coming or going.
 func _show_furniture() -> void:
 	for level in _furniture.size():
-		_furniture[level].visible = level == _shown_level or (level == _shown_level - 1 and _level_open < 1.0)
-		_furniture[level].material_override.set_shader_parameter("level_open", _level_open if level == _shown_level and level > 0 else 1.0)
+		for drawn: MeshInstance3D in [_furniture[level], _rugs[level]]:
+			drawn.visible = level == _shown_level or (level == _shown_level - 1 and _level_open < 1.0)
+			drawn.material_override.set_shader_parameter("level_open", _level_open if level == _shown_level and level > 0 else 1.0)
 
 
 func _set_level_open(amount: float) -> void:
@@ -721,6 +735,7 @@ func _set_active(building: int) -> void:
 	var furniture := world.furniture_of(building) if building >= 0 else null
 	for level in _furniture.size():
 		_furniture[level].mesh = furniture.mesh_of(level) if furniture else null
+		_rugs[level].mesh = furniture.rugs_of(level) if furniture else null
 	_show_furniture()
 
 

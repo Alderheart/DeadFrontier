@@ -16,7 +16,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
-			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_melee", "test_zombie_attack", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
+			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_melee", "test_zombie_attack", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -1308,6 +1308,8 @@ func test_furniture() -> void:
 	var solids := 0
 	var couches := {}
 	var extras := {}
+	var rugs := {}
+	var rugs_out := 0
 	for id in range(0, world.buildings.size(), 11):
 		var plan := world.plan_of(id)
 		if plan == null:
@@ -1333,6 +1335,11 @@ func test_furniture() -> void:
 					# the parts of a corner couch touch.
 					if not (here[i].at.distance_to(here[j].at) < 1.1 * Furniture.SIZE) and Geometry2D.intersect_polygons(outlines[i], outlines[j]).any(func(p: PackedVector2Array) -> bool: return area_of.call(p) > 0.01):
 						overlaps += 1
+			for rug: Dictionary in furniture.levels[level].rugs:
+				rugs[rug.kind] = rugs.get(rug.kind, 0) + 1
+				var half: Vector2 = FurnitureRules.RUGS[rug.kind].size / FurnitureRules.RUG_PIXELS / 2.0 * Furniture.SIZE
+				for corner in Furniture.outline({ "at": rug.at, "half": half, "turn": rug.turn }):
+					rugs_out += int(not plan.room_at(corner, level).get("type", "") in ["living", "family", "bedroom", "main_bedroom"])
 			for room: Dictionary in plan.levels[level].rooms:
 				if not FurnitureRules.furnishes(room.type):
 					continue
@@ -1359,6 +1366,7 @@ func test_furniture() -> void:
 	check(in_walls == 0 and outside == 0 and overlaps == 0, "furniture stands clear of walls and other furniture (%d in walls, %d outside, %d overlap, of %d)" % [in_walls, outside, overlaps, solids])
 	check(in_doorways == 0, "and of doorways (%d in one)" % in_doorways)
 	check(["Bookshelf in office", "Bookshelf in bedroom", "Bookshelf in living", "Island in kitchen"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "bookshelves and islands turn up where they may (%s)" % extras)
+	check(rugs.size() == 3 and rugs.values().min() > 20 and rugs_out == 0, "all three rugs lie within bedrooms and living rooms (%s, %d corners outside)" % [rugs, rugs_out])
 	check(couches.size() >= 10, "couches come in many shapes (%d)" % couches.size())
 	var again := await fixture_world()
 	var same := true
@@ -1408,7 +1416,7 @@ func test_furnished_house() -> void:
 		var from := town.point_inside(rng, id, level)
 		player.global_position = from
 		await frames(40)
-		check(town._furniture[level].visible and town._furniture[level].mesh != null and not town._furniture[1 - level].visible, "on floor %d its furniture shows, and no other floor's" % (level + 1))
+		check(town._furniture[level].visible and town._furniture[level].mesh != null and not town._furniture[1 - level].visible and not town._rugs[1 - level].visible, "on floor %d its furniture shows, and no other floor's" % (level + 1))
 		# Straight at something solid, from right beside it.
 		var ahead := Vector2.ZERO
 		for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
@@ -1889,23 +1897,22 @@ func test_blood() -> void:
 	player.shoot()
 	check(not blood.visible, "a miss draws none")
 
-	# How many pieces each takes. The zombie falls in the frames after, so count at once.
 	var zombie := dummy(game, player.global_position + Vector3(0, 0, -1.3))
 	zombie.health = 1.0e6
 	await frames(1)
-	var before := blood._next
-	player.shoot()
-	var shot := blood._next - before
-	check(shot > 0 and blood.visible, "a zombie that is shot bleeds (%d pieces)" % shot)
+	var pieces := func(hit: Callable) -> int:
+		var before := blood._next
+		hit.call()
+		return posmod(blood._next - before, Blood.PIECES)
+	player.gun.power = 2.0
+	var weak: int = pieces.call(player.shoot)
+	player.gun.power = 9.0
+	var strong: int = pieces.call(player.shoot)
+	check(weak > 0 and weak <= 12 and blood.visible, "a zombie that is shot bleeds a little (%d pieces)" % weak)
+	check(strong > weak * 1.8, "and more from a stronger gun (%d)" % strong)
+	player.gun.power = 2.0
 	var hammer: MeleeWeapon = load("res://items/hammer.tres").duplicate()
-	before = blood._next
-	player.strike(hammer)
-	var blunt := blood._next - before
-	check(blunt > shot, "a blow draws more than a pistol (%d)" % blunt)
-	hammer.damage_type = "sharp"
-	before = blood._next
-	player.strike(hammer)
-	check(blood._next > before and blood._next - before != blunt, "something sharp bleeds in its own way")
+	check(pieces.call(player.strike.bind(hammer)) > weak, "a blow draws more than a pistol")
 	var clock := blood._clock
 	blood.hold(1.0)
 	blood._process(0.05)
@@ -1913,15 +1920,12 @@ func test_blood() -> void:
 	blood.hold(0.0)
 
 	zombie.health = 1.0
-	zombie._stagger_left = 0.0
-	before = blood._next
-	player.shoot()
-	check(blood._next - before > shot * 2, "a death bursts much bigger (%d)" % (blood._next - before))
+	var dying: int = pieces.call(player.shoot)
+	check(dying > weak * 2, "a death bleeds more than a hit (%d)" % dying)
 	var pools := blood._next_pool
 	await frames(260)
 	check(blood._next_pool == pools + 1, "and leaves a pool under the body")
 
-	# Walls and floors.
 	var wall := StaticBody3D.new()
 	var box := CollisionShape3D.new()
 	box.shape = BoxShape3D.new()
@@ -1931,11 +1935,8 @@ func test_blood() -> void:
 	var at := Vector3(0, 50.0, 0)
 	wall.global_position = at + Vector3(0, 0, -1.1)
 	await frames(2)
-	blood._look_around(at)
-	check(absf(blood._room(at, Vector3(0, 3, -9)) - 0.92) < 0.03, "a wall stops blood")
-	check(blood._room(at, Vector3(0, 3, 9)) > 100.0, "but not the other way")
-	var time := blood._fall_time(1.45, 3.0)
-	check(absf(1.45 + 3.0 * time - Blood.GRAVITY * time * time / 2.0) < 0.001, "it lands on the floor")
+	check(blood._room(at, Vector3.FORWARD, 3.0, 0.4) < 1.05, "spatter stops at a wall")
+	check(blood._room(at, Vector3.BACK, 3.0, 0.4) == 3.0, "but not the other way")
 	for i in 60:
 		blood.death(at, Vector3.FORWARD)
 	check(blood._next < Blood.PIECES, "a massacre uses the oldest places again")
@@ -1946,11 +1947,42 @@ func test_blood() -> void:
 	game.free()
 
 
+## Whatever holds a body up, it must not stay on its feet.
+func test_ragdolls_fall_over() -> void:
+	var game := await new_game()
+	for zombie: Zombie in get_nodes_of_type(game):
+		zombie.free()
+	seed(11)
+	# A slot just wide enough to stand in, too narrow to fall down in.
+	var here := Vector3(0, 0, 4)
+	for side: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+		var wall := StaticBody3D.new()
+		var box := CollisionShape3D.new()
+		box.shape = BoxShape3D.new()
+		box.shape.size = Vector3(1.2, 4, 0.1) if side.x == 0.0 else Vector3(0.1, 4, 1.2)
+		wall.add_child(box)
+		game.add_child(wall)
+		wall.global_position = here + side * 0.42 + Vector3.UP * 2.0
+	await frames(2)
+	for kind: Zombie.Kind in Zombie.Kind.values():
+		var zombie := dummy(game, here, kind)
+		await frames(2)
+		zombie.take_damage(1.0e6, Vector3(3, 0, 1), here + Vector3.UP * 1.45)
+		var ragdoll: Ragdoll = get_nodes_in_group("ragdolls")[-1]
+		while ragdoll.falling:
+			await frames(1)
+		var skeleton := ragdoll._skeleton
+		var head := skeleton.to_global(skeleton.get_bone_global_pose(skeleton.find_bone("head")).origin).y
+		check(head < Ragdoll.UPRIGHT + 0.05 and ragdoll._age < 4.5, "a body stuck between walls comes down (kind %d, head %.2f m up after %.1f s)" % [kind, head, ragdoll._age])
+		ragdoll.free()
+	game.free()
+
+
 func test_magazine() -> void:
 	var game := await new_game()
 	var player: Player = game.player
 	var panel: GunPanel = game.hud.gun_panel
-	check(panel.icon.texture != null and panel.gun_name.text == "M1911", "the panel shows the gun")
+	check(panel.icon.texture != null and panel.gun_name.text == "Beretta 21A Bobcat", "the panel shows the gun")
 	check(panel.ammo.text == "7 / 7", "and a full magazine")
 	Input.action_press("shoot")
 	await frames(2)
@@ -1999,20 +2031,20 @@ func test_gun_stats() -> void:
 
 	var game := await new_game()
 	var player: Player = game.player
-	check(is_equal_approx(player.gun.knockback(), 5.0), "the M1911 throws bodies at 5 m/s")
+	check(is_equal_approx(load("res://guns/m1911.tres").knockback(), 5.0), "the M1911 throws bodies at 5 m/s")
 	var served := ServedStats.new()
 	game.add_child(served)
 	served.loaded.connect(player.refresh_gun)
 	served.read("<html>Bad gateway</html>")
-	check(player.gun.damage == 18.0 and player.ammo == 7, "a broken answer changes nothing")
-	served.read('{"guns": [{"id": "m1911", "name": "Test gun", "type": "rifle", "damage": 40, "magazine_size": 20, "power": 6, "accuracy": 8, "ammo_type": ".308", "fire_interval": 0.1, "reload_time": 2.5, "hearing_range": 40}]}')
+	check(player.gun.damage == 9.0 and player.ammo == 7, "a broken answer changes nothing")
+	served.read('{"guns": [{"id": "bobcat", "name": "Test gun", "type": "rifle", "damage": 40, "magazine_size": 20, "power": 6, "accuracy": 8, "ammo_type": ".308", "fire_interval": 0.1, "reload_time": 2.5, "hearing_range": 40}]}')
 	await process_frame
 	await process_frame # the first one comes before the panel redraws
 	var gun := player.gun
 	check(gun.name == "Test gun" and gun.type == "rifle" and gun.damage == 40.0 and gun.power == 6.0 and gun.accuracy == 8.0 and gun.ammo_type == ".308" and gun.fire_interval == 0.1 and gun.reload_time == 2.5 and gun.hearing_range == 40.0, "the backend's stats are used")
 	check(game.hud.gun_panel.ammo.text == "20 / 20", "a full magazine stays full at its new size")
 	player.ammo = 15
-	served.read('{"guns": [{"id": "m1911", "damage": -5, "magazine_size": 10, "power": 99, "accuracy": -3, "reload_time": 0}]}')
+	served.read('{"guns": [{"id": "bobcat", "damage": -5, "magazine_size": 10, "power": 99, "accuracy": -3, "reload_time": 0}]}')
 	check(player.ammo == 10 and gun.damage == 40.0 and gun.power == 10.0 and gun.accuracy == 1.0 and gun.reload_time == 2.5, "a smaller magazine holds less, and senseless numbers are not used")
 	game.free()
 	game = await new_game()
@@ -2595,9 +2627,9 @@ func test_zombie_kinds() -> void:
 
 	var hits := {}
 	for kind: Zombie.Kind in Zombie.Kind.values():
-		for gun: String in ["m1911", "g19"]:
+		for gun: String in ["bobcat", "m1911", "g19"]:
 			hits[[kind, gun]] = ceili(Zombie.type_of(kind).health / load("res://guns/%s.tres" % gun).damage)
-	check(hits.values() == [2, 3, 1, 2, 4, 6, 3, 4], "women take fewer hits than men, and fat zombies more than others, with either gun (%s)" % [hits.values()])
+	check(hits.values() == [4, 2, 3, 2, 1, 2, 8, 4, 6, 5, 3, 4], "women take fewer hits than men, and fat zombies more than others, with any gun (%s)" % [hits.values()])
 
 	# A foot on the ground must move back as fast as the zombie moves on, or it skates.
 	for kind: Zombie.Kind in Zombie.Kind.values():
@@ -3278,7 +3310,7 @@ func test_ragdolls_on_stairs() -> void:
 			var before := Time.get_ticks_usec()
 			zombie.take_damage(1000.0, Vector3(2, 0, 1), zombie.global_position + Vector3.UP * 1.4)
 			var took := (Time.get_ticks_usec() - before) / 1000.0
-			check(game.blood._indoors and absf(game.blood._floor_at(Vector3(spot.x, height + 1.4, spot.y)) - height) < 0.05, "its blood falls to the floor it was on")
+			check(absf(game.blood._floor_at(Vector3(spot.x, height + 1.4, spot.y)) - height) < 0.05, "its blood falls to the floor it was on")
 			var ragdoll: Ragdoll = get_nodes_in_group("ragdolls")[-1]
 			while ragdoll.falling:
 				await frames(1)

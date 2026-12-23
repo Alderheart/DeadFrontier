@@ -14,7 +14,7 @@ const MAX_FALLING := 6
 const LIFT := 0.3
 ## The part that is hit is thrown at the full speed. A part this many meters
 ## away, or more, gets only FAR_SHARE of it, which makes the body twist and fold.
-const SPREAD := 1.2
+const SPREAD := 1.32
 const FAR_SHARE := 0.35
 ## The body counts as still when no part moves faster than this, in m/s, ...
 const STILL_SPEED := 0.35
@@ -22,11 +22,17 @@ const STILL_SPEED := 0.35
 const STILL_TIME := 0.25
 ## A body still twitching after this long is stopped anyway.
 const MAX_FALL_TIME := 4.0
-## A falling body bleeds for this long, this often, in seconds.
-const BLEED_TIME := 0.6
-const BLEED_INTERVAL := 0.05
+## A head this many meters above what is under it means the body is not lying down.
+const UPRIGHT := 0.83
+## A body held up by something is pushed over this often at most, ...
+const MAX_TOPPLES := 3
+## ... each time at this speed, in m/s. First after so many seconds on its feet,
+## and then every so many.
+const TOPPLE_SPEED := 2.5
+const TOPPLE_AFTER := 1.1
+const TOPPLE_INTERVAL := 0.6
 const SINK_TIME := 2.0
-const SINK_DEPTH := 0.6
+const SINK_DEPTH := 0.66
 ## Bodies fall this much faster than real ones, which looks less floaty from high up.
 const GRAVITY := 1.3
 ## Only falling bodies touch this layer.
@@ -65,7 +71,9 @@ var _physics := Node3D.new()
 var _bodies := {}
 var _age := 0.0
 var _still := 0.0
-var _next_drip := 0.0
+var _topples := 0
+var _next_topple := TOPPLE_AFTER
+var _thrown := Vector3.ZERO
 
 
 ## Turns a zombie's model into a body lying in `parent`. `floors` is what it can
@@ -95,7 +103,11 @@ func _make_room() -> void:
 	var others: Array = get_tree().get_nodes_in_group("ragdolls").filter(func(r: Ragdoll) -> bool: return not r.is_queued_for_deletion())
 	var moving := others.filter(func(r: Ragdoll) -> bool: return r.falling)
 	if moving.size() >= MAX_FALLING:
-		moving[0]._settle()
+		# Never one still on its feet, which would then stand there dead.
+		for other: Ragdoll in moving:
+			if not other.is_upright():
+				other._settle()
+				break
 	if others.size() >= MAX_BODIES:
 		others[0]._sink()
 
@@ -193,6 +205,7 @@ func _join(parent: RigidBody3D, body: RigidBody3D, limits: Array, along: Vector3
 
 
 func _throw(moving: Vector3, knockback: Vector3, at: Vector3) -> void:
+	_thrown = knockback
 	knockback += Vector3.UP * knockback.length() * LIFT
 	for body: RigidBody3D in _bodies.values():
 		var middle := body.to_global(body.get_child(0).position)
@@ -208,15 +221,42 @@ func _physics_process(delta: float) -> void:
 		if _age > LIFETIME:
 			_sink()
 		return
-	if Blood.current and _age < BLEED_TIME and _age >= _next_drip:
-		_next_drip = _age + BLEED_INTERVAL
-		Blood.current.drip(_bodies.chest.global_position, _bodies.chest.linear_velocity)
 	var fastest := 0.0
 	for body: RigidBody3D in _bodies.values():
 		fastest = maxf(fastest, body.linear_velocity.length())
 	_still = _still + delta if fastest < STILL_SPEED else 0.0
-	if _still >= STILL_TIME or _age >= MAX_FALL_TIME:
+	var over := _still >= STILL_TIME or _age >= MAX_FALL_TIME
+	if _topples < MAX_TOPPLES and (over or _age >= _next_topple):
+		_next_topple = _age + TOPPLE_INTERVAL
+		if is_upright():
+			_topple()
+			return
+	if over:
 		_settle()
+
+
+## True while the head is well above the floor, or whatever else it could lie on.
+func is_upright() -> bool:
+	var head: Vector3 = _bodies.head.global_position
+	var query := PhysicsRayQueryParameters3D.create(head, head + Vector3.DOWN * UPRIGHT, HIT_MASK)
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+
+
+## Pushes over a body that a wall, a fence or a table holds up. The last time it
+## falls through whatever that is, since anything looks better than a standing corpse.
+func _topple() -> void:
+	_topples += 1
+	_still = 0.0
+	# Away from what it leans on: from the head back over the hips.
+	var way: Vector3 = _bodies.hips.global_position - _bodies.head.global_position
+	way.y = 0.0
+	way = way.normalized() if way.length() > 0.1 else Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU)
+	for body: RigidBody3D in _bodies.values():
+		body.sleeping = false
+		if _topples == MAX_TOPPLES:
+			body.collision_mask = FLOOR_LAYER
+	for bone: String in ["head", "chest"]:
+		_bodies[bone].linear_velocity = way * TOPPLE_SPEED
 
 
 func _process(_delta: float) -> void:
@@ -250,7 +290,7 @@ func _settle() -> void:
 		return
 	_pose()
 	if Blood.current:
-		Blood.current.pool(_bodies.chest.global_position)
+		Blood.current.pool(_bodies.chest.global_position, _thrown)
 	falling = false
 	_bodies.clear()
 	_physics.queue_free()

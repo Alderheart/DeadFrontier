@@ -1,5 +1,5 @@
 extends SceneTree
-## Makes the ground, tree and plant textures in res://map. Run:
+## Makes the ground, tree, plant and rug textures in res://map. Run:
 ##   tools/godot.sh --script res://tools/make_textures.gd
 ##
 ## Each texture is 64 x 64 pixels, drawn as pixel art from a small palette, and
@@ -13,6 +13,7 @@ const SIZE := 64
 func _init() -> void:
 	_save_grass([Color("2f4424"), Color("38512a"), Color("415d2f"), Color("4b6a34"), Color("56763b"), Color("638444")])
 	_save_plants()
+	_save_rugs()
 	_save("ground/asphalt", _asphalt(), [Color("55595d"), Color("5e6266"), Color("676b6e"), Color("707477"), Color("7d8083"), Color("95989a")])
 	_save("ground/concrete", _concrete(), [Color("6e6a62"), Color("7a766d"), Color("858178"), Color("8f8b82"), Color("9a968c")])
 	_save("ground/sidewalk", _sidewalk(), [Color("4a4842"), Color("6e6a62"), Color("7a766d"), Color("858178"), Color("8f8b82"), Color("9a968c"), Color("a5a197")])
@@ -319,6 +320,135 @@ func _draw_flowers(picture: Image, rng: RandomNumberGenerator, flower: Array) ->
 
 
 # --- Drawing it ---
+
+# --- Rugs ---
+
+## Three rugs, one under the other. Their places are in FurnitureRules.RUGS.
+func _save_rugs() -> void:
+	var places := FurnitureRules.RUGS
+	var picture := Image.create(136, 268, false, Image.FORMAT_RGBA8)
+	for rug: String in places:
+		var place := Rect2i(places[rug])
+		for y in place.size.y:
+			for x in place.size.x:
+				var color: Color = call("_%s_rug" % rug, Vector2i(x, y), place.size)
+				if color.a > 0.0:
+					# The weave: rows a touch lighter and darker, and a few worn threads.
+					var light := (0.03 if y % 2 else -0.03) + (_hash(x, y, 71) - 0.5) * 0.09
+					color = color.lightened(light) if light > 0.0 else color.darkened(-light)
+				picture.set_pixel(place.position.x + x, place.position.y + y, color)
+	_write(picture, "houses/rugs")
+
+
+## Red and navy, with a patterned border, a medallion in the middle and fringes
+## at both ends.
+func _persian_rug(at: Vector2i, size: Vector2i) -> Color:
+	const RED := Color("7d2a2a")
+	const DARK := Color("571d22")
+	const NAVY := Color("27344f")
+	const CREAM := Color("d3bf94")
+	const GOLD := Color("b3873f")
+	const TEAL := Color("4a7272")
+	const FRINGE := 4
+	if at.x < FRINGE or at.x >= size.x - FRINGE:
+		return CREAM if at.y % 3 != 2 and at.y > 0 and at.y < size.y - 1 else Color.TRANSPARENT
+	var p := Vector2i(at.x - FRINGE, at.y)
+	var s := Vector2i(size.x - FRINGE * 2, size.y)
+	# The same in all four quarters.
+	var q := Vector2i(mini(p.x, s.x - 1 - p.x), mini(p.y, s.y - 1 - p.y))
+	var edge := mini(q.x, q.y)
+	var along := q.y if q.x < q.y else q.x
+	if edge < 2:
+		return DARK
+	if edge == 2 or edge == 13:
+		return GOLD
+	if edge < 13:
+		# Diamonds and small crosses in turn.
+		var step := along % 12 - 6
+		var off := absi(step) + absi(edge - 8)
+		if off <= 1:
+			return GOLD
+		if off <= 3:
+			return RED
+		if off == 4:
+			return CREAM
+		return TEAL if absi(step) == 6 and absi(edge - 8) < 2 else NAVY
+	if edge == 14:
+		return NAVY
+	var from := (Vector2(p) - Vector2(s - Vector2i.ONE) / 2.0).abs()
+	var far := from.x * 0.62 + from.y
+	if far < 25.0:
+		if far > 23.0:
+			return CREAM
+		if far > 17.0:
+			return NAVY if int(from.x + from.y) % 5 else GOLD
+		if far > 15.5:
+			return GOLD
+		if far > 7.0:
+			return TEAL if absf(from.x - from.y) > 2.5 else CREAM
+		return GOLD if far > 5.0 else RED
+	# Corner pieces, and flowers strewn over the rest.
+	var corner := Vector2(q) - Vector2(15, 15)
+	if corner.x * 0.75 + corner.y < 15.0:
+		return CREAM if corner.x * 0.75 + corner.y > 13.6 else (GOLD if (q.x + q.y) % 6 == 0 else NAVY)
+	var flower := Vector2i(posmod(q.x, 11) - 5, posmod(q.y + (q.x / 11 % 2) * 5, 11) - 5)
+	var petals := absi(flower.x) + absi(flower.y)
+	if petals == 0:
+		return GOLD
+	return CREAM if petals == 1 else (DARK if petals == 3 and flower.x * flower.y != 0 else RED)
+
+
+## Braided in rings, as in an old farmhouse.
+func _round_rug(at: Vector2i, size: Vector2i) -> Color:
+	const RINGS := ["4f6b6a", "c9bb98", "a65a3a", "c9bb98", "3c4f5c", "b58a4a", "c9bb98", "7c3f33"]
+	const RING := 6.0
+	var off := Vector2(at) - Vector2(size - Vector2i.ONE) / 2.0
+	var far := off.length()
+	if far > size.x / 2.0:
+		return Color.TRANSPARENT
+	var ring := int(far / RING)
+	var color := Color(RINGS[ring % RINGS.size()])
+	var across := fposmod(far, RING)
+	if across < 1.0 and ring > 0:
+		return color.darkened(0.4)
+	# Strands that slant across each ring, the other way in every second one.
+	var round_by := off.angle() / TAU * maxf(roundf(far * TAU / 7.0), 1.0)
+	var strand := fposmod(round_by + across / RING * (0.8 if ring % 2 else -0.8), 1.0)
+	return color.darkened(0.2) if strand < 0.3 else color
+
+
+## Cream wool with bands of stripes, zigzags and diamonds, and a short fringe.
+func _striped_rug(at: Vector2i, size: Vector2i) -> Color:
+	const WOOL := Color("b3a994")
+	const DARK := Color("3a3d42")
+	const RUST := Color("a8603c")
+	const BLUE := Color("5f7f8c")
+	const FRINGE := 3
+	if at.x < FRINGE or at.x >= size.x - FRINGE:
+		return WOOL.darkened(0.08) if at.y % 4 < 2 else Color.TRANSPARENT
+	# The bands run across it, the same from both ends.
+	var x := mini(at.x, size.x - 1 - at.x) - FRINGE
+	var wave := absi(at.y % 12 - 6)
+	if x < 3:
+		return DARK
+	if x >= 6 and x < 9:
+		return RUST
+	if x >= 12 and x < 24:
+		var zigzag := x - 12 - wave
+		return DARK if zigzag >= 1 and zigzag < 4 else (BLUE if zigzag >= 4 else WOOL)
+	if x >= 24 and x < 26:
+		return BLUE
+	if x >= 29 and x < 31:
+		return RUST
+	if x >= 34:
+		var middle := (size.x - FRINGE * 2) / 2.0 - 0.5 - x
+		var diamond := middle + absf(fposmod(at.y + 0.5, 25.4) - 12.7) * 1.35
+		if diamond < 15.5:
+			if diamond > 12.5:
+				return DARK
+			return RUST if diamond < 4.0 else (WOOL if diamond > 9.0 else BLUE)
+	return WOOL
+
 
 func _save(texture_name: String, values: PackedFloat32Array, palette: Array) -> void:
 	_write(_draw(values, palette), texture_name)

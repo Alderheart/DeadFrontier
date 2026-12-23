@@ -32,15 +32,32 @@ nav button[aria-current] { color: var(--ink); border-color: var(--ink); font-wei
 
 main { max-width: 1500px; margin: 0 auto; padding: 16px 16px 112px; }
 .note { color: var(--quiet); max-width: 65ch; }
+.note + .cards { margin-top: 20px; }
 .error { color: var(--bad); }
 h2 { margin: 28px 0 12px; font-size: 1.2rem; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 16px; align-items: start; }
 .card { padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; }
-.card-head { display: flex; align-items: center; gap: 12px; min-height: 50px; }
+.card h3 { font-size: 1.15rem; }
+.card-head { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 0; border: 0; background: none; font: inherit; text-align: left; }
 .card-head img { width: 76px; image-rendering: pixelated; }
-.card-head h3 { font-size: 1.15rem; }
-.card-head p { color: var(--quiet); font-size: 0.875rem; }
-.card-head button { margin-left: auto; font-size: 0.875rem; }
+.ammo { color: var(--quiet); font-size: 0.875rem; font-weight: 400; }
+.card-head::after { content: ""; flex: none; width: 9px; height: 9px; margin: 0 6px 5px auto; border: solid var(--quiet); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.open .card-head::after { margin-bottom: -5px; transform: rotate(225deg); }
+
+/* One row of 16 frames of 128 x 208, from frontend/tools/draw_zombies.gd. */
+.zombie { flex: none; width: 64px; height: 104px; background-size: 1600% 100%; animation: walk 1s steps(16, jump-none) infinite; }
+.open .zombie { width: 128px; height: 208px; }
+@keyframes walk { from { background-position-x: 0%; } to { background-position-x: 100%; } }
+@media (prefers-reduced-motion: reduce) { .zombie { animation: none; } }
+
+.bars { display: grid; gap: 7px; margin-top: 12px; font-size: 0.875rem; cursor: pointer; }
+.bar-row { display: grid; grid-template-columns: 9.4em 1fr 4.7em; align-items: center; gap: 10px; }
+.bar-row > :first-child { color: var(--quiet); }
+.bar { position: relative; height: 8px; background: linear-gradient(var(--ink) 0 0) 0 / calc(var(--now) * 100%) no-repeat var(--ground); }
+.changed .bar { background-image: linear-gradient(var(--changed) 0 0); }
+.bar::after { content: ""; position: absolute; top: -3px; bottom: -3px; left: calc(var(--original) * (100% - 2px)); width: 2px; background: var(--quiet); }
+.amount { grid-column: 3; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.changed .amount { color: var(--changed); }
 
 .facts { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; margin: 12px 0 4px; padding: 10px 12px; background: var(--ground); border-radius: 4px; font-size: 0.875rem; }
 .facts dt { color: var(--quiet); }

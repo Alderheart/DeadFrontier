@@ -4,6 +4,10 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: Rooms grew by drawing the whole map bigger
+
+Mark wanted rooms 10% larger. Making only buildings bigger would push them over sidewalks, driveways and each other. Fitting fewer, larger rooms into the same outlines would cost small houses their dining rooms and bathrooms. So `WorldMap.SCALE` went from 2 to 2.2: every house keeps its layout and every room is 10% longer and wider. Streets and yards grow with them, so places are 10% farther apart. Furniture, trees, cars, doorways and wall heights are not measured in real meters and kept their size.
+
 ## 2026-12-23: One number sets the pace of a zombie's attack
 
 A type could have had separate times for winding up, striking and recovering. Mark asked for one field for speed, so the three are fixed shares of it. A slower type then gives more warning as well as attacking less often, which is what makes its harder hit fair. The game deals damage at one moment of the strike and not where the drawn claws pass, as with the player's swing.
@@ -34,9 +38,11 @@ A tuft or flower is one flat picture of two triangles. It leans back to face the
 
 Bushes could have blocked the way as trees do. That would mean colliders, holes in the navmesh and another thing to get stuck on with a thumb stick, for something that is only decoration.
 
-## 2026-12-23: Blood is moved by a shader, not by particle nodes
+## 2026-12-23: Blood is drawn by a shader, not by particle nodes
 
-Godot's particle nodes would have needed one for each burst, and landing on the ground, leaving a splat there and stopping at walls is work they do poorly in a browser. Moving each drop in a script is too slow on a phone. So the script works out once where a drop lands, and the shader does the rest. All blood is one draw call, drops become their own splats, and nothing runs while no blood is about. The cost is that a drop cannot react to anything after it is launched.
+Godot's particle nodes would have needed one for each burst, and leaving spatter on the ground is work they do poorly in a browser. Moving each piece in a script is too slow on a phone. So the script writes a piece once, and the shader does the rest. All blood is one draw call, and nothing runs while no blood is about. The cost is that a piece cannot react to anything after it appears.
+
+The first version threw angular drops that each left a round splat. Mark found it far too much, and the drops strange. Now the spray is pixels and thin streaks, and a hit leaves a single spatter made of many specks.
 
 ## 2026-12-23: The game reports the player's health and hunger, and the backend keeps them
 
@@ -192,6 +198,8 @@ Mark removed waves and their counters; they are not part of this game. Zombies n
 OpenStreetMap often maps a sidewalk right against the houses, while our streets were drawn narrower than real ones. A path running along a street is moved to just past the kerb, with a strip of grass between. The drawn map therefore differs from the raw data on purpose.
 
 ## 2026-12-22: Real places are drawn at twice life size
+
+Now 2.2 times: see "Rooms grew by drawing the whole map bigger".
 
 At true scale the player looked far too big beside the buildings, and rooms were cramped. `WorldMap.SCALE` applies to everything from the map. Constants marked "real meters" are multiplied by it; "world units" are not.
 

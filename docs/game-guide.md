@@ -130,16 +130,17 @@ Dead zombies that were there before the player came. Those the player kills are 
 ### Dead zombies: `ragdoll.gd`
 
 - `Zombie.take_damage()` hands the zombie's model to a new `Ragdoll`, which gives it jointed physics bodies, throws it, and deletes all the physics once it lies still. What is left is a posed model.
+- A wall, a fence or a tight gap can hold a body up. One still on its feet after a second is pushed over (`_topple()`), and the last push lets it through whatever holds it.
 - How hard it is thrown is the gun's `power` (`Gun.knockback()`), times the slider in the Admin menu (`Ragdoll.force_scale`), which is only for trying values out.
 - The living walk without a floor, at `Town.height_at()`, so floors have no colliders a body could use. Each falling body brings its own: the ground, plus `HousePlan.solid_floors()` in a house.
 
 ### Blood: `blood.gd`
 
-`Player` calls `shot()` or `struck()` when it hits, `Zombie` calls `death()`, and `Ragdoll` calls `drip()` while falling and `pool()` once still, all through `Blood.current`. It is only for show.
+`Player` calls `shot()` or `struck()` when it hits, `Zombie` calls `death()`, and `Ragdoll` calls `pool()` once it lies still, all through `Blood.current`. It is only for show.
 
-- A piece is written into one `MultiMesh` when it is launched and not touched again. `blood.gdshader` works out where it is from the time, so the flight has to be a formula: `GRAVITY` and `DRAG` are in the script, which finds the landing spot, and handed to the shader.
-- The transform of a piece is not a transform. It holds the speed, times and sizes; `_launch()` is the only place that fills it.
-- Walls are found with a few rays for a whole burst. Blood stops at them and falls to their foot.
+- Every piece is a flat square in one `MultiMesh`, written once when it appears. `blood.gdshader` moves it and draws its pixels: the splash at the wound, puffs and streaks of spray, and the spatter on the ground, which is one square for a whole hit.
+- The transform of a piece is not a transform. It holds the speed, times and sizes; `_put()` is the only place that fills it.
+- How much there is comes from `strength()`, on the scale of a gun's `power`. `power_of()` turns a throwing speed into the same scale, for melee and deaths.
 - Its clock is its own, which is how `hold()` slows it for a melee hit.
 
 ### Models and textures
@@ -149,10 +150,11 @@ Generated files; change the script, not the output:
 | Script in `frontend/tools/` | Makes |
 | --- | --- |
 | `make_characters.gd`, with `model_sculptor.gd` | `player/player.glb`, `zombies/zombie.glb` (the man), `zombie_female.glb`, `zombie_fat.glb` and `zombie_fat_female.glb` beside it, and their `.png`. Also the textures of what the player holds, in `guns/models/` and `items/models/` |
+| `draw_zombies.gd` | `backend/admin/zombies/*.png`, each type walking, for the admin site |
 | `make_street_objects.gd`, with `model_sculptor.gd` | `map/street/street_objects.glb` and its `.png`: one texture for every kind, so a chunk draws all its objects at once |
 | `make_cars.gd`, with `model_sculptor.gd` | `map/street/cars.glb` and its `.png`. Bodywork is grey with half its alpha, which `car.gdshader` tints with each car's color. Also `clean_cars.glb` and its `.png`, for vehicles that work: nothing uses them yet. Their wheels are separate nodes, and `car.gdshader`'s `paint` colors them |
 | `make_furniture.gd`, with `model_sculptor.gd` | `map/houses/furniture.glb` and its `.png`. Cloth is painted pale and tinted in the game |
-| `make_textures.gd` | `map/ground/*.png`, `map/trees/*.png` and `map/plants/plants.png` |
+| `make_textures.gd` | `map/ground/*.png`, `map/trees/*.png`, `map/plants/plants.png` and `map/houses/rugs.png` |
 | `make_controls.gd` | `ui/*.png`, the sticks, sprint button, the icons of the player's bars, slots, bag, inventory panel and the minimap's frame and marks |
 
 Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/README.md), which is Python and not part of the game. Its `styles.py` holds the one look and the colors all guns share. The steel and wood colors match the characters' in `make_characters.gd`.
@@ -200,14 +202,14 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | --- | --- |
 | How zombies move or their states | `_empty()` in `main.gd`, `RISING` in `zombie.gd`, which nothing may interrupt but death, zombie colours in `minimap.gd`, `WALKS` in `zombie_model.gd` (stride), `Town.find_path()`, and `test_zombies_idle_until_close`, `test_hearing`, `test_zombies_fill_the_map`, `test_stairs` |
 | Something solid on the map | Three places: its collider, its hole in the navmesh (`_add_navigation`), and `WorldMap.is_open()`, so nothing spawns in it. Usually `_add_minimap` and `_room_for_tree()` too |
-| The size of the player or zombies | Scenes, `MapChunk.AGENT_RADIUS`, `DOOR_WIDTH`, `MUZZLE_HEIGHT`, `WALK_LENGTH`, `RUN_LENGTH`, `HEIGHTS` in `zombie_model.gd`, and `BODY_AHEAD` and `BODY_BEHIND` in `player.gd` |
+| The size of the player or zombies | Both scenes and `ZombieModel.SCALE`. What people need: `MapChunk.AGENT_RADIUS`, `Furniture.WALKER`, `DOOR_WIDTH`. What follows from a body: `MUZZLE_HEIGHT`, `MUZZLE_REACH`, `BODY_AHEAD` and `BODY_BEHIND` in `player.gd`, `WALK_LENGTH`, `RUN_LENGTH`, `ARM_REACH`, `Zombie.RADIUS`, `EYES`, `attack_range` (here and in `backend/zombies.json`), `HEIGHTS` in `zombie_model.gd`, and the room dead bodies take in `corpse.gd` and `corpse_places.gd` |
 | How houses are laid out | [houses.md](houses.md), `test_house_plans` and `test_other_buildings`. `tools/draw_houses.gd` draws plans of real buildings, with their furniture, to look at |
 | A piece of furniture | Its mesh in `make_furniture.gd`, the rooms it may stand in and its size in `furniture_rules.gd`, its arrangement in `furniture.gd`, and `test_furniture` |
 | Anything placed or measured by height | The player and zombies can be upstairs, so compare heights as well as places on the map |
 | Walls or doors | `wall_pieces()` feeds the mesh, colliders and navmesh. Also `Town.sight_angle()`, `building_walls.gdshader`, `offline_house.txt`, and the door marks in `_add_minimap` (`test_minimap_doors`) |
 | The floors or stairs of a house | `HousePlan.height_at()` for the living and `solid_floors()` for dead bodies |
 | Where streets, mapped sidewalks or crosswalks are drawn | `SidewalkMaker`, which lines up with all three, and `test_made_sidewalks` |
-| Something flat on the ground, or something tall | Flat things lie millimetres apart, at the heights in `MapChunk._add_roads()` and `_add_street_objects()`; give each its own or they flicker. The camera's `near` is 4 m to keep them apart, so nothing may come that close to it. That also limits how tall buildings can be: a fifth floor would reach it |
+| Something flat on the ground, or something tall | Flat things lie millimetres apart, at the heights in `MapChunk._add_roads()` and `_add_street_objects()`; give each its own or they flicker. Indoors, from the bottom: a room's floor, rugs (`Furniture.RUG_HEIGHT`), then blood (`Blood.INDOORS`). The camera's `near` is 4 m to keep them apart, so nothing may come that close to it. That also limits how tall buildings can be: a fifth floor would reach it |
 | A kind of street object | Its class in `overture.js`, its mesh in `make_street_objects.gd`, and `KINDS`, `SOLIDS`, `REACH`, `KERB_GAP`, `WALL_GAP` and `LOW` in `street_objects.gd` |
 | A kind of car | Its mesh in `make_cars.gd`, broken and clean, and `KINDS` and `SOLIDS` in `cars.gd` |
 | A type of zombie, or an animation for them | [zombies.md](zombies.md) |

@@ -11,11 +11,11 @@ const ZOOM := 14
 ## Real places are drawn this many times bigger than life, so buildings and
 ## streets look roomy next to the player. Sizes below are real meters unless
 ## they say otherwise.
-const SCALE := 2.0
+const SCALE := 2.2
 const CHUNK_SIZE := 64.0
 ## Tiles this far around a chunk must be read before it is built, so buildings
 ## crossing into it and the roads their doors face are known.
-const CHUNK_MARGIN := 40.0
+const CHUNK_MARGIN := 44.0
 const DOOR_WIDTH := 2.1
 ## Shorter walls cannot hold a doorway.
 const MIN_DOOR_WALL := 3.0
@@ -27,7 +27,7 @@ const MIN_BUILDING_AREA := 15.0
 const SIMPLIFY := 0.35
 ## How far from a building a door looks for a road to face. Farther ones count
 ## as this far.
-const ROAD_SEARCH := 60.0
+const ROAD_SEARCH := 66.0
 const ROAD_WIDTHS := {
 	"motorway": 14.0, "trunk": 12.0, "primary": 10.0, "secondary": 9.0, "tertiary": 8.0,
 	"minor": 7.0, "service": 4.5, "track": 3.0, "path": 2.0, "raceway": 8.0, "busway": 7.0,

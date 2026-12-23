@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 id = "g19"
-name = "G19"
+name = "Glock 19"
 type = "pistol"
 damage = 12.0
 magazine_size = 15
