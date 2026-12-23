@@ -471,6 +471,16 @@ func _join_sides(chunk: Vector2i) -> void:
 ## Makes zombies walk round a car that was not there before: one from Cars.stand().
 func park(car: Dictionary) -> void:
 	world.parked.append(car)
+	_bake_around(car)
+
+
+## Undoes park() for a car that drives off.
+func unpark(car: Dictionary) -> void:
+	world.parked.erase(car)
+	_bake_around(car)
+
+
+func _bake_around(car: Dictionary) -> void:
 	var near: Array = chunks.keys().filter(func(chunk: Vector2i) -> bool:
 		return WorldMap.chunk_rect(chunk).grow(MapChunk.nav_reach()).intersects(car.bounds))
 	for chunk: Vector2i in near:

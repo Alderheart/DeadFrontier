@@ -246,10 +246,13 @@ Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/REA
 
 ### Working cars: `vehicles/`
 
-`Vehicles` holds the cars that work, finds the one the player is beside, and tells `ActionButtons` what can be done: pick the lock, get in, start, get out. A `Vehicle` is one car, and its `VehicleState` holds what it allows, without screen or controls, so that a server can run it. For now they are only on the phone that made them: other players do not see them.
+`Vehicles` holds the cars that work, finds the one the player is beside, and tells `ActionButtons` what can be done: pick the lock, get in, start, get out. It also turns the controls into pedals and steering, and points the camera. A `Vehicle` is one car: it moves, stops at walls and finds the zombies it runs into. `VehicleState` holds what it allows and `CarDrive` how it speeds up and turns, both without a world, screen or controls.
 
-- **Being seated** is one value, `Player.seated`. Ask `Player.is_occupied()` before letting the player do anything with their hands or feet. A seated player stays where they stood beside the car and is only not drawn, because the game server puts back anyone who is inside something solid.
-- **A new car in the world** goes through `Town.park()`, which keeps it in `WorldMap.parked` for the run and bakes the navmeshes around it again, so that zombies walk round it. A car that drives will need another way.
+- **With a game server,** `ServerVehicles` has the cars. The phone asks for everything with `GameLink.ask_car()`, and the server tells everyone how a car is now with one message, `CAR`. Only the driver's phone moves a car. It sends where its driver sits, as the player's own place with `Pose.SEATED`, and the server and the other phones work out the car from that. Without a server, `Vehicles` does it all.
+- **Being seated** is one value, `Player.seated`, and `Player.driving` says that the engine runs too. Ask `Player.is_occupied()` before letting the player do anything with their hands or feet.
+- **Running over** a zombie follows the rule for shots: the driver's phone says who was hit, and the server checks it. A zombie that is sure to die falls on that phone at once.
+- **A car that stands** goes through `Town.park()`, which keeps it in `WorldMap.parked` for the run and bakes the navmeshes around it again, so that zombies walk round it. `Town.unpark()` undoes that when it is started. Each takes some milliseconds, so never call them while it drives.
+- **A new kind of car** needs a clean model, an entry in `Vehicle.KINDS`, `CarDrive.KINDS` and `Cars.SOLIDS`.
 - **Something else to do with a thing close by** gets an entry in `ActionButtons.ACTIONS`.
 
 ## Backend

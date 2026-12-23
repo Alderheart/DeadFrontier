@@ -1,16 +1,18 @@
 class_name SprintButton
 extends TouchButton
-## Makes the player sprint while a finger holds it down.
+## Makes the player sprint while a finger holds it down, or brakes the car while they
+## drive.
 
 const ART := preload("res://ui/sprint.png")
+const BRAKE := preload("res://ui/brake.png")
 
 
 func _art() -> Texture2D:
-	return ART
+	return BRAKE if player.driving else ART
 
 
 func _is_useful() -> bool:
-	return not player.is_tired()
+	return player.driving or not player.is_tired()
 
 
 func _on_held(held: bool) -> void:
