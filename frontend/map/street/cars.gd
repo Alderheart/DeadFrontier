@@ -7,8 +7,14 @@ extends RefCounted
 ## A car always lies wholly on its road, clear of crosswalks and walls. Trees,
 ## signs and sidewalks stand beside the road, so nothing has to make room for it.
 
-## Mesh in map/street/cars.glb -> how common it is.
-const KINDS := { "Sedan": 34, "Pickup": 26, "CrashedSedan": 22, "CrashedPickup": 18 }
+## Mesh in map/street/cars.glb -> how common it is, in percent. After what was
+## registered in the US in 2025: 40% SUVs, 33% cars, 21% pickups and 5% vans.
+## Sports cars are a guess out of the cars' share. Two in five of the kinds that
+## have a crashed model are crashed.
+const KINDS := {
+	"SUV": 24, "CrashedSUV": 16, "Sedan": 18, "CrashedSedan": 12, "Pickup": 13, "CrashedPickup": 8,
+	"Minivan": 5, "SportsCar": 4,
+}
 ## What people and bullets bump into, as [middle, half size, height] in the car's
 ## own space, seen from above: -Y is its front. The first is its footprint. Shots
 ## pass over a hood or a truck's bed, but not through the cabin.
@@ -17,6 +23,11 @@ const SOLIDS := {
 	"Pickup": [[Vector2.ZERO, Vector2(1.3, 3.5), 1.35], [Vector2(0, -0.35), Vector2(1.1, 1.05), 2.2]],
 	"CrashedSedan": [[Vector2(0, 0.1), Vector2(1.25, 2.95), 1.1], [Vector2(0, 0.45), Vector2(1.0, 1.5), 1.75]],
 	"CrashedPickup": [[Vector2(0, 0.4), Vector2(1.35, 3.55), 1.35], [Vector2(0, -0.35), Vector2(1.1, 1.05), 2.2]],
+	"SUV": [[Vector2.ZERO, Vector2(1.3, 3.1), 1.3], [Vector2(0, 0.85), Vector2(1.05, 2.0), 2.15]],
+	# With its open door.
+	"CrashedSUV": [[Vector2(-0.35, 0.1), Vector2(1.65, 3.0), 1.3], [Vector2(0, 0.85), Vector2(1.05, 2.0), 2.15]],
+	"Minivan": [[Vector2.ZERO, Vector2(1.3, 3.3), 1.2], [Vector2(0, 0.95), Vector2(1.05, 2.15), 2.1]],
+	"SportsCar": [[Vector2.ZERO, Vector2(1.25, 3.0), 0.95], [Vector2(0, 0.5), Vector2(0.85, 1.0), 1.5]],
 }
 ## Paint -> how common it is, after what is really on the road: mostly white,
 ## black and greys, then blue and red. A little faded, as they have stood a while.
@@ -28,7 +39,7 @@ const PAINTS := {
 ## One place for a car every this many world units of road, and the chance that
 ## it has one.
 const SPACING := 40.0
-const CHANCE := 0.5
+const CHANCE := 0.575
 ## The chance that a car that is not crashed was pulled over to the kerb.
 const PULLED_OVER := 0.45
 ## Most a car stopped in its lane, and a crashed one, is turned from the road's way.
