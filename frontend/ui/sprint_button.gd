@@ -1,12 +1,14 @@
 class_name SprintButton
 extends Control
-## A round button that makes the player sprint while a finger holds it down. It
+## A round button that makes the player sprint while a finger holds it down, or brakes
+## the car while they drive. It
 ## follows its own finger, so the sticks keep working. The button must also be in
 ## TouchControls.blockers, so that pressing it does not aim or fire.
 
 const RADIUS := 40.0
 ## Made by tools/make_controls.gd, RADIUS pixels across.
 const ART := preload("res://ui/sprint.png")
+const BRAKE := preload("res://ui/brake.png")
 const TIRED_ALPHA := 0.4
 
 ## From the bottom right corner of the screen to the middle of the button.
@@ -16,6 +18,7 @@ var center_offset := Vector2.ZERO:
 		center_offset = value
 		_place()
 
+var _is_brake := false
 # The finger holding the button, or -1.
 var _finger := -1
 
@@ -53,7 +56,10 @@ func _notification(what: int) -> void:
 
 
 func _process(_delta: float) -> void:
-	modulate.a = TIRED_ALPHA if player.is_tired() else 1.0
+	modulate.a = TIRED_ALPHA if player.is_tired() and not player.driving else 1.0
+	if player.driving != _is_brake:
+		_is_brake = player.driving
+		queue_redraw()
 
 
 func _release() -> void:
@@ -69,4 +75,4 @@ func _hold(finger: int) -> void:
 
 func _draw() -> void:
 	var held := _finger != -1
-	draw_texture_rect(ART, Rect2(Vector2.ZERO, size), false, Color(1, 1, 1, 1.0 if held else TouchControls.RESTING))
+	draw_texture_rect(BRAKE if _is_brake else ART, Rect2(Vector2.ZERO, size), false, Color(1, 1, 1, 1.0 if held else TouchControls.RESTING))

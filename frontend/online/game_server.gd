@@ -60,6 +60,8 @@ class Guest:
 	var attack_time := 0.0
 	## Who they look at, being dead.
 	var watched: Guest
+	## The car they sit in.
+	var car: Vehicle
 
 	func is_alive() -> bool:
 		return body != null and body.alive
@@ -80,6 +82,7 @@ var port := 0
 ## True once the streets are being built, and so moves can be checked for walls.
 var has_world := false
 var combat: ServerCombat
+var vehicles: ServerVehicles
 ## The game everyone goes on to once all are dead: { "next", "same_map" }.
 var ended := {}
 
@@ -97,6 +100,8 @@ func _ready() -> void:
 	add_child(town)
 	combat = ServerCombat.new(self)
 	add_child(combat)
+	vehicles = ServerVehicles.new(self)
+	add_child(vehicles)
 
 
 ## Lets players in, on a free port of this computer only. Returns false when it cannot.
@@ -171,7 +176,8 @@ func _let_in(stream: StreamPeerTCP) -> void:
 
 func _listen_to(guest: Guest, delta: float) -> void:
 	guest.socket.poll()
-	guest.allowance = minf(guest.allowance + MAX_SPEED * delta, MAX_SPEED * MOST_AT_ONCE)
+	var fastest := guest.car.motion.top * ServerVehicles.FASTER if guest.car else MAX_SPEED
+	guest.allowance = minf(guest.allowance + fastest * delta, fastest * MOST_AT_ONCE)
 	guest.silent += delta
 	guest.attack_time = minf(guest.attack_time + delta, ServerCombat.SAVED_UP)
 	while guest.socket.get_available_packet_count() > 0:
@@ -211,6 +217,10 @@ func _hear(guest: Guest, message: PackedByteArray) -> bool:
 			combat.blow(guest, Wire.read_json(message))
 		Wire.FromPhone.CLEAR:
 			combat.horde.clear()
+		Wire.FromPhone.CAR:
+			vehicles.asked(guest, Wire.read_json(message))
+		Wire.FromPhone.RAN_OVER:
+			vehicles.ran_over(guest, Wire.read_json(message))
 		_:
 			return _drop(guest, Wire.CLOSE_NONSENSE)
 	return true
@@ -242,6 +252,7 @@ func _greet(guest: Guest, hello: Dictionary) -> bool:
 		if other != guest and not other.key.is_empty():
 			guest.send(_look_of(other))
 	tell_others(guest, _look_of(guest))
+	vehicles.introduce(guest)
 	if not ended.is_empty():
 		guest.send(Wire.json(Wire.FromServer.OVER, ended))
 	return true
@@ -253,6 +264,8 @@ func _move(guest: Guest, pose: Wire.Pose) -> void:
 	if not pose.at.is_finite() or pose.at.abs()[pose.at.abs().max_axis_index()] > MAX_COORDINATE:
 		_put_back(guest)
 		return
+	if pose.has(Wire.Pose.SEATED) != (guest.car != null):
+		return # sent before they knew that they got in or out
 	if guest.pose == null:
 		guest.pose = pose
 		guest.body = _new_body(guest, pose.at)
@@ -271,6 +284,8 @@ func _move(guest: Guest, pose: Wire.Pose) -> void:
 	guest.pose = pose
 	guest.body.global_position = pose.at
 	guest.body.alive = not pose.has(Wire.Pose.DEAD)
+	if guest.car:
+		vehicles.carry(guest.car, pose)
 
 
 ## True when nothing solid is on the way. Streets that are not built yet have no walls.
@@ -382,6 +397,7 @@ func tell_others(guest: Guest, message: PackedByteArray) -> void:
 ## Always false, for _hear().
 func _drop(guest: Guest, code := -1, reason := "") -> bool:
 	guests.erase(guest)
+	vehicles.get_out(guest)
 	if code >= 0:
 		guest.socket.close(code, reason)
 		_finish_closing(guest.socket, get_tree())

@@ -36,6 +36,25 @@ const RUNNER: Array[String] = [
 	"............##....",
 ]
 
+## A car's brake.
+const PEDAL: Array[String] = [
+	"......####......",
+	"......####......",
+	"......####......",
+	"......####......",
+	"################",
+	"################",
+	"##............##",
+	"################",
+	"################",
+	"##............##",
+	"################",
+	"################",
+	"##............##",
+	"################",
+	".##############.",
+]
+
 ## What can be done with a car: see ActionButtons.
 const USES := {
 	"lock": [
@@ -303,6 +322,12 @@ func _init() -> void:
 	_stamp(sprint, RUNNER, YELLOW)
 	_outline(sprint, [YELLOW])
 	_save("sprint", sprint)
+
+	var brake := _canvas(40)
+	_knob(brake)
+	_stamp(brake, PEDAL, RED)
+	_outline(brake, [RED])
+	_save("brake", brake)
 
 	for use: String in USES:
 		var plate := _canvas(40)

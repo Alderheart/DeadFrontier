@@ -90,8 +90,10 @@ func _input(event: InputEvent) -> void:
 
 
 func _add_finger(index: int, at: Vector2) -> void:
-	var taps: bool = STYLES[style].taps
+	var taps: bool = STYLES[style].taps and not player.driving
 	var left := at.x < size.x / 2.0
+	if player.driving and not left:
+		return # there is only the brake
 	var taken := _fingers.values().any(func(f: Dictionary) -> bool: return f.left == left)
 	if taps and left and taken:
 		left = false # the stick is in use, so this finger is reaching over to shoot
@@ -129,7 +131,7 @@ static func _saved_style() -> String:
 
 ## Where the player should be drawn across the screen, from 0 to 1.
 func player_at() -> float:
-	return STYLES[style].player_at if player.touch_mode else 0.5
+	return STYLES[style].player_at if player.touch_mode and not player.driving else 0.5
 
 
 ## Godot mimics a mouse from touches. In browsers some of those events are not
@@ -195,7 +197,7 @@ func _draw() -> void:
 	if not enabled:
 		return
 	_draw_stick(true, BASE, MOVE_KNOB, REACH)
-	if not STYLES[style].taps:
+	if not STYLES[style].taps and not player.driving:
 		if player.stick_firing:
 			_draw_stick(false, AIM_BASE_FIRING, AIM_KNOB_FIRING, AIM_REACH)
 		else:

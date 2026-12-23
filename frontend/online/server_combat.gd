@@ -184,7 +184,7 @@ func shot(guest: GameServer.Guest, sent: Dictionary) -> void:
 	if zombie:
 		var at := Wire.place(sent.at)
 		zombie.take_damage(gun.damage, _chest(here).direction_to(at) * gun.knockback(), at, guest.body)
-	_make_noise(here, gun.hearing_range)
+	make_noise(here, gun.hearing_range)
 
 
 ## A guest says that a swing hit something.
@@ -214,7 +214,12 @@ func blow(guest: GameServer.Guest, sent: Dictionary) -> void:
 	for hit: Dictionary in hits:
 		hit.erase("zombie")
 	server.tell_others(guest, Wire.json(Wire.FromServer.BLOWS, { "id": guest.id, "weapon": weapon.id, "hits": hits }))
-	_make_noise(here, weapon.hearing_range)
+	make_noise(here, weapon.hearing_range)
+
+
+## The zombie phones know by that number, or null.
+func zombie_of(id: int) -> Zombie:
+	return _zombies[id] if is_instance_valid(_zombies.get(id)) else null
 
 
 ## The zombie a guest says they hit, if they can have. Else null.
@@ -236,7 +241,7 @@ func _hit(guest: GameServer.Guest, sent: Dictionary, reach: float) -> Zombie:
 
 ## True if enough time has passed since their last attacks. `seconds` is how long this one takes.
 func _may_attack(guest: GameServer.Guest, seconds: float) -> bool:
-	if guest.body == null or not guest.body.is_alive() or guest.attack_time < 0.0:
+	if guest.body == null or guest.car or not guest.body.is_alive() or guest.attack_time < 0.0:
 		return false
 	guest.attack_time -= seconds * EARLY
 	return true
@@ -246,6 +251,6 @@ func _chest(feet: Vector3) -> Vector3:
 	return feet + Vector3.UP * Player.MUZZLE_HEIGHT
 
 
-func _make_noise(at: Vector3, hearing_range: float) -> void:
+func make_noise(at: Vector3, hearing_range: float) -> void:
 	for zombie: Zombie in horde.zombies():
 		zombie.hear(at, hearing_range)

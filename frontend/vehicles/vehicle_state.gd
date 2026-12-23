@@ -4,8 +4,6 @@ extends RefCounted
 ## server can run it. It starts out locked. Once its lock is picked anyone can get in,
 ## one at a time, and whoever sits in it can start the engine.
 
-signal started
-
 var lock_level: int
 var lock_seed: int
 var locked := true
@@ -42,5 +40,9 @@ func start(who: Variant) -> bool:
 	if driver == null or driver != who or running:
 		return false
 	running = true
-	started.emit()
 	return true
+
+
+## For Wire. `who` is the driver's number, or 0.
+func tell(who: int) -> Dictionary:
+	return { "level": lock_level, "lock": lock_seed, "locked": locked, "running": running, "driver": who }

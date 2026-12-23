@@ -38,15 +38,25 @@ signal gave_up
 signal watching(other: OtherPlayer)
 ## Everyone is dead. `next` is for ServedGame.go_on_to().
 signal ended(next: Dictionary)
+## In the game now, or again. The server then tells of every car anew.
+signal welcomed
+## The server says how a working car is: see Wire.
+signal car_told(told: Dictionary)
+## The player was somewhere they cannot be.
+signal put_back(at: Vector3)
 
 ## The same person after a dropped connection. Not the id in PlayerRecord, which is
 ## secret and the same in every tab.
 static var _key := ""
 
 var player: Player
+## The number the server knows this player by.
+var my_id := 0
 ## Where the zombies go. It must be in the scene by start().
 var horde: Horde
 var others := {}
+## What the server last said of each working car, by its number.
+var cars := {}
 ## True while the game has to stand still, waiting for the server.
 var holding := false
 var _zombies := {}
@@ -200,6 +210,8 @@ func _tell() -> void:
 		pose.flags |= Wire.Pose.AIMING
 	if player.model.tracking:
 		pose.flags |= Wire.Pose.TRACKING
+	if player.seated:
+		pose.flags |= Wire.Pose.SEATED
 	if not player.is_alive():
 		pose.flags |= Wire.Pose.DEAD
 	if get_tree().paused and not holding:
@@ -224,6 +236,26 @@ func _on_struck(with: MeleeWeapon, hits: Array[Array]) -> void:
 		if hit[0].remote:
 			told.append({ "zombie": hit[0].remote.id, "at": Wire.list(hit[1]) })
 	_say(Wire.FromPhone.BLOW, { "weapon": with.id, "keeps": player.body.keeps("melee_damage"), "hits": told })
+
+
+## Asks the server for something about a working car: see ServerVehicles.
+func ask_car(what: String, more: Dictionary) -> void:
+	more["do"] = what
+	_say(Wire.FromPhone.CAR, more)
+
+
+## Says that the player's car ran into zombies at this speed. Those that `die` for sure do
+## so at once, as a moment later the car has long passed.
+func ran_over(zombies: Array[Zombie], middle: Vector3, velocity: Vector3) -> void:
+	var told := []
+	for zombie in zombies:
+		if zombie.remote:
+			told.append({ "zombie": zombie.remote.id, "at": Wire.list(zombie.global_position) })
+			if Vehicle.damage_at(velocity.length()) >= zombie.max_health:
+				_zombies.erase(zombie.remote.id)
+				zombie.die(Vehicle.throw(zombie, middle, velocity), zombie.global_position + Vector3.UP * 0.8)
+	if not told.is_empty():
+		_say(Wire.FromPhone.RAN_OVER, { "speed": velocity.length(), "hits": told })
 
 
 ## The admin menu's.
@@ -256,6 +288,7 @@ func _hear(message: PackedByteArray) -> void:
 		Wire.FromServer.PUT_BACK:
 			_put_back = from.get_u8()
 			player.global_position = Wire.get_place(from)
+			put_back.emit(player.global_position)
 			player.velocity = Vector3.ZERO
 			player.reset_physics_interpolation()
 		_:
@@ -268,6 +301,8 @@ func _hear_of(kind: int, told: Dictionary) -> void:
 	match kind:
 		Wire.FromServer.WELCOME:
 			_welcomed = true
+			my_id = id
+			cars.clear()
 			_next_wait = FIRST_WAIT
 			_other_builds = 0
 			_tries = 0
@@ -277,6 +312,7 @@ func _hear_of(kind: int, told: Dictionary) -> void:
 			for at: Array in told.get("risen", []):
 				_remove_body(Wire.place(at))
 			_hold(false)
+			welcomed.emit()
 		Wire.FromServer.LOOKS:
 			_other(id).use_look(told.get("look"))
 		Wire.FromServer.LEFT:
@@ -307,6 +343,9 @@ func _hear_of(kind: int, told: Dictionary) -> void:
 			watching.emit(_other(id))
 		Wire.FromServer.OVER:
 			ended.emit(told)
+		Wire.FromServer.CAR:
+			cars[id] = told
+			car_told.emit(told)
 
 
 func _show_blows(id: int, told: Dictionary) -> void:

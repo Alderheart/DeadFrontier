@@ -9,7 +9,7 @@ height = 2.178
 
 [node name="Zombie" type="CharacterBody3D"]
 collision_layer = 4
-collision_mask = 23
+collision_mask = 87
 motion_mode = 1
 script = ExtResource("1")
 

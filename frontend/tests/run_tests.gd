@@ -14,7 +14,7 @@ func _run() -> void:
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_roofs", "test_real_map", "test_no_empty_navmesh",
-			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_together", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
@@ -2941,12 +2941,13 @@ func test_vehicles() -> void:
 	check(reachable(town, car.position - ahead, car.position + ahead) and range(1, path.size()).all(func(i: int) -> bool:
 		return Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([path[i - 1], path[i]]), outline).is_empty()), "zombies find a way round it")
 	for kind: String in Vehicle.KINDS:
-		check(vehicles.spawn(kind, RandomNumberGenerator.new()) != null, "there is room for a %s too" % kind)
+		check(vehicles.spawn(kind, RandomNumberGenerator.new()), "there is room for a %s too" % kind)
 	for i in vehicles.all.size():
 		for other: Vehicle in vehicles.all.slice(i + 1):
 			if not Geometry2D.intersect_polygons(vehicles.all[i].place.outline, other.place.outline).is_empty():
 				check(false, "no two cars overlap")
 	for other: Vehicle in vehicles.all.slice(1):
+		other.unpark(town)
 		other.free()
 	vehicles.all.resize(1)
 
@@ -2980,7 +2981,6 @@ func test_vehicles() -> void:
 	await frames(60)
 	check(not car.state.locked and buttons.offered == (["enter"] as Array[String]), "solving it unlocks the car")
 
-	var stood := player.global_position
 	await press.call("enter")
 	check(player.seated and not player.model.visible and vehicles.driven == car and not game.touch.enabled, "then the player can get in")
 	check(buttons.offered == (["start", "leave"] as Array[String]) and buttons.is_visible_in_tree(), "and start it or get out")
@@ -2990,7 +2990,8 @@ func test_vehicles() -> void:
 	player.stick_firing = true
 	player.stagger(0.4, Vector3(6, 0, 0))
 	await frames(30)
-	check(player.global_position.distance_to(stood) < 0.05 and player.ammo == player.gun.magazine_size, "seated, they do not walk, shoot or get pushed away")
+	check(player.global_position.distance_to(car.seat()) < 0.05 and player.ammo == player.gun.magazine_size, "seated, they do not walk, shoot or get pushed away")
+	check(car.motion.speed == 0.0, "and the car does not drive before it is started")
 	player.move_stick = Vector2.ZERO
 	player.stick_firing = false
 	Input.action_release("move_up")
@@ -3000,9 +3001,10 @@ func test_vehicles() -> void:
 	game.interactions.current.solved.emit()
 	await frames(80)
 	check(car.state.running and car._puffs.any(func(p: MeshInstance3D) -> bool: return p.visible), "turning it starts the car, which smokes")
-	check(player.seated and not game.touch.enabled and buttons.offered == (["leave"] as Array[String]), "the player still sits in it")
+	check(player.seated and player.driving and game.touch.enabled and buttons.offered == (["leave"] as Array[String]), "the player can drive it")
 	await press.call("leave")
-	check(not player.seated and player.model.visible and game.touch.enabled and player.global_position.distance_to(stood) < 0.05, "getting out puts them back beside it")
+	check(not player.seated and player.model.visible and game.touch.enabled and car.distance_to(vehicles._player_spot()) > 0.45, "getting out puts them beside it")
+	check(car.global_position.distance_to(Vector3(car.place.at.x, 0, car.place.at.y)) < 0.01 and town.world.parked == [car.place], "where the car is on the map again")
 
 	# The same with keys.
 	TouchControls.last_touch_msec = -2000
@@ -3018,6 +3020,267 @@ func test_vehicles() -> void:
 	player.take_damage(1.0e6, "head")
 	check(not player.seated and player.model.visible and vehicles.driven == null and not game.touch.enabled, "who dies in it is seen beside it")
 	game.free()
+
+
+## Pedals and steering, without a world.
+func test_car_drive() -> void:
+	for kind: String in Vehicle.KINDS:
+		var car := CarDrive.new(kind)
+		var went := 0.0
+		for i in 600:
+			car.step(1.0, 0.0, 1.0 / 60.0)
+			went += car.speed / 60.0
+		check(car.speed > car.top * 0.95 and car.speed <= car.top, "a %s gets to its top speed" % kind)
+	var car := CarDrive.new("Sedan")
+	car.speed = 20.0
+	check(car.most_wheel() < 0.3, "a fast car turns less tightly")
+	var steps := 0
+	while car.speed > 0.0:
+		car.step(-1.0, 0.0, 1.0 / 60.0)
+		steps += 1
+	check(steps < 60, "it brakes within a second")
+	for i in 120:
+		car.step(-1.0, 0.0, 1.0 / 60.0)
+	check(car.speed == -CarDrive.REVERSE_TOP, "and then goes back")
+	car.wheel = 0.3
+	check(car.step(0.0, 1.0, 1.0 / 60.0) < 0.0, "the wheel turns it the other way in reverse")
+	# A thumb that points somewhere gets the car there, from any way it stands.
+	for back: bool in [false, true]:
+		for degrees: int in range(-180, 180, 30):
+			car = CarDrive.new("Sedan")
+			var heading := deg_to_rad(degrees)
+			for i in 360:
+				var pedals := car.toward(wrapf(-heading, -PI, PI), 1.0, back)
+				heading += car.step(pedals[0], pedals[1], 1.0 / 60.0)
+			if absf(wrapf(heading - (PI if back else 0.0), -PI, PI)) > 0.05:
+				check(false, "the stick turns it from %d degrees%s" % [degrees, " backwards" if back else ""])
+	car = CarDrive.new("Sedan")
+	for i in 300:
+		var pedals := car.toward(0.0, 0.4, false)
+		car.step(pedals[0], pedals[1], 1.0 / 60.0)
+	check(car.speed > 5.0 and car.speed < 8.5, "pushed less far, it drives slower")
+
+
+## A car on a real street, that is unlocked and has the player in it.
+func _new_driver(game: Node3D, kind := "Sedan") -> Vehicle:
+	var vehicles: Vehicles = game.vehicles
+	vehicles.spawn(kind, RandomNumberGenerator.new())
+	var car: Vehicle = vehicles.all[-1]
+	car.state.unlock()
+	car.state.enter(Vehicles.ALONE)
+	vehicles._sit_in(car)
+	car.state.start(Vehicles.ALONE)
+	car.unpark(game.town)
+	vehicles._update_driving()
+	return car
+
+
+## With thumbs and with keys, into walls, and over zombies.
+func test_driving() -> void:
+	var game := await new_game(7, await fixture_world())
+	game._clear_zombies()
+	await frames(2)
+	var player: Player = game.player
+	var town: Town = game.town
+	var touch_controls: TouchControls = game.touch
+	touch_controls._set_touch_mode(true)
+	var car := _new_driver(game)
+	await frames(2)
+	check(town.world.parked.is_empty(), "a car that drives is no longer in the zombies' way")
+	var start := car.global_position
+	# The way with the most street ahead.
+	var ahead := car.ahead()
+	if not town.world.on_street(Vector2(start.x + ahead.x * 12.0, start.z + ahead.z * 12.0)):
+		ahead = -ahead
+		car.global_rotation.y += PI
+	var way := Vector2(ahead.x, ahead.z)
+	touch(0, Vector2(150, 400), true)
+	drag(0, Vector2(150, 400) + way * 80.0)
+	await frames(60)
+	check(car.motion.speed > 5.0 and (car.global_position - start).normalized().dot(ahead) > 0.95, "the stick drives it where it points")
+	check(player.global_position.distance_to(car.seat()) < 0.01 and player.aim_stick == Vector2.ZERO, "with the player in it")
+	check(game.camera_rig._rise > 1.1 and game.camera_rig._lead.dot(ahead) > 1.0, "the camera looks ahead from higher up")
+	check(not game.vehicles.possible().has("leave"), "nobody gets out at speed")
+	var brake := touch_controls.sprint_button.get_global_rect().get_center()
+	touch(1, brake, true)
+	await frames(50)
+	check(car.motion.speed < 0.0 and not player.sprinting, "the button brakes and then goes back")
+	touch(1, brake, false)
+	touch(0, Vector2(150, 400), false)
+	await frames(120)
+	check(car.motion.speed == 0.0, "let go, it rolls to a stop")
+	touch(3, root.get_visible_rect().size * Vector2(0.7, 0.4), true)
+	await frames(3)
+	check(player.aim_stick == Vector2.ZERO and player.ammo == player.gun.magazine_size, "the right thumb does not aim or shoot")
+	touch(3, root.get_visible_rect().size * Vector2(0.7, 0.4), false)
+	await frames(2)
+
+	# Keys turn the wheel, whichever way the car stands.
+	touch_controls._set_touch_mode(false)
+	var turn := car.global_rotation.y
+	Input.action_press("move_up")
+	Input.action_press("move_left")
+	await frames(25)
+	Input.action_release("move_left")
+	Input.action_release("move_up")
+	check(wrapf(car.global_rotation.y - turn, -PI, PI) > 0.05, "W and A drive it to the left")
+
+	# Into a wall, from every side.
+	var wall := _wall_beside(town)
+	var into: Vector3 = (wall[1] - wall[0]).normalized()
+	for degrees: float in [0.0, 25.0, 50.0, 75.0]:
+		var toward := into.rotated(Vector3.UP, deg_to_rad(degrees))
+		car.global_position = wall[0] - toward * 4.0
+		car.global_position.y = 0.0
+		car.global_rotation.y = atan2(-toward.x, -toward.z)
+		if car.test_move(car.global_transform, Vector3.ZERO, null, 0.001, true):
+			continue
+		car.motion.speed = 18.0
+		var inside := false
+		for i in 60:
+			car.drive(1.0, 0.0, 1.0 / 60.0, town)
+			inside = inside or (car.global_position - wall[0]).dot(into) > 0.6
+		check(not inside, "a wall stops it at %d degrees" % degrees)
+
+	# Over zombies, slowly and fast.
+	car.global_position = start
+	car.global_rotation.y = atan2(-ahead.x, -ahead.z)
+	for fast: bool in [false, true]:
+		car.motion.speed = 14.0 if fast else 2.0
+		var zombie := Horde.ZOMBIE.instantiate() as Zombie
+		zombie.kind = Zombie.Kind.MALE
+		game.horde.add(zombie, car.global_position + ahead * 3.4)
+		var deaths := [0]
+		zombie.died.connect(func() -> void: deaths[0] += 1)
+		var before := car.motion.speed
+		game.vehicles._run_over(1.0 / 60.0)
+		if fast:
+			check(deaths[0] == 1 and car.motion.speed < before and car.motion.speed > before * 0.8, "a fast car kills a zombie and hardly slows")
+		else:
+			check(deaths[0] == 0 and zombie.health == zombie.max_health and zombie.is_staggered(), "a slow one shoves it")
+			zombie.free()
+	var strong := Horde.ZOMBIE.instantiate() as Zombie
+	strong.kind = Zombie.Kind.MUSCULAR_MALE
+	game.horde.add(strong, car.global_position + ahead * 3.4)
+	car.motion.speed = 12.0
+	game.vehicles._run_over(1.0 / 60.0)
+	var left := strong.health
+	game.vehicles._run_over(1.0 / 60.0)
+	check(left > 0.0 and left < strong.max_health and strong.health == left and car.motion.speed < 9.0, "a muscular one lives, is hit once, and costs much speed")
+	strong.free()
+	car.motion.speed = 0.0
+	player.take_damage(1.0e6, "head")
+	check(not player.seated and not player.driving and car.distance_to(Vector2(player.global_position.x, player.global_position.z)) > 0.4, "a driver who dies falls beside the car")
+	Input.action_release("shoot")
+	game.free()
+
+
+## The car as the game server has it, and how a friend sees it.
+func test_driving_together() -> void:
+	print("Driving together")
+	var server := await _new_server()
+	var game := await _new_online_game(server)
+	var player: Player = game.player
+	var link: GameLink = game.link
+	var vehicles: Vehicles = game.vehicles
+	await wait_until(func() -> bool: return server.guests[0].body != null and server.town.is_built(player.global_position))
+	check(vehicles.spawn("Sedan", RandomNumberGenerator.new()) and vehicles.all.is_empty(), "the phone asks for a car")
+	check(await wait_until(func() -> bool: return vehicles.all.size() == 1) and server.vehicles.cars.size() == 1, "and the server puts it down")
+	var car: Vehicle = vehicles.all[0]
+	var theirs: Vehicle = server.vehicles.cars.values()[0]
+	check(theirs.global_position.distance_to(car.global_position) < 0.01 and server.town.world.parked.size() == 1, "in the same place, for zombies to walk round")
+	player.global_position = vehicles._place_to_stand(car)
+	server.guests[0].pose.at = player.global_position
+	await frames(5)
+	vehicles.use("enter")
+	await frames(20)
+	check(not player.seated, "nobody gets into a locked car")
+	vehicles._on_finished(car, true)
+	check(await wait_until(func() -> bool: return not car.state.locked), "the server unlocks it")
+	vehicles.use("enter")
+	check(await wait_until(func() -> bool: return player.seated) and server.guests[0].car == theirs, "and lets the player in")
+	vehicles._on_finished(car, true)
+	check(await wait_until(func() -> bool: return player.driving) and theirs.state.running and server.town.world.parked.is_empty(), "and start it")
+
+	# Someone else joins and sees it.
+	var friend := WebSocketPeer.new()
+	friend.inbound_buffer_size = 1 << 18
+	friend.connect_to_url("ws://127.0.0.1:%d" % server.port)
+	await wait_until(func() -> bool: friend.poll(); return friend.get_ready_state() == WebSocketPeer.STATE_OPEN)
+	friend.send(Wire.json(Wire.FromPhone.HELLO, { "build": Wire.build(), "key": "a friend's own key" }))
+	var heard := []
+	check(await wait_until(func() -> bool:
+		friend.poll()
+		while friend.get_available_packet_count() > 0:
+			var message := friend.get_packet()
+			if message[0] == Wire.FromServer.CAR:
+				heard.append(Wire.read_json(message))
+		return not heard.is_empty()), "a friend who comes later is told of it")
+	check(heard[0].driver == link.my_id and heard[0].running and heard[0].kind == "Sedan", "and who drives it")
+
+	var ahead := car.ahead()
+	if not game.town.world.on_street(Vector2(car.position.x + ahead.x * 12.0, car.position.z + ahead.z * 12.0)):
+		Input.action_press("move_down")
+	else:
+		Input.action_press("move_up")
+	var from := car.global_position
+	await frames(90)
+	Input.action_release("move_up")
+	Input.action_release("move_down")
+	await frames(150)
+	check(car.global_position.distance_to(from) > 5.0 and link._put_back == 0, "it drives without being held up")
+	check(theirs.global_position.distance_to(car.global_position) < 0.3 and server.guests[0].body.global_position.distance_to(player.global_position) < 0.3, "and the server has it where it went")
+
+	# Over a zombie of the server's.
+	car.motion.speed = 0.0
+	await frames(10)
+	var zombie := Horde.ZOMBIE.instantiate() as Zombie
+	zombie.set_meta("wanted", true)
+	zombie.kind = Zombie.Kind.MALE
+	server.combat.horde.add(zombie, theirs.global_position + theirs.ahead() * 2.9)
+	zombie.set_physics_process(false)
+	var id: int = server.combat._zombies.find_key(zombie)
+	check(await wait_until(func() -> bool: return link._zombies.has(id)), "the phone sees a zombie of the server's")
+	await frames(20)
+	car.motion.speed = 14.0
+	vehicles._run_over(1.0 / 60.0)
+	car.motion.speed = 0.0
+	check(not link._zombies.has(id), "it falls at once on the driver's phone")
+	check(await wait_until(func() -> bool: return not is_instance_valid(zombie)), "and is dead for everyone")
+
+	# No car gets through walls or across the map.
+	var guest: GameServer.Guest = server.guests[0]
+	var cheat := Wire.Pose.new()
+	cheat.flags = Wire.Pose.SEATED
+	cheat.at = guest.pose.at + Vector3(500, 0, 0)
+	server._move(guest, cheat)
+	check(theirs.global_position.distance_to(car.global_position) < 0.3, "a leap across the map is refused")
+	check(await wait_until(func() -> bool: return link._put_back == 1) and player.driving, "and the driver is put back, in the car")
+
+	vehicles.use("leave")
+	check(not player.seated, "getting out needs no waiting")
+	check(await wait_until(func() -> bool: return guest.car == null and server.town.world.parked.size() == 1), "and the server knows")
+	await frames(20)
+	check(link._put_back == 1 and guest.pose.at.distance_to(player.global_position) < 0.1, "where they stand")
+
+	# A car someone else drives follows them. Then the server goes away.
+	var told := theirs.tell()
+	told.driver = 77
+	told.running = true
+	vehicles._on_told(told)
+	var other := link._other(77)
+	other.set_physics_process(false)
+	other.global_position = car.seat() + ahead * 2.0
+	other.global_rotation.y = car.global_rotation.y
+	await frames(2)
+	check(car.seat().distance_to(other.global_position) < 0.05 and not other.visible, "a friend's car goes where they go")
+	check(not vehicles.possible().has("enter"), "and has no room for another")
+	link._give_up("test")
+	await frames(3)
+	check(vehicles.link == null and vehicles.all.size() == 1 and car.state.driver == null, "alone, the car stays")
+	friend.close()
+	game.free()
+	server.get_parent().free()
 
 
 ## Every way in and out of both sidebars has to work with thumbs, on any shape of screen.

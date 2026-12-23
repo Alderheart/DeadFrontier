@@ -11,7 +11,9 @@ class_name Wire
 ## player's attacks hit, as only it knows what they saw, and the server checks that they
 ## can have. SHOT: { "gun", "to", "zombie", "at" }, the last two only for a hit. BLOW:
 ## { "weapon", "keeps", "hits": [{ "zombie", "at" }] }. CLEAR is the admin menu's.
-enum FromPhone { HELLO, MOVED, LOOK, SHOT, BLOW, CLEAR }
+## CAR: { "do" } and what goes with it, see ServerVehicles. RAN_OVER: { "speed", "hits":
+## [{ "zombie", "at" }] }, by the car the player drives.
+enum FromPhone { HELLO, MOVED, LOOK, SHOT, BLOW, CLEAR, CAR, RAN_OVER }
 ## From the server. WELCOME: { "id", "risen" }, where bodies that got up had been lying. OTHERS: the time and everyone else's Pose.
 ## LOOKS: { "id", "look" }. LEFT: { "id" }. PUT_BACK: where the player really is.
 ## ZOMBIE: { "id", "at", "kind", "walk", "pace", "luck", "rises", "turn" }, one that comes
@@ -21,7 +23,9 @@ enum FromPhone { HELLO, MOVED, LOOK, SHOT, BLOW, CLEAR }
 ## "power", "reach", "hit" } and BLOWS: { "id", "weapon", "hits": [{ "at", "away" }] },
 ## someone else's attacks. WATCH: { "id" }, who the dead player sees now. OVER: { "next",
 ## "same_map" }, all are dead, and this is the game they go on to.
-enum FromServer { WELCOME, OTHERS, LOOKS, LEFT, PUT_BACK, ZOMBIE, ZOMBIES, GONE, DIED, RISEN, HURT, STAGGERED, SHOTS, BLOWS, WATCH, OVER }
+## CAR: a working car, new or changed: { "id", "kind", "color", "at", "turn" } and
+## VehicleState.tell(), with the driver by their number.
+enum FromServer { WELCOME, OTHERS, LOOKS, LEFT, PUT_BACK, ZOMBIE, ZOMBIES, GONE, DIED, RISEN, HURT, STAGGERED, SHOTS, BLOWS, WATCH, OVER, CAR }
 
 ## Times a second that phones and server tell each other who is where.
 const RATE := 20.0
@@ -39,8 +43,9 @@ const ZOMBIE_BYTES := 17
 
 ## Where someone is and what their body is doing.
 class Pose:
-	## PAUSED is someone alone in the game with a menu open.
-	enum { AIMING = 1, TRACKING = 2, DEAD = 4, PAUSED = 8 }
+	## PAUSED is someone alone in the game with a menu open. SEATED says that this is the
+	## seat of the car they are in, and the way the car points.
+	enum { AIMING = 1, TRACKING = 2, DEAD = 4, PAUSED = 8, SEATED = 16 }
 	var at := Vector3.ZERO
 	## Which way they face, in radians.
 	var turn := 0.0
