@@ -38,6 +38,8 @@ var minimap_mesh: ArrayMesh
 ## The outside doors of its buildings, apart from the rest so the minimap can
 ## draw them over the ground of neighbouring chunks.
 var minimap_doors: ArrayMesh
+## Where its bushes stand, on the map.
+var bushes := PackedVector2Array()
 
 
 var _jobs: Array[Callable] = []
@@ -409,6 +411,7 @@ func _add_trees(world: WorldMap, materials: Dictionary) -> void:
 ## Tufts of grass and flowers. Too small for their shadows to be worth drawing.
 func _add_plants(materials: Dictionary) -> void:
 	_add_mesh("Plants", _plants.pictures.commit(), materials.plants, false)
+	bushes = _plants.bushes
 	_plants = null
 
 

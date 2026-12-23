@@ -4,7 +4,8 @@ extends CharacterBody3D
 signal died
 
 ## Investigating zombies heard a gunshot and are walking to where it was fired.
-enum State { IDLE, INVESTIGATING, CHASING }
+## Rising ones were lying dead (see Corpse) and are getting up.
+enum State { IDLE, INVESTIGATING, CHASING, RISING }
 enum Kind { MALE, FEMALE, FAT_MALE, FAT_FEMALE }
 
 ## Each kind's stats as the game holds them. Use type_of(), which has the backend's.
@@ -23,6 +24,8 @@ const STAGGER_REST := 0.35
 const PUSH_FADE := 7.0
 ## Building walls block a zombie's view. Crates are low enough to see over.
 const WALL_MASK := 0b1000
+## How high up a zombie looks from.
+const EYES := 1.5
 ## How close to a gunshot's spot counts as having got there.
 const SEARCH_REACHED := 2.0
 ## A zombie that cannot get to a gunshot's spot gives up after this long.
@@ -38,12 +41,18 @@ var target: Player
 var town: Town
 ## Set while the ground under the zombie is not built.
 var frozen := false
-## Set these three before adding the zombie to the scene.
+## True once the player has seen it on screen or it has come after them. The minimap
+## shows no others.
+var met := false
+## Set these before adding the zombie to the scene.
 var kind := Kind.MALE
 ## Which of ZombieModel.WALKS it uses, for as long as it exists.
 var walk := 0
 ## Where between its type's slowest and fastest it is, from -1 to 1.
 var pace := 0.0
+## The clip it gets up with, for one that was lying dead, and the way it faces then.
+var rises_with := ""
+var rises_facing := 0.0
 var type: ZombieType
 var max_health := 0.0
 var speed := 0.0
@@ -60,6 +69,7 @@ var _path := PackedVector2Array()
 var _next_point := 0
 var _heard_at := Vector3.ZERO
 var _search_left := 0.0
+var _rise_left := 0.0
 
 @onready var alert_mark: Label3D = $Alert
 @onready var model: ZombieModel = $Visual
@@ -97,10 +107,21 @@ func _ready() -> void:
 	refresh_type()
 	model.become(kind, walk)
 	rotation.y = randf_range(-PI, PI)
+	if rises_with != "":
+		rotation.y = rises_facing
+		state = State.RISING
+		_rise_left = model.rise(rises_with)
 
 
 func _physics_process(delta: float) -> void:
 	_cooldown -= delta
+	if state == State.RISING:
+		_rise_left -= delta
+		if _rise_left <= 0.0:
+			state = State.IDLE
+			if target and target.health > 0.0:
+				alert()
+		return
 	if target == null or target.health <= 0.0 or frozen:
 		model.idle()
 		return
@@ -155,16 +176,22 @@ func _walk_to(goal: Vector3, delta: float) -> void:
 
 ## Wakes the zombie. It chases the player from then on.
 func alert() -> void:
-	if state == State.CHASING:
+	if state == State.CHASING or state == State.RISING:
 		return
 	state = State.CHASING
+	meet()
 	_react("!", SAW_COLOR, target.global_position)
+
+
+## The player knows about it from now on. Not while it still gets up.
+func meet() -> void:
+	met = state != State.RISING
 
 
 ## Tells the zombie a gun was fired at `at`. Sound goes through walls. It walks
 ## there, and only chases if it sees the player on the way.
 func hear_gunshot(at: Vector3, hearing_range: float) -> void:
-	if state == State.CHASING or global_position.distance_to(at) > hearing_range:
+	if state == State.CHASING or state == State.RISING or global_position.distance_to(at) > hearing_range:
 		return
 	_heard_at = at
 	_search_left = SEARCH_TIME
@@ -200,7 +227,7 @@ func _notices_target() -> bool:
 
 
 func _can_see_target() -> bool:
-	var eyes := Vector3.UP * 1.5
+	var eyes := Vector3.UP * EYES
 	var query := PhysicsRayQueryParameters3D.create(global_position + eyes, target.global_position + eyes, WALL_MASK)
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
@@ -216,9 +243,10 @@ func _idle(delta: float) -> void:
 
 
 ## Makes it reel for some seconds, pushed back at first at the speed `push`. It can
-## do nothing else meanwhile. Being hit again starts it over.
+## do nothing else meanwhile. Being hit again starts it over. One that is still
+## getting up is too low to reel, so there a blow only hurts.
 func stagger(seconds: float, push: Vector3) -> void:
-	if health <= 0.0:
+	if health <= 0.0 or state == State.RISING:
 		return
 	_stagger_left = seconds
 	_pushed = push
