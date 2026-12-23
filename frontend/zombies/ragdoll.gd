@@ -14,7 +14,7 @@ const MAX_FALLING := 6
 const LIFT := 0.3
 ## The part that is hit is thrown at the full speed. A part this many meters
 ## away, or more, gets only FAR_SHARE of it, which makes the body twist and fold.
-const SPREAD := 1.2
+const SPREAD := 1.32
 const FAR_SHARE := 0.35
 ## The body counts as still when no part moves faster than this, in m/s, ...
 const STILL_SPEED := 0.35
@@ -23,7 +23,7 @@ const STILL_TIME := 0.25
 ## A body still twitching after this long is stopped anyway.
 const MAX_FALL_TIME := 4.0
 ## A head this many meters above what is under it means the body is not lying down.
-const UPRIGHT := 0.75
+const UPRIGHT := 0.83
 ## A body held up by something is pushed over this often at most, ...
 const MAX_TOPPLES := 3
 ## ... each time at this speed, in m/s. First after so many seconds on its feet,
@@ -32,7 +32,7 @@ const TOPPLE_SPEED := 2.5
 const TOPPLE_AFTER := 1.1
 const TOPPLE_INTERVAL := 0.6
 const SINK_TIME := 2.0
-const SINK_DEPTH := 0.6
+const SINK_DEPTH := 0.66
 ## Bodies fall this much faster than real ones, which looks less floaty from high up.
 const GRAVITY := 1.3
 ## Only falling bodies touch this layer.
