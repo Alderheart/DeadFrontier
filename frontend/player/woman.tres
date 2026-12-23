@@ -1,0 +1,10 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://player/woman.png" id="1"]
+
+[resource]
+albedo_texture = ExtResource("1")
+texture_filter = 0
+roughness = 0.95
+stencil_mode = 2
+stencil_color = Color(0.25, 0.5, 0.85, 0.5)

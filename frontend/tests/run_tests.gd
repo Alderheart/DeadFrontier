@@ -16,7 +16,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
-			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
+			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -2840,6 +2840,50 @@ func test_running_and_dying() -> void:
 			worst = maxf(worst, absf(at.y - game.town.height_at(at) - 0.18))
 		check(worst < 0.3, "on stairs, the body lies along them (%.2f m off at most)" % worst)
 		break
+	game.free()
+
+
+## The names of the player's meshes that show, but for what is in hand.
+func shown_parts(player: Player) -> Array[String]:
+	var parts: Array[String] = []
+	for part in player.model.get_node("Model/Skeleton3D").find_children("*", "MeshInstance3D", false):
+		if part.visible and not part.name in ["Pistol", "Hammer"]:
+			parts.append(String(part.name))
+	parts.sort()
+	return parts
+
+
+## What is worn shows on the body, and with nothing on there is only the body.
+func test_clothes() -> void:
+	var was := PlayerModel.body
+	PlayerModel.body = "man"
+	var game := await new_game()
+	var player: Player = game.player
+	game._clear_zombies()
+	await frames(3)
+	var dressed := shown_parts(player)
+	check(dressed.has("Body") and dressed.has("Jacket") and dressed.has("Boots") and dressed.has("Backpack"), "a run starts dressed (%s)" % [dressed])
+	check(not dressed.has("Woman") and not dressed.has("Tshirt"), "with one body, and nothing drawn under the jacket")
+	player.belongings.slots[Belongings.slot_for("jacket")] = null
+	await frames(3)
+	check(shown_parts(player).has("Tshirt") and not shown_parts(player).has("Jacket"), "taking off the jacket shows the shirt")
+	for kind in Belongings.GEAR:
+		player.belongings.slots[Belongings.slot_for(kind)] = null
+	await frames(3)
+	check(shown_parts(player) == (["Body"] as Array[String]), "with everything off, there is only the body (%s)" % [shown_parts(player)])
+	game.admin.body_buttons.woman.pressed.emit()
+	check(shown_parts(player) == (["Woman"] as Array[String]), "the admin menu changes who the player is")
+	check(PlayerModel._saved_body() == "woman", "and that is kept")
+
+	player.set_physics_process(false)
+	player.model.wear({ "pants": { "look": "jeans", "tint": Color.RED }, "shirt": { "look": "from the future", "tint": Color.GREEN } })
+	check(shown_parts(player) == (["Boots", "Jeans", "Tshirt", "Woman"] as Array[String]), "jeans go with boots, and a shirt without a model of its own still covers the body")
+	var skeleton: Node = player.model.get_node("Model/Skeleton3D")
+	check(skeleton.get_node("Jeans").get_active_material(0).albedo_color == Color.RED, "clothes take their color")
+	check(skeleton.get_node("Boots").get_active_material(0).albedo_color == Color.WHITE, "but the boots do not")
+	for slot: String in PlayerModel.LOOKS:
+		check(Belongings.GEAR.has(slot), "clothes for the %s go in a slot there is" % slot)
+	player.model.set_body(was)
 	game.free()
 
 
