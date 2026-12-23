@@ -11,6 +11,8 @@ signal clear_zombies
 signal item_picked(item: Item)
 signal body_picked(id: String)
 signal hour_picked(hour: float)
+## `make` returns the Interaction to try.
+signal interaction_picked(make: Callable)
 
 ## Survives restarts and teleports.
 static var invincible := false
@@ -23,6 +25,8 @@ var info: Callable
 var clock: DayClock
 ## Who the player can be -> the button that picks them.
 var body_buttons := {}
+## The name of an interaction -> the button that opens it.
+var interaction_buttons := {}
 ## Item id -> the button that gives it.
 var item_buttons := {}
 ## Category -> the button that shows it.
@@ -57,6 +61,7 @@ func _init() -> void:
 	_add_player(_add_category("Player"))
 	_add_zombies(_add_category("Zombies"))
 	_add_world(_add_category("World"))
+	_add_interactions(_add_category("Minigames"))
 	_status = Label.new()
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.modulate = Color(1, 0.85, 0.5)
@@ -199,6 +204,24 @@ func _add_world(page: VBoxContainer) -> void:
 	page.add_child(_hour)
 	_info = heading("")
 	page.add_child(_info)
+
+
+## For trying each one, as nothing in the world opens them yet.
+func _add_interactions(page: VBoxContainer) -> void:
+	var add := func(to: Control, title: String, words: String, make: Callable) -> void:
+		var pick := button(words)
+		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pick.pressed.connect(func() -> void: interaction_picked.emit(make))
+		to.add_child(pick)
+		interaction_buttons[title] = pick
+	page.add_child(heading("Pick a lock, from easy to hard"))
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 6)
+	page.add_child(line)
+	for level in range(1, LockPuzzle.LEVELS.size() + 1):
+		add.call(line, "Lock %d" % level, str(level), func() -> Interaction: return LockPicking.new(level, randi()))
+	page.add_child(heading("Start a car"))
+	add.call(page, "Car key", "Car key", func() -> Interaction: return CarKey.new())
 
 
 ## Shows a line in the menu until something else is said or shown.
