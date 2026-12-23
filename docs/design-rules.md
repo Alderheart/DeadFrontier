@@ -21,6 +21,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Sidewalks are slabs that follow the sidewalk** and turn with it, not a grid laid over the map.
 - Tree leaves and trunks are textured too.
 - When the player changes direction, the body turns there with moving legs. It never snaps round.
+- **Guns are stylized pixel art made from real photos**, with our own tool that mixes AI and code ([`tools/gun-art/`](../tools/gun-art/README.md)). There will be many, so they must look like one set. Mark picked the look: repainted by AI, at a resolution halfway between the 96 and 56 pixel wide tests (`painted-medium`).
 - The player has walking, running and dying animations, and always holds a gun pose for now.
 - Trees vary in kind, height and size, and are put together from parts that can be mixed and matched.
 - The camera looks straight up the map, not along a diagonal, from a steep angle close to overhead.

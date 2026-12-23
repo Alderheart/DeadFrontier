@@ -20,6 +20,12 @@ The data marks lights, stop signs and crosswalks as points on the middle of the 
 
 Many real stop signs, street lights and hydrants are not in the data, and we do not fill them in.
 
+## 2026-12-22: AI prepares gun pictures, code draws the pixels
+
+Mark asked for a tool that mixes AI and code to turn real photos of guns into stylized pixel art. Asking an image model for finished pixel art often gives uneven pixels, stray colors and a different look each time, which is wrong for a set of many guns. So AI only cuts the gun out and, in some styles, repaints it more simply. Code then places every pixel from one fixed set of colors.
+
+The models are open and run on our own machine. Paid services would be faster, but cost money for each picture and need a key, which must not be in this public repository.
+
 ## 2026-12-22: Tree density comes from the Forest Service's canopy map
 
 The map tiles say where woods and parks are, but not how leafy a street is. The USFS NLCD Tree Canopy Cover map does, at 30 m, and is public domain. LANDFIRE's canopy cover reads 0 in towns, and Overture's land cover is too coarse. The cost is that it covers only the contiguous US.

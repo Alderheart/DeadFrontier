@@ -1,0 +1,7 @@
+numpy==2.5.5
+onnxruntime==1.32.0
+pillow==13.0.0
+scipy==1.18.1
+# Only for the painted styles. It is compiled on install, which takes a few
+# minutes and needs CMake and a C++ compiler.
+stable-diffusion-cpp-python==0.4.7
