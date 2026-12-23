@@ -11,8 +11,6 @@ const DOOR_TOP := 2.8
 const WALL_LAYER := 9 # world, plus house walls for zombie sight
 ## Water stops the player and zombies, but not bullets.
 const WATER_LAYER := 16
-const TRUNK_COLOR := Color("4a3a2c")
-const CANOPY_COLORS := { "wood": Color("3a5a32"), "park": Color("4a6c38"), "grass": Color("527238"), "yard": Color("4d6e36"), "street": Color("557a3a") }
 const AGENT_RADIUS := 0.6
 ## The navmesh is baked a little past the chunk's edges, then cut back to them,
 ## so neighbouring navmeshes meet edge to edge.
@@ -38,6 +36,9 @@ var nav_polygon: NavigationPolygon
 var upper_regions: Array[RID] = []
 ## The chunk drawn flat for the minimap, in world meters (x, z).
 var minimap_mesh: ArrayMesh
+## The outside doors of its buildings, apart from the rest so the minimap can
+## draw them over the ground of neighbouring chunks.
+var minimap_doors: ArrayMesh
 
 
 var _jobs: Array[Callable] = []
@@ -324,14 +325,15 @@ func _add_land(world: WorldMap, materials: Dictionary) -> void:
 		body.add_child(shape)
 
 
-## Trees: a trunk to hide behind, and a crown that thins out over the player.
+## Trees, built from parts (see TreeKit): a trunk to hide behind, and a crown
+## that thins out over the player.
 func _add_trees(world: WorldMap, materials: Dictionary) -> void:
 	var trees := world.trees_in(chunk)
 	if trees.is_empty():
 		return
-	var trunks := MeshBuilder.new()
-	var crowns := MeshBuilder.new()
-	trunks.color = TRUNK_COLOR
+	var meshes := world.take_tree_meshes(chunk)
+	var trunks: MeshBuilder = meshes[0]
+	var crowns: MeshBuilder = meshes[1]
 	var body := StaticBody3D.new()
 	body.name = "Trees"
 	body.collision_layer = WALL_LAYER
@@ -342,13 +344,6 @@ func _add_trees(world: WorldMap, materials: Dictionary) -> void:
 	cylinder.height = 3.0
 	for tree: Dictionary in trees:
 		var at: Vector2 = tree.at
-		var height: float = tree.height
-		var radius: float = tree.radius
-		trunks.add_box(at - Vector2(WorldMap.TRUNK_RADIUS, 0), at + Vector2(WorldMap.TRUNK_RADIUS, 0), 0.0, height * 0.5, WorldMap.TRUNK_RADIUS * 2.0, Vector2.ZERO, Vector2.ZERO)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = hash(at)
-		crowns.color = CANOPY_COLORS[tree.kind].lightened(rng.randf_range(-0.08, 0.12))
-		_add_crown(crowns, at, radius, height * 0.42, height, rng.randf() * TAU)
 		var shape := CollisionShape3D.new()
 		shape.shape = cylinder
 		shape.position = Vector3(at.x, 1.5, at.y)
@@ -416,24 +411,6 @@ func _add_fences(world: WorldMap) -> void:
 	var material := StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
 	_add_mesh("Fences", boxes.commit(), material, true)
-
-
-## A low-poly crown: two eight-sided cones, joined at the widest ring.
-static func _add_crown(builder: MeshBuilder, at: Vector2, radius: float, bottom: float, top: float, turn: float) -> void:
-	var waist := lerpf(bottom, top, 0.4)
-	var low := Vector3(at.x, bottom, at.y)
-	var high := Vector3(at.x, top, at.y)
-	var ring: Array[Vector3] = []
-	for i in 8:
-		var offset := Vector2.from_angle(turn + TAU * i / 8.0) * radius
-		ring.append(Vector3(at.x + offset.x, waist, at.y + offset.y))
-	for i in 8:
-		var a := ring[i]
-		var b := ring[(i + 1) % 8]
-		var up := (b - a).cross(high - a).normalized()
-		builder.add_triangle(a, b, high, -up if up.y < 0.0 else up, Vector2.ZERO, Vector2.ZERO)
-		var down := (b - a).cross(low - a).normalized()
-		builder.add_triangle(a, low, b, down if down.y < 0.0 else -down, Vector2.ZERO, Vector2.ZERO)
 
 
 static func _add_strip(builder: MeshBuilder, points: PackedVector2Array, half_width: float, height: float) -> void:
@@ -580,6 +557,12 @@ const MINIMAP_PATH := Color(0.42, 0.40, 0.35)
 const MINIMAP_BUILDING := Color(0.78, 0.77, 0.74)
 const MINIMAP_CRATE := Color(0.55, 0.42, 0.28)
 const MINIMAP_TREE := Color(0.20, 0.32, 0.18)
+## Stands out from every building color. Not orange, which at this size looks
+## like the red of a chasing zombie.
+const MINIMAP_DOOR := Color(0.58, 0.16, 0.95)
+## Drawn bigger than life, or a door would be two pixels wide on a phone.
+const MINIMAP_DOOR_LENGTH := 4.5
+const MINIMAP_DOOR_THICKNESS := 3.0
 ## Buildings on the minimap are tinted by use, where Overture knows it.
 const MINIMAP_USES := {
 	"house": Color(0.82, 0.78, 0.70), "residential": Color(0.82, 0.78, 0.70),
@@ -629,14 +612,39 @@ func _add_minimap(world: WorldMap) -> void:
 		for i in range(1, line.size()):
 			if line[i - 1].distance_to(line[i]) > 0.05:
 				add.call(_box_outline(line[i - 1], line[i], 0.6), FENCE_COLORS[fence.kind])
+	minimap_mesh = _flat_mesh(points, colors)
+	points.clear()
+	colors.clear()
+	for id in world.buildings_in(chunk):
+		if world.owners[id] != chunk:
+			continue
+		for wall: Dictionary in world.walls_of(id):
+			# The drawn floor plan of the offline house lists inner doors too.
+			if wall.door and _on_outline(world.buildings[id], (wall.a + wall.b) / 2.0):
+				var at: Vector2 = wall.get("door_at", (wall.a + wall.b) / 2.0)
+				var half: Vector2 = (wall.b - wall.a).normalized() * maxf(MINIMAP_DOOR_LENGTH, wall.get("door_width", 0.0)) / 2.0
+				add.call(_box_outline(at - half, at + half, MINIMAP_DOOR_THICKNESS), MINIMAP_DOOR)
+	minimap_doors = _flat_mesh(points, colors)
+
+
+static func _on_outline(outline: PackedVector2Array, spot: Vector2) -> bool:
+	for i in outline.size():
+		if Geometry2D.get_closest_point_to_segment(spot, outline[i - 1], outline[i]).distance_to(spot) < 0.1:
+			return true
+	return false
+
+
+## Colored triangles for the minimap, or null when there are none.
+static func _flat_mesh(points: PackedVector2Array, colors: PackedColorArray) -> ArrayMesh:
 	if points.is_empty():
-		return
+		return null
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = points
 	arrays[Mesh.ARRAY_COLOR] = colors
-	minimap_mesh = ArrayMesh.new()
-	minimap_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 static func _box_outline(a: Vector2, b: Vector2, thickness: float) -> PackedVector2Array:

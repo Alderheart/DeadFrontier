@@ -40,6 +40,8 @@ const KERB_GAP := {
 const WALL_GAP := {
 	"TrafficLight": 0.4, "StopSign": 0.3, "StreetLight": 0.4, "BusStop": 0.3, "BusShelter": 2.3, "Hydrant": 0.4, "Bench": 1.6, "Mailbox": 1.6,
 }
+## Kinds low enough to stand under the leaves of a tree.
+const LOW: Array[String] = ["Hydrant", "Bench", "Mailbox"]
 ## Things marked within this of a street's edge go in the strip of grass beside
 ## it, since that is where the sidewalk is drawn. See WorldMap._beside_street().
 const SIDEWALK_EDGE := 8.4

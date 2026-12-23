@@ -13,8 +13,11 @@ node server.js            # listens on 127.0.0.1:8070
 | `GET /api/geocode?q=...` | `{ "lat", "lon", "name" }` for an address, or 404 |
 | `GET /api/entrances/14/{x}/{y}.json` | Doors and single trees marked in OpenStreetMap, from Overpass |
 | `GET /api/overture/14/{x}/{y}.json` | Overture buildings (use, height, floors; outlines of ones OpenStreetMap lacks), fences, businesses, and street objects (`street`) |
+| `GET /api/canopy/14/{x}/{y}.json` | Percent tree canopy on a 30 x 30 grid over the tile (USFS NLCD Tree Canopy Cover, contiguous US only), which sets how many trees grow |
 
 Everything fetched is kept in one SQLite database, `cache/backend.sqlite`, through `store.js` (Node's built-in `node:sqlite`). Tiles come from [OpenFreeMap](https://openfreemap.org) and are kept for 30 days, so each one is downloaded once for all players; if OpenFreeMap is down, older tiles are still served. Address lookups go to Nominatim (at most one a second, as its rules ask), with Photon as a backup.
+
+Tree canopy comes from the USDA Forest Service's [NLCD Tree Canopy Cover](https://data.fs.usda.gov/geodata/rastergateway/treecanopycover/) (public domain, 30 m pixels), sampled through its public image service in one request per tile and kept in SQLite (`canopy.js`). Outside the contiguous US there is none, and the game uses its base tree density.
 
 ## Overture Maps
 

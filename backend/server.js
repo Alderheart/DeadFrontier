@@ -9,6 +9,8 @@
 //   GET /api/overture/14/{x}/{y}.json -> { available, buildings, fences, places, street }
 //     building types, heights and floors, fences, businesses and street objects
 //     (traffic lights, stop signs, crossings...) from Overture
+//   GET /api/canopy/14/{x}/{y}.json  -> { available, grid, values }
+//     percent tree canopy on a grid over the tile, from USFS NLCD (canopy.js)
 //
 // Everything fetched is kept in SQLite (store.js), so each tile is downloaded
 // once for every player. Tiles come from OpenFreeMap; addresses go to
@@ -25,6 +27,7 @@ const path = require('node:path');
 const zlib = require('node:zlib');
 const { Store } = require('./store');
 const { Overture } = require('./overture');
+const { Canopy } = require('./canopy');
 
 const PORT = Number(process.env.PORT || 8070);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -43,6 +46,8 @@ const store = new Store(path.join(CACHE, 'backend.sqlite'));
 const moved = store.importFileCache(CACHE);
 if (moved) console.log(`Moved ${moved} cached tiles into SQLite`);
 const overture = new Overture(store, CACHE);
+// tileBounds is a function declaration below, so it is ready here.
+const canopy = new Canopy(store, tileBounds);
 
 // Public Overpass servers, tried in turn. They are often busy or down.
 const OVERPASS = [
@@ -255,6 +260,14 @@ const server = http.createServer(async (request, response) => {
       const size = 1 << ZOOM;
       if (z !== ZOOM || x >= size || y >= size) return sendJson(response, 404, { error: `only zoom ${ZOOM} tiles` });
       return sendJson(response, 200, await entrances(x, y));
+    }
+
+    const trees = url.pathname.match(/^\/api\/canopy\/(\d+)\/(\d+)\/(\d+)\.json$/);
+    if (trees) {
+      const [z, x, y] = trees.slice(1).map(Number);
+      const size = 1 << ZOOM;
+      if (z !== ZOOM || x >= size || y >= size) return sendJson(response, 404, { error: `only zoom ${ZOOM} tiles` });
+      return sendJson(response, 200, await canopy.tile(x, y));
     }
 
     const extra = url.pathname.match(/^\/api\/overture\/(\d+)\/(\d+)\/(\d+)\.json$/);

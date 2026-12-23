@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://clcpw05v3tw5k"
-path="res://.godot/imported/circle.svg-b851d823e6a835a374886aa94ffc02f7.ctex"
+uid="uid://c8rpf0qmeu624"
+path="res://.godot/imported/tap_hint.png-1682ad0d2ff7ac4e33b997484bd67b16.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://ui/circle.svg"
-dest_files=["res://.godot/imported/circle.svg-b851d823e6a835a374886aa94ffc02f7.ctex"]
+source_file="res://ui/tap_hint.png"
+dest_files=["res://.godot/imported/tap_hint.png-1682ad0d2ff7ac4e33b997484bd67b16.ctex"]
 
 [params]
 
@@ -41,6 +41,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false

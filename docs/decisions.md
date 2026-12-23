@@ -10,6 +10,12 @@ The data marks lights, stop signs and crosswalks as points on the middle of the 
 
 Many real stop signs, street lights and hydrants are not in the data, and we do not fill them in.
 
+## 2026-12-22: Tree density comes from the Forest Service's canopy map
+
+The map tiles say where woods and parks are, but not how leafy a street is. The USFS NLCD Tree Canopy Cover map does, at 30 m, and is public domain. LANDFIRE's canopy cover reads 0 in towns, and Overture's land cover is too coarse. The cost is that it covers only the contiguous US.
+
+Canopy only raises the base chances and never lowers them, because density felt low to begin with. A place that is bare, or has no data, still gets the base number of trees. Street trees feel it half as much, because a 30 m map misses many of them.
+
 ## 2026-12-22: Tap to shoot slides the picture, not the camera
 
 To draw the player on the right half, the camera could move aside instead. Then walking north would drift sideways on screen, and tree crowns and walls would hide different things. So the camera stays above the player and only the projection is off-centre. The cost is that tall things at the far left edge lean more.
