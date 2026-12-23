@@ -14,7 +14,7 @@ signal style_changed
 ## "player_at": where the player is drawn, from 0 at the left edge to 1 at the right.
 ## "sprint_at": the middle of the sprint button, from the bottom right corner.
 const STYLES := {
-	"two_sticks": { "name": "Two sticks", "taps": false, "player_at": 0.5, "sprint_at": Vector2(-75, -244) },
+	"two_sticks": { "name": "Two sticks", "taps": false, "player_at": 0.5, "sprint_at": Vector2(-75, -258) },
 	"tap_to_shoot": { "name": "Tap to shoot", "taps": true, "player_at": 0.75, "sprint_at": Vector2(-75, -85) },
 }
 const DEFAULT_STYLE := "two_sticks"
@@ -22,8 +22,11 @@ const SETTINGS := "user://settings.cfg"
 
 const REACH := 60.0
 ## The aim stick is bigger, as it has two tiers: aiming, then firing.
-const AIM_REACH := 69.0
+const AIM_REACH := 79.0
 const DEAD_ZONE := 0.2
+## A finger cannot be felt right up to the edge of the screen, so a full push of
+## the aim stick ends at least this far from it.
+const EDGE_ROOM := 8.0
 ## Made by tools/make_controls.gd.
 const BASE := preload("res://ui/stick_base.png")
 const MOVE_KNOB := preload("res://ui/stick_move.png")
@@ -96,9 +99,10 @@ func _add_finger(index: int, at: Vector2) -> void:
 	var origin := at
 	if not left and not taps:
 		# Keep the whole stick on screen, or a thumb that lands near the edge
-		# could not push far enough that way to fire.
-		var room := Vector2.ONE * AIM_REACH
-		origin = at.clamp(room, size - room)
+		# could not push far enough that way to fire. It moves less than its
+		# reach, so that landing there does not fire by itself.
+		var room := Vector2.ONE * (AIM_REACH + EDGE_ROOM)
+		origin += (at.clamp(room, size - room) - at).limit_length(AIM_REACH * 0.9)
 	_fingers[index] = { "left": left, "origin": origin, "now": at }
 	if taps and not left:
 		player.tap(at)
