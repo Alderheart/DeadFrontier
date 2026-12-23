@@ -92,7 +92,6 @@ Ask Mark when the work reaches one of these. Do not guess.
 
 - How many can be in a group. The server stops at eight for now, only to protect itself.
 - Whether players can hurt each other.
-- What happens when one dies: watch, come back, or be revived. And whether the run ends only when all are dead.
 - What a player keeps from one run to the next.
 - Whether players need accounts, or an invite link and a name are enough.
 - Whether single-player without a connection must keep working.
