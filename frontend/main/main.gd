@@ -210,20 +210,27 @@ func _give_item(item: Item) -> void:
 	if not started:
 		admin.say("Wait until the map has loaded.")
 		return
-	var slot := hud.hotbar.give(item)
-	if slot == -1:
-		admin.say("There is no room for that. The bag is full.")
-	elif slot >= Player.HOTBAR_SLOTS:
-		admin.say("%s is in your bag." % player.items[slot].name)
-	elif slot < Player.WEAPON_SLOTS:
-		admin.say("%s is in slot %d, in your hand." % [player.items[slot].name, slot + 1])
+	var place := hud.hotbar.give(item)
+	if place == Belongings.NOWHERE:
+		admin.say("There is no room for that in what you are wearing.")
+		return
+	var given := player.belongings.at(place).name
+	if Belongings.is_cell(place):
+		admin.say("%s is in your %s." % [given, player.items[place.x].name.to_lower()])
+	elif place.x < Belongings.WEAPON_SLOTS:
+		admin.say("%s is in slot %d, in your hand." % [given, place.x + 1])
+	elif place.x < Belongings.HOTBAR_SLOTS:
+		admin.say("%s is in slot %d." % [given, place.x + 1])
 	else:
-		admin.say("%s is in slot %d." % [player.items[slot].name, slot + 1])
+		admin.say("You are wearing the %s." % given.to_lower())
 
 
 func _on_inventory_toggled(open: bool) -> void:
 	# Lets go of the sticks, as the game will not see the thumbs leave them.
 	touch.enabled = not open
+	# The inventory has no background, so these would show through between its slots.
+	for part: Control in [hud.get_node("Minimap"), hud.gun_panel, hud.vital_bars, hud.hotbar, hud.get_node("Pointer"), hud.message, hud.key_help]:
+		part.modulate.a = 0.0 if open else 1.0
 	_fit_screen()
 
 
