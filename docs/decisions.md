@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-22: Street objects stand at the kerb, not where they are mapped
+
+The data marks lights, stop signs and crosswalks as points on the middle of the road, one for a junction or one for each way in. `StreetObjects` finds the junctions and puts one light at the kerb for each way in, facing the drivers. Hydrants, lamps and mailboxes near a street move into the grass beside it, because our sidewalks are moved too. An object with no room is left out. Traffic is taken to keep right everywhere, so in left-hand countries they stand on the wrong side.
+
+Many real stop signs, street lights and hydrants are not in the data, and we do not fill them in.
+
 ## 2026-12-22: Tree density comes from the Forest Service's canopy map
 
 The map tiles say where woods and parks are, but not how leafy a street is. The USFS NLCD Tree Canopy Cover map does, at 30 m, and is public domain. LANDFIRE's canopy cover reads 0 in towns, and Overture's land cover is too coarse. The cost is that it covers only the contiguous US.

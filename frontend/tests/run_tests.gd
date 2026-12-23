@@ -16,7 +16,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_magazine", "test_shot_effects", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
-			"test_models", "test_running_and_dying", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees"]:
+			"test_street_objects", "test_models", "test_running_and_dying", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -654,6 +654,72 @@ func test_overture() -> void:
 	check(data_fences.size() == 1, "fences from the map are kept")
 	check(not world.is_open(fence_at + Vector2(5, 0), 0.5), "a fence is not open ground")
 	await game_with_fences_check(world)
+
+
+func test_street_objects() -> void:
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
+	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/zelienople_street_objects.json"))
+	var world := WorldMap.new(40.7925, -80.1364)
+	# One of each kind the real tile lacks, and a lamp marked in the middle of Main Street.
+	var spot := func(x: float, y: float) -> Array:
+		var at := world.to_lat_lon(Vector2(x, y))
+		return [at.y, at.x]
+	rows.append_array([{ "cl": "street_lamp", "c": spot.call(4.0, 20.0) }, { "cl": "fire_hydrant", "c": spot.call(18.0, 60.0) },
+			{ "cl": "post_box", "c": spot.call(20.0, 52.0) }, { "cl": "bus_stop", "sh": 1, "c": spot.call(-14.0, 25.0) }])
+	await world.add_tile(Vector2i(4544, 6155), tile, null, [], { "available": true, "street": rows })
+	world.fixed = true
+	var objects := []
+	var crossings := []
+	for chunk: Vector2i in world._chunk_objects:
+		objects.append_array(world.objects_in(chunk))
+	for chunk: Vector2i in world._chunk_crossings:
+		crossings.append_array(world.crossings_in(chunk))
+	var of := func(kind: String) -> Array: return objects.filter(func(o: Dictionary) -> bool: return o.kind == kind)
+	check(StreetObjects.SOLIDS.keys().all(func(kind: String) -> bool: return not of.call(kind).is_empty()), "every kind of street object is placed")
+	check(crossings.size() >= 10, "crosswalks are painted (%d)" % crossings.size())
+	var streets := []
+	for chunk: Vector2i in world._chunk_roads:
+		streets.append_array(world.roads_in(chunk).filter(func(road: Dictionary) -> bool: return not road.footpath))
+	var on_road := func(at: Vector2) -> bool:
+		return streets.any(func(road: Dictionary) -> bool:
+			for i in range(1, road.points.size()):
+				if at.distance_to(Geometry2D.get_closest_point_to_segment(at, road.points[i - 1], road.points[i])) < road.width / 2.0:
+					return true
+			return false)
+	check(not objects.any(func(o: Dictionary) -> bool: return on_road.call(o.at)), "none stands on a road")
+	check(not objects.any(func(o: Dictionary) -> bool: return world.building_at(o.at, 0.2) >= 0), "or in a wall")
+	check(crossings.all(func(c: Dictionary) -> bool: return on_road.call(c.at)), "crosswalks are all on roads")
+	# The lights where Main Street crosses: one for each way in, facing it.
+	var junction := Vector2(-0.5, -12.5)
+	var lights: Array = of.call("TrafficLight").filter(func(o: Dictionary) -> bool: return o.at.distance_to(junction) < 25.0)
+	check(lights.size() == 4, "a junction with one marked point gets a light for each of its four ways in (%d)" % lights.size())
+	check(lights.all(func(o: Dictionary) -> bool: return Vector2(0, -1).rotated(-o.turn).dot(o.at - junction) > 5.0), "and they face the drivers coming in")
+	var trees := world.trees_near(Rect2(junction, Vector2.ZERO).grow(150.0))
+	check(not trees.any(func(t: Dictionary) -> bool: return world._near_object(t.at, 0.6)), "trees leave room for them")
+	var hidden := objects.filter(func(o: Dictionary) -> bool:
+		return not StreetObjects.LOW.has(o.kind) and world.trees_near(Rect2(o.at, Vector2.ZERO).grow(8.0)).any(func(t: Dictionary) -> bool:
+			return t.at.distance_to(o.at) < t.radius))
+	check(hidden.is_empty(), "and no crown hides a sign or light (%d)" % hidden.size())
+	var bare := await fixture_world()
+	check(bare._chunk_objects.is_empty() and bare._chunk_crossings.is_empty(), "without data, none are made up")
+
+	var game := await new_game(7, world)
+	var light: Dictionary = lights[0]
+	var body: Node = game.town.chunks[WorldMap.chunk_of(light.at)].get_node("StreetObjectShapes")
+	check(body.get_child_count() > 0 and game.town.chunks[WorldMap.chunk_of(light.at)].has_node("StreetObjects"), "chunks draw them and make them solid")
+	var middle := Vector3(light.at.x, 1.0, light.at.y)
+	var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
+	var ray := func(mask: int) -> Dictionary:
+		return space.intersect_ray(PhysicsRayQueryParameters3D.create(middle + Vector3(1.5, 0, 0), middle, mask))
+	check(not ray.call(game.player.collision_mask).is_empty(), "they stop the player")
+	check(ray.call(Player.HIT_MASK).is_empty(), "but not bullets")
+	var path: PackedVector2Array = game.town.find_path(Vector3(light.at.x - 2.0, 0, light.at.y), Vector3(light.at.x + 2.0, 0, light.at.y))
+	var nearest := INF
+	for i in range(1, path.size()):
+		nearest = minf(nearest, light.at.distance_to(Geometry2D.get_closest_point_to_segment(light.at, path[i - 1], path[i])))
+	check(path.size() > 2 and nearest > 0.5, "and zombies walk around them (%.1f m)" % nearest)
+	game.free()
 
 
 func game_with_fences_check(world: WorldMap) -> void:

@@ -9,6 +9,9 @@
 [ext_resource type="PackedScene" path="res://models/zombie.glb" id="7"]
 [ext_resource type="Script" path="res://scripts/muzzle_flash.gd" id="8"]
 [ext_resource type="Script" path="res://scripts/bullet_trail.gd" id="9"]
+[ext_resource type="Shader" path="res://shaders/street_object.gdshader" id="street_object"]
+[ext_resource type="Shader" path="res://shaders/road_paint.gdshader" id="road_paint"]
+[ext_resource type="Texture2D" path="res://models/street_objects.png" id="street_objects"]
 
 [sub_resource type="Environment" id="env"]
 background_mode = 1
@@ -16,6 +19,19 @@ background_color = Color(0.05, 0.06, 0.08, 1)
 ambient_light_source = 2
 ambient_light_color = Color(0.55, 0.62, 0.8, 1)
 ambient_light_energy = 0.5
+
+[sub_resource type="ShaderMaterial" id="street_object"]
+shader = ExtResource("street_object")
+shader_parameter/albedo_texture = ExtResource("street_objects")
+
+[sub_resource type="BoxMesh" id="street_object_box"]
+material = SubResource("street_object")
+
+[sub_resource type="ShaderMaterial" id="road_paint"]
+shader = ExtResource("road_paint")
+
+[sub_resource type="BoxMesh" id="road_paint_box"]
+material = SubResource("road_paint")
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1")
@@ -67,6 +83,16 @@ outline_modulate = Color(0, 0, 0, 0.01)
 outline_size = 24
 font_size = 160
 text = "!"
+
+[node name="StreetObject" type="MeshInstance3D" parent="WarmUp"]
+position = Vector3(0, 0.9, 0)
+scale = Vector3(0.02, 0.02, 0.02)
+mesh = SubResource("street_object_box")
+
+[node name="RoadPaint" type="MeshInstance3D" parent="WarmUp"]
+position = Vector3(0, 0.9, 0)
+scale = Vector3(0.02, 0.02, 0.02)
+mesh = SubResource("road_paint_box")
 
 [node name="Zombie" parent="WarmUp" instance=ExtResource("7")]
 transform = Transform3D(0.01, 0, 0, 0, 0.01, 0, 0, 0, 0.01, 0, 0.9, 0)
