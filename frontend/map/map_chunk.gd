@@ -46,6 +46,7 @@ var bushes := PackedVector2Array()
 
 var _jobs: Array[Callable] = []
 var _walls := MeshBuilder.new()
+var _windows := MeshBuilder.new()
 var _floors := MeshBuilder.new()
 var _darkness := MeshBuilder.new()
 var _furniture := MeshBuilder.new()
@@ -184,6 +185,7 @@ func _add_building(world: WorldMap, id: int) -> void:
 	_darkness.add_sides(outline, WALL_HEIGHT + 0.02, Vector2(0, id))
 	var floors := maxi(world.floors_seen(id), plan.levels.size() if plan else 1)
 	for level in floors:
+		_jobs.push_front(_add_windows.bind(world, id, level))
 		var lid: Array[PackedVector2Array] = [plan.upper_outline if level > 0 and world.has_rooms_on(id, level) else outline]
 		if level + 1 < floors:
 			# Only the parts of the house that do not go up any further.
@@ -222,6 +224,11 @@ func _add_shell(world: WorldMap, id: int, level: int) -> void:
 					piece.get("first", false), piece.get("last", false))
 
 
+## One floor's windows. Only drawn: the walls behind them are whole.
+func _add_windows(world: WorldMap, id: int, level: int) -> void:
+	Windows.draw(_windows, world.windows_on(id, level), id, level, world._place_seed(id))
+
+
 ## Where a floor's walls start. Upper ones reach a little below the top of the
 ## ones they stand on, or specks of the dark inside show along the joint.
 static func _wall_foot(level: int) -> float:
@@ -255,11 +262,13 @@ func _add_furniture(world: WorldMap, id: int, level: int) -> void:
 
 func _finish_buildings(materials: Dictionary) -> void:
 	_add_mesh("Walls", _walls.commit(), materials.walls, true)
+	_add_mesh("Windows", _windows.commit(), materials.windows, false)
 	_add_mesh("Floors", _floors.commit(), materials.floors, false)
 	_add_mesh("ClosedFurniture", _furniture.commit(), materials.furniture, false)
 	_add_mesh("ClosedRugs", _rugs.commit(), materials.rugs, false)
 	_add_mesh("Darkness", _darkness.commit(), materials.darkness, false)
 	_walls = null
+	_windows = null
 	_floors = null
 	_darkness = null
 	_furniture = null

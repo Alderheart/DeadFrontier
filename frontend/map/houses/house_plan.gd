@@ -30,6 +30,9 @@ const END_CLEAR := 1.0
 ## "walls": inner walls, plus the outer ones on upper floors, like
 ##   WorldMap.walls_of() with "level" added, and "outer" on the outer ones
 var levels: Array[Dictionary] = []
+## The windows of each floor, ground first, for kinds of building that place their own
+## (see Windows). Empty for houses, whose windows follow from their rooms.
+var windows: Array[Array] = []
 ## The outline of the floors above the ground: the building's own, without its
 ## wings, so their walls stand exactly on the ones below. Empty with one floor.
 var upper_outline := PackedVector2Array()

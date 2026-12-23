@@ -1,0 +1,195 @@
+class_name Windows
+## Where a house's windows go, and how any building's are drawn. They depend only on
+## the building and its place, never on the run. They are only for show: the wall
+## behind each one is whole, so people, bullets and sight stop there as before.
+##
+## A window is { "a", "b": its two ends on the middle line of an outer wall, "out":
+## the way out of the building, "kind": one of KINDS }. A HousePlan that lists its own
+## in `windows` keeps those; houses get theirs from ROOMS. Read them all with
+## WorldMap.windows_on().
+
+## How wide a window is, and how far above the floor it starts and ends. World
+## units. "row" is where it is in windows.png, in pixels from the top.
+const KINDS := {
+	"sash": { "width": 1.6, "bottom": 0.95, "top": 2.7, "row": 0 },
+	"wide": { "width": 3.0, "bottom": 0.95, "top": 2.7, "row": 56 },
+	"small": { "width": 1.0, "bottom": 1.5, "top": 2.6, "row": 112 },
+}
+## The windows each kind of room gets in each stretch of its outer wall: their
+## kind, one for about how much wall, and the most. Rooms not named get none.
+const ROOMS := {
+	"living": ["wide", 5.6, 2], "family": ["wide", 5.6, 2], "sunroom": ["wide", 3.6, 5],
+	"dining": ["sash", 3.4, 2], "kitchen": ["sash", 4.2, 2], "office": ["sash", 3.8, 2],
+	"main_bedroom": ["sash", 3.6, 2], "bedroom": ["sash", 3.8, 2],
+	"bath": ["small", 9.0, 1], "ensuite": ["small", 9.0, 1], "half_bath": ["small", 9.0, 1], "laundry": ["small", 9.0, 1],
+	"hall": ["sash", 9.0, 1], "foyer": ["sash", 9.0, 1], "stairs": ["small", 9.0, 1],
+}
+## For the few houses that are one open space inside.
+const NO_ROOMS := ["sash", 4.0, 4]
+## Wall kept free at a corner, beside a doorway, and beside an inner wall.
+const CORNER_GAP := 0.4
+const ROOM_GAP := 0.25
+## An upstairs window this close to being right above one below moves there.
+const LINE_UP := 1.3
+const STEP := 0.2
+
+## The columns of windows.png, and how common each is among a house's windows. The
+## first three are what a house has; the others are what happened to it since.
+const LOOKS := ["plain", "curtains", "blinds", "broken", "boarded"]
+const BROKEN := 0.1
+const BOARDED := 0.07
+## Pixels to a world unit, and the width of a column.
+const PIXELS := 32.0
+const COLUMN := 96
+const PICTURE_SIZE := Vector2(480, 148)
+## How far the frame and the sill stand out from the wall.
+const FRAME_OUT := 0.06
+const SILL_OUT := 0.17
+const SILL_HEIGHT := 0.1
+const SILL_PAST := 0.08
+
+
+## The windows of one floor of a house, along `walls`, its outer walls there.
+## `below` holds those of the ground floor, to line up with.
+static func place(world: WorldMap, id: int, level: int, walls: Array[Dictionary], below: Array) -> Array[Dictionary]:
+	var plan := world.plan_of(id)
+	var found: Array[Dictionary] = []
+	for wall in walls:
+		var a: Vector2 = wall.a
+		var length := a.distance_to(wall.b)
+		if length < KINDS.small.width + CORNER_GAP * 2.0:
+			continue
+		var along: Vector2 = (wall.b - a) / length
+		var out := along.orthogonal()
+		if Geometry2D.is_point_in_polygon((a + wall.b) / 2.0 + out * 0.05, world.buildings[id]):
+			out = -out
+		for stretch: Dictionary in _stretches(plan, level, wall, length, along, out):
+			var rule: Array = NO_ROOMS if plan == null else ROOMS.get(stretch.type, [])
+			if rule.is_empty():
+				continue
+			var kind: String = rule[0]
+			var room: float = stretch.to - stretch.from
+			if kind == "wide" and room < KINDS.wide.width:
+				kind = "sash"
+			var width: float = KINDS[kind].width
+			if room < width:
+				continue
+			var count := clampi(roundi(room / rule[1]), 1, mini(rule[2], floori(room / (width + ROOM_GAP * 2.0)) + 1))
+			if count * (width + ROOM_GAP) > room + ROOM_GAP:
+				count -= 1
+			var free_from: float = stretch.from
+			for i in count:
+				var at: float = stretch.from + room * (i + 0.5) / count
+				var latest: float = stretch.to - (count - 1 - i) * (width + ROOM_GAP) - width / 2.0
+				at = clampf(_lined_up(a + along * at, along, below, at), free_from + width / 2.0, latest)
+				free_from = at + width / 2.0 + ROOM_GAP
+				var middle := a + along * at
+				# Houses that share a wall have none in it.
+				if world.is_built_up(id, middle, out):
+					continue
+				found.append({ "a": middle - along * width / 2.0, "b": middle + along * width / 2.0, "out": out, "kind": kind })
+	return found
+
+
+## The stretches of a wall that belong to one room each and are clear of corners
+## and doorways, as { "type", "from", "to" }, measured from the wall's start.
+static func _stretches(plan: HousePlan, level: int, wall: Dictionary, length: float, along: Vector2, out: Vector2) -> Array[Dictionary]:
+	var stretches: Array[Dictionary] = []
+	var last_room := {}
+	var steps := maxi(ceili(length / STEP), 1)
+	for i in steps:
+		var from := length * i / steps
+		var to := length * (i + 1) / steps
+		var spot: Vector2 = wall.a + along * (from + to) / 2.0 - out * 0.4
+		var room := plan.room_at(spot, level) if plan else {}
+		if stretches.is_empty() or not is_same(room, last_room):
+			stretches.append({ "type": room.get("type", ""), "from": from + ROOM_GAP, "to": to - ROOM_GAP })
+			last_room = room
+		else:
+			stretches[-1].to = to - ROOM_GAP
+	stretches[0].from = CORNER_GAP
+	stretches[-1].to = length - CORNER_GAP
+	if not wall.door:
+		return stretches
+	var door: float = (wall.door_at - wall.a).dot(along)
+	var half: float = wall.get("door_width", WorldMap.DOOR_WIDTH) / 2.0 + CORNER_GAP
+	var clear: Array[Dictionary] = []
+	for stretch in stretches:
+		if stretch.from < door + half and stretch.to > door - half:
+			clear.append({ "type": stretch.type, "from": stretch.from, "to": door - half })
+			clear.append({ "type": stretch.type, "from": door + half, "to": stretch.to })
+		else:
+			clear.append(stretch)
+	return clear
+
+
+## `at`, or where along the wall it is right above a window below that is close by.
+static func _lined_up(middle: Vector2, along: Vector2, below: Array, at: float) -> float:
+	var best := LINE_UP
+	var move := 0.0
+	for window: Dictionary in below:
+		var off: Vector2 = (window.a + window.b) / 2.0 - middle
+		if absf(off.dot(along.orthogonal())) < 0.1 and absf(off.dot(along)) < best:
+			best = absf(off.dot(along))
+			move = off.dot(along)
+	return at + move
+
+
+## Draws the windows of one floor on both faces of their walls. The floor and the
+## building's number go in UV, as for walls, and the place in windows.png in UV2.
+static func draw(builder: MeshBuilder, windows: Array, id: int, level: int, seed_value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed_value, "windows"])
+	# One household, so mostly one taste.
+	var usual := rng.randi_range(0, 2)
+	rng.seed = hash([seed_value, "windows", level])
+	var floor_at := level * HousePlan.FLOOR_HEIGHT
+	var tag := Vector2(level, id)
+	for window: Dictionary in windows:
+		var luck := rng.randf()
+		var other := rng.randi_range(0, 2)
+		var look := 4 if luck < BOARDED else 3 if luck < BOARDED + BROKEN else usual if luck < 0.75 else other
+		var kind: Dictionary = KINDS[window.kind]
+		var size := Vector2(kind.width, kind.top - kind.bottom) * PIXELS
+		var picture := Rect2(Vector2(look * COLUMN, kind.row) / PICTURE_SIZE, size / PICTURE_SIZE)
+		var bottom: float = floor_at + kind.bottom
+		var top: float = floor_at + kind.top
+		for side: float in [1.0, -1.0]:
+			var out: Vector2 = window.out * side
+			_add_face(builder, window.a, window.b, out, bottom, top, tag, picture)
+			_add_sill(builder, window.a, window.b, out, bottom, tag, picture)
+
+
+static func _add_face(builder: MeshBuilder, a: Vector2, b: Vector2, out: Vector2, bottom: float, top: float, tag: Vector2, picture: Rect2) -> void:
+	var face := MapChunk.WALL_THICKNESS / 2.0
+	var near := [a + out * face, b + out * face]
+	var far := [a + out * (face + FRAME_OUT), b + out * (face + FRAME_OUT)]
+	var normal := Vector3(out.x, 0, out.y)
+	var low := [Vector3(far[0].x, bottom, far[0].y), Vector3(far[1].x, bottom, far[1].y)]
+	var high := [Vector3(far[0].x, top, far[0].y), Vector3(far[1].x, top, far[1].y)]
+	var ends := [Vector2(picture.position.x, picture.end.y), picture.end, Vector2(picture.end.x, picture.position.y), picture.position]
+	_add_quad(builder, [low[0], low[1], high[1], high[0]], normal, tag, ends)
+	# The frame's top and sides, all in the color of its first pixel.
+	var paint := picture.position + Vector2(1.5, 1.5) / PICTURE_SIZE
+	var plain := [paint, paint, paint, paint]
+	_add_quad(builder, [high[0], high[1], Vector3(near[1].x, top, near[1].y), Vector3(near[0].x, top, near[0].y)], Vector3.UP, tag, plain)
+	for i in 2:
+		var side := (b - a).normalized() * (i * 2 - 1)
+		_add_quad(builder, [low[i], high[i], Vector3(near[i].x, top, near[i].y), Vector3(near[i].x, bottom, near[i].y)], Vector3(side.x, 0, side.y), tag, plain)
+
+
+static func _add_sill(builder: MeshBuilder, a: Vector2, b: Vector2, out: Vector2, top: float, tag: Vector2, picture: Rect2) -> void:
+	var paint := picture.position + Vector2(1.5, 1.5) / PICTURE_SIZE
+	var past := (b - a).normalized() * SILL_PAST
+	var near := out * MapChunk.WALL_THICKNESS / 2.0
+	var far := near + out * SILL_OUT
+	builder.add_block([a - past + far, b + past + far, b + past + near, a - past + near], top - SILL_HEIGHT, top, tag, paint)
+
+
+static func _add_quad(builder: MeshBuilder, corners: Array, normal: Vector3, tag: Vector2, uv2s: Array) -> void:
+	for i: int in [0, 1, 2, 0, 2, 3]:
+		builder.vertices.append(corners[i])
+		builder.normals.append(normal)
+		builder.colors.append(Color.WHITE)
+		builder.uvs.append(tag)
+		builder.uv2s.append(uv2s[i])
