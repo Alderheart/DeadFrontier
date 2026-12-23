@@ -18,6 +18,8 @@ const PLANT_SPEED := 12.0
 const LOST := 0.7
 ## The most a gun carried on the run drifts to either side, in radians.
 const DRIFT := 0.07
+## How far the upper body moves to show what is in hand to the player's own eyes.
+const RAISED := Vector3(0.05, 0.1, 0.0)
 const LEGS := [["thigh_R", "shin_R", "foot_R"], ["thigh_L", "shin_L", "foot_L"]]
 
 ## How far the upper body is turned from the hips, in radians.
@@ -29,6 +31,11 @@ var drift := 0.0
 ## How the upper body is thrown about by a hit: the axis it bends around, as long as
 ## the angle in radians, in the skeleton's space.
 var jolt := Vector3.ZERO
+## How high the eyes are when the player is seen through them, in the skeleton's space,
+## or else 0. The upper body then turns around them by `pitch` radians, so that the arms
+## stay where they are on the screen.
+var eyes := 0.0
+var pitch := 0.0
 ## True while the player stands still.
 var standing := true
 ## Steps taken to turn on the spot.
@@ -57,6 +64,8 @@ func _process_modification_with_delta(delta: float) -> void:
 	if not jolt.is_zero_approx():
 		for bone: String in ["spine", "chest", "head"]:
 			_turn(skeleton, skeleton.find_bone(bone), Basis(jolt.normalized(), jolt.length() / 3.0))
+	if eyes > 0.0:
+		_follow_eyes(skeleton)
 	_time += delta
 	if drift > 0.0:
 		# Two slow waves that never line up the same way twice, so no pattern shows.
@@ -72,6 +81,17 @@ func _process_modification_with_delta(delta: float) -> void:
 	_planted = move_toward(_planted, float(standing), PLANT_SPEED * delta)
 	if _planted > 0.0:
 		_step(skeleton, delta)
+
+
+func _follow_eyes(skeleton: Skeleton3D) -> void:
+	var chest := skeleton.find_bone("chest")
+	var pose := skeleton.get_bone_global_pose(chest)
+	var turn := Basis(Vector3.UP, twist)
+	var middle := Vector3(0, eyes, 0)
+	var tilt := Basis(turn * Vector3.RIGHT, pitch)
+	pose.origin = middle + tilt * (pose.origin + turn * RAISED - middle)
+	pose.basis = tilt * pose.basis
+	skeleton.set_bone_global_pose(chest, pose)
 
 
 ## Where the animation has a foot, in the world as drawn this frame.

@@ -52,6 +52,8 @@ const TIPS := {"melee": Vector3(0, -0.045, -0.265), "knife": Vector3(0, -0.045, 
 const HOLDS := ["", "rifle_"]
 ## The pistol model is drawn at the size of an M1911, in meters.
 const PISTOL_LENGTH := 0.216
+## How far the end of a gun is from the wrist, as a share of its real length.
+const MUZZLE_SHARE := 1.0
 const ARM_BONES := ["upper_arm_R", "forearm_R", "hand_R", "upper_arm_L", "forearm_L", "hand_L"]
 ## The dying animation takes this long. In between these times it falls from the
 ## knees to the ground.
@@ -94,6 +96,13 @@ var run_speed := 2.0
 var aiming := false
 ## True when the gun follows a mouse, so the chest must keep up with it.
 var tracking := false
+## Seen through the player's own eyes: the upper body follows the head up and down.
+var first_person := false:
+	set(value):
+		first_person = value
+		_joints.eyes = Player.EYE_HEIGHT / scale.y if value else 0.0
+## How far up the player looks then, in radians.
+var pitch := 0.0
 var _aim := 0.0
 ## What the arms are doing: "gun", "rifle", "melee" or "empty", and how far each of
 ## the others is blended in over the first.
@@ -130,6 +139,8 @@ var _fall_slope := 0.0
 var _tree := AnimationTree.new()
 var _joints := PlayerJoints.new()
 var _trail := SwingTrail.new()
+## The right hand, which moves with the bones.
+var _hand := BoneAttachment3D.new()
 
 @onready var _player: Node3D = get_parent()
 @onready var _pistol: MeshInstance3D = $Model/Skeleton3D/Pistol
@@ -142,12 +153,11 @@ var _trail := SwingTrail.new()
 func _ready() -> void:
 	$Model/Skeleton3D.add_child(_joints)
 	_dress()
-	var hand := BoneAttachment3D.new()
-	hand.bone_name = "hand_R"
-	$Model/Skeleton3D.add_child(hand)
+	_hand.bone_name = "hand_R"
+	$Model/Skeleton3D.add_child(_hand)
 	_trail.tip = Node3D.new()
 	_trail.tip.position = TIPS.melee
-	hand.add_child(_trail.tip)
+	_hand.add_child(_trail.tip)
 	add_child(_trail)
 	_hips = _player.global_rotation.y
 	_chest = _hips
@@ -231,6 +241,7 @@ func _physics_process(delta: float) -> void:
 	_chest_speed = chest.y
 	_joints.twist = _chest - _hips
 	_joints.standing = standing
+	_joints.pitch = pitch
 	var lean := 0.0 if standing or aiming else clampf(_hips_speed * LEAN, -MAX_LEAN, MAX_LEAN)
 	_joints.lean = lerpf(_joints.lean, lean, 1.0 - exp(-10.0 * delta))
 	_place()
@@ -256,6 +267,12 @@ func _place() -> void:
 ## The way the chest and gun point, level with the ground.
 func facing() -> Vector3:
 	return Vector3.FORWARD.rotated(Vector3.UP, _chest)
+
+
+## Where the barrel of the gun in hand ends, as drawn.
+func muzzle_of(gun: Gun) -> Vector3:
+	var hand := _hand.global_transform
+	return hand.origin - hand.basis.z.normalized() * gun.real_length() * MUZZLE_SHARE
 
 
 func _process(delta: float) -> void:
@@ -430,6 +447,7 @@ func _mesh(part: String) -> MeshInstance3D:
 ## the hips faced, on ground that rises by `slope` radians that way.
 func die(turn: float, slope: float) -> void:
 	_dying = 0.0
+	_joints.pitch = 0.0
 	_trail.striking = false
 	_fall_from = _hips
 	_fall_turn = turn
