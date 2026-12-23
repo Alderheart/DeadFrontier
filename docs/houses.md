@@ -52,6 +52,10 @@ What the map calls a building decides its layout (`KIND_OF_USE` and `KIND_OF_CLA
 
 Wide buildings get more halls, about one every 15 m. Very big ones get bigger rooms instead of more. Wings that stick out get a hall of their own if they are big enough.
 
+## Roofs
+
+[`roof_maker.gd`](../frontend/map/houses/roof_maker.gd) makes the roof from the outline alone, and its opening comment gives the steps. Each wing is a block with a roof of its own, which runs into the main one. Where only the ground floor goes further out, that part gets a low roof against the wall above. The shape, tiles and color depend only on the place. The numbers to change are the constants at the top of the file.
+
 ## Furniture
 
 [`furniture_rules.gd`](../frontend/map/houses/furniture_rules.gd) lists every kind of furniture with the room types it may stand in, how likely it is there and how many fit. `furniture.gd` lays each room out from the run's seed: first what such a room always has, then extras in an order the seed picks, until about a third of the floor is taken. The rooms themselves stay the same every run; only what is in them changes.

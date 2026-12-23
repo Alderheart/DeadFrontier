@@ -1,5 +1,5 @@
 extends SceneTree
-## Makes the ground, tree, plant, rug and backyard textures in res://map. Run:
+## Makes the ground, tree, plant, rug, backyard and roof textures in res://map. Run:
 ##   tools/godot.sh --script res://tools/make_textures.gd
 ##
 ## Each texture is 64 x 64 pixels, drawn as pixel art from a small palette, and
@@ -14,6 +14,7 @@ func _init() -> void:
 	_save_grass([Color("2f4424"), Color("38512a"), Color("415d2f"), Color("4b6a34"), Color("56763b"), Color("638444")])
 	_save_plants()
 	_save_rugs()
+	_save_roof_tiles()
 	_save_yard()
 	_save("ground/asphalt", _asphalt(), [Color("55595d"), Color("5e6266"), Color("676b6e"), Color("707477"), Color("7d8083"), Color("95989a")])
 	_save("ground/concrete", _concrete(), [Color("6e6a62"), Color("7a766d"), Color("858178"), Color("8f8b82"), Color("9a968c")])
@@ -565,6 +566,71 @@ func _ship_sky(at: Vector2i, size: Vector2i) -> Color:
 	if cloud > 0.62:
 		return Color("e9e0cb")
 	return Color("6f93a8").lerp(Color("c9c3a8"), float(at.y) / size.y)
+
+
+# --- Roofs ---
+
+const ROOF_SIZE := 128
+## Each kind of roof tile: the least and most pixels from one row to the next, and
+## across a tile. In the order of RoofMaker.Cover.
+const ROOF_TILES := [[5, 7, 5, 12], [8, 11, 8, 17], [9, 10, 7, 9]]
+
+
+## A square for each kind of roof tile, and one of gravel for flat roofs, side by
+## side. These are not colors: see houses/roof.gdshader for what they hold.
+func _save_roof_tiles() -> void:
+	var picture := Image.create(ROOF_SIZE * (ROOF_TILES.size() + 1), ROOF_SIZE, false, Image.FORMAT_RGB8)
+	for kind in ROOF_TILES.size():
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 90 + kind
+		var number := 0
+		var rows := _roof_cuts(rng, ROOF_TILES[kind][0], ROOF_TILES[kind][1])
+		for row in rows.size() - 1:
+			var cuts := _roof_cuts(rng, ROOF_TILES[kind][2], ROOF_TILES[kind][3])
+			# Each row starts somewhere else, so its joints are not above the last row's.
+			var shift := rng.randi_range(0, ROOF_SIZE - 1)
+			for i in cuts.size() - 1:
+				number += 1
+				# A few hang a pixel lower or higher than the rest of their row.
+				var slip := 1 if kind < 2 and rng.randf() < 0.22 else 0
+				_paint_roof_tile(picture, kind, Rect2i(cuts[i] + shift, rows[row], cuts[i + 1] - cuts[i], rows[row + 1] - rows[row]), number * 37 % 256, slip)
+	for y in ROOF_SIZE:
+		for x in ROOF_SIZE:
+			var light := 0.55 + (_hash(x, y, 95) - 0.5) * 0.22 + (_noise(x / 2.0, y / 2.0, 8, 96) - 0.5) * 0.06
+			picture.set_pixel(ROOF_SIZE * ROOF_TILES.size() + x, y, Color(snappedf(light, 0.06), _hash(x, y, 97), 0.0))
+	_write(picture, "houses/roof_tiles")
+
+
+## Cuts the width of a square into pieces of random size, from `least` to `most`.
+func _roof_cuts(rng: RandomNumberGenerator, least: int, most: int) -> PackedInt32Array:
+	var cuts := PackedInt32Array([0])
+	while ROOF_SIZE - cuts[-1] > most:
+		var next := cuts[-1] + rng.randi_range(least, most)
+		# The rest must still be enough for a whole one.
+		cuts.append(mini(next, ROOF_SIZE - least))
+	cuts.append(ROOF_SIZE)
+	return cuts
+
+
+func _paint_roof_tile(picture: Image, kind: int, box: Rect2i, number: int, slip: int) -> void:
+	for y in box.size.y:
+		for x in box.size.x:
+			var light := 0.62 + (_hash(box.position.x + x, box.position.y + y, 91) - 0.5) * 0.1
+			var from_foot := box.size.y - 1 - y - slip
+			if kind == 2:
+				# Round, so it is lightest left of its middle.
+				var across := (x + 0.5) / box.size.x
+				light = 0.36 + 0.42 * sin(PI * clampf(across * 1.05, 0.0, 1.0)) - across * 0.1
+			if x == 0:
+				light *= 0.62 # the gap to the next one
+			if y == 0:
+				light *= 0.72 # in the shadow of the row above
+			if from_foot == 0:
+				light *= 1.2 # the light catches its lower edge
+			elif from_foot < 0:
+				light *= 0.5
+			var at := box.position + Vector2i(x, y)
+			picture.set_pixel(kind * ROOF_SIZE + at.x % ROOF_SIZE, at.y % ROOF_SIZE, Color(snappedf(clampf(light, 0.0, 1.0), 0.04), number / 255.0, float(at.x >= ROOF_SIZE)))
 
 
 # --- Backyards ---

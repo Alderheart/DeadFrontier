@@ -56,9 +56,11 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **A house has a limited number of each kind of room.** It never has three living rooms, for example.
 - Houses can have a foyer, with a sitting bench and a shoe rack.
 - Each kind of furniture lists the room types it can stand in, and rooms are laid out procedurally from the seed. Couches come in many variations. Other kinds of room stay empty for now.
-- **The inside of a building is noticeably dim, not black, until the player goes in.** Details such as rooms and furniture can be made out, but zombies in there cannot be seen.
+- **The inside of a building is noticeably dim, not black, until the player goes in.** Zombies in there cannot be seen. Mark asked for this before there were roofs. Now the roof covers the rooms, and the dimness shows only through doors.
 - **Hospitals and medical clinics are the real ones.** They come from outside lists of addresses, kept in the backend and placed on the game's map, not from what the map data calls a building.
-- **Buildings with two or more floors show all of them from outside**, until the player goes in. Only walls for now; roofs come later. The walls are seamless: no gaps at corners, and no line or step between floors.
+- **Buildings with two or more floors show all of them from outside**, until the player goes in. The walls are seamless: no gaps at corners, and no line or step between floors.
+- **Every house has a roof that follows its shape.** Not all may be a plain upside-down V: a roof has at least one turn, unless the house really is that simple. They need not be complicated.
+- **Roofs are covered in tiles that vary in color and size.**
 - OpenFreeMap is the base map, with Overture's details layered on top.
 - For testing, Illinois and North Carolina are loaded ahead of time.
 
@@ -120,6 +122,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - The slots in the inventory are 15% smaller than they first were; those looked too big.
 - Tapping a thing in the inventory turns it.
 - Pistols take 2x2 cells of that room, and the hammer 1x3.
+- **The player starts with a pocket knife as the second weapon.** It comes before the hammer: short reach, little damage, fast.
 - The sprint button is on the right side.
 - Top left: the minimap. It shows a zombie only once the player has encountered it. It marks the doors of buildings, and has N, E, S and W on its borders. It is textured pixel art, to match the touch controls.
 - Right of the minimap: the held gun's icon with its magazine, current / maximum. No card behind it.
@@ -183,7 +186,11 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Trees stop bullets. Fences stop people but not bullets.
 - Cars stop people and bullets, but shots pass over a hood or a truck's bed, and zombies see over them. They stand only on streets and in garages, never on a crosswalk, and cannot be driven, searched or blown up.
 - Ammo is unlimited for now; reloading only costs time. Mark's [weapon plan](weapons.md) replaces this with ammo that has weight and cost. An empty hotbar slot cannot fire.
-- Dead zombies in a closed building are hidden like the living ones, because some of them get up. From outside its top floor shows, since there are no roofs. The dimness takes away half the light.
+- Dead zombies in a closed building are hidden like the living ones, because some of them get up. The dimness takes away half the light.
+- Shops, offices, schools, warehouses and big blocks of flats have flat gravel roofs with a low wall round them. Houses, churches, sheds, garages and small blocks of flats have pitched ones.
+- A house that is one plain rectangle gets a gable across its roof, at the front door if it can. Only the smallest, and sheds and garages, go without.
+- Roofs are of shingles, slates or clay tiles, in muted colors picked by the place. They fade away as the player goes in.
+- No gable faces north, where it would hide a player behind the house. That end slopes back instead.
 - Zombies use stairs, both ways. Bullets pass over stair railings.
 - Inside a building, only the floor the player is on is shown.
 - From outside, no building is taller than the three floors that can be climbed inside, even where the real one is. Parts of a house that have only a ground floor stay low.
@@ -207,6 +214,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - A staggered player is pushed back, loses the swing, and cannot attack, reload or sprint until it is over. For 0.7 seconds after that, more hits hurt but do not stagger, so that a crowd cannot hold the player for good.
 - Damage, attack time and stagger: woman 8, 0.9 s, 0.25 s; man 13, 1.2 s, 0.35 s; fat woman 18, 1.5 s, 0.5 s; fat man 26, 1.9 s, 0.65 s. Slower is only about the attack: they walk as fast as before.
 - A melee weapon's power is on the guns' scale, and also sets how far a zombie that lives is pushed. The hammer's is 3.3, which keeps it as it was.
+- The pocket knife does 7 damage: five hits for a male zombie, three for a female. A swing takes 0.4 seconds to the hammer's 0.9 and under half the energy, but its hits stagger and push much less. It is heard from 6 m and takes one cell.
 - The hammer does 20 damage: two hits for a male zombie, one for a female. Blunt weapons stagger for longer; sharp ones can hit three zombies a swing instead of two.
 - An item given in the admin menu is worn or goes in the hotbar if a slot for it is free, or else in the first room there is. A weapon that gets a slot is taken in hand. When all is full, nothing is given.
 - Protection of what is worn adds up, so a new run starts with 4%. The backpack and vest protect from nothing, and come only from the admin menu. That they hold 5x5 and 4x2 cells, and how much each takes when carried, are our numbers.

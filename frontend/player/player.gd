@@ -87,6 +87,8 @@ const VITALS: Array[String] = ["health", "energy", "thirst", "hunger"]
 ## The gun a run starts with, and then the one in hand. With an empty slot
 ## or something else in hand, it stays the last one held.
 @export var gun: Gun
+## The melee weapon a run starts with, in the second slot.
+@export var melee: MeleeWeapon
 
 ## Tests turn this off and call aim_at() themselves.
 var mouse_aim := true
@@ -170,6 +172,7 @@ var _pushed := Vector3.ZERO
 func _ready() -> void:
 	use_vitals({}, {})
 	put_item(0, gun)
+	put_item(1, melee)
 	for gear in OUTFIT:
 		belongings.add(_new_item(gear))
 	model.wear(belongings.outfit())

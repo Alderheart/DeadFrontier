@@ -13,6 +13,7 @@ extends SceneTree
 ## model.
 const PART_FOLDERS := {
 	"Pistol": "res://guns/models", "Rifle": "res://guns/models", "Hammer": "res://items/models",
+	"Knife": "res://items/models",
 	"Backpack": "res://player/clothes", "Vest": "res://player/clothes", "Jacket": "res://player/clothes",
 	"Pants": "res://player/clothes", "Boots": "res://player/clothes",
 	"Jeans": "res://player/clothes", "Cargo_pants": "res://player/clothes", "Tshirt": "res://player/clothes",
@@ -173,9 +174,11 @@ func _player() -> void:
 	_rifle(rifle)
 	var hammer := Sculptor.new()
 	_hammer(hammer)
+	var knife := Sculptor.new()
+	_knife(knife)
 	var parts := {"Woman": _woman(), "Pants": _pants(), "Jeans": _jeans(), "Cargo_pants": _cargo_pants(), "Boots": _boots(),
 		"Tshirt": _tshirt(), "Jacket": _jacket(), "Vest": _vest(),
-		"Backpack": _backpack(), "Pistol": gun, "Rifle": rifle, "Hammer": hammer}
+		"Backpack": _backpack(), "Pistol": gun, "Rifle": rifle, "Hammer": hammer, "Knife": knife}
 
 	var animations := {}
 	animations["idle-loop"] = _animate(2.8, func(t: float) -> Dictionary: return _player_idle_pose(t))
@@ -599,6 +602,25 @@ func _hammer(s: Sculptor) -> void:
 			return Sculptor.hexagon(Vector3(x * (1.0 + (y - 0.03) * 5.0), y, z), wide, deep)
 		s.loft([[claw.call(0.030, -0.270, 0.012, 0.018), hand], [claw.call(0.070, -0.258, 0.011, 0.013), hand],
 			[claw.call(0.112, -0.226, 0.008, 0.007), hand]], steel)
+	s.transform_from(0, Transform3D(Basis(), BONES["hand.R"][1] + Vector3(0, -0.045, 0)))
+
+
+## An open pocket knife, held as the hammer is, with the edge down. Drawn a third
+## larger than life, or nothing of it would show from the camera's height.
+func _knife(s: Sculptor) -> void:
+	var hand := _on("hand.R")
+	var section := func(z: float, bottom: float, top: float, width: float) -> PackedVector3Array:
+		var middle := (top + bottom) / 2.0
+		return PackedVector3Array([Vector3(width * 0.55, bottom, z), Vector3(width, middle, z), Vector3(width * 0.55, top, z),
+			Vector3(-width * 0.55, top, z), Vector3(-width, middle, z), Vector3(-width * 0.55, bottom, z)])
+	var handle := func(p: Vector3, _n: Vector3, noise: float) -> Color:
+		return _shade(STEEL, 0.6, noise) if p.z > 0.045 or p.z < -0.055 else _shade(WALNUT, 0.55, noise)
+	s.loft([[section.call(0.060, -0.010, 0.010, 0.009), hand], [section.call(0.045, -0.015, 0.015, 0.013), hand],
+		[section.call(-0.055, -0.015, 0.015, 0.013), hand], [section.call(-0.070, -0.011, 0.012, 0.010), hand]], handle)
+	var steel := func(p: Vector3, _n: Vector3, noise: float) -> Color:
+		return _shade(STEEL, 0.95 if p.y < -0.003 else 0.75, noise, 0.2)
+	s.loft([[section.call(-0.066, -0.012, 0.012, 0.005), hand], [section.call(-0.140, -0.015, 0.010, 0.005), hand],
+		[section.call(-0.170, -0.009, 0.007, 0.004), hand], [section.call(-0.192, 0.001, 0.004, 0.002), hand]], steel)
 	s.transform_from(0, Transform3D(Basis(), BONES["hand.R"][1] + Vector3(0, -0.045, 0)))
 
 
