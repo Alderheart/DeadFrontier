@@ -42,6 +42,8 @@ const BALL := Vector3(0, -0.09, -0.12)
 const KEYS_PER_LOOP := 20
 ## As long as PlayerModel.DYING_TIME.
 const DYING_SECONDS := 1.3
+const RISING_SECONDS := 2.4
+const RISING_KEYS := 24
 
 # Pixel-art palettes, dark to light.
 const SKIN := ["8a5a40", "a8714f", "c58d67", "dba67e", "ebbf98"]
@@ -76,8 +78,9 @@ const BONE := ["b7ab8c", "d6cbab"]
 
 var _ids := {}
 ## How much further out than in BONES the shoulders and hips sit, in meters, and how
-## far the belly keeps the hands from the middle. Set while making a fat body.
-var _build := {"shoulders": 0.0, "hips": 0.0, "belly": 0.0}
+## far the belly keeps the hands from the middle. "girth" is how much thicker it is
+## when lying down. Set while making a fat body.
+var _build := {"shoulders": 0.0, "hips": 0.0, "belly": 0.0, "girth": 0.0}
 
 
 func _init() -> void:
@@ -86,7 +89,7 @@ func _init() -> void:
 	_player()
 	_zombie_male()
 	_zombie_female()
-	_build = {"shoulders": 0.065, "hips": 0.03, "belly": 0.40}
+	_build = {"shoulders": 0.065, "hips": 0.03, "belly": 0.40, "girth": 0.10}
 	_zombie_fat_male()
 	_zombie_fat_female()
 	quit()
@@ -615,6 +618,11 @@ func _zombie_animations() -> Dictionary:
 		# One second each for winding up, striking and recovering, as in melee_swing.
 		"attack": _animate(3.0, _zombie_attack_pose, 48),
 		"hit": _animate(0.6, _zombie_hit_pose, 24),
+		"rise_back": _animate(RISING_SECONDS, _rising_pose.bind(_rise_from_back), RISING_KEYS),
+		"rise_front": _animate(RISING_SECONDS, _rising_pose.bind(_rise_from_front), RISING_KEYS),
+		"rise_side": _animate(RISING_SECONDS, _rising_pose.bind(_rise_from_side), RISING_KEYS),
+		"rise_slumped": _animate(RISING_SECONDS, _rising_pose.bind(_rise_from_slumped), RISING_KEYS),
+		"rise_leaning": _animate(RISING_SECONDS, _rising_pose.bind(_rise_from_leaning), RISING_KEYS),
 	}
 
 
@@ -1078,6 +1086,167 @@ func _zombie_hit_pose(t: float) -> Dictionary:
 			"L": _hand(Vector3(-0.30, 1.20, -0.46), Vector3(-0.8, -1, 0.2), Vector3(0.1, -0.2, -1), Vector3.UP)},
 		"legs": {"R": _standing("R", 0.20, 0.34, -34), "L": _standing("L", 0.12, -0.12, 14)}}, true)
 	return _between_poses(t, [[0.0, standing, 1.0], [0.14, struck, 0.6], [0.42, reeling, 0.9], [1.0, standing, 1.3], [2.0, standing, 1.0]])
+
+
+## Getting up off the ground. `from` gives the first keys, of which the first is how
+## the body lies while it is dead, and all end the same way: up from a crouch.
+func _rising_pose(t: float, from: Callable) -> Dictionary:
+	var up := _zombie_idle_pose(0.0)
+	for side: String in SIDES:
+		# What _solve() would choose. Named here, since the other poses name theirs.
+		var knee: Vector3 = up.legs[side].turn * Vector3.FORWARD
+		up.legs[side].knee = knee + up.hips_turn * Vector3.FORWARD
+	var crouching := up.duplicate(true)
+	crouching.merge({
+		"hips": Vector3(0.02, -0.46, 0.10), "hips_turn": _turn(-22, 8, -4), "chest_turn": _turn(-62, 12, -6), "head_turn": _turn(-34, 8, 14),
+		"arms": {
+			"R": _hand(Vector3(0.28, 0.24, -0.36), Vector3(0.7, 0.2, 1), Vector3(0.1, -1, -0.4), Vector3(0, 0.4, -1)),
+			"L": _hand(Vector3(-0.24, 0.48, -0.30), Vector3(-0.8, 0.2, 1), Vector3(0, -0.8, -0.6), Vector3(0.3, 0.6, -0.8))}}, true)
+	var heaving := up.duplicate(true)
+	heaving.merge({
+		"hips": Vector3(-0.03, -0.17, 0.05), "hips_turn": _turn(-12, 2, 4), "chest_turn": _turn(-48, -10, 10), "head_turn": _turn(-50, -4, -12),
+		"arms": {
+			"R": _hand(Vector3(0.26, 0.62, -0.34), Vector3(0.5, 0, 1), Vector3(0, -1, -0.2), Vector3(0, 0.2, -1)),
+			"L": _hand(Vector3(-0.28, 0.66, -0.30), Vector3(-0.5, 0, 1), Vector3(0, -1, -0.1), Vector3(0, 0.1, -1))}}, true)
+	var keys: Array = from.call()
+	keys.append_array([[1.45, crouching, 0.9], [1.95, heaving, 0.8], [RISING_SECONDS, up, 0.8], [RISING_SECONDS + 1.0, up, 1.0]])
+	return _between_poses(t * RISING_SECONDS, keys)
+
+
+## On its back, one arm flung out. It sits up with a jerk.
+func _rise_from_back() -> Array:
+	var lying := {
+		"hips": Vector3(0, -0.78 + _build.girth, 0.22), "hips_turn": _turn(90), "chest_turn": _turn(90) * _turn(0, 0, 7), "head_turn": _turn(90) * _turn(6, 48, 10),
+		"arms": {
+			"R": _hand(Vector3(0.66, 0.06, 0.56), Vector3(0.2, -0.2, 1), Vector3(1, 0, -0.5), Vector3(0.4, 0, 1)),
+			"L": _hand(Vector3(-0.06, 0.29 + _build.girth * 1.5, 0.34), Vector3(-1, -0.4, 0), Vector3(1, -0.2, -0.2), Vector3(0, 0.2, 1))},
+		"legs": {
+			"R": {"at": Vector3(0.17, 0.09, -0.56), "turn": _turn(0, -35) * _turn(62), "knee": Vector3(0.5, 1, 0)},
+			"L": {"at": Vector3(-0.26, 0.09, -0.36), "turn": _turn(0, 60) * _turn(40), "knee": Vector3(-1, 0.6, -0.2)}},
+	}
+	var stirring := lying.duplicate(true)
+	stirring.chest_turn = _turn(76) * _turn(0, 0, 3)
+	stirring.head_turn = _turn(44) * _turn(0, 10, 0)
+	var sitting := {
+		"hips": Vector3(0, -0.78 + _build.girth * 0.5, 0.20), "hips_turn": _turn(18), "chest_turn": _turn(-22, 10, 4), "head_turn": _turn(-6, -14, 18),
+		"arms": {
+			"R": _hand(Vector3(0.42, 0.07, 0.30), Vector3(0.8, 0.2, 1), Vector3(0.5, -0.4, -0.6), Vector3(-0.5, 0, -1)),
+			"L": _hand(Vector3(-0.32, 0.34, -0.22), Vector3(-1, -0.2, 0.4), Vector3(0, -0.3, -1), Vector3(0.6, 0.8, 0))},
+		"legs": {
+			"R": {"at": Vector3(0.17, 0.09, -0.32), "turn": _turn(0, -20), "knee": Vector3(0.3, 1, -0.4)},
+			"L": {"at": Vector3(-0.17, 0.09, -0.26), "turn": _turn(0, 18), "knee": Vector3(-0.4, 1, -0.4)}},
+	}
+	return [[0.0, lying, 1.0], [0.35, stirring, 0.7], [0.85, sitting, 1.4]]
+
+
+## On its face. It pushes itself up onto its knees.
+func _rise_from_front() -> Array:
+	var lying := {
+		"hips": Vector3(0, -0.77 + _build.girth, 0.02), "hips_turn": _turn(-90), "chest_turn": _turn(-90) * _turn(0, -4, -6), "head_turn": _turn(-90) * _turn(0, 66, -8),
+		"arms": {
+			"R": _hand(Vector3(0.42, 0.055, -0.68), Vector3(1, 0.2, 0.3), Vector3(0.2, 0, -1), Vector3.LEFT),
+			"L": _hand(Vector3(-0.44, 0.055, 0.04), Vector3(-1, 0.2, -0.3), Vector3(-0.3, 0, 1), Vector3.DOWN)},
+		"legs": {
+			"R": {"at": Vector3(0.15, 0.13, 0.82), "turn": _turn(-155), "knee": Vector3(0.5, -0.7, 0)},
+			"L": {"at": Vector3(-0.26, 0.13, 0.62), "turn": _turn(-155), "knee": Vector3(-1, 0.05, 0)}},
+	}
+	var pushing := lying.duplicate(true)
+	pushing.merge({
+		"hips": Vector3(0, -0.72 + _build.girth * 0.8, 0.06), "hips_turn": _turn(-80), "chest_turn": _turn(-58, 0, -6), "head_turn": _turn(-30, 6, -16),
+		"arms": {
+			"R": _hand(Vector3(0.34, 0.07, -0.46), Vector3(1, 0.4, 0.8), Vector3(0, -0.2, -1), Vector3.LEFT),
+			"L": _hand(Vector3(-0.34, 0.07, -0.38), Vector3(-1, 0.4, 0.8), Vector3(0, -0.2, -1), Vector3.RIGHT)}}, true)
+	var kneeling := {
+		"hips": Vector3(0, -0.44, 0.22), "hips_turn": _turn(-52), "chest_turn": _turn(-68, 6, 4), "head_turn": _turn(-40, 0, 14),
+		"arms": {
+			"R": _hand(Vector3(0.28, 0.08, -0.40), Vector3(1, 0.2, 0.8), Vector3(0, -0.4, -1), Vector3.LEFT),
+			"L": _hand(Vector3(-0.28, 0.08, -0.36), Vector3(-1, 0.2, 0.8), Vector3(0, -0.4, -1), Vector3.RIGHT)},
+		"legs": {
+			"R": {"at": Vector3(0.14, 0.13, 0.50), "turn": _turn(-135), "knee": Vector3(0.15, -0.3, -1)},
+			"L": {"at": Vector3(-0.14, 0.13, 0.48), "turn": _turn(-135), "knee": Vector3(-0.15, -0.3, -1)}},
+	}
+	return [[0.0, lying, 1.0], [0.45, pushing, 0.8], [0.95, kneeling, 1.0]]
+
+
+## Curled up on its left side, its head towards its left. It rolls over its arm to sit.
+func _rise_from_side() -> Array:
+	var down := _turn(0, 0, 84)
+	var lying := {
+		"hips": Vector3(0.26, -0.75 + _build.girth * 0.6, 0.12), "hips_turn": down * _turn(0, 8), "chest_turn": _turn(0, 0, 76) * _turn(-24, 24), "head_turn": _turn(0, 0, 98) * _turn(-34, 14),
+		"arms": {
+			"R": _hand(Vector3(-0.06, 0.07, -0.42), Vector3(0.6, 1, -0.4), Vector3(-0.5, -0.3, -1), Vector3(-1, 0.3, 0.4)),
+			"L": _hand(Vector3(-0.44, 0.06, -0.42), Vector3(0.4, 0, -1), Vector3(-0.8, 0, -0.6), Vector3(0, 1, 0))},
+		"legs": {
+			"R": {"at": Vector3(0.62, 0.12, -0.14), "turn": down * _turn(-30), "knee": Vector3(-0.2, 0.15, -1)},
+			"L": {"at": Vector3(0.80, 0.08, 0.10), "turn": down * _turn(-50), "knee": Vector3(-0.1, 0.05, -1)}},
+	}
+	var stirring := lying.duplicate(true)
+	stirring.chest_turn = _turn(0, 0, 60) * _turn(-20, 10)
+	stirring.head_turn = _turn(0, 0, 44) * _turn(-10, 0)
+	stirring.arms.L = _hand(Vector3(-0.42, 0.06, -0.22), Vector3(-0.6, 0.6, 0.4), Vector3(-0.6, -0.2, -0.8), Vector3(1, 0, -0.6))
+	var sitting := {
+		"hips": Vector3(0.12, -0.74 + _build.girth * 0.5, 0.14), "hips_turn": _turn(-6, 0, 20), "chest_turn": _turn(-34, 0, 26), "head_turn": _turn(-24, 0, 6),
+		"arms": {
+			"R": _hand(Vector3(0.10, 0.10, -0.42), Vector3(1, 0.4, 0.2), Vector3(-0.2, -0.6, -1), Vector3.LEFT),
+			"L": _hand(Vector3(-0.38, 0.07, -0.10), Vector3(-1, 0.3, 0.6), Vector3(-0.3, -0.4, -1), Vector3.RIGHT)},
+		"legs": {
+			"R": {"at": Vector3(0.20, 0.10, -0.26), "turn": _turn(0, -10), "knee": Vector3(0.4, 1, -0.6)},
+			"L": {"at": Vector3(0.12, 0.10, 0.02), "turn": _turn(0, 20, 30), "knee": Vector3(-0.7, 0.3, -1)}},
+	}
+	return [[0.0, lying, 1.0], [0.40, stirring, 0.8], [0.95, sitting, 1.0]]
+
+
+## How far a body with its back to a wall sits forward, for its thicker back.
+func _off_wall() -> Vector3:
+	return Vector3(0, _build.girth * 0.4, -_build.girth)
+
+
+## Sitting against a wall behind it, legs out and chin on its chest. The wall must
+## be Corpse.WALL_GAP behind where it stands.
+func _rise_from_slumped() -> Array:
+	var sitting := {
+		"hips": Vector3(0, -0.80, 0.24) + _off_wall(), "hips_turn": _turn(10), "chest_turn": _turn(-8, 4, 5), "head_turn": _turn(-48, 8, 12),
+		"arms": {
+			"R": _hand(Vector3(0.36, 0.06, 0.02), Vector3(0.8, 0, 1), Vector3(0.3, -0.1, -1), Vector3(1, 0, 0.3)),
+			"L": _hand(Vector3(-0.33, 0.06, 0.06), Vector3(-0.8, 0, 1), Vector3(-0.2, -0.1, -1), Vector3(-1, 0, 0.3))},
+		"legs": {
+			"R": {"at": Vector3(0.21, 0.09, -0.54), "turn": _turn(0, -30) * _turn(64), "knee": Vector3(0.3, 1, 0)},
+			"L": {"at": Vector3(-0.18, 0.09, -0.52), "turn": _turn(0, 34) * _turn(60), "knee": Vector3(-0.4, 1, 0)}},
+	}
+	var stirring := sitting.duplicate(true)
+	stirring.head_turn = _turn(8, -10, -10)
+	stirring.chest_turn = _turn(-2, 0, -2)
+	return [[0.0, sitting, 1.0], [0.45, stirring, 0.8], [1.0, _gathering(), 1.2]]
+
+
+## Against a wall, sagging to its right with its left knee drawn up.
+func _rise_from_leaning() -> Array:
+	var sitting := {
+		"hips": Vector3(0.04, -0.80, 0.24) + _off_wall(), "hips_turn": _turn(8, 0, -8), "chest_turn": _turn(-4, -8, -30), "head_turn": _turn(-26, -16, -52),
+		"arms": {
+			"R": _hand(Vector3(0.56, 0.06, 0.08), Vector3(0.6, 0.2, 1), Vector3(0.8, -0.1, -0.8), Vector3(0.6, 0, 1)),
+			"L": _hand(Vector3(-0.16, 0.50, -0.16), Vector3(-1, 0.2, 0.3), Vector3(0.3, -0.6, -1), Vector3(1, 0.2, 0))},
+		"legs": {
+			"R": {"at": Vector3(0.34, 0.09, -0.48), "turn": _turn(0, -50) * _turn(56), "knee": Vector3(0.6, 1, 0)},
+			"L": {"at": Vector3(-0.17, 0.09, -0.20), "turn": _turn(0, 12), "knee": Vector3(-0.3, 1, -0.5)}},
+	}
+	var stirring := sitting.duplicate(true)
+	stirring.chest_turn = _turn(-6, 0, -12)
+	stirring.head_turn = _turn(2, 8, 8)
+	return [[0.0, sitting, 1.0], [0.45, stirring, 0.8], [1.0, _gathering(), 1.2]]
+
+
+## Drawing its feet in and leaning over them, from sitting.
+func _gathering() -> Dictionary:
+	return {
+		"hips": Vector3(0, -0.70, 0.18) + _off_wall() * 0.5, "hips_turn": _turn(-8), "chest_turn": _turn(-50, 6, 0), "head_turn": _turn(-20, 0, 12),
+		"arms": {
+			"R": _hand(Vector3(0.38, 0.08, 0.00), Vector3(1, 0.3, 0.8), Vector3(0.2, -0.5, -1), Vector3.LEFT),
+			"L": _hand(Vector3(-0.38, 0.08, 0.02), Vector3(-1, 0.3, 0.8), Vector3(-0.2, -0.5, -1), Vector3.RIGHT)},
+		"legs": {
+			"R": {"at": Vector3(0.16, 0.09, -0.14), "turn": _turn(0, -20), "knee": Vector3(0.4, 1, -0.8)},
+			"L": {"at": Vector3(-0.14, 0.09, -0.18), "turn": _turn(0, 14), "knee": Vector3(-0.4, 1, -0.8)}},
+	}
 
 
 ## One heavy rake of the right claw. It rears back with the arm high, which is the

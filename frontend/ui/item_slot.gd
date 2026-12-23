@@ -8,12 +8,16 @@ const ART := {
 	false: [preload("res://ui/slot_item.png"), preload("res://ui/slot_item_chosen.png")],
 	true: [preload("res://ui/slot_weapon.png"), preload("res://ui/slot_weapon_chosen.png")],
 }
+## Thickness of the rim, in pixels of the art. The rest repeats in larger slots.
+const RIM := 4.0
 ## Room between the edge of the slot and the icon, in pixels of the art.
 const MARGIN := 3.5
 
 ## How wide one pixel of the art is drawn.
 var pixel := TouchControls.PIXEL
 var wide := false
+## Set by cover(): it then stands for several cells of the bag.
+var _is_large := false
 ## The key that picks the slot, written in its corner. 0 for none.
 var number := 0
 var item: Item:
@@ -42,8 +46,30 @@ func _init(for_weapon := false, pixel_size := TouchControls.PIXEL) -> void:
 	texture_filter = TEXTURE_FILTER_NEAREST
 
 
+## Makes one slot of several cells of the bag, which are `gap` apart.
+func cover(cells: Vector2i, gap: float) -> void:
+	_is_large = cells != Vector2i.ONE
+	size = room_of(cells, pixel, gap)
+	queue_redraw()
+
+
+static func room_of(cells: Vector2i, pixel_size: float, gap: float) -> Vector2:
+	return Vector2(cells) * (size_of(false, pixel_size) + Vector2.ONE * gap) - Vector2.ONE * gap
+
+
 func _draw() -> void:
-	draw_texture_rect(ART[wide][int(chosen)], Rect2(Vector2.ZERO, size), false)
+	var art: Texture2D = ART[wide][int(chosen)]
+	if _is_large:
+		var steel := StyleBoxTexture.new()
+		steel.texture = art
+		steel.set_texture_margin_all(RIM)
+		steel.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+		steel.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * pixel)
+		draw_style_box(steel, Rect2(Vector2.ZERO, size / pixel))
+		draw_set_transform(Vector2.ZERO)
+	else:
+		draw_texture_rect(art, Rect2(Vector2.ZERO, size), false)
 	if item and item.icon and not lifted:
 		draw_icon(self, item.icon, Rect2(Vector2.ZERO, size).grow(-MARGIN * pixel))
 	if number > 0:

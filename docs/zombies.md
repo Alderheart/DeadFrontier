@@ -14,10 +14,16 @@ Every type's model must hold every clip marked "yes", under exactly this name. A
 | `walk_limp` | yes | 1 s, loops | The same | Hunched, a stiff left leg trailing, one arm reaching |
 | `attack` | yes | 3 s, once: a second each for winding up, striking and recovering | The player is within its type's `attack_range` | It rears back with the right arm high, throws its whole body into one raking blow, and hangs there spent |
 | `hit` | yes | 0.6 s, once | A melee weapon hits it and it lives, or a shot breaks off its attack | Head and chest snap round and back, the arms fly up, and it catches itself on a step back. Not to be confused with `walk_stagger`, which is a way of walking |
+| `rise_back` | yes | 2.4 s, once | A corpse gets up | From flat on its back, sitting up with a jerk |
+| `rise_front` | yes | the same | The same | From its face, pushing itself onto its knees |
+| `rise_side` | yes | the same | The same | From curled up on its left side |
+| `rise_slumped` | yes | the same | The same | From sitting against a wall, legs out, chin on its chest |
+| `rise_leaning` | yes | the same | The same | From sitting against a wall, sagging to one side with a knee up |
 
 - **Walks:** each zombie is given one of the three at random and keeps it, so every type needs all three. Playback speeds up or slows down to match how fast the zombie moves.
 - **Attack:** each second is sped up or slowed down to last as long as that part of the attack, which is a share (`Zombie.ATTACK_SHARES`) of its type's `attack_interval`. The blow lands at 1.5 s in the clip (`Zombie.CONTACT`), so a new attack must reach furthest there. The wind-up is the player's warning, so it must be easy to see from above.
 - **Hit:** stretched to last as long as the weapon staggers (`MeleeWeapon.stagger_time()`). The zombie turns to face the player, is pushed back by `zombie.gd` and can do nothing else. Another hit starts it over. A shot plays it, briefly, only when it breaks off an attack.
+- **Rise:** the first frame is also how a [corpse](game-guide.md#corpses-corpsegd) lies until it gets up, or for good. The last is the start of `idle`. A wall must fit `Corpse.WALL_GAP` behind the sitting ones. A new way of lying goes in `Corpse.LYING` or `SITTING`.
 - **Death has no clip.** The body becomes a [ragdoll](game-guide.md#dead-zombies-ragdollgd) from whatever pose it was in.
 - **Noticing the player or a shot has no clip.** It stands in `idle` for a moment under a "!" or "?".
 
@@ -39,5 +45,5 @@ All types share the same collision shape for now. One that differs in that needs
 - **A new clip for all types:** add it to `_zombie_animations()`, a function that plays it to `ZombieModel`, the table above, and the check in `test_zombie_kinds`.
 - **A new walk** also needs its stride in `ZombieModel.WALKS`, or the feet skate. The test measures it.
 - **A type that moves in its own way**, such as a crawler, can have its own set with the same clip names. Its walks must keep the strides in `WALKS`, which all types share.
-- **A wider body**, like the fat ones: set `_build` in `make_characters.gd` before making it. It moves the shoulders and hips out, and `_make_room()` bends every pose to fit, so the arms reach round the belly and new clips need nothing extra. In `zombie_model.gd`, set how thick its parts are for the ragdoll, as `FAT` does, or the dead body sinks into the ground. The fat bodies still fit the shared collision shape.
+- **A wider body**, like the fat ones: set `_build` in `make_characters.gd` before making it. It moves the shoulders and hips out, and `_make_room()` bends every pose to fit, so the arms reach round the belly and new clips need nothing extra, unless the body lies down: then its `girth` must lift it, as in the `_rise_from_` poses. In `zombie_model.gd`, set how thick its parts are for the ragdoll, as `FAT` does, or the dead body sinks into the ground. The fat bodies still fit the shared collision shape.
 - **Any other skeleton** must keep the bone names, with every bone upright at rest. `PARTS` in `ragdoll.gd` holds the bones' heights, which all types share.
