@@ -10,6 +10,7 @@ const BODIES := {
 	Zombie.Kind.FAT_FEMALE: preload("res://zombies/zombie_fat_female.glb"),
 	Zombie.Kind.MUSCULAR_MALE: preload("res://zombies/zombie_muscular.glb"),
 	Zombie.Kind.MUSCULAR_FEMALE: preload("res://zombies/zombie_muscular_female.glb"),
+	Zombie.Kind.CRAWLER: preload("res://zombies/zombie_crawler.glb"),
 }
 ## How tall each is drawn, next to the player.
 const HEIGHTS := {
@@ -19,12 +20,17 @@ const HEIGHTS := {
 	Zombie.Kind.FAT_FEMALE: 0.94,
 	Zombie.Kind.MUSCULAR_MALE: 1.08,
 	Zombie.Kind.MUSCULAR_FEMALE: 1.0,
+	Zombie.Kind.CRAWLER: 1.0,
 }
 ## Parts of a wide body that are thicker than Ragdoll.PARTS has them, in meters.
 const FAT := {"hips": 0.24, "chest": 0.21, "head": 0.11, "upper_arm_R": 0.075, "upper_arm_L": 0.075,
 	"thigh_R": 0.11, "thigh_L": 0.11, "shin_R": 0.08, "shin_L": 0.08}
 const MUSCULAR := {"hips": 0.13, "chest": 0.17, "head": 0.11, "upper_arm_R": 0.08, "upper_arm_L": 0.08,
 	"forearm_R": 0.06, "forearm_L": 0.06, "thigh_R": 0.09, "thigh_L": 0.09, "shin_R": 0.07, "shin_L": 0.07}
+## How far a crawler's joints go, as in Ragdoll.PARTS. It folds up further than the
+## others, and one that dies outside its joints' limits is flung about by them.
+const CRAWLING_JOINTS := {"chest": [25, 60, 30], "head": [-35, 75, 45], "upper_arm_R": [80, 110, 130], "upper_arm_L": [80, 110, 130],
+	"forearm_R": [0, 145], "forearm_L": [0, 145], "thigh_R": [90, 90, 115], "thigh_L": [90, 90, 115], "shin_R": [-158, 0], "shin_L": [-158, 0]}
 ## Which kinds have parts like that.
 const BUILDS := {
 	Zombie.Kind.FAT_MALE: FAT,
@@ -42,6 +48,9 @@ const WALKS := {
 }
 ## The same for running, which they all do alike.
 const RUN := 0.96 / 0.25
+## What crawlers have instead of walking and running: a run on all fours, and a gallop.
+const SCURRY := 0.72 / 0.28
+const GALLOP := 0.80 / 0.20
 const BLEND_TIME := 0.2
 const ATTACK_BLEND := 0.1
 ## How much bigger people are drawn than they are modelled, as in zombie.tscn.
@@ -49,18 +58,24 @@ const SCALE := 1.21
 
 ## How thick its parts are where that differs from Ragdoll.PARTS, by bone.
 var thickness := {}
+## The same for its joints.
+var joints := {}
 var _player: AnimationPlayer
 var _walk: String
 var _walk_length: float
+var _run: String
 var _run_length: float
 
 
-## Puts on a body, and the way it walks: an index into WALKS.
+## Puts on a body, and the way it walks: an index into WALKS, which means nothing to a crawler.
 func become(kind: Zombie.Kind, walk_index: int) -> void:
 	_put_on(kind)
-	_walk = WALKS.keys()[walk_index]
-	_walk_length = WALKS[_walk] * HEIGHTS[kind] * scale.x
-	_run_length = RUN * HEIGHTS[kind] * scale.x
+	var crawls := kind == Zombie.Kind.CRAWLER
+	var size: float = HEIGHTS[kind] * scale.x
+	_walk = "scurry" if crawls else WALKS.keys()[walk_index]
+	_walk_length = (SCURRY if crawls else WALKS[_walk]) * size
+	_run = "gallop" if crawls else "run"
+	_run_length = (GALLOP if crawls else RUN) * size
 	_player.play("idle")
 	# So that a crowd does not sway in step.
 	_player.seek(randf() * _player.current_animation_length)
@@ -80,6 +95,7 @@ func _put_on(kind: Zombie.Kind) -> void:
 	body.scale = Vector3.ONE * HEIGHTS[kind]
 	add_child(body)
 	thickness = BUILDS.get(kind, {})
+	joints = CRAWLING_JOINTS if kind == Zombie.Kind.CRAWLER else {}
 	_player = body.get_node("AnimationPlayer")
 
 
@@ -92,12 +108,12 @@ func walk(speed: float) -> void:
 
 
 func run(speed: float) -> void:
-	_play("run", speed / _run_length)
+	_play(_run, speed / _run_length)
 
 
 ## True while walking or running.
 func is_moving() -> bool:
-	return _player.assigned_animation in [_walk, "run"]
+	return _player.assigned_animation in [_walk, _run]
 
 
 ## Shows one part of an attack, stretched to last some seconds: 0 winding up,
