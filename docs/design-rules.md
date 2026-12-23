@@ -147,7 +147,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Picking a lock** takes two tools, one for each thumb: a wrench that turns the lock, and a pick that moves in and out. It has levels of difficulty.
 - **Starting a car** is moving the key to its slot and then turning it.
 - **The lock pick is an item**, drawn with the item painter like the weapons. It comes from the admin menu for now.
-- **The admin menu can put a working car near the player.** It is locked: its lock has to be picked to get in, and then it can be started. Driving comes later.
+- **The admin menu can put a working car near the player.** It is locked: its lock has to be picked to get in, and then it can be started and driven.
+- **Working cars can be driven**, with touch and with mouse and keyboard.
 
 ## Admin site
 
@@ -249,7 +250,13 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Only working cars open interactions so far. The wrecks on the street and all doors stay as they were. Both minigames can also be tried from Minigames in the admin menu.
 - A lock pick works from the hands or a pocket, and is not used up. Working cars have locks of level 2, and each its own. The key is in the car.
 - A working car stands on the street if there is one near, and can be any of the five kinds, in a color by chance. Once unlocked it stays so. The engine keeps running after the player gets out, and nothing turns it off yet.
-- A player in a car is not drawn, and zombies can still hurt them through the door.
+- A player in a car is not drawn, and zombies can still hurt them through the driver's door. Being hit does not throw them off balance there, and they cannot shoot, swing or reload.
+- With thumbs, a car goes where the left stick points on the screen, faster the further it is pushed. The sprint button becomes the brake, and held on, reverse: then the tail goes where the stick points. This is the same in both touch styles. With keys, W and S are the pedals and A and D turn the wheel, whichever way the car stands.
+- Top speeds are 17 (minivan), 18.5 (pickup), 19 (SUV), 20 (sedan) and 25 m/s (sports car). A sprinting player does 8.6. Heavy cars lose less speed when they hit a zombie.
+- Running over zombies does 7 damage for each m/s above 4, so 9 m/s kills a male zombie, 14 a fat one and 24 the strongest. Slower cars only shove them aside. Friends are not hurt.
+- Crashing costs speed but hurts neither the driver nor the car. Walls, trees, wrecks, fences and water stop it. There is no fuel.
+- Zombies hear a car that moves from 20 m.
+- The camera looks ahead of the car, and from up to 1.7 times as far away at top speed. The player can only get out below 2.5 m/s.
 - The game goes on around an open interaction, and the player stands still and can be hurt. A hit does not close it, but dying does.
 - Locks have five levels, from two pins to six. Higher ones also want the wrench and the pins more exactly, and from the third on the pin to lift is not marked until the pick finds it. A pick that slips drops every pin but does not break.
 - The car key has no levels. It is held at START for 0.7 seconds, and springs back to ON when let go sooner.

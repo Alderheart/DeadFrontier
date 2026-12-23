@@ -36,6 +36,25 @@ const RUNNER: Array[String] = [
 	"............##....",
 ]
 
+## A car's brake.
+const PEDAL: Array[String] = [
+	"......####......",
+	"......####......",
+	"......####......",
+	"......####......",
+	"################",
+	"################",
+	"##............##",
+	"################",
+	"################",
+	"##............##",
+	"################",
+	"################",
+	"##............##",
+	"################",
+	".##############.",
+]
+
 ## For the reload button. The tip is stamped in the same place.
 const CARTRIDGE: Array[String] = [
 	".....",
@@ -333,6 +352,12 @@ func _init() -> void:
 	_stamp(sprint, RUNNER, YELLOW)
 	_outline(sprint, [YELLOW])
 	_save("sprint", sprint)
+
+	var brake := _canvas(40)
+	_knob(brake)
+	_stamp(brake, PEDAL, RED)
+	_outline(brake, [RED])
+	_save("brake", brake)
 
 	# A cartridge inside an arrow that goes round, as in most games.
 	var reload := _canvas(40)

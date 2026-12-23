@@ -4,6 +4,16 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: A thumb points where the car goes, and keys turn its wheel
+
+The touch controls could have had a steering wheel and pedals. But the camera always looks north, so in a car that comes down the screen left and right would be swapped for the thumb, and it would take both thumbs all the time. Pointing works like walking. Keys cannot point as finely, so they are pedals and a wheel, as in most games with cars. Mark asked for driving with controls and has not ruled on which.
+
+## 2026-12-23: The driver's phone moves the car
+
+The server could have run the car from the pedals and sent back where it is. Then steering would answer a tenth of a second late, which at 20 m/s is two meters. So it goes as with walking: the phone moves it at once, and the server checks speed and walls. It only checks that the driver's body could go that way, not the whole car, because messages come 20 times a second and corners cut between two of them would throw honest drivers back.
+
+A physics engine's vehicle with springs and tires was the other way to build it. The ground is flat and has no collider, and one body swept along it costs a phone almost nothing.
+
 ## 2026-12-23: First person shows the same world and the same body
 
 Mark asked for a first-person mode for fun. It could have had its own arms and guns fixed to the camera, as most shooters do, but then every new weapon would need a second model and second animations. Instead the camera sits at the eyes of the usual model, whose arms are lifted into view. The cost is that swings, made to be seen from above, partly leave the screen.

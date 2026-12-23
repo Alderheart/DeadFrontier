@@ -21,6 +21,8 @@ const TILT_WAIT := 0.15
 ## Seconds it stays up after the view is clear, so walking behind a wall with
 ## doorways does not make it rock.
 const TILT_HOLD := 0.6
+## How quickly it follows `lead` and `rise`.
+const LEAD_SPEED := 2.2
 ## Through the player's eyes: how far ahead of the middle of the body they are, how wide
 ## they see from top to bottom, in degrees, and where the picture begins. The face is behind
 ## that, so it is not in the way.
@@ -37,6 +39,11 @@ const FALLEN_ROLL := 1.1
 var town: Town
 ## How steeply the camera looks down now, in radians.
 var tilt := USUAL_TILT
+
+## Where to look instead of right at the target, in meters from it, and how many times as
+## far away to be. For a driver, who needs to see what is coming. Both are eased into.
+var lead := Vector3.ZERO
+var rise := 1.0
 
 ## How far left of the player the middle of the view is, in meters.
 var view_shift := 0.0
@@ -55,6 +62,8 @@ var _tilt_goal := USUAL_TILT
 var _tilt_velocity := 0.0
 var _hold_left := 0.0
 var _hidden_for := 0.0
+var _lead := Vector3.ZERO
+var _rise := 1.0
 var _fallen := 0.0
 
 ## Its near plane is far out, just above the tallest trees. Close to the camera it
@@ -79,7 +88,10 @@ func _process(delta: float) -> void:
 		# where it is drawn this frame, not where physics last left it, or it
 		# shakes against the background and looks blurry.
 		var at := target.get_global_transform_interpolated().origin
-		global_position = global_position.lerp(at, 1.0 - exp(-follow_speed * delta))
+		var eased := 1.0 - exp(-LEAD_SPEED * delta)
+		_lead = _lead.lerp(lead, eased)
+		_rise = lerpf(_rise, rise, eased)
+		global_position = global_position.lerp(at + _lead, 1.0 - exp(-follow_speed * delta))
 		_update_tilt(at, delta)
 
 
@@ -113,7 +125,7 @@ func _update_tilt(at: Vector3, delta: float) -> void:
 	var fade := exp(-speed * delta)
 	_tilt_velocity = (_tilt_velocity - speed * push) * fade
 	tilt = clampf(_tilt_goal + (off + push) * fade, USUAL_TILT, MOST_TILT)
-	camera.position = Vector3(0.0, sin(tilt), cos(tilt)) * _distance
+	camera.position = Vector3(0.0, sin(tilt), cos(tilt)) * _distance * _rise
 	camera.rotation.x = -tilt
 
 

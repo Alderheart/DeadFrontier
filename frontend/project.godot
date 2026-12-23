@@ -30,6 +30,7 @@ textures/vram_compression/import_etc2_astc=true
 3d_physics/layer_4="house walls"
 3d_physics/layer_5="water and fences"
 3d_physics/layer_6="ragdoll floor"
+3d_physics/layer_7="cars with a driver, on the server"
 
 [input]
 

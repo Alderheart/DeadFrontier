@@ -3,6 +3,8 @@ extends Survivor
 
 signal health_changed(health: float, max_health: float)
 signal died
+## Dies in a vehicle, and is about to fall beside it.
+signal falls_out
 ## Shot a round that flew to `to`, and hit `zombie` or nobody.
 signal fired(with: Gun, to: Vector3, zombie: Zombie)
 ## Struck with a weapon: [zombie, at] for each one hit.
@@ -100,12 +102,15 @@ var look := Vector2.ZERO
 var trigger_free := true
 ## True while a thumb is on the fire button, which first person has instead of an aim stick.
 var fire_held := false
-## True while the player sits in a vehicle. They are not drawn, but stay where they
-## stood beside it: see Vehicles.
+## True while the player sits in a vehicle, which carries them: see Vehicles. They are
+## not drawn.
 var seated := false:
 	set(value):
 		seated = value
 		model.visible = not value
+## True while the player drives it, so that the move stick steers it and the sprint button
+## is its brake.
+var driving := false
 ## Set by TouchControls. The sticks are in screen space, up to length 1.
 var touch_mode := false
 ## Off while a menu is open, so clicking a button does not waste a round.
@@ -265,15 +270,16 @@ func _physics_process(delta: float) -> void:
 			wanted = Vector3.ZERO
 		elif _swing == Swing.STRIKE:
 			wanted -= global_basis.z * STEP_IN
-	if seated:
-		wanted = Vector3.ZERO # a hit cannot push them away from the car
 	var ease_time := STOP_TIME if wanted == Vector3.ZERO else START_TIME
 	velocity = velocity.lerp(wanted, 1.0 - exp(-delta / ease_time))
 	if velocity.distance_to(wanted) < 0.05:
 		velocity = wanted # the curve alone never quite gets there
-	move_and_slide()
-	if town:
-		global_position.y = town.height_at(global_position)
+	if seated:
+		velocity = Vector3.ZERO # the car moves them, and a hit cannot push them out
+	else:
+		move_and_slide()
+		if town:
+			global_position.y = town.height_at(global_position)
 	model.velocity = velocity
 	model.hold(held)
 	model.wear(belongings.outfit())
@@ -397,7 +403,7 @@ func hold(slot: int) -> void:
 
 
 func can_reload() -> bool:
-	return holding_gun and not is_reloading() and ammo < gun.magazine_size
+	return holding_gun and not seated and not is_reloading() and ammo < gun.magazine_size
 
 
 func reload() -> void:
@@ -717,6 +723,8 @@ func take_damage(amount: float, part := "") -> void:
 		_end_swing()
 		muzzle_flash.hide()
 		_aim_line.hide()
+		if seated:
+			falls_out.emit()
 		var way := _way_to_fall()
 		model.die(way.x, way.y)
 		died.emit()
@@ -726,7 +734,7 @@ func take_damage(amount: float, part := "") -> void:
 ## `push`. It breaks off a swing, and until it ends the player can neither attack,
 ## reload nor sprint.
 func stagger(seconds: float, push: Vector3) -> void:
-	if health <= 0.0 or seconds <= 0.0 or is_staggered() or _steady_left > 0.0:
+	if health <= 0.0 or seated or seconds <= 0.0 or is_staggered() or _steady_left > 0.0:
 		return
 	_stagger_left = seconds
 	_pushed = push

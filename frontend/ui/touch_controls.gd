@@ -62,7 +62,8 @@ var enabled := true:
 		enabled = value
 		if is_node_ready():
 			sprint_button.visible = value
-			reload_button.visible = value
+			sprint_button.queue_redraw() # it may be the brake now, or no longer
+			reload_button.visible = value and not player.driving
 		_release_all()
 
 ## Seen through the player's eyes, a finger on the right turns the head, and a button
@@ -119,8 +120,12 @@ func _add_finger(index: int, at: Vector2) -> void:
 		if not (on_left and _fingers.values().any(func(f: Dictionary) -> bool: return f.left)):
 			_fingers[index] = { "left": on_left, "origin": at, "now": at, "fires": at.distance_to(size + FIRE_AT) < FIRE_RADIUS }
 		return
-	var taps: bool = STYLES[style].taps
+	var taps: bool = STYLES[style].taps and not player.driving
 	var left := _starts_moving(at)
+	if player.driving:
+		left = at.x < size.x / 2.0
+		if not left:
+			return # there is only the brake
 	var taken := _fingers.values().any(func(f: Dictionary) -> bool: return f.left == left)
 	if taps and left and taken:
 		left = false # the stick is in use, so this finger is reaching over to shoot
@@ -176,7 +181,7 @@ static func _saved_style() -> String:
 
 ## Where the player should be drawn across the screen, from 0 to 1.
 func player_at() -> float:
-	return STYLES[style].player_at if player.touch_mode and not first_person else 0.5
+	return STYLES[style].player_at if player.touch_mode and not first_person and not player.driving else 0.5
 
 
 ## Godot mimics a mouse from touches. In browsers some of those events are not
@@ -247,7 +252,7 @@ func _draw() -> void:
 	_draw_stick(true, BASE, MOVE_KNOB, REACH)
 	if first_person:
 		_draw_art(AIM_KNOB_FIRING if player.fire_held else AIM_KNOB, size + FIRE_AT, 1.0 if player.fire_held else RESTING)
-	elif not STYLES[style].taps:
+	elif not STYLES[style].taps and not player.driving:
 		if player.stick_firing:
 			_draw_stick(false, AIM_BASE_FIRING, AIM_KNOB_FIRING, AIM_REACH)
 		else:

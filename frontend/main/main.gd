@@ -185,10 +185,11 @@ func _ready() -> void:
 	vehicles.town = town
 	vehicles.hud = hud
 	vehicles.interactions = interactions
+	vehicles.camera_rig = camera_rig
 	add_child(vehicles)
 	vehicles.begin()
-	vehicles.seated_changed.connect(_update_touch)
 	vehicles.seated_changed.connect(first_person.refresh)
+	vehicles.seated_changed.connect(_on_seated)
 	horde.name = "Horde"
 	horde.town = town
 	horde.run_seed = run_seed
@@ -214,6 +215,7 @@ func play_online() -> void:
 	link.gave_up.connect(_go_alone)
 	link.watching.connect(_watch)
 	link.ended.connect(_on_everyone_died)
+	vehicles.play_online(link)
 	link.start(horde)
 
 
@@ -228,6 +230,7 @@ func _go_alone() -> void:
 	_drop_link()
 	_watch(null)
 	horde.take_over()
+	vehicles.go_alone()
 	_fit_screen()
 	if state == State.DEAD:
 		_show_game_over()
@@ -391,7 +394,15 @@ func _on_interaction_toggled(open: bool) -> void:
 
 ## The sticks are only there while the player can use them.
 func _update_touch() -> void:
-	touch.enabled = state != State.DEAD and not player.seated and not interactions.is_open() and not hud.inventory.is_open() and not settings.is_open()
+	touch.enabled = state != State.DEAD and (not player.seated or player.driving) and not interactions.is_open() and not hud.inventory.is_open() and not settings.is_open()
+
+
+## In or out of a car, or it has started.
+func _on_seated() -> void:
+	_update_touch()
+	_fit_screen()
+	if player.driving and not player.touch_mode:
+		hud.show_message("W to drive, S to brake and reverse, A and D to steer", 6.0)
 
 
 ## Puts a locked car near the player, from the admin menu.
