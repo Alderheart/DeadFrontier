@@ -6,6 +6,9 @@ extends Resource
 
 const FOLDERS: Array[String] = ["res://guns/", "res://items/", "res://gear/"]
 
+## The M1911 is 21.6 cm long and 76 pixels wide: see SCALE_LENGTH in tools/gun-art.
+const METERS_PER_PIXEL := 0.216 / 76.0
+
 @export var id := ""
 @export var name := ""
 @export var icon: Texture2D
@@ -17,6 +20,11 @@ const FOLDERS: Array[String] = ["res://guns/", "res://items/", "res://gear/"]
 var tint := Color.WHITE
 ## True when it stands on its side in gear.
 var turned := false
+
+
+## In meters, for weapons. tools/gun-art draws them all to one scale, so the picture tells.
+func real_length() -> float:
+	return icon.get_width() * METERS_PER_PIXEL
 
 
 ## Weapons have hotbar slots of their own.

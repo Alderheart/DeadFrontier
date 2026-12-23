@@ -163,7 +163,7 @@ Generated files; change the script, not the output:
 | `make_textures.gd` | `map/ground/*.png`, `map/trees/*.png`, `map/plants/plants.png` and `map/houses/rugs.png` |
 | `make_controls.gd` | `gear/*.png`, and `ui/*.png`: the sticks, sprint button, the icons of the player's bars, slots, bag, body and the minimap's frame and marks |
 
-Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/README.md), which is Python and not part of the game. Its `styles.py` holds the one look and the colors all guns share. The steel and wood colors match the characters' in `make_characters.gd`.
+Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/README.md), which is Python and not part of the game. Its `styles.py` holds the one look and the colors all guns share. All weapons are drawn at one scale from their real length, and the game reads that length back from the picture's width (`Item.real_length()`), so do not resize a finished picture. The steel and wood colors match the characters' in `make_characters.gd`.
 
 `player_model.gd` and `zombie_model.gd` play the animations. Speed is matched to the feet by `WALK_LENGTH` and `RUN_LENGTH` for the player, and by `WALKS` and `RUN` for zombies. All zombies share the same bones and set of animations, which is what lets `ragdoll.gd` work on any. Fat and muscular ones have the shoulders and hips further apart.
 

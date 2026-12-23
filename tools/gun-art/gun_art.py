@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Turns a photo of a gun into pixel art for the game. See README.md.
 
-    gun_art.py photos/m1911.jpg --name m1911
-    gun_art.py photos/m1911.jpg --name m1911 --compare
+    gun_art.py photos/m1911.jpg --name m1911 --length 21.6
+    gun_art.py photos/m1911.jpg --name m1911 --length 21.6 --compare
 """
 
 import argparse
@@ -100,6 +100,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("photo", type=Path, help="a side view of the whole gun")
     parser.add_argument("--name", required=True, help="the file name of the finished art, such as m1911")
+    parser.add_argument("--length", type=float, required=True, help="how long the real one is, in centimeters")
     parser.add_argument("--what", default="gun", help="what the AI is told it repaints, such as \"claw hammer\"")
     parser.add_argument("--folder", default="guns", help="the folder in frontend/ for the finished art")
     parser.add_argument("--style", choices=STYLES, default=DEFAULT_STYLE)
@@ -116,7 +117,7 @@ def main() -> None:
     painted = None
     if any(style.redraw for style in chosen.values()):
         painted = redraw_of(cutout, args.name, args.what, args.seed, args.again)
-    arts = {name: pixelate(painted if style.redraw else cutout, style) for name, style in chosen.items()}
+    arts = {name: pixelate(painted if style.redraw else cutout, style, args.length, cutout) for name, style in chosen.items()}
     if args.compare:
         for name, art in arts.items():
             art.save(WORK / f"{args.name}-{name}.png")
