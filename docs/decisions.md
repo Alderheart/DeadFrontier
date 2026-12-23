@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: The game server is this same Godot project, one process for each game
+
+Zombies, paths, houses and combat already exist in GDScript. Rewriting the rules in Node would mean keeping two copies that agree exactly, and letting one player's phone run the game would end it whenever that phone locks. One process for each game means that a crash or a slow moment touches one group. Phones reach it by WebSocket, because browsers have no plain UDP and Cloudflare passes WebSockets through as set up now. The backend starts the processes, so the server needed no new services or ports.
+
+The proposal was that phones send what the player wants to do, and the server moves them. Instead the phone moves its player and the server checks each move. Walking then feels the same as alone on any connection, and there is one way of moving instead of two that must agree. A cheater can at most move at full sprint, not through walls.
+
 ## 2026-12-23: Each game keeps its own version of the map
 
 Everyone in a game must have the same walls, but map data changes: Overture's part of a new area arrives half a minute after the first visitor, and tiles are renewed monthly. The server could have sent finished streets, which would mean building them there and sending far more. Instead it remembers, for each game, a hash of each part of every tile someone asked for, and serves parts by hash. A part is stored once for all games that use it, and since what is at a hash never changes, browsers keep it without asking again. The cost is that the first game in a new area goes without Overture's data to its end.

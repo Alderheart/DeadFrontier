@@ -905,12 +905,20 @@ func take_plants(chunk: Vector2i) -> PlantBed:
 
 
 ## Forgets trees and plants made ahead for chunks the player has left far behind.
-func drop_greenery_beyond(here: Vector2i, reach: int) -> void:
+func drop_greenery_beyond(here: Array[Vector2i], reach: int) -> void:
 	for made: Dictionary in [_tree_meshes, _plant_beds]:
 		for chunk: Vector2i in made.keys():
-			var away: Vector2i = (chunk - here).abs()
-			if maxi(away.x, away.y) > reach:
+			if steps_to_nearest(chunk, here) > reach:
 				made.erase(chunk)
+
+
+## How many chunks away the nearest of some others is, counting corners as one step.
+static func steps_to_nearest(chunk: Vector2i, others: Array[Vector2i]) -> int:
+	var fewest := 1 << 30
+	for other in others:
+		var away := (chunk - other).abs()
+		fewest = mini(fewest, maxi(away.x, away.y))
+	return fewest
 
 
 func _build_tree_meshes(chunk: Vector2i) -> Array:
