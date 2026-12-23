@@ -12,6 +12,8 @@ signal item_picked(item: Item)
 signal body_picked(id: String)
 ## `make` returns the Interaction to try.
 signal interaction_picked(make: Callable)
+## `kind` is one of Vehicle.KINDS.
+signal vehicle_picked(kind: String)
 
 ## Survives restarts and teleports.
 static var invincible := false
@@ -24,6 +26,8 @@ var info: Callable
 var body_buttons := {}
 ## The name of an interaction -> the button that opens it.
 var interaction_buttons := {}
+## A kind of Vehicle -> the button that puts one near the player.
+var vehicle_buttons := {}
 ## Item id -> the button that gives it.
 var item_buttons := {}
 ## Category -> the button that shows it.
@@ -57,6 +61,7 @@ func _init() -> void:
 	_add_zombies(_add_category("Zombies"))
 	_add_world(_add_category("World"))
 	_add_interactions(_add_category("Minigames"))
+	_add_vehicles(_add_category("Cars"))
 	_status = Label.new()
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.modulate = Color(1, 0.85, 0.5)
@@ -206,6 +211,16 @@ func _add_interactions(page: VBoxContainer) -> void:
 		add.call(line, "Lock %d" % level, str(level), func() -> Interaction: return LockPicking.new(level, randi()))
 	page.add_child(heading("Start a car"))
 	add.call(page, "Car key", "Car key", func() -> Interaction: return CarKey.new())
+
+
+func _add_vehicles(page: VBoxContainer) -> void:
+	page.add_child(heading("Put a working car near you, locked"))
+	for kind: String in Vehicle.KINDS:
+		var pick := button(Vehicle.KINDS[kind])
+		pick.pressed.connect(func() -> void: vehicle_picked.emit(kind))
+		page.add_child(pick)
+		vehicle_buttons[kind] = pick
+	page.add_child(heading("Pick the lock to get in. The lock pick is under Items."))
 
 
 ## Shows a line in the menu until something else is said or shown.

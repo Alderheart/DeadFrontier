@@ -15,6 +15,7 @@
 [ext_resource type="Shader" path="res://map/ground/road_paint.gdshader" id="road_paint"]
 [ext_resource type="Texture2D" path="res://map/street/street_objects.png" id="street_objects"]
 [ext_resource type="Shader" path="res://map/street/car.gdshader" id="car"]
+[ext_resource type="BoxMesh" path="res://vehicles/exhaust_mesh.tres" id="exhaust"]
 [ext_resource type="Texture2D" path="res://map/street/cars.png" id="cars"]
 [ext_resource type="Shader" path="res://map/houses/furniture.gdshader" id="furniture"]
 [ext_resource type="Texture2D" path="res://map/houses/furniture.png" id="furniture_texture"]
@@ -122,6 +123,11 @@ mesh = SubResource("street_object_box")
 position = Vector3(0, 0.9, 0)
 scale = Vector3(0.02, 0.02, 0.02)
 mesh = SubResource("car_box")
+
+[node name="Exhaust" type="MeshInstance3D" parent="WarmUp"]
+position = Vector3(0, 0.9, 0)
+scale = Vector3(0.02, 0.02, 0.02)
+mesh = ExtResource("exhaust")
 
 [node name="Furniture" type="MeshInstance3D" parent="WarmUp"]
 position = Vector3(0, 0.9, 0)

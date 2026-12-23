@@ -1,0 +1,9 @@
+[gd_resource type="BoxMesh" format=3]
+
+[sub_resource type="StandardMaterial3D" id="smoke"]
+shading_mode = 0
+albedo_color = Color(0.62, 0.63, 0.65, 1)
+
+[resource]
+material = SubResource("smoke")
+size = Vector3(0.16, 0.16, 0.16)

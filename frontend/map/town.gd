@@ -430,12 +430,27 @@ func _build(chunk: Vector2i) -> void:
 func _add_chunk(node: MapChunk) -> void:
 	add_child(node)
 	chunks[node.chunk] = node
+	_join_sides(node.chunk)
+	chunk_built.emit(node.chunk)
+
+
+func _join_sides(chunk: Vector2i) -> void:
 	for axis in 2:
 		var step := Vector2i.RIGHT if axis == 0 else Vector2i.DOWN
-		for first: Vector2i in [node.chunk - step, node.chunk]:
+		for first: Vector2i in [chunk - step, chunk]:
 			if chunks.has(first) and chunks.has(first + step):
 				MapChunk.join(chunks[first], chunks[first + step], axis, WorldMap.chunk_rect(first + step).position[axis])
-	chunk_built.emit(node.chunk)
+
+
+## Makes zombies walk round a car that was not there before: one from Cars.stand().
+func park(car: Dictionary) -> void:
+	world.parked.append(car)
+	var near: Array = chunks.keys().filter(func(chunk: Vector2i) -> bool:
+		return WorldMap.chunk_rect(chunk).grow(MapChunk.nav_reach()).intersects(car.bounds))
+	for chunk: Vector2i in near:
+		chunks[chunk].bake_again(world, nav_maps[0])
+	for chunk: Vector2i in near:
+		_join_sides(chunk)
 
 
 func _is_queued(at: Vector2i) -> bool:
