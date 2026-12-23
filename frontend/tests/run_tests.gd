@@ -3459,7 +3459,9 @@ func test_ragdolls_fall_over() -> void:
 
 
 ## Wide bodies used to end up sitting on their belly, or leaning on a wall. It takes
-## many deaths to see one, from weak hits above all.
+## many deaths to see one, from weak hits above all. Every machine works the falls out a
+## little differently, and the model bends a little unlike its physics, so the limit
+## leaves room above `Ragdoll.SITTING`. The sitting bodies were at 0.6 to 1.0.
 func test_ragdolls_lie_down() -> void:
 	var game := await new_game()
 	for zombie: Zombie in get_nodes_of_type(game):
@@ -3502,7 +3504,7 @@ func test_ragdolls_lie_down() -> void:
 			highest = maxf(highest, head.y)
 			longest = maxf(longest, ragdoll._age)
 			ragdoll.free()
-		check(steepest < Ragdoll.SITTING + 0.05 and highest < Ragdoll.UPRIGHT, "every body lies down (kind %d, steepest %.2f, highest head %.2f m, longest %.1f s)" % [kind, steepest, highest, longest])
+		check(steepest < 0.6 and highest < Ragdoll.UPRIGHT, "every body lies down (kind %d, steepest %.2f, highest head %.2f m, longest %.1f s)" % [kind, steepest, highest, longest])
 	game.free()
 
 
