@@ -67,7 +67,9 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - They look like decaying humans, not green monsters. There are men and women, each with a model of their own, and women have less health.
 - There are fat zombies too, a man and a woman, each with more health than the standard one.
-- **There are muscular zombies, a man and a woman. They are the strongest and fastest by far.** No other zombie may outrun them, even one that runs.
+- **There are muscular zombies, a man and a woman. They are the strongest by far, and the fastest on two legs.** Only crawlers may outrun them.
+- **Crawlers run on all fours**, faster than muscular zombies. They have little health but do a lot of damage. Some gallop, which is faster still.
+- **The faster a type of zombie, the larger its detection radius.** It can be changed for each type on the admin site.
 - There are about 10% more zombies everywhere than first built, at Mark's request.
 - There are three ways of walking, and each zombie gets one at random.
 - **Some zombies run at the player**, by chance. Every type has a running animation.
@@ -195,8 +197,10 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - From outside, no building is taller than the three floors that can be climbed inside, even where the real one is. Parts of a house that have only a ground floor stay low.
 - A female zombie has 18 health and a male 35. She is also drawn 6% shorter.
 - A fat male has 70 health and a fat female 45: four and three hits from the M1911. About one zombie in five is fat. They are as fast as the others.
-- One zombie in 26 is muscular. The man has 140 health and the woman 100: eight and six hits from the M1911. They hit for 42 and 36, so one hit to the head or two to the torso kill, and wind up about as fast as a standard zombie. They always run, at 7.0 and 7.4 m/s, so a player who walks (5.4) is caught and one who sprints (8.6) gets away. They walk at 4.0.
-- 15% of standard zombies run, at about 4.7 m/s, and 8% of fat ones, at about 3.9. Whether one does shows only once it is after the player: to a noise they all walk.
+- One zombie in 27 is muscular. The man has 140 health and the woman 100: eight and six hits from the M1911. They hit for 42 and 36, so one hit to the head or two to the torso kill, and wind up about as fast as a standard zombie. They always run, at 7.0 and 7.4 m/s, so a player who walks (5.4) is caught and one who sprints (8.6) gets away. They walk at 4.0.
+- One zombie in 22 is a crawler. It has 12 health: two hits from the Bobcat, one from anything else. It hits for 30, so one hit to the head or two to the torso kill. It runs at 8.2 m/s, just under the player's sprint, and one in three gallops at 9.8, which nobody outruns. There is only one, neither man nor woman. It runs to noises too.
+- Detection radius, in meters: fat man 6.5, fat woman 7, man 7.5, woman 8, muscular man 11, muscular woman 11.5, crawler 14. It follows how fast the type runs. All are less than the 18 m from which the quietest gun is heard.
+- 15% of standard zombies run, at about 4.7 m/s, and 8% of fat ones, at about 3.9. Whether one does shows only once it is after the player: to a noise they walk.
 - The player starts with the Bobcat. It kills a male zombie in four hits and a female in two. The M1911 takes two and one. The Glock 19 takes three and two, and a full one kills the most before reloading. Ammo type does nothing yet.
 - The Ruger 10/22 does 12 damage to the Bobcat's 9: a male zombie takes three hits instead of four, and a female two with either. It holds 10 rounds, has accuracy 9, and otherwise fires, reloads and sounds like the Bobcat. It comes only from the admin menu.
 - A rifle takes 5x2 cells, so of what can be worn only a backpack has room for one. It is held at the shoulder, and across the chest while sprinting until the player shoots.

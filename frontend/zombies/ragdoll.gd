@@ -160,7 +160,7 @@ func _build(floors: Array[Shape3D]) -> void:
 		_add_shape(body, capsule, Transform3D(Basis(), length / 2.0))
 		# A joint measures its limits from how its two bodies sit when it is made,
 		# so each part is first put at the middle of what its joint allows.
-		var joint: Array = part[4]
+		var joint: Array = _model.joints.get(bone, part[4])
 		if joint.is_empty():
 			body.transform = Transform3D(Basis(), _rest(bone) * size)
 			_physics.add_child(body)
