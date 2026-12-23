@@ -3,7 +3,7 @@ extends CharacterBody3D
 
 signal died
 
-## Investigating zombies heard a gunshot and are walking to where it was fired.
+## Investigating zombies heard a gunshot or a blow and are walking to where it was.
 ## Rising ones were lying dead (see Corpse) and are getting up.
 enum State { IDLE, INVESTIGATING, CHASING, RISING }
 enum Kind { MALE, FEMALE, FAT_MALE, FAT_FEMALE }
@@ -273,9 +273,9 @@ func meet() -> void:
 	met = state != State.RISING
 
 
-## Tells the zombie a gun was fired at `at`. Sound goes through walls. It walks
+## Tells the zombie there was a gunshot or a blow at `at`. Sound goes through walls. It walks
 ## there, and only chases if it sees the player on the way.
-func hear_gunshot(at: Vector3, hearing_range: float) -> void:
+func hear(at: Vector3, hearing_range: float) -> void:
 	if state == State.CHASING or state == State.RISING or global_position.distance_to(at) > hearing_range:
 		return
 	_heard_at = at
@@ -283,7 +283,7 @@ func hear_gunshot(at: Vector3, hearing_range: float) -> void:
 	if state == State.IDLE:
 		state = State.INVESTIGATING
 		_react("?", HEARD_COLOR, at)
-		# One shot can wake a crowd. This keeps them from all finding a path on the same frame.
+		# One noise can wake a crowd. This keeps them from all finding a path on the same frame.
 		_reaction *= randf_range(0.8, 1.5)
 
 

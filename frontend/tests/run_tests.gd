@@ -259,6 +259,22 @@ func test_hearing() -> void:
 	check(zombie.global_position.distance_to(player.global_position) > zombie.type.notice_range - 0.5, "as soon as they are in sight")
 	game.free()
 
+	# Blows are heard too, but less far.
+	game = await new_game()
+	zombie = keep_one_zombie(game)
+	player = game.player
+	var hammer: MeleeWeapon = load("res://items/hammer.tres")
+	player.global_position = Vector3.ZERO
+	player.aim_at(Vector3(-5, 0, 0))
+	zombie.global_position = Vector3(0, 0, hammer.hearing_range - 0.5)
+	check(player.strike(hammer) == 0 and zombie.state == Zombie.State.IDLE, "a swing through the air is silent")
+	dummy(game, Vector3(-1.3, 0, 0))
+	zombie.global_position = Vector3(0, 0, hammer.hearing_range + 0.5)
+	check(player.strike(hammer) == 1 and zombie.state == Zombie.State.IDLE, "out of earshot, a blow draws nobody")
+	zombie.global_position = Vector3(0, 0, hammer.hearing_range - 0.5)
+	check(player.strike(hammer) == 1 and zombie.state == Zombie.State.INVESTIGATING, "in earshot, it does")
+	game.free()
+
 	# Sound goes through walls, unlike sight.
 	game = await new_game()
 	zombie = keep_one_zombie(game)
@@ -2636,7 +2652,7 @@ func test_models() -> void:
 	var clips: AnimationPlayer = zombie.model.get_node("Model/AnimationPlayer")
 	zombie.set_physics_process(true)
 	zombie.global_position = player.global_position + Vector3(0, 0, 20)
-	zombie.hear_gunshot(zombie.global_position + Vector3(6, 0, 0), 30.0)
+	zombie.hear(zombie.global_position + Vector3(6, 0, 0), 30.0)
 	await frames(60)
 	check(zombie.state == Zombie.State.INVESTIGATING and clips.assigned_animation.begins_with("walk_"), "it walks towards a gunshot")
 	zombie._search_left = 0.0
@@ -3185,13 +3201,30 @@ func test_melee_stats() -> void:
 		if item is MeleeWeapon:
 			check(ids.has(item.id), "the game's %s is in the backend" % item.id)
 
+	# How loud they are.
+	var quietest_gun := INF
+	var quietest_blunt := INF
+	var loudest := {"blunt": 0.0, "sharp": 0.0}
+	for item in Item.all():
+		if item is Gun:
+			quietest_gun = minf(quietest_gun, item.hearing_range)
+		elif item is MeleeWeapon:
+			loudest[item.damage_type] = maxf(loudest[item.damage_type], item.hearing_range)
+			if item.damage_type == "blunt":
+				quietest_blunt = minf(quietest_blunt, item.hearing_range)
+	check(loudest.blunt < quietest_gun and loudest.sharp < quietest_blunt, "guns are louder than blunt weapons, and those than sharp ones")
+
 	var hammer: MeleeWeapon = load("res://items/hammer.tres").duplicate()
 	var sledge: MeleeWeapon = hammer.duplicate()
-	sledge.use_stats({"length": 0.9, "weight": 4.5, "damage_type": "spongy", "damage": -1.0})
+	sledge.use_stats({"power": 99.0, "length": 0.9, "weight": 4.5, "damage_type": "spongy", "damage": -1.0})
 	check(sledge.damage == hammer.damage and sledge.damage_type == "blunt", "senseless stats are not used")
 	check(sledge.reach() > hammer.reach(), "longer reaches further")
 	check(sledge.windup_time() > hammer.windup_time() and sledge.recovery_time() > hammer.recovery_time() and sledge.energy_cost() > hammer.energy_cost(), "heavier is slower and more tiring")
-	check(sledge.stagger_time() > hammer.stagger_time() and sledge.knockback() > hammer.knockback(), "and hits harder")
+	check(sledge.stagger_time() > hammer.stagger_time(), "and staggers for longer")
+	check(sledge.power == 10.0 and sledge.push() > hammer.push() and sledge.knockback() > hammer.knockback(), "more power knocks back harder, up to 10")
+	var gun: Gun = load("res://guns/m1911.tres").duplicate()
+	gun.power = hammer.power
+	check(is_equal_approx(hammer.knockback(), gun.knockback()), "and throws a body as a gun of the same power does")
 	var blade: MeleeWeapon = hammer.duplicate()
 	blade.use_stats({"damage_type": "sharp"})
 	check(blade.stagger_time() < hammer.stagger_time() and blade.targets() > hammer.targets(), "sharp staggers less but cuts through more")
@@ -3202,8 +3235,8 @@ func test_melee_stats() -> void:
 	var served := ServedStats.new()
 	game.add_child(served)
 	served.loaded.connect(player.refresh_gun)
-	served.read('{"melee": [{"id": "hammer", "damage": 33, "weight": 2}]}')
-	check(player.items[1].damage == 33.0 and player.items[1].weight == 2.0, "the backend's stats reach a weapon already carried")
+	served.read('{"melee": [{"id": "hammer", "damage": 33, "power": 7, "weight": 2}]}')
+	check(player.items[1].damage == 33.0 and player.items[1].power == 7.0 and player.items[1].weight == 2.0, "the backend's stats reach a weapon already carried")
 	ServedStats._by_id = {}
 	game.free()
 
@@ -3545,7 +3578,7 @@ func test_minimap_met() -> void:
 	zombie.met = false
 	await frames(30)
 	check(not zombie.met, "a zombie off screen has not been met")
-	zombie.hear_gunshot(Vector3(0, 0, -28), 5.0)
+	zombie.hear(Vector3(0, 0, -28), 5.0)
 	check(not zombie.met, "nor has one that only heard a shot")
 	zombie.state = Zombie.State.IDLE
 	zombie.global_position = Vector3(-6, 0, -9.5) # in the dark house
