@@ -99,6 +99,12 @@ var mouse_aim := true
 ## True while the hands are at an InteractionMenu. The player then stands still and
 ## cannot attack or reload, but can be hurt.
 var busy := false
+## True while the player sits in a vehicle. They are not drawn, but stay where they
+## stood beside it: see Vehicles.
+var seated := false:
+	set(value):
+		seated = value
+		model.visible = not value
 ## Set by TouchControls. The sticks are in screen space, up to length 1.
 var touch_mode := false
 ## Off while a menu is open, so clicking a button does not waste a round.
@@ -196,7 +202,7 @@ func _physics_process(delta: float) -> void:
 	var input := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	if touch_mode:
 		input = move_stick
-	if busy:
+	if is_occupied():
 		input = Vector2.ZERO
 	# Turn the input by the camera's yaw, so "up" is up on the screen.
 	var camera := get_viewport().get_camera_3d()
@@ -216,6 +222,8 @@ func _physics_process(delta: float) -> void:
 			wanted = Vector3.ZERO
 		elif _swing == Swing.STRIKE:
 			wanted -= global_basis.z * STEP_IN
+	if seated:
+		wanted = Vector3.ZERO # a hit cannot push them away from the car
 	var ease_time := STOP_TIME if wanted == Vector3.ZERO else START_TIME
 	velocity = velocity.lerp(wanted, 1.0 - exp(-delta / ease_time))
 	if velocity.distance_to(wanted) < 0.05:
@@ -245,8 +253,9 @@ func _physics_process(delta: float) -> void:
 		elif velocity.length() > 0.5 and not is_swinging():
 			aim_at(global_position + velocity)
 	else:
-		firing = Input.is_action_pressed("shoot") and not busy
-	if mouse_aim and not touch_mode and not busy and camera and not is_committed():
+		firing = Input.is_action_pressed("shoot")
+	firing = firing and not is_occupied()
+	if mouse_aim and not touch_mode and not is_occupied() and camera and not is_committed():
 		var mouse := get_viewport().get_mouse_position()
 		var hit: Variant = _under_screen(mouse, camera)
 		if hit != null:
@@ -263,7 +272,7 @@ func _physics_process(delta: float) -> void:
 		_reload_left -= delta
 		if not is_reloading():
 			ammo = gun.magazine_size
-	elif Input.is_action_just_pressed("reload") and not busy:
+	elif Input.is_action_just_pressed("reload") and not is_occupied():
 		reload()
 
 	_cooldown -= delta
@@ -630,6 +639,11 @@ func stagger(seconds: float, push: Vector3) -> void:
 	_pushed = push
 	_break_off_swing()
 	model.stagger(seconds, push)
+
+
+## True while the player can neither walk nor attack nor reload, because of what they do.
+func is_occupied() -> bool:
+	return busy or seated
 
 
 func is_staggered() -> bool:

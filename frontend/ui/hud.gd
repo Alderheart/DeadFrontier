@@ -9,6 +9,9 @@ const TAP_DELAY := 0.5
 @onready var hotbar: Hotbar = $Hotbar
 @onready var vital_bars: VitalBars = $VitalBars
 @onready var inventory: Inventory = $Inventory
+## What can be done with something close by. Added by main.gd.
+var actions: ActionButtons
+
 @onready var panel: Control = $Center
 @onready var title: Label = $Center/Panel/Box/Title
 @onready var choices: HBoxContainer = $Center/Panel/Box/Choices

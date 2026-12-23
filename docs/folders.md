@@ -37,6 +37,7 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 | `map/yards/` | Backyards: what is in them, fences, patios, porches and pools |
 | `map/trees/` | Trees |
 | `map/plants/` | Low plants: tufts of grass, flowers and bushes |
+| `vehicles/` | Working cars: what they allow, how they look, and what the player can do with them. Wrecks are in `map/street/` |
 | `interactions/` | What is done by hand on a panel over the game, such as picking a lock: the panel, each kind, and their pictures |
 | `ui/` | Everything drawn on the screen: HUD, hotbar, inventory, touch controls, minimap, settings, admin menu and their pictures |
 | `tests/` | Tests and their saved map data. Not in the published game |

@@ -67,6 +67,13 @@ The pocket knife was made with:
   --what "folding pocket knife, opened out straight, with its slim handle on the left and its short plain blade pointing right. The handle is brown wood with a rounded shiny steel cap at each end, and the blade is bright light grey steel, narrower than the handle. It has no hand guard"
 ```
 
+The lock pick is a small tool and not a weapon, so nothing reads its length back from the picture. It is given as longer than it is, or its hook would be lost in too few pixels:
+
+```sh
+.venv/bin/python gun_art.py photos/lock_pick.jpg --name lock_pick --folder items --length 19 --no-wood \
+  --what "steel lock pick made all of bright, light silver steel: a wide flat handle on the left, and a flat, light silver shaft as bright as the handle, which ends in a clear upturned hook on the right"
+```
+
 ## Photos
 
 | File | Shows | Real length | From | License |
@@ -77,3 +84,4 @@ The pocket knife was made with:
 | `ruger1022.jpg` | Ruger 10/22 with a wooden stock, made smaller and without its sling rings | 94 cm | [US Bureau of Alcohol, Tobacco, Firearms and Explosives, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Ruger_10-22.jpg) | Public domain |
 | `hammer.jpg` | Hultafors claw hammer, made smaller | 35 cm, the length it has in the game | [Dmitry G, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Hultafors_HHSH_16.JPG) | Public domain |
 | `pocket_knife.jpg` | Imperial pocket knife. The photo shows it half open: the blade was turned out straight, its bottle opener removed, and the blade and handle recolored, or the AI painted a hunting knife | 15 cm open, by its proportions | [Junkyardsparkle, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Imperial_trick_lock_pocket_knife.jpg) | CC0 |
+| `lock_pick.jpg` | A hook pick, cut out of a photo of eight tools. The photo ends halfway along the handle, so the other half is a mirror image | 11.5 cm, by its proportions | [Chris Mitchell, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Lockpicking_Tools.jpg) | Public domain |

@@ -36,6 +36,79 @@ const RUNNER: Array[String] = [
 	"............##....",
 ]
 
+## What can be done with a car: see ActionButtons.
+const USES := {
+	"lock": [
+		"....######....",
+		"...########...",
+		"..###....###..",
+		"..##......##..",
+		"..##......##..",
+		"..##......##..",
+		"##############",
+		"##############",
+		"######..######",
+		"#####....#####",
+		"######..######",
+		"######..######",
+		"######..######",
+		"##############",
+		"##############",
+	],
+	"door": [
+		".......########.",
+		".....###......#.",
+		"....##........#.",
+		"...##.........#.",
+		"..##..........#.",
+		".##...........#.",
+		"##............#.",
+		"################",
+		"################",
+		"###########..###",
+		"################",
+		"################",
+		"################",
+		"################",
+		".##############.",
+	],
+	"key": [
+		"...#####........",
+		"..#######.......",
+		".###...###......",
+		".##.....##......",
+		".##.....##......",
+		".###...###......",
+		"..#######.......",
+		"...######.......",
+		".......###......",
+		"........###.....",
+		".........###....",
+		"..........###.#.",
+		"...........####.",
+		"............####",
+		"...........#.###",
+		"..............#.",
+	],
+	"leave": [
+		"##########......",
+		"##########......",
+		"##..............",
+		"##........##....",
+		"##........###...",
+		"##........####..",
+		"##...##########.",
+		"##...###########",
+		"##...##########.",
+		"##........####..",
+		"##........###...",
+		"##........##....",
+		"##..............",
+		"##########......",
+		"##########......",
+	],
+}
+
 ## The icons of the bars at the top of the screen.
 const HEART: Array[String] = [
 	".##...##.",
@@ -231,6 +304,15 @@ func _init() -> void:
 	_outline(sprint, [YELLOW])
 	_save("sprint", sprint)
 
+	for use: String in USES:
+		var plate := _canvas(40)
+		_knob(plate)
+		var rows: Array[String] = []
+		rows.assign(USES[use])
+		_stamp(plate, rows, ICON)
+		_outline(plate, [ICON])
+		_save("use_" + use, plate)
+
 	var gear := _canvas(24)
 	_knob(gear)
 	_paint(gear, ICON, func(at: Vector2) -> bool:
@@ -257,8 +339,8 @@ func _init() -> void:
 		_save("body_" + part, _outlined_part(part))
 	_backpack().save_png("res://gear/backpack.png")
 	_save("slot_jacket", _sewn(Vector2i(40, 40), JACKET))
-	for gear: String in CLOTHES:
-		_sewn(Vector2i(40, 40), CLOTHES[gear]).save_png("res://gear/%s.png" % gear)
+	for garment: String in CLOTHES:
+		_sewn(Vector2i(40, 40), CLOTHES[garment]).save_png("res://gear/%s.png" % garment)
 	var cross := _canvas(15)
 	_paint(cross, ICON, func(at: Vector2) -> bool:
 		return absf(absf(at.x) - absf(at.y)) < 1.1 and maxf(absf(at.x), absf(at.y)) < 5.0)
