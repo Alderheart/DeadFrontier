@@ -59,6 +59,7 @@ var _wood := Color.WHITE
 ## Rooms still to do: [level, room].
 var _to_do: Array = []
 var _walls: Array = []
+var _windows: Array = []
 
 # The room being furnished: its floor and kind, what may still go in, and what has.
 var _level := 0
@@ -72,6 +73,8 @@ var _inner: Rect2
 ## Kept clear for doorways, and where someone stands who comes in by each.
 var _clear: Array[Rect2] = []
 var _entries: PackedVector2Array
+## The floor in front of each window, where nothing tall should stand.
+var _lit: Array[Rect2] = []
 var _solids: Array[Rect2] = []
 ## Good places for a rug, as [middle, way its long side faces, what may stand on it].
 var _rug_spots: Array[Array] = []
@@ -82,13 +85,14 @@ var _table_spot := []
 var _paintings: Array[Dictionary] = []
 
 
-## `walls` holds the walls of each floor, as WorldMap.walls_on() gives them. Call
-## work() until it returns true.
-func _init(plan: HousePlan, walls: Array, seed_value: int) -> void:
+## `walls` and `windows` hold those of each floor, as WorldMap.walls_on() and
+## windows_on() give them. Call work() until it returns true.
+func _init(plan: HousePlan, walls: Array, windows: Array, seed_value: int) -> void:
 	_rng.seed = seed_value
 	_plan = plan
 	_turn = plan.turn
 	_walls = walls
+	_windows = windows
 	_wood = _any(FurnitureRules.WOODS)
 	_tints = { "": Color.WHITE, "wood": _wood, "cabinet": _any(FurnitureRules.CABINETS), "worktop": _any(FurnitureRules.WORKTOPS), "cloth": _cloth() }
 	for level in plan.levels.size():
@@ -229,6 +233,13 @@ func _look_at(room: Dictionary, level: int) -> bool:
 			var up: Vector2 = flight.run.rotated(-_turn).normalized()
 			if Geometry2D.is_point_in_polygon(foot - up * 0.4 / SIZE, _shape):
 				_keep_clear(foot, (flight.foot_b - flight.foot_a).rotated(-_turn) / 2.0 / SIZE, -up)
+	_lit.clear()
+	for window: Dictionary in _windows[level]:
+		var into: Vector2 = -window.out.rotated(-_turn) / SIZE
+		var a: Vector2 = window.a.rotated(-_turn) / SIZE
+		var b: Vector2 = window.b.rotated(-_turn) / SIZE
+		if Geometry2D.is_point_in_polygon((a + b) / 2.0 + into * 0.4, _shape):
+			_lit.append(Rect2(a, Vector2.ZERO).expand(b).expand(a + into * 0.7).expand(b + into * 0.7))
 	# The rest of the room is reached through its biggest part, so the way there
 	# is kept clear like a doorway.
 	for part: PackedVector2Array in room.parts:
@@ -444,7 +455,13 @@ func _place_together(items: Array) -> Array:
 			var kind: Dictionary = wanted[i][mini(n, wanted[i].size() - 1)]
 			var corner: bool = FurnitureRules.ITEMS[items[i]].get("corner", false)
 			kinds.append(kind)
-			spots.append(_wall_spots(kind.size.x, func(slide: float) -> float: return 2.0 - absf(slide) * 2.0 if corner else 0.0, SLIDES))
+			var ways := _wall_spots(kind.size.x, func(slide: float) -> float: return 2.0 - absf(slide) * 2.0 if corner else 0.0, SLIDES)
+			if FurnitureRules.ITEMS[items[i]].get("tall", false):
+				var half: Vector2 = kind.size / 2.0
+				var hiding := func(spot: Array) -> bool: return _hides_window(_box(_at_wall(spot[0], spot[1]) + spot[0] * half.y, spot[0], -half, half))
+				var needed: bool = FurnitureRules.ITEMS[items[i]].rooms[_type][0] >= 1.0
+				ways = ways.filter(func(spot: Array) -> bool: return not hiding.call(spot)) + (ways.filter(hiding) if needed else [])
+			spots.append(ways)
 		var pieces := _fit_together(kinds, spots, [0])
 		if not pieces.is_empty():
 			return pieces
@@ -479,6 +496,11 @@ func _fit_together(kinds: Array, spots: Array, tries: Array) -> Array:
 		_clear.pop_back()
 		_solids.pop_back()
 	return []
+
+
+## True when something tall there would stand in front of a window.
+func _hides_window(solid: Rect2) -> bool:
+	return _lit.any(func(window: Rect2) -> bool: return window.intersects(solid))
 
 
 ## A desk with a computer and an office chair. It looks at a wall, or out into a
@@ -613,8 +635,13 @@ func _lay_counters(along: Array, corner: bool, spare: int) -> Array:
 		var from := stretch.x + _rng.randi_range(0, 2) / 2.0 * (stretch.y - stretch.x - long)
 		if corner:
 			from = stretch.y - DEPTH - long if i == 0 else stretch.x + DEPTH
-		elif _rng.randf() < 0.5:
-			row.reverse()
+		else:
+			if _rng.randf() < 0.5:
+				row.reverse()
+			if _fridge_hides_window(row, ahead, from):
+				row.reverse()
+				if _fridge_hides_window(row, ahead, from):
+					row.reverse() # no better
 		var to := from + long
 		for part: String in row:
 			var wide: float = FurnitureRules.COUNTERS[part][0]
@@ -641,9 +668,24 @@ static func _is_counter(part: String) -> bool:
 	return part in ["counter", "cupboard", "microwave"]
 
 
+## Whether the fridge in a row of counters that starts at `from` is before a window.
+func _fridge_hides_window(row: Array, ahead: Vector2, from: float) -> bool:
+	for part: String in row:
+		var wide: float = FurnitureRules.COUNTERS[part][0]
+		if part == "fridge":
+			return _hides_window(_box(_at_wall(ahead, from), ahead, Vector2(0.0, -FurnitureRules.COUNTER_DEPTH), Vector2(wide, 0.0)))
+		from += wide
+	return false
+
+
 func _counter(part: String, ahead: Vector2, slide: float) -> Array:
 	var at := _at_wall(ahead, slide) + ahead * FurnitureRules.COUNTER_DEPTH / 2.0
-	return FurnitureRules.COUNTERS[part][1].map(func(piece: Array) -> Dictionary: return _piece(piece[0], at, ahead, Vector2.ZERO, 0.0, _tints[piece[1]]))
+	var half := Vector2(FurnitureRules.COUNTERS[part][0], FurnitureRules.COUNTER_DEPTH) / 2.0
+	var made: Array = FurnitureRules.COUNTERS[part][1]
+	if _hides_window(_box(at, ahead, -half, half)):
+		# Nothing hangs in front of the glass.
+		made = made.filter(func(piece: Array) -> bool: return not piece[0] in FurnitureRules.HANGING)
+	return made.map(func(piece: Array) -> Dictionary: return _piece(piece[0], at, ahead, Vector2.ZERO, 0.0, _tints[piece[1]]))
 
 
 ## A kitchen island with stools on one side, and room to walk all round it.
@@ -863,6 +905,9 @@ func _wall_is_free(wall: Dictionary, spot: Vector2, out: Vector2, room: PackedVe
 		return false
 	for other in _paintings:
 		if other.at.distance_to(spot) < 1.0:
+			return false
+	for window: Dictionary in _windows[_level]:
+		if Geometry2D.get_closest_point_to_segment(spot, window.a, window.b).distance_to(spot) < 0.2:
 			return false
 	for piece: Dictionary in _pieces:
 		if piece.kind in FurnitureRules.TALL:

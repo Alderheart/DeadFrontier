@@ -66,6 +66,7 @@ To try it on one computer: `frontend/tools/export_web.sh`, then run the backend 
 | `VectorTile` | Decodes a tile |
 | `WorldMap` | Knows what is where: buildings, doors, roads, water, trees, fences. No nodes and no drawing |
 | `HousePlan` | Lays out one building: rooms, inner walls and stairs on each floor. The rules it follows are in `HouseRules` |
+| `Windows` | Where a house's windows go, by the room behind each wall, and how any building's are drawn |
 | `FlatPlan` | Sketches a block of flats for `HousePlan`: hallways, repeated homes and their windows. Its rules are in `FlatRules` and [apartments.md](apartments.md) |
 | `Furniture` | Furnishes one building's rooms, once it has a plan. Which furniture may go in which rooms is in `FurnitureRules` |
 | `RoofMaker` | Makes one building's roof from its outline: pitched, or flat for shops and the like |
@@ -94,6 +95,7 @@ To try it on one computer: `frontend/tools/export_web.sh`, then run the backend 
 - **Houses:** `WorldMap.plan_of(id)` gives a building's plan, or null when it is one open space, and `kind_of(id)` says which layout it gets. `walls_of()` gives only the outer walls; `walls_on(id, level)` gives all of a floor's. Planning is slow, so it is done ahead of the player, a bit each frame. See [houses.md](houses.md).
 - **Hospitals and clinics:** the backend has real lists of them (`backend/medical/`), with a point inside each building. `WorldMap.facts_of(id).medical` is `"hospital"`, `"clinic"` or empty, and `name` is the real name. The list wins over what the map calls a building. They are laid out like offices for now.
 - **Furniture:** `WorldMap.furniture_of(id)` gives the pieces and solid parts on each floor. Chunks make the colliders and navmesh holes. `Town` draws the meshes, and only for the building the player is in. `WorldMap.begin_run()` clears it for a new seed, because a restart keeps the map.
+- **Windows:** `WorldMap.windows_on(id, level)` gives them for any building. Houses get theirs from `Windows.ROOMS`; another kind of building fills `HousePlan.windows` while it is planned. They depend on the place and never on the run, so furniture and paintings make way for them and not the other way round. They are drawn on whole walls, with no hole or collider.
 - **Floors:** `level` 0 is the ground, and each one is `HousePlan.FLOOR_HEIGHT` higher. The floor is written into the mesh too (`UV.x`), and `Town` tells the shaders which one to show. The player and zombies take their height from `Town.height_at()` each step, not from gravity or by standing on colliders. From outside, a building shows every floor in `floors_seen()`: `shell_on()` gives the outer walls of each, which upstairs follow `HousePlan.upper_outline` (the real outline without its wings), so they stand exactly on the ones below; and `building_walls.gdshader` fades the floors above the player's away on the way in. An upper floor's collider is on layer 4 only, so it blocks zombies' sight and nothing else.
 - **Dim insides:** a see-through layer lies over every building (`building_darkness.gdshader`) and fades for the one the player is in. It hides nothing, so anything that must not be seen in a closed building has to ask `Town.shows()`, from the frame it appears. `Town` does this for zombies, ragdolls and corpses.
 - **Roofs:** `WorldMap.tops_of()` says which parts of a building are open at the top, and `RoofMaker` covers each. They are only drawn, with no colliders. A roof counts as one floor above what it covers (`UV.x`), so `roof.gdshader` fades it with the floors above the player. `Town.sight_angle()` knows how far eaves stick out. Slopes are flatter than the camera looks, so they hide nothing the eaves do not.
@@ -116,6 +118,13 @@ To try it on one computer: `frontend/tools/export_web.sh`, then run the backend 
 It follows the player and looks north. Each frame it asks `Town.sight_angle()` how steeply it must look down to see the player over the walls to the south, and eases there, between `USUAL_TILT` and `MOST_TILT` (`LOW_WALL_TILT` for a wall one floor high). Only walls within 45 degrees of running across the screen count. Doorways are gaps, although the piece above a door covers the player for a step. The one exception is a building of more than one floor seen from outside: beside a wall that runs up and down the screen, the camera tilts just enough to show head and shoulders, if they would be hidden. Other things do not count: tree crowns, cars and street objects thin out in their shaders.
 
 So the camera's angle can change at any moment. Work from the camera as it is, as `Player._under_screen()` does, and never assume an angle.
+
+### Time of day: `day_clock.gd` and `daylight.gd`
+
+`DayClock` says what hour it is, from the game's seed and how long ago the backend made the game (`age`), so everyone in it has the same time without telling each other. It counts real time, also while the game is paused. It knows nothing of the screen; `Daylight` shows it, by turning the one `Sun` and laying the orange filter under the Hud. The slider in the admin menu changes the time on that screen only.
+
+- **Shadows on the ground:** the meshes of roads, sidewalks and driveways face down. A new shader for such a mesh must use `sunlit.gdshaderinc`, or no shadow falls on it and it does not follow the light of the day.
+- **Night:** after `SUNSET` comes `SUNRISE`, and the sun is faded out while it goes back. Night goes in between those two.
 
 ### Player and guns
 
@@ -261,6 +270,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | A piece of furniture | Its mesh in `make_furniture.gd`, the rooms it may stand in and its size in `furniture_rules.gd`, its arrangement in `furniture.gd`, and `test_furniture` |
 | Anything placed or measured by height | The player and zombies can be upstairs, so compare heights as well as places on the map |
 | Walls or doors | `wall_pieces()` feeds the mesh, colliders and navmesh. Also `Town.sight_angle()`, `building_walls.gdshader`, `offline_house.txt`, and the door marks in `_add_minimap` (`test_minimap_doors`) |
+| Windows | `KINDS` in `windows.gd` against the pictures `make_textures.gd` draws, and `test_windows`. The camera looks down so steeply that anything sticking out of a wall above one, such as an eave, hides about twice its own depth |
 | The shape, height or overhang of roofs | `Town.sight_angle()`, the camera's `near` (`RoofMaker.HIGHEST`), and `test_roofs`. A new kind of tile goes in `ROOF_TILES` in `make_textures.gd`, `RoofMaker.Cover` and `COLORS`, and `kinds` in `roof.gdshader` |
 | The floors or stairs of a house | `HousePlan.height_at()` for the living and `solid_floors()` for dead bodies |
 | Where streets, mapped sidewalks or crosswalks are drawn | `SidewalkMaker`, which lines up with all three, and `test_made_sidewalks` |

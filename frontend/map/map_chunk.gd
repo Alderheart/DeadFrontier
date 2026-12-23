@@ -48,6 +48,7 @@ var bushes := PackedVector2Array()
 
 var _jobs: Array[Callable] = []
 var _walls := MeshBuilder.new()
+var _windows := MeshBuilder.new()
 var _floors := MeshBuilder.new()
 var _roofs := MeshBuilder.new()
 var _darkness := MeshBuilder.new()
@@ -189,6 +190,7 @@ func _add_building(world: WorldMap, id: int) -> void:
 		_darkness.add_flat(top.outline, top.level * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT + 0.02, Vector2(top.level, id), Vector2.ZERO)
 	_jobs.push_front(_add_roof.bind(world, id))
 	for level in maxi(world.floors_seen(id), plan.levels.size() if plan else 1):
+		_jobs.push_front(_add_windows.bind(world, id, level))
 		if level > 0 and not world.has_rooms_on(id, level):
 			_jobs.push_front(_add_shell.bind(world, id, level))
 			_floors.add_flat(outline, level * HousePlan.FLOOR_HEIGHT, Vector2(level, id), Vector2.ZERO)
@@ -221,6 +223,11 @@ func _add_shell(world: WorldMap, id: int, level: int) -> void:
 					piece.get("first", false), piece.get("last", false))
 
 
+## One floor's windows. Only drawn: the walls behind them are whole.
+func _add_windows(world: WorldMap, id: int, level: int) -> void:
+	Windows.draw(_windows, world.windows_on(id, level), id, level, world._place_seed(id))
+
+
 func _add_roof(world: WorldMap, id: int) -> void:
 	RoofMaker.new(world, id).draw(_roofs, _walls)
 
@@ -250,10 +257,12 @@ func _add_furniture(world: WorldMap, id: int, level: int) -> void:
 
 func _finish_buildings(materials: Dictionary) -> void:
 	_add_mesh("Walls", _walls.commit(), materials.walls, true)
+	_add_mesh("Windows", _windows.commit(), materials.windows, false)
 	_add_mesh("Roofs", _roofs.commit(), materials.roofs, true)
 	_add_mesh("Floors", _floors.commit(), materials.floors, false)
 	_add_mesh("Darkness", _darkness.commit(), materials.darkness, false)
 	_walls = null
+	_windows = null
 	_roofs = null
 	_floors = null
 	_darkness = null

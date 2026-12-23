@@ -10,6 +10,10 @@ Phones show zombies a moment late. A server that worked out hits by itself would
 
 A phone that loses the server stands still instead of playing on with zombies of its own, because two different streets full of zombies cannot be joined again. After 25 seconds it does take over, so that nobody loses a run to a bad connection or an update.
 
+## 2026-12-23: Windows are drawn on the wall, not cut into it
+
+The camera looks down so steeply that through a real opening mostly the sill would show. A frame with a picture of the glass reads better, costs few triangles, and leaves the walls' seams alone. It also leaves seeing and shooting through windows for later: that changes how safe a house is, and glass that breaks has to be kept by the game server, so it is Mark's to decide.
+
 ## 2026-12-23: Paintings only hang where the camera sees them
 
 The camera always looks north, so a painting on a wall that faces north would be drawn and never seen. They go on the other walls only. They are in the rugs' picture and mesh instead of a material of their own, which would have added a draw call for each floor.
@@ -33,6 +37,14 @@ A lock is picked by lifting pins to a line, as real ones are, and not by finding
 ## 2026-12-23: What counts as a city street
 
 Benches and trash cans go on city streets, but the map does not say which those are. A street's class does not tell: a main road can run past fields, and a side street downtown is "minor" like one in a suburb. So `StreetFurniture` goes by the buildings: one that is no house close to the kerb, and at least one more nearby. That covers downtowns and small-town main streets, and leaves out houses and most shops behind a big car park.
+
+## 2026-12-23: The time of day follows from the game's seed and age
+
+The game server could have sent the time to everyone. But the backend already knows when a game was made, so its age is enough, and playing alone works the same way. It sends the age and not the time it was made, because phones' clocks can be minutes off. The hour a game starts at comes from its seed, because runs can be short, and if all began at sunrise most players would never see another light. A day takes 24 minutes, an hour two. Mark has not ruled on either.
+
+The sun never goes lower than 20 degrees, or whole streets would lie in shadow, and it moves once a second, because turning it every frame makes the edges of shadows crawl.
+
+Roads and sidewalks used to get only the light of the sky, so shadows stopped at the edge of the grass. Now the sun lights them too, and their colors are scaled to look about as before.
 
 ## 2026-12-23: The game server is this same Godot project, one process for each game
 

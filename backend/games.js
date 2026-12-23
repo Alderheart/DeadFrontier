@@ -52,14 +52,17 @@ class Games {
     const last = typeof after === 'string' && ID.test(after) ? this.store.game(after) : null;
     const same_map = last !== null && last.lat === lat && last.lon === lon;
     this.store.putGame(game, same_map ? last.id : null);
-    return { ...game, same_map };
+    return { ...game, age: 0, same_map };
   }
 
-  // A game someone wants to join, or null.
+  // A game someone wants to join, or null. `age` is in seconds, for the time of day.
+  // It is not the time it was made, because the clocks of phones can be minutes off.
   join(id) {
     const game = ID.test(id) ? this.store.game(id) : null;
-    if (game) this.store.sawGame(id);
-    return game;
+    if (!game) return null;
+    this.store.sawGame(id);
+    const { made_at, ...shared } = game;
+    return { ...shared, age: Math.max(0, (Date.now() - made_at) / 1000) };
   }
 
   // { tile, entrances, overture, ... }: the hash of each part of a tile, the same

@@ -127,7 +127,7 @@ func add_flat(outline: PackedVector2Array, height: float, uv: Vector2, uv2: Vect
 
 
 ## A flat shape on the ground with its own UVs at each corner. Its triangles face
-## down as those of add_strip() do, so that it gets the same light as a road.
+## down as those of add_strip() do, and the materials of roads light both the same.
 func add_flat_textured(outline: PackedVector2Array, height: float, corner_uvs: PackedVector2Array, corner_uv2s: PackedVector2Array) -> void:
 	var triangles := Geometry2D.triangulate_polygon(outline)
 	triangles.reverse()
