@@ -25,7 +25,7 @@ Every type's model must hold every clip marked "yes", under exactly this name. A
 
 If it has the same skeleton, it gets all the animations for free: only its body is new.
 
-1. **Body:** in `frontend/tools/make_characters.gd`, copy `_zombie_female()` as a start, and call the new function from `_init()`. End it with `_save(name, s, _zombie_animations(), {}, "res://zombies")`. Many zombies are on a phone's screen at once, so stay near the present 850 to 950 triangles and one 128 × 256 texture.
+1. **Body:** in `frontend/tools/make_characters.gd`, copy `_zombie_female()` as a start, and call the new function from `_init()`. End it with `_save(name, s, _zombie_animations())`. Many zombies are on a phone's screen at once, so stay near the present 850 to 950 triangles and one 128 × 256 texture.
 2. **Files:** run the script, then the import, as its header says. Give the model a material like `zombie_female.tres`, and point to it from the `.glb.import` file as `zombie_female.glb.import` does.
 3. **Code:** add it to `Kind` and `MAX_HEALTH` in `zombie.gd`, and to `BODIES` and `HEIGHTS` in `zombie_model.gd`. It then turns up as often as each of the others, because `_spawn_zombie()` in `main.gd` picks evenly.
 4. **Test:** add how many hits it takes to `test_zombie_kinds`.

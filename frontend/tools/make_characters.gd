@@ -1,6 +1,6 @@
 extends SceneTree
-## Makes the player and zombie models in res://models and res://zombies, and the
-## hammer's texture in res://items/models. Run:
+## Makes the player and zombie models in res://player and res://zombies, and
+## the textures of what they hold in the folders in HELD. Run:
 ##   tools/godot.sh --script res://tools/make_characters.gd
 ##   tools/godot.sh --import
 ##
@@ -8,6 +8,9 @@ extends SceneTree
 ## Blender. The matching .png is its pixel-art texture, used by the .tres material.
 ## Characters are 1.8 m tall and face -Z. Edit shapes and colours in `_player`
 ## and `_zombie_...`, and movement in the `..._pose` functions.
+
+## The folder for what a character holds, by its name in the model.
+const HELD := { "Pistol": "res://guns/models", "Hammer": "res://items/models" }
 
 const Sculptor := preload("res://tools/model_sculptor.gd")
 
@@ -213,7 +216,7 @@ func _player() -> void:
 	# PlayerModel plays each at the pace of the weapon in hand.
 	animations["melee_swing"] = _animate(3.0, _player_swing_pose, 60, ["spine", "chest", "head"] + ARM_BONES)
 	animations["die"] = _animate(DYING_SECONDS, _player_dying_pose, 40)
-	_save("player", s, animations, {"Pistol": gun, "Hammer": hammer})
+	_save("player", s, animations, {"Pistol": gun, "Hammer": hammer}, "res://player")
 
 
 ## Drawn pointing forward from the right wrist, then hung on the hand at rest.
@@ -441,7 +444,7 @@ func _zombie_female() -> void:
 		_leg(s, side, leggings, 0.86)
 		_boot(s, side, func(p: Vector3, _n: Vector3, noise: float) -> Color:
 			return _shade(BRUISE, 0.3, noise) if p.y < 0.03 else _flesh(ASHEN, p, 0.5, noise), false)
-	_save("zombie_female", s, _zombie_animations(), {}, "res://zombies")
+	_save("zombie_female", s, _zombie_animations())
 
 
 ## A pointed lock of hair: [where it grows, half its thickness, its tip].
@@ -1043,7 +1046,7 @@ func _bone_name(bone: String) -> String:
 	return bone.replace(".", "_")
 
 
-func _save(model_name: String, body: Sculptor, animations: Dictionary, extras := {}, folder := "res://models") -> void:
+func _save(model_name: String, body: Sculptor, animations: Dictionary, extras := {}, folder := "res://zombies") -> void:
 	var scene := Node3D.new()
 	scene.name = model_name.capitalize()
 	var skeleton := Skeleton3D.new()
@@ -1066,7 +1069,7 @@ func _save(model_name: String, body: Sculptor, animations: Dictionary, extras :=
 	for part: String in parts:
 		var made: Dictionary = parts[part].finish(hash(model_name + part))
 		var file := model_name if part == "Body" else part.to_lower()
-		made.image.save_png("%s/%s.png" % ["res://items/models" if part == "Hammer" else folder, file])
+		made.image.save_png("%s/%s.png" % [HELD.get(part, folder), file])
 		var material := StandardMaterial3D.new()
 		material.resource_name = file
 		material.albedo_texture = ImageTexture.create_from_image(made.image)

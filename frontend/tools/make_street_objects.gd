@@ -1,5 +1,5 @@
 extends SceneTree
-## Makes the street objects in res://models/street_objects.glb: traffic lights,
+## Makes the street objects in res://map/street/street_objects.glb: traffic lights,
 ## stop signs, street lights, bus stops, hydrants, benches and mailboxes. Run:
 ##   tools/godot.sh --script res://tools/make_street_objects.gd
 ##   tools/godot.sh --import
@@ -383,7 +383,7 @@ func _mailbox(s: Sculptor) -> void:
 # --- Saving ---
 
 func _save(names: Array[String], meshes: Array[ArrayMesh], image: Image) -> void:
-	image.save_png("res://models/street_objects.png")
+	image.save_png("res://map/street/street_objects.png")
 	var material := StandardMaterial3D.new()
 	material.resource_name = "street_objects"
 	material.albedo_texture = ImageTexture.create_from_image(image)
@@ -405,6 +405,6 @@ func _save(names: Array[String], meshes: Array[ArrayMesh], image: Image) -> void
 	var state := GLTFState.new()
 	var error := document.append_from_scene(scene, state)
 	if error == OK:
-		error = document.write_to_filesystem(state, "res://models/street_objects.glb")
-	print("made res://models/street_objects.glb" if error == OK else "FAILED: %s" % error_string(error))
+		error = document.write_to_filesystem(state, "res://map/street/street_objects.glb")
+	print("made res://map/street/street_objects.glb" if error == OK else "FAILED: %s" % error_string(error))
 	scene.free()

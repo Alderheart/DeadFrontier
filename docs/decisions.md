@@ -161,7 +161,7 @@ Upper floors did not change this: each floor number has a flat map of its own, a
 
 ## 2026-12-21: One reused bullet trail, and effects warmed up at the start
 
-Shooting stuttered. The browser was compiling the trail's shader on the first shot, and every shot built a new mesh. Any effect that first appears mid-game must be added to `WarmUp` in `scenes/main.tscn`.
+Shooting stuttered. The browser was compiling the trail's shader on the first shot, and every shot built a new mesh. Any effect that first appears mid-game must be added to `WarmUp` in `main/main.tscn`.
 
 2026-12-23: now a few reused trails, because each one flies and several can be in the air at once. The rest still holds.
 
