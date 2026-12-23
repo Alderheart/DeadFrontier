@@ -2320,6 +2320,14 @@ func test_shot_effects() -> void:
 	var strong: BulletTrail = player._trails[1]
 	check(player.muzzle_flash.scale.x > weak_flash * 2.0, "more power makes a much bigger flash")
 	check(strong.scale.x > weak_trail and strong.scale.x < weak_trail * 2.0, "and a slightly thicker trail")
+	player._aim_line.point(player.global_position, player.global_position + way * 5.0)
+	# The inventory and settings pause the game, but leave it in view behind them.
+	paused = true
+	await frames(30)
+	await process_frame
+	check(not player.muzzle_flash.visible and not strong.visible, "a pause leaves neither hanging in the air")
+	check(not player._aim_line.visible, "nor the aiming line")
+	paused = false
 	game.free()
 
 
