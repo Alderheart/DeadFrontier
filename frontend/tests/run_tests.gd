@@ -14,7 +14,7 @@ func _run() -> void:
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
-			"test_streaming", "test_admin_menu", "test_magazine", "test_landscape", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_magazine", "test_shot_effects", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
 			"test_models", "test_running_and_dying", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees"]:
 		if only.is_empty() or only.has(test):
@@ -1005,6 +1005,42 @@ func test_admin_menu() -> void:
 	game.free()
 
 
+func test_shot_effects() -> void:
+	var game := await new_game()
+	var player: Player = game.player
+	var trail: BulletTrail = player._trails[0]
+	player.gun = player.gun.duplicate()
+	player.gun.power = 1.0
+	# Level and clear of the yard, so that nothing cuts the flight short.
+	player.global_position = Vector3(0, 50, 0)
+	player.set_physics_process(false)
+	player.shoot()
+	var way := -player.global_basis.z
+	var weak_flash := player.muzzle_flash.scale.x
+	var weak_trail := trail.scale.x
+	check(player.muzzle_flash.visible and trail.visible, "a shot flashes and sends off a trail")
+	await process_frame
+	await process_frame
+	var before := trail.global_position
+	await process_frame
+	await process_frame
+	var moved := trail.global_position - before
+	check(moved.dot(way) > 1.0 and moved.length() < 6.0, "the trail flies ahead (%.1f m in two frames)" % moved.dot(way))
+	check(trail.scale.z < BulletTrail.LENGTH + 0.01, "it is a short line, not a ray")
+	await frames(6)
+	await process_frame
+	check(not player.muzzle_flash.visible and trail.visible, "the flash is over before the trail lands")
+	await frames(20)
+	await process_frame
+	check(not trail.visible, "the trail goes away")
+	player.gun.power = 10.0
+	player.shoot()
+	var strong: BulletTrail = player._trails[1]
+	check(player.muzzle_flash.scale.x > weak_flash * 2.0, "more power makes a much bigger flash")
+	check(strong.scale.x > weak_trail and strong.scale.x < weak_trail * 2.0, "and a slightly thicker trail")
+	game.free()
+
+
 func test_magazine() -> void:
 	var game := await new_game()
 	var player: Player = game.player
@@ -1014,10 +1050,7 @@ func test_magazine() -> void:
 	Input.action_press("shoot")
 	await frames(2)
 	Input.action_release("shoot")
-	check(player.tracer.visible, "a shot draws a tracer")
 	await frames(6)
-	await process_frame
-	check(not player.tracer.visible, "the tracer goes away")
 	check(player.ammo == 11 and panel.ammo.text == "11 / 12", "a shot uses one round")
 	Input.action_press("reload")
 	await frames(2)

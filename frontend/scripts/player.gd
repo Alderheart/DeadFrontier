@@ -14,7 +14,8 @@ const MUZZLE_HEIGHT := 1.45
 const MUZZLE_REACH := 0.8
 const HIT_MASK := 0b101 # world and zombies
 const AIM_ASSIST_DEGREES := 12.0
-const TRACER_TIME := 0.05
+## Enough that a new shot never cuts short a trail still in the air.
+const TRAIL_COUNT := 6
 ## How long the gun stays raised once it could fire again, in seconds.
 const GUN_UP_TIME := 0.25
 ## A tap this close to a zombie on screen, in pixels, is meant for it.
@@ -68,12 +69,13 @@ var _tired := false
 var _recovery_wait := 0.0
 var _cooldown := 0.0
 var _reload_left := 0.0
-var _tracer_left := 0.0
+var _trails: Array[BulletTrail] = []
+var _next_trail := 0
 var _tap_spot := Vector2.ZERO
 var _tap_left := 0.0
 var _tap_waiting := false
 
-@onready var tracer: MeshInstance3D = $Tracer
+@onready var muzzle_flash: MuzzleFlash = $MuzzleFlash
 @onready var model: PlayerModel = $Visual
 
 
@@ -82,8 +84,11 @@ func _ready() -> void:
 	energy = max_energy
 	# A copy, so upgrades last for this run only.
 	gun = gun.duplicate()
-	# The tracer jumps from shot to shot. Smoothing it would draw a streak between them.
-	tracer.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	for i in TRAIL_COUNT:
+		var trail := BulletTrail.new()
+		trail.hide()
+		_trails.append(trail)
+		add_child(trail)
 	ammo = gun.magazine_size
 	model.walk_speed = speed
 	model.run_speed = speed * sprint_boost
@@ -142,10 +147,6 @@ func _physics_process(delta: float) -> void:
 			ammo = gun.magazine_size
 	elif Input.is_action_just_pressed("reload"):
 		reload()
-
-	_tracer_left -= delta
-	if _tracer_left <= 0.0:
-		tracer.hide()
 
 	_cooldown -= delta
 	if firing and can_fire and holding_gun and _cooldown <= 0.0 and not is_reloading():
@@ -243,7 +244,10 @@ func shoot() -> void:
 		if hit.collider is Zombie:
 			hit.collider.take_damage(gun.damage, (to - from).normalized() * gun.knockback, to)
 	# The shot is tested from the body, so it cannot start inside a wall, but drawn from the barrel.
-	_draw_tracer(from.move_toward(to, MUZZLE_REACH), to)
+	var muzzle := from.move_toward(to, MUZZLE_REACH)
+	muzzle_flash.flash(muzzle, from.direction_to(to), gun.power)
+	_trails[_next_trail].fly(muzzle, to, gun.power)
+	_next_trail = (_next_trail + 1) % TRAIL_COUNT
 	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
 		zombie.hear_gunshot(global_position, gun.hearing_range)
 
@@ -273,7 +277,7 @@ func take_damage(amount: float) -> void:
 	health_changed.emit(health, max_health)
 	if health == 0.0:
 		set_physics_process(false)
-		tracer.hide()
+		muzzle_flash.hide()
 		var way := _way_to_fall()
 		model.die(way.x, way.y)
 		died.emit()
@@ -346,14 +350,3 @@ func _update_sprint(moving: bool, delta: float) -> void:
 ## True from running out of energy until enough is back to sprint again.
 func is_tired() -> bool:
 	return _tired
-
-
-## Reuses one mesh. Building a new one for every shot caused hitches on phones.
-func _draw_tracer(from: Vector3, to: Vector3) -> void:
-	var length := from.distance_to(to)
-	if length < 0.1:
-		return
-	tracer.look_at_from_position((from + to) / 2.0, to)
-	tracer.scale = Vector3(1, 1, length)
-	tracer.show()
-	_tracer_left = TRACER_TIME

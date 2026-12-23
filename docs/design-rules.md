@@ -42,6 +42,11 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - They ragdoll when they die, and stop being physics objects once they lie still, to keep the game fast.
 - How hard a body is thrown depends on the weapon (a pistol less than a shotgun) and is adjustable.
 
+## Shots
+
+- A shot has two parts: a muzzle flash at the gun, and a trail that flies ahead as a short moving line. The trail is not a ray across the screen, and not a physics object.
+- The gun's power, from 1 to 10, sets the size of the flash. It also sets how thick the trail is, but only slightly: no trail may look thick.
+
 ## Screen
 
 - Bottom middle: six item slots with the health bar above them, laid out like Minecraft's. The energy bar for sprinting sits above the health bar.
