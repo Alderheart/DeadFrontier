@@ -37,7 +37,8 @@ var levels: Array[Dictionary] = []
 ## wings, so their walls stand exactly on the ones below. Empty with one floor.
 var upper_outline := PackedVector2Array()
 ## The windows on each floor, ground first: { "a", "b": their ends on the outside
-## wall's line, "kind": "sash", "wide" or "small" }. Filled in here only for flats.
+## wall's line, "kind": "sash", "wide" or "small" }. Filled in here only for flats;
+## a house's follow from its rooms (see Windows).
 var windows: Array[Array] = []
 ## Each flight: { "level": the floor it starts on, "foot_a", "foot_b": the ends
 ## of its bottom edge, "run": Vector2 from the bottom edge to the top edge,

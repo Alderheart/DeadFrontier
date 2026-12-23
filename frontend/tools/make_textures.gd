@@ -14,6 +14,7 @@ func _init() -> void:
 	_save_grass([Color("2f4424"), Color("38512a"), Color("415d2f"), Color("4b6a34"), Color("56763b"), Color("638444")])
 	_save_plants()
 	_save_rugs()
+	_save_windows()
 	_save_roof_tiles()
 	_save_yard()
 	_save("ground/asphalt", _asphalt(), [Color("55595d"), Color("5e6266"), Color("676b6e"), Color("707477"), Color("7d8083"), Color("95989a")])
@@ -345,6 +346,88 @@ func _save_rugs() -> void:
 			for x in place.size.x:
 				picture.set_pixel(place.position.x + x, place.position.y + y, _framed(painting, Vector2i(x, y), place.size))
 	_write(picture, "houses/rugs")
+
+
+## Every kind of window in every look, for Windows. A white frame with a bar across
+## or up the middle, and behind the glass what the house has: nothing, curtains or
+## blinds. Some have been smashed or boarded up since.
+func _save_windows() -> void:
+	var picture := Image.create(int(Windows.PICTURE_SIZE.x), int(Windows.PICTURE_SIZE.y), false, Image.FORMAT_RGB8)
+	for kind: String in Windows.KINDS:
+		var measures: Dictionary = Windows.KINDS[kind]
+		var size := Vector2i((Vector2(measures.width, measures.top - measures.bottom) * Windows.PIXELS).round())
+		for look in Windows.LOOKS.size():
+			for y in size.y:
+				for x in size.x:
+					picture.set_pixel(look * Windows.COLUMN + x, measures.row + y, _window(kind, Windows.LOOKS[look], Vector2i(x, y), size))
+	_write(picture, "houses/windows")
+
+
+func _window(kind: String, look: String, at: Vector2i, size: Vector2i) -> Color:
+	const FRAME := 4
+	const WHITE := Color("d9d5c8")
+	const SHADE := Color("9b978b")
+	if look == "boarded":
+		var board := _board(at, size)
+		if board.a > 0.0:
+			return board
+	var edge := mini(mini(at.x, size.x - 1 - at.x), mini(at.y, size.y - 1 - at.y))
+	if edge < FRAME:
+		return SHADE if edge == FRAME - 1 else WHITE.darkened(0.08 if _hash(at.x, at.y, 81) > 0.85 else 0.0)
+	# A wide one has a big pane between two narrow ones; a sash slides up behind its top half.
+	var bars: Array[int] = []
+	if kind == "wide":
+		bars = [size.x / 4, size.x * 3 / 4]
+	for bar in bars:
+		if absi(at.x - bar) <= 1:
+			return WHITE if at.x <= bar else SHADE
+	var slides := kind != "wide" or at.x < bars[0] or at.x > bars[1]
+	if slides and absi(at.y - size.y / 2) <= 1:
+		return WHITE if at.y <= size.y / 2 else SHADE
+	if look == "broken":
+		return _broken_glass(at, size)
+	# Glass: the night sky, with a paler streak across it.
+	var glass := Color("33475a").lerp(Color("1f2c3a"), float(at.y) / size.y)
+	var streak := posmod(at.x + at.y, 46)
+	if look == "blinds":
+		glass = Color("8d8876") if at.y % 4 < 3 else Color("4c4a42")
+	elif look == "curtains":
+		var from_side := mini(at.x, size.x - 1 - at.x)
+		if from_side < size.x * (0.3 - 0.08 * float(at.y) / size.y) or at.y < FRAME + 5:
+			glass = [Color("8a7f6c"), Color("9d927d"), Color("766c5b")][(from_side / 2) % 3]
+	if streak < 7 or streak == 9 or streak == 10:
+		glass = glass.lerp(Color("9db4c4"), 0.32)
+	# The frame's shadow along the top.
+	return glass.darkened(0.35) if at.y < FRAME + 2 else glass
+
+
+## A dark hole with what is left of the glass around it.
+func _broken_glass(at: Vector2i, size: Vector2i) -> Color:
+	var off := (Vector2(at) - Vector2(size) * Vector2(0.46, 0.5)) / (Vector2(size) * 0.5)
+	var around := off.angle() / TAU + 0.5
+	# Eleven points, each reaching in by its own amount.
+	var point := around * 11.0
+	var reach := lerpf(0.42 + 0.35 * _hash(int(point) % 11, 0, 83), 0.95, absf(fposmod(point, 1.0) - 0.5) * 2.0)
+	var far := maxf(absf(off.x), absf(off.y))
+	if far < reach:
+		return Color("0c0f13")
+	return Color("8fa6b5") if far < reach + 0.07 else Color("3f566a")
+
+
+## Three planks nailed across, a little askew. Clear between them.
+func _board(at: Vector2i, size: Vector2i) -> Color:
+	const WOOD := [Color("7a5c3e"), Color("8a6a48"), Color("6d5137")]
+	var third := size.y / 3.0
+	for i in 3:
+		var slant: float = (at.x - size.x / 2.0) * [0.05, -0.07, 0.03][i]
+		var down: float = at.y - (i + 0.5) * third - slant
+		if absf(down) > third * 0.34:
+			continue
+		if absf(down) > third * 0.34 - 1.0:
+			return Color("4a3625")
+		var nail := absi(mini(at.x, size.x - 1 - at.x) - 3) < 1 and absf(down) < 1.0
+		return Color("2c2c2e") if nail else WOOD[int(_hash(at.x / 9, int(down) + i * 20, 85) * 2.99)]
+	return Color.TRANSPARENT
 
 
 ## Red and navy, with a patterned border, a medallion in the middle and fringes

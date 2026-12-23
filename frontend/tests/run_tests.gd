@@ -18,7 +18,7 @@ func _run() -> void:
 			"test_day_clock", "test_daylight",
 			"test_wire", "test_game_server", "test_several_players", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
-			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
+			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -788,7 +788,7 @@ func lon_lat(world: WorldMap, spot: Vector2) -> Array:
 
 ## Everything solid in an area, by kind, each exactly where it stands.
 func what_stands(world: WorldMap, area: Rect2) -> Dictionary:
-	var found := { "buildings": {}, "walls": {}, "furniture": {}, "sidewalks": {}, "trees": {}, "cars": {}, "street objects": {}, "driveways": {}, "garages": {}, "backyards": {} }
+	var found := { "buildings": {}, "walls": {}, "windows": {}, "furniture": {}, "sidewalks": {}, "trees": {}, "cars": {}, "street objects": {}, "driveways": {}, "garages": {}, "backyards": {} }
 	for id in world.buildings_near(area):
 		found.buildings[world.buildings[id]] = true
 		for wall in world.walls_of(id):
@@ -798,6 +798,8 @@ func what_stands(world: WorldMap, area: Rect2) -> Dictionary:
 			for level in plan.levels.size():
 				for wall in world.walls_on(id, level):
 					found.walls[[level, wall.a, wall.b, wall.door]] = true
+				for window: Dictionary in world.windows_on(id, level):
+					found.windows[[level, window.a, window.b, window.kind]] = true
 			found.furniture[var_to_str(world.furniture_of(id).levels)] = true
 	for chunk in WorldMap.chunks_in(area):
 		for road: Dictionary in world.roads_in(chunk):
@@ -1860,6 +1862,92 @@ func test_other_buildings() -> void:
 		check(cut_off <= rooms / 200 and holes == 0 and gaps <= laid_out / 20, "%s: all can be walked to and none have gaps (%d of %d cut off, %d holes, %d gaps)" % [kind, cut_off, rooms, holes, gaps])
 	var small := range(world.buildings.size()).filter(func(id: int) -> bool: return WorldMap._area(world.buildings[id]) / (WorldMap.SCALE * WorldMap.SCALE) < 30.0 and world.use_of(id).is_empty())
 	check(small.all(func(id: int) -> bool: return world.kind_of(id).is_empty()), "sheds and garages stay one space")
+
+
+func test_windows() -> void:
+	print("Houses have windows, in the rooms and places that suit them")
+	var world := await fixture_world()
+	var houses := 0
+	var bare := 0
+	var windows := 0
+	var off_wall := 0
+	var in_doors := 0
+	var overlaps := 0
+	var by_inner_walls := 0
+	var into_houses := 0
+	var dark := {}
+	var rooms := 0
+	var uppers := 0
+	var lined_up := 0
+	var hidden := 0
+	var shelves := 0
+	var paintings := 0
+	var longest := 0
+	var spent := 0
+	for id in range(0, world.buildings.size(), 5):
+		var plan := world.plan_of(id)
+		if not world.is_house(id) or plan == null:
+			continue
+		houses += 1
+		var before := Time.get_ticks_usec()
+		var ground := world.windows_on(id, 0)
+		longest = maxi(longest, Time.get_ticks_usec() - before)
+		spent += Time.get_ticks_usec() - before
+		bare += int(ground.size() < 3)
+		for level in plan.levels.size():
+			var here := world.windows_on(id, level)
+			var walls := world.walls_on(id, level)
+			var lit := {}
+			for window: Dictionary in here:
+				windows += 1
+				var middle: Vector2 = (window.a + window.b) / 2.0
+				var on := world.shell_on(id, level).filter(func(wall: Dictionary) -> bool:
+					return [window.a, window.b].all(func(end: Vector2) -> bool: return Geometry2D.get_closest_point_to_segment(end, wall.a, wall.b).distance_to(end) < 0.01))
+				off_wall += int(on.is_empty() or Geometry2D.is_point_in_polygon(middle + window.out * 0.3, world.buildings[id]) and level == 0)
+				for wall in walls:
+					if wall.door and wall.door_at.distance_to(middle) < (window.a.distance_to(window.b) + wall.door_width) / 2.0 and on.has(wall):
+						in_doors += 1
+					if not on.has(wall):
+						var met: Variant = Geometry2D.segment_intersects_segment(window.a - window.out * 0.2, window.b - window.out * 0.2, wall.a, wall.b)
+						by_inner_walls += int(met != null)
+				for other: Dictionary in here:
+					var apart: float = (window.a.distance_to(window.b) + other.a.distance_to(other.b)) / 2.0
+					overlaps += int(other != window and window.out.dot(other.out) > 0.9 and ((other.a + other.b) / 2.0).distance_to(middle) < apart)
+				into_houses += int(world.is_built_up(id, middle, window.out))
+				lit[plan.room_at(middle - window.out * 0.4, level).get("type", "")] = true
+				if level > 0:
+					uppers += 1
+					lined_up += int(ground.any(func(below: Dictionary) -> bool: return ((below.a + below.b) / 2.0).distance_to(middle) < 0.05))
+			for room: Dictionary in plan.levels[level].rooms:
+				if room.type in ["living", "main_bedroom", "bedroom", "kitchen", "dining", "family"]:
+					rooms += 1
+					dark[room.type] = dark.get(room.type, 0) + int(not lit.has(room.type))
+			var furniture: Dictionary = world.furniture_of(id).levels[level]
+			for piece: Dictionary in furniture.pieces:
+				if piece.kind in ["Bookshelf", "BookshelfLow", "WallCabinet", "Hood"]:
+					shelves += 1
+					hidden += int(_before_window(piece.at, here, 0.9))
+			for painting: Dictionary in furniture.paintings:
+				paintings += 1
+				hidden += int(_before_window(painting.at, here, 0.3))
+	print("  a house took %.1f ms, and %.1f at most" % [spent / 1000.0 / houses, longest / 1000.0])
+	check(houses > 100 and windows > houses * 6, "houses have windows (%.1f each in %d)" % [float(windows) / houses, houses])
+	check(bare <= houses / 50, "nearly all have at least three on the ground floor (%d do not)" % bare)
+	check(off_wall == 0, "all are on outer walls (%d are not)" % off_wall)
+	check(in_doors == 0 and overlaps == 0, "none reaches into a doorway or another window (%d, %d)" % [in_doors, overlaps])
+	check(by_inner_walls == 0, "no inner wall runs into one (%d)" % by_inner_walls)
+	check(into_houses == 0, "none looks straight into the house next door (%d)" % into_houses)
+	var without: int = dark.values().reduce(func(sum: int, n: int) -> int: return sum + n, 0)
+	check(without <= rooms / 12, "rooms people live in have one (%d of %d do not: %s)" % [without, rooms, dark])
+	check(lined_up > uppers / 3, "many upstairs are right above one below (%d of %d)" % [lined_up, uppers])
+	check(shelves > 100 and paintings > 50 and hidden == 0, "no bookshelf, cabinet or painting covers one (%d of %d)" % [hidden, shelves + paintings])
+
+
+## True when something with its middle there is right in front of a window.
+func _before_window(at: Vector2, windows: Array, deep: float) -> bool:
+	return windows.any(func(window: Dictionary) -> bool:
+		var off: Vector2 = (at - (window.a + window.b) / 2.0)
+		return absf(off.dot(window.out)) < deep and absf(off.cross(window.out)) < window.a.distance_to(window.b) / 2.0 + 0.25)
 
 
 func test_flats() -> void:

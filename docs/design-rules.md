@@ -62,6 +62,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Buildings with two or more floors show all of them from outside**, until the player goes in. The walls are seamless: no gaps at corners, and no line or step between floors.
 - **Every house has a roof that follows its shape.** Not all may be a plain upside-down V: a roof has at least one turn, unless the house really is that simple. They need not be complicated.
 - **Roofs are covered in tiles that vary in color and size.**
+- **Buildings have windows.** Houses came first; Mark found them the easiest to design for.
 - OpenFreeMap is the base map, with Overture's details layered on top.
 - For testing, Illinois and North Carolina are loaded ahead of time.
 
@@ -236,6 +237,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - A clinic inside a school, church or home does not turn that building into a clinic.
 - Family rooms are furnished like living rooms. A big house may have one of each, so at most two rooms with a couch and a TV.
 - The most of each kind of room in a house, in `HouseRules.LIMITS`, is Claude's choice, and so is where stools and round tables stand.
+- Windows are only for show: walls stop people, bullets and zombies' sight there too. Most houses have either curtains, blinds or bare glass; about one window in ten is smashed and one in fourteen is boarded up. Which ones is the same in every run.
 - Areas you leave are emptied of zombies and filled again when you return.
 - The 10% more zombies covers streets, buildings and the dead ones lying about. The limit on how many are there at once went from 45 to 50.
 - Nothing in the world opens an interaction yet: which doors and cars are locked, and where picks and keys come from, is for Mark to say. Until then they open from Minigames in the admin menu.

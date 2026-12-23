@@ -52,6 +52,18 @@ What the map calls a building decides its layout (`KIND_OF_USE` and `KIND_OF_CLA
 
 Wide buildings get more halls, about one every 15 m. Very big ones get bigger rooms instead of more. Wings that stick out get a hall of their own if they are big enough.
 
+## Windows
+
+Each room gets windows in its stretch of outer wall, spread evenly, by the rules in `ROOMS` in [`windows.gd`](../frontend/map/houses/windows.gd):
+
+- Living, family and sun rooms get wide windows with three panes, or ordinary ones where the wall is short.
+- Bedrooms, kitchens, dining rooms and offices get one or two ordinary ones on each outer wall, and a hall one.
+- Bathrooms, laundries and stairs get a small one, high up. Closets, storage and garages get none.
+
+They keep clear of corners, doorways and inner walls, and there is none where another building stands right outside. An upstairs window moves to be right above one below when it is close. Bookshelves, wall cabinets, stove hoods and paintings never cover one. A shower or fridge does only where it fits nowhere else.
+
+Shops, offices and schools have none yet.
+
 ## Roofs
 
 [`roof_maker.gd`](../frontend/map/houses/roof_maker.gd) makes the roof from the outline alone, and its opening comment gives the steps. Each wing is a block with a roof of its own, which runs into the main one. Where only the ground floor goes further out, that part gets a low roof against the wall above. The shape, tiles and color depend only on the place. The numbers to change are the constants at the top of the file.
