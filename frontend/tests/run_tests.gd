@@ -1226,6 +1226,7 @@ func test_furniture() -> void:
 	var outside := 0
 	var solids := 0
 	var couches := {}
+	var extras := {}
 	for id in range(0, world.buildings.size(), 11):
 		var plan := world.plan_of(id)
 		if plan == null:
@@ -1239,7 +1240,7 @@ func test_furniture() -> void:
 			solids += here.size()
 			for i in here.size():
 				for corner: Vector2 in outlines[i]:
-					outside += int(not Furniture.ROOMS.has(plan.room_at(corner, level).get("type", "")))
+					outside += int(not FurnitureRules.furnishes(plan.room_at(corner, level).get("type", "")))
 				for wall in walls:
 					for piece in MapChunk.wall_pieces(wall):
 						if not piece.lintel and not Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([piece.a, piece.b]), outlines[i]).is_empty():
@@ -1252,18 +1253,23 @@ func test_furniture() -> void:
 					if not (here[i].at.distance_to(here[j].at) < 1.1 * Furniture.SIZE) and Geometry2D.intersect_polygons(outlines[i], outlines[j]).any(func(p: PackedVector2Array) -> bool: return area_of.call(p) > 0.01):
 						overlaps += 1
 			for room: Dictionary in plan.levels[level].rooms:
-				if not Furniture.ROOMS.has(room.type):
+				if not FurnitureRules.furnishes(room.type):
 					continue
 				wanted[room.type] = wanted.get(room.type, 0) + 1
 				var inside: Array = furniture.levels[level].pieces.filter(func(p: Dictionary) -> bool: return room.parts.any(func(part: PackedVector2Array) -> bool: return Geometry2D.is_point_in_polygon(p.at, part)))
 				var kinds := inside.map(func(p: Dictionary) -> String: return p.kind)
 				var all: String = " ".join(kinds)
 				var whole := false
-				match Furniture.ROOMS[room.type]:
-					"_furnish_living": whole = all.contains("Tv") and all.contains("CouchSeat")
-					"_furnish_dining": whole = all.contains("Table") and all.contains("Chair")
-					"_furnish_bedroom": whole = all.contains("Bed") and all.contains("Cover") and all.contains("Nightstand")
-					"_furnish_bathroom": whole = all.contains("Toilet") and all.contains("Sink") and all.contains("Shower") == (room.type != "half_bath")
+				match room.type:
+					"living", "family": whole = all.contains("Tv") and all.contains("CouchSeat")
+					"dining": whole = all.contains("Table") and all.contains("Chair")
+					"bedroom", "main_bedroom": whole = all.contains("Bed") and all.contains("Cover") and all.contains("Nightstand")
+					"half_bath", "bath", "ensuite": whole = all.contains("Toilet") and all.contains("Sink") and all.contains("Shower") == (room.type != "half_bath")
+					"office": whole = all.contains("Desk") and all.contains("Computer") and all.contains("OfficeChair")
+					"kitchen": whole = all.contains("Fridge") and all.contains("Stove") and all.contains("WorktopSink")
+				for kind in ["Bookshelf", "Island"]:
+					if all.contains(kind):
+						extras[kind + " in " + room.type] = extras.get(kind + " in " + room.type, 0) + 1
 				furnished[room.type] = furnished.get(room.type, 0) + int(whole)
 				if all.contains("Couch"):
 					couches[" ".join(kinds.filter(func(k: String) -> bool: return k.begins_with("Couch")))] = true
@@ -1271,13 +1277,23 @@ func test_furniture() -> void:
 		check(furnished[type] >= wanted[type] * 0.9, "%s: %d of %d have all their furniture" % [type, furnished[type], wanted[type]])
 	check(in_walls == 0 and outside == 0 and overlaps == 0, "furniture stands clear of walls and other furniture (%d in walls, %d outside, %d overlap, of %d)" % [in_walls, outside, overlaps, solids])
 	check(in_doorways == 0, "and of doorways (%d in one)" % in_doorways)
+	check(["Bookshelf in office", "Bookshelf in bedroom", "Bookshelf in living", "Island in kitchen"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "bookshelves and islands turn up where they may (%s)" % extras)
 	check(couches.size() >= 10, "couches come in many shapes (%d)" % couches.size())
 	var again := await fixture_world()
 	var same := true
 	for id in range(0, world.buildings.size(), 97):
 		if world.furniture_of(id):
 			same = same and str(world.furniture_of(id).levels) == str(again.furniture_of(id).levels)
-	check(same, "a house has the same furniture every visit")
+	check(same, "a house has the same furniture every time with one seed")
+	again.begin_run(5)
+	var moved := 0
+	var houses := 0
+	for id in range(0, world.buildings.size(), 97):
+		if world.furniture_of(id):
+			houses += 1
+			moved += int(str(world.furniture_of(id).levels) != str(again.furniture_of(id).levels))
+			same = same and str(world.plan_of(id).levels) == str(again.plan_of(id).levels)
+	check(moved > houses * 0.9 and same, "and other furniture in the same rooms with another (%d of %d)" % [moved, houses])
 
 
 static func _solid_near(solid: Dictionary, spot: Vector2) -> bool:
