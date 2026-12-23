@@ -1,6 +1,6 @@
 # Weapons
 
-Mark's plan for weapon categories and progression, from 2026-12-23. **Most of it is not built yet:** the game has two pistols, the M1911 and the G19, with unlimited ammo, and one melee weapon, a hammer. Each category fills a niche, so a new weapon should keep both the strengths and the downsides of its own.
+Mark's plan for weapon categories and progression, from 2026-12-23. **Most of it is not built yet:** the game has three pistols, the Beretta 21A Bobcat, the M1911 and the Glock 19, with unlimited ammo, and one melee weapon, a hammer. Each category fills a niche, so a new weapon should keep both the strengths and the downsides of its own.
 
 ## Categories
 
@@ -25,6 +25,16 @@ What the table cannot say:
 
 SMGs, snipers and machine guns start to appear mid-game. Pistols are the mainstay. Mark has not said when melee, shotguns and rifles appear.
 
+### Pistol tiers
+
+Weakest first. Mark placed only the first; the other two are not placed yet.
+
+| Tier | Pistol | Why it is there |
+| --- | --- | --- |
+| 1 | Beretta 21A Bobcat, .22 LR, 7 rounds | Mark wanted a starter that is cheap, common and easy to find. Weak, but heard from less far away than the others |
+| Not placed yet | Glock 19, 9mm, 15 rounds | |
+| Not placed yet | M1911, .45, 7 rounds | |
+
 ## What the game still needs
 
 | The plan needs | Today |
@@ -38,12 +48,13 @@ SMGs, snipers and machine guns start to appear mid-game. Pistols are the mainsta
 | More melee weapons | Only the hammer. A new one needs its length, weight, damage and damage type; timing, reach, cost and stagger follow from those (`melee_weapon.gd`) |
 | Large guns being awkward indoors | Every gun handles the same everywhere |
 | Zooming out, and not firing on the move, for snipers | Neither. Zooming out also changes where zombies may spawn unseen: see "Where the player is drawn" in the [game guide](game-guide.md#if-you-change-this-check-that) |
-| Getting better weapons as a run goes on | The player starts with the M1911 and finds nothing |
+| Getting better weapons as a run goes on | The player starts with the Bobcat and finds nothing |
 
 ## Not decided
 
 Ask Mark when the work reaches one of these. Do not guess.
 
+- How many pistol tiers there are, and where the Glock 19 and the M1911 go.
 - What "mid-game" is measured by: time, distance, places searched or something else.
 - How weapons, ammo and modifications are found or bought, and what "expensive" is paid in.
 - Whether melee stamina is the same bar as sprinting energy. For now it is.
