@@ -13,6 +13,8 @@ extends RefCounted
 ## 3. Upper floors are sketched the same way around the same hall and stairs.
 ## 4. Rooms are stretched to the real outline, then walls go between them, and
 ##    doorways join every room to the hall.
+## A house with a garage in it (see GarageMaker) is divided without that part, and the
+## garage is then joined to the rooms beside it.
 ## A new way to lay out rooms only has to produce cells (step 2); the rest follows.
 ## Flats, shops, offices and schools are sketched their own way (see "Other
 ## buildings" below), with halls between rows of rooms, or a shop floor in front.
@@ -68,16 +70,21 @@ var _landing := HouseRules.LANDING
 var _footprint := 0.0
 ## How many homes the flats have so far.
 var _homes := 0
+## The garage that is one of its rooms, as GarageMaker makes them, or empty.
+var _garage := {}
 
 
 ## Starts a plan. Call work() until it returns true, then check failed().
-func _init(outline: PackedVector2Array, outer_walls: Array[Dictionary], floors: int, seed_value: int, kind := "house") -> void:
+func _init(outline: PackedVector2Array, outer_walls: Array[Dictionary], floors: int, seed_value: int, kind := "house", garage := {}) -> void:
 	_rng.seed = seed_value
 	_kind = kind
 	_floors = clampi(floors, 1, HouseRules.MAX_FLOORS)
 	_outline = outline
 	_footprint = WorldMap._area(outline) / (WorldMap.SCALE * WorldMap.SCALE)
 	_outer_walls = outer_walls
+	if kind == "house" and garage.get("attached", false):
+		_garage = garage
+		_outline = garage.rest
 
 
 ## Does the next bit of planning, a millisecond or so. True when all done.
@@ -256,7 +263,10 @@ func _face_street(outline: PackedVector2Array, outer_walls: Array[Dictionary]) -
 		var along := outline[i] - outline[i - 1]
 		vote += Vector2.from_angle(along.angle() * 4.0) * along.length()
 	turn = vote.angle() / 4.0
-	var doors := outer_walls.filter(func(w: Dictionary) -> bool: return w.door)
+	if not _garage.is_empty():
+		# The walls it was cut out along have to line up exactly.
+		turn = _garage.out.angle() - roundf(_garage.out.angle() / (PI / 2.0)) * PI / 2.0
+	var doors := outer_walls.filter(func(w: Dictionary) -> bool: return w.door and not w.has("garage"))
 	var facing := Vector2.UP.rotated(turn)
 	if not doors.is_empty():
 		var front: Dictionary = doors[0]
@@ -273,6 +283,8 @@ func _face_street(outline: PackedVector2Array, outer_walls: Array[Dictionary]) -
 		# the numbers get coarse.
 		var frame := Transform2D(-(turn + (quarter + side) * PI / 2.0), Vector2.ZERO).scaled(Vector2.ONE / WorldMap.SCALE).translated_local(-outline[0])
 		var view := { "frame": frame, "outline": frame * outline, "doors": [] }
+		if not _garage.is_empty():
+			view.garage = frame * (_garage.shape as PackedVector2Array)
 		for door: Dictionary in doors:
 			view.doors.append({ "at": frame * (door.door_at as Vector2), "front": door.get("front", doors.size() == 1), "wing": -1 })
 		if side == 0:
@@ -1076,6 +1088,12 @@ func _judge(drawn: Dictionary, limit: float) -> void:
 					var spare := minf(spot.y - rect.position.y, rect.end.y - spot.y) if on_side else minf(spot.x - rect.position.x, rect.end.x - spot.x)
 					if spare < 0.65:
 						total += 8.0
+		if view.has("garage"):
+			# Counts for which room it can be entered from, unless a wing is in between.
+			var garage := WorldMap._bounds_of(view.garage)
+			if cells.any(func(cell: Array) -> bool: return cell[0] != "stairs" and _rects_touch(cell[1], garage) >= DOOR_ROOM):
+				cells = cells + [["garage", garage]]
+				types = types + ["garage"]
 	if total < limit:
 		# Which rooms could be reached, and how well.
 		var shared := {}
@@ -1191,6 +1209,8 @@ func _fit_rooms(drawn: Dictionary, view: Dictionary, level: int) -> Array[Dictio
 		rooms.append(room)
 	if level == 0 and _kind == "house":
 		_add_wings(rooms, view)
+		if view.has("garage"):
+			rooms.append({ "type": "garage", "parts": [view.garage] as Array[PackedVector2Array] })
 	elif level == 0:
 		for wing: PackedVector2Array in view.wings:
 			_add_other_wing(rooms, wing, view.doors, 0)
@@ -1376,11 +1396,9 @@ static func _bumps_beside(cell: Rect2, block: Rect2, bumps: Array) -> Array[Pack
 
 ## Gives each wing a use, by its size and by what the house still lacks.
 func _add_wings(rooms: Array[Dictionary], view: Dictionary) -> void:
-	var house := WorldMap._area(view.outline)
 	var has := func(type: String) -> bool: return rooms.any(func(r: Dictionary) -> bool: return r.type == type)
 	for i in view.wings.size():
-		# Big wings are cut into rooms no bigger than a garage.
-		for piece in _cut_up(view.wings[i], HouseRules.ROOMS.garage.area[2]):
+		for piece in _cut_up(view.wings[i], HouseRules.HOUSE_WING_ROOM):
 			var area := WorldMap._area(piece)
 			var box := WorldMap._bounds_of(piece).size
 			var short := minf(box.x, box.y)
@@ -1389,8 +1407,6 @@ func _add_wings(rooms: Array[Dictionary], view: Dictionary) -> void:
 			if doors.any(func(d: Dictionary) -> bool: return d.front):
 				choices = ["family", "sunroom"]
 			else:
-				if house >= HouseRules.GARAGE_HOUSE_AREA and not has.call("garage") and (not doors.is_empty() or _rng.randf() < 0.5):
-					choices.append("garage")
 				if not has.call("family"):
 					choices.append("family")
 				if not has.call("dining") and not has.call("sunroom"):
@@ -1504,7 +1520,7 @@ static func _shared_edges(rooms: Array[Dictionary]) -> Dictionary:
 ## Slides an outside door along its wall when an inner wall runs into it.
 static func _clear_outside_doors(walls: Array[Dictionary], outer_walls: Array[Dictionary]) -> void:
 	for outer in outer_walls:
-		if not outer.door:
+		if not outer.door or outer.has("garage"):
 			continue
 		var along: Vector2 = (outer.b - outer.a).normalized()
 		var length: float = outer.a.distance_to(outer.b)
