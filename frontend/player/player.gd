@@ -17,8 +17,8 @@ const START_TIME := 0.06
 const STOP_TIME := 0.045
 const RANGE := 30.0
 ## Where the model holds the gun, and how far ahead of the body its barrel ends.
-const MUZZLE_HEIGHT := 1.45
-const MUZZLE_REACH := 0.8
+const MUZZLE_HEIGHT := 1.6
+const MUZZLE_REACH := 0.88
 const HIT_MASK := 0b101 # world and zombies
 const AIM_ASSIST_DEGREES := 12.0
 ## Enough that a new shot never cuts short a trail still in the air.
@@ -38,8 +38,8 @@ const TAP_TIME := 0.3
 const STAIRS_REACH := 9.0
 ## How far the dead body reaches from where the player stood, in meters: ahead
 ## to the hands, and back to the feet.
-const BODY_AHEAD := 1.35
-const BODY_BEHIND := 0.75
+const BODY_AHEAD := 1.49
+const BODY_BEHIND := 0.83
 ## What a falling body should not end up inside: walls, trees, railings and fences.
 const FALL_MASK := 0b10001
 ## The parts of a swing with a melee weapon. Once the strike starts, the player is
@@ -695,7 +695,7 @@ func _way_to_fall() -> Vector2:
 ## How far a body can lie that way before something solid, measured for both shoulders.
 func _room_along(way: Vector3, reach: float) -> float:
 	var room := reach
-	for side: float in [-0.3, 0.3]:
+	for side: float in [-0.33, 0.33]:
 		var from := global_position + way.cross(Vector3.UP) * side
 		var to := _ground_along(way, reach) + way.cross(Vector3.UP) * side
 		var query := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 0.5, to + Vector3.UP * 0.5, FALL_MASK)

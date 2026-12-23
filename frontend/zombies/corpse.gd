@@ -18,7 +18,7 @@ const WAKE_DELAY := Vector2(0.0, 1.5)
 ## Looking for the player is a ray through the world, so it is not done every step.
 const LOOK_INTERVAL := 0.15
 ## From the middle of where it gets up to the face of the wall it sits against.
-const WALL_GAP := 0.47
+const WALL_GAP := 0.52
 
 ## Its time has come. Whoever listens puts a zombie in its place.
 signal woke(corpse: Corpse)

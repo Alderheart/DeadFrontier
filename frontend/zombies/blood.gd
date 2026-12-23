@@ -21,7 +21,7 @@ const DRAG := 2.4
 const SPLAT_LIFE := 16.0
 ## As long as a body lies there.
 const POOL_LIFE := Ragdoll.LIFETIME + 1.0
-const POOL_SIZE := 0.85
+const POOL_SIZE := 0.93
 ## How far around a burst walls are looked for, in meters.
 const WALL_REACH := 5.0
 const WALL_RAYS := 8

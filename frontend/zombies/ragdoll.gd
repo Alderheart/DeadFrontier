@@ -14,7 +14,7 @@ const MAX_FALLING := 6
 const LIFT := 0.3
 ## The part that is hit is thrown at the full speed. A part this many meters
 ## away, or more, gets only FAR_SHARE of it, which makes the body twist and fold.
-const SPREAD := 1.2
+const SPREAD := 1.32
 const FAR_SHARE := 0.35
 ## The body counts as still when no part moves faster than this, in m/s, ...
 const STILL_SPEED := 0.35
@@ -26,7 +26,7 @@ const MAX_FALL_TIME := 4.0
 const BLEED_TIME := 0.6
 const BLEED_INTERVAL := 0.05
 const SINK_TIME := 2.0
-const SINK_DEPTH := 0.6
+const SINK_DEPTH := 0.66
 ## Bodies fall this much faster than real ones, which looks less floaty from high up.
 const GRAVITY := 1.3
 ## Only falling bodies touch this layer.

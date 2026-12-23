@@ -21,7 +21,7 @@ const TYPES := {
 }
 
 ## Of its body, as in the scene.
-const RADIUS := 0.44
+const RADIUS := 0.484
 ## How much of ZombieType.attack_interval each part takes. The wind-up is the
 ## player's chance to hit first or get away.
 const ATTACK_SHARES := {Attack.WINDUP: 0.45, Attack.STRIKE: 0.15, Attack.RECOVERY: 0.40}
@@ -46,7 +46,7 @@ const PUSH_FADE := 7.0
 ## Building walls block a zombie's view. Crates are low enough to see over.
 const WALL_MASK := 0b1000
 ## How high up a zombie looks from.
-const EYES := 1.5
+const EYES := 1.65
 ## How close to a gunshot's spot counts as having got there.
 const SEARCH_REACHED := 2.0
 ## A zombie that cannot get to a gunshot's spot gives up after this long.

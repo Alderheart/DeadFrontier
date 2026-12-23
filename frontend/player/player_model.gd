@@ -8,10 +8,10 @@ extends Node3D
 ## follows the player's place each physics step instead.
 
 ## How far one loop of the walk carries the body, in meters. The feet are
-## planted for 0.32 of the loop and pass over 0.8 m, drawn 1.1 times life size.
-const WALK_LENGTH := 0.8 / 0.32 * 1.1
+## planted for 0.32 of the loop and pass over 0.8 m, drawn 1.21 times life size.
+const WALK_LENGTH := 0.8 / 0.32 * 1.21
 ## The same for the run, whose feet are planted for 0.25 of it and pass over 0.96 m.
-const RUN_LENGTH := 0.96 / 0.25 * 1.1
+const RUN_LENGTH := 0.96 / 0.25 * 1.21
 ## At and above this speed the walk is played in full; below, it eases into standing.
 const FULL_WALK_SPEED := 2.0
 ## How fast the legs follow a change of speed.
