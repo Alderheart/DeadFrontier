@@ -10,6 +10,8 @@ render_mode cull_disabled;
 // UV.y; near their sides pixels drop out in a ragged edge into the grass.
 // Areas like parks carry a colour per vertex, which tints the texture.
 
+#include "res://map/ground/sunlit.gdshaderinc"
+
 uniform sampler2D albedo_texture : source_color, filter_nearest, repeat_enable;
 uniform vec2 tile_size = vec2(5.0);
 // Where the first tile starts, and its number on the map (see Town._anchor_ground).
@@ -20,6 +22,8 @@ uniform ivec2 tiles = ivec2(1);
 uniform float texture_pixels = 64.0;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform bool vertex_tint = false;
+// For roads and paths, whose colours need it (see sunlit.gdshaderinc).
+uniform bool in_sun = false;
 // The texture's average brightness, so vertex tints keep their colour.
 uniform float average = 0.33;
 uniform bool ragged_edge = false;
@@ -97,6 +101,7 @@ void fragment() {
 			discard;
 		}
 	}
-	ALBEDO = colour;
+	ALBEDO = in_sun ? colour * IN_SUN : colour;
+	NORMAL = up(VIEW_MATRIX);
 	ROUGHNESS = 0.95;
 }

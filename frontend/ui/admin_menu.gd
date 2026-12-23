@@ -10,6 +10,7 @@ signal go_to(lat: float, lon: float, place: String)
 signal clear_zombies
 signal item_picked(item: Item)
 signal body_picked(id: String)
+signal hour_picked(hour: float)
 ## `make` returns the Interaction to try.
 signal interaction_picked(make: Callable)
 
@@ -20,6 +21,8 @@ static var category := "Items"
 
 ## Returns a line about the world, shown with the address.
 var info: Callable
+## What time it is in the run, once there is one.
+var clock: DayClock
 ## Who the player can be -> the button that picks them.
 var body_buttons := {}
 ## The name of an interaction -> the button that opens it.
@@ -39,6 +42,8 @@ var _go: Button
 var _status: Label
 var _info: Label
 var _force: HSlider
+var _hour: HSlider
+var _hour_label: Label
 var _geocoder: Geocoder
 var _busy := false
 var _page_box := -1
@@ -186,6 +191,17 @@ func _add_world(page: VBoxContainer) -> void:
 	_go.custom_minimum_size.x = 64
 	_go.pressed.connect(_search)
 	line.add_child(_go)
+	_hour_label = heading("Time of day")
+	page.add_child(_hour_label)
+	_hour = HSlider.new()
+	_hour.min_value = DayClock.SUNRISE
+	_hour.max_value = DayClock.SUNSET
+	_hour.step = 0.25
+	_hour.custom_minimum_size.y = 40
+	_hour.value_changed.connect(func(value: float) -> void:
+		hour_picked.emit(minf(value, DayClock.SUNSET - 0.01)) # sunset itself is the next sunrise
+		_show_time())
+	page.add_child(_hour)
 	_info = heading("")
 	page.add_child(_info)
 
@@ -261,6 +277,14 @@ func _process(_delta: float) -> void:
 
 func _update_info() -> void:
 	_info.text = info.call() if info.is_valid() else ""
+	_show_time()
+
+
+func _show_time() -> void:
+	_hour.editable = clock != null
+	if clock:
+		_hour_label.text = "Time of day, on your screen only: %s" % DayClock.words(clock.hour())
+		_hour.set_value_no_signal(clock.hour())
 
 
 ## Phone browsers only bring up their keyboard for a real text box that the

@@ -31,9 +31,12 @@ test('everyone in a game gets the same seed, place and map', async (t) => {
   const { games, map } = setUp(t);
   const made = games.create(HERE);
   assert.ok(made.seed >= 1 && made.seed <= 999_999);
-  const { same_map, ...shared } = made;
+  const { same_map, age, ...shared } = made;
   assert.equal(same_map, false);
-  assert.deepEqual(games.join(made.id), shared);
+  assert.equal(age, 0);
+  const { age: later_age, ...joined } = games.join(made.id);
+  assert.deepEqual(joined, shared);
+  assert.ok(later_age >= 0 && later_age < 60);
 
   const [first, second] = await Promise.all([games.parts(made.id, 1, 2), games.parts(made.id, 1, 2)]);
   assert.deepEqual(first, second);
@@ -49,6 +52,14 @@ test('everyone in a game gets the same seed, place and map', async (t) => {
   const later = await games.parts(games.create(HERE).id, 1, 2);
   assert.notEqual(later.tile, first.tile);
   assert.deepEqual(JSON.parse(zlib.gunzipSync(games.part(later.overture))), map.overture);
+});
+
+test('someone who joins hears how old the game is', (t) => {
+  const { store, games } = setUp(t);
+  const { id } = games.create(HERE);
+  store.db.prepare('UPDATE games SET made_at = made_at - 90000 WHERE id = ?').run(id);
+  const { age } = games.join(id);
+  assert.ok(age >= 90 && age < 100);
 });
 
 test('a new game at the same place keeps the map, and elsewhere does not', async (t) => {
