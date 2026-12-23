@@ -13,6 +13,10 @@ extends Resource
 @export var speed := 2.67
 ## How much faster or slower than that one zombie can be, in percent.
 @export var speed_variation := 18.5
+## How many of them run at the player once they give chase, in percent.
+@export var run_chance := 15.0
+## How fast those run, in meters a second, before the same variation.
+@export var run_speed := 4.6
 ## Health one hit takes from the player.
 @export var damage := 13.0
 ## Seconds one attack takes, from the start of the wind-up until it can attack again.
@@ -29,9 +33,14 @@ extends Resource
 @export var share := 1.0
 
 
-## The speed of one zombie, where `pace` is from -1, the slowest, to 1, the fastest.
+## The walking speed of one zombie, where `pace` is from -1, the slowest, to 1, the fastest.
 func speed_at(pace: float) -> float:
 	return speed * (1.0 + pace * speed_variation / 100.0)
+
+
+## The same for running, which is never slower than walking.
+func run_speed_at(pace: float) -> float:
+	return maxf(run_speed, speed) * (1.0 + pace * speed_variation / 100.0)
 
 
 ## How fast a hit pushes the player back at first, in meters a second.
@@ -43,10 +52,10 @@ func push() -> float:
 func use_stats(stats: Dictionary) -> void:
 	if stats.get("name") is String and not stats.name.is_empty():
 		name = stats.name
-	for key: String in ["health", "speed", "attack_interval", "attack_range"]:
+	for key: String in ["health", "speed", "run_speed", "attack_interval", "attack_range"]:
 		if stats.get(key) is float and stats[key] > 0.0:
 			set(key, stats[key])
-	for key: String in ["damage", "stagger", "notice_range", "reaction_time", "share"]:
+	for key: String in ["run_chance", "damage", "stagger", "notice_range", "reaction_time", "share"]:
 		if stats.get(key) is float and stats[key] >= 0.0:
 			set(key, stats[key])
 	if stats.get("speed_variation") is float:

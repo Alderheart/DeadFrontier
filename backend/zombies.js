@@ -10,6 +10,8 @@ const STATS = [
   { id: 'health', label: 'Health', min: 1, max: 300, step: 1, help: 'Damage it takes before it dies.' },
   { id: 'speed', label: 'Speed', unit: 'm/s', min: 0.2, max: 10, step: 0.01, help: 'How fast it walks. The player walks at 5.4 and sprints at 8.6.' },
   { id: 'speed_variation', label: 'Speed variation', unit: '%', min: 0, max: 90, step: 0.5, help: 'Each one is faster or slower than that by up to this much.' },
+  { id: 'run_chance', label: 'Runners', unit: '%', min: 0, max: 100, step: 1, help: 'How many of them run at the player once they give chase. The rest walk.' },
+  { id: 'run_speed', label: 'Running speed', unit: 'm/s', min: 0.2, max: 12, step: 0.01, help: 'How fast those run, with the same variation. The player walks at 5.4 and sprints at 8.6.' },
   { id: 'damage', label: 'Damage', min: 0, max: 100, step: 1, help: 'Health one hit takes from the player, who has 100.' },
   { id: 'attack_interval', label: 'Attack time', unit: 's', min: 0.1, max: 5, step: 0.05, help: 'One whole attack: a bit under half of it is the wind-up, then the strike and getting back up. Lower is faster and harder to interrupt.' },
   { id: 'stagger', label: 'Stagger', unit: 's', min: 0, max: 3, step: 0.05, help: 'How long a hit staggers the player, who can not attack or sprint meanwhile. More also pushes harder.' },
