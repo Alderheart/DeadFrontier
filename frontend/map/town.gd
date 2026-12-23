@@ -673,6 +673,8 @@ func is_free_inside(building: int, level: int, spot: Vector2, margin: float) -> 
 	var plan := world.plan_of(building)
 	if level > 0 and plan.room_at(spot, level).is_empty():
 		return false # over a part of the house that does not go up
+	if level == 0 and world.garages.has(building) and world._near_car(spot, margin):
+		return false
 	return plan == null or not world.furniture_of(building).blocks(spot, level, margin - 0.1)
 
 
