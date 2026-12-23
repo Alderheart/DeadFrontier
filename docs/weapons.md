@@ -1,6 +1,6 @@
 # Weapons
 
-Mark's plan for weapon categories and progression, from 2026-12-23. **Most of it is not built yet:** the game has two pistols, the M1911 and the G19, with unlimited ammo. Each category fills a niche, so a new weapon should keep both the strengths and the downsides of its own.
+Mark's plan for weapon categories and progression, from 2026-12-23. **Most of it is not built yet:** the game has two pistols, the M1911 and the G19, with unlimited ammo, and one melee weapon, a hammer. Each category fills a niche, so a new weapon should keep both the strengths and the downsides of its own.
 
 ## Categories
 
@@ -34,8 +34,8 @@ SMGs, snipers and machine guns start to appear mid-game. Pistols are the mainsta
 | Accuracy and range | Shots go exactly where aimed, and do the same damage at any distance |
 | Bullets that go through bodies | A shot stops at the first thing it hits |
 | Several pellets a shot, for shotguns | One ray a shot |
-| Stopping power | `power` throws the body of a killed zombie. It does nothing to a living one |
-| Melee attacks and stamina | Neither. There is an energy bar, used only for sprinting |
+| Stopping power | `power` throws the body of a killed zombie. It does nothing to a living one, which only melee staggers |
+| More melee weapons | Only the hammer. A new one needs its length, weight, damage and damage type; timing, reach, cost and stagger follow from those (`melee_weapon.gd`) |
 | Large guns being awkward indoors | Every gun handles the same everywhere |
 | Zooming out, and not firing on the move, for snipers | Neither. Zooming out also changes where zombies may spawn unseen: see "Where the player is drawn" in the [game guide](game-guide.md#if-you-change-this-check-that) |
 | Getting better weapons as a run goes on | The player starts with the M1911 and finds nothing |
@@ -46,6 +46,7 @@ Ask Mark when the work reaches one of these. Do not guess.
 
 - What "mid-game" is measured by: time, distance, places searched or something else.
 - How weapons, ammo and modifications are found or bought, and what "expensive" is paid in.
-- Whether melee stamina is the same bar as sprinting energy.
+- Whether melee stamina is the same bar as sprinting energy. For now it is.
 - What too much weight does to the player.
-- Whether melee makes noise.
+- Whether melee makes noise. For now it makes none.
+- What else should set blunt and sharp apart. For now blunt staggers for longer, and sharp can hit one more zombie.

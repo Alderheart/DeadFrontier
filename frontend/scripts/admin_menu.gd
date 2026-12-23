@@ -219,8 +219,8 @@ func toggle() -> void:
 		_status.text = ""
 		_update_info()
 		for item in _items:
-			# The backend may have renamed a gun since the menu was made.
-			item_buttons[item.id].text = GunStats.of(item).get("name", item.name) if item is Gun else item.name
+			# The backend may have renamed a weapon since the menu was made.
+			item_buttons[item.id].text = GunStats.of(item).get("name", item.name)
 		style_buttons[TouchControls.style].button_pressed = true
 		if _uses_page_box():
 			_place_page_box()

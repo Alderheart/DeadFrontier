@@ -50,6 +50,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - The animations zombies have are written down in [zombies.md](zombies.md), so that a new type gets them all. Keep it up to date.
 - They see within one radius, and hear gunshots within another, larger one.
 - They ragdoll when they die, and stop being physics objects once they lie still, to keep the game fast.
+- **A zombie hit with a melee weapon staggers**, with an animation of its own.
 - How hard a body is thrown depends on the weapon (a pistol less than a shotgun) and is adjustable.
 
 ## Guns
@@ -59,6 +60,11 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - The guns so far are the M1911 (.45, power 3) and the G19 (9mm, power 2). Magazines are the size of the real ones. The names are for now, and Mark will come back to damage.
 - Power goes from 1 to 10. It is how hard a shot knocks zombies back, and also how big the muzzle flash is and how thick the bullet trail is. The trail varies only slightly: none may look thick.
 - A shot has two parts: a muzzle flash at the gun, and a trail that flies ahead as a short moving line. The trail is not a ray across the screen, and not a physics object.
+
+## Melee
+
+- **A swing has weight, as in Dark Souls**: a brief wind-up, the swing, and a finishing movement. Never one hitting animation on repeat.
+- The backend holds each melee weapon's stats too, among them length, weight and damage type (blunt or sharp).
 
 ## Screen
 
@@ -99,6 +105,10 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Only the floor the player is on is shown. From outside, every house still looks one floor tall.
 - A female zombie has 18 health and a male 35. She is also drawn 6% shorter.
 - The player starts with the M1911. It kills a male zombie in two hits and a female in one. The G19 takes three and two, but a full G19 kills more before reloading. Ammo type does nothing yet.
+- A swing is started the way a shot is, in both touch styles, and holding on swings again after each recovery. Once the strike starts, the player cannot turn until it is over, and the player walks slowly throughout.
+- Swings use the same energy bar as sprinting, which does not refill during them. A player who runs out must rest before swinging or sprinting again.
+- Melee makes no noise that zombies hear, and guns do not stagger them.
+- The hammer does 20 damage: two hits for a male zombie, one for a female. Blunt weapons stagger for longer; sharp ones can hit three zombies a swing instead of two.
 - An item given in the admin menu goes in the first empty slot, or replaces the one in hand when all six are full.
 - Changing guns breaks off a reload. An empty gun reloads by itself when taken in hand.
 - Shops, offices, schools, churches and blocks of flats get rooms too, because most buildings downtown are not houses and stood empty. Sheds and garages stay one space.

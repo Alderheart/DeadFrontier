@@ -13,10 +13,11 @@ Every type's model must hold every clip marked "yes", under exactly this name. A
 | `walk_stagger` | yes | 1 s, loops | The same | Legs wide, arms dangling, the body swinging from side to side |
 | `walk_limp` | yes | 1 s, loops | The same | Hunched, a stiff left leg trailing, one arm reaching |
 | `attack` | yes | 0.8 s, loops | The player is within `Zombie.ATTACK_RANGE` | Two raking swipes, one with each arm |
-| Reaction to a hit | in progress | | A melee hit knocks it off balance | Being built with melee combat. Not to be confused with `walk_stagger`, which is a way of walking |
+| `hit` | yes | 0.6 s, once | A melee weapon hits it and it lives | Head and chest snap round and back, the arms fly up, and it catches itself on a step back. Not to be confused with `walk_stagger`, which is a way of walking |
 
 - **Walks:** each zombie is given one of the three at random and keeps it, so every type needs all three. Playback speeds up or slows down to match how fast the zombie moves.
 - **Attack:** as long as `Zombie.ATTACK_INTERVAL`, so that one loop goes with one hit. Change them together. The damage is timed by `zombie.gd`, not by the clip.
+- **Hit:** stretched to last as long as the weapon staggers (`MeleeWeapon.stagger_time()`). The zombie turns to face the player, is pushed back by `zombie.gd` and can do nothing else. Another hit starts it over. Guns do not play it.
 - **Death has no clip.** The body becomes a [ragdoll](game-guide.md#dead-zombies-ragdollgd) from whatever pose it was in.
 - **Noticing the player or a shot has no clip.** It stands in `idle` for a moment under a "!" or "?".
 

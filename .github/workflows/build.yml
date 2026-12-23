@@ -66,6 +66,7 @@ jobs:
           PORT=8099 CACHE_DIR="$RUNNER_TEMP/cache" node backend/server.js &
           curl -fsS --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:8099/api/health
           curl -fsS http://127.0.0.1:8099/api/guns
+          curl -fsS http://127.0.0.1:8099/api/melee
 
       - name: Pack
         run: deploy/pack.sh "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" out
