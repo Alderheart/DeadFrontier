@@ -37,7 +37,8 @@ static func hexagon(centre: Vector3, half_width: float, half_depth: float) -> Pa
 
 
 ## Joins outlines with the same number of corners. Each ring is
-## [outline, {bone index: weight}]. Paint takes (position, normal, noise 0 to 1).
+## [outline, {bone index: weight}], or has an array of those, one for each corner.
+## Paint takes (position, normal, noise 0 to 1).
 func loft(rings: Array, paint: Callable, cap_start := true, cap_end := true) -> void:
 	for i in range(1, rings.size()):
 		var low: PackedVector3Array = rings[i - 1][0]
@@ -46,14 +47,16 @@ func loft(rings: Array, paint: Callable, cap_start := true, cap_end := true) -> 
 		for k in low.size():
 			var n := (k + 1) % low.size()
 			_add_face([low[k], low[n], high[n], high[k]],
-				[rings[i - 1][1], rings[i - 1][1], rings[i][1], rings[i][1]], middle, paint)
+				[_bones_at(rings[i - 1], k), _bones_at(rings[i - 1], n), _bones_at(rings[i], n), _bones_at(rings[i], k)], middle, paint)
 	for cap: Array in [[cap_start, 0, 1], [cap_end, -1, -2]]:
 		if cap[0]:
 			var outline: PackedVector3Array = rings[cap[1]][0]
-			var weights := []
-			weights.resize(outline.size())
-			weights.fill(rings[cap[1]][1])
+			var weights := range(outline.size()).map(func(k: int) -> Dictionary: return _bones_at(rings[cap[1]], k))
 			_add_face(Array(outline), weights, _average(rings[cap[2]][0]), paint)
+
+
+static func _bones_at(ring: Array, corner: int) -> Dictionary:
+	return ring[1][corner] if ring[1] is Array else ring[1]
 
 
 ## A pointed shard: an outline drawn to a tip.
