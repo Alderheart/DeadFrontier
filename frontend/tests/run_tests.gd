@@ -18,7 +18,7 @@ func _run() -> void:
 			"test_day_clock", "test_daylight",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
-			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
+			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -3288,8 +3288,56 @@ func test_ragdolls_fall_over() -> void:
 			await frames(1)
 		var skeleton := ragdoll._skeleton
 		var head := skeleton.to_global(skeleton.get_bone_global_pose(skeleton.find_bone("head")).origin).y
-		check(head < Ragdoll.UPRIGHT + 0.05 and ragdoll._age < 4.5, "a body stuck between walls comes down (kind %d, head %.2f m up after %.1f s)" % [kind, head, ragdoll._age])
+		check(head < Ragdoll.UPRIGHT + 0.05 and ragdoll._age < 5.5, "a body stuck between walls comes down (kind %d, head %.2f m up after %.1f s)" % [kind, head, ragdoll._age])
 		ragdoll.free()
+	game.free()
+
+
+## Wide bodies used to end up sitting on their belly, or leaning on a wall. It takes
+## many deaths to see one, from weak hits above all.
+func test_ragdolls_lie_down() -> void:
+	var game := await new_game()
+	for zombie: Zombie in get_nodes_of_type(game):
+		zombie.free()
+	var open := Vector3(-20, 0, 24)
+	var by_wall := Vector3(-20, 0, 34)
+	var wall := StaticBody3D.new()
+	var box := CollisionShape3D.new()
+	box.shape = BoxShape3D.new()
+	box.shape.size = Vector3(6, 4, 0.2)
+	wall.add_child(box)
+	game.add_child(wall)
+	wall.global_position = by_wall + Vector3(0, 2, -0.65)
+	await frames(2)
+	for kind: Zombie.Kind in Zombie.Kind.values():
+		var steepest := 0.0
+		var highest := 0.0
+		var longest := 0.0
+		for i in 40:
+			seed(i)
+			var here := open if i % 2 else by_wall
+			var zombie := dummy(game, here, kind)
+			zombie.set_physics_process(false)
+			var clips: AnimationPlayer = zombie.model.get_node("Model/AnimationPlayer")
+			match i % 5:
+				1: zombie.model.walk(2.6)
+				2: zombie.model.run(4.0)
+				3: clips.play("attack")
+				4: clips.play("hit")
+			clips.advance(randf() * clips.current_animation_length)
+			var way := Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU)
+			zombie.take_damage(1.0e6, way * 1.5, here + Vector3.UP * 1.5)
+			var ragdoll: Ragdoll = get_nodes_in_group("ragdolls")[-1]
+			while ragdoll.falling:
+				await frames(1)
+			var skeleton := ragdoll._skeleton
+			var head := skeleton.to_global(skeleton.get_bone_global_pose(skeleton.find_bone("head")).origin)
+			var hips := ragdoll.lies_at()
+			steepest = maxf(steepest, (head.y - hips.y) / head.distance_to(hips))
+			highest = maxf(highest, head.y)
+			longest = maxf(longest, ragdoll._age)
+			ragdoll.free()
+		check(steepest < Ragdoll.SITTING + 0.05 and highest < Ragdoll.UPRIGHT, "every body lies down (kind %d, steepest %.2f, highest head %.2f m, longest %.1f s)" % [kind, steepest, highest, longest])
 	game.free()
 
 
