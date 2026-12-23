@@ -14,7 +14,7 @@ func _run() -> void:
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map", "test_no_empty_navmesh",
-			"test_streaming", "test_admin_menu", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_outdoors", "test_overture", "test_medical",
 			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
@@ -2371,6 +2371,26 @@ func test_magazine() -> void:
 	check(player.is_reloading() and game.touch._fingers.is_empty(), "tapping the panel reloads without moving")
 	touch(0, Vector2.ZERO, false)
 	await frames(2) # deliver the release here, or the next test's game gets it
+	game.free()
+
+
+func test_weapon_sizes() -> void:
+	var bobcat: Gun = load("res://guns/bobcat.tres")
+	var m1911: Gun = load("res://guns/m1911.tres")
+	var hammer: MeleeWeapon = load("res://items/hammer.tres")
+	check(absf(bobcat.real_length() - 0.125) < 0.005 and absf(m1911.real_length() - 0.216) < 0.005, "pistols are drawn at their real length")
+	check(absf(hammer.real_length() - hammer.length) < 0.005, "the hammer's picture is as long as the hammer")
+	var room := ItemSlot.size_of(true, 1.0) - Vector2.ONE * 2.0 * ItemSlot.WEAPON_MARGIN
+	for weapon: Item in [bobcat, m1911, hammer]:
+		var drawn := weapon.icon.get_size() * ItemSlot.WEAPON_SCALE
+		check(drawn.x <= room.x and drawn.y <= room.y, "%s fits a weapon slot at the scale all share" % weapon.name)
+
+	var game := await new_game()
+	var model: PlayerModel = game.player.model
+	var size_in_hand := func(gun: Gun) -> float:
+		model.hold(gun)
+		return model._pistol.skin.get_bind_pose(0).basis.get_scale().x
+	check(is_equal_approx(size_in_hand.call(bobcat) / size_in_hand.call(m1911), bobcat.real_length() / m1911.real_length()), "a smaller pistol is smaller in the hand")
 	game.free()
 
 

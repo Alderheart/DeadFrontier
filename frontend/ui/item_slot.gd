@@ -12,6 +12,11 @@ const ART := {
 const RIM := 4.0
 ## Room between the edge of the slot and the icon, in pixels of the art.
 const MARGIN := 3.5
+## The same for weapons, which need the room.
+const WEAPON_MARGIN := 2.5
+## How large one pixel of a weapon's picture is drawn, in pixels of the slot's art. The
+## same for all, so a small pistol looks small beside a large one. The hammer just fits.
+const WEAPON_SCALE := 0.335
 
 const MEANT_FOR := Color(0, 0, 0, 0.4)
 
@@ -75,7 +80,8 @@ func _draw() -> void:
 	else:
 		draw_texture_rect(art, Rect2(Vector2.ZERO, size), false)
 	if item and item.icon and not lifted:
-		draw_icon(self, item.icon, Rect2(Vector2.ZERO, size).grow(-MARGIN * pixel), item.turned, item.tint)
+		var margin := WEAPON_MARGIN if item.is_weapon() else MARGIN
+		draw_item(self, item, Rect2(Vector2.ZERO, size).grow(-margin * pixel), pixel, item.turned)
 	elif meant_for:
 		draw_icon(self, meant_for, Rect2(Vector2.ZERO, size).grow(-MARGIN * pixel), false, MEANT_FOR)
 	if number > 0:
@@ -84,12 +90,18 @@ func _draw() -> void:
 		draw_string(font, Vector2(6, 15), str(number), HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
 
 
-## Draws an icon as large as fits in the room given, in the middle of it. Turned, its
-## right side points up.
-static func draw_icon(on: Control, icon: Texture2D, room: Rect2, turned := false, color := Color.WHITE) -> void:
+## Draws an item in the middle of the room given: weapons at their real size next to each
+## other, or smaller if they do not fit, and anything else as large as fits.
+static func draw_item(on: Control, item: Item, room: Rect2, pixel_size: float, is_turned: bool) -> void:
+	draw_icon(on, item.icon, room, is_turned, item.tint, WEAPON_SCALE * pixel_size if item.is_weapon() else INF)
+
+
+## Draws an icon as large as fits in the room given, up to `largest` times its own size,
+## in the middle of it. Turned, its right side points up.
+static func draw_icon(on: Control, icon: Texture2D, room: Rect2, turned := false, color := Color.WHITE, largest := INF) -> void:
 	var extent := icon.get_size()
 	var space := Vector2(room.size.y, room.size.x) if turned else room.size
-	extent *= minf(space.x / extent.x, space.y / extent.y)
+	extent *= minf(largest, minf(space.x / extent.x, space.y / extent.y))
 	on.draw_set_transform(room.get_center(), -PI / 2.0 if turned else 0.0)
 	on.draw_texture_rect(icon, Rect2(-extent / 2.0, extent), false, color)
 	on.draw_set_transform(Vector2.ZERO)
