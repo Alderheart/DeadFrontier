@@ -8,6 +8,8 @@ A top-down zombie roguelike on real-world streets. Godot 4.8 and GDScript in `fr
 2. [`docs/game-guide.md`](docs/game-guide.md): how the game fits together, and what else to check when you change a part.
 3. [`docs/decisions.md`](docs/decisions.md): why the big choices were made. Search it before undoing or replacing something.
 
+Working on weapons, ammo or progression? Read [`docs/weapons.md`](docs/weapons.md) too: Mark's plan, and what is still undecided.
+
 ## Keep the docs true
 
 Update them in the same pull request as the change:

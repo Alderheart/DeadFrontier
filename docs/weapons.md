@@ -1,0 +1,51 @@
+# Weapons
+
+Mark's plan for weapon categories and progression, from 2026-12-23. **Most of it is not built yet:** the game has one pistol, with unlimited ammo. Each category fills a niche, so a new weapon should keep both the strengths and the downsides of its own.
+
+## Categories
+
+| | Good at | Bad at | Range | Noise | Magazine | Ammo |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Pistols** | All-round use, stealth | Damage, crowds | Short to medium | Can be modified to be the quietest gun | Smaller | Light |
+| **Melee** | Single takedowns | Crowds, generally | | | | None; uses stamina |
+| **Shotguns** | Crowds: one shot can take down several | Anything not close | Close only | Very loud. Most cannot be suppressed, and those that can are still loud | Generally low | Relatively easy to carry |
+| **Rifles** | Accuracy, decent against crowds | Tight spaces, for some larger ones | Up to long | Loud, can be reduced | Large | Expensive and heavy |
+| **SMGs** | Crowds, by fast fire | Stopping power, same as pistols | | Loud, but can be suppressed to be quite stealthy | Usually high, but empties quickly | Same as pistols: cheap and easy to carry |
+| **Snipers** | High damage to one target | Crowds; cannot be used while moving | Further than the rest, as the map zooms out | Loud | Low | The most expensive and heavy |
+| **Machine guns** | High damage, crowds, fast fire | Staying quiet | Reasonably accurate at medium | Very loud | High | Same as rifles: expensive and heavy |
+
+What the table cannot say:
+
+- **Pistols** are the player's bread and butter. The cartridge decides the trade: a reasonable amount of ammo, or decent stopping power.
+- **Rifles** handle crowds because their larger bullets go through bodies.
+- **SMGs** are a hybrid of rifles, shotguns and pistols.
+- **Snipers** zoom the map out while in use, so the player sees further. They are usually accurate.
+
+## Progression
+
+SMGs, snipers and machine guns start to appear mid-game. Pistols are the mainstay. Mark has not said when melee, shotguns and rifles appear.
+
+## What the game still needs
+
+| The plan needs | Today |
+| --- | --- |
+| Ammo that runs out, with weight and cost | Ammo is unlimited. `ammo_type` is stored but does nothing, and nothing has a weight or a price |
+| Suppressors and other modifications | None. Noise is `hearing_range` on each gun, which a suppressor could lower |
+| Accuracy and range | Shots go exactly where aimed, and do the same damage at any distance |
+| Bullets that go through bodies | A shot stops at the first thing it hits |
+| Several pellets a shot, for shotguns | One ray a shot |
+| Stopping power | `power` throws the body of a killed zombie. It does nothing to a living one |
+| Melee attacks and stamina | Neither. There is an energy bar, used only for sprinting |
+| Large guns being awkward indoors | Every gun handles the same everywhere |
+| Zooming out, and not firing on the move, for snipers | Neither. Zooming out also changes where zombies may spawn unseen: see "Where the player is drawn" in the [game guide](game-guide.md#if-you-change-this-check-that) |
+| Getting better weapons as a run goes on | The player starts with the pistol and finds nothing |
+
+## Not decided
+
+Ask Mark when the work reaches one of these. Do not guess.
+
+- What "mid-game" is measured by: time, distance, places searched or something else.
+- How weapons, ammo and modifications are found or bought, and what "expensive" is paid in.
+- Whether melee stamina is the same bar as sprinting energy.
+- What too much weight does to the player.
+- Whether melee makes noise.
