@@ -9,12 +9,13 @@ const ZOMBIE := preload("res://zombies/zombie.tscn")
 const MIN_SPAWN_DISTANCE := 26.0
 ## Indoors they are out of sight, so they may be closer.
 const MIN_INDOOR_DISTANCE := 10.0
-## Zombies waiting in each built chunk, outdoors.
-const OUTDOOR_ZOMBIES := Vector2i(1, 2)
+## Zombies waiting in each built chunk, outdoors, on average. The part after the
+## point is the chance of one more.
+const OUTDOOR_ZOMBIES := 1.65
 ## The chance that each floor of a building with a door has a zombie on it.
-const INDOOR_CHANCE := 0.4
+const INDOOR_CHANCE := 0.44
 ## No more than this many at once, so a phone keeps up.
-const MAX_ZOMBIES := 45
+const MAX_ZOMBIES := 50
 
 enum State { PLAYING, DEAD }
 
@@ -43,6 +44,8 @@ var _restarting := false
 var started := false
 var settings: SettingsMenu
 var admin: AdminMenu
+## The backend's game this is, or empty when the player is on their own.
+var game_id := ""
 
 signal map_ready
 
@@ -137,6 +140,12 @@ func _ready() -> void:
 		hud.key_help.show()
 		get_tree().create_timer(20.0).timeout.connect(hud.key_help.hide)
 	started = true
+	if not game_id.is_empty():
+		var link := GameLink.new()
+		link.name = "GameLink"
+		link.said.connect(hud.show_message)
+		add_child(link)
+		link.open(game_id, player)
 	map_ready.emit()
 
 
@@ -157,6 +166,7 @@ func _load_world() -> WorldMap:
 	# Not from `place`, which is a little off as a Vector2.
 	var lat := game.lat if served else float(place.x)
 	var lon := game.lon if served else float(place.y)
+	game_id = game.id if served else ""
 	var map := _last_world
 	if map == null or map.lat != lat or map.lon != lon or (served and not game.same_map):
 		map = WorldMap.new(lat, lon)
@@ -172,6 +182,7 @@ func _load_world() -> WorldMap:
 	if not ok:
 		loader.queue_free()
 		town.loader = null
+		game_id = "" # the others are on other streets
 		hud.show_message("Couldn't load the map, so this is the offline one.", 4.0)
 		return null
 	_last_world = map
@@ -300,7 +311,7 @@ func _populate(chunk: Vector2i) -> void:
 	var chunk_rng := RandomNumberGenerator.new()
 	chunk_rng.seed = hash([run_seed, chunk])
 	var spots: Array[Vector3] = []
-	var outdoors := chunk_rng.randi_range(OUTDOOR_ZOMBIES.x, OUTDOOR_ZOMBIES.y)
+	var outdoors := int(OUTDOOR_ZOMBIES) + int(chunk_rng.randf() < fmod(OUTDOOR_ZOMBIES, 1.0))
 	for attempt in outdoors * 6:
 		var spot := town.open_point_in(chunk_rng, chunk)
 		if spot.is_finite() and _out_of_view(spot):
