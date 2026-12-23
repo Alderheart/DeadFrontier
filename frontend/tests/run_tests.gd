@@ -16,7 +16,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_magazine", "test_shot_effects", "test_gun_stats", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
-			"test_street_objects", "test_models", "test_running_and_dying", "test_turning", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees"]:
+			"test_street_objects", "test_models", "test_running_and_dying", "test_turning", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees", "test_same_from_any_start", "test_cars"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -447,6 +447,37 @@ func test_trees() -> void:
 	check(world.tree_density(spot) == 1.0, "cells with no data count as unknown")
 
 
+## The same tile read by runs that start at different addresses.
+func test_same_from_any_start() -> void:
+	print("What is made up depends on the place, not on where the run started")
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
+	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/zelienople_street_objects.json"))
+	var seen: Array[Dictionary] = []
+	var seen_cars: Array[Dictionary] = []
+	for start: Vector2 in [Vector2(40.7945, -80.1365), Vector2(40.7871, -80.1502), Vector2(40.8302, -80.0903)]:
+		var world := WorldMap.new(start.x, start.y)
+		await world.add_tile(Vector2i(4544, 6155), tile, null, [], { "available": true, "street": rows })
+		world.fixed = true
+		var trees := {}
+		var middle := world.tile_rect_of(Vector2i(4544, 6155)).get_center()
+		for tree: Dictionary in world.trees_near(Rect2(middle, Vector2.ZERO).grow(900.0)):
+			# Its seed was drawn from its place, so it names the tree.
+			trees[tree.seed] = tree.at - middle
+		seen.append(trees)
+		var cars := {}
+		for car: Dictionary in world.cars_near(Rect2(middle, Vector2.ZERO).grow(900.0)):
+			cars[[car.luck, car.kind, car.color]] = car.at - middle
+		seen_cars.append(cars)
+	for other in seen_cars.slice(1):
+		var missing := seen_cars[0].keys().filter(func(car: Array) -> bool: return not other.has(car) or other[car].distance_to(seen_cars[0][car]) > 1.5)
+		check(seen_cars[0].size() > 30 and missing.size() <= 1, "the same cars stand there (%d of %d differ)" % [missing.size(), seen_cars[0].size()])
+	for other in seen.slice(1):
+		var missing := seen[0].keys().filter(func(tree: int) -> bool: return not other.has(tree) or other[tree].distance_to(seen[0][tree]) > 1.5)
+		# Rounding may tip the odd one that only just fits.
+		check(seen[0].size() > 300 and missing.size() <= seen[0].size() / 200, "the same trees grow (%d of %d differ)" % [missing.size(), seen[0].size()])
+
+
 func test_door_clues() -> void:
 	# A 10 x 8 m house (real meters) north of an east-west road.
 	var world := WorldMap.new(40.0, -80.0)
@@ -719,6 +750,63 @@ func test_street_objects() -> void:
 	for i in range(1, path.size()):
 		nearest = minf(nearest, light.at.distance_to(Geometry2D.get_closest_point_to_segment(light.at, path[i - 1], path[i])))
 	check(path.size() > 2 and nearest > 0.5, "and zombies walk around them (%.1f m)" % nearest)
+	game.free()
+
+
+func test_cars() -> void:
+	print("Broken-down cars")
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
+	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/zelienople_street_objects.json"))
+	var world := WorldMap.new(40.7925, -80.1364)
+	await world.add_tile(Vector2i(4544, 6155), tile, null, [], { "available": true, "street": rows })
+	world.fixed = true
+	var start := Time.get_ticks_msec()
+	var cars := []
+	for chunk: Vector2i in world._chunk_car_places:
+		cars.append_array(world.cars_in(chunk))
+	print("     finding room for the tile's cars took %d ms" % (Time.get_ticks_msec() - start))
+	check(cars.size() > 100, "cars stand about town (%d)" % cars.size())
+	var kinds := cars.map(func(car: Dictionary) -> String: return car.kind)
+	check(Cars.KINDS.keys().all(func(kind: String) -> bool: return kinds.has(kind)), "of every kind")
+	var corners := []
+	for car: Dictionary in cars:
+		corners.append_array(car.outline)
+	check(corners.all(func(at: Vector2) -> bool: return world.on_street(at)), "wholly on the streets")
+	check(not corners.any(func(at: Vector2) -> bool: return world.building_at(at, 1.0) >= 0), "clear of buildings")
+	check(not corners.any(func(at: Vector2) -> bool: return world.on_sidewalk(at)), "and of sidewalks")
+	check(not cars.any(func(car: Dictionary) -> bool:
+		return WorldMap.chunks_in(car.bounds.grow(10.0)).any(func(chunk: Vector2i) -> bool:
+			return world.crossings_in(chunk).any(func(c: Dictionary) -> bool:
+				var across: Vector2 = c.along.orthogonal() * c.width / 2.0
+				return not Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([c.at - across, c.at + across]), car.outline).is_empty()))), "none blocks a crosswalk")
+	check(not cars.any(func(car: Dictionary) -> bool: return world.is_open(car.at, 0.5)), "nobody is put inside one")
+	check(not cars.any(func(car: Dictionary) -> bool: return not world.trees_near(car.bounds).filter(func(tree: Dictionary) -> bool:
+		return Geometry2D.is_point_in_polygon(tree.at, car.outline)).is_empty()), "and no tree grows through one")
+
+	var game := await new_game(7, world)
+	var car: Dictionary = cars.filter(func(c: Dictionary) -> bool: return c.kind == "Sedan")[0]
+	await game.town.build_around(car.at)
+	await physics_frame
+	var chunk: Node = game.town.chunks[WorldMap.chunk_of(car.at)]
+	check(chunk.has_node("Cars") and chunk.has_node("CarShapes"), "chunks draw them and make them solid")
+	var across := Vector2(1, 0).rotated(-car.turn)
+	var side := Vector3(across.x, 0, across.y)
+	var middle := Vector3(car.at.x, 0, car.at.y)
+	var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
+	var blocked := func(height: float, ahead: float, mask: int) -> bool:
+		var at := middle + Vector3(side.z, 0, -side.x) * ahead + Vector3.UP * height
+		return not space.intersect_ray(PhysicsRayQueryParameters3D.create(at + side * 2.0, at - side * 2.0, mask)).is_empty()
+	check(blocked.call(0.6, 0.0, game.player.collision_mask), "they stop the player")
+	check(blocked.call(Player.MUZZLE_HEIGHT, -0.45, Player.HIT_MASK), "the cabin stops bullets")
+	check(not blocked.call(Player.MUZZLE_HEIGHT, 2.4, Player.HIT_MASK), "which fly over the hood")
+	check(not blocked.call(1.0, 0.0, Zombie.WALL_MASK), "and zombies see over them")
+	var from := middle + side * 2.6
+	var to := middle - side * 2.6
+	var path: PackedVector2Array = game.town.find_path(from, to)
+	check(path.size() > 2 and reachable(game.town, from, to), "zombies walk around them")
+	var crossed := Geometry2D.intersect_polyline_with_polygon(path, car.outline)
+	check(crossed.is_empty(), "and not through")
 	game.free()
 
 

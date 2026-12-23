@@ -1,9 +1,8 @@
 class_name Cars
 extends RefCounted
 ## Broken-down cars, scattered over the streets. These are made up, not from the
-## map data. Where they stand and what they look like is worked out from the
-## numbers in the map tile itself, so a place has the same cars in every run and
-## from whichever side the player comes.
+## map data. Where they stand and what they look like comes from PlaceSeed, so a
+## place has the same cars in every run, wherever the run started.
 ##
 ## A car always lies wholly on its road, clear of crosswalks and walls. Trees,
 ## signs and sidewalks stand beside the road, so nothing has to make room for it.
@@ -22,15 +21,14 @@ const SOLIDS := {
 ## Paint -> how common it is, after what is really on the road: mostly white,
 ## black and greys, then blue and red. A little faded, as they have stood a while.
 const PAINTS := {
-	"d9d9d2": 24, "3a3d42": 20, "7d8286": 18, "a9aeb0": 14, # white, black, grey, silver
-	"3f5f86": 7, "2f4260": 4, "9c3530": 6, "6e2a2c": 3, # blue, navy, red, maroon
-	"46584a": 2, "a3957b": 2, "6b4f3c": 1, "b8783a": 1, # green, beige, brown, orange
+	"e6e4dc": 24, "434548": 20, "93958f": 18, "bfc1bd": 14, # white, black, grey, silver
+	"4a6f9c": 7, "374d6e": 4, "a83a34": 6, "7a3032": 3, # blue, navy, red, maroon
+	"4f6652": 2, "b0a186": 2, "765842": 1, "c08040": 1, # green, beige, brown, orange
 }
 ## One place for a car every this many world units of road, and the chance that
-## it has one. Service roads, such as those in car parks, get fewer.
+## it has one.
 const SPACING := 40.0
-const CHANCE := 0.42
-const SERVICE_CHANCE := 0.2
+const CHANCE := 0.5
 ## The chance that a car that is not crashed was pulled over to the kerb.
 const PULLED_OVER := 0.45
 ## Most a car stopped in its lane, and a crashed one, is turned from the road's way.
@@ -46,60 +44,31 @@ static var _parts := {}
 
 # --- Placing ---
 
-## Works out the cars of one tile, as { "kind", "at", "turn", "color", "outline",
-## "bounds" }. `turn` is the car's rotation.y. The tile's crosswalks and
-## buildings must have been added to the world already.
-static func place(world: WorldMap, tile: VectorTile, at: Vector2i, budget: FrameBudget = null) -> Array[Dictionary]:
+## Cars that may stand on a tile's streets (see WorldMap.add_tile()), as { "kind",
+## "at", "turn", "color", "outline", "bounds", "luck" }. `turn` is the car's
+## rotation.y. Whether there is room is for has_room(), once the tiles around
+## are read too.
+static func places(streets: Array[Dictionary], tile_rect: Rect2) -> Array[Dictionary]:
 	var cars: Array[Dictionary] = []
-	if not tile.layers.has("transportation"):
-		return cars
-	var layer: Dictionary = tile.layers.transportation
-	var extent := float(layer.extent)
-	# Tiles reach a little into their neighbours. Cars stay clear of the seam, so
-	# that no two tiles put one in the same place.
-	var inner := world.tile_rect_of(at).grow(-CAR_GAP / 2.0)
-	var step := SPACING / (_unit_size(at) / extent)
-	for feature: Dictionary in layer.features:
-		var kind := str(feature.props.get("class", ""))
-		if feature.shape != VectorTile.Shape.LINE or not WorldMap.ROAD_WIDTHS.has(kind) or WorldMap.FOOTPATHS.has(kind) \
-				or str(feature.props.get("service", "")) == "driveway":
+	for street in streets:
+		if street.level == "tunnel":
 			continue
-		var half: float = WorldMap.ROAD_WIDTHS[kind] * WorldMap.SCALE / 2.0
-		var chance := SERVICE_CHANCE if kind == "service" else CHANCE
-		for line: PackedVector2Array in feature.parts:
-			# Measured in the tile's own units, which do not depend on where the run started.
-			var walked := 0.0
-			var next := step / 2.0
-			for i in range(1, line.size()):
-				var length := line[i - 1].distance_to(line[i])
-				while next < walked + length:
-					var spot := line[i - 1].lerp(line[i], (next - walked) / length)
-					next += step
-					var rng := RandomNumberGenerator.new()
-					rng.seed = hash([at.x, at.y, roundi(spot.x), roundi(spot.y), "car"])
-					if rng.randf() >= chance:
-						continue
-					var way := world._tile_point(at, line[i] / extent) - world._tile_point(at, line[i - 1] / extent)
-					var car := _park(rng, world._tile_point(at, spot / extent), way.normalized(), half, int(feature.props.get("oneway", 0)))
-					if inner.has_point(car.at) and _has_room(world, car, cars):
-						cars.append(car)
-				walked += length
-			if budget:
-				await budget.check()
+		for found in PlaceSeed.along(street, SPACING, "cars"):
+			var rng := PlaceSeed.rng(found.place, "car")
+			if rng.randf() >= CHANCE:
+				continue
+			var car := _stop(rng, found.at, found.along, street.half, street.oneway)
+			if tile_rect.has_point(car.at):
+				cars.append(car)
 	return cars
 
 
-## The width of a tile in world units, from its own latitude.
-static func _unit_size(at: Vector2i) -> float:
-	var n := float(1 << WorldMap.ZOOM)
-	return 360.0 / n * 111320.0 / cosh(PI * (1.0 - 2.0 * (at.y + 0.5) / n)) * WorldMap.SCALE
-
-
-## Picks a car and how it came to a stop, on a road `half` wide to each side.
-static func _park(rng: RandomNumberGenerator, on: Vector2, along: Vector2, half: float, oneway: int) -> Dictionary:
+## Picks a car and how it came to a stop, on a street `half` wide to each side.
+static func _stop(rng: RandomNumberGenerator, on: Vector2, along: Vector2, half: float, oneway: int) -> Dictionary:
 	var kind: String = _pick(rng, KINDS)
 	var color := Color(str(_pick(rng, PAINTS)))
-	var heading := along * (oneway if oneway != 0 else 1 if rng.randf() < 0.5 else -1)
+	var way := 1.0 if rng.randf() < 0.5 else -1.0
+	var heading := along * (float(oneway) if oneway != 0 else way)
 	var size: Vector2 = SOLIDS[kind][0][1]
 	var skew := 0.0
 	var aside := 0.0 # to the right of the road's middle
@@ -115,7 +84,7 @@ static func _park(rng: RandomNumberGenerator, on: Vector2, along: Vector2, half:
 	# Its corners stay on the road, however it is turned.
 	var reach := maxf(0.0, half - EDGE_GAP - absf(sin(skew)) * size.y - cos(skew) * size.x)
 	var turned := heading.rotated(skew)
-	var car := { "kind": kind, "color": color, "turn": atan2(-turned.x, -turned.y) }
+	var car := { "kind": kind, "color": color, "turn": atan2(-turned.x, -turned.y), "luck": rng.randi() }
 	# The footprint is not always centred on the car.
 	car.at = on + Vector2(-heading.y, heading.x) * clampf(aside, -reach, reach) - (SOLIDS[kind][0][0] as Vector2).rotated(-car.turn)
 	var outline := PackedVector2Array()
@@ -130,14 +99,17 @@ static func _pick(rng: RandomNumberGenerator, weights: Dictionary) -> Variant:
 	return weights.keys()[rng.rand_weighted(PackedFloat32Array(weights.values()))]
 
 
-static func _has_room(world: WorldMap, car: Dictionary, cars: Array[Dictionary]) -> bool:
-	for other in cars:
-		if other.at.distance_to(car.at) < CAR_GAP:
-			return false
+## True when a car fits where it would stand.
+static func has_room(world: WorldMap, car: Dictionary) -> bool:
+	# Of cars too close together, the luckiest stays.
+	if world.car_places_near(car.at, CAR_GAP).any(func(other: Dictionary) -> bool: return other.luck > car.luck):
+		return false
 	for corner: Vector2 in car.outline:
 		# A bend can leave a corner off the road.
-		if world.building_at(corner, WALL_GAP) >= 0 or not world.on_street(corner):
+		if world.building_at(corner, WALL_GAP) >= 0 or not world.on_street(corner) or world.on_sidewalk(corner, 0.3):
 			return false
+	if world.on_sidewalk(car.at, 0.3):
+		return false
 	for chunk in WorldMap.chunks_in(car.bounds.grow(20.0)):
 		for crossing: Dictionary in world.crossings_in(chunk):
 			var across: Vector2 = crossing.along.orthogonal()
