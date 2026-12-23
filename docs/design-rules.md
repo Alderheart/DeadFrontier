@@ -65,6 +65,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Zombies attack as the player swings**: they wind up, strike and recover. Being close to one does not hurt by itself. If the player hits a zombie in the middle of its attack, the attack is cancelled.
 - Each type has its own attack speed, and its own stagger, which is how hard its hit throws the player off balance. For now, fat zombies attack slower and harder than the others, and men slower and harder than women.
 - **Blood must be satisfying**, melee most of all. There are three kinds that look different: a zombie being shot, one hit with a melee weapon, and one dying.
+- **Blood is realistic, and there is little of it.** How much grows with the weapon's power. Every hit has a splatter at the point of impact. No flying droplets that look like objects: Mark found them weird, and the first version far too much.
+- A dead zombie always falls over. It never stays on its feet.
 - How hard a body is thrown depends on the weapon (a pistol less than a shotgun) and is adjustable.
 
 ## Guns
@@ -164,5 +166,6 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Sprinting pulls the gun in to the chest until the player shoots.
 - Bodies stay for 20 seconds and then sink away, with at most 20 lying about.
 - "Clear zombies" in the Admin menu leaves no bodies.
-- Blood is red, and stays on the ground for 16 seconds. The pool under a body stays as long as the body. A shot sprays out of the zombie's back, more with a stronger gun. A blunt blow bursts in a star with thick ropes of blood, and a sharp one throws a thin sheet along the swing. A death adds a crown all the way round, chunks, a trail from the falling body and the pool.
+- Blood is red, and stays on the ground for 14 seconds. The pool under a body stays as long as the body. A shot sprays out of the zombie's back. A blunt blow bursts wide and coarse, and a sharp one throws a fine arc along the swing. A death spatters all the way round.
+- Melee has no power of its own, so its blood goes by how hard the weapon throws a body.
 - Blood nearly stands still for the moment a melee blow lands, along with the swing. The player does not bleed.
