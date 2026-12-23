@@ -2121,21 +2121,21 @@ func test_zombie_kinds() -> void:
 	var seen := {}
 	var slowest := INF
 	var fastest := 0.0
-	for i in 60:
+	for i in 150:
 		game._spawn_zombie(Vector3(999, 0, 999), rng)
 		var zombie: Zombie = game.get_child(-1)
 		seen[[zombie.kind, zombie.walk]] = true
 		slowest = minf(slowest, zombie.speed)
 		fastest = maxf(fastest, zombie.speed)
 		zombie.free()
-	check(seen.size() == Zombie.Kind.size() * ZombieModel.WALKS.size(), "men and women turn up with every walk")
+	check(seen.size() == Zombie.Kind.size() * ZombieModel.WALKS.size(), "every kind turns up with every walk")
 	check(slowest >= 2.17 and fastest <= 3.17 and fastest - slowest > 0.7, "at speeds of %.2f to %.2f m/s" % [slowest, fastest])
 
 	var hits := {}
 	for kind: Zombie.Kind in Zombie.Kind.values():
 		for gun: String in ["m1911", "g19"]:
 			hits[[kind, gun]] = ceili(Zombie.MAX_HEALTH[kind] / load("res://guns/%s.tres" % gun).damage)
-	check(hits.values() == [2, 3, 1, 2], "a woman falls in fewer hits than a man, with either gun (%s)" % [hits.values()])
+	check(hits.values() == [2, 3, 1, 2, 4, 6, 3, 4], "women take fewer hits than men, and fat zombies more than others, with either gun (%s)" % [hits.values()])
 
 	# A foot on the ground must move back as fast as the zombie moves on, or it skates.
 	for kind: Zombie.Kind in Zombie.Kind.values():
