@@ -7,7 +7,10 @@
     "magazine_size": 7,
     "power": 3,
     "accuracy": 6,
-    "ammo_type": ".45"
+    "ammo_type": ".45",
+    "fire_interval": 0.22,
+    "reload_time": 1.2,
+    "hearing_range": 25
   },
   {
     "id": "g19",
@@ -17,6 +20,9 @@
     "magazine_size": 15,
     "power": 2,
     "accuracy": 7,
-    "ammo_type": "9mm"
+    "ammo_type": "9mm",
+    "fire_interval": 0.22,
+    "reload_time": 1.2,
+    "hearing_range": 25
   }
 ]
