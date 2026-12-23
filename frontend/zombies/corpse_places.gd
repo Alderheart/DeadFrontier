@@ -11,11 +11,11 @@ extends RefCounted
 
 ## Outdoors, one body is tried for in each square this wide, in world units.
 const SPACING := 40.0
-const OUTDOOR_CHANCE := 0.45
+const OUTDOOR_CHANCE := 0.5
 ## The chance that a building has a body sitting against it outside.
-const OUTSIDE_WALL_CHANCE := 0.2
+const OUTSIDE_WALL_CHANCE := 0.22
 ## The chance that a floor of a building has a body, and that it sits.
-const INDOOR_CHANCE := 0.2
+const INDOOR_CHANCE := 0.22
 const INDOOR_SITTING := 0.6
 ## Room around the middle of a lying body, and around its feet when it sits.
 const LYING_ROOM := 1.27
