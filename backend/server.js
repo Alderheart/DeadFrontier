@@ -8,8 +8,8 @@
 //   GET /api/zombies                 -> { zombies: [{ id, name, health, speed, ... }] } (zombies.js, tuning.js)
 //   GET /api/players/{id}            -> { vitals: { health: { head: { max, hit_chance }, ... }, energy: { max }, ... }, saved: { health: { head, ... }, energy, thirst, hunger } or null }
 //   PUT /api/players/{id}            <- { health: { head, torso, arms, legs }, energy, thirst, hunger } (vitals.js)
-//   POST /api/games                  <- { lat, lon, after? } -> { id, seed, lat, lon, same_map } (games.js)
-//   GET /api/games/{id}              -> { id, seed, lat, lon }, to join it
+//   POST /api/games                  <- { lat, lon, after? } -> { id, seed, lat, lon, age, same_map } (games.js)
+//   GET /api/games/{id}              -> { id, seed, lat, lon, age }, to join it
 //   GET /api/games/{id}/tiles/14/{x}/{y}.json -> { tile, entrances, overture, canopy, medical }
 //       the hash of each part of a tile, the same for everyone in the game
 //   WebSocket /api/games/{id}/play   -> the game's own server (rooms.js)

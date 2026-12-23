@@ -46,6 +46,9 @@ var settings: SettingsMenu
 var admin: AdminMenu
 ## The backend's game this is, or empty when the player is on their own.
 var game_id := ""
+## What time of day it is, the same for everyone in the game.
+var clock: DayClock
+var daylight: Daylight
 
 signal map_ready
 
@@ -103,6 +106,16 @@ func _ready() -> void:
 	if run_seed == 0:
 		run_seed = _random_seed()
 	rng.seed = run_seed
+	if clock == null:
+		clock = DayClock.new(run_seed)
+	daylight = Daylight.new()
+	daylight.name = "Daylight"
+	daylight.clock = clock
+	daylight.sun = $Sun
+	daylight.sky = $Environment.environment
+	add_child(daylight)
+	admin.clock = clock
+	admin.hour_picked.connect(daylight.set_hour)
 	if world == null:
 		world = WorldMap.offline_yard(rng)
 		world.begin_run(run_seed)
@@ -167,6 +180,7 @@ func _load_world() -> WorldMap:
 	var lat := game.lat if served else float(place.x)
 	var lon := game.lon if served else float(place.y)
 	game_id = game.id if served else ""
+	clock = DayClock.new(run_seed, game.age)
 	var map := _last_world
 	if map == null or map.lat != lat or map.lon != lon or (served and not game.same_map):
 		map = WorldMap.new(lat, lon)
