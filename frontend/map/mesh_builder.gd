@@ -140,7 +140,14 @@ func add_prism(outline: PackedVector2Array, height: float, uv: Vector2) -> void:
 func add_box(a: Vector2, b: Vector2, bottom: float, top: float, thickness: float, uv: Vector2, uv2: Vector2) -> void:
 	var along := (b - a).normalized()
 	var side := along.orthogonal() * thickness / 2.0
-	var corners := [a + side, b + side, b - side, a - side]
+	add_block([a + side, b + side, b - side, a - side], bottom, top, uv, uv2)
+
+
+## Four corners on the ground, in order, raised into a solid. The first two are
+## one long side.
+func add_block(corners: PackedVector2Array, bottom: float, top: float, uv: Vector2, uv2: Vector2) -> void:
+	var along := (corners[1] - corners[0]).normalized()
+	var side := along.orthogonal()
 	var low: Array[Vector3] = []
 	var high: Array[Vector3] = []
 	for c: Vector2 in corners:

@@ -46,7 +46,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Rooms are furnished by what they are: a table and chairs in a dining room, a bed and nightstand in a bedroom, a couch and a TV on its stand in a living room, a sink and toilet in a half bath, and a shower as well in a full one. A home office has a desk with a computer and an office chair. A kitchen has a full set: counters, an island, a stovetop and a sink. Bookshelves decorate home offices, bedrooms and living rooms.
 - Each kind of furniture lists the room types it can stand in, and rooms are laid out procedurally from the seed. Couches come in many variations. Other kinds of room stay empty for now.
 - The inside of a building stays dark until the player goes in.
-- **Buildings with two or more floors show all of them from outside**, until the player goes in. Only walls for now; roofs come later.
+- **Buildings with two or more floors show all of them from outside**, until the player goes in. Only walls for now; roofs come later. The walls are seamless: no gaps at corners, and no line or step between floors.
 - OpenFreeMap is the base map, with Overture's details layered on top.
 - For testing, Illinois and North Carolina are loaded ahead of time.
 
@@ -131,7 +131,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Ammo is unlimited for now; reloading only costs time. Mark's [weapon plan](weapons.md) replaces this with ammo that has weight and cost. An empty hotbar slot cannot fire.
 - Zombies use stairs, both ways. Bullets pass over stair railings.
 - Inside a building, only the floor the player is on is shown.
-- From outside, no building is taller than the three floors that can be climbed inside, even where the real one is. Parts of a house that have only a ground floor stay low. A thin dark line marks where floors meet.
+- From outside, no building is taller than the three floors that can be climbed inside, even where the real one is. Parts of a house that have only a ground floor stay low.
 - A female zombie has 18 health and a male 35. She is also drawn 6% shorter.
 - A fat male has 70 health and a fat female 45: four and three hits from the M1911. One zombie in five is fat. They are as fast as the others.
 - The player starts with the M1911. It kills a male zombie in two hits and a female in one. The G19 takes three and two, but a full G19 kills more before reloading. Ammo type does nothing yet.

@@ -1138,6 +1138,9 @@ func test_house_plans() -> void:
 	var rooms := 0
 	var gaps := 0
 	var holes := 0
+	var open_corners := 0
+	var stray := 0
+	var uppers := 0
 	var differs := 0
 	var blocked_doors := 0
 	for id in range(0, world.buildings.size(), 7):
@@ -1158,6 +1161,15 @@ func test_house_plans() -> void:
 			cut_off += _rooms_cut_off(world, id, level)
 			if level > 0:
 				holes += _holes_in_walls(plan, level)
+				# The walls seen from outside close into a ring, right above the ground floor's.
+				var shell := world.shell_on(id, level)
+				for i in shell.size():
+					uppers += 1
+					open_corners += int(shell[i - 1].b != shell[i].a)
+					var middle: Vector2 = (shell[i].a + shell[i].b) / 2.0
+					var off := WorldMap._distance_to_outline(middle, world.buildings[id])
+					# Short ones are where a wing was cut off close to a corner.
+					stray += int(off > 0.005 and off < 0.4 and shell[i].a.distance_to(shell[i].b) > 0.3)
 		if not ["living", "kitchen", "bath", "main_bedroom"].all(func(type: String) -> bool: return types.has(type)):
 			lacking += 1
 		var covered := 0.0
@@ -1175,6 +1187,8 @@ func test_house_plans() -> void:
 	check(tall > divided / 4 and tall < divided, "some have an upstairs (%d)" % tall)
 	check(lacking <= divided / 50, "houses have a living room, kitchen, bath and bedroom (%d lack one)" % lacking)
 	check(cut_off <= rooms / 500, "rooms can be walked to from the hall (%d of %d cannot)" % [cut_off, rooms])
+	check(open_corners == 0, "the outer walls upstairs all join at their corners (%d of %d do not)" % [open_corners, uppers])
+	check(stray <= uppers / 100, "and stand exactly on the walls below (%d of %d are a little off)" % [stray, uppers])
 	check(holes == 0, "upper floors are walled in all round (%d holes)" % holes)
 	check(gaps <= divided / 50, "rooms fill the house (%d with gaps)" % gaps)
 	check(blocked_doors <= divided / 50, "no inner wall ends in an outside doorway (%d do)" % blocked_doors)
