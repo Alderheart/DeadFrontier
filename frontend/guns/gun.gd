@@ -30,6 +30,10 @@ const KNOCKBACK_PER_POWER := 5.0 / 3.0
 var ammo := 0
 
 
+func is_weapon() -> bool:
+	return true
+
+
 ## How fast a kill throws the body back, in meters a second.
 func knockback() -> float:
 	return power * KNOCKBACK_PER_POWER
