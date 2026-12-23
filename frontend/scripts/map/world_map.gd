@@ -127,7 +127,9 @@ var _planned := {}
 var fixed_plans := {}
 ## Chunk -> ids of buildings that reach into it.
 var _chunk_buildings := {}
-## Chunk -> road pieces cut to fit it: { "points", "width", "footpath", "slabs" }.
+## Chunk -> road pieces cut to fit it: { "points", "width", "footpath", "slabs",
+## "made" }, where `made` is "walk" or "join" for sidewalks that are made up (see
+## SidewalkMaker), and else empty.
 var _chunk_roads := {}
 ## Chunk -> ids of crates that reach into it.
 var _chunk_crates := {}
@@ -269,6 +271,7 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 		return
 	var tile_rect := tile_rect_of(at)
 	var tile_polygon := _rect_polygon(tile_rect)
+	var edge_buildings: Array[PackedVector2Array] = []
 	if tile.layers.has("building"):
 		var layer: Dictionary = tile.layers.building
 		var extent := float(layer.extent)
@@ -276,31 +279,35 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 			for ring: PackedVector2Array in feature.parts:
 				if not VectorTile.is_outer_ring(ring):
 					continue # courtyards are left open
-				# Tiles overlap at the edges. Keep each building in one tile only.
-				var middle := _middle(ring) / extent
-				if middle.x < 0.0 or middle.y < 0.0 or middle.x >= 1.0 or middle.y >= 1.0:
-					continue
 				var outline := PackedVector2Array()
 				for point in ring:
 					outline.append(_tile_point(at, point / extent))
+				# Tiles overlap at the edges. Keep each building in one tile only.
+				var middle := _middle(ring) / extent
+				if middle.x < 0.0 or middle.y < 0.0 or middle.x >= 1.0 or middle.y >= 1.0:
+					edge_buildings.append(outline)
+					continue
 				outline = _tidy(outline)
 				if outline.size() >= 3 and _area(outline) >= MIN_BUILDING_AREA * SCALE * SCALE:
 					_add_building(outline)
 			if budget:
 				await budget.check()
 	var streets: Array[Dictionary] = []
+	var lanes: Array[Dictionary] = [] # driveways, alleys and car parks
+	var paved: Array[PackedVector2Array] = []
 	if tile.layers.has("transportation"):
 		var layer: Dictionary = tile.layers.transportation
 		var extent := float(layer.extent)
 		# Streets first, so sidewalks can be lined up with them.
 		for feature: Dictionary in layer.features:
 			var kind: String = str(feature.props.get("class", ""))
-			if feature.shape == VectorTile.Shape.LINE and ROAD_WIDTHS.has(kind) and not FOOTPATHS.has(kind) and kind != "service":
+			if feature.shape == VectorTile.Shape.LINE and ROAD_WIDTHS.has(kind) and not FOOTPATHS.has(kind):
 				for line: PackedVector2Array in feature.parts:
 					var points := PackedVector2Array()
 					for point in line:
 						points.append(_tile_point(at, point / extent))
-					streets.append({ "points": points, "bounds": _bounds_of(points).grow(SIDEWALK_REACH * SCALE), "half": ROAD_WIDTHS[kind] * SCALE / 2.0,
+					var into := lanes if kind == "service" else streets
+					into.append({ "points": points, "bounds": _bounds_of(points).grow(SIDEWALK_REACH * SCALE), "half": ROAD_WIDTHS[kind] * SCALE / 2.0,
 							"kind": kind, "level": str(feature.props.get("brunnel", "")), "key": PlaceSeed.name_line(at, line) })
 		for feature: Dictionary in layer.features:
 			var kind: String = str(feature.props.get("class", ""))
@@ -318,11 +325,13 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 							_add_clue(end, false)
 				if kind == "path":
 					points = _beside_street(points, streets, ROAD_WIDTHS.path * SCALE / 2.0)
+				var slabs := kind == "path" and SLAB_PATHS.has(str(feature.props.get("subclass", "")))
+				if slabs:
+					paved.append(points)
 				# Each tile keeps only its own part of a road, then each chunk its own.
 				for piece in Geometry2D.intersect_polyline_with_polygon(points, tile_polygon):
 					if piece.size() >= 2:
-						_add_road(piece, ROAD_WIDTHS[kind] * SCALE, FOOTPATHS.has(kind),
-								kind == "path" and SLAB_PATHS.has(str(feature.props.get("subclass", ""))))
+						_add_road(piece, ROAD_WIDTHS[kind] * SCALE, FOOTPATHS.has(kind), slabs)
 			if budget:
 				await budget.check()
 	for layer_name: String in ["landcover", "landuse", "park", "water"]:
@@ -375,7 +384,13 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 			_add_clue(spot, true)
 	if overture.get("available", false):
 		_add_overture(at, overture, tile_rect)
-		await _add_street_objects(at, tile, overture.get("street", []), budget)
+		var crossings := await _add_street_objects(at, tile, overture.get("street", []), budget)
+		var maker := SidewalkMaker.new()
+		await maker.make(self, tile_rect, streets + lanes, paved, crossings, edge_buildings, budget)
+		for line in maker.walks:
+			_add_road(line, SidewalkMaker.WIDTH, true, true, "walk")
+		for line in maker.joins:
+			_add_road(line, SidewalkMaker.WIDTH, true, true, "join")
 	_find_street_tree_places(streets, tile_rect)
 	# Only now, so nothing builds on a half-read tile.
 	_tiles[at] = true
@@ -388,6 +403,7 @@ func _add_building(outline: PackedVector2Array) -> int:
 	bounds.append(rect)
 	owners.append(chunk_of(_middle(outline)))
 	_walls.append(null)
+	_keep_sidewalks_out(outline, rect)
 	for chunk in chunks_in(rect):
 		if not _chunk_buildings.has(chunk):
 			_chunk_buildings[chunk] = PackedInt32Array()
@@ -395,13 +411,34 @@ func _add_building(outline: PackedVector2Array) -> int:
 	return id
 
 
-func _add_road(points: PackedVector2Array, width: float, footpath: bool, slabs := false) -> void:
+## Cuts made-up sidewalks back from a building that was read after them, as one
+## traced from imagery just past the edge of their tile.
+func _keep_sidewalks_out(outline: PackedVector2Array, rect: Rect2) -> void:
+	for chunk in chunks_in(rect.grow(SidewalkMaker.WIDTH)):
+		var made: Array = roads_in(chunk).filter(func(road: Dictionary) -> bool:
+			return not road.made.is_empty() and _bounds_of(road.points).grow(road.width).intersects(rect))
+		for road: Dictionary in made:
+			_chunk_roads[chunk].erase(road)
+			var lines: Array[PackedVector2Array] = [road.points]
+			for around in Geometry2D.offset_polygon(outline, road.width / 2.0 + SidewalkMaker.WALL_GAP):
+				var left: Array[PackedVector2Array] = []
+				for line in lines:
+					left.append_array(Geometry2D.clip_polyline_with_polygon(line, around))
+				lines = left
+			for line in lines:
+				if line.size() >= 2:
+					var cut := road.duplicate()
+					cut.points = line
+					_chunk_roads[chunk].append(cut)
+
+
+func _add_road(points: PackedVector2Array, width: float, footpath: bool, slabs := false, made := "") -> void:
 	for chunk in chunks_in(_bounds_of(points)):
 		for piece in Geometry2D.intersect_polyline_with_polygon(points, _rect_polygon(chunk_rect(chunk))):
 			if piece.size() >= 2:
 				if not _chunk_roads.has(chunk):
 					_chunk_roads[chunk] = []
-				_chunk_roads[chunk].append({ "points": piece, "width": width, "footpath": footpath, "slabs": slabs })
+				_chunk_roads[chunk].append({ "points": piece, "width": width, "footpath": footpath, "slabs": slabs, "made": made })
 
 
 ## A footpath with its points near a street moved to a set distance from it,
@@ -505,15 +542,16 @@ func _add_overture(at: Vector2i, data: Dictionary, tile_rect: Rect2) -> void:
 				_chunk_fences_reaching.get_or_add(chunk, []).append(fence)
 
 
-func _add_street_objects(at: Vector2i, tile: VectorTile, rows: Array, budget: FrameBudget) -> void:
+func _add_street_objects(at: Vector2i, tile: VectorTile, rows: Array, budget: FrameBudget) -> Array[Dictionary]:
 	if rows.is_empty():
-		return
+		return []
 	var street := StreetObjects.new()
 	await street.place(self, rows, tile, at, budget)
 	for object in street.objects:
 		_chunk_objects.get_or_add(chunk_of(object.at), []).append(object)
 	for crossing in street.crossings:
 		_chunk_crossings.get_or_add(chunk_of(crossing.at), []).append(crossing)
+	return street.crossings
 
 
 ## Traffic lights, hydrants and so on in a chunk: { "kind", "at", "turn", "reach", "bounds" }.

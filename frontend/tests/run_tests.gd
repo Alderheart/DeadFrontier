@@ -16,7 +16,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_magazine", "test_shot_effects", "test_gun_stats", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
-			"test_street_objects", "test_models", "test_running_and_dying", "test_turning", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees", "test_same_from_any_start"]:
+			"test_street_objects", "test_models", "test_running_and_dying", "test_turning", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees", "test_same_from_any_start", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -454,6 +454,7 @@ func test_same_from_any_start() -> void:
 	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
 	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/zelienople_street_objects.json"))
 	var seen: Array[Dictionary] = []
+	var lengths: Array[float] = []
 	for start: Vector2 in [Vector2(40.7945, -80.1365), Vector2(40.7871, -80.1502), Vector2(40.8302, -80.0903)]:
 		var world := WorldMap.new(start.x, start.y)
 		await world.add_tile(Vector2i(4544, 6155), tile, null, [], { "available": true, "street": rows })
@@ -464,10 +465,75 @@ func test_same_from_any_start() -> void:
 			# Its seed was drawn from its place, so it names the tree.
 			trees[tree.seed] = tree.at - middle
 		seen.append(trees)
+		var length := 0.0
+		for road in made_sidewalks(world):
+			for i in range(1, road.points.size()):
+				length += road.points[i - 1].distance_to(road.points[i])
+		lengths.append(length)
 	for other in seen.slice(1):
 		var missing := seen[0].keys().filter(func(tree: int) -> bool: return not other.has(tree) or other[tree].distance_to(seen[0][tree]) > 1.5)
 		# Rounding may tip the odd one that only just fits.
 		check(seen[0].size() > 300 and missing.size() <= seen[0].size() / 200, "the same trees grow (%d of %d differ)" % [missing.size(), seen[0].size()])
+	check(lengths.all(func(length: float) -> bool: return length > 1000.0 and absf(length - lengths[0]) < lengths[0] * 0.005),
+			"and the same sidewalks are made (%s long)" % ", ".join(lengths.map(func(length: float) -> String: return "%.0f" % length)))
+
+
+func made_sidewalks(world: WorldMap) -> Array:
+	var made := []
+	for chunk: Vector2i in world._chunk_roads:
+		made.append_array(world.roads_in(chunk).filter(func(road: Dictionary) -> bool: return not road.made.is_empty()))
+	return made
+
+
+func test_made_sidewalks() -> void:
+	print("Sidewalks are made up where crosswalks lead nowhere")
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
+	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/zelienople_street_objects.json"))
+	var bare := await fixture_world()
+	check(made_sidewalks(bare).is_empty(), "none without crosswalks")
+	var world := WorldMap.new(40.7945, -80.1365)
+	await world.add_tile(Vector2i(4544, 6155), tile, null, [], { "available": true, "street": rows })
+	world.fixed = true
+	var streets := []
+	for chunk: Vector2i in world._chunk_roads:
+		# Sidewalks may cross driveways and lanes.
+		streets.append_array(world.roads_in(chunk).filter(func(road: Dictionary) -> bool: return not road.footpath and road.width >= WorldMap.ROAD_WIDTHS.minor * WorldMap.SCALE))
+	var ends := 0
+	var joined := 0
+	for chunk: Vector2i in world._chunk_crossings:
+		for crossing: Dictionary in world.crossings_in(chunk):
+			for side: float in [-1.0, 1.0]:
+				var kerb: Vector2 = crossing.at + crossing.along.orthogonal() * side * crossing.width / 2.0
+				ends += 1
+				joined += int(world.on_sidewalk(kerb, 1.0))
+	check(ends > 20 and joined >= ends * 0.9, "crosswalks lead to a sidewalk (%d of %d ends)" % [joined, ends])
+	var made := made_sidewalks(world)
+	var spots := 0
+	var in_walls := 0
+	var on_streets := 0
+	var in_water := 0
+	for road: Dictionary in made:
+		for i in range(1, road.points.size()):
+			var steps := ceili(road.points[i - 1].distance_to(road.points[i]))
+			for s in steps + 1:
+				var spot: Vector2 = road.points[i - 1].lerp(road.points[i], float(s) / maxi(steps, 1))
+				spots += 1
+				in_walls += int(world.building_at(spot, 1.8) >= 0)
+				if road.made == "walk":
+					in_water += int(world.in_water(spot))
+					on_streets += int(streets.any(func(street: Dictionary) -> bool:
+						return WorldMap._distance_to_line(spot, street.points) < street.width / 2.0 + 1.5))
+	check(spots > 1000 and in_walls == 0, "they keep clear of buildings (%d of %d spots)" % [in_walls, spots])
+	check(on_streets == 0, "they stay off the streets (%d)" % on_streets)
+	check(in_water == 0, "and out of the water (%d)" % in_water)
+
+	# A building read later, as from the next tile, pushes them back too.
+	var walk: Dictionary = made.filter(func(road: Dictionary) -> bool: return road.made == "walk" and road.points[0].distance_to(road.points[1]) > 20.0)[0]
+	var on := (walk.points[0] + walk.points[1] as Vector2) / 2.0
+	check(world.on_sidewalk(on), "a spot on one is on a sidewalk")
+	world._add_building(WorldMap._rect_polygon(Rect2(on, Vector2.ZERO).grow(4.0)))
+	check(not world.on_sidewalk(on, 1.0), "and no longer once a building stands there")
 
 
 func test_door_clues() -> void:
