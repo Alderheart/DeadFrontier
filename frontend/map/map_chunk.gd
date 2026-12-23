@@ -11,7 +11,7 @@ const DOOR_TOP := 2.8
 const WALL_LAYER := 9 # world, plus house walls for zombie sight
 ## Water stops the player and zombies, but not bullets.
 const WATER_LAYER := 16
-const AGENT_RADIUS := 0.6
+const AGENT_RADIUS := 0.66
 ## The navmesh is baked a little past the chunk's edges, then cut back to them,
 ## so neighbouring navmeshes meet edge to edge.
 const NAV_BORDER := 1.0
@@ -638,7 +638,78 @@ static func _line_up_edges(polygon: NavigationPolygon, rect: Rect2, world: World
 		elif on_top and not on_side:
 			v.x = world.seam_point(Vector2.AXIS_Y, v.y, v.x, EDGE_REACH)
 		vertices[i] = v
+	# A thin sliver along the side is pressed flat by that. It must go, because an
+	# edge cannot join three polygons.
+	var kept: Array[PackedInt32Array] = []
+	for i in polygon.get_polygon_count():
+		var corners := polygon.get_polygon(i)
+		var box := Rect2(vertices[corners[0]], Vector2.ZERO)
+		for corner in corners:
+			box = box.expand(vertices[corner])
+		if minf(box.size.x, box.size.y) > 0.0:
+			kept.append(corners)
+	polygon.clear_polygons()
 	polygon.vertices = vertices
+	for corners in kept:
+		polygon.add_polygon(corners)
+
+
+## Gives two neighbouring chunks the same points along the side they share, which
+## runs along `line` on `axis`. A wall that only just reaches it can leave a point in
+## one navmesh that the other lacks, and edges that differ are closed to zombies.
+static func join(a: MapChunk, b: MapChunk, axis: int, line: float) -> void:
+	var in_a := a._points_on(axis, line)
+	var in_b := b._points_on(axis, line)
+	a._split_edges(axis, line, in_b)
+	b._split_edges(axis, line, in_a)
+
+
+## The places along one side where this chunk's navmesh has points.
+func _points_on(axis: int, line: float) -> PackedFloat32Array:
+	var found := PackedFloat32Array()
+	if nav_polygon:
+		for v in nav_polygon.get_vertices():
+			if v[axis] == line and not found.has(v[1 - axis]):
+				found.append(v[1 - axis])
+	return found
+
+
+## Adds the points in `at` that lie in the middle of this navmesh's edges on a side.
+func _split_edges(axis: int, line: float, at: PackedFloat32Array) -> void:
+	if nav_polygon == null:
+		return
+	var vertices := nav_polygon.get_vertices()
+	var polygons: Array[PackedInt32Array] = []
+	var changed := false
+	for i in nav_polygon.get_polygon_count():
+		var corners := nav_polygon.get_polygon(i)
+		var made := PackedInt32Array()
+		for k in corners.size():
+			made.append(corners[k])
+			var from := vertices[corners[k]]
+			var to := vertices[corners[(k + 1) % corners.size()]]
+			if from[axis] != line or to[axis] != line:
+				continue
+			var low := minf(from[1 - axis], to[1 - axis])
+			var high := maxf(from[1 - axis], to[1 - axis])
+			var between := Array(at).filter(func(along: float) -> bool: return along > low and along < high)
+			between.sort()
+			if from[1 - axis] > to[1 - axis]:
+				between.reverse()
+			for along: float in between:
+				var point := Vector2(line, line)
+				point[1 - axis] = along
+				made.append(vertices.size())
+				vertices.append(point)
+				changed = true
+		polygons.append(made)
+	if not changed:
+		return
+	nav_polygon.clear_polygons()
+	nav_polygon.vertices = vertices
+	for corners in polygons:
+		nav_polygon.add_polygon(corners)
+	NavigationServer2D.region_set_navigation_polygon(nav_region, nav_polygon)
 
 
 ## Minimap colors carry in their alpha what they are, so that
