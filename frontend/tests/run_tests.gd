@@ -1050,6 +1050,10 @@ func test_cars() -> void:
 	check(cars.size() > 100, "cars stand about town (%d)" % cars.size())
 	var kinds := cars.map(func(car: Dictionary) -> String: return car.kind)
 	check(Cars.KINDS.keys().all(func(kind: String) -> bool: return kinds.has(kind)), "of every kind")
+	var clean: Node = load("res://map/street/clean_cars.glb").instantiate()
+	check(Cars.KINDS.keys().all(func(kind: String) -> bool:
+		return kind.begins_with("Crashed") or (clean.has_node(kind) and clean.get_node(kind).get_child_count() == 4)), "each has a clean model with four wheels of its own")
+	clean.free()
 	var corners := []
 	for car: Dictionary in cars:
 		corners.append_array(car.outline)
