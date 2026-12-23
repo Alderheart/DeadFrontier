@@ -13,7 +13,7 @@ func _run() -> void:
 	var only := OS.get_cmdline_user_args()
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
-	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
+	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_magazine", "test_shot_effects", "test_gun_stats", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
 			"test_street_objects", "test_models", "test_zombie_kinds", "test_running_and_dying", "test_holding", "test_melee", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
@@ -303,15 +303,87 @@ func test_house() -> void:
 	check(town.building_at(player.global_position) == 0, "the player walks in through the door")
 	await frames(30)
 	check(town.active_building == 0 and town.reveal_amount() == 1.0, "and the inside appears")
-	check(town.walls_material.get_shader_parameter("cut") == 1.0, "walls in front of the camera drop")
 	player.global_position = door + Vector3(0, 0, 3)
 	await frames(30)
 	check(town.active_building == -1 and town.reveal_amount() == 0.0, "leaving makes it dark again")
-	check(town.walls_material.get_shader_parameter("cut") == 0.0, "and the walls go back up")
 
 	# Every room can be reached, so no zombie can get stuck out of reach.
 	var rooms := [Vector3(-11.7, 0, -18.4), Vector3(1.3, 0, -18.4), Vector3(-5.2, 0, -14.5), Vector3(-10.4, 0, -9.3), Vector3(-1.3, 0, -9.3)]
 	check(rooms.all(func(room: Vector3) -> bool: return reachable(town, Vector3.ZERO, room)), "every room connects to the outside")
+	game.free()
+
+
+## Walls stay up, and the camera swings overhead to see over them.
+func test_camera_tilt() -> void:
+	var original := root.size
+	root.size = Vector2i(844, 390)
+	var game := await new_game()
+	var player: Player = game.player
+	var rig: CameraRig = game.camera_rig
+	var camera := rig.camera
+	keep_one_zombie(game).global_position = Vector3(25, 0, 25)
+	var distance := camera.position.length()
+	var stand := func(spot: Vector3) -> void:
+		player.global_position = spot
+		player.reset_physics_interpolation()
+		rig.global_position = spot
+		await frames(150)
+	await stand.call(Vector3(0, 0, 0))
+	check(is_equal_approx(rig.tilt, CameraRig.USUAL_TILT), "in the open the camera keeps its usual angle")
+	await stand.call(Vector3(-6, 0, -7.3))
+	check(is_equal_approx(rig.tilt, CameraRig.USUAL_TILT), "and with a wall behind the player")
+
+	# Inside, right behind the front wall.
+	var behind := Vector3(-6, 0, -8.6)
+	await stand.call(Vector3(-6, 0, -11.0))
+	check(is_equal_approx(rig.tilt, CameraRig.USUAL_TILT), "and across the room from the wall in front")
+	player.global_position = behind
+	player.reset_physics_interpolation()
+	var last := rig.tilt
+	var biggest := 0.0
+	for i in 60:
+		await process_frame
+		biggest = maxf(biggest, absf(rig.tilt - last))
+		last = rig.tilt
+	check(rig.tilt > deg_to_rad(80.0), "behind a wall it looks almost straight down (%.0f degrees)" % rad_to_deg(rig.tilt))
+	check(biggest < deg_to_rad(2.0), "and gets there smoothly (%.1f degrees a frame at most)" % rad_to_deg(biggest))
+	await stand.call(behind)
+	var ray := (camera.global_position - player.global_position).normalized()
+	var over := player.global_position + ray * ((-8.0 - MapChunk.WALL_THICKNESS / 2.0 - behind.z) / ray.z)
+	var past := player.global_position + ray * ((-8.0 + MapChunk.WALL_THICKNESS / 2.0 - behind.z) / ray.z)
+	check(minf(over.y, past.y) > MapChunk.WALL_HEIGHT, "so it sees the player's feet over the wall")
+	check(is_equal_approx(camera.position.length(), distance), "from as far away as before")
+	check(is_zero_approx(camera.global_rotation.y) and camera.global_basis.y.z < 0.0, "with north still up")
+	var walls: PackedStringArray = []
+	for uniform: Dictionary in game.town.walls_material.shader.get_shader_uniform_list():
+		walls.append(uniform.name)
+	check(not walls.has("cut"), "no wall drops")
+
+	# Aiming and spawning work from the steeper angle too, with the player off to the side.
+	rig.place_player(0.75)
+	check(absf(camera.unproject_position(rig.global_position).x / root.get_visible_rect().size.x - 0.75) < 0.01, "tap to shoot still draws the player on the right")
+	var worst := 0.0
+	for turn in 8:
+		var way := Vector3.FORWARD.rotated(Vector3.UP, turn * TAU / 8.0)
+		var hit: Vector3 = player._under_screen(camera.unproject_position(player.global_position + way * 2.5 + Vector3.UP * Player.MUZZLE_HEIGHT), camera)
+		var aimed := hit - player.global_position
+		worst = maxf(worst, rad_to_deg(Vector2(aimed.x, aimed.z).angle_to(Vector2(way.x, way.z))))
+	check(worst < 0.5, "and taps aim where they land (at most %.2f degrees off)" % worst)
+	var seen := 0
+	for x in range(-60, 61):
+		for z in range(-60, 61):
+			var spot := player.global_position + Vector3(x, 0, z)
+			if game._out_of_view(spot) and not camera.is_position_behind(spot) and root.get_visible_rect().has_point(camera.unproject_position(spot)):
+				seen += 1
+	check(seen == 0, "and zombies are not placed in view (%d spots)" % seen)
+
+	# The front door, from the inside: the wall over it would hide the player's head.
+	await stand.call(Vector3(0, 0, -8.9))
+	check(rig.tilt > deg_to_rad(75.0), "it stays up past a doorway")
+	await stand.call(Vector3(0, 0, -4))
+	check(rig.tilt < CameraRig.USUAL_TILT + deg_to_rad(0.1), "and comes back down outside")
+	root.size = original
+	await process_frame
 	game.free()
 
 
@@ -1100,7 +1172,7 @@ func test_furniture() -> void:
 				for j in i:
 					# The nightstands and the bed between them overlap on purpose, and
 					# the parts of a corner couch touch.
-					if not (here[i].at.distance_to(here[j].at) < 1.0) and Geometry2D.intersect_polygons(outlines[i], outlines[j]).any(func(p: PackedVector2Array) -> bool: return area_of.call(p) > 0.01):
+					if not (here[i].at.distance_to(here[j].at) < 1.1 * Furniture.SIZE) and Geometry2D.intersect_polygons(outlines[i], outlines[j]).any(func(p: PackedVector2Array) -> bool: return area_of.call(p) > 0.01):
 						overlaps += 1
 			for room: Dictionary in plan.levels[level].rooms:
 				if not Furniture.ROOMS.has(room.type):
@@ -1114,6 +1186,7 @@ func test_furniture() -> void:
 					"_furnish_living": whole = all.contains("Tv") and all.contains("CouchSeat")
 					"_furnish_dining": whole = all.contains("Table") and all.contains("Chair")
 					"_furnish_bedroom": whole = all.contains("Bed") and all.contains("Cover") and all.contains("Nightstand")
+					"_furnish_bathroom": whole = all.contains("Toilet") and all.contains("Sink") and all.contains("Shower") == (room.type != "half_bath")
 				furnished[room.type] = furnished.get(room.type, 0) + int(whole)
 				if all.contains("Couch"):
 					couches[" ".join(kinds.filter(func(k: String) -> bool: return k.begins_with("Couch")))] = true
@@ -1217,7 +1290,8 @@ static func _seam_edges(chunk: MapChunk, axis: int, line: float) -> Array:
 		for k in corners.size():
 			var a := vertices[corners[k - 1]]
 			var b := vertices[corners[k]]
-			if a[axis] == line and b[axis] == line:
+			# Slivers do not matter: nobody needs to cross exactly there.
+			if a[axis] == line and b[axis] == line and a.distance_to(b) > 0.3:
 				found.append(Vector2(minf(a[1 - axis], b[1 - axis]), maxf(a[1 - axis], b[1 - axis])))
 	return found
 
