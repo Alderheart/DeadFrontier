@@ -1294,6 +1294,8 @@ func test_furniture() -> void:
 	var solids := 0
 	var couches := {}
 	var extras := {}
+	var rugs := {}
+	var rugs_out := 0
 	for id in range(0, world.buildings.size(), 11):
 		var plan := world.plan_of(id)
 		if plan == null:
@@ -1319,6 +1321,11 @@ func test_furniture() -> void:
 					# the parts of a corner couch touch.
 					if not (here[i].at.distance_to(here[j].at) < 1.1 * Furniture.SIZE) and Geometry2D.intersect_polygons(outlines[i], outlines[j]).any(func(p: PackedVector2Array) -> bool: return area_of.call(p) > 0.01):
 						overlaps += 1
+			for rug: Dictionary in furniture.levels[level].rugs:
+				rugs[rug.kind] = rugs.get(rug.kind, 0) + 1
+				var half: Vector2 = FurnitureRules.RUGS[rug.kind].size / FurnitureRules.RUG_PIXELS / 2.0 * Furniture.SIZE
+				for corner in Furniture.outline({ "at": rug.at, "half": half, "turn": rug.turn }):
+					rugs_out += int(not plan.room_at(corner, level).get("type", "") in ["living", "family", "bedroom", "main_bedroom"])
 			for room: Dictionary in plan.levels[level].rooms:
 				if not FurnitureRules.furnishes(room.type):
 					continue
@@ -1345,6 +1352,7 @@ func test_furniture() -> void:
 	check(in_walls == 0 and outside == 0 and overlaps == 0, "furniture stands clear of walls and other furniture (%d in walls, %d outside, %d overlap, of %d)" % [in_walls, outside, overlaps, solids])
 	check(in_doorways == 0, "and of doorways (%d in one)" % in_doorways)
 	check(["Bookshelf in office", "Bookshelf in bedroom", "Bookshelf in living", "Island in kitchen"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "bookshelves and islands turn up where they may (%s)" % extras)
+	check(rugs.size() == 3 and rugs.values().min() > 20 and rugs_out == 0, "all three rugs lie within bedrooms and living rooms (%s, %d corners outside)" % [rugs, rugs_out])
 	check(couches.size() >= 10, "couches come in many shapes (%d)" % couches.size())
 	var again := await fixture_world()
 	var same := true
@@ -1394,7 +1402,7 @@ func test_furnished_house() -> void:
 		var from := town.point_inside(rng, id, level)
 		player.global_position = from
 		await frames(40)
-		check(town._furniture[level].visible and town._furniture[level].mesh != null and not town._furniture[1 - level].visible, "on floor %d its furniture shows, and no other floor's" % (level + 1))
+		check(town._furniture[level].visible and town._furniture[level].mesh != null and not town._furniture[1 - level].visible and not town._rugs[1 - level].visible, "on floor %d its furniture shows, and no other floor's" % (level + 1))
 		# Straight at something solid, from right beside it.
 		var ahead := Vector2.ZERO
 		for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
