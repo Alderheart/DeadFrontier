@@ -340,8 +340,12 @@ func hold(slot: int) -> void:
 			reload()
 
 
+func can_reload() -> bool:
+	return holding_gun and not is_reloading() and ammo < gun.magazine_size
+
+
 func reload() -> void:
-	if holding_gun and not is_reloading() and ammo < gun.magazine_size:
+	if can_reload():
 		_reload_left = gun.reload_time
 
 

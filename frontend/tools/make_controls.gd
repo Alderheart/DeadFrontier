@@ -36,6 +36,36 @@ const RUNNER: Array[String] = [
 	"............##....",
 ]
 
+## For the reload button. The tip is stamped in the same place.
+const CARTRIDGE: Array[String] = [
+	".....",
+	".....",
+	".....",
+	".....",
+	"#####",
+	"#####",
+	"#####",
+	"#####",
+	"#####",
+	".....",
+	"#####",
+]
+const CARTRIDGE_TIP: Array[String] = [
+	"..#..",
+	".###.",
+	".###.",
+	"#####",
+	".....",
+	".....",
+	".....",
+	".....",
+	".....",
+	".....",
+	".....",
+]
+const BRASS := Color("d9a441")
+const COPPER := Color("b8673a")
+
 ## The icons of the bars at the top of the screen.
 const HEART: Array[String] = [
 	".##...##.",
@@ -231,6 +261,20 @@ func _init() -> void:
 	_outline(sprint, [YELLOW])
 	_save("sprint", sprint)
 
+	# A cartridge inside an arrow that goes round, as in most games.
+	var reload := _canvas(40)
+	_knob(reload)
+	_paint(reload, ICON, func(at: Vector2) -> bool:
+		var turned := wrapf(at.angle() + PI / 2.0, 0.0, TAU)
+		var ring := absf(at.length() - 11.5) < 1.3 and turned > 0.75
+		# The head sits at the open end of the ring and points to the right.
+		var head := at - Vector2(0.0, -11.5)
+		return ring or (head.x > -1.0 and absf(head.y) < (5.0 - head.x) * 0.8))
+	_stamp(reload, CARTRIDGE, BRASS)
+	_stamp(reload, CARTRIDGE_TIP, COPPER)
+	_outline(reload, [ICON, BRASS, COPPER])
+	_save("reload", reload)
+
 	var gear := _canvas(24)
 	_knob(gear)
 	_paint(gear, ICON, func(at: Vector2) -> bool:
@@ -257,8 +301,8 @@ func _init() -> void:
 		_save("body_" + part, _outlined_part(part))
 	_backpack().save_png("res://gear/backpack.png")
 	_save("slot_jacket", _sewn(Vector2i(40, 40), JACKET))
-	for gear: String in CLOTHES:
-		_sewn(Vector2i(40, 40), CLOTHES[gear]).save_png("res://gear/%s.png" % gear)
+	for piece: String in CLOTHES:
+		_sewn(Vector2i(40, 40), CLOTHES[piece]).save_png("res://gear/%s.png" % piece)
 	var cross := _canvas(15)
 	_paint(cross, ICON, func(at: Vector2) -> bool:
 		return absf(absf(at.x) - absf(at.y)) < 1.1 and maxf(absf(at.x), absf(at.y)) < 5.0)

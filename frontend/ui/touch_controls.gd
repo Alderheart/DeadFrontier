@@ -13,9 +13,10 @@ signal style_changed
 ## second stick on the right half.
 ## "player_at": where the player is drawn, from 0 at the left edge to 1 at the right.
 ## "sprint_at": the middle of the sprint button, from the bottom right corner.
+## "reload_at": the same for the reload button.
 const STYLES := {
-	"two_sticks": { "name": "Two sticks", "taps": false, "player_at": 0.5, "sprint_at": Vector2(-75, -258) },
-	"tap_to_shoot": { "name": "Tap to shoot", "taps": true, "player_at": 0.75, "sprint_at": Vector2(-75, -85) },
+	"two_sticks": { "name": "Two sticks", "taps": false, "player_at": 0.5, "sprint_at": Vector2(-75, -258), "reload_at": Vector2(-165, -258) },
+	"tap_to_shoot": { "name": "Tap to shoot", "taps": true, "player_at": 0.75, "sprint_at": Vector2(-75, -85), "reload_at": Vector2(-75, -175) },
 }
 const DEFAULT_STYLE := "two_sticks"
 const SETTINGS := "user://settings.cfg"
@@ -45,6 +46,7 @@ static var style := _saved_style()
 @onready var player: Player = owner.get_node("../Player")
 @onready var gun_panel: GunPanel = $"../GunPanel"
 @onready var sprint_button: SprintButton = $Sprint
+@onready var reload_button: ReloadButton = $Reload
 
 ## Off while a menu is open, so thumbs can reach its buttons.
 var enabled := true:
@@ -52,6 +54,7 @@ var enabled := true:
 		enabled = value
 		if is_node_ready():
 			sprint_button.visible = value
+			reload_button.visible = value
 		_release_all()
 
 # Finger index -> { "left": bool, "origin": Vector2, "now": Vector2 }
@@ -63,8 +66,8 @@ static var last_touch_msec := -1000
 
 
 func _ready() -> void:
-	texture_filter = TEXTURE_FILTER_NEAREST # the sprint button inherits this
-	sprint_button.center_offset = STYLES[style].sprint_at
+	texture_filter = TEXTURE_FILTER_NEAREST # the buttons inherit this
+	_place_buttons()
 	_set_touch_mode(_is_phone_or_tablet())
 
 
@@ -116,8 +119,13 @@ func set_style(id: String) -> void:
 	settings.set_value("touch", "style", id)
 	settings.save(SETTINGS)
 	_release_all()
-	sprint_button.center_offset = STYLES[style].sprint_at
+	_place_buttons()
 	style_changed.emit()
+
+
+func _place_buttons() -> void:
+	sprint_button.center_offset = STYLES[style].sprint_at
+	reload_button.center_offset = STYLES[style].reload_at
 
 
 static func _saved_style() -> String:
