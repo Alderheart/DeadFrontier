@@ -52,11 +52,10 @@ Weakest first. Mark placed the Bobcat. The other two follow hits to kill, as a d
 | Range | `accuracy` makes far shots miss more, but a hit does the same damage at any distance, and every gun reaches 30 m |
 | Bullets that go through bodies | A shot stops at the first thing it hits |
 | Several pellets a shot, for shotguns | One ray a shot |
-| Stopping power | `power` throws the body of a killed zombie. It does nothing to a living one: a shot of any power only breaks off an attack |
-| More melee weapons | Only the hammer. A new one needs its length, weight, damage and damage type; timing, reach, cost and stagger follow from those (`melee_weapon.gd`) |
+| Stopping power | `power` throws the body of a killed zombie. It does nothing to a living one: a shot of any power only breaks off an attack. A melee weapon's `power` also pushes back a zombie that lives |
+| More melee weapons | Only the hammer. A new one needs its damage, power, length, weight and damage type; timing, reach, cost and stagger follow from those (`melee_weapon.gd`) |
 | Large guns being awkward indoors | Every gun handles the same everywhere |
 | Zooming out, and not firing on the move, for snipers | Neither. Zooming out also changes where zombies may spawn unseen: see "Where the player is drawn" in the [game guide](game-guide.md#if-you-change-this-check-that) |
-| Noise from melee | Swings make none. Zombies only hear guns (`hearing_range`) |
 | A progression system | None |
 | Weapons and ammo to find | The player starts with the Bobcat and finds nothing |
 | A currency, and somewhere to buy | Neither |
@@ -70,5 +69,4 @@ Ask Mark when the work reaches one of these. Do not guess.
 - What the currency is, how it is earned, and where things are bought.
 - Whether modifications such as suppressors are found and bought too.
 - What too much weight does to the player. Mark has put this off until later.
-- How far away each kind of melee weapon is heard.
 - What else should set blunt and sharp apart. For now blunt staggers for longer, and sharp can hit one more zombie.

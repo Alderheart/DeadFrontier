@@ -203,6 +203,7 @@ func _physics_process(delta: float) -> void:
 		global_position.y = town.height_at(global_position)
 	model.velocity = velocity
 	model.hold(held)
+	model.wear(belongings.outfit())
 
 	var firing := false
 	if touch_mode:
@@ -406,8 +407,13 @@ func shoot() -> void:
 	muzzle_flash.flash(muzzle, from.direction_to(to), gun.power)
 	_trails[_next_trail].fly(muzzle, to, gun.power)
 	_next_trail = (_next_trail + 1) % TRAIL_COUNT
+	_make_noise(gun.hearing_range)
+
+
+## Zombies this close, in meters, come to look.
+func _make_noise(hearing_range: float) -> void:
 	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
-		zombie.hear_gunshot(global_position, gun.hearing_range)
+		zombie.hear(global_position, hearing_range)
 
 
 ## Where a shot from there flies to if nothing is in the way and it does not stray.
@@ -508,6 +514,9 @@ func strike(weapon: MeleeWeapon) -> int:
 		zombie.stagger(weapon.stagger_time(), away * weapon.push())
 		if Blood.current:
 			Blood.current.struck(at, away, -global_basis.x, weapon)
+	# A swing through the air is silent.
+	if not found.is_empty():
+		_make_noise(weapon.hearing_range)
 	return found.size()
 
 

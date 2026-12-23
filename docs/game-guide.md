@@ -21,7 +21,7 @@ flowchart LR
   T -->|chunk_built| M[main.gd<br/>runs the game]
   M --> Z[Zombies]
   T -->|find_path| Z
-  P[Player] -->|hear_gunshot| Z
+  P[Player] -->|hear| Z
 ```
 
 ## Frontend
@@ -89,7 +89,7 @@ The categories planned for weapons, and what the game lacks for them, are in [we
 
 What is seen of a shot is only for show: `MuzzleFlash` on the gun and a `BulletTrail` flying to where the ray hit. Both are sized by the gun's `power`, read at each shot. The hit has already counted when the trail sets off. `AimLine` shows where a shot would land while the aim stick is short of firing; it and `shoot()` share `_aimed_to()`, so they agree.
 
-**Melee:** a `MeleeWeapon` in hand turns the same press into a swing. `player.gd` runs it through winding up, striking and recovering (`Swing`); partway into the strike, `strike()` hits the zombies in front all at once and everything about the swing pauses for a moment. How long each part takes, the reach, the energy and what it does to a zombie are all worked out in `melee_weapon.gd` from its length, weight and damage type. A hit that does not kill calls `Zombie.stagger()`, which overrides whatever state the zombie is in until it ends. `SwingTrail` draws the streak, only for show.
+**Melee:** a `MeleeWeapon` in hand turns the same press into a swing. `player.gd` runs it through winding up, striking and recovering (`Swing`); partway into the strike, `strike()` hits the zombies in front all at once and everything about the swing pauses for a moment. How long each part takes, the reach, the energy and what it does to a zombie are all worked out in `melee_weapon.gd` from its power, length, weight and damage type. A hit that does not kill calls `Zombie.stagger()`, which overrides whatever state the zombie is in until it ends. A hit is also heard, like a shot, within the weapon's `hearing_range`. `SwingTrail` draws the streak, only for show.
 
 `touch_controls.gd` sets `touch_mode`, the sticks and the taps on the player. It has several styles, listed in `STYLES`; the admin menu shows a button for each, and the choice is kept on the device. A style also says where on screen the player is drawn (`CameraRig.place_player()`; `Camera3D.project_ray_normal()` ignores this, so use `Player._under_screen()` to find what is under a finger) and where the sprint button goes. In touch mode the "shoot" action is ignored, because Godot also turns taps into clicks.
 
@@ -102,7 +102,7 @@ The animations every type needs, and how to add a type, are in [zombies.md](zomb
 ```mermaid
 stateDiagram-v2
   IDLE --> CHASING: sees the player, or is shot
-  IDLE --> INVESTIGATING: hears a gunshot
+  IDLE --> INVESTIGATING: hears a gunshot or a blow
   INVESTIGATING --> CHASING: sees the player, or is shot
   INVESTIGATING --> IDLE: finds nobody
   RISING --> CHASING: is on its feet
@@ -131,7 +131,7 @@ Dead zombies that were there before the player came. Those the player kills are 
 
 - `Zombie.take_damage()` hands the zombie's model to a new `Ragdoll`, which gives it jointed physics bodies, throws it, and deletes all the physics once it lies still. What is left is a posed model.
 - A wall, a fence or a tight gap can hold a body up. One still on its feet after a second is pushed over (`_topple()`), and the last push lets it through whatever holds it.
-- How hard it is thrown is the gun's `power` (`Gun.knockback()`), times the slider in the Admin menu (`Ragdoll.force_scale`), which is only for trying values out.
+- How hard it is thrown is the weapon's `power` (`knockback()` in `Gun` and `MeleeWeapon`), times the slider in the Admin menu (`Ragdoll.force_scale`), which is only for trying values out.
 - The living walk without a floor, at `Town.height_at()`, so floors have no colliders a body could use. Each falling body brings its own: the ground, plus `HousePlan.solid_floors()` in a house.
 
 ### Blood: `blood.gd`
@@ -140,7 +140,7 @@ Dead zombies that were there before the player came. Those the player kills are 
 
 - Every piece is a flat square in one `MultiMesh`, written once when it appears. `blood.gdshader` moves it and draws its pixels: the splash at the wound, puffs and streaks of spray, and the spatter on the ground, which is one square for a whole hit.
 - The transform of a piece is not a transform. It holds the speed, times and sizes; `_put()` is the only place that fills it.
-- How much there is comes from `strength()`, on the scale of a gun's `power`. `power_of()` turns a throwing speed into the same scale, for melee and deaths.
+- How much there is comes from `strength()`, from the weapon's `power`. `power_of()` works that out from a throwing speed, for deaths and pools.
 - Its clock is its own, which is how `hold()` slows it for a melee hit.
 
 ### Models and textures
@@ -149,7 +149,7 @@ Generated files; change the script, not the output:
 
 | Script in `frontend/tools/` | Makes |
 | --- | --- |
-| `make_characters.gd`, with `model_sculptor.gd` | `player/player.glb`, `zombies/zombie.glb` (the man), `zombie_female.glb`, `zombie_fat.glb` and `zombie_fat_female.glb` beside it, and their `.png`. Also the textures of what the player holds, in `guns/models/` and `items/models/` |
+| `make_characters.gd`, with `model_sculptor.gd` | `player/player.glb`, `zombies/zombie.glb` (the man), `zombie_female.glb`, `zombie_fat.glb` and `zombie_fat_female.glb` beside it, and their `.png`. Also the textures of what the player holds and wears, in `guns/models/`, `items/models/` and `player/clothes/` |
 | `draw_zombies.gd` | `backend/admin/zombies/*.png`, each type walking, for the admin site |
 | `make_street_objects.gd`, with `model_sculptor.gd` | `map/street/street_objects.glb` and its `.png`: one texture for every kind, so a chunk draws all its objects at once |
 | `make_cars.gd`, with `model_sculptor.gd` | `map/street/cars.glb` and its `.png`. Bodywork is grey with half its alpha, which `car.gdshader` tints with each car's color. Also `clean_cars.glb` and its `.png`, for vehicles that work: nothing uses them yet. Their wheels are separate nodes, and `car.gdshader`'s `paint` colors them |
@@ -163,6 +163,8 @@ Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/REA
 
 - **The player** blends from the walk into the run between walking and sprinting speed, which `player.gd` hands to the model. On the run the gun is held at the chest and comes up to shoot. Its hands are kept steady against the bounce of the hips, and `player_joints.gd` adds a slow drift that does not follow the steps.
 - **What is in hand** picks the arms. `PlayerModel.hold()` takes `Player.held` each physics step: a `Gun`, a `MeleeWeapon`, or anything else, which counts as empty hands. The last two are clips of the arms alone (`arms_melee_*`, `arms_empty_*`), laid over the same legs. A swing (`melee_swing`) is laid over the chest and arms of whatever else plays; `PlayerModel.swing_at()` says how far it is, so its pace follows the weapon. Every gun shows the one pistol model and every melee weapon the hammer, so a new shape needs a mesh in `make_characters.gd` and a choice in `hold()`.
+- **Bodies and clothes:** `player.glb` holds two bodies in underwear, `Body` (the man) and `Woman`, and a mesh for each garment, all on the same bones, so every garment fits both. `PlayerModel.wear()` takes `Belongings.outfit()` each physics step and shows what is worn, tinted; `LOOKS` lists the garments for each slot by the `id` of their gear. For a new garment, draw it in `make_characters.gd`, a little further out than the layer below and with its rings at the same heights, or skin pokes through when it bends. Paint it `PALE` if it is to take a tint. Then add its material to `player/clothes/` and `player.glb.import`, and its name to `LOOKS`. Boots show with any pants, since there is no slot for shoes. Only the body shows through walls: clothes set the stencil (`stencil_mode = 3`) without a silhouette of their own, or the layers would add up to a patchy one.
+- **Man or woman** is picked in the admin menu for now and kept in the browser's settings (`PlayerModel.body`).
 - **Turning:** the player node faces the aim at once, and shots and aim assist use that. `PlayerModel` is top level, so it does not turn with it; it follows the player's place each physics step and eases the hips and chest round. Use `PlayerModel.facing()` for where the body looks to point, as the minimap arrow does, and the player's own direction for where shots go.
 - **Legs:** on the move, the hips turning swings the legs through the eight walking or running clips. Standing, `player_joints.gd` keeps the feet planted and steps them round, and it twists the chest to the aim. It works on top of the clips, so `get_bone_global_pose()` does not show what it did.
 - **The player's death** is an animation, not a ragdoll. `Player._way_to_fall()` turns the body to where it fits between walls and gives the slope of the stairs it lies on. The restart screen waits for `PlayerModel.DYING_TIME`; the R key does not.

@@ -4,8 +4,10 @@
     "name": "Hammer",
     "type": "melee",
     "damage": 20,
+    "power": 3.3,
     "length": 0.35,
     "weight": 0.6,
-    "damage_type": "blunt"
+    "damage_type": "blunt",
+    "hearing_range": 12
   }
 ]
