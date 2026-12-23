@@ -13,7 +13,7 @@ func _run() -> void:
 	var only := OS.get_cmdline_user_args()
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
-	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_real_map",
+	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
 			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_melee", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
@@ -385,6 +385,67 @@ func test_camera_tilt() -> void:
 	check(rig.tilt < CameraRig.USUAL_TILT + deg_to_rad(0.1), "and comes back down outside")
 	root.size = original
 	await process_frame
+	game.free()
+
+
+## From outside a building stands at its full height, and the player stays in
+## view behind it.
+func test_tall_buildings() -> void:
+	var world := await fixture_world()
+	# The nearest house with a door and open ground behind it, made three floors tall.
+	var id := -1
+	var behind := Vector2.ZERO
+	for other in world.buildings_near(Rect2(Vector2.ZERO, Vector2.ZERO).grow(150.0)):
+		var middle := world.bounds[other].get_center()
+		if not world.is_house(other) or not world.has_door(other) or (id >= 0 and middle.length() > behind.length()):
+			continue
+		var spot := Vector2(middle.x, world.bounds[other].position.y)
+		while world.building_at(spot) != other and spot.y < middle.y:
+			spot.y += 0.05
+		spot.y -= 0.6
+		if world.is_open(spot, 0.3):
+			id = other
+			behind = spot
+	world.facts_of(id).floors = 3
+	world._plans.erase(id)
+	world._drafts.erase(id)
+	var game := await new_game(7, world)
+	var town: Town = game.town
+	var player: Player = game.player
+	keep_one_zombie(game).set_physics_process(false)
+	check(world.floors_seen(id) == 3, "a house with three floors on the map shows three")
+	player.global_position = Vector3(behind.x, 0, behind.y)
+	player.reset_physics_interpolation()
+	await town.build_around(behind)
+	await frames(150)
+	var full := 2 * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT
+	var chunk: MapChunk = town.chunks[world.owners[id]]
+	for material: Material in [town.walls_material, town.darkness_material]:
+		var drawn: Array = chunk.get_children().filter(func(n: Node) -> bool: return n is MeshInstance3D and n.material_override == material)
+		var arrays: Array = drawn[0].mesh.surface_get_arrays(0)
+		var top := 0.0
+		for i in arrays[Mesh.ARRAY_VERTEX].size():
+			if is_equal_approx(arrays[Mesh.ARRAY_TEX_UV][i].y, id):
+				top = maxf(top, arrays[Mesh.ARRAY_VERTEX][i].y)
+		check(absf(top - full) < 0.05, "its %s reaches the top (%.1f m)" % ["outside" if material == town.walls_material else "darkness", top])
+	check(town.active_building != id and town.reveal_amount() == 0.0, "nothing of it is hidden from outside")
+	var camera: Camera3D = game.camera_rig.camera
+	var ray := camera.global_position - player.global_position
+	var hidden := 0
+	for level in 3:
+		for wall in world.shell_on(id, level):
+			var met: Variant = Geometry2D.segment_intersects_segment(behind, behind + Vector2(ray.x, ray.z), wall.a, wall.b)
+			if met != null:
+				var height := (met as Vector2).distance_to(behind) / Vector2(ray.x, ray.z).length() * ray.y
+				hidden += int(height < level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT)
+	check(hidden == 0 and game.camera_rig.tilt > CameraRig.LOW_WALL_TILT, "the player is seen right behind it (%.0f degrees)" % rad_to_deg(game.camera_rig.tilt))
+	check(camera.global_position.y - full > camera.near, "and the camera stays clear of its top")
+
+	var inside := town.point_inside(RandomNumberGenerator.new(), id)
+	player.global_position = inside
+	player.reset_physics_interpolation()
+	await frames(40)
+	check(town.active_building == id and town.walls_material.get_shader_parameter("reveal") == 1.0, "going in takes the floors above away")
 	game.free()
 
 
