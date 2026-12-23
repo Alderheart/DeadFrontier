@@ -7,7 +7,10 @@ const AREAS = [
   { id: 'weapons', label: 'Weapons', lists: ['guns', 'melee'] },
   { id: 'zombies', label: 'Zombies', lists: ['zombies'] },
 ];
-const LIST_NAMES = { guns: 'Guns', melee: 'Melee weapons', zombies: 'Types of zombie' };
+// The sections for weapons, by their `type`. One not named here comes last, under its own name.
+const WEAPON_TYPES = {
+  pistol: 'Pistols', melee: 'Melee', shotgun: 'Shotguns', rifle: 'Rifles', smg: 'SMGs', sniper: 'Snipers', 'machine gun': 'Machine guns',
+};
 const PLAYER_HEALTH = 100;
 
 let data = null;
@@ -15,6 +18,8 @@ let data = null;
 let draft = {};
 // Functions that bring what is on screen up to date with the draft.
 let redraws = [];
+// The ids of the cards that are open. All start closed.
+const opened = new Set();
 
 const area = document.getElementById('area');
 const tabs = document.getElementById('tabs');
@@ -33,7 +38,7 @@ const list = (id) => data.lists.find((one) => one.id === id);
 const value = (thing, stat) => draft[thing.id]?.[stat] ?? thing[stat];
 // Rounds off what adding up decimals leaves behind.
 const tidy = (number) => Number(number.toFixed(4));
-const withUnit = (stat, amount) => (stat.unit ? `${amount} ${stat.unit}` : String(amount));
+const withUnit = (stat, amount) => (stat.unit ? `${amount}${stat.unit === '%' ? '' : ' '}${stat.unit}` : String(amount));
 
 function set(thing, stat, wanted) {
   let next = wanted;
@@ -148,29 +153,72 @@ function statRow(thing, stat) {
   return row;
 }
 
-function card(listId, stats, thing) {
-  const isWeapon = listId !== 'zombies';
-  const head = make('div', { className: 'card-head' });
-  if (isWeapon) {
-    const picture = make('img', { src: `icons/${thing.id}.png`, alt: '' });
-    picture.addEventListener('error', () => picture.remove());
-    head.append(picture);
+// One stat of a closed card. The bar is the slider's, so a full one is as far as the slider goes.
+function barRow(thing, stat) {
+  const amount = make('span', { className: 'amount' });
+  const row = make('div', { className: 'bar-row' }, make('span', { textContent: stat.label }));
+  const share = (number) => (number - stat.min) / (stat.max - stat.min);
+  const fill = make('span', { className: 'bar' });
+  if (!stat.options) {
+    fill.style.setProperty('--original', share(thing.original[stat.id]));
+    row.append(fill);
   }
-  head.append(make('div', {}, make('h3', { textContent: thing.name }),
-    ...(isWeapon ? [make('p', { textContent: [thing.type, thing.ammo_type].filter(Boolean).join(', ') })] : [])));
+  row.append(amount);
+  redraws.push(() => {
+    const now = value(thing, stat.id);
+    amount.textContent = withUnit(stat, now);
+    if (!stat.options) fill.style.setProperty('--now', share(now));
+    row.classList.toggle('changed', now !== thing[stat.id]);
+  });
+  return row;
+}
+
+function picture(listId, thing) {
+  if (listId === 'zombies') {
+    const walking = make('span', { className: 'zombie' });
+    walking.style.backgroundImage = `url("zombies/${thing.id}.png")`;
+    return walking;
+  }
+  const icon = make('img', { src: `icons/${thing.id}.png`, alt: '' });
+  icon.addEventListener('error', () => icon.remove());
+  return icon;
+}
+
+function card(listId, stats, thing) {
+  // Only a button may be pressed, and a heading may hold one but not the other way round.
+  const toggle = make('button', { type: 'button', className: 'card-head' }, picture(listId, thing),
+    make('span', { className: 'name', textContent: thing.name }),
+    ...(thing.ammo_type ? [make('span', { className: 'ammo', textContent: thing.ammo_type })] : []));
   const reset = make('button', { type: 'button', textContent: 'Reset all' });
   reset.setAttribute('aria-label', `Reset all of ${thing.name}`);
   reset.addEventListener('click', () => {
     for (const stat of stats) set(thing, stat, thing.original[stat.id]);
   });
-  head.append(reset);
-
   const summary = make('dl', { className: 'facts' });
   redraws.push(() => {
     reset.hidden = stats.every((stat) => value(thing, stat.id) === thing.original[stat.id]);
     summary.replaceChildren(...facts(listId, thing).flatMap(([name, amount]) => [make('dt', { textContent: name }), make('dd', { textContent: amount })]));
   });
-  return make('section', { className: 'card' }, head, summary, ...stats.map((stat) => statRow(thing, stat)));
+  const bars = make('div', { className: 'bars' }, ...stats.map((stat) => barRow(thing, stat)));
+  const body = make('div', { id: `body-${thing.id}` }, summary, ...stats.map((stat) => statRow(thing, stat)), reset);
+  toggle.setAttribute('aria-controls', body.id);
+  const section = make('section', { className: 'card' }, make('h3', {}, toggle), bars, body);
+
+  const show = () => {
+    const isOpen = opened.has(thing.id);
+    section.classList.toggle('open', isOpen);
+    toggle.setAttribute('aria-expanded', isOpen);
+    bars.hidden = isOpen;
+    body.hidden = !isOpen;
+  };
+  const flip = () => {
+    if (!opened.delete(thing.id)) opened.add(thing.id);
+    show();
+  };
+  toggle.addEventListener('click', flip);
+  bars.addEventListener('click', flip);
+  show();
+  return section;
 }
 
 function historyOf(lists) {
@@ -193,6 +241,16 @@ function historyOf(lists) {
   return entries;
 }
 
+// What is on a page, in sections: [{ name, cards: [[list id, stats, thing]] }].
+function sectionsOf(open, lists) {
+  const all = lists.flatMap(({ id, stats, things }) => things.map((thing) => [id, stats, thing]));
+  if (open.id !== 'weapons') return [{ name: '', cards: all }];
+  const types = [...new Set([...Object.keys(WEAPON_TYPES), ...all.map(([, , thing]) => thing.type)])];
+  return types
+    .map((type) => ({ name: WEAPON_TYPES[type] || type, cards: all.filter(([, , thing]) => thing.type === type) }))
+    .filter(({ cards }) => cards.length);
+}
+
 function draw() {
   const open = AREAS.find((one) => `#${one.id}` === location.hash) || AREAS[0];
   redraws = [];
@@ -203,9 +261,10 @@ function draw() {
     return tab;
   }));
   const lists = open.lists.map(list);
-  const parts = [make('p', { className: 'note', textContent: 'Saved changes reach a player at the start of their next run. The small mark under a slider is where that stat started out.' })];
-  for (const { id, stats, things } of lists) {
-    parts.push(make('h2', { textContent: LIST_NAMES[id] || id }), make('div', { className: 'cards' }, ...things.map((thing) => card(id, stats, thing))));
+  const parts = [make('p', { className: 'note', textContent: 'Saved changes reach a player at the start of their next run. Tap a card to change its stats. The small mark on a bar or slider is where that stat started out.' })];
+  for (const { name, cards } of sectionsOf(open, lists)) {
+    if (name) parts.push(make('h2', { textContent: name }));
+    parts.push(make('div', { className: 'cards' }, ...cards.map((one) => card(...one))));
   }
   const entries = historyOf(lists);
   if (entries.length) parts.push(make('h2', { textContent: 'Latest changes' }), make('ul', { className: 'history' }, ...entries));
