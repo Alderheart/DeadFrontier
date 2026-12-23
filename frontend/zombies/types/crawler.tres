@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="ZombieType" format=3]
+
+[ext_resource type="Script" path="res://zombies/zombie_type.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "crawler"
+name = "Crawler"
+health = 12.0
+speed = 8.2
+speed_variation = 4.0
+run_chance = 35.0
+run_speed = 9.8
+damage = 30.0
+attack_interval = 1.0
+stagger = 0.4
+attack_range = 1.45
+notice_range = 14.0
+reaction_time = 0.3
+share = 0.5
