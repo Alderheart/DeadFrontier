@@ -1,8 +1,8 @@
 class_name HousePlan
 extends RefCounted
-## The inside of one house: its rooms, inner walls, doorways and stairs, on every
-## floor. The rules are in HouseRules. The same outline, doors and seed always
-## give the same plan.
+## The inside of one building: its rooms, inner walls, doorways and stairs, on
+## every floor. The rules are in HouseRules. The same outline, doors and seed
+## always give the same plan.
 ##
 ## How a plan is made:
 ## 1. The house is turned to face the street, and its outline is cut into a main
@@ -14,12 +14,11 @@ extends RefCounted
 ## 4. Rooms are stretched to the real outline, then walls go between them, and
 ##    doorways join every room to the hall.
 ## A new way to lay out rooms only has to produce cells (step 2); the rest follows.
+## Flats, shops, offices and schools are sketched their own way (see "Other
+## buildings" below), with halls between rows of rooms, or a shop floor in front.
 
 ## World units. The next floor's walkway is this far above the last.
 const FLOOR_HEIGHT := 3.6
-## How solid stairs are below their slope. With less, a fast falling body can
-## end up under them.
-const RAMP_DEPTH := 1.2
 ## Rooms sharing less wall than this (real meters) cannot have a doorway.
 const DOOR_ROOM := 1.2
 const TOUCH := 0.03
@@ -35,6 +34,8 @@ var levels: Array[Dictionary] = []
 ## of its bottom edge, "run": Vector2 from the bottom edge to the top edge,
 ## "rail_a", "rail_b": its open side }
 var stairs: Array[Dictionary] = []
+## How far the building is turned from the axes. Its walls run this way.
+var turn := 0.0
 ## How far the layout is from the rules. 0 is perfect.
 var score := 0.0
 
@@ -50,15 +51,29 @@ var _outer_walls: Array[Dictionary]
 var _level := 0
 var _tries := 0
 var _best := {}
+## A floor being turned from a sketch into rooms and walls, a step at a time.
+var _half_done := {}
 var _ground := {}
 var _failed := false
+## One of HouseRules.KINDS, or "house".
+var _kind := "house"
+## The size of the stairs and the space at their ends. Small houses that have no
+## room for the usual ones get steeper ones.
+var _flight_length := HouseRules.STAIR_LENGTH
+var _landing := HouseRules.LANDING
+## The whole building's ground area, in real square meters.
+var _footprint := 0.0
+## How many homes the flats have so far.
+var _homes := 0
 
 
 ## Starts a plan. Call work() until it returns true, then check failed().
-func _init(outline: PackedVector2Array, outer_walls: Array[Dictionary], floors: int, seed_value: int) -> void:
+func _init(outline: PackedVector2Array, outer_walls: Array[Dictionary], floors: int, seed_value: int, kind := "house") -> void:
 	_rng.seed = seed_value
+	_kind = kind
 	_floors = clampi(floors, 1, HouseRules.MAX_FLOORS)
 	_outline = outline
+	_footprint = WorldMap._area(outline) / (WorldMap.SCALE * WorldMap.SCALE)
 	_outer_walls = outer_walls
 
 
@@ -66,12 +81,24 @@ func _init(outline: PackedVector2Array, outer_walls: Array[Dictionary], floors: 
 func work() -> bool:
 	if _failed or levels.size() == _floors:
 		return true
+	if not _half_done.is_empty():
+		if not _half_done.has("edges"):
+			_half_done.edges = _shared_edges(_half_done.rooms)
+			return false
+		_add_level(_half_done)
+		_half_done = {}
+		return levels.size() == _floors
 	if _views.is_empty():
 		_failed = not _face_street(_outline, _outer_walls)
 		return _failed
-	if _tries < HouseRules.TRIES and not (_tries >= HouseRules.FEWEST_TRIES and _best.get("score", INF) < HouseRules.GOOD_ENOUGH):
+	var most: int = HouseRules.TRIES if _kind == "house" else HouseRules.OTHER_TRIES
+	if _tries < most and not (_tries >= HouseRules.FEWEST_TRIES and _best.get("score", INF) < HouseRules.GOOD_ENOUGH):
 		_tries += 1
-		var drawn := _sketch_ground() if _level == 0 else _sketch_upper(_ground)
+		var drawn := {}
+		if _kind == "house":
+			drawn = _sketch_ground() if _level == 0 else _sketch_upper(_ground)
+		else:
+			drawn = _sketch_other() if _level == 0 else _sketch_other_upper(_ground)
 		if not drawn.is_empty():
 			_judge(drawn, _best.get("score", INF))
 			if _best.is_empty() or drawn.score < _best.score:
@@ -81,17 +108,21 @@ func work() -> bool:
 		if _floors == 1:
 			_failed = true
 			return true
-		_floors = 1 # no room for stairs
+		if _landing == HouseRules.LANDING:
+			_landing = HouseRules.TIGHT_LANDING
+			_flight_length = HouseRules.TIGHT_STAIR_LENGTH
+		else:
+			_floors = 1 # no room for stairs
 		_tries = 0
 		return false
 	if _level == 0:
 		_ground = _best
 	score += _best.score
-	_finish(_best, _views[_best.view], _level, _outer_walls)
+	_half_done = { "drawn": _best, "level": _level, "rooms": _fit_rooms(_best, _views[_best.view], _level) }
 	_level += 1
 	_tries = 0
 	_best = {}
-	return levels.size() == _floors
+	return false
 
 
 ## True when the outline is too small or too odd to divide.
@@ -178,19 +209,21 @@ func solid_floors() -> Array[Shape3D]:
 				for piece in Geometry2D.decompose_polygon_in_convex(part):
 					_solid.append(_slab(piece, func(_spot: Vector2) -> float: return level * FLOOR_HEIGHT))
 	for flight in stairs:
-		# A ramp through the middle of the steps.
+		# A ramp through the middle of the steps, filled in below like the drawn
+		# steps, or bodies that roll off its side end up under the stairs.
 		var outline := stairs_outline(flight)
 		_solid.append(_slab(outline, func(spot: Vector2) -> float:
-			return (flight.level + (spot - flight.foot_a).dot(flight.run) / flight.run.length_squared()) * FLOOR_HEIGHT, RAMP_DEPTH))
+			return (flight.level + (spot - flight.foot_a).dot(flight.run) / flight.run.length_squared()) * FLOOR_HEIGHT, flight.level * FLOOR_HEIGHT))
 	return _solid
 
 
-static func _slab(outline: PackedVector2Array, height: Callable, depth := 0.3) -> ConvexPolygonShape3D:
+## A floor with its top at `height`, 0.3 m thick, or reaching down to `foot`.
+static func _slab(outline: PackedVector2Array, height: Callable, foot := INF) -> ConvexPolygonShape3D:
 	var points := PackedVector3Array()
 	for corner in outline:
 		var top: float = height.call(corner)
 		points.append(Vector3(corner.x, top, corner.y))
-		points.append(Vector3(corner.x, top - depth, corner.y))
+		points.append(Vector3(corner.x, minf(top, foot) - 0.3, corner.y))
 	var shape := ConvexPolygonShape3D.new()
 	shape.points = points
 	return shape
@@ -219,7 +252,7 @@ func _face_street(outline: PackedVector2Array, outer_walls: Array[Dictionary]) -
 	for i in outline.size():
 		var along := outline[i] - outline[i - 1]
 		vote += Vector2.from_angle(along.angle() * 4.0) * along.length()
-	var turn := vote.angle() / 4.0
+	turn = vote.angle() / 4.0
 	var doors := outer_walls.filter(func(w: Dictionary) -> bool: return w.door)
 	var facing := Vector2.UP.rotated(turn)
 	if not doors.is_empty():
@@ -304,10 +337,12 @@ static func _lines(outline: PackedVector2Array, axis: int) -> PackedFloat32Array
 	for point in outline:
 		all.append(point[axis])
 	all.sort()
+	# Outlines with very many corners are looked at more roughly, to save time.
+	var close: float = maxf(0.55, (all[-1] - all[0]) / 30.0 if all.size() > 30 else 0.0)
 	var lines := PackedFloat32Array()
 	var group := []
 	for value: float in all:
-		if not group.is_empty() and value - group[0] > 0.55:
+		if not group.is_empty() and value - group[0] > close:
 			lines.append(group.reduce(func(sum: float, v: float) -> float: return sum + v) / group.size())
 			group = []
 		group.append(value)
@@ -421,7 +456,7 @@ func _sketch_ground() -> Dictionary:
 	var hall := HouseRules.HALL_WIDTH if _rng.randf() < 0.5 else 0.0
 	if _floors > 1:
 		hall = HouseRules.HALL_WIDTH + HouseRules.STAIR_WIDTH
-		if block.size.y < HouseRules.STAIR_LENGTH + HouseRules.LANDING * 2.0:
+		if block.size.y < _flight_length + _landing * 2.0:
 			return {}
 	var narrowest: float = HouseRules.ROOMS.bedroom.side
 	# Where the hall goes: at the front door, at either end, or anywhere.
@@ -445,9 +480,9 @@ func _sketch_ground() -> Dictionary:
 	if _floors > 1:
 		# The stairs go against a wall of the hall: the outer one if there is one.
 		var stair_left := left < 0.01 or (wide - hall - left > 0.01 and _rng.randf() < 0.5)
-		var slack := block.size.y - HouseRules.STAIR_LENGTH - HouseRules.LANDING * 2.0
-		var start := HouseRules.LANDING + (slack * _rng.randf() if _rng.randf() < 0.3 else minf(slack, 0.4))
-		drawn.stairs = Rect2(spine.position + Vector2(0.0 if stair_left else HouseRules.HALL_WIDTH, start), Vector2(HouseRules.STAIR_WIDTH, HouseRules.STAIR_LENGTH))
+		var slack := block.size.y - _flight_length - _landing * 2.0
+		var start := _landing + (slack * _rng.randf() if _rng.randf() < 0.3 else minf(slack, 0.4))
+		drawn.stairs = Rect2(spine.position + Vector2(0.0 if stair_left else HouseRules.HALL_WIDTH, start), Vector2(HouseRules.STAIR_WIDTH, _flight_length))
 	_fill(drawn, block)
 	return drawn
 
@@ -473,7 +508,7 @@ func _fill(drawn: Dictionary, block: Rect2) -> void:
 	drawn.needed = types.slice(0, needed)
 	if spine.size.x > 0.0:
 		# The back end of a long hall makes a good bathroom or closet.
-		var used: float = drawn.stairs.end.y + HouseRules.LANDING if drawn.has("stairs") else block.position.y + block.size.y * 0.55
+		var used: float = drawn.stairs.end.y + _landing if drawn.has("stairs") else block.position.y + block.size.y * 0.55
 		var spare := block.end.y - used
 		if spare >= 1.7 and spine.size.x >= 1.7 and _rng.randf() < 0.6:
 			var depth := clampf(spare, 1.7, 3.0)
@@ -661,6 +696,335 @@ func _make_bands(types: Array, width: float) -> Array:
 	return bands
 
 
+# --- Other buildings ---
+
+## Flats, offices and schools: a hall from front to back with the stairs in it,
+## and more halls off that, with rooms on both sides. Shops and the like have
+## one big room in front and small ones behind it.
+func _sketch_other() -> Dictionary:
+	var rules: Dictionary = HouseRules.KINDS[_kind]
+	var needed := _flight_length + _landing * 2.0 if _floors > 1 else 0.0
+	# Turned sideways only when the stairs do not fit from front to back.
+	var facing := 0 if _views[0].block.size.y >= needed else 1
+	var view: Dictionary = _views[facing]
+	var block: Rect2 = view.block
+	if block.size.y < needed:
+		return {}
+	_homes = 0
+	var drawn := { "view": facing, "cells": [], "program": "", "level": 0, "needed": [], "score": 0.0 }
+	if rules.has("main"):
+		return _sketch_shop(drawn, block, rules)
+	drawn.spine = _place_spine(view)
+	if drawn.spine.size.x <= 0.0:
+		return {}
+	if _floors > 1:
+		_place_flight(drawn, block.position.y + _landing, block)
+	_fill_halls(drawn, block, rules.rows)
+	return drawn
+
+
+func _sketch_other_upper(ground: Dictionary) -> Dictionary:
+	var block: Rect2 = _views[ground.view].block
+	var rules: Dictionary = HouseRules.KINDS[_kind]
+	var rows: String = rules.get("rows", rules.get("upper", "offices"))
+	if rows == "flats" and rules.has("main") and block.get_area() > HouseRules.FLATS_ABOVE_SHOP:
+		rows = "offices"
+	var spine: Rect2 = ground.spine
+	spine.position.y = block.position.y
+	spine.size.y = block.size.y
+	_homes = 0
+	var drawn := { "view": ground.view, "spine": spine, "stairs": ground.stairs, "cells": [], "program": "", "level": 1, "needed": [], "score": 0.0 }
+	_fill_halls(drawn, block, rows)
+	return drawn
+
+
+## The hall from front to back: at the front door when it can be, and never so
+## close to a side that the rooms there would be too narrow.
+func _place_spine(view: Dictionary) -> Rect2:
+	var block: Rect2 = view.block
+	var wide := HouseRules.WIDE_HALL + (HouseRules.STAIR_WIDTH if _floors > 1 else 0.0)
+	var least := HouseRules.ROW_DEPTH.x
+	var room := block.size.x - wide
+	if room < least:
+		return Rect2()
+	var left := room * _rng.randf_range(0.3, 0.7)
+	for door: Dictionary in view.doors:
+		if door.front and door.wing < 0 and _tries % 3 != 0:
+			left = door.at.x - block.position.x - wide / 2.0
+	if left < least:
+		left = 0.0 if left < least / 2.0 or room < least * 2.0 else least
+	if room - left < least:
+		left = room if room - left < least / 2.0 or room < least * 2.0 else room - least
+	return Rect2(block.position.x + left, block.position.y, wide, block.size.y)
+
+
+## Puts the stairs along one side of the hall: an outside wall, or else the side
+## with more space, whose rooms have halls of their own.
+func _place_flight(drawn: Dictionary, top: float, block: Rect2) -> void:
+	var spine: Rect2 = drawn.spine
+	var left := spine.position.x - block.position.x
+	var right := block.end.x - spine.end.x
+	var on_left := left > right if minf(left, right) > 0.1 else left < right
+	drawn.stairs = Rect2(spine.position.x if on_left else spine.end.x - HouseRules.STAIR_WIDTH, top, HouseRules.STAIR_WIDTH, _flight_length)
+
+
+## The hall's own cells, around the stairs if it has them.
+func _add_hall(drawn: Dictionary, hall: Rect2) -> void:
+	if not drawn.has("stairs"):
+		drawn.cells.append(["hall", hall])
+		return
+	var flight: Rect2 = drawn.stairs
+	drawn.cells.append(["stairs", flight])
+	drawn.cells.append(["hall", Rect2(hall.position, Vector2(hall.size.x, flight.position.y - hall.position.y))])
+	drawn.cells.append(["hall", Rect2(hall.position.x, flight.end.y, hall.size.x, hall.end.y - flight.end.y)])
+	var beside := hall.position.x if flight.position.x > hall.position.x + 0.1 else flight.end.x
+	drawn.cells.append(["hall", Rect2(beside, flight.position.y, hall.size.x - flight.size.x, flight.size.y)])
+
+
+## Fills a floor with the hall and rows of rooms along it. Wide sides get halls
+## of their own, as many as it takes to keep the rooms from being too deep.
+func _fill_halls(drawn: Dictionary, block: Rect2, rows: String) -> void:
+	var spine: Rect2 = drawn.spine
+	_add_hall(drawn, spine)
+	var branches := _branches(drawn, block)
+	for zone: Rect2 in [Rect2(block.position, Vector2(spine.position.x - block.position.x, block.size.y)),
+			Rect2(spine.end.x, block.position.y, block.end.x - spine.end.x, block.size.y)]:
+		if zone.size.x < 0.5:
+			continue
+		var on_left := zone.position.x < spine.position.x
+		if zone.size.x <= HouseRules.ROW_DEPTH.y or branches.is_empty():
+			_add_row(drawn.cells, zone, 1, not on_left, rows, _footprint)
+			continue
+		var top := zone.position.y
+		for i in branches.size():
+			var hall: float = branches[i]
+			drawn.cells.append(["hall", Rect2(zone.position.x, hall, zone.size.x, HouseRules.WIDE_HALL)])
+			if hall - top > 0.1:
+				_add_row(drawn.cells, Rect2(zone.position.x, top, zone.size.x, hall - top), 0, false, rows, _footprint)
+			var bottom := zone.end.y
+			if i + 1 < branches.size():
+				bottom = (hall + HouseRules.WIDE_HALL + branches[i + 1]) / 2.0
+			top = hall + HouseRules.WIDE_HALL
+			if bottom - top > 0.1:
+				_add_row(drawn.cells, Rect2(zone.position.x, top, zone.size.x, bottom - top), 0, true, rows, _footprint)
+			top = bottom
+
+
+## Where the halls to the sides start, from front to back. They stay clear of
+## the stairs. None when the block is too shallow.
+func _branches(drawn: Dictionary, block: Rect2) -> PackedFloat32Array:
+	var hall := HouseRules.WIDE_HALL
+	var least := HouseRules.ROW_DEPTH.x
+	var count := clampi(roundi(block.size.y / HouseRules.HALL_EVERY), 1, 5)
+	var strip := block.size.y / count
+	var found := PackedFloat32Array()
+	for i in count:
+		var low := block.position.y + strip * i
+		var high := low + strip
+		var choices := [low + (strip - hall) / 2.0, high - hall, low]
+		if drawn.has("stairs"):
+			choices.append_array([drawn.stairs.position.y - hall, drawn.stairs.end.y])
+		for at: float in choices:
+			var above := at - low
+			var below := high - at - hall
+			if above < -0.01 or below < -0.01 or (above > 0.01 and above < least) or (below > 0.01 and below < least):
+				continue
+			if drawn.has("stairs") and at < drawn.stairs.end.y - 0.01 and at + hall > drawn.stairs.position.y + 0.01:
+				continue
+			found.append(at)
+			break
+	return found
+
+
+## A row of rooms along a hall. `along` is the axis it runs on, and `hall_first`
+## says the hall is on its low side.
+func _add_row(cells: Array, row: Rect2, along: int, hall_first: bool, rows: String, floor_area: float) -> void:
+	var length := row.size[along]
+	var depth := row.size[1 - along]
+	# `from` and `to` run along the row, `near` and `far` away from the hall.
+	var add := func(type: String, from: float, to: float, near: float, far: float, home: int) -> void:
+		var low := near if hall_first else depth - far
+		var corner := Vector2(from, low) if along == 0 else Vector2(low, from)
+		var size := Vector2(to - from, far - near) if along == 0 else Vector2(far - near, to - from)
+		cells.append([type, Rect2(row.position + corner, size), home])
+	if rows == "flats":
+		var wanted := maxf(HouseRules.FLAT_AREA, floor_area / HouseRules.MOST_FLATS)
+		var count := maxi(1, roundi(length / clampf(wanted / depth, 7.0, 24.0)))
+		for i in count:
+			_homes += 1
+			_add_home(add, length * i / count, length * (i + 1) / count, depth, _homes, _rng.randf() < 0.5)
+		return
+	var list: Array = HouseRules.ROWS[rows]
+	var bigger := maxf(1.0, floor_area / HouseRules.MOST_ROOMS / 22.0)
+	var at := _rng.randi_range(0, list.size() - 1)
+	var chosen := []
+	var total := 0.0
+	while true:
+		var entry: Array = list[at % list.size()]
+		var width := 0.0
+		for type: String in entry:
+			width = maxf(width, maxf(HouseRules.ROOMS[type].side, HouseRules.ROOMS[type].area[1] * bigger / depth / entry.size()))
+		if not chosen.is_empty() and total + width / 2.0 > length:
+			break
+		chosen.append([entry, width])
+		total += width
+		at += 1
+	var from := 0.0
+	for pair: Array in chosen:
+		var to: float = from + pair[1] * length / total
+		var entry: Array = pair[0]
+		if entry.size() == 2 and depth < HouseRules.ROOMS[entry[0]].side + HouseRules.ROOMS[entry[1]].side:
+			entry = [entry[0]]
+		for n in entry.size():
+			add.call(entry[n], from, to, depth * n / entry.size(), depth * (n + 1) / entry.size(), 0)
+		from = to
+
+
+## One home in a block of flats, between `from` and `to` along the hall. People
+## come in by the kitchen or dining room, with the living room at the window.
+func _add_home(add: Callable, from: float, to: float, depth: float, home: int, turned: bool) -> void:
+	var wide := to - from
+	var place := func(type: String, left: float, right: float, near: float, far: float) -> void:
+		if turned:
+			add.call(type, to - right, to - left, near, far, home)
+		else:
+			add.call(type, from + left, from + right, near, far, home)
+	const BATH := 2.2
+	if depth < BATH + HouseRules.ROOMS.bedroom.side:
+		# Too shallow for two rooms, one behind the other.
+		if wide < 6.5:
+			place.call("living", 0.0, wide, 0.0, depth)
+			return
+		var bath := maxf(HouseRules.ROOMS.bath.side, minf(wide * 0.2, 2.6))
+		place.call("bath", 0.0, bath, 0.0, depth)
+		place.call("living", bath, bath + (wide - bath) * 0.58, 0.0, depth)
+		place.call("bedroom", bath + (wide - bath) * 0.58, wide, 0.0, depth)
+		return
+	var big := wide >= 10.5
+	var side := clampf(wide * 0.27, 2.7, 4.5) if big else 0.0
+	var middle := side + (wide - side) * 0.52
+	if big:
+		var kitchen := clampf(depth * 0.45, 2.5, depth - 2.6)
+		place.call("kitchen", 0.0, side, 0.0, kitchen)
+		place.call("bedroom", 0.0, side, kitchen, depth)
+	if depth >= 6.0:
+		var front := clampf(depth * 0.42, 2.7, depth - 3.2)
+		place.call("dining" if big else "kitchen", side, middle, 0.0, front)
+		place.call("living", side, middle, front, depth)
+	else:
+		place.call("living", side, middle, 0.0, depth)
+	var closet := wide - middle >= HouseRules.ROOMS.bath.side + HouseRules.ROOMS.closet.side
+	var split := middle + (wide - middle) * (0.55 if closet else 1.0)
+	place.call("bath", middle, split, 0.0, BATH)
+	if closet:
+		place.call("closet", split, wide, 0.0, BATH)
+	place.call("main_bedroom" if big else "bedroom", middle, wide, BATH, depth)
+
+
+## A big room at the street, and a strip of small ones behind it with the stairs.
+func _sketch_shop(drawn: Dictionary, block: Rect2, rules: Dictionary) -> Dictionary:
+	var size := block.size
+	var back := clampf(size.y * _rng.randf_range(0.25, 0.35), 2.8, 7.0)
+	if _floors > 1:
+		back = maxf(back, _flight_length + _landing * 2.0)
+	var deep := size.y - back >= HouseRules.SHOP_DEPTH
+	var hall := HouseRules.WIDE_HALL + HouseRules.STAIR_WIDTH if _floors > 1 else 0.0
+	drawn.spine = Rect2(block.position, Vector2(hall, size.y))
+	if _floors > 1:
+		if size.x - hall < HouseRules.ROW_DEPTH.x:
+			return {}
+		# In a corner, so the shop and the rooms upstairs stay in one piece.
+		if _rng.randf() < 0.5:
+			drawn.spine.position.x = block.end.x - hall
+	if deep:
+		var strip := Rect2(block.position.x, block.end.y - back, size.x, back)
+		drawn.cells.append([rules.main, Rect2(block.position, Vector2(size.x, size.y - back))])
+		if _floors > 1:
+			_place_flight(drawn, strip.position.y + _landing, block)
+			_add_hall(drawn, Rect2(drawn.spine.position.x, strip.position.y, hall, back))
+			strip.size.x -= hall
+			if drawn.spine.position.x < block.position.x + 0.1:
+				strip.position.x += hall
+		_add_row(drawn.cells, strip, 0, true, rules.back, _footprint)
+		return drawn
+	var floor_room := block
+	if _floors > 1:
+		_place_flight(drawn, block.position.y + _landing, block)
+		floor_room.size.x -= hall
+		if drawn.spine.position.x < block.position.x + 0.1:
+			floor_room.position.x += hall
+	# Too shallow for rooms behind the shop, so they go beside it.
+	var beside := clampf(size.x * 0.25, 2.6, 6.0)
+	var at_right: bool = _floors > 1 and drawn.spine.position.x < block.position.x + 0.1 or (_floors == 1 and _rng.randf() < 0.5)
+	if floor_room.size.x - beside < HouseRules.SHOP_DEPTH:
+		beside = 0.0
+	var shop := floor_room
+	shop.size.x -= beside
+	if not at_right:
+		shop.position.x += beside
+	drawn.cells.append([rules.main, shop])
+	if _floors > 1:
+		_add_hall(drawn, drawn.spine)
+	if beside > 0.0:
+		_add_row(drawn.cells, Rect2(shop.end.x if at_right else floor_room.position.x, block.position.y, beside, size.y), 1, at_right, rules.back, _footprint)
+	return drawn
+
+
+## What sticks out of the main block of a building other than a house: more
+## halls and rooms if it is big enough, or else rooms of a fair size.
+func _add_other_wing(rooms: Array[Dictionary], shape: PackedVector2Array, doors: Array, depth: int) -> void:
+	var rules: Dictionary = HouseRules.KINDS[_kind]
+	var block := _main_block(shape)
+	var short := minf(block.size.x, block.size.y)
+	if rules.has("rows") and depth < 3 and short >= HouseRules.ROW_DEPTH.x + HouseRules.WIDE_HALL and block.get_area() >= HouseRules.FLAT_AREA:
+		var view := { "outline": shape, "block": block }
+		_cut_wings(view)
+		var along := 0 if block.size.x > block.size.y else 1
+		var cells := []
+		var count := clampi(roundi(short / HouseRules.HALL_EVERY), 1, 3)
+		var strip := short / count
+		for i in count:
+			var at := (strip - HouseRules.WIDE_HALL) / 2.0
+			if at < HouseRules.ROW_DEPTH.x:
+				at = strip - HouseRules.WIDE_HALL
+			for piece: Array in [[0.0, at, "before"], [at, at + HouseRules.WIDE_HALL, "hall"], [at + HouseRules.WIDE_HALL, strip, "after"]]:
+				if piece[1] - piece[0] < 0.1:
+					continue
+				var part := block
+				part.position[1 - along] += strip * i + piece[0]
+				part.size[1 - along] = piece[1] - piece[0]
+				if piece[2] == "hall":
+					cells.append(["hall", part])
+				else:
+					_add_row(cells, part, along, piece[2] == "after", rules.rows, _footprint)
+		for cell: Array in cells:
+			var parts := _parts_of(cell[1], view)
+			if not parts.is_empty():
+				rooms.append({ "type": cell[0], "parts": parts, "home": _home_of(cell) })
+		for wing: PackedVector2Array in view.wings:
+			_add_other_wing(rooms, wing, doors, depth + 1)
+		return
+	if rules.has("rows") and WorldMap._area(shape) <= HouseRules.WING_ROOM \
+			and doors.any(func(d: Dictionary) -> bool: return d.front and _outline_distance(d.at, shape) < 0.1):
+		rooms.append({ "type": "hall", "parts": [shape] as Array[PackedVector2Array], "home": 0 }) # the lobby
+		return
+	for piece in _cut_up(shape, HouseRules.WING_ROOM):
+		var small := WorldMap._area(piece) <= HouseRules.ROOMS.storage.area[2]
+		var type := "storage" if small else "stock"
+		var home := 0
+		if rules.get("rows", "") == "flats" and not small:
+			type = "living"
+			_homes += 1
+			home = _homes
+		elif rules.has("rows") and not small:
+			type = HouseRules.ROWS[rules.rows][0][0]
+		rooms.append({ "type": type, "parts": [piece] as Array[PackedVector2Array], "home": home })
+
+
+static func _home_of(cell: Array) -> int:
+	return cell[2] if cell.size() > 2 else 0
+
+
 # --- Judging ---
 
 ## Adds up how far a sketch is from the rules. Stops early once it is worse than `limit`.
@@ -719,7 +1083,7 @@ func _judge(drawn: Dictionary, limit: float) -> void:
 				var length := _rects_touch(cells[i][1], cells[j][1])
 				if length >= DOOR_ROOM:
 					shared[Vector2i(i, j)] = length
-		var links := _link(types, shared)
+		var links := _link(types, cells.map(_home_of), shared)
 		total += links.wrong
 	drawn.score = total
 
@@ -736,81 +1100,108 @@ static func _rects_touch(p: Rect2, q: Rect2) -> float:
 ## each pair shares. Every room is joined to the hall, directly or through a room
 ## it may be entered from. { "pairs": { Vector2i: is a wide opening }, "wrong":
 ## how badly the rules had to bend }
-static func _link(types: Array, shared: Dictionary) -> Dictionary:
+static func _link(types: Array, homes: Array, shared: Dictionary) -> Dictionary:
 	var pairs := {}
 	var wrong := 0.0
 	var root := types.find("hall")
 	if root < 0:
 		root = maxi(types.find("living"), 0)
-	var reached := { root: true }
 	var near := {}
 	for pair: Vector2i in shared:
 		near.get_or_add(pair.x, []).append(pair.y)
 		near.get_or_add(pair.y, []).append(pair.x)
+	var reached := { root: true }
+	# The best way found so far into each room not reached yet: [cost, from].
+	var ways := {}
+	var newest := root
 	while true:
+		for other: int in near.get(newest, []):
+			if reached.has(other):
+				continue
+			var cost := _door_cost(types, homes, newest, other)
+			if not ways.has(other) or cost < ways[other][0]:
+				ways[other] = [cost, newest]
 		var best := INF
-		var from := -1
-		var to := -1
-		for room: int in reached:
-			for other: int in near.get(room, []):
-				if reached.has(other):
-					continue
-				var cost := 60.0
-				if types[other] == types[room] and types[room] == "hall":
-					cost = -1.0
-				elif HouseRules.ROOMS.has(types[other]):
-					var rank: int = HouseRules.ROOMS[types[other]].from.find(types[room])
-					if rank >= 0:
-						cost = rank
-					elif HouseRules.DEAD_ENDS.has(types[room]):
-						cost = 90.0
-				if cost < best:
-					best = cost
-					from = room
-					to = other
-		if to < 0:
+		for other: int in ways:
+			if ways[other][0] < best:
+				best = ways[other][0]
+				newest = other
+		if best == INF:
 			break
-		reached[to] = true
+		var from: int = ways[newest][1]
+		ways.erase(newest)
+		reached[newest] = true
 		wrong += best if best >= 60.0 else maxf(best, 0.0)
-		pairs[Vector2i(mini(from, to), maxi(from, to))] = false
+		pairs[Vector2i(mini(from, newest), maxi(from, newest))] = false
 	for i in types.size():
 		if types[i] != "stairs" and not reached.has(i):
 			wrong += 120.0
 	for pair: Vector2i in shared:
+		if homes[pair.x] != homes[pair.y]:
+			continue
 		for open: Array in HouseRules.OPEN_BETWEEN:
 			if open.has(types[pair.x]) and open.has(types[pair.y]) and types[pair.x] != types[pair.y]:
 				pairs[pair] = true
 	return { "pairs": pairs, "wrong": wrong }
 
 
+## How wrong it is to enter one room from another. 0 is the best way in.
+static func _door_cost(types: Array, homes: Array, from: int, to: int) -> float:
+	if types[to] == "hall" and types[from] == "hall":
+		return -1.0
+	var cost := 60.0
+	if HouseRules.ROOMS.has(types[to]):
+		var rank: int = HouseRules.ROOMS[types[to]].from.find(types[from])
+		if rank >= 0:
+			cost = rank
+		elif HouseRules.DEAD_ENDS.has(types[from]):
+			cost = 90.0
+	# Homes in a block of flats open off the hall, never into each other.
+	if homes[from] != homes[to]:
+		if homes[from] > 0 and homes[to] > 0:
+			cost += 150.0
+		elif not (types[from] == "hall" and HouseRules.HOME_ENTRY.has(types[to])):
+			cost += 70.0
+	return cost
+
+
 # --- From sketch to walls ---
 
-## Fits the best sketch to the real outline and adds the floor to the plan.
-func _finish(drawn: Dictionary, view: Dictionary, level: int, outer_walls: Array[Dictionary]) -> void:
-	var block: Rect2 = view.block
+## The rooms of the best sketch, fitted to the real outline.
+func _fit_rooms(drawn: Dictionary, view: Dictionary, level: int) -> Array[Dictionary]:
 	var rooms: Array[Dictionary] = []
 	var hall := {}
 	for cell: Array in drawn.cells:
 		var parts: Array[PackedVector2Array] = []
-		for piece in Geometry2D.intersect_polygons(WorldMap._rect_polygon(cell[1]), view.outline):
-			parts.append(piece)
 		if cell[0] == "stairs":
 			parts = [WorldMap._rect_polygon(cell[1])]
 		else:
-			parts.append_array(_bumps_beside(cell[1], block, view.bumps))
+			parts = _parts_of(cell[1], view)
 		if parts.is_empty():
 			continue
 		if cell[0] == "hall" and not hall.is_empty():
 			hall.parts.append_array(parts)
 			continue
-		var room := { "type": cell[0], "parts": parts }
+		var room := { "type": cell[0], "parts": parts, "home": _home_of(cell) }
 		if cell[0] == "hall":
 			hall = room
 		rooms.append(room)
-	if level == 0:
+	if level == 0 and _kind == "house":
 		_add_wings(rooms, view)
+	elif level == 0:
+		for wing: PackedVector2Array in view.wings:
+			_add_other_wing(rooms, wing, view.doors, 0)
 	_split_halls(rooms)
-	var edges := _shared_edges(rooms)
+	return rooms
+
+
+## Puts walls between the rooms, with doorways, and adds the floor to the plan.
+func _add_level(half: Dictionary) -> void:
+	var drawn: Dictionary = half.drawn
+	var level: int = half.level
+	var rooms: Array[Dictionary] = half.rooms
+	var edges: Dictionary = half.edges
+	var view: Dictionary = _views[drawn.view]
 	var to_world: Transform2D = (view.frame as Transform2D).affine_inverse()
 	var walls: Array[Dictionary] = []
 	var add_wall := func(a: Vector2, b: Vector2) -> Dictionary:
@@ -828,7 +1219,7 @@ func _finish(drawn: Dictionary, view: Dictionary, level: int, outer_walls: Array
 		if length >= DOOR_ROOM and length > shared.get(edge.pair, 0.0):
 			shared[edge.pair] = length
 			longest[edge.pair] = n
-	var links := _link(rooms.map(func(r: Dictionary) -> String: return r.type), shared)
+	var links := _link(rooms.map(func(r: Dictionary) -> String: return r.type), rooms.map(func(r: Dictionary) -> int: return r.get("home", 0)), shared)
 	for n in edges.between.size():
 		var edge: Dictionary = edges.between[n]
 		var one: String = rooms[edge.pair.x].type
@@ -852,7 +1243,7 @@ func _finish(drawn: Dictionary, view: Dictionary, level: int, outer_walls: Array
 		for edge: Dictionary in edges.outer:
 			if rooms[edge.room].type == "stairs" and _outline_distance((edge.a + edge.b) / 2.0, view.outline) > 0.06:
 				add_wall.call(edge.a, edge.b)
-		_clear_outside_doors(walls, outer_walls)
+		_clear_outside_doors(walls, _outer_walls)
 	for room in rooms:
 		room.area = 0.0
 		for i in room.parts.size():
@@ -866,6 +1257,35 @@ func _finish(drawn: Dictionary, view: Dictionary, level: int, outer_walls: Array
 				"run": to_world.basis_xform(Vector2(0, flight.size.y)),
 				"rail_a": to_world * Vector2(open_x, flight.position.y), "rail_b": to_world * Vector2(open_x, flight.end.y) })
 	levels.append({ "rooms": rooms, "walls": walls, "bent": links.wrong })
+
+
+## A cell cut to the real outline, with the bumps beside it.
+static func _parts_of(cell: Rect2, view: Dictionary) -> Array[PackedVector2Array]:
+	var parts: Array[PackedVector2Array] = []
+	for piece in Geometry2D.intersect_polygons(WorldMap._rect_polygon(cell), view.outline):
+		parts.append(piece)
+	parts.append_array(_bumps_beside(cell, view.block, view.bumps))
+	return parts
+
+
+## Halves a shape across until no piece is bigger than `most`.
+static func _cut_up(shape: PackedVector2Array, most: float) -> Array[PackedVector2Array]:
+	var pieces: Array[PackedVector2Array] = [shape]
+	while pieces.any(func(p: PackedVector2Array) -> bool: return WorldMap._area(p) > most) and pieces.size() < 12:
+		var halves: Array[PackedVector2Array] = []
+		for piece in pieces:
+			if WorldMap._area(piece) <= most:
+				halves.append(piece)
+				continue
+			var box := WorldMap._bounds_of(piece).grow(1.0)
+			var axis := 0 if box.size.x > box.size.y else 1
+			for half in 2:
+				var side := box
+				side.size[axis] = box.size[axis] / 2.0
+				side.position[axis] += side.size[axis] * half
+				halves.append_array(Geometry2D.intersect_polygons(piece, WorldMap._rect_polygon(side)))
+		pieces = halves
+	return pieces
 
 
 ## The parts of the outline's bumps straight out from a cell.
@@ -895,24 +1315,8 @@ func _add_wings(rooms: Array[Dictionary], view: Dictionary) -> void:
 	var house := WorldMap._area(view.outline)
 	var has := func(type: String) -> bool: return rooms.any(func(r: Dictionary) -> bool: return r.type == type)
 	for i in view.wings.size():
-		var pieces: Array[PackedVector2Array] = [view.wings[i]]
 		# Big wings are cut into rooms no bigger than a garage.
-		var most: float = HouseRules.ROOMS.garage.area[2]
-		while pieces.any(func(p: PackedVector2Array) -> bool: return WorldMap._area(p) > most) and pieces.size() < 12:
-			var halves: Array[PackedVector2Array] = []
-			for piece in pieces:
-				if WorldMap._area(piece) <= most:
-					halves.append(piece)
-					continue
-				var box := WorldMap._bounds_of(piece).grow(1.0)
-				var axis := 0 if box.size.x > box.size.y else 1
-				for half in 2:
-					var side := box
-					side.size[axis] = box.size[axis] / 2.0
-					side.position[axis] += side.size[axis] * half
-					halves.append_array(Geometry2D.intersect_polygons(piece, WorldMap._rect_polygon(side)))
-			pieces = halves
-		for piece in pieces:
+		for piece in _cut_up(view.wings[i], HouseRules.ROOMS.garage.area[2]):
 			var area := WorldMap._area(piece)
 			var box := WorldMap._bounds_of(piece).size
 			var short := minf(box.x, box.y)

@@ -1,16 +1,16 @@
-# How houses are laid out
+# How buildings are laid out
 
 Every house gets rooms, and stairs if it has more than one floor. The rules come from how American houses are really planned: center-hall and side-hall colonials, ranches, foursquares and small cottages. The numbers live in [`scripts/map/house_rules.gd`](scripts/map/house_rules.gd), and `house_plan.gd` applies them. All sizes there are real meters; the game draws them twice as big.
 
 ## The rules
 
-**Which buildings.** Buildings the map calls houses, plus buildings of unknown use with a footprint of 45 to 330 m². Shops, halls, sheds and separate garages stay one open room.
+**Which buildings.** Buildings the map calls houses, plus buildings of unknown use with a footprint of 45 to 330 m². Others have layouts of their own, [below](#other-buildings). Sheds and separate garages stay one open space.
 
 **Floors.** The map's floor count if it has one. Otherwise a measured height of 4.2 m or more means two floors, and 9 m or more means three. With neither, it is a guess: small footprints are more often two floors than big ones.
 
 **The hall comes first.** It runs from the street side to the back, by the front door if it can, with rooms along both sides or one. Small one-floor houses may skip it, and then the front door opens into the living room. A side of the house wide enough for two rows of bedrooms gets its own hall between them.
 
-**Stairs** run straight along one wall of the hall, with space to step off at both ends. Upper floors keep the same hall and stairs.
+**Stairs** run straight along one wall of the hall, with space to step off at both ends. Upper floors keep the same hall and stairs. A house too small for the usual stairs gets shorter, steeper ones.
 
 **What each floor has.** Every house has a living room, kitchen, bathroom and main bedroom. More rooms come with more space, in this order:
 
@@ -32,11 +32,35 @@ Every house gets rooms, and stairs if it has more than one floor. The rules come
 
 These are preferences, not laws. About three dozen layouts are drawn for each floor, scored against the rules, and the best one is kept.
 
+## Other buildings
+
+What the map calls a building decides its layout (`KIND_OF_USE` and `KIND_OF_CLASS`). A big building of unknown use has flats if it has more than one floor, and is a shop if not.
+
+| Kind | Layout |
+| --- | --- |
+| Flats | A hall from the front door to the back with the stairs in it, and halls off that. Homes line both sides, each with a living room, bedroom and bath, and more rooms when it is bigger. A home opens only onto the hall |
+| Offices, schools | The same halls, with offices and meeting rooms or classrooms, bathrooms and storage |
+| Shops, warehouses, churches | One big room at the street. Storerooms, offices and a bathroom behind it, and the stairs in a back corner. Flats above small shops, offices above the others |
+
+Wide buildings get more halls, about one every 15 m. Very big ones get bigger rooms instead of more. Wings that stick out get a hall of their own if they are big enough.
+
+## Furniture
+
+Living and family rooms, dining rooms and bedrooms are furnished; other rooms stay empty for now.
+
+- **Living room:** a TV stand against a wall and a couch facing it, against the wall across or out in the room when that is too far. Couches have two to four seats, in three styles and many colours. Some turn a corner or have an armchair beside them.
+- **Dining room:** a table in the middle for as many people as fit, with chairs around it.
+- **Bedroom:** a double bed in the middle of a wall with nightstands, or a single bed in the corner of a small room.
+
+Doorways stay clear, and nothing is placed that would cut off a part of the room. If the best arrangement does not fit, smaller ones are tried. The arrangements are in `map/houses/furniture.gd`.
+
 ## Changing them
 
 - Sizes, colours, and which rooms open into which: `ROOMS`.
 - Which rooms a house gets, and at what size: `PROGRAMS` and `FILLERS`.
-- A new kind of room: add a line to `ROOMS`, then name it in `PROGRAMS`.
+- A new kind of room: add a line to `ROOMS`, then name it in `PROGRAMS`, or in `ROWS` for other buildings.
+- A new kind of building: add a line to `KINDS`, and say what gets it in `KIND_OF_USE`.
+- Furniture for another kind of room: `ROOMS` in `furniture.gd`.
 - Hall and stair sizes, and how floors are guessed: the constants with those names.
 
 To see the result without playing, draw plans of real houses, from `frontend/`:
@@ -45,4 +69,6 @@ To see the result without playing, draw plans of real houses, from `frontend/`:
 godot --headless --script res://tools/draw_houses.gd -- plans.svg 24
 ```
 
-For anything placed in rooms later (furniture, loot), `world.plan_of(building)` gives each floor's rooms with their type and shape, and `room_at(spot, level)` says which room a spot is in.
+To see one kind only, add it at the end, as in `plans.svg 24 shop`.
+
+For anything placed in rooms later (loot), `world.plan_of(building)` gives each floor's rooms with their type and shape, and `room_at(spot, level)` says which room a spot is in.
