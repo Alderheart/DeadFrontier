@@ -32,7 +32,7 @@ Files are grouped by what they are about: `main/`, `player/`, `zombies/`, `guns/
 
 Starts a run, fills chunks with zombies and handles death. It loads the tiles around the start, picks a spot on the nearest road, and waits for the first chunks. A restart reloads the scene but keeps the world already read (`_last_world`).
 
-Everything random comes from `run_seed`. Each chunk's zombies are seeded by the run and the chunk, so a seed replays the same run on the same map. Furniture is seeded by the run and the building. Trees, made-up sidewalks, doors and rooms depend only on the place, so they are the same in every run, even one that starts at another address.
+Everything random comes from `run_seed`. Each chunk's zombies are seeded by the run and the chunk, so a seed replays the same run on the same map. Furniture is seeded by the run and the building, and corpses by the run and their place. Trees, made-up sidewalks, doors and rooms depend only on the place, so they are the same in every run, even one that starts at another address.
 
 ### The map
 
@@ -93,7 +93,7 @@ What is seen of a shot is only for show: `MuzzleFlash` on the gun and a `BulletT
 
 `touch_controls.gd` sets `touch_mode`, the sticks and the taps on the player. It has several styles, listed in `STYLES`; the admin menu shows a button for each, and the choice is kept on the device. A style also says where on screen the player is drawn (`CameraRig.place_player()`; `Camera3D.project_ray_normal()` ignores this, so use `Player._under_screen()` to find what is under a finger) and where the sprint button goes. In touch mode the "shoot" action is ignored, because Godot also turns taps into clicks.
 
-Anything that can be carried is an `Item`: a `.tres` file in one of `Item.FOLDERS`. `Gun` and `MeleeWeapon` extend it. The player carries copies in `Player.items`: first the two weapon slots, then the four for other items, then the bag. `Player.fits()` says what may go where, by `Item.is_weapon()`. `Hotbar` picks which is in hand (`Player.hold()`), and `Inventory` moves things between slots (`Player.move_item()`). `Player.held` is that item or null, while `Player.gun` stays the last gun held, so check `holding_gun` before firing. Each carried gun keeps its own `ammo`. The admin menu lists every item by looking in the folders, and `Hotbar.give()` hands it over. A new run, or going to another place, starts with only the first gun.
+Anything that can be carried is an `Item`: a `.tres` file in one of `Item.FOLDERS`. `Gun` and `MeleeWeapon` extend it. The player carries copies in `Player.items`: first the two weapon slots, then the four for other items, then the bag. `Player.fits()` says what may go where, by `Item.is_weapon()`. A thing can take several cells of the bag (`Item.bag_size()`, for guns by type in `Gun.BAG_SIZES`). It is stored in its top left cell and the others hold null, so ask `Player.room_for()` or `can_move()` whether there is room, never whether a slot is null. `Hotbar` picks which is in hand (`Player.hold()`), and `Inventory` moves things between slots (`Player.move_item()`). `Player.held` is that item or null, while `Player.gun` stays the last gun held, so check `holding_gun` before firing. Each carried gun keeps its own `ammo`. The admin menu lists every item by looking in the folders, and `Hotbar.give()` hands it over. A new run, or going to another place, starts with only the first gun.
 
 ### Zombies: `zombie.gd`
 
@@ -105,6 +105,7 @@ stateDiagram-v2
   IDLE --> INVESTIGATING: hears a gunshot
   INVESTIGATING --> CHASING: sees the player, or is shot
   INVESTIGATING --> IDLE: finds nobody
+  RISING --> CHASING: is on its feet
 ```
 
 - A type's stats are a `ZombieType` in `zombies/types/`, with a copy in `backend/zombies.json`. `zombie.type` holds them for one zombie, with the backend's numbers; `Zombie.type_of()` gives them for a kind.
@@ -112,8 +113,19 @@ stateDiagram-v2
 - They move along `Town.find_path()`, worked out about four times a second. Without a path they head straight for the target.
 - Paths are points seen from above, even up stairs. Each floor number has its own navigation map, and `find_path()` joins them at the stairs.
 - `kind` (man, woman, or a fat one of either) and `walk` are drawn from the chunk's seed when `main.gd` spawns them. `ZombieModel.become()` then puts on the body, so `zombie.tscn` has no model of its own.
+- **Attacks** run beside the states: a chasing zombie in reach goes through winding up, striking and recovering (`Attack`), and only checks where the player is when the strike lands (`_strike()`). Then it calls `Player.take_damage()` and `Player.stagger()`. `Zombie.stagger()` ends an attack, and `take_damage()` calls it when one is still on its way.
+- The player's stagger is not a clip: `PlayerJoints.jolt` bends the upper body the way the hit pushed, so it works with anything in hand.
+- `met` is set by `Town` once a zombie is on screen, and by `alert()`. The minimap and `ZombiePointer` leave out the others.
 - `frozen` stops them while the ground under them is not built.
 - `main.gd` spawns them and removes those in chunks left behind, except chasing ones.
+
+### Corpses: `corpse.gd`
+
+Dead zombies that were there before the player came. Those the player kills are ragdolls, below.
+
+- `CorpsePlaces` picks where they lie in a chunk, from the run's seed, and `main.gd` puts them there along with the chunk's zombies.
+- A `Corpse` is only a posed model, and is not in the "zombies" group. So the minimap, aim assist, swings and gunshots ignore it, and one that can get up looks no different from the rest.
+- When one gets up, `main.gd` swaps it for a zombie of the same kind in the state `RISING`, which starts in the very same pose. Its place goes in `risen`, so that it is not found lying there again.
 
 ### Dead zombies: `ragdoll.gd`
 
@@ -138,10 +150,11 @@ Generated files; change the script, not the output:
 | Script in `frontend/tools/` | Makes |
 | --- | --- |
 | `make_characters.gd`, with `model_sculptor.gd` | `player/player.glb`, `zombies/zombie.glb` (the man), `zombie_female.glb`, `zombie_fat.glb` and `zombie_fat_female.glb` beside it, and their `.png`. Also the textures of what the player holds, in `guns/models/` and `items/models/` |
+| `draw_zombies.gd` | `backend/admin/zombies/*.png`, each type walking, for the admin site |
 | `make_street_objects.gd`, with `model_sculptor.gd` | `map/street/street_objects.glb` and its `.png`: one texture for every kind, so a chunk draws all its objects at once |
 | `make_cars.gd`, with `model_sculptor.gd` | `map/street/cars.glb` and its `.png`. Bodywork is grey with half its alpha, which `car.gdshader` tints with each car's color. Also `clean_cars.glb` and its `.png`, for vehicles that work: nothing uses them yet. Their wheels are separate nodes, and `car.gdshader`'s `paint` colors them |
 | `make_furniture.gd`, with `model_sculptor.gd` | `map/houses/furniture.glb` and its `.png`. Cloth is painted pale and tinted in the game |
-| `make_textures.gd` | `map/ground/*.png`, `map/trees/*.png` and `map/plants/plants.png` |
+| `make_textures.gd` | `map/ground/*.png`, `map/trees/*.png`, `map/plants/plants.png` and `map/houses/rugs.png` |
 | `make_controls.gd` | `ui/*.png`, the sticks, sprint button, the icons of the player's bars, slots, bag, inventory panel and the minimap's frame and marks |
 
 Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/README.md), which is Python and not part of the game. Its `styles.py` holds the one look and the colors all guns share. The steel and wood colors match the characters' in `make_characters.gd`.
@@ -187,7 +200,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 
 | Change | Also check |
 | --- | --- |
-| How zombies move or their states | `_empty()` in `main.gd`, zombie colours in `minimap.gd`, `WALKS` in `zombie_model.gd` (stride), `Town.find_path()`, and `test_zombies_idle_until_close`, `test_hearing`, `test_zombies_fill_the_map`, `test_stairs` |
+| How zombies move or their states | `_empty()` in `main.gd`, `RISING` in `zombie.gd`, which nothing may interrupt but death, zombie colours in `minimap.gd`, `WALKS` in `zombie_model.gd` (stride), `Town.find_path()`, and `test_zombies_idle_until_close`, `test_hearing`, `test_zombies_fill_the_map`, `test_stairs` |
 | Something solid on the map | Three places: its collider, its hole in the navmesh (`_add_navigation`), and `WorldMap.is_open()`, so nothing spawns in it. Usually `_add_minimap` and `_room_for_tree()` too |
 | The size of the player or zombies | Scenes, `MapChunk.AGENT_RADIUS`, `DOOR_WIDTH`, `MUZZLE_HEIGHT`, `WALK_LENGTH`, `RUN_LENGTH`, `HEIGHTS` in `zombie_model.gd`, and `BODY_AHEAD` and `BODY_BEHIND` in `player.gd` |
 | How houses are laid out | [houses.md](houses.md), `test_house_plans` and `test_other_buildings`. `tools/draw_houses.gd` draws plans of real buildings, with their furniture, to look at |
@@ -196,7 +209,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | Walls or doors | `wall_pieces()` feeds the mesh, colliders and navmesh. Also `Town.sight_angle()`, `building_walls.gdshader`, `offline_house.txt`, and the door marks in `_add_minimap` (`test_minimap_doors`) |
 | The floors or stairs of a house | `HousePlan.height_at()` for the living and `solid_floors()` for dead bodies |
 | Where streets, mapped sidewalks or crosswalks are drawn | `SidewalkMaker`, which lines up with all three, and `test_made_sidewalks` |
-| Something flat on the ground, or something tall | Flat things lie millimetres apart, at the heights in `MapChunk._add_roads()` and `_add_street_objects()`; give each its own or they flicker. The camera's `near` is 4 m to keep them apart, so nothing may come that close to it. That also limits how tall buildings can be: a fifth floor would reach it |
+| Something flat on the ground, or something tall | Flat things lie millimetres apart, at the heights in `MapChunk._add_roads()` and `_add_street_objects()`; give each its own or they flicker. Indoors, from the bottom: a room's floor, rugs (`Furniture.RUG_HEIGHT`), then blood (`Blood.INDOORS`). The camera's `near` is 4 m to keep them apart, so nothing may come that close to it. That also limits how tall buildings can be: a fifth floor would reach it |
 | A kind of street object | Its class in `overture.js`, its mesh in `make_street_objects.gd`, and `KINDS`, `SOLIDS`, `REACH`, `KERB_GAP`, `WALL_GAP` and `LOW` in `street_objects.gd` |
 | A kind of car | Its mesh in `make_cars.gd`, broken and clean, and `KINDS` and `SOLIDS` in `cars.gd` |
 | A type of zombie, or an animation for them | [zombies.md](zombies.md) |

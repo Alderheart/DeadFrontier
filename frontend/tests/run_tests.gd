@@ -16,7 +16,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
-			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_melee", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
+			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_melee", "test_zombie_attack", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -83,6 +83,12 @@ func test_movement() -> void:
 	check(is_zero_approx(camera.global_rotation.y), "the camera looks straight along the grid")
 	var zombie := keep_one_zombie(game)
 	zombie.set_physics_process(false)
+	zombie.met = false
+	zombie.global_position = game.player.global_position + Vector3(25, 0, 0)
+	await process_frame
+	await process_frame
+	check(not game.hud.get_node("Pointer")._shown, "the arrow does not give away a zombie the player has not met")
+	zombie.meet()
 	for spot: Vector3 in [Vector3(25, 0, 0), Vector3(-25, 0, 0), Vector3(0, 0, 58)]:
 		zombie.global_position = game.player.global_position + spot
 		await process_frame
@@ -1288,6 +1294,8 @@ func test_furniture() -> void:
 	var solids := 0
 	var couches := {}
 	var extras := {}
+	var rugs := {}
+	var rugs_out := 0
 	for id in range(0, world.buildings.size(), 11):
 		var plan := world.plan_of(id)
 		if plan == null:
@@ -1313,6 +1321,11 @@ func test_furniture() -> void:
 					# the parts of a corner couch touch.
 					if not (here[i].at.distance_to(here[j].at) < 1.1 * Furniture.SIZE) and Geometry2D.intersect_polygons(outlines[i], outlines[j]).any(func(p: PackedVector2Array) -> bool: return area_of.call(p) > 0.01):
 						overlaps += 1
+			for rug: Dictionary in furniture.levels[level].rugs:
+				rugs[rug.kind] = rugs.get(rug.kind, 0) + 1
+				var half: Vector2 = FurnitureRules.RUGS[rug.kind].size / FurnitureRules.RUG_PIXELS / 2.0 * Furniture.SIZE
+				for corner in Furniture.outline({ "at": rug.at, "half": half, "turn": rug.turn }):
+					rugs_out += int(not plan.room_at(corner, level).get("type", "") in ["living", "family", "bedroom", "main_bedroom"])
 			for room: Dictionary in plan.levels[level].rooms:
 				if not FurnitureRules.furnishes(room.type):
 					continue
@@ -1339,6 +1352,7 @@ func test_furniture() -> void:
 	check(in_walls == 0 and outside == 0 and overlaps == 0, "furniture stands clear of walls and other furniture (%d in walls, %d outside, %d overlap, of %d)" % [in_walls, outside, overlaps, solids])
 	check(in_doorways == 0, "and of doorways (%d in one)" % in_doorways)
 	check(["Bookshelf in office", "Bookshelf in bedroom", "Bookshelf in living", "Island in kitchen"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "bookshelves and islands turn up where they may (%s)" % extras)
+	check(rugs.size() == 3 and rugs.values().min() > 20 and rugs_out == 0, "all three rugs lie within bedrooms and living rooms (%s, %d corners outside)" % [rugs, rugs_out])
 	check(couches.size() >= 10, "couches come in many shapes (%d)" % couches.size())
 	var again := await fixture_world()
 	var same := true
@@ -1388,7 +1402,7 @@ func test_furnished_house() -> void:
 		var from := town.point_inside(rng, id, level)
 		player.global_position = from
 		await frames(40)
-		check(town._furniture[level].visible and town._furniture[level].mesh != null and not town._furniture[1 - level].visible, "on floor %d its furniture shows, and no other floor's" % (level + 1))
+		check(town._furniture[level].visible and town._furniture[level].mesh != null and not town._furniture[1 - level].visible and not town._rugs[1 - level].visible, "on floor %d its furniture shows, and no other floor's" % (level + 1))
 		# Straight at something solid, from right beside it.
 		var ahead := Vector2.ZERO
 		for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
@@ -1750,10 +1764,10 @@ func test_items() -> void:
 	check(bar.give(thing) == Player.WEAPON_SLOTS and player.held == first, "something that is not a weapon goes in the first item slot")
 	bar.select(2)
 	check(player.held == player.items[2] and not player.holding_gun, "it can be held, and does not fire")
-	for i in 3 + Player.BAG_SLOTS - 1:
+	for i in 3 + Player.BAG_SLOTS - 4:
 		bar.give(thing)
 	var full := player.items.duplicate()
-	check(full.find(null) == -1 and bar.give(kind) == -1 and player.items == full, "once everything is full, a gift changes nothing")
+	check(player.room_for(thing) == -1 and bar.give(thing) == -1 and bar.give(kind) == -1 and player.items == full, "once everything is full, a gift changes nothing")
 	game.free()
 
 
@@ -2176,6 +2190,48 @@ func test_inventory() -> void:
 		touch(1, middle.call(slot), false)
 		await frames(2)
 	check(player.items[1] == pistol and player.held == pistol and bag._picked == -1, "tapping a thing and then a slot moves it too, and into the hand")
+
+	# Pistols take 2x2 cells of the bag. Its cells are 6 to 41, six to a row.
+	for kind in Item.all():
+		if kind is Gun and kind.type == "pistol":
+			check(kind.bag_size() == Vector2i(2, 2), "%s takes 2x2 cells" % kind.name)
+	check(hammer.bag_size() == Vector2i.ONE and bag._slots[10].size == bag._slots[6].size, "other things take one")
+	await drop.call(1, 6)
+	check(player.items[6] == pistol and bag._slots[6].size.x > bag._slots[8].size.x * 2.0 and not bag._slots[7].visible and not bag._slots[13].visible, "in the bag a pistol is one slot of four cells")
+	check(player.room_for(Item.new()) == 3 and player._find_room(player.items, thing, 6) == 8, "which are all taken")
+	await drop.call(2, 9)
+	check(player.items[9] == thing, "a small thing goes beside it")
+	var corner := bag._slots[6].global_position
+	var step := bag._slots[9].global_position.x - bag._slots[8].global_position.x
+	var drag_to := func(from: int, cell: Vector2) -> void:
+		touch(1, middle.call(from), true)
+		drag(1, middle.call(from) + Vector2(0, 20))
+		drag(1, corner + cell * step)
+		await frames(1)
+	await drag_to.call(6, Vector2(2.1, 1.1))
+	check(bag._landing == 7 and bag._slots[6].visible and bag._slots[7].visible, "dragging one shows where it would land and the cells it leaves")
+	touch(1, corner + Vector2(2.1, 1.1) * step, false)
+	await frames(2)
+	check(player.items[7] == pistol and player.items[6] == null, "it can move by one cell, over where it was")
+	await drag_to.call(7, Vector2(5.9, 5.9))
+	touch(1, corner + Vector2(5.9, 5.9) * step, false)
+	await frames(2)
+	check(player.items[34] == pistol, "in the corner it stays inside the bag")
+	for slot: int in [34, 23]:
+		touch(1, middle.call(slot), true)
+		touch(1, middle.call(slot), false)
+		await frames(2)
+	check(player.items[22] == pistol, "and so it does after a tap on the last column")
+	check(player.move_item(22, 8) and player.items[8] == pistol and player.items[22] == thing, "dropped partly on a small thing, they trade places")
+	player.items[9 + 6 + 6] = Item.new()
+	player.items[8 + 6 + 6] = Item.new()
+	check(not player.can_move(8, 14) and player.items[8] == pistol, "it cannot go where it would lie on two things")
+	# The hammer in the last column makes way for a pistol that has no room there.
+	check(player.move_item(0, 11) and player.move_item(8, 0) and player.move_item(11, 0), "a small weapon can trade with a pistol from the edge of the bag")
+	var place := player.items.find(pistol)
+	check(player.items[0] == hammer and place > 5 and player.cells(place, pistol).size() == 4, "which goes where the bag has room")
+	check(player.move_item(place, 1), "and back in the hotbar it takes one slot")
+	bar.select(1)
 	touch(0, Vector2(100, 340), false)
 	var way_out := bag._close.get_global_rect().get_center()
 	touch(1, way_out, true)
@@ -2206,6 +2262,7 @@ func test_same_seed_same_arena() -> void:
 		var game := await new_game(seed_value)
 		var layout: Array = game.town.world.crates.map(func(c: Dictionary) -> Rect2: return c.rect)
 		layout.append_array(get_nodes_of_type(game).map(func(z: Zombie) -> Array: return [z.position, z.kind, z.walk, z.speed]))
+		layout.append_array(get_nodes_in_group("corpses").map(func(c: Corpse) -> Array: return [c.position, c.kind, c.clip, c.rises]))
 		layouts.append(layout)
 		game.free()
 	check(layouts[0] == layouts[1], "the same seed builds the same arena")
@@ -2570,11 +2627,14 @@ func test_zombie_kinds() -> void:
 			if walk == 0:
 				var clips: AnimationPlayer = model.get_node("Model/AnimationPlayer")
 				# The list in docs/zombies.md.
-				var missing := (["idle", "attack"] + ZombieModel.WALKS.keys()).filter(func(clip: String) -> bool:
+				var missing := (["idle"] + ZombieModel.WALKS.keys()).filter(func(clip: String) -> bool:
 					return not clips.has_animation(clip) or clips.get_animation(clip).loop_mode == Animation.LOOP_NONE)
 				check(missing.is_empty(), "%s has every animation (missing: %s)" % [Zombie.Kind.keys()[kind], missing])
 				check(clips.has_animation("hit") and clips.get_animation("hit").loop_mode == Animation.LOOP_NONE, "and reels once when hit")
-				check(is_equal_approx(clips.get_animation("attack").length, Zombie.type_of(kind).attack_interval), "one loop of its attack goes with one hit")
+				var gets_up := (Corpse.LYING + Corpse.SITTING).all(func(clip: String) -> bool:
+					return clips.has_animation(clip) and clips.get_animation(clip).loop_mode == Animation.LOOP_NONE)
+				check(gets_up, "and can get up from every way a corpse lies")
+				check(clips.has_animation("attack") and is_equal_approx(clips.get_animation("attack").length, 3.0), "and an attack with a second for each part")
 			model.walk(2.5)
 			await frames(20)
 			for foot: String in ["foot_R", "foot_L"]:
@@ -2614,7 +2674,7 @@ func test_zombie_stats() -> void:
 	var served := ServedStats.new()
 	game.add_child(served)
 	served.loaded.connect(game._use_stats)
-	served.read('{"zombies": [{"id": "man", "health": 100, "speed": 5, "speed_variation": 0, "damage": 3, "attack_interval": 0.4, "attack_range": 2, "share": 0}, {"id": "woman", "health": -1, "share": 0}, {"id": "fat_man", "share": 0}]}')
+	served.read('{"zombies": [{"id": "man", "health": 100, "speed": 5, "speed_variation": 0, "damage": 3, "attack_interval": 0.4, "stagger": 0, "attack_range": 2, "share": 0}, {"id": "woman", "health": -1, "share": 0}, {"id": "fat_man", "share": 0}]}')
 	check(man.max_health == 100.0 and man.health == 95.0 and man.speed == 5.0, "a zombie already there takes the backend's stats, and stays as hurt as it was")
 	check(Zombie.type_of(Zombie.Kind.FEMALE).health == 18.0, "senseless stats are not used")
 	check(Zombie.TYPES[Zombie.Kind.MALE].health == 35.0, "and the game's own copy is left alone")
@@ -2903,6 +2963,111 @@ func test_melee() -> void:
 	game.free()
 
 
+func test_zombie_attack() -> void:
+	var game := await new_game()
+	var player: Player = game.player
+	player.max_health = 1000.0
+	player.health = 1000.0
+	game._clear_zombies()
+	await frames(2)
+	var here := player.global_position
+	player.aim_at(here + Vector3.FORWARD)
+	var man := dummy(game, here + Vector3(0, 0, -1.2))
+	man.alert()
+	man._reaction = 0.0
+	await frames(3)
+	var type := man.type
+	var windup := type.attack_interval * Zombie.ATTACK_SHARES[Zombie.Attack.WINDUP]
+	check(man._attack == Zombie.Attack.WINDUP and man.is_attacking(), "in reach, it winds up")
+	await frames(int(windup * 60.0) - 6)
+	check(player.health == 1000.0 and man._attack == Zombie.Attack.WINDUP, "being close to it does not hurt yet")
+	player.sprint_held = true
+	await frames(18)
+	check(player.health == 1000.0 - type.damage, "the strike does, once")
+	check(player.is_staggered() and player.global_position.z > here.z + 0.1, "it staggers the player, and pushes them back (%.2f m)" % (player.global_position.z - here.z))
+	check(player.model._joints.jolt.length() > 0.3, "whose body shows it")
+	var ammo := player.ammo
+	Input.action_press("shoot")
+	await frames(5)
+	check(player.ammo == ammo, "a staggered player cannot shoot")
+	await frames(int(type.stagger * 60.0))
+	check(not player.is_staggered() and player.ammo < ammo, "but can right after")
+	Input.action_release("shoot")
+	await frames(2)
+	man.free()
+
+	# Stepping away or aside in time.
+	for step: Vector3 in [Vector3(0, 0, 1.2), Vector3(1.1, 0, -1.9)]:
+		here = player.global_position
+		var dodged := dummy(game, here + Vector3(0, 0, -1.2))
+		dodged.alert()
+		dodged._reaction = 0.0
+		var health := player.health
+		while dodged._attack != Zombie.Attack.STRIKE:
+			await physics_frame
+		player.global_position += step
+		await frames(20)
+		check(player.health == health and dodged._has_struck, "a strike misses a player who has moved by %s" % step)
+		dodged.free()
+
+	# Any hit that lands breaks it off.
+	player._steady_left = 0.0
+	for weapon: String in ["a shot", "a hammer"]:
+		here = player.global_position
+		player.aim_at(here + Vector3.FORWARD)
+		var hit := dummy(game, here + Vector3(0, 0, -1.2), Zombie.Kind.FAT_MALE)
+		hit.alert()
+		hit._reaction = 0.0
+		await frames(20)
+		check(hit.is_attacking(), "a zombie winds up")
+		var health := player.health
+		if weapon == "a shot":
+			player.gun.accuracy = 10.0
+			player.shoot()
+		else:
+			player.strike(load("res://items/hammer.tres"))
+		check(not hit.is_attacking() and hit.is_staggered() and hit.model._player.assigned_animation == "hit", "%s breaks off its attack" % weapon)
+		await frames(45)
+		check(player.health == health, "which never lands")
+		hit.free()
+	var calm := dummy(game, player.global_position + Vector3(0, 0, -4))
+	calm.set_physics_process(false)
+	player.shoot()
+	check(calm.health < calm.max_health and not calm.is_staggered(), "a shot at one that is not attacking does not stagger it")
+	calm.free()
+
+	# A hit breaks off the player's swing too.
+	player.hold(1)
+	player.put_item(1, load("res://items/hammer.tres"))
+	player.hold(1)
+	player._cooldown = 0.0
+	player.energy = player.max_energy
+	Input.action_press("shoot")
+	await frames(4)
+	check(player.is_swinging(), "the player winds up")
+	player.stagger(0.3, Vector3(0, 0, 3))
+	check(not player.is_swinging(), "a hit breaks off the swing")
+	Input.action_release("shoot")
+	await frames(20)
+	player.stagger(0.3, Vector3(0, 0, 3))
+	check(not player.is_staggered(), "a second hit right after does not stagger again")
+	await frames(45)
+	player.stagger(0.3, Vector3(0, 0, 3))
+	check(player.is_staggered(), "a later one does")
+
+	# How the types differ.
+	var types := {}
+	for kind: Zombie.Kind in Zombie.TYPES:
+		types[kind] = Zombie.type_of(kind)
+	for pair: Array in [[Zombie.Kind.MALE, Zombie.Kind.FEMALE], [Zombie.Kind.FAT_MALE, Zombie.Kind.FAT_FEMALE],
+			[Zombie.Kind.FAT_MALE, Zombie.Kind.MALE], [Zombie.Kind.FAT_FEMALE, Zombie.Kind.FEMALE]]:
+		var heavy: ZombieType = types[pair[0]]
+		var light: ZombieType = types[pair[1]]
+		check(heavy.attack_interval > light.attack_interval and heavy.damage > light.damage and heavy.stagger > light.stagger,
+			"a %s attacks slower and harder than a %s" % [heavy.name.to_lower(), light.name.to_lower()])
+	game.free()
+
+
 func test_melee_stats() -> void:
 	var listed: Array = JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../backend/melee.json")))
 	var ids := []
@@ -3149,6 +3314,146 @@ func test_ragdolls_on_stairs() -> void:
 				"on the stairs" if spot == middle else "upstairs", lies.y, lies.y - plan.height_at(lies), lowest, took])
 			ragdoll.free()
 	check(houses == 4, "tried in %d houses" % houses)
+	game.free()
+
+
+## Dead zombies lie about where there is room, and sit with their backs to a wall.
+func test_corpse_places() -> void:
+	var game := await new_game(7, await fixture_world())
+	var town: Town = game.town
+	var world := town.world
+	var clips := {}
+	var bad: Array[String] = []
+	var sitting := 0
+	for x in range(-3, 4):
+		for y in range(-3, 4):
+			for place in CorpsePlaces.in_chunk(town, Vector2i(x, y)):
+				clips[place.clip] = clips.get(place.clip, 0) + 1
+				var home := world.building_at(place.at)
+				var ahead := Vector2(-sin(place.turn), -cos(place.turn))
+				if home < 0 and not world.is_open(place.at, CorpsePlaces.SITTING_ROOM):
+					bad.append("%s stands in something at %s" % [place.clip, place.at])
+				if place.clip in Corpse.LYING:
+					if home >= 0 and town.near_wall(home, place.at, 1.0, place.level):
+						bad.append("%s lies in a wall at %s" % [place.clip, place.at])
+					continue
+				sitting += 1
+				# The wall's face must be right behind it, and nothing over its legs.
+				var behind: Vector2 = place.at - ahead * (Corpse.WALL_GAP + MapChunk.WALL_THICKNESS / 2.0)
+				var nearest := INF
+				for id in world.buildings_near(Rect2(behind, Vector2.ZERO).grow(1.0)):
+					for wall in world.walls_on(id, place.level):
+						nearest = minf(nearest, behind.distance_to(Geometry2D.get_closest_point_to_segment(behind, wall.a, wall.b)))
+				if nearest > 0.02:
+					bad.append("%s has no wall behind it at %s" % [place.clip, place.at])
+				if world.building_at(place.at + ahead * 0.7) != home:
+					bad.append("%s has its legs through a wall at %s" % [place.clip, place.at])
+	check(clips.size() == 5 and sitting > 5, "corpses turn up in every pose (%s)" % clips)
+	check(bad.is_empty(), "each with room for itself, the sitting ones against a wall %s" % [bad])
+	var spots := func() -> Array: return CorpsePlaces.in_chunk(town, Vector2i.ZERO).map(func(place: Dictionary) -> Vector2: return place.at)
+	var first: Array = spots.call()
+	check(first == spots.call(), "a chunk entered again has the same ones")
+	world.run_seed += 1
+	check(first != spots.call(), "and another seed has others")
+	world.run_seed -= 1
+	var corpses := get_nodes_in_group("corpses")
+	var rising := corpses.filter(func(c: Corpse) -> bool: return c.rises)
+	check(not rising.is_empty() and rising.size() < corpses.size(), "some of them can get up (%d of %d)" % [rising.size(), corpses.size()])
+	var chunk := WorldMap.chunk_of(Vector2(corpses[0].position.x, corpses[0].position.z))
+	game._empty(chunk)
+	check(corpses[0].is_queued_for_deletion(), "a chunk left behind loses its corpses")
+	game.free()
+
+
+func lay_corpse(game: Node3D, at: Vector3, clip: String, rises: bool) -> Corpse:
+	var corpse := Corpse.new()
+	corpse.clip = clip
+	corpse.place = [at, clip]
+	corpse.position = at
+	corpse.target = game.player
+	corpse.rises = rises
+	corpse.woke.connect(game._raise)
+	game.add_child(corpse)
+	return corpse
+
+
+func test_corpses_rise() -> void:
+	var game := await new_game()
+	var player: Player = game.player
+	AdminMenu.invincible = true
+	game._clear_zombies()
+	await frames(2)
+	var living := func() -> Array: return get_nodes_in_group("zombies")
+	for clip: String in Corpse.LYING + Corpse.SITTING:
+		player.global_position = Vector3(0, 0, 12)
+		var dead := lay_corpse(game, Vector3(2, 0, 0), clip, false)
+		var corpse := lay_corpse(game, Vector3.ZERO, clip, true)
+		var pose := bone_at(corpse.get_node("Visual"), "head")
+		check(pose.y < 1.1, "%s: it is down, its head %.2f m up" % [clip, pose.y])
+		player.shoot()
+		await frames(60)
+		check(living.call().is_empty() and is_instance_valid(corpse), "from afar, and after a shot, it stays down and does not count as a zombie")
+		player.global_position = Vector3(0, 0, 2.5)
+		await frames(12)
+		var zombies: Array = living.call()
+		check(zombies.size() == 1 and not is_instance_valid(corpse), "it stirs when the player comes near")
+		if zombies.size() != 1:
+			continue
+		var zombie: Zombie = zombies[0]
+		check(zombie.state == Zombie.State.RISING and not zombie.met, "but the minimap waits until it is up")
+		zombie.stagger(0.5, Vector3.BACK)
+		check(not zombie.is_staggered(), "a blow does not make it reel yet")
+		await frames(int(zombie._rise_left * 60.0) + 2)
+		check(zombie.state == Zombie.State.CHASING and zombie.met, "then it comes for the player")
+		check(is_instance_valid(dead), "and one that is truly dead stays down")
+		zombie.free()
+		dead.free()
+
+	# Killed halfway up.
+	player.global_position = Vector3(0, 0, 2.5)
+	lay_corpse(game, Vector3.ZERO, "rise_back", true)
+	await frames(40)
+	var rising: Zombie = living.call()[0]
+	rising.take_damage(999.0, Vector3.FORWARD * 3.0)
+	await frames(260)
+	var ragdoll: Ragdoll = get_nodes_in_group("ragdolls")[-1]
+	check(living.call().is_empty() and ragdoll.lies_at().y < 0.45, "one killed while getting up falls back (%.2f m up)" % ragdoll.lies_at().y)
+
+	# Behind the front wall of the house, which is at z = -8.
+	player.global_position = Vector3(-6, 0, -6.8)
+	var behind := lay_corpse(game, Vector3(-6, 0, -9.5), "rise_side", true)
+	behind.wake_range = Corpse.WAKE_RANGE.y
+	await frames(60)
+	check(is_instance_valid(behind), "one behind a wall does not notice the player")
+	AdminMenu.invincible = false
+	game.free()
+
+
+## The minimap keeps quiet about zombies the player has not met.
+func test_minimap_met() -> void:
+	var original := root.size
+	root.size = Vector2i(844, 390)
+	var game := await new_game()
+	var zombie := keep_one_zombie(game)
+	var player: Player = game.player
+	player.global_position = Vector3.ZERO
+	zombie.global_position = Vector3(0, 0, -28) # north, off screen
+	zombie.met = false
+	await frames(30)
+	check(not zombie.met, "a zombie off screen has not been met")
+	zombie.hear_gunshot(Vector3(0, 0, -28), 5.0)
+	check(not zombie.met, "nor has one that only heard a shot")
+	zombie.state = Zombie.State.IDLE
+	zombie.global_position = Vector3(-6, 0, -9.5) # in the dark house
+	await frames(30)
+	check(not zombie.visible and not zombie.met, "nor one waiting in a dark house")
+	zombie.global_position = Vector3(9, 0, 0)
+	await frames(60)
+	check(zombie.state == Zombie.State.IDLE and zombie.met, "one on screen has")
+	zombie.global_position = Vector3(0, 0, -28)
+	await frames(30)
+	check(zombie.met, "and stays met when it is out of sight again")
+	root.size = original
 	game.free()
 
 

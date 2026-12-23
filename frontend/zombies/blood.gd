@@ -27,6 +27,8 @@ const WALL_MASK := 0b1
 const HELD_SPEED := 0.12
 ## How far a blow's burst has already opened when that begins, in seconds.
 const HEAD_START := 0.03
+## Room floors and rugs lie a little above the ground, and blood goes on top.
+const INDOORS := 0.02
 ## The floor above the player is hidden, and so is the blood on it.
 const ABOVE := 2.7
 ## After a long frame the blood carries on from where it was seen last.
@@ -196,7 +198,7 @@ func _put(kind: Kind, at: Vector3, velocity: Vector3, size: float, life: float, 
 
 ## The floor under a point no higher than a chest.
 func _floor_at(point: Vector3) -> float:
-	return town.height_at(point + Vector3.DOWN) if town and town.building_at(point) >= 0 else 0.0
+	return town.height_at(point + Vector3.DOWN) + INDOORS if town and town.building_at(point) >= 0 else 0.0
 
 
 ## How far spatter can go before it would show on the other side of a wall.

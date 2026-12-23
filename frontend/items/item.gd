@@ -16,6 +16,12 @@ func is_weapon() -> bool:
 	return false
 
 
+## How many cells of the bag it takes, across and down. Slots of the hotbar hold
+## one thing whatever its size.
+func bag_size() -> Vector2i:
+	return Vector2i.ONE
+
+
 ## Every item there is, found by looking, so a new file needs no list to be kept.
 static func all() -> Array[Item]:
 	var items: Array[Item] = []

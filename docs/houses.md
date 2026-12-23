@@ -60,6 +60,7 @@ Rooms not named here stay empty for now.
 - **Office:** a desk with a computer and an office chair, against a wall or looking out into the room, and usually bookshelves. Shops, offices and schools get the same, with more desks in big rooms.
 - **Kitchen:** a row of counters with a fridge, a stove and a sink, along one wall, round a corner or on two walls. Bigger kitchens get more counters, and most of those with room get an island with stools or a small table.
 - **Extras:** bookshelves in offices, bedrooms and living and family rooms, an armchair in some of these, and sometimes a desk in a bedroom.
+- **Rugs:** three flat pictures, Persian, braided and round, or striped. They lie in most bedrooms and living and family rooms, in front of the couch, across the foot of a double bed or beside a single one. Nothing has to make way for them, and people walk over them.
 
 All furniture is drawn 10% bigger than it was modelled. `SIZE` in `furniture.gd` changes all of it at once.
 

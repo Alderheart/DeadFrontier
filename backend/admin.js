@@ -3,6 +3,7 @@
 //   GET /api/stats  -> { lists: [{ id, stats, things }], history } (tuning.js)
 //   PUT /api/stats  <- { id: { stat: value } }, answered like GET
 //   GET /icons/{weapon id}.png
+//   GET /zombies/{type id}.png   frames of it walking (frontend/tools/draw_zombies.gd)
 //
 // It does not ask who you are. It listens on a port of its own that nothing but
 // the Cloudflare tunnel can reach, and Cloudflare lets only Mark through. So never
@@ -20,6 +21,7 @@ const FILES = {
 };
 // A published build has its own copies (deploy/pack.sh). A checkout has the game's.
 const ICON_FOLDERS = ['admin/icons', '../frontend/guns', '../frontend/items'].map((folder) => path.join(__dirname, folder));
+const ZOMBIE_FOLDERS = [path.join(__dirname, 'admin/zombies')];
 const HEADERS = {
   'Cache-Control': 'no-cache',
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -35,8 +37,8 @@ function sendJson(response, status, value) {
   send(response, status, JSON.stringify(value), 'application/json');
 }
 
-function icon(name) {
-  const file = ICON_FOLDERS.map((folder) => path.join(folder, name)).find((at) => fs.existsSync(at));
+function picture(folders, name) {
+  const file = folders.map((folder) => path.join(folder, name)).find((at) => fs.existsSync(at));
   return file ? fs.readFileSync(file) : null;
 }
 
@@ -62,8 +64,8 @@ function createAdmin(tuning, readJson) {
         const [file, type] = FILES[pathname];
         return send(response, 200, fs.readFileSync(path.join(__dirname, 'admin', file)), type);
       }
-      const picture = pathname.match(/^\/icons\/([a-z0-9_]+\.png)$/);
-      const found = picture && icon(picture[1]);
+      const wanted = pathname.match(/^\/(icons|zombies)\/([a-z0-9_]+\.png)$/);
+      const found = wanted && picture(wanted[1] === 'icons' ? ICON_FOLDERS : ZOMBIE_FOLDERS, wanted[2]);
       if (found) return send(response, 200, found, 'image/png');
       return sendJson(response, 404, { error: 'not found' });
     } catch (error) {
