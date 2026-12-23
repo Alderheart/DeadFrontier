@@ -273,4 +273,5 @@ func _spawn_zombie(at: Vector3, from: RandomNumberGenerator) -> void:
 func _on_player_died() -> void:
 	state = State.DEAD
 	touch.enabled = false
-	hud.show_game_over(run_seed)
+	# Let the body hit the ground first. R restarts at once, for the impatient.
+	get_tree().create_timer(PlayerModel.DYING_TIME, false).timeout.connect(hud.show_game_over.bind(run_seed))

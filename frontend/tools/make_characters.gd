@@ -35,6 +35,8 @@ const SIDES := {"R": 1.0, "L": -1.0}
 const BALL := Vector3(0, -0.09, -0.12)
 
 const KEYS_PER_LOOP := 20
+## As long as PlayerModel.DYING_TIME.
+const DYING_SECONDS := 1.3
 
 # Pixel-art palettes, dark to light.
 const SKIN := ["8a5a40", "a8714f", "c58d67", "dba67e", "ebbf98"]
@@ -181,10 +183,14 @@ func _player() -> void:
 
 	var animations := {}
 	animations["idle-loop"] = _animate(2.8, func(t: float) -> Dictionary: return _player_idle_pose(t))
-	# One walk for each way the player can move while aiming ahead, clockwise from forward.
+	# One of each for every way the player can move while aiming ahead, clockwise
+	# from forward. "run_aim" is for shooting on the run.
 	for i in 8:
-		animations["walk_%d-loop" % (i * 45)] = _animate(1.0, _player_walk_pose.bind(deg_to_rad(i * 45.0)))
-	animations["dead"] = _animate(0.1, func(_t: float) -> Dictionary: return _dead_pose())
+		var way := deg_to_rad(i * 45.0)
+		animations["walk_%d-loop" % (i * 45)] = _animate(1.0, _player_walk_pose.bind(way))
+		animations["run_%d-loop" % (i * 45)] = _animate(1.0, _player_run_pose.bind(way, false))
+		animations["run_aim_%d-loop" % (i * 45)] = _animate(1.0, _player_run_pose.bind(way, true))
+	animations["die"] = _animate(DYING_SECONDS, _player_dying_pose, 40)
 	_save("player", s, animations, {"Pistol": gun})
 
 
@@ -455,6 +461,40 @@ func _player_idle_pose(t: float) -> Dictionary:
 
 ## `way` is the direction of travel, clockwise from where the player aims.
 func _player_walk_pose(t: float, way: float) -> Dictionary:
+	var bounce := cos(t * TAU * 2.0 - 0.9)
+	var pose := _striding_pose(t, way, 7.0, 9.0, func(phase: float) -> Dictionary:
+		return _step(phase, 0.32, 0.30, -0.50, 0.24, 48.0))
+	pose.hips = Vector3(0, -0.055 - bounce * 0.022, 0)
+	pose.arms = _player_arms(Vector3(sin(t * TAU) * 0.008, -bounce * 0.014, 0))
+	return pose
+
+
+## Longer strides than the walk, with knees and heels up, a deeper lean, and
+## both feet off the ground between steps. Unless shooting, the gun is pulled in
+## to the chest and swings with the shoulders.
+func _player_run_pose(t: float, way: float, aiming: bool) -> Dictionary:
+	var swing := sin(t * TAU + 0.4)
+	var bounce := cos(t * TAU * 2.0 - 0.9)
+	var pose := _striding_pose(t, way, 13.0, 13.0, func(phase: float) -> Dictionary:
+		return _step(phase, 0.25, 0.36, -0.60, 0.40, 62.0))
+	pose.hips = Vector3(0, -0.085 - bounce * 0.042, 0)
+	if aiming:
+		pose.arms = _player_arms(Vector3(swing * 0.012, -bounce * 0.022, 0))
+		return pose
+	# Leaning into it moves the chest, and the arms go with it.
+	var carried := Vector3(sin(way), 0, -cos(way)) * 0.08
+	var sway := Vector3(swing * 0.055, absf(swing) * 0.02 - bounce * 0.03, swing * 0.02)
+	pose.chest_turn = pose.chest_turn * _turn(0, swing * 10.0)
+	pose.arms = {
+		"R": {"at": Vector3(0.055, 1.13, -0.27) + carried + sway, "pole": Vector3(1, -0.55, 0.5), "turn": _turn(-16, 14.0 + swing * 12.0) * _pointing_hand()},
+		"L": {"at": Vector3(-0.045, 1.115, -0.29) + carried + sway, "pole": Vector3(-1, -0.55, 0.5), "turn": _turn(-16, -24.0 + swing * 12.0) * _pointing_hand()},
+	}
+	return pose
+
+
+## What walking and running share: the lean, the twist of the hips and the legs.
+## `step` gives a foot's place for its part of the loop.
+func _striding_pose(t: float, way: float, lean_degrees: float, twist: float, step: Callable) -> Dictionary:
 	var travel := Vector3(sin(way), 0, -cos(way))
 	# The hips turn towards the way the legs go, or away from it when backing up.
 	var turn := wrapf(way, -PI, PI)
@@ -462,32 +502,92 @@ func _player_walk_pose(t: float, way: float) -> Dictionary:
 		turn = wrapf(turn + PI, -PI, PI)
 	turn *= -0.55
 	var hips := Basis(Vector3.UP, turn)
-	var swing := sin(t * TAU + 0.4) * 9.0 * cos(way)
-	var bounce := cos(t * TAU * 2.0 - 0.9)
-	var lean := Basis(Vector3.UP.cross(travel), deg_to_rad(7.0))
+	var swing := sin(t * TAU + 0.4) * twist * cos(way)
+	var lean := Basis(Vector3.UP.cross(travel), deg_to_rad(lean_degrees))
 	var pose := {
-		"hips": Vector3(0, -0.055 - bounce * 0.022, 0), "hips_turn": lean * hips * _turn(0, swing, sin(t * TAU) * 3.0),
+		"hips_turn": lean * hips * _turn(0, swing, sin(t * TAU) * 3.0),
 		"chest_turn": lean * _turn(-6, -swing * 0.4), "head_turn": _turn(-3),
-		"arms": _player_arms(Vector3(sin(t * TAU) * 0.008, -bounce * 0.014, 0)),
 		"legs": {},
 	}
 	for side: String in SIDES:
 		var phase := fposmod(t + (0.5 if side == "L" else 0.0), 1.0)
-		var foot := _step(phase, 0.32, 0.30, -0.50, 0.24, 48.0)
+		var foot: Dictionary = step.call(phase)
 		var flex := cos(way + turn) # feet roll less when stepping sideways
 		var base: Vector3 = travel * foot.along + hips * Vector3(SIDES[side] * 0.075, 0, 0)
 		pose.legs[side] = _placed_foot(base, foot.lift, hips, foot.pitch * flex)
 	return pose
 
 
-func _dead_pose() -> Dictionary:
-	return {
-		"hips": Vector3.ZERO, "hips_turn": Basis(), "chest_turn": _turn(0, 0, 4), "head_turn": _turn(0, 35, 8),
+## The player is knocked back, buckles onto the knees, then topples forward and
+## lies face down with the gun still in hand.
+func _player_dying_pose(t: float) -> Dictionary:
+	var standing := _player_idle_pose(0.0)
+	var hit := _player_idle_pose(0.0)
+	hit.merge({
+		"hips": Vector3(0, -0.05, 0.05), "hips_turn": _turn(8, -8), "chest_turn": _turn(20, 12), "head_turn": _turn(26, -6),
 		"arms": {
-			"R": {"at": Vector3(0.58, 1.50, 0.06), "pole": Vector3(0.3, -1, 0), "turn": _turn(0, 0, 110)},
-			"L": {"at": Vector3(-0.50, 1.02, 0.05), "pole": Vector3(-1, 0.6, 0), "turn": _turn(0, 0, -45)}},
-		"legs": {"R": _standing("R", 0.22, 0.02, -30), "L": {"at": Vector3(-0.20, 0.17, -0.04), "turn": _turn(-25, 35)}},
+			"R": _hand(Vector3(0.24, 1.32, -0.34), Vector3(0.8, -1, 0.2), Vector3(0.1, 0.3, -1), Vector3.UP),
+			"L": _hand(Vector3(-0.30, 1.22, -0.30), Vector3(-0.8, -1, 0.2), Vector3(-0.5, 0.2, -1), Vector3.UP)}}, true)
+	var buckling := {
+		"hips": Vector3(0, -0.22, 0.05), "hips_turn": _turn(-4, -4), "chest_turn": _turn(-20, 6, 6), "head_turn": _turn(-34, 0, 6),
+		"arms": {
+			"R": _hand(Vector3(0.33, 0.84, -0.20), Vector3(0.6, 0, 1), Vector3(0.1, -1, -0.5), Vector3(0, 0.5, -1)),
+			"L": _hand(Vector3(-0.05, 1.00, -0.25), Vector3(-1, -0.4, 0.2), Vector3(1, 0.1, -0.1), Vector3.UP)},
+		"legs": {"R": {"at": Vector3(0.13, 0.15, 0.17), "turn": _turn(-38, -8)}, "L": {"at": Vector3(-0.12, 0.13, 0.06), "turn": _turn(-28, 6)}},
 	}
+	var kneeling := {
+		"hips": Vector3(0, -0.425, 0.06), "hips_turn": _turn(-2, 2), "chest_turn": _turn(-26, 5, 7), "head_turn": _turn(-46, 0, 8),
+		"arms": {
+			"R": _hand(Vector3(0.32, 0.46, -0.14), Vector3(0.6, 0, 1), Vector3(0.1, -1, -0.6), Vector3(0, 0.6, -1)),
+			"L": _hand(Vector3(-0.27, 0.46, -0.16), Vector3(-0.6, 0, 1), Vector3(0, -1, -0.1), Vector3(0, 0, -1))},
+		"legs": {"R": {"at": Vector3(0.12, 0.13, 0.35), "turn": _turn(-135, -6), "knee": Vector3(0.15, -0.3, -1)}, "L": {"at": Vector3(-0.13, 0.13, 0.33), "turn": _turn(-135, 8), "knee": Vector3(-0.15, -0.3, -1)}},
+	}
+	var tipping := kneeling.duplicate(true)
+	tipping.hips = Vector3(0, -0.43, 0.02)
+	tipping.hips_turn = _turn(-16, 2)
+	tipping.chest_turn = _turn(-44, 4, 5)
+	var lying := {
+		"hips": Vector3(0, -0.765, -0.26), "hips_turn": _turn(-90, 0, 0), "chest_turn": _turn(-90) * _turn(0, -4, -6), "head_turn": _turn(-90) * _turn(0, 66, -8),
+		"arms": {
+			"R": _hand(Vector3(0.44, 0.055, -0.94), Vector3(1, 0.35, 0.3), Vector3(0.35, 0, -1), Vector3.LEFT),
+			"L": _hand(Vector3(-0.50, 0.055, -0.52), Vector3(-1, 0.35, -0.6), Vector3(-0.5, 0, 1), Vector3.DOWN)},
+		"legs": {
+			"R": {"at": Vector3(0.15, 0.13, 0.55), "turn": _turn(-155, 0, 0), "knee": Vector3(0.5, -0.7, 0)},
+			"L": {"at": Vector3(-0.24, 0.13, 0.36), "turn": _turn(-155, 0, 0), "knee": Vector3(-1, 0.05, 0)}},
+	}
+	var bouncing := lying.duplicate(true)
+	bouncing.hips += Vector3(0, 0.025, 0)
+	bouncing.chest_turn = _turn(-86) * _turn(0, -4, -6)
+	# [when, pose, how it gets there: over 1 speeds up like a fall, under 1 slows down]
+	return _between_poses(t * DYING_SECONDS, [[0.0, standing, 1.0], [0.10, hit, 0.6], [0.36, buckling, 1.3],
+		[0.56, kneeling, 1.6], [0.70, tipping, 0.8], [0.98, lying, 1.9], [1.06, bouncing, 0.6], [1.18, lying, 1.6], [2.0, lying, 1.0]])
+
+
+## A hand at `at`, with the fingers along `fingers` and the thumb towards `thumb`.
+func _hand(at: Vector3, elbow: Vector3, fingers: Vector3, thumb: Vector3) -> Dictionary:
+	return {"at": at, "pole": elbow, "turn": _aim(fingers, thumb, Vector3.FORWARD)}
+
+
+func _between_poses(at: float, keys: Array) -> Dictionary:
+	for i in range(1, keys.size()):
+		if at <= keys[i][0]:
+			var share := inverse_lerp(keys[i - 1][0], keys[i][0], at)
+			return _mix(keys[i - 1][1], keys[i][1], pow(share, keys[i][2]))
+	return keys[-1][1]
+
+
+func _mix(from: Dictionary, to: Dictionary, share: float) -> Dictionary:
+	var mixed := {}
+	for key: String in to:
+		var b: Variant = to[key]
+		var a: Variant = from.get(key, b)
+		if b is Dictionary:
+			mixed[key] = _mix(a, b, share)
+		elif b is Basis:
+			mixed[key] = Basis(Quaternion((a as Basis).orthonormalized()).slerp(Quaternion((b as Basis).orthonormalized()), share))
+		else:
+			mixed[key] = a.lerp(b, share)
+	return mixed
 
 
 func _zombie_idle_pose(t: float) -> Dictionary:
@@ -575,7 +675,7 @@ func _solve(pose: Dictionary) -> Dictionary:
 		turns["hand." + side] = arm.turn
 		var leg: Dictionary = pose.legs[side]
 		var knee: Vector3 = leg.turn * Vector3.FORWARD
-		_bend(turns, at, "hips", ["thigh." + side, "shin." + side, "foot." + side], leg.at, Vector3(knee.x, 0, knee.z).normalized() + pose.hips_turn * Vector3.FORWARD, Vector3.FORWARD)
+		_bend(turns, at, "hips", ["thigh." + side, "shin." + side, "foot." + side], leg.at, leg.get("knee", Vector3(knee.x, 0, knee.z).normalized() + pose.hips_turn * Vector3.FORWARD), Vector3.FORWARD)
 		turns["foot." + side] = leg.turn
 	var local := {}
 	for bone: String in BONES:
@@ -611,7 +711,7 @@ func _aim(to: Vector3, pole: Vector3, rest_pole: Vector3) -> Basis:
 
 # --- Saving ---
 
-func _animate(seconds: float, pose_at: Callable) -> Animation:
+func _animate(seconds: float, pose_at: Callable, keys := KEYS_PER_LOOP) -> Animation:
 	var animation := Animation.new()
 	animation.length = seconds
 	animation.loop_mode = Animation.LOOP_LINEAR
@@ -621,8 +721,8 @@ func _animate(seconds: float, pose_at: Callable) -> Animation:
 		animation.track_set_path(tracks[bone], NodePath("Skeleton3D:" + _bone_name(bone)))
 	var hips := animation.add_track(Animation.TYPE_POSITION_3D)
 	animation.track_set_path(hips, NodePath("Skeleton3D:hips"))
-	for key in KEYS_PER_LOOP + 1:
-		var t := float(key) / KEYS_PER_LOOP
+	for key in keys + 1:
+		var t := float(key) / keys
 		var solved := _solve(pose_at.call(t))
 		for bone: String in BONES:
 			animation.rotation_track_insert_key(tracks[bone], t * seconds, solved.turns[bone])

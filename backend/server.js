@@ -7,8 +7,9 @@
 //   GET /api/entrances/14/{x}/{y}.json -> { available, points: [[lat, lon, kind]] }
 //     (marked doors, plus single trees with kind "tree")
 //       doors marked in OpenStreetMap inside a tile, from Overpass
-//   GET /api/overture/14/{x}/{y}.json -> { available, buildings, fences, places }
-//     building types, heights and floors, fences and businesses from Overture
+//   GET /api/overture/14/{x}/{y}.json -> { available, buildings, fences, places, street }
+//     building types, heights and floors, fences, businesses and street objects
+//     (traffic lights, stop signs, crossings...) from Overture
 //   GET /api/canopy/14/{x}/{y}.json  -> { available, grid, values }
 //     percent tree canopy on a grid over the tile, from USFS NLCD (canopy.js)
 //
@@ -301,4 +302,7 @@ const server = http.createServer(async (request, response) => {
   }
 });
 
-server.listen(PORT, HOST, () => console.log(`Dead Frontier backend on http://${HOST}:${PORT}`));
+server.listen(PORT, HOST, () => {
+  console.log(`Dead Frontier backend on http://${HOST}:${PORT}`);
+  overture.addMissingStreet();
+});

@@ -15,12 +15,20 @@ const MUZZLE_REACH := 0.8
 const HIT_MASK := 0b101 # world and zombies
 const AIM_ASSIST_DEGREES := 12.0
 const TRACER_TIME := 0.05
+## How long the gun stays raised once it could fire again, in seconds.
+const GUN_UP_TIME := 0.25
 ## A tap this close to a zombie on screen, in pixels, is meant for it.
 const TAP_RADIUS := 45.0
 ## A tap waits this long for the gun to be ready, and keeps the player facing it.
 const TAP_TIME := 0.3
 ## Zombies on the stairs this close, in meters, are shot at up or down the slope.
 const STAIRS_REACH := 9.0
+## How far the dead body reaches from where the player stood, in meters: ahead
+## to the hands, and back to the feet.
+const BODY_AHEAD := 1.35
+const BODY_BEHIND := 0.75
+## What a falling body should not end up inside: walls, trees, railings and fences.
+const FALL_MASK := 0b10001
 
 @export var max_health := 100.0
 @export var speed := 5.4
@@ -78,6 +86,8 @@ func _ready() -> void:
 	# The tracer jumps from shot to shot. Smoothing it would draw a streak between them.
 	tracer.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	ammo = gun.magazine_size
+	model.walk_speed = speed
+	model.run_speed = speed * sprint_boost
 
 
 func _physics_process(delta: float) -> void:
@@ -123,6 +133,9 @@ func _physics_process(delta: float) -> void:
 		var hit: Variant = _under_screen(mouse, camera)
 		if hit != null:
 			aim_at(hit)
+
+	# The gun stays up a moment after a shot, or a single tap would hardly raise it.
+	model.aiming = can_fire and holding_gun and (firing or _cooldown > -GUN_UP_TIME)
 
 	if is_reloading():
 		_reload_left -= delta
@@ -269,8 +282,53 @@ func take_damage(amount: float) -> void:
 	if health == 0.0:
 		set_physics_process(false)
 		tracer.hide()
-		model.fall()
+		var way := _way_to_fall()
+		model.die(way.x, way.y)
 		died.emit()
+
+
+## Finds room for the body to lie: straight ahead if it fits there, or else the
+## nearest way round that does. Returns the turn from straight ahead and the
+## slope of the ground that way, both in radians.
+func _way_to_fall() -> Vector2:
+	var best := Vector2.ZERO
+	var most_room := -1.0
+	for degrees: float in [0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180]:
+		var ahead := (-global_basis.z).rotated(Vector3.UP, deg_to_rad(degrees))
+		var front := _room_along(ahead, BODY_AHEAD)
+		var back := _room_along(-ahead, BODY_BEHIND)
+		var room := front + back
+		if room > most_room + 0.01:
+			most_room = room
+			var climb := _ground_along(ahead, front).y - _ground_along(-ahead, back).y
+			best = Vector2(deg_to_rad(degrees), atan2(climb, maxf(room, 0.1)))
+	return best
+
+
+## How far a body can lie that way before something solid, measured for both shoulders.
+func _room_along(way: Vector3, reach: float) -> float:
+	var room := reach
+	for side: float in [-0.3, 0.3]:
+		var from := global_position + way.cross(Vector3.UP) * side
+		var to := _ground_along(way, reach) + way.cross(Vector3.UP) * side
+		var query := PhysicsRayQueryParameters3D.create(from + Vector3.UP * 0.5, to + Vector3.UP * 0.5, FALL_MASK)
+		var hit := get_world_3d().direct_space_state.intersect_ray(query)
+		if hit:
+			var offset: Vector3 = hit.position - from
+			offset.y = 0.0
+			room = minf(room, offset.length())
+	return room
+
+
+## The ground `reach` meters along, followed in short steps so that it stays on
+## the same stairs or floor.
+func _ground_along(way: Vector3, reach: float) -> Vector3:
+	var at := global_position
+	for i in 5:
+		at += way * reach / 5.0
+		if town:
+			at.y = town.height_at(at)
+	return at
 
 
 func heal(amount: float) -> void:
