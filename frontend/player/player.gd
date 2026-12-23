@@ -18,11 +18,11 @@ const AIM_ASSIST_DEGREES := 12.0
 const TRAIL_COUNT := 6
 ## How long the gun stays raised once it could fire again, in seconds.
 const GUN_UP_TIME := 0.25
-## The aim stick turns the player from its first push and fires near the end of
-## its reach, as a share of it. Firing stops a little closer in, so that a thumb
-## held right at the edge does not stutter.
-const FIRE_PUSH := 0.85
-const FIRE_KEEP := 0.75
+## The aim stick turns the player from its first push and fires only at the
+## end of its reach. These are shares of it: just under all of it, to allow for
+## rounding, and where firing stops, so that a trembling thumb does not stutter.
+const FIRE_PUSH := 0.99
+const FIRE_KEEP := 0.95
 ## A tap this close to a zombie on screen, in pixels, is meant for it.
 const TAP_RADIUS := 45.0
 ## A tap waits this long for the gun to be ready, and keeps the player facing it.
