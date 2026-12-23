@@ -7,24 +7,22 @@ signal died
 enum State { IDLE, INVESTIGATING, CHASING }
 enum Kind { MALE, FEMALE, FAT_MALE, FAT_FEMALE }
 
-## In hits from the M1911: two, one, four and three. From the G19: three, two, six and four.
-const MAX_HEALTH := {Kind.MALE: 35.0, Kind.FEMALE: 18.0, Kind.FAT_MALE: 70.0, Kind.FAT_FEMALE: 45.0}
-## How often each turns up, next to the others. One zombie in five is fat.
-const SHARES := {Kind.MALE: 4, Kind.FEMALE: 4, Kind.FAT_MALE: 1, Kind.FAT_FEMALE: 1}
+## Each kind's stats as the game holds them. Use type_of(), which has the backend's.
+const TYPES := {
+	Kind.MALE: preload("res://zombies/types/man.tres"),
+	Kind.FEMALE: preload("res://zombies/types/woman.tres"),
+	Kind.FAT_MALE: preload("res://zombies/types/fat_man.tres"),
+	Kind.FAT_FEMALE: preload("res://zombies/types/fat_woman.tres"),
+}
 
-const ATTACK_RANGE := 1.3
-const ATTACK_INTERVAL := 0.8
 ## Of its body, as in the scene.
 const RADIUS := 0.44
 ## After reeling, it needs this long before it can claw at the player again.
 const STAGGER_REST := 0.35
 ## How quickly being pushed back wears off: higher is quicker.
 const PUSH_FADE := 7.0
-const NOTICE_RANGE := 7.5
 ## Building walls block a zombie's view. Crates are low enough to see over.
 const WALL_MASK := 0b1000
-## The pause between noticing the player and running at them.
-const REACTION_TIME := 0.4
 ## How close to a gunshot's spot counts as having got there.
 const SEARCH_REACHED := 2.0
 ## A zombie that cannot get to a gunshot's spot gives up after this long.
@@ -40,13 +38,15 @@ var target: Player
 var town: Town
 ## Set while the ground under the zombie is not built.
 var frozen := false
-## Set these two before adding the zombie to the scene.
+## Set these three before adding the zombie to the scene.
 var kind := Kind.MALE
 ## Which of ZombieModel.WALKS it uses, for as long as it exists.
 var walk := 0
+## Where between its type's slowest and fastest it is, from -1 to 1.
+var pace := 0.0
+var type: ZombieType
 var max_health := 0.0
-var speed := 2.5
-var damage := 10.0
+var speed := 0.0
 var health := 0.0
 var state := State.IDLE
 var _cooldown := 0.0
@@ -65,15 +65,36 @@ var _search_left := 0.0
 @onready var model: ZombieModel = $Visual
 
 
-## Picks a kind at random, by SHARES.
+## A kind's stats, with the backend's numbers once they are in.
+static func type_of(which: Kind) -> ZombieType:
+	# A copy, so the file's own numbers stay as they are.
+	var its_type: ZombieType = TYPES[which].duplicate()
+	its_type.use_stats(ServedStats.of(its_type.id))
+	return its_type
+
+
+## Picks a kind at random, by their shares.
 static func random_kind(from: RandomNumberGenerator) -> Kind:
-	return SHARES.keys()[from.rand_weighted(PackedFloat32Array(SHARES.values()))]
+	var shares := PackedFloat32Array()
+	for which: Kind in TYPES:
+		shares.append(type_of(which).share)
+	# -1 when every share is 0.
+	return TYPES.keys()[maxi(from.rand_weighted(shares), 0)]
+
+
+## Takes the backend's stats, which can arrive once it is already standing about.
+## A zombie that is hurt stays as hurt as it was.
+func refresh_type() -> void:
+	var hurt := max_health - health
+	type = type_of(kind)
+	max_health = type.health
+	health = maxf(max_health - hurt, 1.0)
+	speed = type.speed_at(pace)
 
 
 func _ready() -> void:
 	add_to_group("zombies")
-	max_health = MAX_HEALTH[kind]
-	health = max_health
+	refresh_type()
 	model.become(kind, walk)
 	rotation.y = randf_range(-PI, PI)
 
@@ -100,11 +121,11 @@ func _physics_process(delta: float) -> void:
 	if state == State.INVESTIGATING:
 		_investigate(delta)
 		return
-	if global_position.distance_to(target.global_position) <= ATTACK_RANGE:
-		model.attack()
+	if global_position.distance_to(target.global_position) <= type.attack_range:
+		model.attack(type.attack_interval)
 		if _cooldown <= 0.0:
-			_cooldown = ATTACK_INTERVAL
-			target.take_damage(damage)
+			_cooldown = type.attack_interval
+			target.take_damage(type.damage)
 		return
 	_walk_to(target.global_position, delta)
 
@@ -156,7 +177,7 @@ func hear_gunshot(at: Vector3, hearing_range: float) -> void:
 
 ## Stops for a moment, facing `toward`, with a mark overhead.
 func _react(mark: String, color: Color, toward: Vector3) -> void:
-	_reaction = REACTION_TIME
+	_reaction = type.reaction_time
 	_repath = 0.0
 	alert_mark.text = mark
 	alert_mark.modulate = color
@@ -175,7 +196,7 @@ func _investigate(delta: float) -> void:
 
 
 func _notices_target() -> bool:
-	return global_position.distance_to(target.global_position) <= NOTICE_RANGE and _can_see_target()
+	return global_position.distance_to(target.global_position) <= type.notice_range and _can_see_target()
 
 
 func _can_see_target() -> bool:

@@ -16,7 +16,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
-			"test_street_objects", "test_models", "test_zombie_kinds", "test_running_and_dying", "test_holding", "test_melee", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
+			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_melee", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -195,10 +195,10 @@ func test_zombies_idle_until_close() -> void:
 	var zombie := keep_one_zombie(game)
 	var player: Player = game.player
 	player.global_position = Vector3.ZERO
-	zombie.global_position = Vector3(0, 0, Zombie.NOTICE_RANGE + 0.5)
+	zombie.global_position = Vector3(0, 0, zombie.type.notice_range + 0.5)
 	await frames(30)
 	check(zombie.state == Zombie.State.IDLE, "just out of range, it stays idle")
-	zombie.global_position = Vector3(0, 0, Zombie.NOTICE_RANGE - 0.5)
+	zombie.global_position = Vector3(0, 0, zombie.type.notice_range - 0.5)
 	await frames(2)
 	check(zombie.state == Zombie.State.CHASING and zombie.alert_mark.visible, "in range, it notices")
 	await frames(60 * 40)
@@ -221,7 +221,7 @@ func test_hearing() -> void:
 	var zombie := keep_one_zombie(game)
 	var player: Player = game.player
 	var hearing: float = player.gun.hearing_range
-	check(hearing > Zombie.NOTICE_RANGE, "a gunshot carries further than sight")
+	check(hearing > zombie.type.notice_range, "a gunshot carries further than sight")
 	player.global_position = Vector3.ZERO
 	player.aim_at(Vector3(-5, 0, 0)) # away from the zombie
 	zombie.global_position = Vector3(0, 0, hearing + 0.5)
@@ -250,7 +250,7 @@ func test_hearing() -> void:
 	while zombie.state == Zombie.State.INVESTIGATING:
 		await physics_frame
 	check(zombie.state == Zombie.State.CHASING and zombie.alert_mark.text == "!", "it chases once it sees the player")
-	check(zombie.global_position.distance_to(player.global_position) > Zombie.NOTICE_RANGE - 0.5, "as soon as they are in sight")
+	check(zombie.global_position.distance_to(player.global_position) > zombie.type.notice_range - 0.5, "as soon as they are in sight")
 	game.free()
 
 	# Sound goes through walls, unlike sight.
@@ -1899,26 +1899,25 @@ func test_gun_stats() -> void:
 	var game := await new_game()
 	var player: Player = game.player
 	check(is_equal_approx(player.gun.knockback(), 5.0), "the M1911 throws bodies at 5 m/s")
-	var served := GunStats.new()
+	var served := ServedStats.new()
 	game.add_child(served)
 	served.loaded.connect(player.refresh_gun)
 	served.read("<html>Bad gateway</html>")
 	check(player.gun.damage == 18.0 and player.ammo == 7, "a broken answer changes nothing")
-	served.read('{"guns": [{"id": "m1911", "name": "Test gun", "type": "rifle", "damage": 40, "magazine_size": 20, "power": 6, "accuracy": 8, "ammo_type": ".308"}]}')
+	served.read('{"guns": [{"id": "m1911", "name": "Test gun", "type": "rifle", "damage": 40, "magazine_size": 20, "power": 6, "accuracy": 8, "ammo_type": ".308", "fire_interval": 0.1, "reload_time": 2.5, "hearing_range": 40}]}')
 	await process_frame
 	await process_frame # the first one comes before the panel redraws
 	var gun := player.gun
-	check(gun.name == "Test gun" and gun.type == "rifle" and gun.damage == 40.0 and gun.power == 6.0 and gun.accuracy == 8.0 and gun.ammo_type == ".308", "the backend's stats are used")
+	check(gun.name == "Test gun" and gun.type == "rifle" and gun.damage == 40.0 and gun.power == 6.0 and gun.accuracy == 8.0 and gun.ammo_type == ".308" and gun.fire_interval == 0.1 and gun.reload_time == 2.5 and gun.hearing_range == 40.0, "the backend's stats are used")
 	check(game.hud.gun_panel.ammo.text == "20 / 20", "a full magazine stays full at its new size")
 	player.ammo = 15
-	served.read('{"guns": [{"id": "m1911", "damage": -5, "magazine_size": 10, "power": 99, "accuracy": -3}]}')
-	check(player.ammo == 10 and gun.damage == 40.0 and gun.power == 10.0 and gun.accuracy == 1.0, "a smaller magazine holds less, and senseless numbers are not used")
+	served.read('{"guns": [{"id": "m1911", "damage": -5, "magazine_size": 10, "power": 99, "accuracy": -3, "reload_time": 0}]}')
+	check(player.ammo == 10 and gun.damage == 40.0 and gun.power == 10.0 and gun.accuracy == 1.0 and gun.reload_time == 2.5, "a smaller magazine holds less, and senseless numbers are not used")
 	game.free()
 	game = await new_game()
 	check(game.player.gun.magazine_size == 10 and game.player.ammo == 10, "the next run starts with them")
 	game.free()
-	GunStats._by_id = {}
-	GunStats._read = {}
+	ServedStats._by_id = {}
 
 
 func test_accuracy() -> void:
@@ -2408,7 +2407,7 @@ func test_zombie_kinds() -> void:
 	var hits := {}
 	for kind: Zombie.Kind in Zombie.Kind.values():
 		for gun: String in ["m1911", "g19"]:
-			hits[[kind, gun]] = ceili(Zombie.MAX_HEALTH[kind] / load("res://guns/%s.tres" % gun).damage)
+			hits[[kind, gun]] = ceili(Zombie.type_of(kind).health / load("res://guns/%s.tres" % gun).damage)
 	check(hits.values() == [2, 3, 1, 2, 4, 6, 3, 4], "women take fewer hits than men, and fat zombies more than others, with either gun (%s)" % [hits.values()])
 
 	# A foot on the ground must move back as fast as the zombie moves on, or it skates.
@@ -2425,7 +2424,7 @@ func test_zombie_kinds() -> void:
 					return not clips.has_animation(clip) or clips.get_animation(clip).loop_mode == Animation.LOOP_NONE)
 				check(missing.is_empty(), "%s has every animation (missing: %s)" % [Zombie.Kind.keys()[kind], missing])
 				check(clips.has_animation("hit") and clips.get_animation("hit").loop_mode == Animation.LOOP_NONE, "and reels once when hit")
-				check(is_equal_approx(clips.get_animation("attack").length, Zombie.ATTACK_INTERVAL), "one loop of its attack goes with one hit")
+				check(is_equal_approx(clips.get_animation("attack").length, Zombie.type_of(kind).attack_interval), "one loop of its attack goes with one hit")
 			model.walk(2.5)
 			await frames(20)
 			for foot: String in ["foot_R", "foot_L"]:
@@ -2442,6 +2441,41 @@ func test_zombie_kinds() -> void:
 				var middle := speeds[speeds.size() / 2]
 				check(absf(middle - 2.5) < 0.3, "%s %s keeps its %s planted (%.2f m/s)" % [Zombie.Kind.keys()[kind], ZombieModel.WALKS.keys()[walk], foot, middle])
 			model.free()
+	game.free()
+
+
+func test_zombie_stats() -> void:
+	# The backend's own file, so the copies the game falls back on cannot drift from it.
+	var listed: Array = JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../backend/zombies.json")))
+	var ids := listed.map(func(stats: Dictionary) -> String: return stats.id)
+	check(ids == Zombie.TYPES.values().map(func(type: ZombieType) -> String: return type.id), "the game and the backend have the same types (%s)" % [ids])
+	for stats: Dictionary in listed:
+		var type: ZombieType = load("res://zombies/types/%s.tres" % stats.id)
+		for key: String in stats:
+			check(type.get(key) == stats[key], "the %s's %s is the same in both (%s, %s)" % [stats.id, key, type.get(key), stats[key]])
+
+	var game := await new_game()
+	game._clear_zombies()
+	var player: Player = game.player
+	player.max_health = 1000.0
+	player.health = 1000.0
+	var man := dummy(game, player.global_position + Vector3(3.0, 0, 0))
+	man.take_damage(5.0)
+	var served := ServedStats.new()
+	game.add_child(served)
+	served.loaded.connect(game._use_stats)
+	served.read('{"zombies": [{"id": "man", "health": 100, "speed": 5, "speed_variation": 0, "damage": 3, "attack_interval": 0.4, "attack_range": 2, "share": 0}, {"id": "woman", "health": -1, "share": 0}, {"id": "fat_man", "share": 0}]}')
+	check(man.max_health == 100.0 and man.health == 95.0 and man.speed == 5.0, "a zombie already there takes the backend's stats, and stays as hurt as it was")
+	check(Zombie.type_of(Zombie.Kind.FEMALE).health == 18.0, "senseless stats are not used")
+	check(Zombie.TYPES[Zombie.Kind.MALE].health == 35.0, "and the game's own copy is left alone")
+	var rng := RandomNumberGenerator.new()
+	check(range(50).all(func(_i: int) -> bool: return Zombie.random_kind(rng) == Zombie.Kind.FAT_FEMALE), "types with a share of 0 never turn up")
+	man.set_physics_process(true)
+	man.alert()
+	await frames(60 * 4)
+	var lost := 1000.0 - player.health
+	check(lost >= 18.0 and lost <= 30.0 and is_zero_approx(fmod(lost, 3.0)), "it hits as hard and as often as they say (%.0f in 4 s)" % lost)
+	ServedStats._by_id = {}
 	game.free()
 
 
@@ -2746,13 +2780,12 @@ func test_melee_stats() -> void:
 	var game := await new_game()
 	var player: Player = game.player
 	player.put_item(1, load("res://items/hammer.tres"))
-	var served := GunStats.new()
+	var served := ServedStats.new()
 	game.add_child(served)
 	served.loaded.connect(player.refresh_gun)
 	served.read('{"melee": [{"id": "hammer", "damage": 33, "weight": 2}]}')
 	check(player.items[1].damage == 33.0 and player.items[1].weight == 2.0, "the backend's stats reach a weapon already carried")
-	GunStats._by_id = {}
-	GunStats._read = {}
+	ServedStats._by_id = {}
 	game.free()
 
 

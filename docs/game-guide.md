@@ -10,7 +10,8 @@ You are dropped on a real street. The map streams in around you from OpenStreetM
 flowchart LR
   OFM[OpenFreeMap, Overpass, Overture] --> BE[backend<br/>server.js, overture.js]
   BE <--> DB[(SQLite<br/>store.js)]
-  BE -->|/api/guns, /api/melee| P
+  BE -->|/api/guns, /api/melee, /api/zombies| P
+  A[Admin site<br/>admin.js] -->|changes stats| DB
   P <-->|/api/players| BE
   BE -->|/api| ML[MapLoader<br/>downloads tiles]
   ML --> T[Town<br/>streams the world]
@@ -82,7 +83,7 @@ The categories planned for weapons, and what the game lacks for them, are in [we
 
 `player.gd` moves, aims, shoots and reloads. A gun is a `Gun` resource in `frontend/guns/`; add one by adding a `.tres` file and an entry with the same `id` in `backend/guns.json`. A shot is an instant ray, turned a little at random by the gun's `accuracy` (`Gun.stray()`), and then every zombie is told about the noise.
 
-`GunStats` asks the backend for the stats of guns and melee weapons while the map loads, and `Player.refresh_gun()` takes them over. They can arrive after the run has started, so read `player.gun` when you need it and keep no copies. Without a backend the numbers in the `.tres` file count.
+`ServedStats` asks the backend for the stats of guns, melee weapons and zombies at the start of each run, while the map loads. `Player.refresh_gun()` and `Zombie.refresh_type()` take them over. They can have been changed on the [admin site](../backend/README.md#admin-site), so the numbers in the files are only what they start out with. They can arrive after the run has started, so read `player.gun` when you need it and keep no copies. Without a backend the numbers in the `.tres` file count.
 
 **Health, energy, thirst and hunger** (`Player.VITALS`) live in `player.gd`, which changes them. `PlayerRecord` sends them to the backend every five seconds and at death, and on a page load it gives back what was saved before the run starts. If the backend never answered, that run is not saved, so as not to replace values it still has. The game never waits on the backend for them during a run. The maximums and how fast thirst and hunger go come from `backend/vitals.json`. `VitalBars` draws them.
 
@@ -106,7 +107,8 @@ stateDiagram-v2
   INVESTIGATING --> IDLE: finds nobody
 ```
 
-- Seeing takes distance (`NOTICE_RANGE`) and a clear line past walls and trees. Hearing takes only distance.
+- A type's stats are a `ZombieType` in `zombies/types/`, with a copy in `backend/zombies.json`. `zombie.type` holds them for one zombie, with the backend's numbers; `Zombie.type_of()` gives them for a kind.
+- Seeing takes distance (`notice_range`) and a clear line past walls and trees. Hearing takes only distance.
 - They move along `Town.find_path()`, worked out about four times a second. Without a path they head straight for the target.
 - Paths are points seen from above, even up stairs. Each floor number has its own navigation map, and `find_path()` joins them at the stairs.
 - `kind` (man, woman, or a fat one of either) and `walk` are drawn from the chunk's seed when `main.gd` spawns them. `ZombieModel.become()` then puts on the body, so `zombie.tscn` has no model of its own.
@@ -200,8 +202,9 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | A way for zombies to walk | A pose in `make_characters.gd` and its stride in `ZombieModel.WALKS`. `test_zombie_kinds` fails if the feet skate |
 | Bones or the size of the zombie models | `PARTS` in `ragdoll.gd` |
 | What a tile's extras hold | Both ends: `server.js`, `overture.js` or `canopy.js`, and `MapLoader` with `WorldMap.add_tile()` |
-| A gun's stats | `backend/guns.json` and its `.tres` file must agree (`test_gun_stats`). A new stat goes in `guns.js`, `Gun` and `Gun.use_stats()` |
-| A melee weapon's stats | `backend/melee.json` and its `.tres` file must agree (`test_melee_stats`). A new stat goes in `melee.js`, `MeleeWeapon` and `MeleeWeapon.use_stats()` |
+| A type of zombie's stats | `backend/zombies.json` and its `.tres` file must agree (`test_zombie_stats`). A new stat goes in `STATS` in `zombies.js`, `ZombieType` and `ZombieType.use_stats()` |
+| A gun's stats | `backend/guns.json` and its `.tres` file must agree (`test_gun_stats`). A new stat goes in `STATS` in `guns.js`, `Gun` and `Gun.use_stats()` |
+| A melee weapon's stats | `backend/melee.json` and its `.tres` file must agree (`test_melee_stats`). A new stat goes in `STATS` in `melee.js`, `MeleeWeapon` and `MeleeWeapon.use_stats()` |
 | The rows or columns of `plants.png`, or the number of grass tiles | `make_textures.gd` against `PlantBed.SHEET` and its rows, and `Town.GRASS_TILES` |
 | Health, energy, thirst or hunger, or a new one | `backend/vitals.json` and the numbers in `player.gd` must agree (`test_vitals`). A new one also goes in `IDS` in `vitals.js`, `Player.VITALS` and `VitalBars.BARS`, with an icon in `make_controls.gd` |
 | The map layers read | `WorldMap.LAYERS`; layers not listed are never decoded |
@@ -211,7 +214,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 
 ## Tests
 
-`frontend/tests/run_tests.gd` plays the real game without a screen. Map tests use one saved tile of Zelienople, Pennsylvania, so they need no network. Set `game.world` to test a map you make yourself. There are no backend tests; the build only checks that it starts and keeps a player's values.
+`frontend/tests/run_tests.gd` plays the real game without a screen. Map tests use one saved tile of Zelienople, Pennsylvania, so they need no network. Set `game.world` to test a map you make yourself. There are no backend tests; the build only checks that it starts, keeps a player's values and serves a stat changed on the admin site.
 
 ## Known leftovers
 

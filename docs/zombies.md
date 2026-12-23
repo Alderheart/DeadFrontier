@@ -12,11 +12,11 @@ Every type's model must hold every clip marked "yes", under exactly this name. A
 | `walk_lurch` | yes | 1 s, loops | Walking to a noise or chasing | Both arms out, the right foot dragging |
 | `walk_stagger` | yes | 1 s, loops | The same | Legs wide, arms dangling, the body swinging from side to side |
 | `walk_limp` | yes | 1 s, loops | The same | Hunched, a stiff left leg trailing, one arm reaching |
-| `attack` | yes | 0.8 s, loops | The player is within `Zombie.ATTACK_RANGE` | Two raking swipes, one with each arm |
+| `attack` | yes | 0.8 s, loops | The player is within its type's `attack_range` | Two raking swipes, one with each arm |
 | `hit` | yes | 0.6 s, once | A melee weapon hits it and it lives | Head and chest snap round and back, the arms fly up, and it catches itself on a step back. Not to be confused with `walk_stagger`, which is a way of walking |
 
 - **Walks:** each zombie is given one of the three at random and keeps it, so every type needs all three. Playback speeds up or slows down to match how fast the zombie moves.
-- **Attack:** as long as `Zombie.ATTACK_INTERVAL`, so that one loop goes with one hit. Change them together. The damage is timed by `zombie.gd`, not by the clip.
+- **Attack:** sped up or slowed down to last as long as its type's `attack_interval`, so that one loop goes with one hit. The damage is timed by `zombie.gd`, not by the clip.
 - **Hit:** stretched to last as long as the weapon staggers (`MeleeWeapon.stagger_time()`). The zombie turns to face the player, is pushed back by `zombie.gd` and can do nothing else. Another hit starts it over. Guns do not play it.
 - **Death has no clip.** The body becomes a [ragdoll](game-guide.md#dead-zombies-ragdollgd) from whatever pose it was in.
 - **Noticing the player or a shot has no clip.** It stands in `idle` for a moment under a "!" or "?".
@@ -27,10 +27,11 @@ If it has the same skeleton, it gets all the animations for free: only its body 
 
 1. **Body:** in `frontend/tools/make_characters.gd`, copy `_zombie_female()` as a start, and call the new function from `_init()`. End it with `_save(name, s, _zombie_animations())`. Many zombies are on a phone's screen at once, so stay near the present 850 to 1,050 triangles and one 128 × 256 texture.
 2. **Files:** run the script, then the import, as its header says. Give the model a material like `zombie_female.tres`, and point to it from the `.glb.import` file as `zombie_female.glb.import` does.
-3. **Code:** add it to `Kind`, `MAX_HEALTH` and `SHARES` (how often it turns up) in `zombie.gd`, and to `BODIES` and `HEIGHTS` in `zombie_model.gd`.
-4. **Test:** add how many hits it takes to `test_zombie_kinds`.
+3. **Stats:** a `.tres` file in `frontend/zombies/types/` and an entry with the same `id` in `backend/zombies.json`. `share` is how often it turns up. It then appears on the admin site by itself.
+4. **Code:** add it to `Kind` and `TYPES` in `zombie.gd`, and to `BODIES` and `HEIGHTS` in `zombie_model.gd`.
+5. **Test:** add how many hits it takes to `test_zombie_kinds`.
 
-All types share the same speed, damage and collision shape for now. One that differs in those needs code for it.
+All types share the same collision shape for now. One that differs in that needs code for it.
 
 ## Changing or adding animations
 
