@@ -74,6 +74,7 @@ Mark tuned these by eye. Do not change them as a side effect.
 
 - Changes start in the repo and go through a pull request. Merging one builds the game and puts it live.
 - The game and the backend live in one repo, in `frontend/` and `backend/`.
+- Files are grouped by what they are about, and the docs say where each kind goes ([folders.md](folders.md)).
 - SQLite is the backend's storage for now.
 
 ## Our own choices
