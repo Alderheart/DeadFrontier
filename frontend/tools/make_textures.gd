@@ -1,5 +1,5 @@
 extends SceneTree
-## Makes the ground textures in res://textures. Run:
+## Makes the ground textures in res://map. Run:
 ##   tools/godot.sh --script res://tools/make_textures.gd
 ##
 ## Each texture is 64 x 64 pixels, drawn as pixel art from a small palette, and
@@ -11,12 +11,12 @@ const SIZE := 64
 
 
 func _init() -> void:
-	_save("grass", _grass(), [Color("2f4424"), Color("38512a"), Color("415d2f"), Color("4b6a34"), Color("56763b"), Color("638444")])
-	_save("asphalt", _asphalt(), [Color("55595d"), Color("5e6266"), Color("676b6e"), Color("707477"), Color("7d8083"), Color("95989a")])
-	_save("concrete", _concrete(), [Color("6e6a62"), Color("7a766d"), Color("858178"), Color("8f8b82"), Color("9a968c")])
-	_save("sidewalk", _sidewalk(), [Color("4a4842"), Color("6e6a62"), Color("7a766d"), Color("858178"), Color("8f8b82"), Color("9a968c"), Color("a5a197")])
-	_save("leaves", _leaves(), [Color("1c2a16"), Color("2c4222"), Color("3b5a2c"), Color("4c7036"), Color("5e8540"), Color("7a9e52")])
-	_save("bark", _bark(), [Color("2a2018"), Color("3a2c20"), Color("4a3a2c"), Color("5a4734"), Color("6b573f")])
+	_save("ground/grass", _grass(), [Color("2f4424"), Color("38512a"), Color("415d2f"), Color("4b6a34"), Color("56763b"), Color("638444")])
+	_save("ground/asphalt", _asphalt(), [Color("55595d"), Color("5e6266"), Color("676b6e"), Color("707477"), Color("7d8083"), Color("95989a")])
+	_save("ground/concrete", _concrete(), [Color("6e6a62"), Color("7a766d"), Color("858178"), Color("8f8b82"), Color("9a968c")])
+	_save("ground/sidewalk", _sidewalk(), [Color("4a4842"), Color("6e6a62"), Color("7a766d"), Color("858178"), Color("8f8b82"), Color("9a968c"), Color("a5a197")])
+	_save("trees/leaves", _leaves(), [Color("1c2a16"), Color("2c4222"), Color("3b5a2c"), Color("4c7036"), Color("5e8540"), Color("7a9e52")])
+	_save("trees/bark", _bark(), [Color("2a2018"), Color("3a2c20"), Color("4a3a2c"), Color("5a4734"), Color("6b573f")])
 	quit()
 
 
@@ -168,6 +168,6 @@ func _save(texture_name: String, values: PackedFloat32Array, palette: Array) -> 
 		for x in SIZE:
 			var v := (final[y * SIZE + x] - low) / (high - low)
 			image.set_pixel(x, y, palette[clampi(int(v * palette.size()), 0, palette.size() - 1)])
-	var path := "res://textures/%s.png" % texture_name
+	var path := "res://map/%s.png" % texture_name
 	image.save_png(path)
 	print("made ", path)

@@ -1,0 +1,36 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://zombies/zombie.gd" id="1"]
+[ext_resource type="Script" path="res://zombies/zombie_model.gd" id="model_script"]
+
+[sub_resource type="CapsuleShape3D" id="shape"]
+radius = 0.44
+height = 1.98
+
+[node name="Zombie" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 23
+motion_mode = 1
+script = ExtResource("1")
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.99, 0)
+shape = SubResource("shape")
+
+[node name="Visual" type="Node3D" parent="."]
+transform = Transform3D(1.1, 0, 0, 0, 1.1, 0, 0, 0, 1.1, 0, 0, 0)
+script = ExtResource("model_script")
+
+[node name="OnScreen" type="VisibleOnScreenEnabler3D" parent="."]
+aabb = AABB(-1, 0, -1, 2, 2.2, 2)
+enable_node_path = NodePath("../Visual")
+
+[node name="Alert" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, 0)
+visible = false
+billboard = 1
+no_depth_test = true
+modulate = Color(1, 0.35, 0.25, 1)
+outline_size = 24
+font_size = 160
+text = "!"
