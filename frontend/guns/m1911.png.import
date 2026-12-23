@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://e10aq0lb11qq"
-path="res://.godot/imported/pistol.svg-ca36fc71e4bd017ac028ce8f980c3869.ctex"
+uid="uid://ivdslwglsmvb"
+path="res://.godot/imported/m1911.png-3974ff9bd6d00d35308b4c71ea9d612f.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://guns/pistol.svg"
-dest_files=["res://.godot/imported/pistol.svg-ca36fc71e4bd017ac028ce8f980c3869.ctex"]
+source_file="res://guns/m1911.png"
+dest_files=["res://.godot/imported/m1911.png-3974ff9bd6d00d35308b4c71ea9d612f.ctex"]
 
 [params]
 
@@ -41,6 +41,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false
