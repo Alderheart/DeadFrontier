@@ -38,7 +38,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Sidewalks are made up where the map lacks them.** They must connect crosswalks, must not overlap a building, and run along roads. Mark asked for more rules like these; all of them are listed in [`sidewalk_maker.gd`](../frontend/map/ground/sidewalk_maker.gd).
 - Trees grow on ordinary streets as well as in parks. Use mapped trees where there are any. How many grow follows map data on real tree cover.
 - Houses get rooms from a set of rules drawn from real houses, written so more can be added. Rooms suit the size and use of the building, and every building with more than one floor gets stairs. Stairs are objects the player walks up to reach another floor. The rules are in [houses.md](houses.md).
-- Rooms are furnished by what they are: a table and chairs in a dining room, a bed and nightstand in a bedroom, a couch and a TV on its stand in a living room. Couches come in many variations. Other kinds of room stay empty for now.
+- Rooms are furnished by what they are: a table and chairs in a dining room, a bed and nightstand in a bedroom, a couch and a TV on its stand in a living room, a sink and toilet in a half bath, and a shower as well in a full one. Couches come in many variations. Other kinds of room stay empty for now.
 - The inside of a building stays dark until the player goes in.
 - OpenFreeMap is the base map, with Overture's details layered on top.
 - For testing, Illinois and North Carolina are loaded ahead of time.
@@ -81,6 +81,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 Mark tuned these by eye. Do not change them as a side effect.
 
+- Furniture is 10% bigger than first built, because it looked a bit small to Mark.
 - Real places are drawn at twice life size (`WorldMap.SCALE`), so buildings are not dwarfed by the player.
 - The player and zombies are 10% bigger and 10% slower than first built. Mark wanted both changed together. He later made zombies alone 10% faster again.
 - Walls and doorways were made 30% bigger.

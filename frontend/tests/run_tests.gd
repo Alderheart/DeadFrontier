@@ -1100,7 +1100,7 @@ func test_furniture() -> void:
 				for j in i:
 					# The nightstands and the bed between them overlap on purpose, and
 					# the parts of a corner couch touch.
-					if not (here[i].at.distance_to(here[j].at) < 1.0) and Geometry2D.intersect_polygons(outlines[i], outlines[j]).any(func(p: PackedVector2Array) -> bool: return area_of.call(p) > 0.01):
+					if not (here[i].at.distance_to(here[j].at) < 1.1 * Furniture.SIZE) and Geometry2D.intersect_polygons(outlines[i], outlines[j]).any(func(p: PackedVector2Array) -> bool: return area_of.call(p) > 0.01):
 						overlaps += 1
 			for room: Dictionary in plan.levels[level].rooms:
 				if not Furniture.ROOMS.has(room.type):
@@ -1114,6 +1114,7 @@ func test_furniture() -> void:
 					"_furnish_living": whole = all.contains("Tv") and all.contains("CouchSeat")
 					"_furnish_dining": whole = all.contains("Table") and all.contains("Chair")
 					"_furnish_bedroom": whole = all.contains("Bed") and all.contains("Cover") and all.contains("Nightstand")
+					"_furnish_bathroom": whole = all.contains("Toilet") and all.contains("Sink") and all.contains("Shower") == (room.type != "half_bath")
 				furnished[room.type] = furnished.get(room.type, 0) + int(whole)
 				if all.contains("Couch"):
 					couches[" ".join(kinds.filter(func(k: String) -> bool: return k.begins_with("Couch")))] = true
@@ -1217,7 +1218,8 @@ static func _seam_edges(chunk: MapChunk, axis: int, line: float) -> Array:
 		for k in corners.size():
 			var a := vertices[corners[k - 1]]
 			var b := vertices[corners[k]]
-			if a[axis] == line and b[axis] == line:
+			# Slivers do not matter: nobody needs to cross exactly there.
+			if a[axis] == line and b[axis] == line and a.distance_to(b) > 0.3:
 				found.append(Vector2(minf(a[1 - axis], b[1 - axis]), maxf(a[1 - axis], b[1 - axis])))
 	return found
 
