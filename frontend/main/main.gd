@@ -71,6 +71,10 @@ func _ready() -> void:
 	admin.item_picked.connect(_give_item)
 	admin.touch_style_picked.connect(touch.set_style)
 	admin.opened_changed.connect(_fit_screen.unbind(1))
+	admin.opened_changed.connect(func(open: bool) -> void:
+		if open:
+			hud.inventory.close())
+	hud.inventory.opened_changed.connect(_on_inventory_toggled)
 	touch.blockers.append(admin.open_button)
 	touch.blockers.append(hud.hotbar)
 	touch.blockers.append(touch.sprint_button)
@@ -111,6 +115,8 @@ func _ready() -> void:
 	hud.set_health(player.health, player.max_health)
 	hud.gun_panel.player = player
 	hud.hotbar.player = player
+	hud.inventory.hotbar = hud.hotbar
+	hud.inventory.player = player
 	town.chunk_built.connect(_populate)
 	town.chunk_freed.connect(_empty)
 	var built: Array = town.chunks.keys()
@@ -190,7 +196,20 @@ func _give_item(item: Item) -> void:
 		admin.say("Wait until the map has loaded.")
 		return
 	var slot := hud.hotbar.give(item)
-	admin.say("%s is in slot %d, in your hand." % [player.held.name, slot + 1])
+	if slot == -1:
+		admin.say("There is no room for that. The bag is full.")
+	elif slot >= Player.HOTBAR_SLOTS:
+		admin.say("%s is in your bag." % player.items[slot].name)
+	elif slot < Player.WEAPON_SLOTS:
+		admin.say("%s is in slot %d, in your hand." % [player.items[slot].name, slot + 1])
+	else:
+		admin.say("%s is in slot %d." % [player.items[slot].name, slot + 1])
+
+
+func _on_inventory_toggled(open: bool) -> void:
+	# Lets go of the sticks, as the game will not see the thumbs leave them.
+	touch.enabled = not open
+	_fit_screen()
 
 
 func _admin_info() -> String:
@@ -219,7 +238,7 @@ func restart() -> void:
 func _fit_screen() -> void:
 	var window := get_window()
 	var upright := player.touch_mode and window.size.y > window.size.x
-	get_tree().paused = upright or (admin != null and admin.is_open())
+	get_tree().paused = upright or (admin != null and admin.is_open()) or hud.inventory.is_open()
 	hud.turn_phone.visible = upright
 	camera_rig.place_player(touch.player_at())
 	if player.touch_mode:

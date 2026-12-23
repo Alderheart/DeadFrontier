@@ -1,5 +1,5 @@
 extends SceneTree
-## Makes the pixel art for the touch controls and the minimap in res://ui. Run:
+## Makes the pixel art for the touch controls, hotbar, inventory and minimap in res://ui. Run:
 ##   tools/godot.sh --script res://tools/make_controls.gd
 ##
 ## The game draws each pixel TouchControls.PIXEL units wide. The plates are
@@ -35,6 +35,39 @@ const RUNNER: Array[String] = [
 	"............##....",
 ]
 
+## The left half of the bag; the right half mirrors it.
+## o outline, l light, m middle, d dark, s strap, b buckle.
+const BACKPACK: Array[String] = [
+	".........oooo",
+	"........ossss",
+	"........osooo",
+	"........oso..",
+	"......ooooooo",
+	"....oolllllll",
+	"...ollmmmmmmm",
+	"..olmmmmmmmmm",
+	"..olmmmmmmmmm",
+	"..olmmmmmmmmm",
+	"..olmmmmmmmmm",
+	"..olmmmmmmmmm",
+	"..ommmmmmmmmm",
+	"..omdddddddss",
+	"...ooooooooss",
+	"..olmmmmmmobb",
+	"oooommmmmmobs",
+	"odoommmmmmobb",
+	"omooddddddoss",
+	"omooooooooooo",
+	"omoolllllllll",
+	"omoommmmmmmmm",
+	"omoommmmmmmmm",
+	"omoommmmmmmmm",
+	"omoommmmmmmmm",
+	"odooddddddddd",
+	"ooooooooooooo",
+	"..odddddddddd",
+	"...oooooooooo",
+]
 const LETTERS := {
 	"N": ["#...#", "##..#", "#.#.#", "#..##", "#...#"],
 	"E": ["#####", "#....", "####.", "#....", "#####"],
@@ -86,6 +119,18 @@ func _init() -> void:
 	_stamp(sprint, RUNNER, YELLOW)
 	_outline(sprint, [YELLOW])
 	_save("sprint", sprint)
+
+	for chosen: bool in [false, true]:
+		var suffix := "_chosen" if chosen else ""
+		_save("slot_weapon" + suffix, _slot(Vector2i(48, 23), chosen))
+		_save("slot_item" + suffix, _slot(Vector2i(23, 23), chosen))
+	_save("bag", _backpack())
+	_save("inventory_panel", _panel())
+	var cross := _canvas(15)
+	_paint(cross, ICON, func(at: Vector2) -> bool:
+		return absf(absf(at.x) - absf(at.y)) < 1.1 and maxf(absf(at.x), absf(at.y)) < 5.0)
+	_outline(cross, [ICON])
+	_save("close", cross)
 
 	_save("minimap_frame", _minimap_frame())
 	_save("minimap_player", _minimap_arrows())
@@ -186,6 +231,74 @@ func _knob(image: Image) -> void:
 			else:
 				var shade := 0.25 if grit < 0.75 else (0.4 if grit < 0.94 else 0.55)
 				image.set_pixel(x, y, _steel(shade, 0.6))
+
+
+## How far a pixel is from the nearest edge of a picture with slanted corners.
+func _inward(at: Vector2i, extent: Vector2i, cut: int) -> int:
+	var far := extent - Vector2i.ONE - at
+	var side := mini(mini(at.x, far.x), mini(at.y, far.y))
+	return mini(side, mini(at.x, far.x) + mini(at.y, far.y) - cut)
+
+
+## A steel rim around a dark floor. The chosen one has a pale rim.
+func _slot(extent: Vector2i, chosen: bool) -> Image:
+	var image := Image.create(extent.x, extent.y, false, Image.FORMAT_RGBA8)
+	for y in extent.y:
+		for x in extent.x:
+			var inward := _inward(Vector2i(x, y), extent, 2)
+			var grit := _grit(x + 300, y)
+			if inward < 0:
+				continue
+			if inward == 0 or inward == 3:
+				image.set_pixel(x, y, Color(OUTLINE, 0.85))
+			elif inward < 3:
+				# Lit from above and the left, like the rest.
+				var lit := y < 3 or (x < 3 and y < extent.y - 3)
+				var shade := (0.62 if lit else 0.35) + (grit - 0.5) * 0.25
+				image.set_pixel(x, y, ICON.darkened(0.0 if lit else 0.2) if chosen else _steel(shade, 0.9))
+			else:
+				image.set_pixel(x, y, Color(STEEL[1 if chosen else 0] if grit < 0.88 else STEEL[2], 0.7 if chosen else 0.55))
+	return image
+
+
+## The inventory's plate. It is stretched to size by repeating its middle, so each
+## of its pixels is saved as large as the game draws them.
+func _panel() -> Image:
+	var extent := Vector2i.ONE * 48
+	var image := Image.create(extent.x, extent.y, false, Image.FORMAT_RGBA8)
+	for y in extent.y:
+		for x in extent.x:
+			var inward := _inward(Vector2i(x, y), extent, 4)
+			var grit := _grit(x + 400, y)
+			if inward < 0:
+				continue
+			if inward == 0 or inward == 4:
+				image.set_pixel(x, y, OUTLINE)
+			elif inward < 4:
+				var lit := y < 4 or (x < 4 and y < extent.y - 4)
+				image.set_pixel(x, y, _steel((0.62 if lit else 0.35) + (grit - 0.5) * 0.25, 1.0))
+			else:
+				image.set_pixel(x, y, Color(STEEL[0] if grit < 0.93 else STEEL[1], 0.94))
+	var large := int(TouchControls.PIXEL)
+	image.resize(extent.x * large, extent.y * large, Image.INTERPOLATE_NEAREST)
+	return image
+
+
+func _backpack() -> Image:
+	var colors := {"o": OUTLINE, "l": Color("a8835a"), "m": Color("86643f"), "d": Color("62472c"), "s": Color("463421"), "b": Color("c9ccc6")}
+	var half := BACKPACK[0].length()
+	var image := Image.create(half * 2, BACKPACK.size(), false, Image.FORMAT_RGBA8)
+	for y in BACKPACK.size():
+		for x in half * 2:
+			var mark := BACKPACK[y][mini(x, half * 2 - 1 - x)]
+			if mark == ".":
+				continue
+			var color: Color = colors[mark]
+			if mark in ["l", "m", "d"]:
+				# Darker towards the right, away from the light, and a little worn.
+				color = color.darkened(0.22 if x > half * 1.5 else 0.0).lightened(0.08 if _grit(x + 500, y) > 0.88 else 0.0)
+			image.set_pixel(x, y, color)
+	return image
 
 
 ## A steel rim around a hole for the map, with a plate for each compass letter.

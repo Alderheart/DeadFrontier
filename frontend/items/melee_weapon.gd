@@ -28,6 +28,10 @@ const ARM_REACH := 0.95
 @export_enum("blunt", "sharp") var damage_type := "blunt"
 
 
+func is_weapon() -> bool:
+	return true
+
+
 ## Seconds spent drawing the weapon back.
 func windup_time() -> float:
 	return 0.28 + 0.07 * weight
