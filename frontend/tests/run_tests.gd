@@ -1734,15 +1734,16 @@ func test_touch() -> void:
 	var toward := zombie.global_position - player.global_position
 	check(rad_to_deg((-player.global_basis.z).angle_to(toward)) < 3.0, "a small push of the right stick aims and assists")
 	check(player.ammo == full and not player.stick_firing and player.model.aiming, "with the gun up, but does not fire")
+	drag(1, Vector2(800, 400 - TouchControls.AIM_REACH * 0.95))
 	await frames(20)
-	check(player.ammo == full, "however long it is held")
+	check(player.ammo == full, "nor does a push that is almost all the way")
 	# The player has walked on, so put the zombie ahead again.
 	zombie.global_position = player.global_position + Vector3.FORWARD.rotated(Vector3.UP, 0.14) * 1.8
 	await frames(2)
 	drag(1, Vector2(800, 400 - TouchControls.AIM_REACH))
 	await frames(3)
 	check(zombie.health < zombie.max_health and player.ammo < full, "pushed all the way, it fires while moving")
-	drag(1, Vector2(800, 400 - TouchControls.AIM_REACH * 0.8))
+	drag(1, Vector2(800, 400 - TouchControls.AIM_REACH * 0.97))
 	await frames(1)
 	check(player.stick_firing, "a thumb slipping back a little keeps firing")
 	drag(1, Vector2(800, 370))
@@ -2188,6 +2189,9 @@ func test_melee() -> void:
 	var behind := dummy(game, here + Vector3(0, 0, 1.5))
 	var far := dummy(game, here + Vector3(0.3, 0, -3.5))
 	var full := front.health
+	player.aim_stick = Vector2.UP * 0.94
+	await frames(5)
+	check(not player.is_swinging(), "a push that is almost all the way does not swing")
 	player.aim_stick = Vector2.UP
 	await frames(2)
 	player.aim_stick = Vector2.ZERO
