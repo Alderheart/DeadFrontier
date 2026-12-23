@@ -24,7 +24,7 @@ flowchart LR
 
 ## Frontend
 
-Scripts are in `frontend/scripts/`, and the map's are in `scripts/map/`.
+Scripts are in `frontend/scripts/`, and the map's are in `scripts/map/`. They are about to move, and new files already go elsewhere: see [folders.md](folders.md).
 
 ### A run: `main.gd`
 
@@ -104,7 +104,7 @@ Generated files; change the script, not the output:
 | --- | --- |
 | `make_characters.gd`, with `model_sculptor.gd` | `models/*.glb` and their `.png` |
 | `make_street_objects.gd`, with `model_sculptor.gd` | `models/street_objects.glb` and its `.png`: one texture for every kind, so a chunk draws all its objects at once |
-| `make_cars.gd`, with `model_sculptor.gd` | `models/cars.glb` and its `.png`. Bodywork is grey with half its alpha, which `car.gdshader` tints with each car's color |
+| `make_cars.gd`, with `model_sculptor.gd` | `map/street/cars.glb` and its `.png`. Bodywork is grey with half its alpha, which `car.gdshader` tints with each car's color |
 | `make_textures.gd` | `textures/*.png` |
 | `make_controls.gd` | `ui/*.png`, the sticks, sprint button and tap marks |
 

@@ -12,8 +12,8 @@
 [ext_resource type="Shader" path="res://shaders/street_object.gdshader" id="street_object"]
 [ext_resource type="Shader" path="res://shaders/road_paint.gdshader" id="road_paint"]
 [ext_resource type="Texture2D" path="res://models/street_objects.png" id="street_objects"]
-[ext_resource type="Shader" path="res://shaders/car.gdshader" id="car"]
-[ext_resource type="Texture2D" path="res://models/cars.png" id="cars"]
+[ext_resource type="Shader" path="res://map/street/car.gdshader" id="car"]
+[ext_resource type="Texture2D" path="res://map/street/cars.png" id="cars"]
 
 [sub_resource type="Environment" id="env"]
 background_mode = 1

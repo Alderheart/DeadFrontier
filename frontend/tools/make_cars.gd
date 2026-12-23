@@ -1,12 +1,12 @@
 extends SceneTree
-## Makes the broken-down cars in res://models/cars.glb: a sedan and a pickup
+## Makes the broken-down cars in res://map/street/cars.glb: a sedan and a pickup
 ## truck, and a crashed one of each. Run:
 ##   tools/godot.sh --script res://tools/make_cars.gd
 ##   tools/godot.sh --import
 ##
 ## Like the street objects, they are flat-faced and share one pixel-art texture,
 ## cars.png. The bodywork is painted in greys with half its alpha, which tells
-## shaders/car.gdshader to tint it, so one model comes in every color.
+## map/street/car.gdshader to tint it, so one model comes in every color.
 ##
 ## Each car stands on the origin and faces -Z. Sizes are world units: about a
 ## quarter over life size, to match the player and the doubled streets. The
@@ -29,7 +29,7 @@ const BED := ["1d1f21", "282b2e", "34383b"]
 const SOOT := ["0e0e0f", "18181a", "242325"]
 
 const NONE := {}
-## Says "tint this" to the shader. See shaders/car.gdshader.
+## Says "tint this" to the shader. See map/street/car.gdshader.
 const TINTED := 0.5
 
 var _noise := FastNoiseLite.new()
@@ -399,7 +399,7 @@ func _loose_hood(s: Sculptor, hinge: Vector3, half: float, length: float, turn: 
 # --- Saving ---
 
 func _save(names: Array[String], meshes: Array[ArrayMesh], image: Image) -> void:
-	image.save_png("res://models/cars.png")
+	image.save_png("res://map/street/cars.png")
 	var material := StandardMaterial3D.new()
 	material.resource_name = "cars"
 	material.albedo_texture = ImageTexture.create_from_image(image)
@@ -420,6 +420,6 @@ func _save(names: Array[String], meshes: Array[ArrayMesh], image: Image) -> void
 	var state := GLTFState.new()
 	var error := document.append_from_scene(scene, state)
 	if error == OK:
-		error = document.write_to_filesystem(state, "res://models/cars.glb")
-	print("made res://models/cars.glb" if error == OK else "FAILED: %s" % error_string(error))
+		error = document.write_to_filesystem(state, "res://map/street/cars.glb")
+	print("made res://map/street/cars.glb" if error == OK else "FAILED: %s" % error_string(error))
 	scene.free()

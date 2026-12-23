@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://c0a6s41i8q1ng"
-path="res://.godot/imported/cars.glb-4836579d2c8007958ffd544e00485543.scn"
+path="res://.godot/imported/cars.glb-cfcab456a8d8430b94b1dd0f044839a0.scn"
 
 [deps]
 
-source_file="res://models/cars.glb"
-dest_files=["res://.godot/imported/cars.glb-4836579d2c8007958ffd544e00485543.scn"]
+source_file="res://map/street/cars.glb"
+dest_files=["res://.godot/imported/cars.glb-cfcab456a8d8430b94b1dd0f044839a0.scn"]
 
 [params]
 

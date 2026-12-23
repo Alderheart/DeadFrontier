@@ -7,7 +7,7 @@ extends RefCounted
 ## A car always lies wholly on its road, clear of crosswalks and walls. Trees,
 ## signs and sidewalks stand beside the road, so nothing has to make room for it.
 
-## Mesh in models/cars.glb -> how common it is.
+## Mesh in map/street/cars.glb -> how common it is.
 const KINDS := { "Sedan": 34, "Pickup": 26, "CrashedSedan": 22, "CrashedPickup": 18 }
 ## What people and bullets bump into, as [middle, half size, height] in the car's
 ## own space, seen from above: -Y is its front. The first is its footprint. Shots
@@ -158,5 +158,5 @@ static func mesh_of(some: Array) -> ArrayMesh:
 
 static func _part(kind: String) -> Array:
 	if _parts.is_empty():
-		_parts = StreetObjects.read_parts("res://models/cars.glb")
+		_parts = StreetObjects.read_parts("res://map/street/cars.glb")
 	return _parts[kind]

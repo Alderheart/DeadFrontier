@@ -41,8 +41,8 @@ const LEAVES := preload("res://textures/leaves.png")
 const BARK := preload("res://textures/bark.png")
 const STREET_OBJECT_SHADER := preload("res://shaders/street_object.gdshader")
 const STREET_OBJECTS := preload("res://models/street_objects.png")
-const CAR_SHADER := preload("res://shaders/car.gdshader")
-const CARS := preload("res://models/cars.png")
+const CAR_SHADER := preload("res://map/street/car.gdshader")
+const CARS := preload("res://map/street/cars.png")
 const ROAD_PAINT_SHADER := preload("res://shaders/road_paint.gdshader")
 
 var world: WorldMap
