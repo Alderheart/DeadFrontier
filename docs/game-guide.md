@@ -184,6 +184,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | Walls or doors | `wall_pieces()` feeds the mesh, colliders and navmesh. Also `Town.sight_angle()`, `building_walls.gdshader`, `offline_house.txt`, and the door marks in `_add_minimap` (`test_minimap_doors`) |
 | The floors or stairs of a house | `HousePlan.height_at()` for the living and `solid_floors()` for dead bodies |
 | Where streets, mapped sidewalks or crosswalks are drawn | `SidewalkMaker`, which lines up with all three, and `test_made_sidewalks` |
+| Something flat on the ground, or something tall | Flat things lie millimetres apart, at the heights in `MapChunk._add_roads()` and `_add_street_objects()`; give each its own or they flicker. The camera's `near` is 4 m to keep them apart, so nothing may come that close to it |
 | A kind of street object | Its class in `overture.js`, its mesh in `make_street_objects.gd`, and `KINDS`, `SOLIDS`, `REACH`, `KERB_GAP`, `WALL_GAP` and `LOW` in `street_objects.gd` |
 | A kind of car | Its mesh in `make_cars.gd`, and `KINDS` and `SOLIDS` in `cars.gd` |
 | A type of zombie, or an animation for them | [zombies.md](zombies.md) |

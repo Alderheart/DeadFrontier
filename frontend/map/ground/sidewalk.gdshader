@@ -19,6 +19,11 @@ void fragment() {
 	float along = UV2.x / width;
 	float slab = floor(along);
 	vec2 f = vec2(clamp((UV.x + 1.0) * 0.5, 0.0, 0.999), fract(along));
+	// Slivers at sharp bends squeeze a whole slab into a pixel or two, and its dark
+	// joints would show there as a row of dots.
+	if (fwidth(UV2.x) > width * 0.15) {
+		f.y = 0.5;
+	}
 	f = (floor(f * texture_pixels) + 0.5) / texture_pixels;
 	float h = hash(vec2(slab, UV2.y));
 	if (h > 0.5) {
@@ -30,4 +35,8 @@ void fragment() {
 	vec3 colour = texture(slab_texture, f).rgb * (0.93 + 0.12 * fract(h * 13.0));
 	ALBEDO = colour * tint.rgb;
 	ROUGHNESS = 0.95;
+	// The ground's triangles face down, so the moon does not light them and the
+	// tints are chosen for that. Where a sharp bend folds the path over, they face
+	// up instead and shone white. Light every part alike.
+	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, -1.0, 0.0, 0.0)).xyz);
 }
