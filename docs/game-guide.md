@@ -42,6 +42,8 @@ Everything random comes from `run_seed`. Each chunk's zombies are seeded by the 
 | `HousePlan` | Lays out one building: rooms, inner walls and stairs on each floor. The rules it follows are in `HouseRules` |
 | `Furniture` | Furnishes one building's rooms, once it has a plan |
 | `StreetObjects` | Turns the map's points for traffic lights, stop signs, crosswalks, benches and so on into objects at the kerb, a tile at a time |
+| `Cars` | Picks broken-down cars for the streets: which kind, its color and how it stopped, and whether it has room |
+| `PlaceSeed` | Random numbers fixed to a place on Earth, for everything made up |
 | `TreeKit` | Builds trees from parts. A kind of tree is a recipe in `SPECIES`, and `MIX` says which kinds grow where |
 | `MapChunk` | Builds one 64 m square of it: meshes, colliders, navmeshes, minimap |
 | `Town` | Decides which chunks exist, reads tiles, darkens buildings, finds paths |
@@ -58,6 +60,7 @@ Everything random comes from `run_seed`. Each chunk's zombies are seeded by the 
 - **Floors:** `level` 0 is the ground, and each one is `HousePlan.FLOOR_HEIGHT` higher. The floor is written into the mesh too (`UV.x`), and `Town` tells the shaders which one to show. The player and zombies take their height from `Town.height_at()` each step, not from gravity or by standing on colliders. An upper floor's collider is on layer 4 only, so it blocks zombies' sight and nothing else.
 - **Dark insides:** a black solid fills every building (`building_darkness.gdshader`) and fades for the one the player is in. `Town` also hides the zombies in the others.
 - **Trees:** `WorldMap.trees_in()` decides where they stand, with more of them where the tile's tree canopy is denser (`tree_density()`), and `TreeKit` decides what they look like. Their meshes are slow to make, so they are made ahead in idle frames (`prepare_tree_meshes()`).
+- **Cars:** `Cars.places()` collects a tile's candidates when it is read, and `WorldMap.cars_in(chunk)` keeps those with room once the tiles around are in. A car lies wholly on its street, so nothing beside the road has to make room for it.
 - **No network:** the game falls back to a small walled yard with one house, from `offline_house.txt`. Most tests run there.
 
 ### Player and guns
@@ -105,6 +108,7 @@ Generated files; change the script, not the output:
 | --- | --- |
 | `make_characters.gd`, with `model_sculptor.gd` | `models/player.glb`, `models/zombie.glb` (the man), `zombies/zombie_female.glb`, and their `.png` |
 | `make_street_objects.gd`, with `model_sculptor.gd` | `models/street_objects.glb` and its `.png`: one texture for every kind, so a chunk draws all its objects at once |
+| `make_cars.gd`, with `model_sculptor.gd` | `map/street/cars.glb` and its `.png`. Bodywork is grey with half its alpha, which `car.gdshader` tints with each car's color |
 | `make_furniture.gd`, with `model_sculptor.gd` | `map/houses/furniture.glb` and its `.png`. Cloth is painted pale and tinted in the game |
 | `make_textures.gd` | `textures/*.png` |
 | `make_controls.gd` | `ui/*.png`, the sticks, sprint button and tap marks |
@@ -140,7 +144,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 
 | Layer | Bit | On it | Stops |
 | --- | --- | --- | --- |
-| 1 world | 1 | Walls, tree trunks, crates | People and bullets |
+| 1 world | 1 | Walls, tree trunks, crates, cars | People and bullets |
 | 2 player | 2 | The player | Zombies |
 | 3 zombies | 4 | Zombies | People and bullets |
 | 4 house walls | 8 | Walls and trunks, as well as layer 1 | Zombies' sight |
@@ -160,6 +164,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | Walls or doors | `wall_pieces()` feeds the mesh, colliders and navmesh. Also `building_walls.gdshader`, `offline_house.txt`, and the door marks in `_add_minimap` (`test_minimap_doors`) |
 | The floors or stairs of a house | `HousePlan.height_at()` for the living and `solid_floors()` for dead bodies |
 | A kind of street object | Its class in `overture.js`, its mesh in `make_street_objects.gd`, and `KINDS`, `SOLIDS`, `REACH`, `KERB_GAP`, `WALL_GAP` and `LOW` in `street_objects.gd` |
+| A kind of car | Its mesh in `make_cars.gd`, and `KINDS` and `SOLIDS` in `cars.gd` |
 | A way for zombies to walk | A pose in `make_characters.gd` and its stride in `ZombieModel.WALKS`. `test_zombie_kinds` fails if the feet skate |
 | Bones or the size of the zombie models | `PARTS` in `ragdoll.gd` |
 | What a tile's extras hold | Both ends: `server.js`, `overture.js` or `canopy.js`, and `MapLoader` with `WorldMap.add_tile()` |

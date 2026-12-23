@@ -41,6 +41,8 @@ const LEAVES := preload("res://textures/leaves.png")
 const BARK := preload("res://textures/bark.png")
 const STREET_OBJECT_SHADER := preload("res://shaders/street_object.gdshader")
 const STREET_OBJECTS := preload("res://models/street_objects.png")
+const CAR_SHADER := preload("res://map/street/car.gdshader")
+const CARS := preload("res://map/street/cars.png")
 const FURNITURE_SHADER := preload("res://map/houses/furniture.gdshader")
 const FURNITURE := preload("res://map/houses/furniture.png")
 const ROAD_PAINT_SHADER := preload("res://shaders/road_paint.gdshader")
@@ -57,6 +59,7 @@ var floors_material := ShaderMaterial.new()
 var crown_material := ShaderMaterial.new()
 var darkness_material := ShaderMaterial.new()
 var street_objects_material := ShaderMaterial.new()
+var cars_material := ShaderMaterial.new()
 ## The zombies' navigation map. Each chunk adds its piece.
 var nav_map := RID()
 ## The same for each floor number, starting with nav_map for the ground.
@@ -138,6 +141,8 @@ func _ready() -> void:
 	sidewalk.set_shader_parameter("slab_texture", SIDEWALK)
 	street_objects_material.shader = STREET_OBJECT_SHADER
 	street_objects_material.set_shader_parameter("albedo_texture", STREET_OBJECTS)
+	cars_material.shader = CAR_SHADER
+	cars_material.set_shader_parameter("albedo_texture", CARS)
 	for level in HouseRules.MAX_FLOORS:
 		var material := ShaderMaterial.new()
 		material.shader = FURNITURE_SHADER
@@ -151,7 +156,7 @@ func _ready() -> void:
 	road_paint.shader = ROAD_PAINT_SHADER
 	_materials = { "walls": walls_material, "darkness": darkness_material, "floors": floors_material, "asphalt": asphalt, "paving": paving,
 			"land": land, "water": water, "trunk": trunk, "crown": crown_material, "sidewalk": sidewalk,
-			"street_objects": street_objects_material, "road_paint": road_paint }
+			"street_objects": street_objects_material, "cars": cars_material, "road_paint": road_paint }
 
 	# The ground goes on forever. It is one big square that follows the player.
 	_ground = MeshInstance3D.new()
@@ -410,6 +415,7 @@ func _physics_process(delta: float) -> void:
 	var player_drawn := player.get_global_transform_interpolated().origin
 	crown_material.set_shader_parameter("player_pos", player_drawn)
 	street_objects_material.set_shader_parameter("player_pos", player_drawn)
+	cars_material.set_shader_parameter("player_pos", player_drawn)
 	var camera := get_viewport().get_camera_3d()
 	if camera:
 		walls_material.set_shader_parameter("to_camera", Vector2(camera.global_basis.z.x, camera.global_basis.z.z).normalized())

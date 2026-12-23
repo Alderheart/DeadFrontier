@@ -461,14 +461,19 @@ static func outlines(object: Dictionary) -> Array[PackedVector2Array]:
 
 
 static func add_solids(body: StaticBody3D, object: Dictionary) -> void:
-	for solid: Array in SOLIDS[object.kind]:
+	add_boxes(body, SOLIDS[object.kind], object.at, object.turn)
+
+
+## Adds colliders for solid parts given as in SOLIDS, of something at a place.
+static func add_boxes(body: StaticBody3D, solids: Array, at: Vector2, turn: float) -> void:
+	for solid: Array in solids:
 		var shape := CollisionShape3D.new()
 		var box := BoxShape3D.new()
 		box.size = Vector3(solid[1].x * 2.0, solid[2], solid[1].y * 2.0)
 		shape.shape = box
-		var middle: Vector2 = object.at + solid[0].rotated(-object.turn)
+		var middle: Vector2 = at + solid[0].rotated(-turn)
 		shape.position = Vector3(middle.x, solid[2] / 2.0, middle.y)
-		shape.rotation.y = object.turn
+		shape.rotation.y = turn
 		body.add_child(shape)
 
 
