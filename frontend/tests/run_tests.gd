@@ -14,7 +14,7 @@ func _run() -> void:
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_real_map",
-			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
 			"test_street_objects", "test_models", "test_zombie_kinds", "test_running_and_dying", "test_holding", "test_melee", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
@@ -37,6 +37,7 @@ func new_game(seed_value := 7, world: WorldMap = null) -> Node3D:
 	game.world = world
 	root.add_child(game)
 	game.player.mouse_aim = false
+	game.player.gun.accuracy = 10.0 # so that no test hangs on a lucky shot
 	if not game.started:
 		await game.map_ready
 	await frames(3)
@@ -1903,21 +1904,51 @@ func test_gun_stats() -> void:
 	served.loaded.connect(player.refresh_gun)
 	served.read("<html>Bad gateway</html>")
 	check(player.gun.damage == 18.0 and player.ammo == 7, "a broken answer changes nothing")
-	served.read('{"guns": [{"id": "m1911", "name": "Test gun", "type": "rifle", "damage": 40, "magazine_size": 20, "power": 6, "ammo_type": ".308"}]}')
+	served.read('{"guns": [{"id": "m1911", "name": "Test gun", "type": "rifle", "damage": 40, "magazine_size": 20, "power": 6, "accuracy": 8, "ammo_type": ".308"}]}')
 	await process_frame
 	await process_frame # the first one comes before the panel redraws
 	var gun := player.gun
-	check(gun.name == "Test gun" and gun.type == "rifle" and gun.damage == 40.0 and gun.power == 6.0 and gun.ammo_type == ".308", "the backend's stats are used")
+	check(gun.name == "Test gun" and gun.type == "rifle" and gun.damage == 40.0 and gun.power == 6.0 and gun.accuracy == 8.0 and gun.ammo_type == ".308", "the backend's stats are used")
 	check(game.hud.gun_panel.ammo.text == "20 / 20", "a full magazine stays full at its new size")
 	player.ammo = 15
-	served.read('{"guns": [{"id": "m1911", "damage": -5, "magazine_size": 10, "power": 99}]}')
-	check(player.ammo == 10 and gun.damage == 40.0 and gun.power == 10.0, "a smaller magazine holds less, and senseless numbers are not used")
+	served.read('{"guns": [{"id": "m1911", "damage": -5, "magazine_size": 10, "power": 99, "accuracy": -3}]}')
+	check(player.ammo == 10 and gun.damage == 40.0 and gun.power == 10.0 and gun.accuracy == 1.0, "a smaller magazine holds less, and senseless numbers are not used")
 	game.free()
 	game = await new_game()
 	check(game.player.gun.magazine_size == 10 and game.player.ammo == 10, "the next run starts with them")
 	game.free()
 	GunStats._by_id = {}
 	GunStats._read = {}
+
+
+func test_accuracy() -> void:
+	var game := await new_game()
+	AdminMenu.invincible = true
+	game._clear_zombies()
+	var player: Player = game.player
+	player.set_physics_process(false)
+	seed(11)
+	# High above the yard, so that nothing else is in the way.
+	player.global_position = Vector3(0, 50, 0)
+	var hits := {}
+	for far: float in [4.0, 20.0]:
+		var zombie := dummy(game, Vector3(0, 50, -far))
+		await frames(2)
+		player.aim_at(zombie.global_position)
+		for accuracy: float in [10.0, 6.0, 1.0]:
+			player.gun.accuracy = accuracy
+			zombie.health = 1.0e6
+			for i in 200:
+				player.shoot()
+			hits[[far, accuracy]] = roundi((1.0e6 - zombie.health) / player.gun.damage)
+		zombie.free()
+	print("     hits out of 200 by [distance, accuracy]: %s" % hits)
+	check(hits[[4.0, 10.0]] == 200 and hits[[20.0, 10.0]] == 200, "accuracy 10 never misses")
+	check(hits[[4.0, 6.0]] == 200, "a pistol does not miss up close")
+	check(hits[[20.0, 6.0]] < 190 and hits[[20.0, 6.0]] > 80, "but sometimes does from far off")
+	check(hits[[20.0, 1.0]] < hits[[20.0, 6.0]] - 30, "and a less accurate gun misses more")
+	AdminMenu.invincible = false
+	game.free()
 
 
 func test_landscape() -> void:

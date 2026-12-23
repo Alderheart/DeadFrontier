@@ -9,7 +9,7 @@ node server.js            # listens on 127.0.0.1:8070
 | Route | What it returns |
 | --- | --- |
 | `GET /api/health` | `{ "ok": true }` |
-| `GET /api/guns` | `{ "guns": [...] }`, each with `id`, `name`, `type`, `damage`, `magazine_size`, `power` (1 to 10) and `ammo_type` |
+| `GET /api/guns` | `{ "guns": [...] }`, each with `id`, `name`, `type`, `damage`, `magazine_size`, `power` and `accuracy` (both 1 to 10) and `ammo_type` |
 | `GET /api/melee` | `{ "melee": [...] }`, each with `id`, `name`, `type`, `damage`, `length` (meters), `weight` (kilograms) and `damage_type` (`blunt` or `sharp`) |
 | `GET /api/players/{id}` | `{ "vitals", "saved" }`: the maximum of `health`, `energy`, `thirst` and `hunger` and how fast the last two run down, then the player's own values, or null for a new player |
 | `PUT /api/players/{id}` | Saves `{ "health", "energy", "thirst", "hunger" }` |

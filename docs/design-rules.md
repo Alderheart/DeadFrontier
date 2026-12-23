@@ -62,7 +62,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 ## Guns
 
 - Weapons come in seven categories, each filling a niche: pistols, melee, shotguns, rifles, SMGs, snipers and machine guns. SMGs, snipers and machine guns start mid-game. The plan, and what is not built yet, is in [weapons.md](weapons.md).
-- The backend holds each gun's stats and serves them to the game: name, type, damage, magazine size, power and ammo type.
+- The backend holds each gun's stats and serves them to the game: name, type, damage, magazine size, power, accuracy and ammo type.
 - The guns so far are the M1911 (.45, power 3) and the G19 (9mm, power 2). Magazines are the size of the real ones. The names are for now, and Mark will come back to damage.
 - Power goes from 1 to 10. It is how hard a shot knocks zombies back, and also how big the muzzle flash is and how thick the bullet trail is. The trail varies only slightly: none may look thick.
 - A shot has two parts: a muzzle flash at the gun, and a trail that flies ahead as a short moving line. The trail is not a ray across the screen, and not a physics object.
@@ -117,6 +117,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - A female zombie has 18 health and a male 35. She is also drawn 6% shorter.
 - A fat male has 70 health and a fat female 45: four and three hits from the M1911. One zombie in five is fat. They are as fast as the others.
 - The player starts with the M1911. It kills a male zombie in two hits and a female in one. The G19 takes three and two, but a full G19 kills more before reloading. Ammo type does nothing yet.
+- Accuracy goes from 1 to 10 and sets how far a shot can stray to either side of the aim; at 10 it never does. The M1911 has 6 and the G19 has 7: neither misses up close. Moving, sprinting and firing fast do not change it.
 - A swing is started the way a shot is, in both touch styles, and holding on swings again after each recovery. Once the strike starts, the player cannot turn until it is over, and the player walks slowly throughout.
 - Swings use the same energy bar as sprinting, which does not refill during them. A player who runs out must rest before swinging or sprinting again.
 - Thirst and hunger run down with time, a full bar in 25 and 40 minutes. For now nothing happens when they are empty, and there is nothing to eat or drink.

@@ -9,6 +9,10 @@ extends Item
 ## A gun of power 1 throws a killed zombie this fast, in meters a second, and one
 ## of power 10 ten times that. It puts the M1911, at 3, at 5 m/s.
 const KNOCKBACK_PER_POWER := 5.0 / 3.0
+## Each point of accuracy short of 10 lets a shot stray this much further to
+## either side, in degrees. At 6, one zombie across is missed now and then from
+## about 10 m, and about half the time from 25 m.
+const STRAY_PER_POINT := 0.75
 
 @export_group("Also in the backend")
 @export var type := ""
@@ -17,6 +21,8 @@ const KNOCKBACK_PER_POWER := 5.0 / 3.0
 ## How hard a kill throws the body. A pistol nudges it over; something like a
 ## shotgun would want about 7.
 @export_range(1.0, 10.0) var power := 3.0
+## How close shots stay to where the player aims. 10 never strays.
+@export_range(1.0, 10.0) var accuracy := 6.0
 @export var ammo_type := ""
 
 @export_group("Only here")
@@ -39,6 +45,17 @@ func knockback() -> float:
 	return power * KNOCKBACK_PER_POWER
 
 
+## How far to either side a shot can go from where the player aims, in radians.
+func max_stray() -> float:
+	return deg_to_rad((10.0 - accuracy) * STRAY_PER_POINT)
+
+
+## How far one shot goes astray, picked at random. Small misses are likelier than
+## big ones.
+func stray() -> float:
+	return (randf() - randf()) * max_stray()
+
+
 ## Takes over the backend's stats. Anything missing or senseless is left as it is,
 ## so a bad reply cannot break the gun.
 func use_stats(stats: Dictionary) -> void:
@@ -52,3 +69,5 @@ func use_stats(stats: Dictionary) -> void:
 		magazine_size = int(stats.magazine_size)
 	if stats.get("power") is float:
 		power = clampf(stats.power, 1.0, 10.0)
+	if stats.get("accuracy") is float:
+		accuracy = clampf(stats.accuracy, 1.0, 10.0)

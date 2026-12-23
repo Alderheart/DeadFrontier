@@ -80,7 +80,7 @@ So the camera's angle can change at any moment. Work from the camera as it is, a
 
 The categories planned for weapons, and what the game lacks for them, are in [weapons.md](weapons.md).
 
-`player.gd` moves, aims, shoots and reloads. A gun is a `Gun` resource in `frontend/guns/`; add one by adding a `.tres` file and an entry with the same `id` in `backend/guns.json`. A shot is an instant ray, and then every zombie is told about the noise.
+`player.gd` moves, aims, shoots and reloads. A gun is a `Gun` resource in `frontend/guns/`; add one by adding a `.tres` file and an entry with the same `id` in `backend/guns.json`. A shot is an instant ray, turned a little at random by the gun's `accuracy` (`Gun.stray()`), and then every zombie is told about the noise.
 
 `GunStats` asks the backend for the stats of guns and melee weapons while the map loads, and `Player.refresh_gun()` takes them over. They can arrive after the run has started, so read `player.gun` when you need it and keep no copies. Without a backend the numbers in the `.tres` file count.
 
