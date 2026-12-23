@@ -1,7 +1,7 @@
 class_name HouseRules
-## The rules houses are laid out by, taken from how real American houses are
-## planned. HousePlan reads them; change a number or add a line here to change
-## every house. HOUSES.md explains them in plain words.
+## The rules houses and other buildings are laid out by, taken from how real
+## American ones are planned. HousePlan reads them; change a number or add a line
+## here to change every building. HOUSES.md explains them in plain words.
 ##
 ## Sizes are real meters and square meters. The game draws them WorldMap.SCALE
 ## times bigger.
@@ -21,6 +21,61 @@ const TWO_FLOORS_CHANCE := Vector2(0.7, 0.35)
 const BIG_FOOTPRINT := 160.0
 const MAX_FLOORS := 3
 
+# --- Other buildings ---
+
+## The other kinds of building. "rows" fills it with halls and rows of rooms from
+## ROWS (or homes, for "flats"). "main" is instead one big room at the street,
+## with a row of "back" rooms behind it, and rows of "upper" on the floors above.
+const KINDS := {
+	"flats": { "rows": "flats" },
+	"offices": { "rows": "offices" },
+	"school": { "rows": "school" },
+	"shop": { "main": "shop", "back": "shop_back", "upper": "flats" },
+	"depot": { "main": "stock", "back": "shop_back", "upper": "offices" },
+	"church": { "main": "assembly", "back": "church_back", "upper": "offices" },
+}
+## What the map calls a building -> its kind. Those not listed are shops.
+## Homes (by HOUSE_AREA) are houses, and bigger ones flats.
+const KIND_OF_USE := {
+	"civic": "offices", "medical": "offices", "military": "offices", "education": "school",
+	"religious": "church", "industrial": "depot", "agricultural": "depot", "transportation": "depot",
+}
+## The same for the closer classes, which come first. "" leaves it one open space.
+const KIND_OF_CLASS := {
+	"office": "offices", "hotel": "flats", "apartments": "flats", "dormitory": "flats",
+	"garage": "", "garages": "", "carport": "", "parking": "", "roof": "", "shed": "", "barn": "", "stable": "",
+	"greenhouse": "", "silo": "", "stadium": "", "grandstand": "", "hangar": "", "bridge_structure": "", "bunker": "",
+}
+## The rooms along a hall, over and over. Two in one entry stand one behind the other.
+const ROWS := {
+	"offices": [["office"], ["office"], ["meeting"], ["bath", "storage"], ["office"], ["office", "storage"]],
+	"school": [["classroom"], ["classroom"], ["bath", "storage"], ["classroom"], ["office"]],
+	"shop_back": [["stock"], ["bath", "storage"], ["office"], ["stock"]],
+	"church_back": [["office"], ["bath", "storage"], ["meeting"], ["meeting"]],
+}
+## A building bigger than HOUSE_AREA whose use nobody knows has flats if it has
+## more than one floor, and is a shop otherwise. Its floors are higher than a house's.
+const OTHER_TWO_FLOORS_HEIGHT := 6.5
+const OTHER_THREE_FLOORS_HEIGHT := 10.0
+const WIDE_HALL := 1.8
+## The shallowest row of rooms, and the deepest side of a building that is one
+## row along the main hall instead of having halls of its own.
+const ROW_DEPTH := Vector2(2.8, 8.0)
+## A hall with a room on each side takes about this much.
+const HALL_EVERY := 15.0
+const FLAT_AREA := 62.0
+## In very big buildings the homes and rooms get bigger instead of more, to keep
+## the game quick: at most about this many on a floor.
+const MOST_FLATS := 12.0
+const MOST_ROOMS := 28.0
+## Above bigger shops there are offices instead of flats.
+const FLATS_ABOVE_SHOP := 600.0
+const SHOP_DEPTH := 4.0
+const WING_ROOM := 90.0
+## Rooms a home's front door may open into.
+const HOME_ENTRY := ["living", "dining", "kitchen"]
+const OTHER_TRIES := 5
+
 # --- Rooms ---
 
 ## Every kind of room.
@@ -32,7 +87,7 @@ const MAX_FLOORS := 3
 ## floor: the floor's colour.
 const ROOMS := {
 	"hall": { "area": [2.0, 8.0, 40.0], "side": 1.2, "place": 0.5, "floor": Color("8a6547"),
-			"from": ["hall", "living", "family", "dining", "kitchen"] },
+			"from": ["hall", "shop", "assembly", "stock", "living", "family", "dining", "kitchen"] },
 	"living": { "area": [13.0, 22.0, 42.0], "side": 3.2, "place": 0.0, "floor": Color("7d5a3e"),
 			"from": ["hall", "dining", "family", "kitchen"] },
 	"kitchen": { "area": [8.0, 14.0, 26.0], "side": 2.5, "place": 1.0, "floor": Color("a39c8c"),
@@ -46,7 +101,7 @@ const ROOMS := {
 	"bedroom": { "area": [8.0, 12.5, 22.0], "side": 2.6, "place": 0.5, "floor": Color("66707a"),
 			"from": ["hall", "living", "family", "dining", "kitchen"] },
 	"bath": { "area": [3.4, 5.5, 11.0], "side": 1.7, "place": 0.6, "small": true, "floor": Color("8fa3a6"),
-			"from": ["hall", "living", "kitchen", "family", "dining", "laundry"] },
+			"from": ["hall", "living", "kitchen", "family", "dining", "laundry", "shop", "assembly", "stock"] },
 	"ensuite": { "area": [3.4, 5.5, 11.0], "side": 1.7, "place": 0.6, "small": true, "floor": Color("8fa3a6"),
 			"from": ["main_bedroom", "bedroom", "hall"] },
 	"closet": { "area": [2.6, 4.0, 9.0], "side": 1.5, "place": 0.5, "small": true, "floor": Color("6f6a78"),
@@ -54,13 +109,24 @@ const ROOMS := {
 	"laundry": { "area": [3.6, 6.0, 12.0], "side": 1.7, "place": 0.9, "small": true, "floor": Color("938d80"),
 			"from": ["kitchen", "hall", "family", "dining", "garage"] },
 	"office": { "area": [6.5, 10.0, 18.0], "side": 2.4, "place": 0.2, "floor": Color("6b4e37"),
-			"from": ["hall", "living", "family", "dining"] },
+			"from": ["hall", "living", "family", "dining", "shop", "assembly", "stock"] },
 	"storage": { "area": [3.0, 7.0, 24.0], "side": 1.6, "place": 0.7, "small": true, "floor": Color("75695a"),
-			"from": ["hall", "kitchen", "laundry", "garage", "family", "living", "dining", "office"] },
+			"from": ["hall", "kitchen", "laundry", "garage", "family", "living", "dining", "shop", "assembly", "stock", "office", "bath"] },
 	"garage": { "area": [15.0, 30.0, 52.0], "side": 3.0, "place": 0.2, "floor": Color("77787a"),
 			"from": ["laundry", "kitchen", "hall", "family", "dining", "living"] },
 	"sunroom": { "area": [5.0, 12.0, 30.0], "side": 1.7, "place": 1.0, "floor": Color("8d7a5c"),
 			"from": ["living", "family", "kitchen", "dining", "hall", "main_bedroom"] },
+	# Only in other buildings.
+	"shop": { "area": [16.0, 90.0, 6000.0], "side": 3.5, "place": 0.0, "floor": Color("8b8478"),
+			"from": ["hall", "stock"] },
+	"stock": { "area": [8.0, 28.0, 6000.0], "side": 2.6, "place": 1.0, "floor": Color("75695a"),
+			"from": ["shop", "stock", "hall", "assembly"] },
+	"assembly": { "area": [16.0, 90.0, 6000.0], "side": 3.5, "place": 0.0, "floor": Color("6b4e37"),
+			"from": ["hall", "meeting"] },
+	"meeting": { "area": [10.0, 26.0, 200.0], "side": 3.0, "place": 0.5, "floor": Color("5f6670"),
+			"from": ["hall", "shop", "assembly", "stock"] },
+	"classroom": { "area": [20.0, 52.0, 300.0], "side": 4.5, "place": 0.5, "floor": Color("8a8470"),
+			"from": ["hall"] },
 }
 
 ## What a floor holds: [room, smallest floor area that gets it]. The first few,
@@ -90,7 +156,8 @@ const OPEN_BETWEEN := [["living", "dining"], ["dining", "kitchen"], ["kitchen", 
 ## Nobody walks through these to reach another room.
 const DEAD_ENDS := ["bath", "ensuite", "closet", "garage", "storage"]
 ## Rooms an outside door may open into, and how wrong it is (0 is fine).
-const OUTSIDE_DOOR := { "hall": 0.0, "living": 0.0, "kitchen": 5.0, "family": 3.0, "laundry": 3.0, "dining": 8.0, "sunroom": 0.0, "garage": 0.0 }
+const OUTSIDE_DOOR := { "hall": 0.0, "living": 0.0, "kitchen": 5.0, "family": 3.0, "laundry": 3.0, "dining": 8.0, "sunroom": 0.0, "garage": 0.0,
+		"shop": 0.0, "stock": 2.0, "assembly": 0.0 }
 const WRONG_OUTSIDE_DOOR := 30.0
 const OPENING_WIDTH := 1.9
 
@@ -102,6 +169,9 @@ const STAIR_WIDTH := 1.1
 const STAIR_LENGTH := 3.0
 ## Room to step off at both ends, and for a door beside each.
 const LANDING := 1.4
+## The same in houses too small for that.
+const TIGHT_STAIR_LENGTH := 2.7
+const TIGHT_LANDING := 1.1
 ## A side of the house this wide gets its own hall down the middle, with rooms
 ## on both sides.
 const BRANCH_HALL_FROM := 5.6

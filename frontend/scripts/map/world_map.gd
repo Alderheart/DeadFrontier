@@ -1118,9 +1118,12 @@ func plan_of(id: int) -> HousePlan:
 func _draft(id: int) -> HousePlan:
 	if not _drafts.has(id):
 		# Buildings from a drawn floor plan already have their inner walls.
-		if fixed_plans.has(id) or not is_house(id) or not has_door(id):
+		if fixed_plans.has(id) or not has_door(id):
 			return null
-		_drafts[id] = HousePlan.new(buildings[id], walls_of(id), floors_of(id), _place_seed(id))
+		var kind := kind_of(id)
+		if kind.is_empty():
+			return null
+		_drafts[id] = HousePlan.new(buildings[id], walls_of(id), floors_of(id), _place_seed(id), kind)
 	return _drafts[id]
 
 
@@ -1133,10 +1136,34 @@ func is_house(id: int) -> bool:
 	return (use.is_empty() or use == "residential") and real_area >= HouseRules.HOUSE_AREA.x and real_area <= HouseRules.HOUSE_AREA.y
 
 
-## How many floors a house has: what the map says, or a guess from its height,
+## How a building is laid out inside: "house", one of HouseRules.KINDS, or ""
+## for those that stay one open space, like sheds and garages.
+func kind_of(id: int) -> String:
+	if is_house(id):
+		return "house"
+	var facts := facts_of(id)
+	if HouseRules.KIND_OF_CLASS.has(facts.class):
+		return HouseRules.KIND_OF_CLASS[facts.class]
+	var use := use_of(id)
+	if use == "outbuilding" or _area(buildings[id]) / (SCALE * SCALE) < HouseRules.HOUSE_AREA.x:
+		return ""
+	if use == "residential":
+		return "flats"
+	if use.is_empty():
+		return "flats" if facts.floors > 1 or facts.height >= HouseRules.OTHER_TWO_FLOORS_HEIGHT else "shop"
+	return HouseRules.KIND_OF_USE.get(use, "shop")
+
+
+## How many floors a building has: what the map says, or a guess from its height,
 ## or else from its footprint.
 func floors_of(id: int) -> int:
 	var facts := facts_of(id)
+	if not is_house(id):
+		if facts.floors > 0:
+			return mini(facts.floors, HouseRules.MAX_FLOORS)
+		if facts.height > 0.0:
+			return 3 if facts.height >= HouseRules.OTHER_THREE_FLOORS_HEIGHT else 2 if facts.height >= HouseRules.OTHER_TWO_FLOORS_HEIGHT else 1
+		return 2 if kind_of(id) == "flats" else 1
 	if facts.floors > 0:
 		return mini(facts.floors, HouseRules.MAX_FLOORS)
 	if facts.height > 0.0:

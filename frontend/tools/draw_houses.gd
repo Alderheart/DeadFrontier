@@ -1,8 +1,9 @@
 extends SceneTree
-## Draws floor plans of real houses to an SVG, to see what a change to the house
-## rules does. Rooms only, no game. From frontend/:
-##   godot --headless --script res://tools/draw_houses.gd -- plans.svg [how many houses]
-## or with the ids of the houses to draw, as in: plans.svg 12,19,23
+## Draws floor plans of real buildings to an SVG, to see what a change to the
+## house rules does. Rooms only, no game. From frontend/:
+##   godot --headless --script res://tools/draw_houses.gd -- plans.svg [how many] [kind]
+## or with the ids of the buildings to draw, as in: plans.svg 12,19,23
+## The kind is "house" or one of HouseRules.KINDS. Without it, any will do.
 
 const COLUMNS := 6
 const CELL := Vector2(330, 250)
@@ -20,14 +21,17 @@ func _initialize() -> void:
 	var svg := PackedStringArray()
 	var drawn := 0
 	var slot := 0
-	var step := maxi(1, world.buildings.size() / (most * 2))
+	var kind: String = args[2] if args.size() > 2 else ""
+	var step := maxi(1, world.buildings.size() / (most * 2)) if kind.is_empty() else 1
 	var ids: Array = range(0, world.buildings.size(), step)
 	if args.size() > 1 and args[1].contains(","):
 		ids = Array(args[1].split_floats(","))
 		most = ids.size()
 	for id: int in ids:
+		if drawn >= most or (not kind.is_empty() and world.kind_of(id) != kind):
+			continue
 		var plan := world.plan_of(id)
-		if plan == null or drawn >= most:
+		if plan == null:
 			continue
 		drawn += 1
 		for level in plan.levels.size():
