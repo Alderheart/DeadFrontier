@@ -10,22 +10,27 @@ class_name Wire
 ## how the player looks: { "body", "hand", "size", "outfit" }. The phone says what its
 ## player's attacks hit, as only it knows what they saw, and the server checks that they
 ## can have. SHOT: { "gun", "to", "zombie", "at" }, the last two only for a hit. BLOW:
-## { "weapon", "keeps", "hits": [{ "zombie", "at" }] }. CLEAR is the admin menu's.
+## { "weapon", "hits": [{ "zombie", "at" }] }. Both also have the "version" of ACT. CLEAR is the admin menu's.
 ## CAR: { "do" } and what goes with it, see ServerVehicles. RAN_OVER: { "speed", "hits":
-## [{ "zombie", "at" }] }, by the car the player drives.
-enum FromPhone { HELLO, MOVED, LOOK, SHOT, BLOW, CLEAR, CAR, RAN_OVER }
+## [{ "zombie", "at" }] }, by the car the player drives. START comes before the first
+## MOVED of each connection: { "condition", "carries", "hand" }, how the player is, for a
+## server that does not know. ACT: see ServerPlayer.act(). GIVE: { "id" }, an item from the
+## admin menu.
+enum FromPhone { HELLO, MOVED, LOOK, SHOT, BLOW, CLEAR, CAR, RAN_OVER, START, ACT, GIVE }
 ## From the server. WELCOME: { "id", "risen" }, where bodies that got up had been lying. OTHERS: the time and everyone else's Pose.
 ## LOOKS: { "id", "look" }. LEFT: { "id" }. PUT_BACK: where the player really is.
 ## ZOMBIE: { "id", "at", "kind", "walk", "pace", "luck", "rises", "turn" }, one that comes
 ## near. ZOMBIES: the time and the ZombieState of those that did something. GONE: { "id" },
-## no longer near. DIED: { "id", "push", "at" }. RISEN: { "at" }. HURT: { "damage" } and
+## no longer near. DIED: { "id", "push", "at" }. RISEN: { "at" }. HURT: { "health" } and
 ## STAGGERED: { "seconds", "push" }, what a zombie did to the player. SHOTS: { "id", "to",
 ## "power", "reach", "hit" } and BLOWS: { "id", "weapon", "hits": [{ "at", "away" }] },
 ## someone else's attacks. WATCH: { "id" }, who the dead player sees now. OVER: { "next",
 ## "same_map" }, all are dead, and this is the game they go on to.
 ## CAR: a working car, new or changed: { "id", "kind", "color", "at", "turn" } and
 ## VehicleState.tell(), with the driver by their number.
-enum FromServer { WELCOME, OTHERS, LOOKS, LEFT, PUT_BACK, ZOMBIE, ZOMBIES, GONE, DIED, RISEN, HURT, STAGGERED, SHOTS, BLOWS, WATCH, OVER, CAR }
+## CONDITION: { "health", "energy", "thirst", "hunger", "tired" }, now and then. CARRIED:
+## { "version", "carries", "reload" }, what the player really has. GIVEN: { "id", "place" }.
+enum FromServer { WELCOME, OTHERS, LOOKS, LEFT, PUT_BACK, ZOMBIE, ZOMBIES, GONE, DIED, RISEN, HURT, STAGGERED, SHOTS, BLOWS, WATCH, OVER, CAR, CONDITION, CARRIED, GIVEN }
 
 ## Times a second that phones and server tell each other who is where.
 const RATE := 20.0
@@ -35,7 +40,7 @@ const CLOSE_FULL := 4002
 const CLOSE_REPLACED := 4003
 const CLOSE_NONSENSE := 4004
 ## Longer messages are not read.
-const MAX_BYTES := 4096
+const MAX_BYTES := 16384
 const BUILD_FILE := "res://online/build.txt"
 const POSE_BYTES := 16
 const ZOMBIE_BYTES := 17
@@ -45,7 +50,7 @@ const ZOMBIE_BYTES := 17
 class Pose:
 	## PAUSED is someone alone in the game with a menu open. SEATED says that this is the
 	## seat of the car they are in, and the way the car points.
-	enum { AIMING = 1, TRACKING = 2, DEAD = 4, PAUSED = 8, SEATED = 16 }
+	enum { AIMING = 1, TRACKING = 2, DEAD = 4, PAUSED = 8, SEATED = 16, SPRINTING = 32 }
 	var at := Vector3.ZERO
 	## Which way they face, in radians.
 	var turn := 0.0

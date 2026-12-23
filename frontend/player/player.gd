@@ -7,6 +7,10 @@ signal died
 signal falls_out
 ## Shot a round that flew to `to`, and hit `zombie` or nobody.
 signal fired(with: Gun, to: Vector3, zombie: Zombie)
+## Did something with what they carry, or began a swing: see ServerPlayer.act().
+signal acted(what: Dictionary)
+## The game server gave the player other things than they had.
+signal belongings_replaced
 ## Struck with a weapon: [zombie, at] for each one hit.
 signal struck(with: MeleeWeapon, hits: Array[Array])
 
@@ -77,28 +81,11 @@ const PUSH_FADE := 7.0
 ## After a stagger, hits only hurt for this long. Otherwise a crowd could keep the
 ## player from ever acting again.
 const STEADY_TIME := 0.7
-## What keeps the player going. Each has a value and a maximum by these names, and
-## all are best when full: at 0 thirst the player is parched.
-const VITALS: Array[String] = ["health", "energy", "thirst", "hunger"]
+
 
 @export var speed := 5.4
 ## Sprinting multiplies the speed by this.
 @export var sprint_boost := 1.6
-@export var max_energy := 100.0
-## Energy per second, used while sprinting and won back otherwise.
-@export var sprint_cost := 25.0
-@export var energy_recovery := 20.0
-## Seconds after a sprint or a swing before energy starts coming back.
-@export var recovery_delay := 0.6
-## Having run out, the player cannot sprint or swing a weapon again until this much is back.
-@export var tired_until := 25.0
-## How much thirst and hunger go down in a minute. For now nothing happens when they
-## run out, and nothing fills them. With a backend, backend/vitals.json sets these
-## and the four maximums.
-@export var max_thirst := 100.0
-@export var thirst_loss := 4.0
-@export var max_hunger := 100.0
-@export var hunger_loss := 2.5
 ## The gun a run starts with, and then the one in hand. With an empty slot
 ## or something else in hand, it stays the last one held.
 @export var gun: Gun
@@ -145,7 +132,56 @@ var stick_firing := false
 var held_tap := Vector2.INF
 ## Says how high the player stands indoors, on stairs and upper floors.
 var town: Town
-var body := BodyHealth.new()
+## Health, energy, thirst and hunger. The names below are its own.
+var condition := Condition.new()
+var body: BodyHealth:
+	get:
+		return condition.body
+var max_energy: float:
+	get:
+		return condition.max_energy
+	set(value):
+		condition.max_energy = value
+var energy: float:
+	get:
+		return condition.energy
+	set(value):
+		condition.energy = value
+var max_thirst: float:
+	get:
+		return condition.max_thirst
+	set(value):
+		condition.max_thirst = value
+var thirst: float:
+	get:
+		return condition.thirst
+	set(value):
+		condition.thirst = value
+var thirst_loss: float:
+	get:
+		return condition.thirst_loss
+	set(value):
+		condition.thirst_loss = value
+var max_hunger: float:
+	get:
+		return condition.max_hunger
+	set(value):
+		condition.max_hunger = value
+var hunger: float:
+	get:
+		return condition.hunger
+	set(value):
+		condition.hunger = value
+var hunger_loss: float:
+	get:
+		return condition.hunger_loss
+	set(value):
+		condition.hunger_loss = value
+var tired_until: float:
+	get:
+		return condition.tired_until
+	set(value):
+		condition.tired_until = value
 ## The health of all parts together. Setting it gives each part its share.
 var health: float:
 	get:
@@ -173,13 +209,10 @@ var ammo: int:
 ## Set by SprintButton.
 var sprint_held := false
 var sprinting := false
-var energy := 0.0
-var thirst := 0.0
-var hunger := 0.0
-var _tired := false
-var _recovery_wait := 0.0
 var _cooldown := 0.0
 var _reload_left := 0.0
+## The hotbar slot last taken in hand.
+var _hand := -1
 var _trails: Array[BulletTrail] = []
 var _next_trail := 0
 var _aim_line := AimLine.new()
@@ -207,7 +240,7 @@ func _ready() -> void:
 	put_item(0, gun)
 	put_item(1, melee)
 	for gear in OUTFIT:
-		belongings.add(_new_item(gear))
+		belongings.add(Belongings.new_item(gear))
 	model.wear(belongings.outfit())
 	hold(0)
 	for i in TRAIL_COUNT:
@@ -232,8 +265,6 @@ func _physics_process(delta: float) -> void:
 	var yaw := look.x if first_person else camera.global_rotation.y if camera else 0.0
 	_update_stagger(delta)
 	_update_sprint(input != Vector2.ZERO, delta)
-	thirst = maxf(thirst - thirst_loss * delta / 60.0, 0.0)
-	hunger = maxf(hunger - hunger_loss * delta / 60.0, 0.0)
 	var wanted := Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw) * speed * body.keeps("move_speed")
 	if sprinting:
 		wanted *= sprint_boost
@@ -328,43 +359,50 @@ func tap(at: Vector2) -> void:
 
 ## Takes the backend's stats for every weapon and piece of gear carried, which can arrive mid-run.
 func refresh_gun() -> void:
-	for item in belongings.all():
-		if item is MeleeWeapon or item is Gear:
-			item.use_stats(ServedStats.of(item.id))
-		var carried := item as Gun
-		if carried:
-			var was_full := carried.ammo == carried.magazine_size
-			carried.use_stats(ServedStats.of(carried.id))
-			carried.ammo = carried.magazine_size if was_full else mini(carried.ammo, carried.magazine_size)
+	belongings.refresh_stats()
 
 
 ## Puts a new item of this kind in a slot, in place of what was there. Guns come loaded.
 func put_item(slot: int, kind: Item) -> void:
-	items[slot] = _new_item(kind)
+	items[slot] = Belongings.new_item(kind)
 
 
 ## Gives the player a new item of this kind. Returns its place, see Belongings, or
 ## Belongings.NOWHERE when there is no room.
 func take_item(kind: Item) -> Vector3i:
-	return belongings.add(_new_item(kind))
+	return belongings.add(Belongings.new_item(kind))
 
 
-func _new_item(kind: Item) -> Item:
-	# A copy, so upgrades last for this run only and two of a kind stay apart.
-	var item: Item = kind.duplicate()
-	if item is Gun:
-		item.use_stats(ServedStats.of(item.id))
-		item.ammo = item.magazine_size
-	elif item is MeleeWeapon or item is Gear:
-		item.use_stats(ServedStats.of(item.id))
-	if item is Gear:
-		item.dye_it()
-	return item
+## Moves a thing: see Belongings.move().
+func move_item(from: Vector3i, to: Vector3i, turned: bool) -> bool:
+	if not belongings.move(from, to, turned):
+		return false
+	acted.emit({ "do": "move", "from": [from.x, from.y, from.z], "to": [to.x, to.y, to.z], "turned": turned })
+	return true
+
+
+## See Belongings.turn().
+func turn_item(place: Vector3i) -> bool:
+	if not belongings.turn(place):
+		return false
+	acted.emit({ "do": "turn", "from": [place.x, place.y, place.z] })
+	return true
+
+
+## Takes over what the game server says the player carries.
+func use_belongings(carries: Array, reload_left: float) -> void:
+	belongings.restore(carries)
+	_hand = -1
+	belongings_replaced.emit()
+	_reload_left = reload_left if holding_gun else 0.0
 
 
 ## Takes what is in a hotbar slot in hand. Changing guns breaks off a reload, so the
 ## magazine of the one put away stays as it was.
 func hold(slot: int) -> void:
+	if slot != _hand:
+		_hand = slot
+		acted.emit({ "do": "hold", "slot": slot })
 	if items[slot] != held:
 		_break_off_swing()
 	held = items[slot]
@@ -377,6 +415,10 @@ func hold(slot: int) -> void:
 			reload()
 
 
+func hand() -> int:
+	return maxi(_hand, 0)
+
+
 func can_reload() -> bool:
 	return holding_gun and not seated and not is_reloading() and ammo < gun.magazine_size
 
@@ -384,6 +426,7 @@ func can_reload() -> bool:
 func reload() -> void:
 	if can_reload():
 		_reload_left = gun.reload_time
+		acted.emit({ "do": "reload" })
 
 
 func is_reloading() -> bool:
@@ -556,11 +599,12 @@ func _update_aim_line(firing: bool, delta: float) -> void:
 func _update_swing(weapon: MeleeWeapon, firing: bool, delta: float) -> void:
 	_swing_asked = SWING_BUFFER if firing and not _was_firing else _swing_asked - delta
 	if not is_swinging():
-		if (firing or _swing_asked > 0.0) and can_fire and not is_staggered() and _cooldown <= 0.0 and not _tired:
+		if (firing or _swing_asked > 0.0) and can_fire and not is_staggered() and _cooldown <= 0.0 and not is_tired():
 			_tap_waiting = false
 			_swing_asked = 0.0
 			_has_struck = false
-			_use_energy(weapon.energy_cost())
+			condition.use_energy(weapon.energy_cost())
+			acted.emit({ "do": "swing" })
 			_swing = Swing.WINDUP
 			_swing_time = 0.0
 			model.swing_at(0.0)
@@ -692,6 +736,20 @@ func take_damage(amount: float, part := "") -> void:
 	if part.is_empty():
 		part = body.pick_part()
 	body.hurt(part, amount * (1.0 - belongings.protection() / 100.0))
+	_feel_hurt()
+
+
+## Takes over the health of each part from the game server.
+func use_health(left: Dictionary) -> void:
+	if not is_alive() or left == body.left:
+		return
+	for each: String in left:
+		if body.left.has(each):
+			body.left[each] = left[each]
+	_feel_hurt()
+
+
+func _feel_hurt() -> void:
 	health_changed.emit(health, max_health)
 	if health == 0.0:
 		set_physics_process(false)
@@ -780,56 +838,22 @@ func _ground_along(way: Vector3, reach: float) -> Vector3:
 	return at
 
 
-## Takes the backend's maximums and rates, and then the values saved there. Whatever
-## is missing stays as it is or starts full, and so does everything after a death.
+## See Condition.use().
 func use_vitals(rules: Dictionary, saved: Dictionary) -> void:
-	body.use_rules(rules.get("health", {}))
-	body.restore(saved.get("health"))
-	# Something else than parts was saved before health had them.
-	var alive: bool = saved.get("health") is Dictionary and BodyHealth.VITAL_PARTS.all(func(part: String) -> bool: return saved.health.get(part, 0.0) > 0.0)
-	for id in VITALS.slice(1):
-		var rule: Dictionary = rules.get(id, {})
-		set("max_" + id, rule.get("max", get("max_" + id)))
-		if rule.has("loss_per_minute"):
-			set(id + "_loss", rule.loss_per_minute)
-		var most: float = get("max_" + id)
-		set(id, clampf(saved.get(id, most), 0.0, most) if alive else most)
-	_tired = energy == 0.0
+	condition.use(rules, saved)
 
 
 ## The current values, as the backend keeps them.
 func vitals() -> Dictionary:
-	var values := {"health": body.left.duplicate()}
-	for id in VITALS.slice(1):
-		values[id] = get(id)
-	return values
+	return condition.values()
 
 
 func _update_sprint(moving: bool, delta: float) -> void:
 	var asked := sprint_held if touch_mode else Input.is_action_pressed("sprint")
-	sprinting = asked and moving and body.keeps("sprint") > 0.0 and not _tired and not is_swinging() and not is_staggered()
-	if sprinting:
-		energy = maxf(energy - sprint_cost * delta, 0.0)
-		_tired = energy == 0.0
-		_recovery_wait = recovery_delay
-	elif is_swinging():
-		_recovery_wait = recovery_delay
-	elif _recovery_wait > 0.0:
-		_recovery_wait -= delta
-	else:
-		energy = minf(energy + energy_recovery * delta, max_energy)
-		if energy >= tired_until:
-			_tired = false
-
-
-## Takes energy all at once. The last of it can be spent on a swing that costs
-## more, and then the player is tired.
-func _use_energy(amount: float) -> void:
-	energy = maxf(energy - amount, 0.0)
-	_tired = _tired or energy == 0.0
-	_recovery_wait = recovery_delay
+	sprinting = asked and moving and condition.can_sprint() and not is_swinging() and not is_staggered()
+	condition.pass_time(delta, sprinting, is_swinging())
 
 
 ## True from running out of energy until enough is back to sprint again.
 func is_tired() -> bool:
-	return _tired
+	return condition.tired

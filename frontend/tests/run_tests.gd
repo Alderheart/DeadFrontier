@@ -17,7 +17,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_together", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight",
-			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_crawlers",
+			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
@@ -3200,6 +3200,11 @@ func test_driving_together() -> void:
 	await frames(20)
 	check(not player.seated, "nobody gets into a locked car")
 	vehicles._on_finished(car, true)
+	await frames(20)
+	check(theirs.state.locked, "nor opens it without a lock pick")
+	link.give(Vehicles.PICK)
+	await wait_until(func() -> bool: return player.belongings.has(Vehicles.PICK))
+	vehicles._on_finished(car, true)
 	check(await wait_until(func() -> bool: return not car.state.locked), "the server unlocks it")
 	vehicles.use("enter")
 	check(await wait_until(func() -> bool: return player.seated) and server.guests[0].car == theirs, "and lets the player in")
@@ -3212,6 +3217,7 @@ func test_driving_together() -> void:
 	friend.connect_to_url("ws://127.0.0.1:%d" % server.port)
 	await wait_until(func() -> bool: friend.poll(); return friend.get_ready_state() == WebSocketPeer.STATE_OPEN)
 	friend.send(Wire.json(Wire.FromPhone.HELLO, { "build": Wire.build(), "key": "a friend's own key" }))
+	friend.send(Wire.json(Wire.FromPhone.START, { "condition": player.vitals(), "carries": player.belongings.save(), "hand": 0 }))
 	var heard := []
 	check(await wait_until(func() -> bool:
 		friend.poll()
@@ -3552,7 +3558,7 @@ func test_vitals() -> void:
 	var rules: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../backend/vitals.json")))
 	for part in BodyHealth.PARTS:
 		check(rules.health[part].max == player.body.most[part] and rules.health[part].hit_chance == player.body.hit_chance[part] and rules.health[part].get("loses", {}) == player.body.loses.get(part, {}), "the game and the backend agree on the %s" % part)
-	for id in Player.VITALS.slice(1):
+	for id in Condition.VITALS.slice(1):
 		check(rules[id].max == player.get("max_" + id), "the game and the backend agree on the most %s" % id)
 	check(rules.thirst.loss_per_minute == player.thirst_loss and rules.hunger.loss_per_minute == player.hunger_loss, "and on how fast thirst and hunger go")
 
@@ -5179,7 +5185,7 @@ func test_melee() -> void:
 	Input.action_release("shoot")
 	await frames(2)
 	player.energy = player.max_energy
-	player._tired = false
+	player.condition.tired = false
 
 	# Changing items does not skip the recovery.
 	Input.action_press("shoot")
@@ -5362,11 +5368,11 @@ func test_gear_stats() -> void:
 	# Colors.
 	var seen := {}
 	for i in 40:
-		var shirt: Gear = player._new_item(load("res://gear/tshirt.tres"))
+		var shirt: Gear = Belongings.new_item(load("res://gear/tshirt.tres"))
 		seen[shirt.tint] = true
-		var jeans: Gear = player._new_item(load("res://gear/jeans.tres"))
+		var jeans: Gear = Belongings.new_item(load("res://gear/jeans.tres"))
 		check(jeans.tint.b >= jeans.tint.g and jeans.tint.g >= jeans.tint.r * 0.99, "jeans are blue to black (%s)" % jeans.tint.to_html(false))
-		var cargo: Gear = player._new_item(load("res://gear/cargo_pants.tres"))
+		var cargo: Gear = Belongings.new_item(load("res://gear/cargo_pants.tres"))
 		check(cargo.tint.s < 0.35 and cargo.tint.v < 0.55, "cargo pants are dark green, gray or black (%s)" % cargo.tint.to_html(false))
 	check(seen.size() > 30, "T-shirts come in many colors")
 	check(load("res://gear/tshirt.tres").tint == Color.WHITE, "and the original stays undyed")
@@ -5899,6 +5905,7 @@ func test_game_server() -> void:
 	friend.connect_to_url("ws://127.0.0.1:%d" % server.port)
 	check(await wait_until(func() -> bool: friend.poll(); return friend.get_ready_state() == WebSocketPeer.STATE_OPEN), "both get in")
 	friend.send(Wire.json(Wire.FromPhone.HELLO, { "build": Wire.build(), "key": "a friend's own key", "look": { "body": "woman", "hand": "melee", "outfit": { "shirt": { "look": "tshirt", "tint": "ff0000" } } } }))
+	friend.send(Wire.json(Wire.FromPhone.START, { "condition": player.vitals(), "carries": player.belongings.save(), "hand": 0 }))
 	var spot := player.global_position + Vector3(1.0, 0.0, 0.0)
 	var say := func(at: Vector3, flags := 0, knows := 0) -> void:
 		var pose := Wire.Pose.new()
@@ -6035,7 +6042,7 @@ func test_served_zombies() -> void:
 	var full := zombie.max_health
 	check(shown.health == shown.max_health, "the phone does not decide what a shot does")
 	check(await wait_until(func() -> bool: return zombie.health < full), "but the server does")
-	check(is_equal_approx(full - zombie.health, server.combat._items[player.gun.id].damage), "with its own idea of the gun")
+	check(is_equal_approx(full - zombie.health, server.guests[0].me.belongings.slots[0].damage), "with its own idea of the gun")
 	check(zombie.state == Zombie.State.CHASING and zombie.target == server.guests[0].body, "and then it is after that player")
 	check(await wait_until(func() -> bool: return shown.state == Zombie.State.CHASING and shown.met and shown.alert_mark.visible), "which the phone shows")
 	check(await wait_until(func() -> bool: return shown.act == Zombie.Act.WALK, 600), "it comes walking")
@@ -6066,7 +6073,9 @@ func test_served_zombies() -> void:
 	guest.attack_time = ServerCombat.SAVED_UP
 	var allowed := 0
 	for i in 100:
-		allowed += int(server.combat._may_attack(guest, 0.5))
+		if server.combat._may_attack(guest):
+			allowed += 1
+			guest.attack_time -= 0.5
 	check(allowed <= 5, "nobody shoots a hundred times at once")
 	guest.attack_time = 1.0
 
@@ -6111,6 +6120,116 @@ func test_served_zombies() -> void:
 	server.get_parent().free()
 
 
+## The server's idea of what a player has, without a phone.
+func test_server_player() -> void:
+	print("What the server knows of a player")
+	var phone := Belongings.new()
+	phone.slots[0] = Belongings.new_item(load("res://guns/bobcat.tres"))
+	phone.slots[1] = Belongings.new_item(load("res://items/hammer.tres"))
+	var pants := Belongings.new_item(load("res://gear/cargo_pants.tres")) as Gear
+	phone.slots[Belongings.slot_for("pants")] = pants
+	phone.add(Belongings.new_item(load("res://items/pocket_knife.tres")))
+	phone.slots[0].ammo = 2
+	var sent: Variant = JSON.parse_string(JSON.stringify({ "carries": phone.save(), "hand": 0 }))
+	var me := ServerPlayer.new()
+	me.adopt({}, sent)
+	var refusals := [0]
+	me.refused.connect(func() -> void: refusals[0] += 1)
+	check(JSON.stringify(me.belongings.save()) == JSON.stringify(phone.save()), "it has the same as the phone, colors and rounds too")
+	check(me.belongings.all().size() == 4, "all of it")
+
+	var shot := { "gun": "bobcat", "version": 0.0 }
+	check(me.fire(shot) != null and me.fire(shot) != null and refusals[0] == 0, "it fires what is in the magazine")
+	check(me.fire(shot) == null and refusals[0] == 1 and me.version == 1, "and no more, but says so")
+	check(me.fire(shot) == null and refusals[0] == 1, "what the phone sent before it knew is ignored")
+	shot.version = 1.0
+	var gun: Gun = me.belongings.slots[0]
+	me.pass_time(gun.reload_time - 0.1, false, false)
+	check(me.fire(shot) != null and gun.ammo == gun.magazine_size - 1, "an empty gun reloads by itself")
+	check(me.fire({ "gun": "m1911", "version": 1.0 }) == null, "nobody fires a gun they do not hold")
+
+	me.act({ "do": "hold", "slot": 1.0, "version": 2.0 })
+	check(me.land_blow({ "weapon": "hammer", "version": 2.0 }) == null, "nor hits without a swing")
+	me.act({ "do": "swing", "version": 2.0 })
+	check(me.condition.energy < me.condition.max_energy, "a swing costs energy")
+	check(me.land_blow({ "weapon": "hammer", "version": 2.0 }) != null and me.land_blow({ "weapon": "hammer", "version": 2.0 }) == null, "and hits once")
+
+	me.act({ "do": "move", "from": [1.0, -1.0, -1.0], "to": [2.0, -1.0, -1.0], "version": 2.0 })
+	check(me.belongings.slots[1] != null and me.version == 3, "what does not fit is refused")
+	me.act({ "do": "move", "from": [0.0, -1.0, -1.0], "to": [1.0, -1.0, -1.0], "version": 3.0 })
+	check(me.belongings.slots[1] == gun and me._held == gun and me.version == 3, "two weapons change places, and the hand has the other")
+	for nonsense: Variant in [{}, { "do": "move", "version": 3.0 }, { "do": "move", "from": "x", "to": [1.0], "version": 3.0 }, { "do": "hold", "slot": 1e9, "version": 3.0 }, { "do": "turn", "from": [99.0, 0.0, 0.0], "version": 3.0 }]:
+		me.act(nonsense)
+	check(me.belongings.all().size() == 4, "nonsense changes nothing")
+	var strange := Belongings.new()
+	strange.restore([{ "id": "hammer" }, { "id": "no such thing" }, { "id": "bobcat" }, 5, { "id": "jeans" }, { "id": "vest", "holds": [["a"], [0.0, 0.0, { "id": "ruger1022", "turned": 3 }], [90.0, 0.0, { "id": "lock_pick" }]] }])
+	check(strange.slots[1] == null and strange.slots[2] == null and strange.slots[4] == null, "and nobody comes in with what cannot be")
+
+	me.take_damage(10.0)
+	var health := me.condition.body.total()
+	check(health < me.condition.body.most_in_all(), "it takes damage")
+	me.act({ "do": "invincible", "on": true, "version": float(me.version) })
+	me.take_damage(10.0)
+	check(me.condition.body.total() == health, "unless it is invincible")
+
+
+func test_served_items() -> void:
+	print("Items and health from the game server")
+	var server := await _new_server()
+	var game := await _new_online_game(server)
+	var player: Player = game.player
+	var link: GameLink = game.link
+	check(await wait_until(func() -> bool: return server.guests.size() == 1 and server.guests[0].body != null), "the player is in")
+	var me: ServerPlayer = server.guests[0].me
+	var same := func() -> bool: return JSON.stringify(me.belongings.save()) == JSON.stringify(player.belongings.save())
+	check(same.call(), "the server knows what they carry")
+
+	Input.action_press("shoot")
+	await wait_until(func() -> bool: return player.ammo <= 3)
+	Input.action_release("shoot")
+	await frames(10)
+	check(await wait_until(same) and me.version == 0, "it counts the shots, and agrees with the phone")
+	player.reload()
+	check(await wait_until(func() -> bool: return player.ammo == player.gun.magazine_size and same.call(), 400) and me.version == 0, "and the reload")
+
+	check(player.move_item(Belongings.slot(1), Belongings.slot(0), false), "two weapons change places")
+	game.hud.hotbar.select(0)
+	check(await wait_until(func() -> bool: return same.call() and me._held is MeleeWeapon) and me.version == 0, "on the server too")
+	Input.action_press("shoot")
+	check(await wait_until(func() -> bool: return me.condition.energy < 100.0), "a swing costs energy there")
+	Input.action_release("shoot")
+
+	game._give_item(load("res://gear/vest.tres"))
+	check(await wait_until(func() -> bool: return player.belongings.worn().has("vest")) and same.call(), "the admin menu's items come from the server")
+	player.items[2] = Belongings.new_item(load("res://items/lock_pick.tres"))
+	player.move_item(Belongings.slot(2), Belongings.slot(3), false)
+	check(await wait_until(func() -> bool: return player.items[3] == null and player.items[2] == null) and same.call(), "what the server does not know of is gone")
+
+	# JSON rounds the last digit of what armour leaves of a hit.
+	var as_hurt := func() -> bool:
+		return me.condition.body.left.keys().all(func(part: String) -> bool:
+			return is_equal_approx(player.body.left[part], me.condition.body.left[part]))
+	server.guests[0].body.take_damage(20.0)
+	check(await wait_until(func() -> bool: return player.health < player.max_health and as_hurt.call()), "the server says where a hit landed")
+	me.condition.thirst = 40.0
+	check(await wait_until(func() -> bool: return absf(player.thirst - 40.0) < 1.0), "and how thirsty they are")
+
+	var version := me.version
+	link._socket.close()
+	check(await wait_until(func() -> bool: return not link.is_open()), "after a dropped connection")
+	player.condition.body.left = player.body.most.duplicate()
+	player.items[0] = null
+	check(await wait_until(func() -> bool: return link.is_open() and me.version > version and link._version == me.version, 600) and same.call(), "they have what they had")
+	check(as_hurt.call(), "and are as hurt as they were")
+	await wait_until(func() -> bool: return server.guests[0].body != null)
+	for i in 20: # limbs can be hit first
+		server.guests[0].body.take_damage(1e6)
+	check(await wait_until(func() -> bool: return not player.is_alive()) and not server.guests[0].is_alive(), "and the server says when they die")
+	ServedGame.go_on_to({})
+	game.free()
+	server.get_parent().free()
+
+
 ## When one of a group dies they watch, and the run ends with the last one.
 func test_dying_together() -> void:
 	print("Dying in a group")
@@ -6123,6 +6242,7 @@ func test_dying_together() -> void:
 	friend.connect_to_url("ws://127.0.0.1:%d" % server.port)
 	await wait_until(func() -> bool: friend.poll(); return friend.get_ready_state() == WebSocketPeer.STATE_OPEN)
 	friend.send(Wire.json(Wire.FromPhone.HELLO, { "build": Wire.build(), "key": "a friend's own key", "look": {} }))
+	friend.send(Wire.json(Wire.FromPhone.START, { "condition": player.vitals(), "carries": player.belongings.save(), "hand": 0 }))
 	var spot := player.global_position + Vector3(3.0, 0.0, 0.0)
 	var say := func(flags := 0) -> void:
 		var pose := Wire.Pose.new()
@@ -6140,7 +6260,7 @@ func test_dying_together() -> void:
 	game.settings.close()
 	check(not player.busy, "and the player can go on after it")
 
-	friend.send(Wire.json(Wire.FromPhone.SHOT, { "gun": player.gun.id, "to": Wire.list(player.global_position + Vector3.UP * 1.6) }))
+	friend.send(Wire.json(Wire.FromPhone.SHOT, { "version": 0, "gun": player.gun.id, "to": Wire.list(player.global_position + Vector3.UP * 1.6) }))
 	check(await wait_until(func() -> bool: friend.poll(); return other._flash.visible), "the friend's shot is seen")
 	check(player.health == player.max_health, "and passes through the player")
 
@@ -6160,6 +6280,7 @@ func test_dying_together() -> void:
 	friend.connect_to_url("ws://127.0.0.1:%d" % server.port)
 	await wait_until(func() -> bool: friend.poll(); return friend.get_ready_state() == WebSocketPeer.STATE_OPEN)
 	friend.send(Wire.json(Wire.FromPhone.HELLO, { "build": Wire.build(), "key": "a friend's own key", "look": {} }))
+	friend.send(Wire.json(Wire.FromPhone.START, { "condition": player.vitals(), "carries": player.belongings.save(), "hand": 0 }))
 	check(await wait_until(func() -> bool: say.call(); friend.poll(); return game._watched != null), "and they are watched again")
 	say.call(Wire.Pose.DEAD)
 	check(await wait_until(func() -> bool: friend.poll(); return not server.ended.is_empty() and game._over), "it ends when both are dead")

@@ -44,6 +44,8 @@ signal welcomed
 signal car_told(told: Dictionary)
 ## The player was somewhere they cannot be.
 signal put_back(at: Vector3)
+## The admin menu's item is in this place, or Belongings.NOWHERE.
+signal given(place: Vector3i)
 
 ## The same person after a dropped connection. Not the id in PlayerRecord, which is
 ## secret and the same in every tab.
@@ -77,6 +79,9 @@ var _silence := 0.0
 var _gone_for := 0.0
 var _since_sent := 0.0
 var _look := {}
+## See ServerPlayer.version.
+var _version := 0
+var _invincible := false
 var _put_back := 0
 ## How far the server's clock is ahead of this one, in seconds.
 var _clock := 0.0
@@ -102,6 +107,7 @@ func open_at(address: String, who: Player) -> void:
 	player = who
 	player.fired.connect(_on_fired)
 	player.struck.connect(_on_struck)
+	player.acted.connect(_act)
 	set_physics_process(true)
 	_connect()
 
@@ -120,6 +126,30 @@ func start(whose: Horde) -> void:
 	horde.risen_at.append_array(_risen)
 	_started = true
 	_silence = 0.0
+	if _welcomed:
+		_say_how_player_is()
+
+
+func _say_how_player_is() -> void:
+	_invincible = false
+	_version = 0
+	_say(Wire.FromPhone.START, { "condition": player.vitals(), "carries": player.belongings.save(), "hand": player.hand() })
+
+
+## Tells the server what the player did with what they carry.
+func _act(what: Dictionary) -> void:
+	if _started:
+		_say_with_version(Wire.FromPhone.ACT, what)
+
+
+func _say_with_version(kind: Wire.FromPhone, value: Dictionary) -> void:
+	value["version"] = _version
+	_say(kind, value)
+
+
+## The admin menu's.
+func give(id: String) -> void:
+	_say(Wire.FromPhone.GIVE, { "id": id })
 
 
 func _connect() -> void:
@@ -210,6 +240,11 @@ func _tell() -> void:
 		pose.flags |= Wire.Pose.AIMING
 	if player.model.tracking:
 		pose.flags |= Wire.Pose.TRACKING
+	if player.sprinting:
+		pose.flags |= Wire.Pose.SPRINTING
+	if AdminMenu.invincible != _invincible:
+		_invincible = AdminMenu.invincible
+		_act({ "do": "invincible", "on": _invincible })
 	if player.seated:
 		pose.flags |= Wire.Pose.SEATED
 	if not player.is_alive():
@@ -227,7 +262,7 @@ func _on_fired(with: Gun, to: Vector3, zombie: Zombie) -> void:
 	if zombie and zombie.remote:
 		shot.zombie = zombie.remote.id
 		shot.at = Wire.list(to)
-	_say(Wire.FromPhone.SHOT, shot)
+	_say_with_version(Wire.FromPhone.SHOT, shot)
 
 
 func _on_struck(with: MeleeWeapon, hits: Array[Array]) -> void:
@@ -235,7 +270,7 @@ func _on_struck(with: MeleeWeapon, hits: Array[Array]) -> void:
 	for hit in hits:
 		if hit[0].remote:
 			told.append({ "zombie": hit[0].remote.id, "at": Wire.list(hit[1]) })
-	_say(Wire.FromPhone.BLOW, { "weapon": with.id, "keeps": player.body.keeps("melee_damage"), "hits": told })
+	_say_with_version(Wire.FromPhone.BLOW, { "weapon": with.id, "hits": told })
 
 
 ## Asks the server for something about a working car: see ServerVehicles.
@@ -312,6 +347,8 @@ func _hear_of(kind: int, told: Dictionary) -> void:
 			for at: Array in told.get("risen", []):
 				_remove_body(Wire.place(at))
 			_hold(false)
+			if _started:
+				_say_how_player_is()
 			welcomed.emit()
 		Wire.FromServer.LOOKS:
 			_other(id).use_look(told.get("look"))
@@ -328,7 +365,15 @@ func _hear_of(kind: int, told: Dictionary) -> void:
 		Wire.FromServer.RISEN:
 			_remove_body(Wire.place(told.at))
 		Wire.FromServer.HURT:
-			player.take_damage(told.damage)
+			player.use_health(told.health)
+		Wire.FromServer.CONDITION:
+			player.use_health(told.health)
+			player.condition.follow(told)
+		Wire.FromServer.CARRIED:
+			_version = int(told.version)
+			player.use_belongings(told.carries, told.reload)
+		Wire.FromServer.GIVEN:
+			given.emit(Belongings.read_place(told.place))
 		Wire.FromServer.STAGGERED:
 			player.stagger(told.seconds, Wire.place(told.push))
 		Wire.FromServer.SHOTS:

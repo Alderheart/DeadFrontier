@@ -9,16 +9,16 @@ Mark said on 2026-12-23 that the game will be multiplayer: small groups first, o
 | 1 | **Shared world:** seed, starting place and exact map come from the backend | Done |
 | 2 | **Game server and movement:** two people walking in the same street | Done |
 | 3 | **Zombies and combat** | Done |
-| 4 | **Items, ammo, health, energy, thirst, hunger, and the admin menu's powers** | Next |
-| 5 | **Getting together:** names, inviting friends, rejoining | |
+| 4 | **Items, ammo, health, energy, thirst, hunger, and the admin menu's powers** | Done |
+| 5 | **Getting together:** names, inviting friends, rejoining | Next |
 
 Other threads change the game meanwhile. Before changing something in the system being moved, ask the thread "Move game to multiplayer backend".
 
 ## The short version
 
-Everyone in a game has the same world, sees the others and fights the same zombies, which run on the game's own server. Each phone still keeps its player's health, bars, ammo and items, and the backend stores the bars exactly as the phone reports them.
+Everyone in a game has the same world, sees the others and fights the same zombies, which run on the game's own server. The server also keeps every player's health, bars, ammo and items. It forgets them when it ends, and the backend stores only the bars, as the phone reports them.
 
-- **Must move to a server:** ammo and reloading, the four bars, what everyone carries, and the admin menu's powers.
+- **Must move to a server:** who a player is, and what is kept of them between games. The rest is there.
 - **Must be identical on the server and every phone:** the map, houses, furniture and cars. The same code builds them in both places, from the seed and map the backend gives. See [the game guide](game-guide.md#a-run-maingd).
 - **Stays on the phone:** drawing, camera, controls, minimap, blood, ragdolls, bullet trails and menus.
 
@@ -39,23 +39,25 @@ It used about 230 MB of memory. So one small group fits easily, and running the 
 
 | What | Today | What has to change |
 | --- | --- | --- |
-| **Sprinting** | The server checks that nobody is faster than a sprint, but not whether they have the energy | The server counts energy, with the other bars |
-| **Shooting and melee** | The server checks what the phone says was hit, but not ammo, reloading or energy, and takes the phone's word for how much hurt arms weaken a blow | It checks those too |
-| **Damage and death** | The server says how hard a zombie hit. The phone works out the part of the body and the armor, and says when its player is dead | Decided on the server |
-| **Health, energy, thirst, hunger** | The phone changes them, and reports them every five seconds. The backend checks only that they are in range | The server changes them. The phone only shows them |
-| **Items, ammo, hotbar** | Exist only on the phone, and are lost on a reload | The server holds them and allows or refuses each move. Without this, items can be duplicated. The rules are already being split from the screen into `Belongings`, in the open inventory pull requests |
-| **Admin menu** | Everyone sees it: go anywhere, be invincible, clear zombies, give items. It acts on the phone, and clearing zombies on the server for anyone who asks | The server must do these, and only for people who are allowed. Otherwise anyone can use them on everyone |
+| **Admin menu** | The server gives the items, makes someone invincible and clears the zombies, for anyone who asks, as everyone has the menu | Only for people who are allowed. That needs to know who a player is |
 | **Who a player is** | A random id in the browser, which is also the only proof of being that player | Other players must never see it. Give each a separate public id and a name. Accounts can come later |
 
 Finding weapons, ammo with weight and cost, and food are planned but not built. They should start out on the server.
 
 ## Still open about the world and movement
 
-- **Working cars** are on the server, but it takes the phone's word that a lock was picked, and anyone can put a car down from the admin menu. Someone whose connection drops is out of their car.
+- **Working cars** are on the server, but it takes the phone's word that a lock was picked by someone with a pick, and anyone can put a car down from the admin menu. Someone whose connection drops is out of their car.
 - The first place a phone reports after connecting is believed. Once the server keeps players between connections, it should not be.
 - A phone that fails to get a tile after several tries counts it as empty land, and then its streets differ from the others'. The server may then also put them back at walls they cannot see.
 - A test should compare what a phone builds with what the server builds. Rounding could differ between them.
 - If joining fails because of a bad connection, the phone starts a game of its own.
+
+## Still open about items and health
+
+- A server that has just started believes what the phone says its player has. So a cheater can bring anything into a game, but cannot get more once in it.
+- The backend still gets the bars from the phone. The game server should save them, once it knows who a player is.
+- Nothing can be dropped, found or handed to a friend yet. All of that belongs on the server.
+- When someone goes on alone after losing the server, they keep what they had.
 
 ## Still open about zombies
 
