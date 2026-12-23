@@ -124,12 +124,27 @@ const BACKPACK: Array[String] = [
 	"..odddddddddd",
 	"...oooooooooo",
 ]
-## Outlines for _sewn(). Half a figure, seen from the front.
-const BODY: Array[Vector2] = [
-	Vector2(26, 2), Vector2(21, 3), Vector2(18, 7), Vector2(18, 13), Vector2(20, 18), Vector2(23, 20), Vector2(23, 23),
-	Vector2(13, 26), Vector2(9, 30), Vector2(7, 40), Vector2(5, 52), Vector2(2, 65), Vector2(3, 71), Vector2(6, 71), Vector2(8, 66),
-	Vector2(11, 54), Vector2(14, 41), Vector2(16, 52), Vector2(14, 63), Vector2(14, 78), Vector2(16, 92), Vector2(16, 112),
-	Vector2(12, 118), Vector2(13, 120), Vector2(22, 120), Vector2(23, 112), Vector2(24, 92), Vector2(25, 72), Vector2(26, 70),
+## The body, by the parts that have health of their own. Each is the left half of its
+## outline, seen from the front. They meet without gaps.
+const BODY := {
+	"head": [Vector2(26, 1), Vector2(22, 2), Vector2(19, 5), Vector2(18, 10), Vector2(19, 15), Vector2(22, 19), Vector2(22, 24), Vector2(26, 24)],
+	"torso": [
+		Vector2(26, 24), Vector2(22, 24), Vector2(20, 26), Vector2(14, 28), Vector2(14, 41), Vector2(16, 52), Vector2(15, 60), Vector2(14, 68), Vector2(26, 73),
+	],
+	"arms": [
+		Vector2(14, 28), Vector2(10, 30), Vector2(8, 35), Vector2(7, 44), Vector2(5, 53), Vector2(3, 63), Vector2(2, 69), Vector2(4, 74), Vector2(7, 73), Vector2(8, 66),
+		Vector2(11, 55), Vector2(13, 47), Vector2(14, 41),
+	],
+	"legs": [
+		Vector2(14, 68), Vector2(13, 78), Vector2(15, 92), Vector2(14, 100), Vector2(16, 113), Vector2(12, 118), Vector2(12, 120), Vector2(21, 120), Vector2(22, 113),
+		Vector2(23, 100), Vector2(23, 92), Vector2(25, 74), Vector2(26, 73),
+	],
+}
+const BODY_SIZE := Vector2i(52, 122)
+## Faint lines on it, also for the left half: ribs, middle, belly and knees.
+const BODY_LINES := [
+	[Vector2(25, 41), Vector2(20, 43), Vector2(16, 40)], [Vector2(25, 30), Vector2(25, 62)],
+	[Vector2(25, 50), Vector2(21, 50)], [Vector2(25, 57), Vector2(21, 57)], [Vector2(17, 92), Vector2(21, 92)],
 ]
 ## Gear -> shapes, each a color and halves of its outline. Later ones lie on top.
 const CLOTHES := {
@@ -238,7 +253,8 @@ func _init() -> void:
 		_save("slot_weapon" + suffix, _slot(Vector2i(48, 23), chosen))
 		_save("slot_item" + suffix, _slot(Vector2i(23, 23), chosen))
 	_save("bag", _backpack())
-	_save("body", _sewn(Vector2i(52, 122), [[STEEL[3], BODY]]))
+	for part: String in BODY:
+		_save("body_" + part, _outlined_part(part))
 	_backpack().save_png("res://gear/backpack.png")
 	_save("slot_jacket", _sewn(Vector2i(40, 40), JACKET))
 	for gear: String in CLOTHES:
@@ -350,7 +366,43 @@ func _knob(image: Image) -> void:
 				image.set_pixel(x, y, _steel(shade, 0.6))
 
 
-## Clothes and the body, from flat shapes given by the left half of their outline, from
+## One part of the body as an outline that is nearly empty inside. White, for the game
+## to color by how hurt the part is. Where parts meet, the line is faint.
+func _outlined_part(part: String) -> Image:
+	var image := Image.create(BODY_SIZE.x, BODY_SIZE.y, false, Image.FORMAT_RGBA8)
+	for y in BODY_SIZE.y:
+		for x in BODY_SIZE.x:
+			if _part_at(x, y) != part:
+				continue
+			var around := [_part_at(x - 1, y), _part_at(x + 1, y), _part_at(x, y - 1), _part_at(x, y + 1)]
+			var alpha := 0.16 if y % 2 == 0 else 0.22
+			if around.has(""):
+				alpha = 1.0
+			elif around.any(func(other: String) -> bool: return other != part) or _is_on_body_line(x, y):
+				alpha = 0.45
+			image.set_pixel(x, y, Color(1, 1, 1, alpha))
+	return image
+
+
+## The part of the body at a pixel, or "" beside it.
+func _part_at(x: int, y: int) -> String:
+	var at := Vector2(mini(x, BODY_SIZE.x - 1 - x) + 0.5, y + 0.5)
+	for part: String in BODY:
+		if Geometry2D.is_point_in_polygon(at, PackedVector2Array(BODY[part])):
+			return part
+	return ""
+
+
+func _is_on_body_line(x: int, y: int) -> bool:
+	var at := Vector2(mini(x, BODY_SIZE.x - 1 - x), y)
+	for line: Array in BODY_LINES:
+		for i in line.size() - 1:
+			if Geometry2D.get_closest_point_to_segment(at, line[i], line[i + 1]).distance_to(at) <= 0.5:
+				return true
+	return false
+
+
+## Clothes, from flat shapes given by the left half of their outline, from
 ## the top down. The right half mirrors it. Each shape gets a light and a dark edge.
 func _sewn(extent: Vector2i, shapes: Array) -> Image:
 	var image := Image.create(extent.x, extent.y, false, Image.FORMAT_RGBA8)
