@@ -29,6 +29,7 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 | `map/houses/` | Buildings: floor plans, their rules, furniture, wall and floor shaders |
 | `map/street/` | Things standing on streets: traffic lights, signs, benches, cars |
 | `map/trees/` | Trees |
+| `map/plants/` | Low plants: tufts of grass, flowers and bushes |
 | `ui/` | Everything drawn on the screen: HUD, hotbar, inventory, touch controls, minimap, admin menu and their pictures |
 | `tests/` | Tests and their saved map data. Not in the published game |
 | `tools/` | Scripts that need Godot: making models and textures, testing, building |

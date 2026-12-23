@@ -155,6 +155,15 @@ func add_box(a: Vector2, b: Vector2, bottom: float, top: float, thickness: float
 		add_quad(low[3], low[2], low[1], low[0], Vector3.DOWN, uv, uv2)
 
 
+## Adds everything another builder holds.
+func add_all(other: MeshBuilder) -> void:
+	vertices.append_array(other.vertices)
+	normals.append_array(other.normals)
+	colors.append_array(other.colors)
+	uvs.append_array(other.uvs)
+	uv2s.append_array(other.uv2s)
+
+
 func commit() -> ArrayMesh:
 	if vertices.is_empty():
 		return null
