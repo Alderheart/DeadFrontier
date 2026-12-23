@@ -24,7 +24,7 @@ flowchart LR
 
 ## Frontend
 
-Scripts are in `frontend/scripts/`, and the map's are in `scripts/map/`.
+Scripts are in `frontend/scripts/`, and the map's are in `scripts/map/`. They are about to move, and new files already go elsewhere: see [folders.md](folders.md).
 
 ### A run: `main.gd`
 
