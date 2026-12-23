@@ -1,8 +1,8 @@
 class_name TouchControls
 extends Control
 ## Controls for thumbs, in one of several styles picked in the settings. In all
-## of them a floating stick on the left half of the screen moves the player. It
-## starts where the thumb lands. Also decides between touch controls and
+## of them a floating stick at the bottom left moves the player. It starts where
+## the thumb lands. Also decides between touch controls and
 ## keyboard and mouse.
 
 signal touch_mode_changed(on: bool)
@@ -21,6 +21,10 @@ const STYLES := {
 const DEFAULT_STYLE := "two_sticks"
 const SETTINGS := "user://settings.cfg"
 
+## With taps, only a thumb landing this close to the bottom left corner, across and
+## up, moves the player. The rest of the left half is for shooting. In the other
+## style nothing else is there to touch, so the whole left half moves.
+const MOVE_CORNER := Vector2(240, 240)
 const REACH := 60.0
 ## The aim stick is bigger, as it has two tiers: aiming, then firing.
 const AIM_REACH := 79.0
@@ -94,7 +98,7 @@ func _input(event: InputEvent) -> void:
 
 func _add_finger(index: int, at: Vector2) -> void:
 	var taps: bool = STYLES[style].taps
-	var left := at.x < size.x / 2.0
+	var left := _starts_moving(at)
 	var taken := _fingers.values().any(func(f: Dictionary) -> bool: return f.left == left)
 	if taps and left and taken:
 		left = false # the stick is in use, so this finger is reaching over to shoot
@@ -110,6 +114,13 @@ func _add_finger(index: int, at: Vector2) -> void:
 	_fingers[index] = { "left": left, "origin": origin, "now": at }
 	if taps and not left:
 		player.tap(at)
+
+
+## Whether a thumb landing here takes the moving stick.
+func _starts_moving(at: Vector2) -> bool:
+	if STYLES[style].taps:
+		return at.x < MOVE_CORNER.x and at.y > size.y - MOVE_CORNER.y
+	return at.x < size.x / 2.0
 
 
 func set_style(id: String) -> void:

@@ -4098,9 +4098,27 @@ func test_tap_to_shoot() -> void:
 		await frames(3)
 	check(player.ammo == ammo, "taps on the hotbar, sprint and reload buttons and gear do not shoot")
 	touch(0, Vector2.ZERO, false)
+	game.settings.close() # the tap on the gear opened it
+	await frames(20)
+
+	# With no thumb on the stick, only its corner takes one.
+	var corner := Vector2(TouchControls.MOVE_CORNER.x, screen.y - TouchControls.MOVE_CORNER.y)
+	for spot: Vector2 in [corner + Vector2(10, 100), corner + Vector2(-100, -10)]:
+		ammo = player.ammo
+		touch(0, spot, true)
+		drag(0, spot + Vector2(0, -40))
+		await frames(3)
+		check(player.ammo == ammo - 1 and player.move_stick == Vector2.ZERO, "a first finger on the left at %s, outside the stick's corner, shoots" % spot)
+		touch(0, Vector2.ZERO, false)
+		await frames(20)
+	ammo = player.ammo
+	touch(0, corner + Vector2(-10, 10), true)
+	drag(0, corner + Vector2(60, 10))
+	await frames(3)
+	check(player.ammo == ammo and player.move_stick.x > 0.9, "a thumb in the corner moves, also once it slides out")
+	touch(0, Vector2.ZERO, false)
 	await frames(2)
 
-	game.settings.close() # the tap on the gear opened it
 	controls._set_touch_mode(false)
 	check(absf(across.call() - 0.5) < 0.01, "keyboard and mouse put the player back in the middle")
 	controls.set_style(TouchControls.DEFAULT_STYLE)
