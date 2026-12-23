@@ -48,10 +48,10 @@ const KIND_OF_CLASS := {
 }
 ## The rooms along a hall, over and over. Two in one entry stand one behind the other.
 const ROWS := {
-	"offices": [["office"], ["office"], ["meeting"], ["bath", "storage"], ["office"], ["office", "storage"]],
-	"school": [["classroom"], ["classroom"], ["bath", "storage"], ["classroom"], ["office"]],
-	"shop_back": [["stock"], ["bath", "storage"], ["office"], ["stock"]],
-	"church_back": [["office"], ["bath", "storage"], ["meeting"], ["meeting"]],
+	"offices": [["office"], ["office"], ["meeting"], ["half_bath", "storage"], ["office"], ["office", "storage"]],
+	"school": [["classroom"], ["classroom"], ["half_bath", "storage"], ["classroom"], ["office"]],
+	"shop_back": [["stock"], ["half_bath", "storage"], ["office"], ["stock"]],
+	"church_back": [["office"], ["half_bath", "storage"], ["meeting"], ["meeting"]],
 }
 ## A building bigger than HOUSE_AREA whose use nobody knows has flats if it has
 ## more than one floor, and is a shop otherwise. Its floors are higher than a house's.
@@ -102,6 +102,9 @@ const ROOMS := {
 			"from": ["hall", "living", "family", "dining", "kitchen"] },
 	"bath": { "area": [3.4, 5.5, 11.0], "side": 1.7, "place": 0.6, "small": true, "floor": Color("8fa3a6"),
 			"from": ["hall", "living", "kitchen", "family", "dining", "laundry", "shop", "assembly", "stock"] },
+	# Only a sink and a toilet, where nobody sleeps.
+	"half_bath": { "area": [2.6, 3.6, 7.0], "side": 1.6, "place": 0.6, "small": true, "floor": Color("9aa89c"),
+			"from": ["hall", "living", "kitchen", "family", "dining", "laundry", "shop", "assembly", "stock"] },
 	"ensuite": { "area": [3.4, 5.5, 11.0], "side": 1.7, "place": 0.6, "small": true, "floor": Color("8fa3a6"),
 			"from": ["main_bedroom", "bedroom", "hall"] },
 	"closet": { "area": [2.6, 4.0, 9.0], "side": 1.5, "place": 0.5, "small": true, "floor": Color("6f6a78"),
@@ -111,7 +114,7 @@ const ROOMS := {
 	"office": { "area": [6.5, 10.0, 18.0], "side": 2.4, "place": 0.2, "floor": Color("6b4e37"),
 			"from": ["hall", "living", "family", "dining", "shop", "assembly", "stock"] },
 	"storage": { "area": [3.0, 7.0, 24.0], "side": 1.6, "place": 0.7, "small": true, "floor": Color("75695a"),
-			"from": ["hall", "kitchen", "laundry", "garage", "family", "living", "dining", "shop", "assembly", "stock", "office", "bath"] },
+			"from": ["hall", "kitchen", "laundry", "garage", "family", "living", "dining", "shop", "assembly", "stock", "office", "bath", "half_bath"] },
 	"garage": { "area": [15.0, 30.0, 52.0], "side": 3.0, "place": 0.2, "floor": Color("77787a"),
 			"from": ["laundry", "kitchen", "hall", "family", "dining", "living"] },
 	"sunroom": { "area": [5.0, 12.0, 30.0], "side": 1.7, "place": 1.0, "floor": Color("8d7a5c"),
@@ -134,9 +137,9 @@ const ROOMS := {
 const PROGRAMS := {
 	# The only floor of a one-storey house.
 	"only": [["living", 0], ["kitchen", 0], ["bath", 0], ["main_bedroom", 0], ["bedroom", 64], ["dining", 82],
-			["bedroom", 98], ["laundry", 112], ["ensuite", 125], ["office", 145], ["bedroom", 165], ["family", 185], ["closet", 200]],
+			["bedroom", 98], ["laundry", 112], ["ensuite", 125], ["half_bath", 135], ["office", 145], ["bedroom", 165], ["family", 185], ["closet", 200]],
 	# The ground floor when there are bedrooms upstairs.
-	"ground": [["living", 0], ["kitchen", 0], ["dining", 44], ["bath", 58], ["laundry", 74], ["family", 88], ["office", 104], ["storage", 135]],
+	"ground": [["living", 0], ["kitchen", 0], ["half_bath", 40], ["dining", 44], ["laundry", 74], ["family", 88], ["office", 104], ["storage", 135]],
 	"upper": [["main_bedroom", 0], ["bath", 0], ["bedroom", 36], ["bedroom", 56], ["closet", 72], ["ensuite", 84], ["bedroom", 94], ["office", 120], ["bedroom", 145]],
 }
 ## Added one by one when the rooms above would come out too big.
@@ -154,7 +157,7 @@ const PUBLIC := ["living", "kitchen", "dining", "family", "laundry", "sunroom"]
 ## also make the loops that give a way out when a zombie blocks one door.
 const OPEN_BETWEEN := [["living", "dining"], ["dining", "kitchen"], ["kitchen", "family"], ["living", "family"], ["hall", "living"]]
 ## Nobody walks through these to reach another room.
-const DEAD_ENDS := ["bath", "ensuite", "closet", "garage", "storage"]
+const DEAD_ENDS := ["bath", "half_bath", "ensuite", "closet", "garage", "storage"]
 ## Rooms an outside door may open into, and how wrong it is (0 is fine).
 const OUTSIDE_DOOR := { "hall": 0.0, "living": 0.0, "kitchen": 5.0, "family": 3.0, "laundry": 3.0, "dining": 8.0, "sunroom": 0.0, "garage": 0.0,
 		"shop": 0.0, "stock": 2.0, "assembly": 0.0 }

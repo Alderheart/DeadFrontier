@@ -122,17 +122,17 @@ func _init() -> void:
 	# where it fires. Pushed that far, the band and the crosshair light up.
 	for firing: bool in [false, true]:
 		var suffix := "_firing" if firing else ""
-		var ring := _canvas(85)
+		var ring := _canvas(98)
 		_plate(ring, 0.3)
 		_fire_band(ring, firing)
 		_save("stick_aim_base" + suffix, ring)
 
-		var aim := _canvas(39)
+		var aim := _canvas(45)
 		_knob(aim)
 		var sight := RED if firing else ICON
 		_paint(aim, sight, func(at: Vector2) -> bool:
-			var circle := absf(at.length() - 7.5) < 1.0
-			var tick := minf(absf(at.x), absf(at.y)) < 1.0 and at.length() > 4.5 and at.length() < 13.0
+			var circle := absf(at.length() - 8.5) < 1.0
+			var tick := minf(absf(at.x), absf(at.y)) < 1.0 and at.length() > 5.0 and at.length() < 15.0
 			return circle or tick)
 		var dot := ICON if firing else RED
 		_paint(aim, dot, func(at: Vector2) -> bool: return at.length() < 2.0)

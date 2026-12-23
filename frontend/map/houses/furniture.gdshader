@@ -12,6 +12,10 @@ void fragment() {
 	if (level_open < threshold) {
 		discard;
 	}
-	ALBEDO = texture(albedo_texture, UV).rgb * COLOR.rgb;
+	vec4 colour = texture(albedo_texture, UV);
+	if (colour.a < 0.5) {
+		discard; // between the streaks on a shower's glass
+	}
+	ALBEDO = colour.rgb * COLOR.rgb;
 	ROUGHNESS = 0.95;
 }

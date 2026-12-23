@@ -6,9 +6,14 @@ extends Node3D
 const BODIES := {
 	Zombie.Kind.MALE: preload("res://zombies/zombie.glb"),
 	Zombie.Kind.FEMALE: preload("res://zombies/zombie_female.glb"),
+	Zombie.Kind.FAT_MALE: preload("res://zombies/zombie_fat.glb"),
+	Zombie.Kind.FAT_FEMALE: preload("res://zombies/zombie_fat_female.glb"),
 }
 ## How tall each is drawn, next to the player.
-const HEIGHTS := {Zombie.Kind.MALE: 1.0, Zombie.Kind.FEMALE: 0.94}
+const HEIGHTS := {Zombie.Kind.MALE: 1.0, Zombie.Kind.FEMALE: 0.94, Zombie.Kind.FAT_MALE: 1.0, Zombie.Kind.FAT_FEMALE: 0.94}
+## Parts of a fat body that are thicker than Ragdoll.PARTS has them, in meters.
+const FAT := {"hips": 0.24, "chest": 0.21, "head": 0.11, "upper_arm_R": 0.075, "upper_arm_L": 0.075,
+	"thigh_R": 0.11, "thigh_L": 0.11, "shin_R": 0.08, "shin_L": 0.08}
 ## Each way of walking, and how far one loop of it carries the body, in the
 ## model's own meters: how far a planted foot passes, over the share of the loop
 ## it is planted for. The poses are in make_characters.gd.
@@ -19,6 +24,8 @@ const WALKS := {
 }
 const BLEND_TIME := 0.2
 
+## How thick its parts are where that differs from Ragdoll.PARTS, by bone.
+var thickness := {}
 var _player: AnimationPlayer
 var _walk: String
 var _walk_length: float
@@ -30,6 +37,8 @@ func become(kind: Zombie.Kind, walk_index: int) -> void:
 	body.name = "Model"
 	body.scale = Vector3.ONE * HEIGHTS[kind]
 	add_child(body)
+	if kind in [Zombie.Kind.FAT_MALE, Zombie.Kind.FAT_FEMALE]:
+		thickness = FAT
 	_walk = WALKS.keys()[walk_index]
 	_walk_length = WALKS[_walk] * HEIGHTS[kind] * scale.x
 	_player = body.get_node("AnimationPlayer")

@@ -13,8 +13,8 @@ func _run() -> void:
 	var only := OS.get_cmdline_user_args()
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
-	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
-			"test_streaming", "test_admin_menu", "test_items", "test_magazine", "test_shot_effects", "test_gun_stats", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
+	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_real_map",
+			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_magazine", "test_shot_effects", "test_gun_stats", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
 			"test_street_objects", "test_models", "test_zombie_kinds", "test_running_and_dying", "test_holding", "test_melee", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
@@ -303,15 +303,87 @@ func test_house() -> void:
 	check(town.building_at(player.global_position) == 0, "the player walks in through the door")
 	await frames(30)
 	check(town.active_building == 0 and town.reveal_amount() == 1.0, "and the inside appears")
-	check(town.walls_material.get_shader_parameter("cut") == 1.0, "walls in front of the camera drop")
 	player.global_position = door + Vector3(0, 0, 3)
 	await frames(30)
 	check(town.active_building == -1 and town.reveal_amount() == 0.0, "leaving makes it dark again")
-	check(town.walls_material.get_shader_parameter("cut") == 0.0, "and the walls go back up")
 
 	# Every room can be reached, so no zombie can get stuck out of reach.
 	var rooms := [Vector3(-11.7, 0, -18.4), Vector3(1.3, 0, -18.4), Vector3(-5.2, 0, -14.5), Vector3(-10.4, 0, -9.3), Vector3(-1.3, 0, -9.3)]
 	check(rooms.all(func(room: Vector3) -> bool: return reachable(town, Vector3.ZERO, room)), "every room connects to the outside")
+	game.free()
+
+
+## Walls stay up, and the camera swings overhead to see over them.
+func test_camera_tilt() -> void:
+	var original := root.size
+	root.size = Vector2i(844, 390)
+	var game := await new_game()
+	var player: Player = game.player
+	var rig: CameraRig = game.camera_rig
+	var camera := rig.camera
+	keep_one_zombie(game).global_position = Vector3(25, 0, 25)
+	var distance := camera.position.length()
+	var stand := func(spot: Vector3) -> void:
+		player.global_position = spot
+		player.reset_physics_interpolation()
+		rig.global_position = spot
+		await frames(150)
+	await stand.call(Vector3(0, 0, 0))
+	check(is_equal_approx(rig.tilt, CameraRig.USUAL_TILT), "in the open the camera keeps its usual angle")
+	await stand.call(Vector3(-6, 0, -7.3))
+	check(is_equal_approx(rig.tilt, CameraRig.USUAL_TILT), "and with a wall behind the player")
+
+	# Inside, right behind the front wall.
+	var behind := Vector3(-6, 0, -8.6)
+	await stand.call(Vector3(-6, 0, -11.0))
+	check(is_equal_approx(rig.tilt, CameraRig.USUAL_TILT), "and across the room from the wall in front")
+	player.global_position = behind
+	player.reset_physics_interpolation()
+	var last := rig.tilt
+	var biggest := 0.0
+	for i in 60:
+		await process_frame
+		biggest = maxf(biggest, absf(rig.tilt - last))
+		last = rig.tilt
+	check(rig.tilt > deg_to_rad(80.0), "behind a wall it looks almost straight down (%.0f degrees)" % rad_to_deg(rig.tilt))
+	check(biggest < deg_to_rad(2.0), "and gets there smoothly (%.1f degrees a frame at most)" % rad_to_deg(biggest))
+	await stand.call(behind)
+	var ray := (camera.global_position - player.global_position).normalized()
+	var over := player.global_position + ray * ((-8.0 - MapChunk.WALL_THICKNESS / 2.0 - behind.z) / ray.z)
+	var past := player.global_position + ray * ((-8.0 + MapChunk.WALL_THICKNESS / 2.0 - behind.z) / ray.z)
+	check(minf(over.y, past.y) > MapChunk.WALL_HEIGHT, "so it sees the player's feet over the wall")
+	check(is_equal_approx(camera.position.length(), distance), "from as far away as before")
+	check(is_zero_approx(camera.global_rotation.y) and camera.global_basis.y.z < 0.0, "with north still up")
+	var walls: PackedStringArray = []
+	for uniform: Dictionary in game.town.walls_material.shader.get_shader_uniform_list():
+		walls.append(uniform.name)
+	check(not walls.has("cut"), "no wall drops")
+
+	# Aiming and spawning work from the steeper angle too, with the player off to the side.
+	rig.place_player(0.75)
+	check(absf(camera.unproject_position(rig.global_position).x / root.get_visible_rect().size.x - 0.75) < 0.01, "tap to shoot still draws the player on the right")
+	var worst := 0.0
+	for turn in 8:
+		var way := Vector3.FORWARD.rotated(Vector3.UP, turn * TAU / 8.0)
+		var hit: Vector3 = player._under_screen(camera.unproject_position(player.global_position + way * 2.5 + Vector3.UP * Player.MUZZLE_HEIGHT), camera)
+		var aimed := hit - player.global_position
+		worst = maxf(worst, rad_to_deg(Vector2(aimed.x, aimed.z).angle_to(Vector2(way.x, way.z))))
+	check(worst < 0.5, "and taps aim where they land (at most %.2f degrees off)" % worst)
+	var seen := 0
+	for x in range(-60, 61):
+		for z in range(-60, 61):
+			var spot := player.global_position + Vector3(x, 0, z)
+			if game._out_of_view(spot) and not camera.is_position_behind(spot) and root.get_visible_rect().has_point(camera.unproject_position(spot)):
+				seen += 1
+	check(seen == 0, "and zombies are not placed in view (%d spots)" % seen)
+
+	# The front door, from the inside: the wall over it would hide the player's head.
+	await stand.call(Vector3(0, 0, -8.9))
+	check(rig.tilt > deg_to_rad(75.0), "it stays up past a doorway")
+	await stand.call(Vector3(0, 0, -4))
+	check(rig.tilt < CameraRig.USUAL_TILT + deg_to_rad(0.1), "and comes back down outside")
+	root.size = original
+	await process_frame
 	game.free()
 
 
@@ -1100,7 +1172,7 @@ func test_furniture() -> void:
 				for j in i:
 					# The nightstands and the bed between them overlap on purpose, and
 					# the parts of a corner couch touch.
-					if not (here[i].at.distance_to(here[j].at) < 1.0) and Geometry2D.intersect_polygons(outlines[i], outlines[j]).any(func(p: PackedVector2Array) -> bool: return area_of.call(p) > 0.01):
+					if not (here[i].at.distance_to(here[j].at) < 1.1 * Furniture.SIZE) and Geometry2D.intersect_polygons(outlines[i], outlines[j]).any(func(p: PackedVector2Array) -> bool: return area_of.call(p) > 0.01):
 						overlaps += 1
 			for room: Dictionary in plan.levels[level].rooms:
 				if not Furniture.ROOMS.has(room.type):
@@ -1114,6 +1186,7 @@ func test_furniture() -> void:
 					"_furnish_living": whole = all.contains("Tv") and all.contains("CouchSeat")
 					"_furnish_dining": whole = all.contains("Table") and all.contains("Chair")
 					"_furnish_bedroom": whole = all.contains("Bed") and all.contains("Cover") and all.contains("Nightstand")
+					"_furnish_bathroom": whole = all.contains("Toilet") and all.contains("Sink") and all.contains("Shower") == (room.type != "half_bath")
 				furnished[room.type] = furnished.get(room.type, 0) + int(whole)
 				if all.contains("Couch"):
 					couches[" ".join(kinds.filter(func(k: String) -> bool: return k.begins_with("Couch")))] = true
@@ -1217,7 +1290,8 @@ static func _seam_edges(chunk: MapChunk, axis: int, line: float) -> Array:
 		for k in corners.size():
 			var a := vertices[corners[k - 1]]
 			var b := vertices[corners[k]]
-			if a[axis] == line and b[axis] == line:
+			# Slivers do not matter: nobody needs to cross exactly there.
+			if a[axis] == line and b[axis] == line and a.distance_to(b) > 0.3:
 				found.append(Vector2(minf(a[1 - axis], b[1 - axis]), maxf(a[1 - axis], b[1 - axis])))
 	return found
 
@@ -1434,6 +1508,47 @@ func test_admin_menu() -> void:
 	check(Ragdoll.force_scale == 2.0, "the knockback slider changes the force")
 	Ragdoll.force_scale = 1.0
 	game.free()
+
+
+## Every way out of the menu has to work with thumbs, on any shape of screen.
+func test_admin_by_touch() -> void:
+	var before := root.size
+	for shape: Vector2i in [Vector2i(2340, 1080), Vector2i(1334, 750), Vector2i(1440, 1080)]:
+		root.size = shape
+		var game := await new_game()
+		game.touch._set_touch_mode(true)
+		var admin: AdminMenu = game.admin
+		for way: Button in [admin.close_button, admin.open_button]:
+			await tap(admin.open_button)
+			check(admin.is_open() and paused, "a tap opens the menu at %s" % shape)
+			var rect := way.get_global_rect()
+			check(Rect2(Vector2.ZERO, game.hud.get_viewport().get_visible_rect().size).encloses(rect) and rect.size.y >= 40.0 and way.text == "Close", "a big Close button is on the screen")
+			await tap(way)
+			check(not admin.is_open() and not paused, "and a tap on it closes the menu")
+		check(admin.open_button.text == "Admin", "then the button says Admin again")
+		# A thumb resting on the stick takes the only finger Godot makes clicks from.
+		touch(0, Vector2(100, 400), true)
+		await frames(2)
+		await tap(admin.open_button, 1)
+		check(admin.is_open(), "it opens with a thumb on the stick")
+		await tap(admin.close_button, 1)
+		check(not admin.is_open(), "and closes")
+		touch(0, Vector2(100, 400), false)
+		await frames(2)
+		paused = false
+		game.free()
+	root.size = before
+
+
+## Presses a button with a finger. Waits for drawn frames, which is when input arrives.
+func tap(button: Button, index := 0) -> void:
+	for i in 2:
+		await process_frame # lets a menu that just opened lay itself out
+	var at := button.get_global_rect().get_center()
+	for pressed: bool in [true, false]:
+		touch(index, at, pressed)
+		for i in 3:
+			await process_frame
 
 
 ## Giving yourself items in the admin menu, and switching between them.
@@ -1792,15 +1907,16 @@ func test_touch() -> void:
 	var toward := zombie.global_position - player.global_position
 	check(rad_to_deg((-player.global_basis.z).angle_to(toward)) < 3.0, "a small push of the right stick aims and assists")
 	check(player.ammo == full and not player.stick_firing and player.model.aiming, "with the gun up, but does not fire")
+	drag(1, Vector2(800, 400 - TouchControls.AIM_REACH * 0.95))
 	await frames(20)
-	check(player.ammo == full, "however long it is held")
+	check(player.ammo == full, "nor does a push that is almost all the way")
 	# The player has walked on, so put the zombie ahead again.
 	zombie.global_position = player.global_position + Vector3.FORWARD.rotated(Vector3.UP, 0.14) * 1.8
 	await frames(2)
 	drag(1, Vector2(800, 400 - TouchControls.AIM_REACH))
 	await frames(3)
 	check(zombie.health < zombie.max_health and player.ammo < full, "pushed all the way, it fires while moving")
-	drag(1, Vector2(800, 400 - TouchControls.AIM_REACH * 0.8))
+	drag(1, Vector2(800, 400 - TouchControls.AIM_REACH * 0.97))
 	await frames(1)
 	check(player.stick_firing, "a thumb slipping back a little keeps firing")
 	drag(1, Vector2(800, 370))
@@ -2033,21 +2149,21 @@ func test_zombie_kinds() -> void:
 	var seen := {}
 	var slowest := INF
 	var fastest := 0.0
-	for i in 60:
+	for i in 150:
 		game._spawn_zombie(Vector3(999, 0, 999), rng)
 		var zombie: Zombie = game.get_child(-1)
 		seen[[zombie.kind, zombie.walk]] = true
 		slowest = minf(slowest, zombie.speed)
 		fastest = maxf(fastest, zombie.speed)
 		zombie.free()
-	check(seen.size() == Zombie.Kind.size() * ZombieModel.WALKS.size(), "men and women turn up with every walk")
+	check(seen.size() == Zombie.Kind.size() * ZombieModel.WALKS.size(), "every kind turns up with every walk")
 	check(slowest >= 2.17 and fastest <= 3.17 and fastest - slowest > 0.7, "at speeds of %.2f to %.2f m/s" % [slowest, fastest])
 
 	var hits := {}
 	for kind: Zombie.Kind in Zombie.Kind.values():
 		for gun: String in ["m1911", "g19"]:
 			hits[[kind, gun]] = ceili(Zombie.MAX_HEALTH[kind] / load("res://guns/%s.tres" % gun).damage)
-	check(hits.values() == [2, 3, 1, 2], "a woman falls in fewer hits than a man, with either gun (%s)" % [hits.values()])
+	check(hits.values() == [2, 3, 1, 2, 4, 6, 3, 4], "women take fewer hits than men, and fat zombies more than others, with either gun (%s)" % [hits.values()])
 
 	# A foot on the ground must move back as fast as the zombie moves on, or it skates.
 	for kind: Zombie.Kind in Zombie.Kind.values():
@@ -2246,6 +2362,9 @@ func test_melee() -> void:
 	var behind := dummy(game, here + Vector3(0, 0, 1.5))
 	var far := dummy(game, here + Vector3(0.3, 0, -3.5))
 	var full := front.health
+	player.aim_stick = Vector2.UP * 0.94
+	await frames(5)
+	check(not player.is_swinging(), "a push that is almost all the way does not swing")
 	player.aim_stick = Vector2.UP
 	await frames(2)
 	player.aim_stick = Vector2.ZERO

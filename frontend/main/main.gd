@@ -106,6 +106,7 @@ func _ready() -> void:
 	player.reset_physics_interpolation()
 	hud.set_credit(world.credit)
 	camera_rig.global_position = player.position
+	camera_rig.town = town
 	await record.begin()
 	player.set_physics_process(true)
 	player.died.connect(_on_player_died)
@@ -279,7 +280,7 @@ func _spawn_zombie(at: Vector3, from: RandomNumberGenerator) -> void:
 	zombie.target = player
 	zombie.town = town
 	zombie.speed = from.randf_range(2.2, 3.2) * 0.99
-	zombie.kind = Zombie.Kind.values()[from.randi() % Zombie.Kind.size()]
+	zombie.kind = Zombie.random_kind(from)
 	zombie.walk = from.randi() % ZombieModel.WALKS.size()
 	zombie.position = at
 	add_child(zombie)

@@ -10,6 +10,12 @@ Mark wanted health, energy, thirst and hunger tracked in the backend. The backen
 
 There are no accounts, so a player is a random id kept in the browser. Another browser is another player. Accounts could later take over the same records.
 
+## 2026-12-23: The camera tilts over walls instead of walls dropping
+
+Inside a building, walls between the player and the camera used to sink almost to the floor. Mark did not like them going up and down, so walls now stay put and the camera swings towards overhead when one hides the player. It works outdoors behind buildings too, which the old way did not.
+
+The tilt follows how close the wall is, rather than switching between two angles, so it starts gently on the way to a wall. It holds for a moment once the view clears, or a row of short walls would rock the camera. The cost is that a zombie close behind a wall can be hidden while the player stands further off.
+
 ## 2026-12-23: The minimap is textured by a shader, not from pictures
 
 The map streams in and never ends, so it cannot be drawn ahead of time. Laying the game's own ground textures on it would not work either: one minimap pixel covers 2 m, so they turn to noise. Instead the map is drawn flat at one pixel per 2 m, and a shader gives each pixel its texture, outline and shadow by what is there and what is beside it. It moves in whole pixels, because edges would shimmer otherwise.
