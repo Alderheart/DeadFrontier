@@ -1963,6 +1963,13 @@ func test_zombie_kinds() -> void:
 			model.scale = Vector3.ONE * 1.1
 			game.add_child(model)
 			model.become(kind, walk)
+			if walk == 0:
+				var clips: AnimationPlayer = model.get_node("Model/AnimationPlayer")
+				# The list in docs/zombies.md.
+				var missing := (["idle", "attack"] + ZombieModel.WALKS.keys()).filter(func(clip: String) -> bool:
+					return not clips.has_animation(clip) or clips.get_animation(clip).loop_mode == Animation.LOOP_NONE)
+				check(missing.is_empty(), "%s has every animation (missing: %s)" % [Zombie.Kind.keys()[kind], missing])
+				check(is_equal_approx(clips.get_animation("attack").length, Zombie.ATTACK_INTERVAL), "one loop of its attack goes with one hit")
 			model.walk(2.5)
 			await frames(20)
 			for foot: String in ["foot_R", "foot_L"]:

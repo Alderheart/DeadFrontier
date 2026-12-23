@@ -81,6 +81,8 @@ Anything that goes in a hotbar slot is an `Item`: a `.tres` file in one of `Item
 
 ### Zombies: `zombie.gd`
 
+The animations every type needs, and how to add a type, are in [zombies.md](zombies.md).
+
 ```mermaid
 stateDiagram-v2
   IDLE --> CHASING: sees the player, or is shot
@@ -168,6 +170,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | Where streets, mapped sidewalks or crosswalks are drawn | `SidewalkMaker`, which lines up with all three, and `test_made_sidewalks` |
 | A kind of street object | Its class in `overture.js`, its mesh in `make_street_objects.gd`, and `KINDS`, `SOLIDS`, `REACH`, `KERB_GAP`, `WALL_GAP` and `LOW` in `street_objects.gd` |
 | A kind of car | Its mesh in `make_cars.gd`, and `KINDS` and `SOLIDS` in `cars.gd` |
+| A type of zombie, or an animation for them | [zombies.md](zombies.md) |
 | A way for zombies to walk | A pose in `make_characters.gd` and its stride in `ZombieModel.WALKS`. `test_zombie_kinds` fails if the feet skate |
 | Bones or the size of the zombie models | `PARTS` in `ragdoll.gd` |
 | What a tile's extras hold | Both ends: `server.js`, `overture.js` or `canopy.js`, and `MapLoader` with `WorldMap.add_tile()` |

@@ -1,0 +1,40 @@
+# Zombie types and their animations
+
+What a new type of zombie needs. For how zombies behave, see the [game guide](game-guide.md#zombies-zombiegd).
+
+## Animations
+
+Every type's model must hold every clip marked "yes", under exactly this name. A missing one gives no error until a zombie tries to play it. `test_zombie_kinds` checks for them.
+
+| Clip | Needed | Length | Plays | What it shows |
+| --- | --- | --- | --- | --- |
+| `idle` | yes | 3.6 s, loops | Standing about, the moment after noticing something, and after the player dies | Slumped and swaying, arms hanging |
+| `walk_lurch` | yes | 1 s, loops | Walking to a noise or chasing | Both arms out, the right foot dragging |
+| `walk_stagger` | yes | 1 s, loops | The same | Legs wide, arms dangling, the body swinging from side to side |
+| `walk_limp` | yes | 1 s, loops | The same | Hunched, a stiff left leg trailing, one arm reaching |
+| `attack` | yes | 0.8 s, loops | The player is within `Zombie.ATTACK_RANGE` | Two raking swipes, one with each arm |
+| Reaction to a hit | in progress | | A melee hit knocks it off balance | Being built with melee combat. Not to be confused with `walk_stagger`, which is a way of walking |
+
+- **Walks:** each zombie is given one of the three at random and keeps it, so every type needs all three. Playback speeds up or slows down to match how fast the zombie moves.
+- **Attack:** as long as `Zombie.ATTACK_INTERVAL`, so that one loop goes with one hit. Change them together. The damage is timed by `zombie.gd`, not by the clip.
+- **Death has no clip.** The body becomes a [ragdoll](game-guide.md#dead-zombies-ragdollgd) from whatever pose it was in.
+- **Noticing the player or a shot has no clip.** It stands in `idle` for a moment under a "!" or "?".
+
+## Adding a type
+
+If it has the same skeleton, it gets all the animations for free: only its body is new.
+
+1. **Body:** in `frontend/tools/make_characters.gd`, copy `_zombie_female()` as a start, and call the new function from `_init()`. End it with `_save(name, s, _zombie_animations(), {}, "res://zombies")`. Many zombies are on a phone's screen at once, so stay near the present 850 to 950 triangles and one 128 × 256 texture.
+2. **Files:** run the script, then the import, as its header says. Give the model a material like `zombie_female.tres`, and point to it from the `.glb.import` file as `zombie_female.glb.import` does.
+3. **Code:** add it to `Kind` and `MAX_HEALTH` in `zombie.gd`, and to `BODIES` and `HEIGHTS` in `zombie_model.gd`. It then turns up as often as each of the others, because `_spawn_zombie()` in `main.gd` picks evenly.
+4. **Test:** add how many hits it takes to `test_zombie_kinds`.
+
+All types share the same speed, damage and collision shape for now. One that differs in those needs code for it.
+
+## Changing or adding animations
+
+- The poses are functions in `make_characters.gd`, listed in `_zombie_animations()`. Clips that repeat end in `-loop` there. Godot drops that ending on import, and it is what makes them loop.
+- **A new clip for all types:** add it to `_zombie_animations()`, a function that plays it to `ZombieModel`, the table above, and the check in `test_zombie_kinds`.
+- **A new walk** also needs its stride in `ZombieModel.WALKS`, or the feet skate. The test measures it.
+- **A type that moves in its own way**, such as a crawler, can have its own set with the same clip names. Its walks must keep the strides in `WALKS`, which all types share.
+- **A different skeleton** must keep the bone names, and needs its own `PARTS` in `ragdoll.gd` if its proportions differ.
