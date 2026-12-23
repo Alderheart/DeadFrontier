@@ -26,7 +26,7 @@ flowchart LR
 
 ## Frontend
 
-Files are grouped by what they are about: `main/`, `player/`, `zombies/`, `guns/`, `items/`, `map/` and `ui/` in `frontend/`. See [folders.md](folders.md).
+Files are grouped by what they are about: `main/`, `player/`, `zombies/`, `guns/`, `items/`, `gear/`, `map/` and `ui/` in `frontend/`. See [folders.md](folders.md).
 
 ### A run: `main.gd`
 
@@ -93,7 +93,7 @@ What is seen of a shot is only for show: `MuzzleFlash` on the gun and a `BulletT
 
 `touch_controls.gd` sets `touch_mode`, the sticks and the taps on the player. It has several styles, listed in `STYLES`; the admin menu shows a button for each, and the choice is kept on the device. A style also says where on screen the player is drawn (`CameraRig.place_player()`; `Camera3D.project_ray_normal()` ignores this, so use `Player._under_screen()` to find what is under a finger) and where the sprint button goes. In touch mode the "shoot" action is ignored, because Godot also turns taps into clicks.
 
-Anything that can be carried is an `Item`: a `.tres` file in one of `Item.FOLDERS`. `Gun` and `MeleeWeapon` extend it. The player carries copies in `Player.items`: first the two weapon slots, then the four for other items, then the bag. `Player.fits()` says what may go where, by `Item.is_weapon()`. A thing can take several cells of the bag (`Item.bag_size()`, for guns by type in `Gun.BAG_SIZES`). It is stored in its top left cell and the others hold null, so ask `Player.room_for()` or `can_move()` whether there is room, never whether a slot is null. `Hotbar` picks which is in hand (`Player.hold()`), and `Inventory` moves things between slots (`Player.move_item()`). `Player.held` is that item or null, while `Player.gun` stays the last gun held, so check `holding_gun` before firing. Each carried gun keeps its own `ammo`. The admin menu lists every item by looking in the folders, and `Hotbar.give()` hands it over. A new run, or going to another place, starts with only the first gun.
+Anything that can be carried is an `Item`: a `.tres` file in one of `Item.FOLDERS`. `Gun` and `MeleeWeapon` extend it. The player carries copies, kept in `Player.belongings` (`Belongings`), which has all the rules about what may go where. It has nine slots (`Player.items`): two for weapons and two hands, which are the hotbar, and one for each kind of `Gear`. Worn gear has a grid of cells, and each piece keeps its own `contents`, also when taken off. Things take several cells (`Item.bag_size()`, for guns by type in `Gun.BAG_SIZES`) and can be `turned`. `Hotbar` picks which slot is in hand (`Player.hold()`), and `Inventory` only draws, follows fingers and asks `Belongings`. `Player.held` is that item or null, while `Player.gun` stays the last gun held, so check `holding_gun` before firing. Each carried gun keeps its own `ammo`. The admin menu lists every item by looking in the folders, and `Hotbar.give()` hands it over. A new run, or going to another place, starts with the first gun and `Player.OUTFIT`.
 
 ### Zombies: `zombie.gd`
 
@@ -149,13 +149,13 @@ Generated files; change the script, not the output:
 
 | Script in `frontend/tools/` | Makes |
 | --- | --- |
-| `make_characters.gd`, with `model_sculptor.gd` | `player/player.glb`, `zombies/zombie.glb` (the man), `zombie_female.glb`, `zombie_fat.glb` and `zombie_fat_female.glb` beside it, and their `.png`. Also the textures of what the player holds, in `guns/models/` and `items/models/` |
+| `make_characters.gd`, with `model_sculptor.gd` | `player/player.glb`, `zombies/zombie.glb` (the man), `zombie_female.glb`, `zombie_fat.glb` and `zombie_fat_female.glb` beside it, and their `.png`. Also the textures of what the player holds and wears, in `guns/models/`, `items/models/` and `player/clothes/` |
 | `draw_zombies.gd` | `backend/admin/zombies/*.png`, each type walking, for the admin site |
 | `make_street_objects.gd`, with `model_sculptor.gd` | `map/street/street_objects.glb` and its `.png`: one texture for every kind, so a chunk draws all its objects at once |
 | `make_cars.gd`, with `model_sculptor.gd` | `map/street/cars.glb` and its `.png`. Bodywork is grey with half its alpha, which `car.gdshader` tints with each car's color. Also `clean_cars.glb` and its `.png`, for vehicles that work: nothing uses them yet. Their wheels are separate nodes, and `car.gdshader`'s `paint` colors them |
 | `make_furniture.gd`, with `model_sculptor.gd` | `map/houses/furniture.glb` and its `.png`. Cloth is painted pale and tinted in the game |
 | `make_textures.gd` | `map/ground/*.png`, `map/trees/*.png`, `map/plants/plants.png` and `map/houses/rugs.png` |
-| `make_controls.gd` | `ui/*.png`, the sticks, sprint button, the icons of the player's bars, slots, bag, inventory panel and the minimap's frame and marks |
+| `make_controls.gd` | `gear/*.png`, and `ui/*.png`: the sticks, sprint button, the icons of the player's bars, slots, bag, body and the minimap's frame and marks |
 
 Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/README.md), which is Python and not part of the game. Its `styles.py` holds the one look and the colors all guns share. The steel and wood colors match the characters' in `make_characters.gd`.
 
@@ -163,6 +163,8 @@ Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/REA
 
 - **The player** blends from the walk into the run between walking and sprinting speed, which `player.gd` hands to the model. On the run the gun is held at the chest and comes up to shoot. Its hands are kept steady against the bounce of the hips, and `player_joints.gd` adds a slow drift that does not follow the steps.
 - **What is in hand** picks the arms. `PlayerModel.hold()` takes `Player.held` each physics step: a `Gun`, a `MeleeWeapon`, or anything else, which counts as empty hands. The last two are clips of the arms alone (`arms_melee_*`, `arms_empty_*`), laid over the same legs. A swing (`melee_swing`) is laid over the chest and arms of whatever else plays; `PlayerModel.swing_at()` says how far it is, so its pace follows the weapon. Every gun shows the one pistol model and every melee weapon the hammer, so a new shape needs a mesh in `make_characters.gd` and a choice in `hold()`.
+- **Bodies and clothes:** `player.glb` holds two bodies in underwear, `Body` (the man) and `Woman`, and a mesh for each garment, all on the same bones, so every garment fits both. `PlayerModel.wear()` takes `Belongings.outfit()` each physics step and shows what is worn, tinted; `LOOKS` lists the garments for each slot by the `id` of their gear. For a new garment, draw it in `make_characters.gd`, a little further out than the layer below and with its rings at the same heights, or skin pokes through when it bends. Paint it `PALE` if it is to take a tint. Then add its material to `player/clothes/` and `player.glb.import`, and its name to `LOOKS`. Boots show with any pants, since there is no slot for shoes.
+- **Man or woman** is picked in the admin menu for now and kept in the browser's settings (`PlayerModel.body`).
 - **Turning:** the player node faces the aim at once, and shots and aim assist use that. `PlayerModel` is top level, so it does not turn with it; it follows the player's place each physics step and eases the hips and chest round. Use `PlayerModel.facing()` for where the body looks to point, as the minimap arrow does, and the player's own direction for where shots go.
 - **Legs:** on the move, the hips turning swings the legs through the eight walking or running clips. Standing, `player_joints.gd` keeps the feet planted and steps them round, and it twists the chest to the aim. It works on top of the clips, so `get_bone_global_pose()` does not show what it did.
 - **The player's death** is an animation, not a ragdoll. `Player._way_to_fall()` turns the body to where it fits between walls and gives the slope of the stairs it lies on. The restart screen waits for `PlayerModel.DYING_TIME`; the R key does not.

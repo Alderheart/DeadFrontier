@@ -65,7 +65,7 @@ const BODIES := {
 ## The slots clothes go in -> the garments made for each, by name, and their meshes.
 ## The first stands in for one that is not known.
 const LOOKS := {
-	"shirt": { "shirt": "Shirt", "tshirt": "Tshirt" },
+	"shirt": { "tshirt": "Tshirt" },
 	"pants": { "pants": "Pants", "jeans": "Jeans", "cargo_pants": "Cargo_pants" },
 	"jacket": { "jacket": "Jacket" },
 	"vest": { "vest": "Vest" },
@@ -96,7 +96,7 @@ var _swing := -1.0
 var _swing_before := -1.0
 ## See wear().
 var _outfit := {
-	"shirt": { "look": "shirt" }, "pants": { "look": "pants" },
+	"shirt": { "look": "tshirt" }, "pants": { "look": "pants" },
 	"jacket": { "look": "jacket" }, "backpack": { "look": "backpack" },
 }
 ## Seconds since the last hit that staggered, how long that lasts, and which way it

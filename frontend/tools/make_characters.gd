@@ -241,7 +241,7 @@ func _woman() -> Sculptor:
 			return Color("1b1412") # eyes
 		if n.z < -0.4 and absf(p.y - 1.560) < 0.012 and absf(p.x) < 0.026:
 			return Color("a9655a") # mouth
-		return _shade(SKIN, 0.55 if p.y < 1.51 else 0.75, noise, 0.2))
+		return _shade(SKIN, 0.55 if p.y < 1.55 else 0.75, noise, 0.2))
 	var head := _on("head")
 	var hair := func(p: Vector3, _n: Vector3, noise: float) -> Color:
 		return _shade(LONG_HAIR, 0.25 + (p.y - 1.55) * 2.0, noise, 0.6)

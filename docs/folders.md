@@ -19,10 +19,12 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 | --- | --- |
 | `main/` | Starting and running a run: the main scene, camera, effect warm-up, the backend's address, the stats it serves |
 | `player/` | The player: scene, movement, animation, model, and what the backend keeps about them |
+| `player/clothes/` | Textures and materials of clothes as worn. The meshes are in `player.glb`, and the items in `gear/` |
 | `zombies/` | Zombies: scene, behaviour, animation, models, ragdolls, blood |
 | `zombies/types/` | One `.tres` file for each type of zombie, with its stats |
 | `guns/` | One `.tres` file and icon for each gun, the code they share, the flash and the bullet trail |
 | `guns/models/` | Guns as held in the hand |
+| `gear/` | What can be worn: one `.tres` file and icon each, and the code they share |
 | `items/` | What all items share, and items that are not guns |
 | `items/models/` | Items that are not guns, as held in the hand |
 | `map/` | The world as a whole: what is where, chunks, streaming, paths |
