@@ -7,6 +7,7 @@ const TAP_DELAY := 0.5
 
 @onready var gun_panel: GunPanel = $GunPanel
 @onready var hotbar: Hotbar = $Hotbar
+@onready var inventory: Inventory = $Inventory
 @onready var panel: Control = $Center
 @onready var title: Label = $Center/Panel/Box/Title
 @onready var choices: HBoxContainer = $Center/Panel/Box/Choices
