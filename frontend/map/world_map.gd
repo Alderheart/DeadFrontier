@@ -1634,6 +1634,8 @@ func is_house(id: int) -> bool:
 	var real_area := _area(buildings[id]) / (SCALE * SCALE)
 	if use == "house":
 		return true
+	if HouseRules.KIND_OF_CLASS.get(facts_of(id).class, "") == "flats":
+		return false # however small
 	return (use.is_empty() or use == "residential") and real_area >= HouseRules.HOUSE_AREA.x and real_area <= HouseRules.HOUSE_AREA.y
 
 

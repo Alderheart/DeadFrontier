@@ -42,8 +42,8 @@ What the map calls a building decides its layout (`KIND_OF_USE` and `KIND_OF_CLA
 
 | Kind | Layout |
 | --- | --- |
-| Flats | A hall from the front door to the back with the stairs in it, and halls off that. Homes line both sides, each with a living room, bedroom and bath, and more rooms when it is bigger. A home opens only onto the hall |
-| Offices, schools, hospitals, clinics | The same halls, with offices and meeting rooms or classrooms, bathrooms and storage |
+| Flats | A hallway with the same homes repeated along it, on every floor. They have rules of their own, in [apartments.md](apartments.md) |
+| Offices, schools, hospitals, clinics | A hall from the front door to the back with the stairs in it, and halls off that, with offices and meeting rooms or classrooms, bathrooms and storage |
 | Shops, warehouses, churches | One big room at the street. Storerooms, offices and a bathroom behind it, and the stairs in a back corner. Flats above small shops, offices above the others |
 
 Wide buildings get more halls, about one every 15 m. Very big ones get bigger rooms instead of more. Wings that stick out get a hall of their own if they are big enough.
