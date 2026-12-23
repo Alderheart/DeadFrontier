@@ -14,7 +14,7 @@ func _run() -> void:
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
-			"test_streaming", "test_admin_menu", "test_magazine", "test_landscape", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_magazine", "test_gun_stats", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
 			"test_street_objects", "test_models", "test_running_and_dying", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees"]:
 		if only.is_empty() or only.has(test):
@@ -1109,6 +1109,46 @@ func test_magazine() -> void:
 	game.free()
 
 
+func test_gun_stats() -> void:
+	# The backend's own file, so the copies the game falls back on cannot drift from it.
+	var guns: Array = JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../backend/guns.json")))
+	var ids := []
+	for stats: Dictionary in guns:
+		ids.append(stats.id)
+		var path := "res://guns/%s.tres" % stats.id
+		check(ResourceLoader.exists(path), "the backend's %s is in the game" % stats.id)
+		if ResourceLoader.exists(path):
+			var gun: Gun = load(path)
+			for key: String in stats:
+				check(gun.get(key) == stats[key], "its %s is the same in both (%s, %s)" % [key, gun.get(key), stats[key]])
+	for file in ResourceLoader.list_directory("res://guns"):
+		if file.ends_with(".tres"):
+			check(ids.has(file.get_basename()), "the game's %s is in the backend" % file.get_basename())
+
+	var game := await new_game()
+	var player: Player = game.player
+	check(is_equal_approx(player.gun.knockback(), 5.0), "the pistol throws bodies at 5 m/s")
+	var served := GunStats.new()
+	game.add_child(served)
+	served.loaded.connect(player.refresh_gun)
+	served.read("<html>Bad gateway</html>")
+	check(player.gun.damage == 15.0 and player.ammo == 12, "a broken answer changes nothing")
+	served.read('{"guns": [{"id": "pistol", "name": "Test gun", "type": "rifle", "damage": 40, "magazine_size": 20, "power": 6, "ammo_type": ".308"}]}')
+	await process_frame
+	await process_frame # the first one comes before the panel redraws
+	var gun := player.gun
+	check(gun.name == "Test gun" and gun.type == "rifle" and gun.damage == 40.0 and gun.power == 6.0 and gun.ammo_type == ".308", "the backend's stats are used")
+	check(game.hud.gun_panel.ammo.text == "20 / 20", "a full magazine stays full at its new size")
+	player.ammo = 15
+	served.read('{"guns": [{"id": "pistol", "damage": -5, "magazine_size": 10, "power": 99}]}')
+	check(player.ammo == 10 and gun.damage == 40.0 and gun.power == 10.0, "a smaller magazine holds less, and senseless numbers are not used")
+	game.free()
+	game = await new_game()
+	check(game.player.gun.magazine_size == 10 and game.player.ammo == 10, "the next run starts with them")
+	game.free()
+	GunStats._by_id = {}
+
+
 func test_landscape() -> void:
 	var game := await new_game()
 	var original := root.size
@@ -1511,12 +1551,12 @@ func test_running_and_dying() -> void:
 
 
 ## Spawns a zombie at a spot and kills it with a shot from the player's gun.
-func shoot_dead(game: Node3D, at: Vector3, knockback: float) -> Ragdoll:
+func shoot_dead(game: Node3D, at: Vector3, power: float) -> Ragdoll:
 	game._spawn_zombie(at, RandomNumberGenerator.new())
 	var zombie: Zombie = get_nodes_in_group("zombies")[-1]
 	await frames(2)
 	zombie.health = 1.0
-	game.player.gun.knockback = knockback
+	game.player.gun.power = power
 	game.player.aim_at(at)
 	game.player.shoot()
 	return get_nodes_in_group("ragdolls")[-1]
@@ -1540,9 +1580,9 @@ func test_ragdolls() -> void:
 		zombie.free()
 	seed(5)
 	var thrown := {}
-	for knockback: float in [5.0, 12.0]:
+	for power: float in [3.0, 7.0]:
 		var from := Vector3(0, 0, -4)
-		var ragdoll := await shoot_dead(game, from, knockback)
+		var ragdoll := await shoot_dead(game, from, power)
 		check(ragdoll.falling and bodies_in(ragdoll) > 10, "a killed zombie becomes a physics body")
 		check(get_nodes_of_type(game).all(func(z: Zombie) -> bool: return z.is_queued_for_deletion()), "and is no longer a zombie")
 		var waited := 0
@@ -1550,19 +1590,19 @@ func test_ragdolls() -> void:
 			await frames(1)
 			waited += 1
 		await frames(2)
-		print("     thrown at %s m/s, it lay still after %.1f s" % [knockback, waited / 60.0])
+		print("     thrown with power %d, it lay still after %.1f s" % [power, waited / 60.0])
 		check(not ragdoll.falling and bodies_in(ragdoll) == 0, "once still, nothing of it is physical")
 		var lies := ragdoll.lies_at()
 		check(lies.y > 0.0 and lies.y < 0.45, "it lies on the ground (%.2f m up)" % lies.y)
-		thrown[knockback] = from.z - lies.z
+		thrown[power] = from.z - lies.z
 		ragdoll.free()
-	check(thrown[12.0] > thrown[5.0] + 1.0, "more knockback throws it further (%.1f m, %.1f m)" % [thrown[5.0], thrown[12.0]])
+	check(thrown[7.0] > thrown[3.0] + 1.0, "more power throws it further (%.1f m, %.1f m)" % [thrown[3.0], thrown[7.0]])
 
 	# Hard against the front wall of the house, which is at z = -8.
 	var town: Town = game.town
 	var wall := Vector3(-6, 0, -7.3)
 	game.player.global_position = wall + Vector3(0, 0, 4)
-	var stopped := await shoot_dead(game, wall, 20.0)
+	var stopped := await shoot_dead(game, wall, 10.0)
 	await frames(120)
 	check(town.building_at(stopped.lies_at()) < 0, "walls stop a body (%s, thrown from %s)" % [stopped.lies_at(), wall])
 
