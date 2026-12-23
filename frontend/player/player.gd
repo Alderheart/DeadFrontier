@@ -25,6 +25,8 @@ const EYES_HIT_MASK := HIT_MASK | 0b1000
 const MOST_PITCH := 1.45
 ## With thumbs, a shot that would pass this close to a zombie hits it, in degrees.
 const EYES_ASSIST_DEGREES := 3.5
+## The muzzle flash is this much smaller there, as it is so close.
+const EYES_FLASH := 0.3
 const AIM_ASSIST_DEGREES := 12.0
 ## Enough that a new shot never cuts short a trail still in the air.
 const TRAIL_COUNT := 6
@@ -467,8 +469,8 @@ func shoot() -> void:
 			if Blood.current:
 				Blood.current.shot(to, way, gun.power)
 	# The shot is tested from the body, so it cannot start inside a wall, but drawn from the barrel.
-	var muzzle := model.muzzle_of(gun) if first_person else from.move_toward(to, gun.muzzle_reach())
-	muzzle_flash.flash(muzzle, from.direction_to(to), gun.power)
+	var muzzle := model.muzzle() if first_person else from.move_toward(to, gun.muzzle_reach())
+	muzzle_flash.flash(muzzle, from.direction_to(to), gun.power, EYES_FLASH if first_person else 1.0)
 	_trails[_next_trail].fly(muzzle, to, gun.power)
 	_next_trail = (_next_trail + 1) % TRAIL_COUNT
 	_make_noise(gun.hearing_range)

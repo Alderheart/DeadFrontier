@@ -57,6 +57,9 @@ func _init() -> void:
 
 func _exit_tree() -> void:
 	_let_go()
+	# The next run gets the same one.
+	environment.background_mode = Environment.BG_COLOR
+	environment.fog_enabled = false
 
 
 ## Turns it on or off and remembers that.
@@ -132,10 +135,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_V:
 		choose(not wanted)
 		get_viewport().set_input_as_handled()
-	elif event is InputEventMouseButton and event.pressed and _in_play() and not player.touch_mode \
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and _in_play() and not player.touch_mode \
 			and not TouchControls.just_touched(event) and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		# Browsers only give the mouse away on a click, and Escape takes it back.
 		catching = true
+		player.trigger_free = false
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 

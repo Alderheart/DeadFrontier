@@ -52,8 +52,16 @@ const TIPS := {"melee": Vector3(0, -0.045, -0.265), "knife": Vector3(0, -0.045, 
 const HOLDS := ["", "rifle_"]
 ## The pistol model is drawn at the size of an M1911, in meters.
 const PISTOL_LENGTH := 0.216
-## How far the end of a gun is from the wrist, as a share of its real length.
-const MUZZLE_SHARE := 1.0
+## The barrel is this far below the top of a gun's model, in meters.
+const BARREL_DOWN := 0.03
+## How far the arms move in first person, or what is in hand would be below the screen
+## or behind the hotbar. The left arm stays down unless it holds the gun too.
+const RAISED := {
+	"gun": Vector3(0.09, 0.15, -0.02), "rifle": Vector3(0.05, 0.08, -0.02),
+	"melee": Vector3(0.02, 0.36, -0.16), "empty": Vector3.ZERO,
+}
+## The same during a swing, whose arm would pass right before the eyes if it were as high.
+const RAISED_SWINGING := Vector3(0.12, 0.08, -0.3)
 const ARM_BONES := ["upper_arm_R", "forearm_R", "hand_R", "upper_arm_L", "forearm_L", "hand_L"]
 ## The dying animation takes this long. In between these times it falls from the
 ## knees to the ground.
@@ -270,9 +278,14 @@ func facing() -> Vector3:
 
 
 ## Where the barrel of the gun in hand ends, as drawn.
-func muzzle_of(gun: Gun) -> Vector3:
-	var hand := _hand.global_transform
-	return hand.origin - hand.basis.z.normalized() * gun.real_length() * MUZZLE_SHARE
+func muzzle() -> Vector3:
+	# At rest the arm hangs down, so the gun points at the ground with its top ahead.
+	var gun := _rifle if _grip == "rifle" else _pistol
+	var box := gun.mesh.get_aabb()
+	var end := Vector3(box.get_center().x, box.position.y, box.position.z + BARREL_DOWN)
+	var skeleton: Skeleton3D = $Model/Skeleton3D
+	var from_hand := skeleton.get_bone_global_rest(skeleton.find_bone("hand_R")).affine_inverse() * end
+	return _hand.global_transform * (from_hand * (1.0 if _grip == "rifle" else _pistol_size))
 
 
 func _process(delta: float) -> void:
@@ -293,11 +306,19 @@ func _process(delta: float) -> void:
 			_tree.set("parameters/%s/blend_position" % (hold + gait), way)
 		_tree.set("parameters/%saiming/blend_amount" % hold, _aim)
 		_tree.set("parameters/%srunning/blend_amount" % hold, running)
+	var raised: Vector3 = RAISED.gun
+	var with_left := 1.0
 	for grip: String in _grips:
 		_grips[grip] = move_toward(_grips[grip], float(grip == _grip), delta / GRIP_TIME)
 		_tree.set("parameters/%s/blend_amount" % grip, _grips[grip])
 		if grip != "rifle":
 			_tree.set("parameters/arms_%s/blend_position" % grip, way.length() + running)
+		raised = raised.lerp(RAISED[grip], _grips[grip])
+		with_left = lerpf(with_left, float(grip == "rifle"), _grips[grip])
+	if _swing >= 0.0:
+		raised = raised.lerp(RAISED_SWINGING, smoothstep(0.0, SWING_IN, _swing) * (1.0 - smoothstep(2.0 + SWING_OUT, 3.0, _swing)))
+	_joints.raised_right = raised
+	_joints.raised_left = raised * with_left
 	# A gun carried at the chest drifts about slowly, out of step with the legs.
 	_joints.drift = running * (1.0 - _aim) * float(_grip in ["gun", "rifle"])
 	_show_stagger(delta)
