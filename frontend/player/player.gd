@@ -348,7 +348,10 @@ func shoot() -> void:
 	if hit:
 		to = hit.position
 		if hit.collider is Zombie:
-			hit.collider.take_damage(gun.damage, (to - from).normalized() * gun.knockback(), to)
+			var way := from.direction_to(to)
+			hit.collider.take_damage(gun.damage, way * gun.knockback(), to)
+			if Blood.current:
+				Blood.current.shot(to, way, gun.power)
 	# The shot is tested from the body, so it cannot start inside a wall, but drawn from the barrel.
 	var muzzle := from.move_toward(to, MUZZLE_REACH)
 	muzzle_flash.flash(muzzle, from.direction_to(to), gun.power)
@@ -387,6 +390,8 @@ func _update_swing(weapon: MeleeWeapon, firing: bool, delta: float) -> void:
 		_has_struck = true
 		if strike(weapon) > 0:
 			_hit_stop = HIT_STOP
+			if Blood.current:
+				Blood.current.hold(HIT_STOP)
 	model.swing_at(_swing - 1 + _swing_time / _swing_part(weapon))
 
 
@@ -426,6 +431,8 @@ func strike(weapon: MeleeWeapon) -> int:
 		var at := zombie.global_position + Vector3.UP * MUZZLE_HEIGHT - away * Zombie.RADIUS * 0.5
 		zombie.take_damage(weapon.damage, away * weapon.knockback(), at)
 		zombie.stagger(weapon.stagger_time(), away * weapon.push())
+		if Blood.current:
+			Blood.current.struck(at, away, -global_basis.x, weapon)
 	return found.size()
 
 

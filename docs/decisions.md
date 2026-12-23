@@ -4,6 +4,10 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: Blood is moved by a shader, not by particle nodes
+
+Godot's particle nodes would have needed one for each burst, and landing on the ground, leaving a splat there and stopping at walls is work they do poorly in a browser. Moving each drop in a script is too slow on a phone. So the script works out once where a drop lands, and the shader does the rest. All blood is one draw call, drops become their own splats, and nothing runs while no blood is about. The cost is that a drop cannot react to anything after it is launched.
+
 ## 2026-12-23: The minimap is textured by a shader, not from pictures
 
 The map streams in and never ends, so it cannot be drawn ahead of time. Laying the game's own ground textures on it would not work either: one minimap pixel covers 2 m, so they turn to noise. Instead the map is drawn flat at one pixel per 2 m, and a shader gives each pixel its texture, outline and shadow by what is there and what is beside it. It moves in whole pixels, because edges would shimmer otherwise.

@@ -51,6 +51,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - They see within one radius, and hear gunshots within another, larger one.
 - They ragdoll when they die, and stop being physics objects once they lie still, to keep the game fast.
 - **A zombie hit with a melee weapon staggers**, with an animation of its own.
+- **Blood must be satisfying**, melee most of all. There are three kinds that look different: a zombie being shot, one hit with a melee weapon, and one dying.
 - How hard a body is thrown depends on the weapon (a pistol less than a shotgun) and is adjustable.
 
 ## Guns
@@ -121,3 +122,5 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Sprinting pulls the gun in to the chest until the player shoots.
 - Bodies stay for 20 seconds and then sink away, with at most 20 lying about.
 - "Clear zombies" in the Admin menu leaves no bodies.
+- Blood is red, and stays on the ground for 16 seconds. The pool under a body stays as long as the body. A shot sprays out of the zombie's back, more with a stronger gun. A blunt blow bursts in a star with thick ropes of blood, and a sharp one throws a thin sheet along the swing. A death adds a crown all the way round, chunks, a trail from the falling body and the pool.
+- Blood nearly stands still for the moment a melee blow lands, along with the swing. The player does not bleed.

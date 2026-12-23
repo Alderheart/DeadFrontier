@@ -107,6 +107,15 @@ stateDiagram-v2
 - How hard it is thrown is the gun's `power` (`Gun.knockback()`), times the slider in the Admin menu (`Ragdoll.force_scale`), which is only for trying values out.
 - The living walk without a floor, at `Town.height_at()`, so floors have no colliders a body could use. Each falling body brings its own: the ground, plus `HousePlan.solid_floors()` in a house.
 
+### Blood: `blood.gd`
+
+`Player` calls `shot()` or `struck()` when it hits, `Zombie` calls `death()`, and `Ragdoll` calls `drip()` while falling and `pool()` once still, all through `Blood.current`. It is only for show.
+
+- A piece is written into one `MultiMesh` when it is launched and not touched again. `blood.gdshader` works out where it is from the time, so the flight has to be a formula: `GRAVITY` and `DRAG` are in the script, which finds the landing spot, and handed to the shader.
+- The transform of a piece is not a transform. It holds the speed, times and sizes; `_launch()` is the only place that fills it.
+- Walls are found with a few rays for a whole burst. Blood stops at them and falls to their foot.
+- Its clock is its own, which is how `hold()` slows it for a melee hit.
+
 ### Models and textures
 
 Generated files; change the script, not the output:
