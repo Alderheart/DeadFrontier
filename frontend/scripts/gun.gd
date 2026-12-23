@@ -7,7 +7,7 @@ extends Item
 ## it, and a test checks that the two agree. The backend has the id and name too.
 
 ## A gun of power 1 throws a killed zombie this fast, in meters a second, and one
-## of power 10 ten times that. It puts the pistol, at 3, at 5 m/s.
+## of power 10 ten times that. It puts the M1911, at 3, at 5 m/s.
 const KNOCKBACK_PER_POWER := 5.0 / 3.0
 
 @export_group("Also in the backend")
