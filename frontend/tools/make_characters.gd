@@ -45,6 +45,15 @@ const SIDES := {"R": 1.0, "L": -1.0}
 ## The ball of the foot, which it rolls over, from the ankle.
 const BALL := Vector3(0, -0.09, -0.12)
 
+## A skirt hangs from the hips at the first height and follows the legs below the second.
+## This far from the middle it follows one leg alone. All in meters.
+const SKIRT_TOP := 0.95
+const SKIRT_FREE := 0.72
+const SKIRT_SPAN := 0.30
+## How far a skirt follows the legs. At 0 bending thighs poke through it, and at 1 it is
+## thrown open when a body lies with its knees apart.
+const SKIRT_FOLLOWS := 0.8
+
 const KEYS_PER_LOOP := 20
 ## As long as PlayerModel.DYING_TIME.
 const DYING_SECONDS := 1.3
@@ -795,7 +804,7 @@ func _zombie_fat_female() -> void:
 			return _shade(SLIPPER, 0.6, noise)
 		return _shade(DRESS, 0.25 + (p.y - 0.6) * 0.65 - 0.25 * float(_blotch(p, 13.0, 2.0) > 0.68), noise)
 	_torso(s, [[0.64, 0.325, 0.290, 0.290], [0.80, 0.315, 0.290, 0.270], [0.93, 0.310, 0.300, 0.240], [1.04, 0.280, 0.280, 0.200],
-		[1.14, 0.265, 0.255, 0.180], [1.26, 0.255, 0.265, 0.170], [1.37, 0.220, 0.150, 0.155], [1.44, 0.135, 0.085, 0.110], [1.50, 0.080, 0.070, 0.080]], dress, 0.05)
+		[1.14, 0.265, 0.255, 0.180], [1.26, 0.255, 0.265, 0.170], [1.37, 0.220, 0.150, 0.155], [1.44, 0.135, 0.085, 0.110], [1.50, 0.080, 0.070, 0.080]], dress, 0.05, true)
 
 	_head(s, func(p: Vector3, n: Vector3, noise: float) -> Color:
 		return _dead_face(ASHEN, -1.0, p, n, noise), 0.02)
@@ -877,8 +886,9 @@ func _zombie_animations() -> Dictionary:
 
 # --- Body parts, shared ---
 
-## Rows are [height, half width, front, back], from the hem up.
-func _torso(s: Sculptor, rows: Array, paint: Callable, ragged := 0.0) -> void:
+## Rows are [height, half width, front, back], from the hem up. A `skirt` moves with
+## the legs below the hips, each side with its own.
+func _torso(s: Sculptor, rows: Array, paint: Callable, ragged := 0.0, skirt := false) -> void:
 	var rings := []
 	for row: Array in rows:
 		var outline := Sculptor.octagon(row[0], row[1], row[2], row[3])
@@ -894,8 +904,19 @@ func _torso(s: Sculptor, rows: Array, paint: Callable, ragged := 0.0) -> void:
 			bones = _on("spine")
 		elif row[0] > 1.47:
 			bones = _between("chest", "head")
-		rings.append([outline, bones])
+		if skirt and row[0] < SKIRT_TOP:
+			rings.append([outline, Array(outline).map(_skirt_bones.bind(row[0]))])
+		else:
+			rings.append([outline, bones])
 	s.loft(rings, paint)
+
+
+## The bones that move one corner of a skirt: more the thighs than the hips further
+## down, and both thighs alike in the middle, where it spans the gap between them.
+func _skirt_bones(corner: Vector3, height: float) -> Dictionary:
+	var legs := SKIRT_FOLLOWS * smoothstep(SKIRT_TOP, SKIRT_FREE, height)
+	var right := clampf(corner.x / SKIRT_SPAN / 2.0 + 0.5, 0.0, 1.0)
+	return {_ids["hips"]: 1.0 - legs, _ids["thigh.R"]: legs * right, _ids["thigh.L"]: legs * (1.0 - right)}
 
 
 func _head(s: Sculptor, paint: Callable, jaw_drop := 0.0) -> void:
