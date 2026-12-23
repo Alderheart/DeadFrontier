@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bdh0ddxkt61ko"
-path="res://.godot/imported/shirt.png-c454787f4e48a12d724819f3591d9755.ctex"
+uid="uid://bhwrfl6wkxfmj"
+path="res://.godot/imported/backpack.png-e258282a327625fb3f9cc90fc723b6e4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://gear/shirt.png"
-dest_files=["res://.godot/imported/shirt.png-c454787f4e48a12d724819f3591d9755.ctex"]
+source_file="res://player/clothes/backpack.png"
+dest_files=["res://.godot/imported/backpack.png-e258282a327625fb3f9cc90fc723b6e4.ctex"]
 
 [params]
 

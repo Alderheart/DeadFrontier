@@ -13,6 +13,8 @@ const FOLDERS: Array[String] = ["res://guns/", "res://items/", "res://gear/"]
 ## hold one thing whatever its size.
 @export var cells := Vector2i.ONE
 
+## Its color, which its pale icon is multiplied by. White leaves it as it is.
+var tint := Color.WHITE
 ## True when it stands on its side in gear.
 var turned := false
 

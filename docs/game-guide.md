@@ -10,7 +10,7 @@ You are dropped on a real street. The map streams in around you from OpenStreetM
 flowchart LR
   OFM[OpenFreeMap, Overpass, Overture] --> BE[backend<br/>server.js, overture.js]
   BE <--> DB[(SQLite<br/>store.js)]
-  BE -->|/api/guns, /api/melee, /api/zombies| P
+  BE -->|/api/guns, /api/melee, /api/gear, /api/zombies| P
   A[Admin site<br/>admin.js] -->|changes stats| DB
   P <-->|/api/players| BE
   BE -->|/api| ML[MapLoader<br/>downloads tiles]
@@ -21,7 +21,7 @@ flowchart LR
   T -->|chunk_built| M[main.gd<br/>runs the game]
   M --> Z[Zombies]
   T -->|find_path| Z
-  P[Player] -->|hear_gunshot| Z
+  P[Player] -->|hear| Z
 ```
 
 ## Frontend
@@ -45,6 +45,7 @@ Everything random comes from `run_seed`. Each chunk's zombies are seeded by the 
 | `Furniture` | Furnishes one building's rooms, once it has a plan. Which furniture may go in which rooms is in `FurnitureRules` |
 | `StreetObjects` | Turns the map's points for traffic lights, stop signs, crosswalks, benches and so on into objects at the kerb, a tile at a time |
 | `SidewalkMaker` | Makes up sidewalks that join crosswalks where the map has none, a tile at a time. Its rules are at the top of the file |
+| `DrivewayMaker` | Makes up driveways from houses to the street where the map has none, a tile at a time. Its rules are at the top of the file |
 | `Cars` | Picks broken-down cars for the streets: which kind, its color and how it stopped, and whether it has room |
 | `PlaceSeed` | Random numbers fixed to a place on Earth, for everything made up |
 | `TreeKit` | Builds trees from parts. A kind of tree is a recipe in `SPECIES`, and `MIX` says which kinds grow where |
@@ -61,10 +62,11 @@ Everything random comes from `run_seed`. Each chunk's zombies are seeded by the 
 - **Building ids:** a building's id is its index in `WorldMap.buildings`. It is also written into the mesh (`UV.y`), which is how the shaders know which building the player is in.
 - **Houses:** `WorldMap.plan_of(id)` gives a building's plan, or null when it is one open space, and `kind_of(id)` says which layout it gets. `walls_of()` gives only the outer walls; `walls_on(id, level)` gives all of a floor's. Planning is slow, so it is done ahead of the player, a bit each frame. See [houses.md](houses.md).
 - **Furniture:** `WorldMap.furniture_of(id)` gives the pieces and solid parts on each floor. Chunks make the colliders and navmesh holes. `Town` draws the meshes, and only for the building the player is in. `WorldMap.begin_run()` clears it for a new seed, because a restart keeps the map.
-- **Floors:** `level` 0 is the ground, and each one is `HousePlan.FLOOR_HEIGHT` higher. The floor is written into the mesh too (`UV.x`), and `Town` tells the shaders which one to show. The player and zombies take their height from `Town.height_at()` each step, not from gravity or by standing on colliders. From outside, a building shows every floor in `floors_seen()`: `shell_on()` gives the outer walls of each, and `building_walls.gdshader` fades the floors above the player's away on the way in. An upper floor's collider is on layer 4 only, so it blocks zombies' sight and nothing else.
+- **Floors:** `level` 0 is the ground, and each one is `HousePlan.FLOOR_HEIGHT` higher. The floor is written into the mesh too (`UV.x`), and `Town` tells the shaders which one to show. The player and zombies take their height from `Town.height_at()` each step, not from gravity or by standing on colliders. From outside, a building shows every floor in `floors_seen()`: `shell_on()` gives the outer walls of each, which upstairs follow `HousePlan.upper_outline` (the real outline without its wings), so they stand exactly on the ones below; and `building_walls.gdshader` fades the floors above the player's away on the way in. An upper floor's collider is on layer 4 only, so it blocks zombies' sight and nothing else.
 - **Dark insides:** a black solid fills every building (`building_darkness.gdshader`) and fades for the one the player is in. `Town` also hides the zombies in the others.
 - **Placing made-up things:** meters and chunks are counted from the starting place, so a seed or a rule that uses them gives another result when a run starts elsewhere. Find candidates for a whole tile in `add_tile()` with `PlaceSeed`, then check for room when a chunk asks, once the tiles around are in. `test_same_from_any_start` compares runs from three addresses.
 - **Sidewalks:** made-up ones are roads like mapped ones, marked by `made`. `on_sidewalk()` covers both. They need crosswalks, so there are none without Overture data, and they end at the edge of a tile.
+- **Driveways:** made-up ones are in `roads_in()` too, with `made` set to `"driveway"`, so trees and plants keep off them. They are not streets: `on_street()`, front doors and the starting spot ignore them. Chunks draw them from `driveways_in()`, below roads and sidewalks. One that leads to a garage leaves a door clue for that garage alone. They are placed after sidewalks and street objects and make way for those, so anything new that is placed before them needs a check in `_is_clear()`.
 - **Trees:** `WorldMap.trees_in()` decides where they stand, with more of them where the tile's tree canopy is denser (`tree_density()`), and `TreeKit` decides what they look like. Their meshes are slow to make, so they are made ahead in idle frames (`prepare_tree_meshes()`).
 - **Low plants:** tufts, flowers and bushes are only meshes, so nothing has to make room for them; they keep off everything else. They are grown ahead, a few milliseconds a frame (`prepare_plants()`), and forgotten once their chunk is built. Bushes are added to the mesh of the tree crowns, so they thin out over the player too.
 - **Ground tiles:** `grass.png` holds several tiles (`Town.GRASS_TILES`), and `ground.gdshader` picks one for each place, the first ones most often. Tiles are counted from the corner of a map tile (`_anchor_ground()`), so patches of earth or clover stay put when a run starts elsewhere nearby.
@@ -83,17 +85,17 @@ The categories planned for weapons, and what the game lacks for them, are in [we
 
 `player.gd` moves, aims, shoots and reloads. A gun is a `Gun` resource in `frontend/guns/`; add one by adding a `.tres` file and an entry with the same `id` in `backend/guns.json`. A shot is an instant ray, turned a little at random by the gun's `accuracy` (`Gun.stray()`), and then every zombie is told about the noise.
 
-`ServedStats` asks the backend for the stats of guns, melee weapons and zombies at the start of each run, while the map loads. `Player.refresh_gun()` and `Zombie.refresh_type()` take them over. They can have been changed on the [admin site](../backend/README.md#admin-site), so the numbers in the files are only what they start out with. They can arrive after the run has started, so read `player.gun` when you need it and keep no copies. Without a backend the numbers in the `.tres` file count.
+`ServedStats` asks the backend for the stats of guns, melee weapons, gear and zombies at the start of each run, while the map loads. `Player.refresh_gun()` and `Zombie.refresh_type()` take them over. They can have been changed on the [admin site](../backend/README.md#admin-site), so the numbers in the files are only what they start out with. They can arrive after the run has started, so read `player.gun` when you need it and keep no copies. Without a backend the numbers in the `.tres` file count.
 
 **Health, energy, thirst and hunger** (`Player.VITALS`) live in `player.gd`, which changes them. `PlayerRecord` sends them to the backend every five seconds and at death, and on a page load it gives back what was saved before the run starts. If the backend never answered, that run is not saved, so as not to replace values it still has. The game never waits on the backend for them during a run. The maximums and how fast thirst and hunger go come from `backend/vitals.json`. `VitalBars` draws them.
 
 What is seen of a shot is only for show: `MuzzleFlash` on the gun and a `BulletTrail` flying to where the ray hit. Both are sized by the gun's `power`, read at each shot. The hit has already counted when the trail sets off. `AimLine` shows where a shot would land while the aim stick is short of firing; it and `shoot()` share `_aimed_to()`, so they agree.
 
-**Melee:** a `MeleeWeapon` in hand turns the same press into a swing. `player.gd` runs it through winding up, striking and recovering (`Swing`); partway into the strike, `strike()` hits the zombies in front all at once and everything about the swing pauses for a moment. How long each part takes, the reach, the energy and what it does to a zombie are all worked out in `melee_weapon.gd` from its length, weight and damage type. A hit that does not kill calls `Zombie.stagger()`, which overrides whatever state the zombie is in until it ends. `SwingTrail` draws the streak, only for show.
+**Melee:** a `MeleeWeapon` in hand turns the same press into a swing. `player.gd` runs it through winding up, striking and recovering (`Swing`); partway into the strike, `strike()` hits the zombies in front all at once and everything about the swing pauses for a moment. How long each part takes, the reach, the energy and what it does to a zombie are all worked out in `melee_weapon.gd` from its power, length, weight and damage type. A hit that does not kill calls `Zombie.stagger()`, which overrides whatever state the zombie is in until it ends. A hit is also heard, like a shot, within the weapon's `hearing_range`. `SwingTrail` draws the streak, only for show.
 
 `touch_controls.gd` sets `touch_mode`, the sticks and the taps on the player. It has several styles, listed in `STYLES`; the settings show a button for each, and the choice is kept on the device. A style also says where on screen the player is drawn (`CameraRig.place_player()`; `Camera3D.project_ray_normal()` ignores this, so use `Player._under_screen()` to find what is under a finger) and where the sprint button goes. In touch mode the "shoot" action is ignored, because Godot also turns taps into clicks.
 
-Anything that can be carried is an `Item`: a `.tres` file in one of `Item.FOLDERS`. `Gun` and `MeleeWeapon` extend it. The player carries copies, kept in `Player.belongings` (`Belongings`), which has all the rules about what may go where. It has nine slots (`Player.items`): two for weapons and two hands, which are the hotbar, and one for each kind of `Gear`. Worn gear has a grid of cells, and each piece keeps its own `contents`, also when taken off. Things take several cells (`Item.bag_size()`, for guns by type in `Gun.BAG_SIZES`) and can be `turned`. `Hotbar` picks which slot is in hand (`Player.hold()`), and `Inventory` only draws, follows fingers and asks `Belongings`. `Player.held` is that item or null, while `Player.gun` stays the last gun held, so check `holding_gun` before firing. Each carried gun keeps its own `ammo`. The admin menu lists every item by looking in the folders, and `Hotbar.give()` hands it over. A new run, or going to another place, starts with the first gun and `Player.OUTFIT`.
+Anything that can be carried is an `Item`: a `.tres` file in one of `Item.FOLDERS`. `Gun` and `MeleeWeapon` extend it. The player carries copies, kept in `Player.belongings` (`Belongings`), which has all the rules about what may go where. It has nine slots (`Player.items`): two for weapons and two hands, which are the hotbar, and one for each kind of `Gear`. Worn gear has `pockets`, grids of cells that do not connect, and each piece keeps its own `contents`, also when taken off. Things take several cells (`Item.bag_size()`, for guns by type in `Gun.BAG_SIZES`) and can be `turned`. `Hotbar` picks which slot is in hand (`Player.hold()`), and `Inventory` only draws, follows fingers and asks `Belongings`. `Player.held` is that item or null, while `Player.gun` stays the last gun held, so check `holding_gun` before firing. Each carried gun keeps its own `ammo`. The admin menu lists every item by looking in the folders, and `Hotbar.give()` hands it over. A new run, or going to another place, starts with the first gun and `Player.OUTFIT`. `Player._new_item()` makes every copy, and gives gear its color (`Gear.dye_it()`, kept in `Item.tint`). `Belongings.outfit()` lists what is worn with its color, for the player's model, and `Belongings.protection()` is what `Player.take_damage()` takes off.
 
 ### Zombies: `zombie.gd`
 
@@ -102,7 +104,7 @@ The animations every type needs, and how to add a type, are in [zombies.md](zomb
 ```mermaid
 stateDiagram-v2
   IDLE --> CHASING: sees the player, or is shot
-  IDLE --> INVESTIGATING: hears a gunshot
+  IDLE --> INVESTIGATING: hears a gunshot or a blow
   INVESTIGATING --> CHASING: sees the player, or is shot
   INVESTIGATING --> IDLE: finds nobody
   RISING --> CHASING: is on its feet
@@ -131,7 +133,7 @@ Dead zombies that were there before the player came. Those the player kills are 
 
 - `Zombie.take_damage()` hands the zombie's model to a new `Ragdoll`, which gives it jointed physics bodies, throws it, and deletes all the physics once it lies still. What is left is a posed model.
 - A wall, a fence or a tight gap can hold a body up. One still on its feet after a second is pushed over (`_topple()`), and the last push lets it through whatever holds it.
-- How hard it is thrown is the gun's `power` (`Gun.knockback()`), times the slider in the Admin menu (`Ragdoll.force_scale`), which is only for trying values out.
+- How hard it is thrown is the weapon's `power` (`knockback()` in `Gun` and `MeleeWeapon`), times the slider in the Admin menu (`Ragdoll.force_scale`), which is only for trying values out.
 - The living walk without a floor, at `Town.height_at()`, so floors have no colliders a body could use. Each falling body brings its own: the ground, plus `HousePlan.solid_floors()` in a house.
 
 ### Blood: `blood.gd`
@@ -140,7 +142,7 @@ Dead zombies that were there before the player came. Those the player kills are 
 
 - Every piece is a flat square in one `MultiMesh`, written once when it appears. `blood.gdshader` moves it and draws its pixels: the splash at the wound, puffs and streaks of spray, and the spatter on the ground, which is one square for a whole hit.
 - The transform of a piece is not a transform. It holds the speed, times and sizes; `_put()` is the only place that fills it.
-- How much there is comes from `strength()`, on the scale of a gun's `power`. `power_of()` turns a throwing speed into the same scale, for melee and deaths.
+- How much there is comes from `strength()`, from the weapon's `power`. `power_of()` works that out from a throwing speed, for deaths and pools.
 - Its clock is its own, which is how `hold()` slows it for a melee hit.
 
 ### Models and textures
@@ -149,7 +151,7 @@ Generated files; change the script, not the output:
 
 | Script in `frontend/tools/` | Makes |
 | --- | --- |
-| `make_characters.gd`, with `model_sculptor.gd` | `player/player.glb`, `zombies/zombie.glb` (the man), `zombie_female.glb`, `zombie_fat.glb` and `zombie_fat_female.glb` beside it, and their `.png`. Also the textures of what the player holds, in `guns/models/` and `items/models/` |
+| `make_characters.gd`, with `model_sculptor.gd` | `player/player.glb`, `zombies/zombie.glb` (the man), `zombie_female.glb`, `zombie_fat.glb` and `zombie_fat_female.glb` beside it, and their `.png`. Also the textures of what the player holds and wears, in `guns/models/`, `items/models/` and `player/clothes/` |
 | `draw_zombies.gd` | `backend/admin/zombies/*.png`, each type walking, for the admin site |
 | `make_street_objects.gd`, with `model_sculptor.gd` | `map/street/street_objects.glb` and its `.png`: one texture for every kind, so a chunk draws all its objects at once |
 | `make_cars.gd`, with `model_sculptor.gd` | `map/street/cars.glb` and its `.png`. Bodywork is grey with half its alpha, which `car.gdshader` tints with each car's color. Also `clean_cars.glb` and its `.png`, for vehicles that work: nothing uses them yet. Their wheels are separate nodes, and `car.gdshader`'s `paint` colors them |
@@ -163,6 +165,8 @@ Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/REA
 
 - **The player** blends from the walk into the run between walking and sprinting speed, which `player.gd` hands to the model. On the run the gun is held at the chest and comes up to shoot. Its hands are kept steady against the bounce of the hips, and `player_joints.gd` adds a slow drift that does not follow the steps.
 - **What is in hand** picks the arms. `PlayerModel.hold()` takes `Player.held` each physics step: a `Gun`, a `MeleeWeapon`, or anything else, which counts as empty hands. The last two are clips of the arms alone (`arms_melee_*`, `arms_empty_*`), laid over the same legs. A swing (`melee_swing`) is laid over the chest and arms of whatever else plays; `PlayerModel.swing_at()` says how far it is, so its pace follows the weapon. Every gun shows the one pistol model and every melee weapon the hammer, so a new shape needs a mesh in `make_characters.gd` and a choice in `hold()`.
+- **Bodies and clothes:** `player.glb` holds two bodies in underwear, `Body` (the man) and `Woman`, and a mesh for each garment, all on the same bones, so every garment fits both. `PlayerModel.wear()` takes `Belongings.outfit()` each physics step and shows what is worn, tinted; `LOOKS` lists the garments for each slot by the `id` of their gear. For a new garment, draw it in `make_characters.gd`, a little further out than the layer below and with its rings at the same heights, or skin pokes through when it bends. Paint it `PALE` if it is to take a tint. Then add its material to `player/clothes/` and `player.glb.import`, and its name to `LOOKS`. Boots show with any pants, since there is no slot for shoes. Only the body shows through walls: clothes set the stencil (`stencil_mode = 3`) without a silhouette of their own, or the layers would add up to a patchy one.
+- **Man or woman** is picked in the admin menu for now and kept in the browser's settings (`PlayerModel.body`).
 - **Turning:** the player node faces the aim at once, and shots and aim assist use that. `PlayerModel` is top level, so it does not turn with it; it follows the player's place each physics step and eases the hips and chest round. Use `PlayerModel.facing()` for where the body looks to point, as the minimap arrow does, and the player's own direction for where shots go.
 - **Legs:** on the move, the hips turning swings the legs through the eight walking or running clips. Standing, `player_joints.gd` keeps the feet planted and steps them round, and it twists the chest to the aim. It works on top of the clips, so `get_bone_global_pose()` does not show what it did.
 - **The player's death** is an animation, not a ragdoll. `Player._way_to_fall()` turns the body to where it fits between walls and gives the slope of the stairs it lies on. The restart screen waits for `PlayerModel.DYING_TIME`; the R key does not.
@@ -176,7 +180,7 @@ Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/REA
 Plain Node with no packages. Routes are listed in [`backend/README.md`](../backend/README.md).
 
 - `server.js`: the routes, tiles, address lookups, and marked entrances and trees.
-- `guns.json` and `melee.json`: every weapon's stats. `guns.js` and `melee.js` check them, and a mistake stops the backend from starting, so the build fails.
+- `guns.json`, `melee.json` and `gear.json`: the stats of every weapon and piece of gear. `guns.js`, `melee.js` and `gear.js` check them, and a mistake stops the backend from starting, so the build fails.
 - `vitals.json`: the maximums and rates of health, energy, thirst and hunger, checked by `vitals.js`. A player's own values are in SQLite, by an id their browser made up.
 - `overture.js`: runs DuckDB to cut an area out of Overture. The first visit to a new area starts this in the background, and the game goes without until it is done.
 - A kind of row added later has a name in `overture_extras`. On start, the server adds it to stored areas that lack it, in the background, and leaves their other rows alone.
@@ -219,6 +223,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | A type of zombie's stats | `backend/zombies.json` and its `.tres` file must agree (`test_zombie_stats`). A new stat goes in `STATS` in `zombies.js`, `ZombieType` and `ZombieType.use_stats()` |
 | A gun's stats | `backend/guns.json` and its `.tres` file must agree (`test_gun_stats`). A new stat goes in `STATS` in `guns.js`, `Gun` and `Gun.use_stats()` |
 | A melee weapon's stats | `backend/melee.json` and its `.tres` file must agree (`test_melee_stats`). A new stat goes in `STATS` in `melee.js`, `MeleeWeapon` and `MeleeWeapon.use_stats()` |
+| A piece of gear | `backend/gear.json` and its `.tres` file must agree (`test_gear_stats`). Its icon is made in `make_controls.gd`, pale if it is dyed. Its pockets must fit the screen (`ROOM_AT` in `inventory.gd`). A new stat goes in `STATS` in `gear.js`, `Gear` and `Gear.use_stats()` |
 | The rows or columns of `plants.png`, or the number of grass tiles | `make_textures.gd` against `PlantBed.SHEET` and its rows, and `Town.GRASS_TILES` |
 | Health, energy, thirst or hunger, or a new one | `backend/vitals.json` and the numbers in `player.gd` must agree (`test_vitals`). A new one also goes in `IDS` in `vitals.js`, `Player.VITALS` and `VitalBars.BARS`, with an icon in `make_controls.gd` |
 | The map layers read | `WorldMap.LAYERS`; layers not listed are never decoded |

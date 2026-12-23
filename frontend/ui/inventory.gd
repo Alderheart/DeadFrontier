@@ -29,12 +29,15 @@ const GEAR_AT := {
 }
 const WEAPONS_AT := Vector2(79, 402)
 const HANDS_AT := Vector2(219, 402)
-## The left edges of the two columns with the room in gear, and what is in each.
-const COLUMNS := {372.0: ["backpack", "shirt"], 688.0: ["vest", "jacket", "pants"]}
-const ROOM_TOP := 86.0
-## Between the room in one piece of gear and the next, with its heading.
-const ROOM_GAP := 26.0
-const WORDS_AT := Vector2(372, 498)
+## Where the room in each kind of gear starts, below its heading. Each has the space
+## of its largest piece: 5x5 cells for backpacks, 4x2 for vests and jackets, and
+## for shirts none. Pants have the whole width at the bottom, eight cells by two.
+const ROOM_AT := {
+	"backpack": Vector2(372, 82), "vest": Vector2(692, 82), "jacket": Vector2(692, 232), "pants": Vector2(372, 410),
+}
+## Between pockets, which do not connect.
+const POCKET_GAP := 8.0
+const WORDS_AT := Vector2(20, 18)
 ## A finger that moves less than this is tapping, not dragging.
 const DRAG_START := 10.0
 const DIMMED := 0.35
@@ -43,6 +46,11 @@ const LANDS := Color("ece7d8")
 const DOES_NOT_FIT := Color("e0483f")
 const NOBODY := -1
 const MOUSE := -2
+## The icons that show faintly in empty slots.
+const MEANT_FOR := {
+	"backpack": preload("res://gear/backpack.png"), "vest": preload("res://gear/vest.png"), "jacket": preload("res://gear/jacket.png"),
+	"shirt": preload("res://gear/tshirt.png"), "pants": preload("res://gear/pants.png"),
+}
 const CLOSE := preload("res://ui/close.png")
 const BODY := preload("res://ui/body.png")
 
@@ -111,7 +119,7 @@ func _ready() -> void:
 	_area.add_child(_inventory)
 	for kind in Belongings.GEAR:
 		var slot := _add_slot(_inventory, Belongings.slot(Belongings.slot_for(kind)), GEAR_AT[kind])
-		slot.meant_for = load("res://gear/%s.png" % kind)
+		slot.meant_for = MEANT_FOR[kind]
 		var heading := _add_label(_inventory, kind.capitalize(), GEAR_AT[kind] + Vector2(-20, -20), 13)
 		heading.size.x = slot.size.x + 40
 		heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -133,7 +141,7 @@ func _ready() -> void:
 	_ghost.draw.connect(func() -> void:
 		var item := _picked_item()
 		if item:
-			ItemSlot.draw_icon(_ghost, item.icon, Rect2(Vector2.ZERO, _ghost.size), _lands_turned))
+			ItemSlot.draw_icon(_ghost, item.icon, Rect2(Vector2.ZERO, _ghost.size), _lands_turned, item.tint))
 	_inventory.add_child(_ghost)
 
 	_health = Control.new()
@@ -325,9 +333,13 @@ func _picked_item() -> Item:
 
 
 func _describe(item: Item) -> String:
-	if item is Gear and not item.contents.is_empty():
-		return "%s, with %d inside" % [item.name, item.contents.size()]
-	return item.name
+	var words := item.name
+	if item is Gear:
+		if item.protection > 0.0:
+			words += ", %s%% less damage" % String.num(item.protection, 1).trim_suffix(".0")
+		if not item.contents.is_empty():
+			words += ", with %d inside" % item.contents.size()
+	return words
 
 
 func _place_at(at: Vector2) -> Vector3i:
@@ -358,10 +370,12 @@ func _landing_at(at: Vector2, extent: Vector2i) -> Vector3i:
 		var gear := player.belongings.gear_in(i)
 		if gear == null:
 			continue
-		var corner: Vector2 = _slots[Belongings.cell(i, Vector2i.ZERO)].global_position
-		if Rect2(corner, Vector2(gear.room) * _step()).has_point(at):
-			var cell := Vector2i(((at - corner) / _step() - Vector2(extent) / 2.0).round())
-			return Belongings.cell(i, cell.clamp(Vector2i.ZERO, (gear.room - extent).max(Vector2i.ZERO)))
+		for pocket in gear.pockets:
+			var corner: Vector2 = _slots[Belongings.cell(i, pocket.position)].global_position
+			if Rect2(corner, Vector2(pocket.size) * _step()).has_point(at):
+				var cell := Vector2i(((at - corner) / _step() - Vector2(extent) / 2.0).round())
+				cell = cell.clamp(Vector2i.ZERO, (pocket.size - extent).max(Vector2i.ZERO))
+				return Belongings.cell(i, pocket.position + cell)
 	return Belongings.NOWHERE
 
 
@@ -372,8 +386,11 @@ func _draw_frame() -> void:
 	var first: ItemSlot = _slots[_landing]
 	var area := Rect2(first.global_position - _area.global_position, first.size)
 	if Belongings.is_cell(_landing):
-		var room := player.belongings.gear_in(_landing.x).room - Vector2i(_landing.y, _landing.z)
-		area.size = ItemSlot.room_of(item.extent_when(_lands_turned).min(room), PIXEL, GAP)
+		# Something too large for the pocket is framed as far as the pocket goes.
+		var corner := Vector2i(_landing.y, _landing.z)
+		for pocket in player.belongings.gear_in(_landing.x).pockets:
+			if pocket.has_point(corner):
+				area.size = ItemSlot.room_of(item.extent_when(_lands_turned).min(pocket.end - corner), PIXEL, GAP)
 	var color := LANDS if player.belongings.can_move(_picked, _landing, _lands_turned) else DOES_NOT_FIT
 	_frame.draw_rect(area, Color(color, 0.25))
 	_frame.draw_rect(area.grow(-PIXEL / 2.0), color, false, PIXEL)
@@ -387,18 +404,19 @@ func _lay_out_rooms() -> void:
 	for old in _rooms.get_children():
 		_rooms.remove_child(old)
 		old.queue_free()
-	for left: float in COLUMNS:
-		var top := ROOM_TOP
-		for kind: String in COLUMNS[left]:
-			var index := Belongings.slot_for(kind)
-			var gear := player.belongings.gear_in(index)
-			if gear == null:
-				continue
-			_add_label(_rooms, gear.name, Vector2(left, top - 21), 14)
-			for y in gear.room.y:
-				for x in gear.room.x:
-					_add_slot(_rooms, Belongings.cell(index, Vector2i(x, y)), Vector2(left, top) + Vector2(x, y) * _step())
-			top += gear.room.y * _step() + ROOM_GAP
+	for kind: String in ROOM_AT:
+		var index := Belongings.slot_for(kind)
+		var gear := player.belongings.gear_in(index)
+		if gear == null or gear.pockets.is_empty():
+			continue
+		_add_label(_rooms, gear.name, ROOM_AT[kind] - Vector2(0, 21), 14)
+		for i in gear.pockets.size():
+			var pocket := gear.pockets[i]
+			var corner: Vector2 = ROOM_AT[kind] + Vector2(pocket.position) * _step() + Vector2(i * POCKET_GAP, 0)
+			for y in pocket.size.y:
+				for x in pocket.size.x:
+					var cell := Vector2i(x, y)
+					_add_slot(_rooms, Belongings.cell(index, pocket.position + cell), corner + Vector2(cell) * _step())
 
 
 func _show_items() -> void:

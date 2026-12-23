@@ -9,6 +9,7 @@ extends Sidebar
 signal go_to(lat: float, lon: float, place: String)
 signal clear_zombies
 signal item_picked(item: Item)
+signal body_picked(id: String)
 
 ## Survives restarts and teleports.
 static var invincible := false
@@ -17,6 +18,8 @@ static var category := "Items"
 
 ## Returns a line about the world, shown with the address.
 var info: Callable
+## Who the player can be -> the button that picks them.
+var body_buttons := {}
 ## Item id -> the button that gives it.
 var item_buttons := {}
 ## Category -> the button that shows it.
@@ -126,6 +129,21 @@ func _add_player(page: VBoxContainer) -> void:
 	shield.button_pressed = invincible
 	shield.toggled.connect(func(on: bool) -> void: invincible = on)
 	page.add_child(shield)
+	page.add_child(heading("Play as"))
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 6)
+	page.add_child(line)
+	var bodies := ButtonGroup.new()
+	for id: String in PlayerModel.BODIES:
+		var pick := button(PlayerModel.BODIES[id].name)
+		pick.name = id
+		pick.toggle_mode = true
+		pick.button_group = bodies
+		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pick.button_pressed = id == PlayerModel.body
+		pick.pressed.connect(func() -> void: body_picked.emit(id))
+		line.add_child(pick)
+		body_buttons[id] = pick
 
 
 func _add_zombies(page: VBoxContainer) -> void:

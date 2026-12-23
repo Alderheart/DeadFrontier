@@ -16,14 +16,10 @@ uniform float level_open = 1.0;
 uniform float reveal = 0.0;
 varying flat float fading;
 varying flat float above;
-uniform float floor_height = 3.6;
-varying float over_floor;
 
 void vertex() {
 	bool here = abs(UV.y - active_building) < 0.5;
 	fading = here && UV.x > 0.5 && abs(UV.x - level) < 0.5 ? 1.0 : 0.0;
-	// Below 0 only in the strip between two floors, which reads as a ledge.
-	over_floor = UV.x > 0.5 ? VERTEX.y - UV.x * floor_height : 1.0;
 	above = here && UV.x > level + 0.5 ? 1.0 : 0.0;
 	bool inner = UV2.x > 0.5;
 	if (above > 0.5 ? inner || reveal > 0.99 : inner && !here) {
@@ -40,5 +36,5 @@ void fragment() {
 			discard;
 		}
 	}
-	ALBEDO = albedo.rgb * (over_floor < 0.0 ? 0.45 : 1.0);
+	ALBEDO = albedo.rgb;
 }

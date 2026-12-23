@@ -72,6 +72,7 @@ func _ready() -> void:
 	admin.go_to.connect(_go_to)
 	admin.clear_zombies.connect(_clear_zombies)
 	admin.item_picked.connect(_give_item)
+	admin.body_picked.connect(player.model.set_body)
 	settings.touch_style_picked.connect(touch.set_style)
 	settings.resized_sidebars.connect(_fit_screen)
 	settings.opened_changed.connect(_on_settings_toggled)

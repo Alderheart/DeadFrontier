@@ -143,8 +143,21 @@ const CLOTHES := {
 		[Color("37475a"), [Vector2(20, 9), Vector2(16, 3), Vector2(12, 4), Vector2(18, 14), Vector2(18, 37), Vector2(20, 37)]],
 		[Color("37475a"), [Vector2(16, 26), Vector2(11, 26), Vector2(11, 33), Vector2(16, 33)]],
 	],
-	"shirt": [
-		[Color("b5ad98"), [Vector2(20, 8), Vector2(16, 7), Vector2(14, 4), Vector2(7, 7), Vector2(1, 16), Vector2(6, 20), Vector2(9, 16), Vector2(9, 37), Vector2(20, 37)]],
+	# The game gives these three their color, so they are pale here.
+	"tshirt": [
+		[Color("d8d8d8"), [Vector2(20, 8), Vector2(16, 7), Vector2(14, 4), Vector2(7, 7), Vector2(1, 16), Vector2(6, 20), Vector2(9, 16), Vector2(9, 37), Vector2(20, 37)]],
+	],
+	"jeans": [
+		[Color("d8d8d8"), [Vector2(20, 3), Vector2(10, 3), Vector2(8, 20), Vector2(8, 37), Vector2(16, 37), Vector2(19, 15), Vector2(20, 14)]],
+		[Color("b4b4b4"), [Vector2(20, 3), Vector2(10, 3), Vector2(10, 6), Vector2(20, 6)]],
+		[Color("bcbcbc"), [Vector2(17, 7), Vector2(11, 7), Vector2(10, 12), Vector2(14, 12)]],
+		[Color("eeeeee"), [Vector2(16, 34), Vector2(8, 34), Vector2(8, 37), Vector2(16, 37)]],
+	],
+	"cargo_pants": [
+		[Color("d8d8d8"), [Vector2(20, 3), Vector2(9, 3), Vector2(6, 20), Vector2(5, 37), Vector2(16, 37), Vector2(19, 15), Vector2(20, 14)]],
+		[Color("b4b4b4"), [Vector2(20, 3), Vector2(9, 3), Vector2(9, 6), Vector2(20, 6)]],
+		[Color("c4c4c4"), [Vector2(12, 17), Vector2(4, 17), Vector2(3, 27), Vector2(11, 27)]],
+		[Color("a4a4a4"), [Vector2(12, 17), Vector2(4, 17), Vector2(4, 20), Vector2(12, 20)]],
 	],
 	"pants": [
 		[Color("5c564b"), [Vector2(20, 3), Vector2(10, 3), Vector2(7, 20), Vector2(6, 37), Vector2(15, 37), Vector2(19, 15), Vector2(20, 14)]],

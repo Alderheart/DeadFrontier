@@ -7,7 +7,7 @@ Mark's plan for weapon categories and progression, from 2026-12-23. **Most of it
 | | Good at | Bad at | Range | Noise | Magazine | Ammo |
 | --- | --- | --- | --- | --- | --- | --- |
 | **Pistols** | All-round use, stealth | Damage, crowds | Short to medium | Can be modified to be the quietest gun | Smaller | Light |
-| **Melee** | Single takedowns | Crowds, generally | | | | None; uses stamina |
+| **Melee** | Single takedowns | Crowds, generally | | Less than any gun; blunt makes more than sharp | | None; uses the energy bar |
 | **Shotguns** | Crowds: one shot can take down several | Anything not close | Close only | Very loud. Most cannot be suppressed, and those that can are still loud | Generally low | Relatively easy to carry |
 | **Rifles** | Accuracy, decent against crowds | Tight spaces, for some larger ones | Up to long | Loud, can be reduced | Large | Expensive and heavy |
 | **SMGs** | Crowds, by fast fire | Stopping power, same as pistols | | Loud, but can be suppressed to be quite stealthy | Usually high, but empties quickly | Same as pistols: cheap and easy to carry |
@@ -23,17 +23,25 @@ What the table cannot say:
 
 ## Progression
 
-SMGs, snipers and machine guns start to appear mid-game. Pistols are the mainstay. Mark has not said when melee, shotguns and rifles appear.
+| When | What appears |
+| --- | --- |
+| From the start | Melee, and pistols, the mainstay |
+| Early game | Shotguns and rifles |
+| Mid-game | SMGs, snipers and machine guns |
+
+There will be a progression system that decides what "early" and "mid-game" mean. Mark has not designed it yet.
+
+Players can find weapons and ammo, and also buy them with a currency, which does not exist yet.
 
 ### Pistol tiers
 
-Weakest first. Mark placed only the first; the other two are not placed yet.
+Weakest first. Mark placed the Bobcat. The other two follow hits to kill, as a default he has not ruled on and can change.
 
 | Tier | Pistol | Why it is there |
 | --- | --- | --- |
 | 1 | Beretta 21A Bobcat, .22 LR, 7 rounds | Mark wanted a starter that is cheap, common and easy to find. Weak, but heard from less far away than the others |
-| Not placed yet | Glock 19, 9mm, 15 rounds | |
-| Not placed yet | M1911, .45, 7 rounds | |
+| 2 | Glock 19, 9mm, 15 rounds | Kills a male zombie in three hits instead of four, and has twice the magazine |
+| 3 | M1911, .45, 7 rounds | Kills a male zombie in two hits and a female in one |
 
 ## What the game still needs
 
@@ -44,20 +52,21 @@ Weakest first. Mark placed only the first; the other two are not placed yet.
 | Range | `accuracy` makes far shots miss more, but a hit does the same damage at any distance, and every gun reaches 30 m |
 | Bullets that go through bodies | A shot stops at the first thing it hits |
 | Several pellets a shot, for shotguns | One ray a shot |
-| Stopping power | `power` throws the body of a killed zombie. It does nothing to a living one: a shot of any power only breaks off an attack |
-| More melee weapons | Only the hammer. A new one needs its length, weight, damage and damage type; timing, reach, cost and stagger follow from those (`melee_weapon.gd`) |
+| Stopping power | `power` throws the body of a killed zombie. It does nothing to a living one: a shot of any power only breaks off an attack. A melee weapon's `power` also pushes back a zombie that lives |
+| More melee weapons | Only the hammer. A new one needs its damage, power, length, weight and damage type; timing, reach, cost and stagger follow from those (`melee_weapon.gd`) |
 | Large guns being awkward indoors | Every gun handles the same everywhere |
 | Zooming out, and not firing on the move, for snipers | Neither. Zooming out also changes where zombies may spawn unseen: see "Where the player is drawn" in the [game guide](game-guide.md#if-you-change-this-check-that) |
-| Getting better weapons as a run goes on | The player starts with the Bobcat and finds nothing |
+| A progression system | None |
+| Weapons and ammo to find | The player starts with the Bobcat and finds nothing |
+| A currency, and somewhere to buy | Neither |
 
 ## Not decided
 
 Ask Mark when the work reaches one of these. Do not guess.
 
-- How many pistol tiers there are, and where the Glock 19 and the M1911 go.
-- What "mid-game" is measured by: time, distance, places searched or something else.
-- How weapons, ammo and modifications are found or bought, and what "expensive" is paid in.
-- Whether melee stamina is the same bar as sprinting energy. For now it is.
-- What too much weight does to the player.
-- Whether melee makes noise. For now it makes none.
+- How many pistol tiers there are.
+- How the progression system works. Mark will design it.
+- What the currency is, how it is earned, and where things are bought.
+- Whether modifications such as suppressors are found and bought too.
+- What too much weight does to the player. Mark has put this off until later.
 - What else should set blunt and sharp apart. For now blunt staggers for longer, and sharp can hit one more zombie.

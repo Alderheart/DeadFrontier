@@ -99,13 +99,13 @@ func _process(delta: float) -> void:
 		set_process(false)
 
 
-## A power from 1 to 10, as guns have, as a share from 0 to 1.
+## A power from 1 to 10, as weapons have, as a share from 0 to 1.
 static func strength(power: float) -> float:
 	return clampf((power - 1.0) / 9.0, 0.0, 1.0)
 
 
-## The power of a gun that throws a body this fast, so that melee and deaths can be
-## measured on the same scale.
+## The power of a weapon that throws a body this fast. A death knows only how the
+## body is thrown.
 static func power_of(knockback: float) -> float:
 	return knockback / Gun.KNOCKBACK_PER_POWER
 
@@ -124,7 +124,7 @@ func shot(at: Vector3, way: Vector3, power: float) -> void:
 ## A blow. `sweep` is the way the weapon travels, across `away`. Something blunt
 ## bursts wide and coarse. Something sharp throws a fine arc off the blade.
 func struck(at: Vector3, away: Vector3, sweep: Vector3, weapon: MeleeWeapon) -> void:
-	var much := strength(power_of(weapon.knockback()))
+	var much := strength(weapon.power)
 	var sharp := weapon.damage_type == "sharp"
 	away = _level(away)
 	var main := _level(away + sweep * (0.9 if sharp else 0.5))

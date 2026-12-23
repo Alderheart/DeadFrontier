@@ -48,6 +48,23 @@ func worn() -> Array[String]:
 	return GEAR.filter(func(kind: String) -> bool: return gear_in(slot_for(kind)) != null)
 
 
+## What is worn, for the model: a name in GEAR -> { look, tint }. Look is the id.
+func outfit() -> Dictionary:
+	var found := {}
+	for kind in worn():
+		var gear := gear_in(slot_for(kind))
+		found[kind] = {"look": gear.id, "tint": gear.tint}
+	return found
+
+
+## How much less damage the player takes for what is worn, in percent.
+func protection() -> float:
+	var total := 0.0
+	for kind in worn():
+		total += gear_in(slot_for(kind)).protection
+	return minf(total, 100.0)
+
+
 ## The thing at a place, or null. In gear, only its top left cell counts.
 func at(place: Vector3i) -> Item:
 	if place == NOWHERE:
@@ -200,11 +217,10 @@ func _stow(item: Item) -> bool:
 			continue
 		var stands := item.bag_size().x > item.bag_size().y
 		for turned: bool in [stands, not stands]:
-			for y in gear.room.y:
-				for x in gear.room.x:
-					if _is_free(cell(i, Vector2i(x, y)), item, turned):
-						_put(cell(i, Vector2i(x, y)), item, turned)
-						return true
+			for corner in gear.cells_of_room():
+				if _is_free(cell(i, corner), item, turned):
+					_put(cell(i, corner), item, turned)
+					return true
 	return false
 
 

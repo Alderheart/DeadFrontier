@@ -126,6 +126,19 @@ func add_flat(outline: PackedVector2Array, height: float, uv: Vector2, uv2: Vect
 		add_triangle(Vector3(a.x, height, a.y), Vector3(b.x, height, b.y), Vector3(c.x, height, c.y), Vector3.UP, uv, uv2)
 
 
+## A flat shape on the ground with its own UVs at each corner. Its triangles face
+## down as those of add_strip() do, so that it gets the same light as a road.
+func add_flat_textured(outline: PackedVector2Array, height: float, corner_uvs: PackedVector2Array, corner_uv2s: PackedVector2Array) -> void:
+	var triangles := Geometry2D.triangulate_polygon(outline)
+	triangles.reverse()
+	for i in triangles:
+		vertices.append(Vector3(outline[i].x, height, outline[i].y))
+		normals.append(Vector3.UP)
+		colors.append(color)
+		uvs.append(corner_uvs[i])
+		uv2s.append(corner_uv2s[i])
+
+
 ## An outline raised into a solid with a lid.
 func add_prism(outline: PackedVector2Array, height: float, uv: Vector2) -> void:
 	add_flat(outline, height, uv, Vector2.ZERO)
@@ -140,7 +153,15 @@ func add_prism(outline: PackedVector2Array, height: float, uv: Vector2) -> void:
 func add_box(a: Vector2, b: Vector2, bottom: float, top: float, thickness: float, uv: Vector2, uv2: Vector2) -> void:
 	var along := (b - a).normalized()
 	var side := along.orthogonal() * thickness / 2.0
-	var corners := [a + side, b + side, b - side, a - side]
+	add_block([a + side, b + side, b - side, a - side], bottom, top, uv, uv2)
+
+
+## Four corners on the ground, in order, raised into a solid. The first two are
+## one long side. Ends that meet another block are best left open: a closed one
+## shows as specks along the joint.
+func add_block(corners: PackedVector2Array, bottom: float, top: float, uv: Vector2, uv2: Vector2, open_start := false, open_end := false) -> void:
+	var along := (corners[1] - corners[0]).normalized()
+	var side := along.orthogonal()
 	var low: Array[Vector3] = []
 	var high: Array[Vector3] = []
 	for c: Vector2 in corners:
@@ -149,6 +170,8 @@ func add_box(a: Vector2, b: Vector2, bottom: float, top: float, thickness: float
 	add_quad(high[0], high[1], high[2], high[3], Vector3.UP, uv, uv2)
 	var outward := [Vector3(side.x, 0, side.y), Vector3(along.x, 0, along.y), Vector3(-side.x, 0, -side.y), Vector3(-along.x, 0, -along.y)]
 	for i in 4:
+		if i == 1 and open_end or i == 3 and open_start:
+			continue
 		var j := (i + 1) % 4
 		add_quad(low[i], low[j], high[j], high[i], outward[i].normalized(), uv, uv2)
 	if bottom > 0.0:
