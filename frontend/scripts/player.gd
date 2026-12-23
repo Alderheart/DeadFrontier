@@ -82,6 +82,7 @@ func _ready() -> void:
 	energy = max_energy
 	# A copy, so upgrades last for this run only.
 	gun = gun.duplicate()
+	gun.use_stats(GunStats.of(gun))
 	# The tracer jumps from shot to shot. Smoothing it would draw a streak between them.
 	tracer.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	ammo = gun.magazine_size
@@ -166,6 +167,13 @@ func tap(at: Vector2) -> void:
 	_tap_waiting = true
 
 
+## Takes the backend's stats for the gun in hand, which can arrive mid-run.
+func refresh_gun() -> void:
+	var was_full := ammo == gun.magazine_size
+	gun.use_stats(GunStats.of(gun))
+	ammo = gun.magazine_size if was_full else mini(ammo, gun.magazine_size)
+
+
 func reload() -> void:
 	if not is_reloading() and ammo < gun.magazine_size:
 		_reload_left = gun.reload_time
@@ -242,7 +250,7 @@ func shoot() -> void:
 	if hit:
 		to = hit.position
 		if hit.collider is Zombie:
-			hit.collider.take_damage(gun.damage, (to - from).normalized() * gun.knockback, to)
+			hit.collider.take_damage(gun.damage, (to - from).normalized() * gun.knockback(), to)
 	# The shot is tested from the body, so it cannot start inside a wall, but drawn from the barrel.
 	_draw_tracer(from.move_toward(to, MUZZLE_REACH), to)
 	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
