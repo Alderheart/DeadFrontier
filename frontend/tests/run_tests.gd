@@ -16,7 +16,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_outdoors", "test_overture", "test_medical",
-			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
+			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -2898,35 +2898,58 @@ func test_zombie_kinds() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1
 	var seen := {}
+	var strong: Array[Zombie.Kind] = [Zombie.Kind.MUSCULAR_MALE, Zombie.Kind.MUSCULAR_FEMALE]
 	var slowest := INF
 	var fastest := 0.0
-	for i in 150:
+	var fastest_runner := 0.0
+	var slowest_strong := INF
+	var runners := 0
+	var others := 0
+	for i in 700:
 		game._spawn_zombie(Vector3(999, 0, 999), rng)
 		var zombie: Zombie = game.get_child(-1)
 		seen[[zombie.kind, zombie.walk]] = true
-		slowest = minf(slowest, zombie.speed)
-		fastest = maxf(fastest, zombie.speed)
+		if zombie.kind in strong:
+			slowest_strong = minf(slowest_strong, zombie.run_speed if zombie.runs else 0.0)
+		else:
+			slowest = minf(slowest, zombie.speed)
+			fastest = maxf(fastest, zombie.speed)
+			fastest_runner = maxf(fastest_runner, zombie.run_speed)
+			runners += int(zombie.runs)
+			others += 1
 		zombie.free()
 	check(seen.size() == Zombie.Kind.size() * ZombieModel.WALKS.size(), "every kind turns up with every walk")
 	check(slowest >= 2.17 and fastest <= 3.17 and fastest - slowest > 0.7, "at speeds of %.2f to %.2f m/s" % [slowest, fastest])
+	check(runners > others * 0.08 and runners < others * 0.20, "some of them run (%d of %d)" % [runners, others])
+	check(700 - others > 10 and 700 - others < 50, "muscular ones are rare (%d of 700)" % (700 - others))
+	check(slowest_strong > fastest_runner + 0.5, "and all of them run, faster than any other can (%.2f and %.2f m/s)" % [slowest_strong, fastest_runner])
+	for kind in strong:
+		var strongest := Zombie.type_of(kind)
+		check(Zombie.TYPES.keys().all(func(other: Zombie.Kind) -> bool:
+			var type := Zombie.type_of(other)
+			return other in strong or (strongest.health > type.health * 1.3 and strongest.damage > type.damage * 1.3 and strongest.speed > type.speed * 1.3)),
+			"a %s is far stronger than the rest, and faster on foot" % strongest.name.to_lower())
 
 	var hits := {}
 	for kind: Zombie.Kind in Zombie.Kind.values():
 		for gun: String in ["bobcat", "m1911", "g19"]:
 			hits[[kind, gun]] = ceili(Zombie.type_of(kind).health / load("res://guns/%s.tres" % gun).damage)
-	check(hits.values() == [4, 2, 3, 2, 1, 2, 8, 4, 6, 5, 3, 4], "women take fewer hits than men, and fat zombies more than others, with any gun (%s)" % [hits.values()])
+	check(hits.values() == [4, 2, 3, 2, 1, 2, 8, 4, 6, 5, 3, 4, 16, 8, 12, 12, 6, 9], "women take fewer hits than men, fat zombies more than others and muscular ones the most, with any gun (%s)" % [hits.values()])
 
 	# A foot on the ground must move back as fast as the zombie moves on, or it skates.
 	for kind: Zombie.Kind in Zombie.Kind.values():
-		for walk in ZombieModel.WALKS.size():
+		# One more than there are walks, for running.
+		for walk in ZombieModel.WALKS.size() + 1:
+			var running := walk == ZombieModel.WALKS.size()
+			var pace := 5.0 if running else 2.5
 			var model := ZombieModel.new()
 			model.scale = Vector3.ONE * 1.1
 			game.add_child(model)
-			model.become(kind, walk)
+			model.become(kind, 0 if running else walk)
 			if walk == 0:
 				var clips: AnimationPlayer = model.get_node("Model/AnimationPlayer")
 				# The list in docs/zombies.md.
-				var missing := (["idle"] + ZombieModel.WALKS.keys()).filter(func(clip: String) -> bool:
+				var missing := (["idle", "run"] + ZombieModel.WALKS.keys()).filter(func(clip: String) -> bool:
 					return not clips.has_animation(clip) or clips.get_animation(clip).loop_mode == Animation.LOOP_NONE)
 				check(missing.is_empty(), "%s has every animation (missing: %s)" % [Zombie.Kind.keys()[kind], missing])
 				check(clips.has_animation("hit") and clips.get_animation("hit").loop_mode == Animation.LOOP_NONE, "and reels once when hit")
@@ -2934,7 +2957,10 @@ func test_zombie_kinds() -> void:
 					return clips.has_animation(clip) and clips.get_animation(clip).loop_mode == Animation.LOOP_NONE)
 				check(gets_up, "and can get up from every way a corpse lies")
 				check(clips.has_animation("attack") and is_equal_approx(clips.get_animation("attack").length, 3.0), "and an attack with a second for each part")
-			model.walk(2.5)
+			if running:
+				model.run(pace)
+			else:
+				model.walk(pace)
 			await frames(20)
 			for foot: String in ["foot_R", "foot_L"]:
 				var places: Array[Vector3] = []
@@ -2948,7 +2974,7 @@ func test_zombie_kinds() -> void:
 						speeds.append((places[i].z - places[i - 1].z) * 60.0)
 				speeds.sort()
 				var middle := speeds[speeds.size() / 2]
-				check(absf(middle - 2.5) < 0.3, "%s %s keeps its %s planted (%.2f m/s)" % [Zombie.Kind.keys()[kind], ZombieModel.WALKS.keys()[walk], foot, middle])
+				check(absf(middle - pace) < pace * 0.12, "%s %s keeps its %s planted (%.2f m/s)" % [Zombie.Kind.keys()[kind], "run" if running else ZombieModel.WALKS.keys()[walk], foot, middle])
 			model.free()
 	game.free()
 
@@ -2975,7 +3001,7 @@ func test_zombie_stats() -> void:
 	var served := ServedStats.new()
 	game.add_child(served)
 	served.loaded.connect(game._use_stats)
-	served.read('{"zombies": [{"id": "man", "health": 100, "speed": 5, "speed_variation": 0, "damage": 3, "attack_interval": 0.4, "stagger": 0, "attack_range": 2, "share": 0}, {"id": "woman", "health": -1, "share": 0}, {"id": "fat_man", "share": 0}]}')
+	served.read('{"zombies": [{"id": "man", "health": 100, "speed": 5, "speed_variation": 0, "damage": 3, "attack_interval": 0.4, "stagger": 0, "attack_range": 2, "share": 0}, {"id": "woman", "health": -1, "share": 0}, {"id": "fat_man", "share": 0}, {"id": "muscular_man", "share": 0}, {"id": "muscular_woman", "share": 0}]}')
 	check(man.max_health == 100.0 and man.health == 95.0 and man.speed == 5.0, "a zombie already there takes the backend's stats, and stays as hurt as it was")
 	check(Zombie.type_of(Zombie.Kind.FEMALE).health == 18.0, "senseless stats are not used")
 	check(Zombie.TYPES[Zombie.Kind.MALE].health == 35.0, "and the game's own copy is left alone")
@@ -2987,6 +3013,35 @@ func test_zombie_stats() -> void:
 	var lost := 1000.0 - player.health
 	check(lost >= 18.0 and lost <= 30.0 and is_zero_approx(fmod(lost, 3.0)), "it hits as hard and as often as they say (%.0f in 4 s)" % lost)
 	ServedStats._by_id = {}
+	game.free()
+
+
+func test_zombies_run() -> void:
+	var game := await new_game()
+	game._clear_zombies()
+	var player: Player = game.player
+	var runner := dummy(game, player.global_position + Vector3(12.0, 0, 0))
+	runner.run_luck = 0.0
+	runner.refresh_type()
+	var walker := dummy(game, player.global_position + Vector3(12.0, 0, 3.0))
+	walker.run_luck = 0.99
+	walker.refresh_type()
+	check(runner.runs and not walker.runs, "luck decides which zombies run")
+	for zombie: Zombie in [runner, walker]:
+		zombie.set_physics_process(true)
+		zombie.model.process_mode = Node.PROCESS_MODE_INHERIT
+		zombie.type.notice_range = 0.0
+		zombie.hear(player.global_position, 30.0)
+	await frames(60)
+	var flat := func(zombie: Zombie) -> float: return Vector2(zombie.velocity.x, zombie.velocity.z).length()
+	check(is_equal_approx(flat.call(runner), runner.speed), "one that runs still walks to a noise (%.2f m/s)" % flat.call(runner))
+	var clips: AnimationPlayer = runner.model.get_node("Model/AnimationPlayer")
+	check(clips.assigned_animation.begins_with("walk"), "with its walk")
+	runner.alert()
+	walker.alert()
+	await frames(45)
+	check(is_equal_approx(flat.call(runner), runner.run_speed) and clips.assigned_animation == "run", "and runs at the player (%.2f m/s)" % flat.call(runner))
+	check(is_equal_approx(flat.call(walker), walker.speed), "while the others walk (%.2f m/s)" % flat.call(walker))
 	game.free()
 
 
@@ -3403,7 +3458,8 @@ func test_zombie_attack() -> void:
 	for kind: Zombie.Kind in Zombie.TYPES:
 		types[kind] = Zombie.type_of(kind)
 	for pair: Array in [[Zombie.Kind.MALE, Zombie.Kind.FEMALE], [Zombie.Kind.FAT_MALE, Zombie.Kind.FAT_FEMALE],
-			[Zombie.Kind.FAT_MALE, Zombie.Kind.MALE], [Zombie.Kind.FAT_FEMALE, Zombie.Kind.FEMALE]]:
+			[Zombie.Kind.FAT_MALE, Zombie.Kind.MALE], [Zombie.Kind.FAT_FEMALE, Zombie.Kind.FEMALE],
+			[Zombie.Kind.MUSCULAR_MALE, Zombie.Kind.MUSCULAR_FEMALE]]:
 		var heavy: ZombieType = types[pair[0]]
 		var light: ZombieType = types[pair[1]]
 		check(heavy.attack_interval > light.attack_interval and heavy.damage > light.damage and heavy.stagger > light.stagger,

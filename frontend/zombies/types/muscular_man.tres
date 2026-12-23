@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="ZombieType" format=3]
+
+[ext_resource type="Script" path="res://zombies/zombie_type.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = "muscular_man"
+name = "Muscular man"
+health = 140.0
+speed = 4.0
+speed_variation = 5.0
+run_chance = 100.0
+run_speed = 7.0
+damage = 42.0
+attack_interval = 1.1
+stagger = 0.9
+attack_range = 1.45
+notice_range = 7.5
+reaction_time = 0.4
+share = 0.2

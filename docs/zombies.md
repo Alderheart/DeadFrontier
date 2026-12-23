@@ -1,6 +1,6 @@
 # Zombie types and their animations
 
-What a new type of zombie needs. The types so far are a man and a woman, and a fat man and woman. For how zombies behave, see the [game guide](game-guide.md#zombies-zombiegd).
+What a new type of zombie needs. The types so far are a man and a woman, and a fat and a muscular one of each. For how zombies behave, see the [game guide](game-guide.md#zombies-zombiegd).
 
 ## Animations
 
@@ -9,9 +9,10 @@ Every type's model must hold every clip marked "yes", under exactly this name. A
 | Clip | Needed | Length | Plays | What it shows |
 | --- | --- | --- | --- | --- |
 | `idle` | yes | 3.6 s, loops | Standing about, the moment after noticing something, and after the player dies | Slumped and swaying, arms hanging |
-| `walk_lurch` | yes | 1 s, loops | Walking to a noise or chasing | Both arms out, the right foot dragging |
+| `walk_lurch` | yes | 1 s, loops | Walking to a noise, or chasing without running | Both arms out, the right foot dragging |
 | `walk_stagger` | yes | 1 s, loops | The same | Legs wide, arms dangling, the body swinging from side to side |
 | `walk_limp` | yes | 1 s, loops | The same | Hunched, a stiff left leg trailing, one arm reaching |
+| `run` | yes | 1 s, loops | Chasing, for those that run | Bent far forward, long bounding strides, the arms clawing ahead in turn |
 | `attack` | yes | 3 s, once: a second each for winding up, striking and recovering | The player is within its type's `attack_range` | It rears back with the right arm high, throws its whole body into one raking blow, and hangs there spent |
 | `hit` | yes | 0.6 s, once | A melee weapon hits it and it lives, or a shot breaks off its attack | Head and chest snap round and back, the arms fly up, and it catches itself on a step back. Not to be confused with `walk_stagger`, which is a way of walking |
 | `rise_back` | yes | 2.4 s, once | A corpse gets up | From flat on its back, sitting up with a jerk |
@@ -21,6 +22,7 @@ Every type's model must hold every clip marked "yes", under exactly this name. A
 | `rise_leaning` | yes | the same | The same | From sitting against a wall, sagging to one side with a knee up |
 
 - **Walks:** each zombie is given one of the three at random and keeps it, so every type needs all three. Playback speeds up or slows down to match how fast the zombie moves.
+- **Run:** all types share one, sped up or slowed down like the walks. How many of a type run, and how fast, are its `run_chance` and `run_speed`.
 - **Attack:** each second is sped up or slowed down to last as long as that part of the attack, which is a share (`Zombie.ATTACK_SHARES`) of its type's `attack_interval`. The blow lands at 1.5 s in the clip (`Zombie.CONTACT`), so a new attack must reach furthest there. The wind-up is the player's warning, so it must be easy to see from above.
 - **Hit:** stretched to last as long as the weapon staggers (`MeleeWeapon.stagger_time()`). The zombie turns to face the player, is pushed back by `zombie.gd` and can do nothing else. Another hit starts it over. A shot plays it, briefly, only when it breaks off an attack.
 - **Rise:** the first frame is also how a [corpse](game-guide.md#corpses-corpsegd) lies until it gets up, or for good. The last is the start of `idle`. A wall must fit `Corpse.WALL_GAP` behind the sitting ones. A new way of lying goes in `Corpse.LYING` or `SITTING`.
@@ -44,7 +46,8 @@ All types share the same collision shape for now. One that differs in that needs
 - The poses are functions in `make_characters.gd`, listed in `_zombie_animations()`. Clips that repeat end in `-loop` there. Godot drops that ending on import, and it is what makes them loop.
 - **A new clip for all types:** add it to `_zombie_animations()`, a function that plays it to `ZombieModel`, the table above, and the check in `test_zombie_kinds`.
 - **A new walk** also needs its stride in `ZombieModel.WALKS`, or the feet skate. The test measures it.
+- **The run** has its stride in `ZombieModel.RUN`. The test measures that too.
 - **A type that moves in its own way**, such as a crawler, can have its own set with the same clip names. Its walks must keep the strides in `WALKS`, which all types share.
-- **A wider body**, like the fat ones: set `_build` in `make_characters.gd` before making it. It moves the shoulders and hips out, and `_make_room()` bends every pose to fit, so the arms reach round the belly and new clips need nothing extra, unless the body lies down: then its `girth` must lift it, as in the `_rise_from_` poses. In `zombie_model.gd`, set how thick its parts are for the ragdoll, as `FAT` does, or the dead body sinks into the ground. The fat bodies still fit the shared collision shape.
+- **A wider body**, like the fat and muscular ones: set `_build` in `make_characters.gd` before making it. It moves the shoulders and hips out, and `_make_room()` bends every pose to fit, so the arms reach round the belly and new clips need nothing extra, unless the body lies down: then its `girth` must lift it, as in the `_rise_from_` poses. In `zombie_model.gd`, set how thick its parts are for the ragdoll, as `FAT` and `MUSCULAR` do, or the dead body sinks into the ground. These bodies still fit the shared collision shape.
 - **A dress or skirt** needs `skirt` in `_torso()`, so that it follows the thighs. One that hangs from the hips alone lets them poke through at every step.
 - **Any other skeleton** must keep the bone names, with every bone upright at rest. `PARTS` in `ragdoll.gd` holds the bones' heights, which all types share.

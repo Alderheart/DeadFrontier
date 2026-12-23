@@ -12,7 +12,9 @@ const AREAS = [
 const WEAPON_TYPES = {
   pistol: 'Pistols', melee: 'Melee', shotgun: 'Shotguns', rifle: 'Rifles', smg: 'SMGs', sniper: 'Snipers', 'machine gun': 'Machine guns',
 };
-const PLAYER_HEALTH = 100;
+// Of the parts whose loss kills, as in the backend's vitals.json.
+const PLAYER_HEAD = 25;
+const PLAYER_TORSO = 50;
 
 // Goes on the address of every picture (VERSION in the backend's admin.js).
 const VERSION = document.documentElement.dataset.version;
@@ -82,11 +84,14 @@ function facts(listId, thing) {
   }
   if (listId === 'zombies') {
     const spread = now('speed_variation') / 100;
+    const range = (speed) => `${(speed * (1 - spread)).toFixed(2)} to ${(speed * (1 + spread)).toFixed(2)} m/s`;
     const shares = list('zombies').things.reduce((sum, type) => sum + value(type, 'share'), 0);
     return [
       ...[...list('guns').things, ...list('melee').things].map((weapon) => [`Hits to kill with ${weapon.name}`, hits(now('health'), value(weapon, 'damage'))]),
-      ['Hits to kill the player', hits(PLAYER_HEALTH, now('damage'))],
-      ['Slowest to fastest', `${(now('speed') * (1 - spread)).toFixed(2)} to ${(now('speed') * (1 + spread)).toFixed(2)} m/s`],
+      ['Hits to the head to kill the player', hits(PLAYER_HEAD, now('damage'))],
+      ['Hits to the torso to kill the player', hits(PLAYER_TORSO, now('damage'))],
+      ['Walking, slowest to fastest', range(now('speed'))],
+      ['Running, slowest to fastest', now('run_chance') > 0 ? range(Math.max(now('run_speed'), now('speed'))) : 'none run'],
       ['Of all zombies', shares ? `${Math.round((100 * now('share')) / shares)}%` : '0%'],
     ];
   }
