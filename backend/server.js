@@ -8,8 +8,9 @@
 //   GET /api/zombies                 -> { zombies: [{ id, name, health, speed, ... }] } (zombies.js, tuning.js)
 //   GET /api/players/{id}            -> { vitals: { health: { head: { max, hit_chance }, ... }, energy: { max }, ... }, saved: { health: { head, ... }, energy, thirst, hunger } or null }
 //   PUT /api/players/{id}            <- { health: { head, torso, arms, legs }, energy, thirst, hunger } (vitals.js)
-//   POST /api/games                  <- { lat, lon, after? } -> { id, seed, lat, lon, age, same_map } (games.js)
+//   POST /api/games                  <- { lat, lon, after?, ended? } -> { id, seed, lat, lon, age, same_map } (games.js)
 //   GET /api/games/{id}              -> { id, seed, lat, lon, age }, to join it
+//   GET /api/games/{id}/newest       -> the same, of the game its players went on to
 //   GET /api/games/{id}/tiles/14/{x}/{y}.json -> { tile, entrances, overture, canopy, medical }
 //       the hash of each part of a tile, the same for everyone in the game
 //   WebSocket /api/games/{id}/play   -> the game's own server (rooms.js)
@@ -332,6 +333,11 @@ async function game(request, response, rest) {
     return made ? sendJson(response, 200, made) : sendJson(response, 400, { error: 'lat and lon must be a place on the map' });
   }
   if (request.method !== 'GET' && request.method !== 'HEAD') return sendJson(response, 405, { error: 'GET only' });
+  const [, invited] = rest.match(/^\/([^/]+)\/newest$/) || [];
+  if (invited) {
+    const newest = games.newest(invited);
+    return newest ? sendJson(response, 200, newest) : sendJson(response, 404, { error: 'no such game' });
+  }
   const [, id, tileName] = rest.match(/^\/([^/]+)(?:\/tiles\/(.+))?$/) || [];
   const found = id && games.join(id);
   if (!found) return sendJson(response, 404, { error: 'no such game' });

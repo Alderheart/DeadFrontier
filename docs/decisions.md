@@ -4,6 +4,14 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: Friends get in by a link and a name, four at most
+
+Accounts were the alternative. They would let a player carry things to another device, but everyone would have to sign up before the first game. Claude picked the link and the limit of four, and Mark has not ruled on either. Four is one number (`GameServer.MAX_PLAYERS`), and accounts can still be put on top.
+
+The link names one game, and each run is a new game. So the backend remembers which game a group went on to, and an old link leads there. An id for the group itself would have been the other way, but then every phone and server would have to keep two ids.
+
+Someone who joins begins beside a friend, not where the run began, because the group may be far away by then.
+
 ## 2026-12-23: A thumb points where the car goes, and keys turn its wheel
 
 The touch controls could have had a steering wheel and pedals. But the camera always looks north, so in a car that comes down the screen left and right would be swapped for the thumb, and it would take both thumbs all the time. Pointing works like walking. Keys cannot point as finely, so they are pedals and a wheel, as in most games with cars. Mark asked for driving with controls and has not ruled on which.

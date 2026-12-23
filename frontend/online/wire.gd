@@ -7,7 +7,7 @@ class_name Wire
 
 ## From the phone. HELLO is first: { "build", "key", "look" }, where the key says that
 ## a new connection is the same person coming back. MOVED is a Pose, and LOOK changes
-## how the player looks: { "body", "hand", "size", "outfit" }. The phone says what its
+## how the player looks: { "name", "body", "hand", "size", "outfit" }. The phone says what its
 ## player's attacks hit, as only it knows what they saw, and the server checks that they
 ## can have. SHOT: { "gun", "to", "zombie", "at" }, the last two only for a hit. BLOW:
 ## { "weapon", "hits": [{ "zombie", "at" }] }. Both also have the "version" of ACT. CLEAR is the admin menu's.
@@ -17,8 +17,10 @@ class_name Wire
 ## server that does not know. ACT: see ServerPlayer.act(). GIVE: { "id" }, an item from the
 ## admin menu.
 enum FromPhone { HELLO, MOVED, LOOK, SHOT, BLOW, CLEAR, CAR, RAN_OVER, START, ACT, GIVE }
-## From the server. WELCOME: { "id", "risen" }, where bodies that got up had been lying. OTHERS: the time and everyone else's Pose.
-## LOOKS: { "id", "look" }. LEFT: { "id" }. PUT_BACK: where the player really is.
+## From the server. WELCOME: { "id", "risen", "friends", "at" }: where bodies that got up had been
+## lying, whether anyone else is there, and where the player is to begin, if the server has a
+## place for them. OTHERS: the time and everyone else's Pose.
+## LOOKS: { "id", "look", "new" }, the last being true for someone who just came. LEFT: { "id" }. PUT_BACK: where the player really is.
 ## ZOMBIE: { "id", "at", "kind", "walk", "pace", "luck", "rises", "turn" }, one that comes
 ## near. ZOMBIES: the time and the ZombieState of those that did something. GONE: { "id" },
 ## no longer near. DIED: { "id", "push", "at" }. RISEN: { "at" }. HURT: { "health" } and

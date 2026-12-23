@@ -10,7 +10,7 @@ Mark said on 2026-12-23 that the game will be multiplayer: small groups first, o
 | 2 | **Game server and movement:** two people walking in the same street | Done |
 | 3 | **Zombies and combat** | Done |
 | 4 | **Items, ammo, health, energy, thirst, hunger, and the admin menu's powers** | Done |
-| 5 | **Getting together:** names, inviting friends, rejoining | Next |
+| 5 | **Getting together:** names, inviting friends, rejoining | Done |
 
 Other threads change the game meanwhile. Before changing something in the system being moved, ask the thread "Move game to multiplayer backend".
 
@@ -18,7 +18,7 @@ Other threads change the game meanwhile. Before changing something in the system
 
 Everyone in a game has the same world, sees the others and fights the same zombies, which run on the game's own server. The server also keeps every player's health, bars, ammo and items. It forgets them when it ends, and the backend stores only the bars, as the phone reports them.
 
-- **Must move to a server:** who a player is, and what is kept of them between games. The rest is there.
+- **Must still move to a server:** what is kept of a player between games. Nothing proves who a player is but the secret in their browser.
 - **Must be identical on the server and every phone:** the map, houses, furniture and cars. The same code builds them in both places, from the seed and map the backend gives. See [the game guide](game-guide.md#a-run-maingd).
 - **Stays on the phone:** drawing, camera, controls, minimap, blood, ragdolls, bullet trails and menus.
 
@@ -40,14 +40,14 @@ It used about 230 MB of memory. So one small group fits easily, and running the 
 | What | Today | What has to change |
 | --- | --- | --- |
 | **Admin menu** | The server gives the items, makes someone invincible and clears the zombies, for anyone who asks, as everyone has the menu | Only for people who are allowed. That needs to know who a player is |
-| **Who a player is** | A random id in the browser, which is also the only proof of being that player | Other players must never see it. Give each a separate public id and a name. Accounts can come later |
+| **Who a player is** | A random id in the browser, which only the backend sees. The game server gets a key made from it, good for one game, and the others only a number and a name | Accounts, if they are wanted |
 
 Finding weapons, ammo with weight and cost, and food are planned but not built. They should start out on the server.
 
 ## Still open about the world and movement
 
 - **Working cars** are on the server, but it takes the phone's word that a lock was picked by someone with a pick, and anyone can put a car down from the admin menu. Someone whose connection drops is out of their car.
-- The first place a phone reports after connecting is believed. Once the server keeps players between connections, it should not be.
+- The first place a phone reports is believed only of the first one in a game, whom the server does not tell where to begin.
 - A phone that fails to get a tile after several tries counts it as empty land, and then its streets differ from the others'. The server may then also put them back at walls they cannot see.
 - A test should compare what a phone builds with what the server builds. Rounding could differ between them.
 - If joining fails because of a bad connection, the phone starts a game of its own.
@@ -63,7 +63,7 @@ Finding weapons, ammo with weight and cost, and food are planned but not built. 
 
 - A chunk that everyone has left forgets who was killed there, and is filled again when someone comes back. In a lasting world the server should remember.
 - Phones are told about zombies in dark buildings nearby, though they do not show them. A cheater could.
-- Everyone starts in the same spot, and a game that is under way can be joined by anyone with its address, also by someone who has just died in it and reloads the page.
+- A game that is under way can be joined by anyone with its address. Someone who died in it and comes back is still dead, unless they come with another browser.
 
 ## What stays on the phone
 
@@ -91,7 +91,7 @@ Keep what happens apart from how it is shown. A function that changes health, it
 
 Ask Mark when the work reaches one of these. Do not guess.
 
-- How many can be in a group. The server stops at eight for now, only to protect itself.
+- How many can be in a group. It is four for now (`GameServer.MAX_PLAYERS`), which Claude picked as light on the server.
 - What a player keeps from one run to the next.
-- Whether players need accounts, or an invite link and a name are enough.
+- Whether players need accounts. For now an invite link and a name are enough, which Claude picked as the quickest way to play.
 - Whether single-player without a connection must keep working.

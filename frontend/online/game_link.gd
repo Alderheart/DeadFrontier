@@ -30,6 +30,9 @@ const CLOCK_DRIFT := 0.02
 signal said(text: String, seconds: float)
 ## The first others have come, the last have gone, or someone watched has left.
 signal others_changed
+## Someone joined or left the game, while the player was in it.
+signal came(other: OtherPlayer)
+signal went(other: OtherPlayer)
 ## `holding` changed.
 signal held
 ## There is no getting back in. Not sent before start().
@@ -47,13 +50,17 @@ signal put_back(at: Vector3)
 ## The admin menu's item is in this place, or Belongings.NOWHERE.
 signal given(place: Vector3i)
 
-## The same person after a dropped connection. Not the id in PlayerRecord, which is
-## secret and the same in every tab.
+## The same person after a dropped connection or a reload of the page. Only this game's
+## server hears it, and it does not give away the id in PlayerRecord, which is secret.
 static var _key := ""
 
 var player: Player
 ## The number the server knows this player by.
 var my_id := 0
+## Where the server wants the player to begin, or INF.
+var begins_at := Vector3.INF
+## True if others were there when the player came. They themselves show up a moment later.
+var found_friends := false
 ## Where the zombies go. It must be in the scene by start().
 var horde: Horde
 var others := {}
@@ -97,6 +104,7 @@ func _init() -> void:
 
 ## Joins the server of a game of the backend's.
 func open(game: String, who: Player) -> void:
+	_key = (PlayerRecord.player_id() + game).sha256_text()
 	open_at("%s/api/games/%s/play" % [Backend.url().replace("http", "ws"), game], who)
 
 
@@ -337,6 +345,8 @@ func _hear_of(kind: int, told: Dictionary) -> void:
 		Wire.FromServer.WELCOME:
 			_welcomed = true
 			my_id = id
+			found_friends = told.get("friends", false)
+			begins_at = Wire.place(told.at) if told.has("at") else Vector3.INF
 			cars.clear()
 			_next_wait = FIRST_WAIT
 			_other_builds = 0
@@ -351,8 +361,13 @@ func _hear_of(kind: int, told: Dictionary) -> void:
 				_say_how_player_is()
 			welcomed.emit()
 		Wire.FromServer.LOOKS:
+			var is_new := not others.has(id)
 			_other(id).use_look(told.get("look"))
+			if is_new and _started and told.get("new", false):
+				came.emit(others[id])
 		Wire.FromServer.LEFT:
+			if _started and others.has(id):
+				went.emit(others[id])
 			_forget(id)
 		Wire.FromServer.ZOMBIE:
 			_add_zombie(id, told)
@@ -482,6 +497,9 @@ func _lost() -> void:
 	_tries += 1
 	if code == Wire.CLOSE_FULL:
 		_give_up("This game is full, so you are on your own.")
+		return
+	if code == Wire.CLOSE_REPLACED:
+		_give_up("You are playing this game somewhere else now, so you are on your own here.")
 		return
 	if code == Wire.CLOSE_OTHER_BUILD:
 		# The first time it may be the server that is old, and then it makes way.

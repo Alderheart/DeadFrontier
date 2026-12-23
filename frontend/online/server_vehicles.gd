@@ -93,6 +93,7 @@ func get_out(guest: GameServer.Guest, at := Vector3.INF) -> void:
 		guest.allowance = GameServer.MAX_SPEED
 		if server._can_walk(guest, at):
 			guest.pose.at = at
+			guest.me.at = at
 			guest.body.global_position = at
 	car.collision_layer = 1
 	car.park(server.town)

@@ -54,6 +54,21 @@ test('everyone in a game gets the same seed, place and map', async (t) => {
   assert.deepEqual(JSON.parse(zlib.gunzipSync(games.part(later.overture))), map.overture);
 });
 
+test('an old invitation leads to where the group is now', (t) => {
+  const { games } = setUp(t);
+  const first = games.create(HERE);
+  assert.equal(games.newest(first.id).id, first.id);
+  // Someone who goes on by themselves does not take the invitation along.
+  games.create({ ...HERE, after: first.id });
+  assert.equal(games.newest(first.id).id, first.id);
+  const second = games.create({ ...HERE, after: first.id, ended: true });
+  const third = games.create({ ...HERE, after: second.id, ended: true });
+  games.create({ ...HERE, after: first.id, ended: true });
+  assert.equal(games.newest(first.id).id, third.id);
+  assert.equal(games.join(first.id).id, first.id);
+  assert.equal(games.newest('nosuchgame'), null);
+});
+
 test('someone who joins hears how old the game is', (t) => {
   const { store, games } = setUp(t);
   const { id } = games.create(HERE);

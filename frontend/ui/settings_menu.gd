@@ -29,6 +29,10 @@ var style_buttons := {}
 ## Whether it is first person -> the button that picks that view.
 var view_buttons := {}
 
+var name_field := LineEdit.new()
+var invite_button := Sidebar.button("Invite a friend")
+var invitation := Invitation.new()
+
 var _sidebars := HBoxContainer.new()
 ## The game beside the sidebars. A tap on it closes them.
 var _outside := Button.new()
@@ -73,11 +77,40 @@ func _ready() -> void:
 	settings.close_pressed.connect(close)
 	admin.close_pressed.connect(show_admin.bind(false))
 
+	_add_friends()
 	_add_controls()
 	_add_placeholders()
 	admin_tab.toggle_mode = true
 	admin_tab.toggled.connect(show_admin)
 	settings.bottom.add_child(admin_tab)
+
+
+func _add_friends() -> void:
+	settings.rows.add_child(Sidebar.heading("Play with friends"))
+	var outcome := Sidebar.heading("")
+	outcome.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	outcome.hide()
+	name_field.placeholder_text = "Your name"
+	name_field.text = PlayerName.get_own()
+	name_field.max_length = PlayerName.LONGEST
+	name_field.custom_minimum_size.y = Sidebar.ROW_HEIGHT
+	name_field.text_changed.connect(PlayerName.set_own)
+	name_field.text_submitted.connect(func(_text: String) -> void: name_field.release_focus())
+	settings.rows.add_child(name_field)
+	settings.rows.add_child(invite_button)
+	settings.rows.add_child(outcome)
+	can_invite(false)
+	add_child(invitation)
+	invite_button.pressed.connect(invitation.send)
+	invitation.told.connect(func(text: String) -> void:
+		outcome.text = text
+		outcome.show())
+
+
+## There is nobody to invite to a game that only this phone has.
+func can_invite(can: bool) -> void:
+	invite_button.disabled = not can
+	invite_button.text = "Invite a friend" if can else "You are playing on your own"
 
 
 func _add_controls() -> void:
@@ -150,6 +183,7 @@ func close() -> void:
 	if not is_open():
 		return
 	show_admin(false)
+	name_field.release_focus()
 	_sidebars.hide()
 	_outside.hide()
 	opened_changed.emit(false)

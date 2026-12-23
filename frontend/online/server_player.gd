@@ -23,6 +23,8 @@ var belongings := Belongings.new()
 ## The hotbar slot in hand.
 var hand := 0
 var version := 0
+## Where they were last, or INF.
+var at := Vector3.INF
 ## The admin menu's.
 var invincible := false
 var _held: Item

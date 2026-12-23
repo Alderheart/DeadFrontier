@@ -8,14 +8,21 @@ const MODEL := preload("res://player/player.glb")
 const DELAY := 0.15
 ## Seconds that a dead player stays lying after leaving.
 const LIES_FOR := 60.0
+const NAMELESS := "A friend"
+
+## Over the head, in meters.
+const NAME_HEIGHT := 2.6
 
 var id := 0
+## What to call them in a message.
+var called := NAMELESS
 var model := PlayerModel.new()
 var _track := Track.new()
 var _dead := false
 var _flash := MuzzleFlash.new()
 var _trails: Array[BulletTrail] = []
 var _next_trail := 0
+var _label := Label3D.new()
 
 
 func _init() -> void:
@@ -31,6 +38,14 @@ func _init() -> void:
 
 func _ready() -> void:
 	add_to_group("other_players")
+	# Read through roofs too, as it says where they are.
+	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_label.no_depth_test = true
+	_label.font_size = 48
+	_label.outline_size = 12
+	_label.pixel_size = 0.009
+	_label.position.y = NAME_HEIGHT
+	add_child(_label)
 	_flash.hide()
 	add_child(_flash)
 	for i in Player.TRAIL_COUNT:
@@ -45,14 +60,15 @@ static func look_of(player: Player) -> Dictionary:
 	var outfit := player.belongings.outfit()
 	for slot: String in outfit:
 		outfit[slot] = { "look": outfit[slot].look, "tint": outfit[slot].tint.to_html(false) }
-	return { "body": PlayerModel.body, "hand": PlayerModel.kind_of(player.held), "size": PlayerModel.size_of(player.held), "outfit": outfit }
+	return { "name": PlayerName.get_own(), "body": PlayerModel.body, "hand": PlayerModel.kind_of(player.held), "size": PlayerModel.size_of(player.held), "outfit": outfit }
 
 
 ## Only what makes sense of a look that someone sent.
 static func clean_look(sent: Variant) -> Dictionary:
-	var look := { "body": "man", "hand": "empty", "size": 1.0, "outfit": {} }
+	var look := { "name": "", "body": "man", "hand": "empty", "size": 1.0, "outfit": {} }
 	if not sent is Dictionary:
 		return look
+	look.name = PlayerName.clean(sent.get("name"))
 	if sent.get("body") is String and PlayerModel.BODIES.has(sent.body):
 		look.body = sent.body
 	if sent.get("hand") is String and sent.hand in ["gun", "rifle", "melee", "knife"]:
@@ -69,6 +85,8 @@ static func clean_look(sent: Variant) -> Dictionary:
 
 func use_look(sent: Variant) -> void:
 	var look := clean_look(sent)
+	_label.text = look.name
+	called = look.name if look.name else NAMELESS
 	model.show_as(look.body)
 	model.hold_kind(look.hand, look.size)
 	var outfit := {}
@@ -114,6 +132,7 @@ func show_shot(to: Vector3, power: float, reach: float) -> void:
 ## They are gone. A body stays for a while.
 func leave() -> void:
 	remove_from_group("other_players")
+	_label.hide()
 	if _dead:
 		get_tree().create_timer(LIES_FOR, false).timeout.connect(queue_free)
 	else:
