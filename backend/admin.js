@@ -1,0 +1,76 @@
+// The admin site: a page in admin/ and the requests it makes.
+//
+//   GET /api/stats  -> { lists: [{ id, stats, things }], history } (tuning.js)
+//   PUT /api/stats  <- { id: { stat: value } }, answered like GET
+//   GET /icons/{weapon id}.png
+//
+// It does not ask who you are. It listens on a port of its own that nothing but
+// the Cloudflare tunnel can reach, and Cloudflare lets only Mark through. So never
+// serve any of this from server.js's public port, or set HOST to a public address.
+
+'use strict';
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const FILES = {
+  '/': ['index.html', 'text/html; charset=utf-8'],
+  '/admin.css': ['admin.css', 'text/css; charset=utf-8'],
+  '/admin.js': ['admin.js', 'text/javascript; charset=utf-8'],
+};
+// A published build has its own copies (deploy/pack.sh). A checkout has the game's.
+const ICON_FOLDERS = ['admin/icons', '../frontend/guns', '../frontend/items'].map((folder) => path.join(__dirname, folder));
+const HEADERS = {
+  'Cache-Control': 'no-cache',
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff',
+};
+
+function send(response, status, body, type) {
+  response.writeHead(status, { ...HEADERS, 'Content-Type': type });
+  response.end(body);
+}
+
+function sendJson(response, status, value) {
+  send(response, status, JSON.stringify(value), 'application/json');
+}
+
+function icon(name) {
+  const file = ICON_FOLDERS.map((folder) => path.join(folder, name)).find((at) => fs.existsSync(at));
+  return file ? fs.readFileSync(file) : null;
+}
+
+// `readJson` is server.js's.
+function createAdmin(tuning, readJson) {
+  return http.createServer(async (request, response) => {
+    try {
+      const { pathname } = new URL(request.url, 'http://localhost');
+      if (pathname === '/api/stats' && request.method === 'PUT') {
+        // Another website cannot make a browser send a PUT here without asking
+        // first, and that question is never answered with a yes.
+        const sent = await readJson(request);
+        try {
+          tuning.change(sent);
+        } catch (error) {
+          return sendJson(response, 400, { error: error.message });
+        }
+        return sendJson(response, 200, tuning.overview());
+      }
+      if (request.method !== 'GET' && request.method !== 'HEAD') return sendJson(response, 405, { error: 'not allowed' });
+      if (pathname === '/api/stats') return sendJson(response, 200, tuning.overview());
+      if (Object.hasOwn(FILES, pathname)) {
+        const [file, type] = FILES[pathname];
+        return send(response, 200, fs.readFileSync(path.join(__dirname, 'admin', file)), type);
+      }
+      const picture = pathname.match(/^\/icons\/([a-z0-9_]+\.png)$/);
+      const found = picture && icon(picture[1]);
+      if (found) return send(response, 200, found, 'image/png');
+      return sendJson(response, 404, { error: 'not found' });
+    } catch (error) {
+      console.error(error);
+      return sendJson(response, 500, { error: 'server error' });
+    }
+  });
+}
+
+module.exports = { createAdmin };

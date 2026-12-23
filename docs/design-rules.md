@@ -26,6 +26,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - The player has walking, running and dying animations, and holds its arms to suit what is in hand: a gun in both hands, a one-handed melee weapon, or nothing.
 - A gun must not bob quickly or in an obvious loop while running.
 - Trees vary in kind, height and size, and are put together from parts that can be mixed and matched.
+- **Small tufts of grass, bushes and a few flowers grow on open ground.** Flowers stay sparing.
+- The grass has many different ground tiles, so that lawns do not all look alike.
 - The camera looks straight up the map, not along a diagonal, from a steep angle close to overhead.
 - **Walls never move or drop to show what is behind them.** When the player is behind a wall, the camera tilts to look more straight down instead.
 
@@ -33,15 +35,18 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - Streets, buildings, parks and water come from real map data.
 - **Never invent fences.** Draw one only where the map data has it. The same goes for traffic lights, stop signs, crosswalks and other street objects.
-- Broken-down cars stand about at random: a sedan, a pickup truck and a crashed one of each. Their colors are random, from what is common on real roads. There can be more kinds later.
-- **What is made up stays put.** Trees, sidewalks, cars and the like are the same at a place wherever the run started and from whichever way the player comes.
+- Broken-down cars stand about at random: sedans, pickup trucks, SUVs, minivans and sports cars, and crashed sedans, pickups and SUVs. How common each kind and color is follows real roads.
+- Every kind of car also has a clean model that is not broken, to use for vehicles later.
+- **What is made up stays put.** Trees, plants, sidewalks, cars and the like are the same at a place wherever the run started and from whichever way the player comes.
 - Doors go where the map data suggests: a marked entrance, then the end of a driveway or path, then the side facing the street.
 - Sidewalks must not sit right up against the houses.
 - **Sidewalks are made up where the map lacks them.** They must connect crosswalks, must not overlap a building, and run along roads. Mark asked for more rules like these; all of them are listed in [`sidewalk_maker.gd`](../frontend/map/ground/sidewalk_maker.gd).
 - Trees grow on ordinary streets as well as in parks. Use mapped trees where there are any. How many grow follows map data on real tree cover.
 - Houses get rooms from a set of rules drawn from real houses, written so more can be added. Rooms suit the size and use of the building, and every building with more than one floor gets stairs. Stairs are objects the player walks up to reach another floor. The rules are in [houses.md](houses.md).
-- Rooms are furnished by what they are: a table and chairs in a dining room, a bed and nightstand in a bedroom, a couch and a TV on its stand in a living room, a sink and toilet in a half bath, and a shower as well in a full one. Couches come in many variations. Other kinds of room stay empty for now.
+- Rooms are furnished by what they are: a table and chairs in a dining room, a bed and nightstand in a bedroom, a couch and a TV on its stand in a living room, a sink and toilet in a half bath, and a shower as well in a full one. A home office has a desk with a computer and an office chair. A kitchen has a full set: counters, an island, a stovetop and a sink. Bookshelves decorate home offices, bedrooms and living rooms.
+- Each kind of furniture lists the room types it can stand in, and rooms are laid out procedurally from the seed. Couches come in many variations. Other kinds of room stay empty for now.
 - The inside of a building stays dark until the player goes in.
+- **Buildings with two or more floors show all of them from outside**, until the player goes in. Only walls for now; roofs come later.
 - OpenFreeMap is the base map, with Overture's details layered on top.
 - For testing, Illinois and North Carolina are loaded ahead of time.
 
@@ -51,6 +56,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - There are fat zombies too, a man and a woman, each with more health than the standard one.
 - There are three ways of walking, and each zombie gets one at random.
 - The animations zombies have are written down in [zombies.md](zombies.md), so that a new type gets them all. Keep it up to date.
+- The backend holds each type's stats, as it does the guns'.
 - They see within one radius, and hear gunshots within another, larger one.
 - They ragdoll when they die, and stop being physics objects once they lie still, to keep the game fast.
 - **A zombie hit with a melee weapon staggers**, with an animation of its own.
@@ -62,7 +68,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 ## Guns
 
 - Weapons come in seven categories, each filling a niche: pistols, melee, shotguns, rifles, SMGs, snipers and machine guns. SMGs, snipers and machine guns start mid-game. The plan, and what is not built yet, is in [weapons.md](weapons.md).
-- The backend holds each gun's stats and serves them to the game: name, type, damage, magazine size, power and ammo type.
+- The backend holds each gun's stats and serves them to the game: name, type, damage, magazine size, power, accuracy and ammo type. How fast it fires and reloads and how far it is heard are there too, since the admin site.
 - The guns so far are the M1911 (.45, power 3) and the G19 (9mm, power 2). Magazines are the size of the real ones. The names are for now, and Mark will come back to damage.
 - Power goes from 1 to 10. It is how hard a shot knocks zombies back, and also how big the muzzle flash is and how thick the bullet trail is. The trail varies only slightly: none may look thick.
 - A shot has two parts: a muzzle flash at the gun, and a trail that flies ahead as a short moving line. The trail is not a ray across the screen, and not a physics object.
@@ -83,7 +89,12 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Top right: the Admin button.
 - The touch controls are pixel art like the rest of the game, see-through but easy to make out, with icons and no text.
 - The admin menu can give the player any item in the game.
-- Touch controls come in styles to experiment with, switched in the admin menu. In **Two sticks**, the right thumb aims with a stick that has two tiers: pushing it aims without firing, and only a push all the way fires. A thin red band in its art shows where. It is about a third bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction. Nothing is drawn for the taps: no hint, and no mark under the finger.
+- Touch controls come in styles to experiment with, switched in the admin menu. In **Two sticks**, the right thumb aims with a stick that has two tiers: pushing it aims without firing, and only a push all the way fires. A thin red band in its art shows where. While it aims without firing, a line shows where the player is aiming. It is about a third bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction. Nothing is drawn for the taps: no hint, and no mark under the finger.
+
+## Admin site
+
+- A website of its own, at zombies-admin.foxxed.dev, for changing the game's attributes. It is not the Admin menu inside the game.
+- It has sliders for all aspects of every weapon, and a place for the stats of every type of zombie. More areas can follow.
 
 ## Size and speed
 
@@ -105,17 +116,21 @@ Mark tuned these by eye. Do not change them as a side effect.
 
 Made while building, and mentioned to Mark, who has not ruled on them:
 
+- Changes on the admin site count once they are saved, and for each player from their next run. Only Mark can sign in.
 - Zombies that hear a shot walk to where it was fired, and chase only once they see the player. Sound goes through walls.
 - Once a zombie is chasing, it never gives up.
 - Water blocks walking, but bullets fly over it. Streams can be waded. Roads and paths cross water as bridges.
+- Bushes, tufts and flowers are only for show: people, bullets and zombies' sight pass through them. Bushes are likelier beside houses, never before a door.
 - Trees stop bullets. Fences stop people but not bullets.
 - Cars stop people and bullets, but shots pass over a hood or a truck's bed, and zombies see over them. They stand only on streets, never on a crosswalk, and cannot be driven, searched or blown up.
 - Ammo is unlimited for now; reloading only costs time. Mark's [weapon plan](weapons.md) replaces this with ammo that has weight and cost. An empty hotbar slot cannot fire.
 - Zombies use stairs, both ways. Bullets pass over stair railings.
-- Only the floor the player is on is shown. From outside, every house still looks one floor tall.
+- Inside a building, only the floor the player is on is shown.
+- From outside, no building is taller than the three floors that can be climbed inside, even where the real one is. Parts of a house that have only a ground floor stay low. A thin dark line marks where floors meet.
 - A female zombie has 18 health and a male 35. She is also drawn 6% shorter.
 - A fat male has 70 health and a fat female 45: four and three hits from the M1911. One zombie in five is fat. They are as fast as the others.
 - The player starts with the M1911. It kills a male zombie in two hits and a female in one. The G19 takes three and two, but a full G19 kills more before reloading. Ammo type does nothing yet.
+- Accuracy goes from 1 to 10 and sets how far a shot can stray to either side of the aim; at 10 it never does. The M1911 has 6 and the G19 has 7: neither misses up close. Moving, sprinting and firing fast do not change it.
 - A swing is started the way a shot is, in both touch styles, and holding on swings again after each recovery. Once the strike starts, the player cannot turn until it is over, and the player walks slowly throughout.
 - Swings use the same energy bar as sprinting, which does not refill during them. A player who runs out must rest before swinging or sprinting again.
 - Thirst and hunger run down with time, a full bar in 25 and 40 minutes. For now nothing happens when they are empty, and there is nothing to eat or drink.

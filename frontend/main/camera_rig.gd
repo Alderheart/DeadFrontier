@@ -7,8 +7,11 @@ extends Node3D
 
 ## How steeply the camera looks down when nothing is in the way, in radians.
 const USUAL_TILT := deg_to_rad(65.0)
-## The most it tilts. Enough to see someone pressed against a wall.
-const MOST_TILT := deg_to_rad(84.0)
+## The most it tilts for a wall one floor high. Enough to see someone pressed
+## against it.
+const LOW_WALL_TILT := deg_to_rad(84.0)
+## The same for the tallest buildings, seen from outside.
+const MOST_TILT := deg_to_rad(88.0)
 ## How quickly it swings up, and back down. Slower back, which is calmer.
 const TILT_SPEED := 9.0
 const RETURN_SPEED := 5.0

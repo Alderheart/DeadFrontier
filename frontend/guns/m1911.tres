@@ -11,6 +11,7 @@ type = "pistol"
 damage = 18.0
 magazine_size = 7
 power = 3.0
+accuracy = 6.0
 ammo_type = ".45"
 icon = ExtResource("2")
 fire_interval = 0.22

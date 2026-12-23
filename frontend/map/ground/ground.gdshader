@@ -2,7 +2,8 @@ shader_type spatial;
 render_mode cull_disabled;
 // Pixel-art ground: grass, asphalt or paving. The texture is laid in world
 // space, one tile every `tile_size` meters, each tile turned one of four ways
-// by its place on the map. Along tile edges, pixels are dithered between a tile
+// by its place on the map. A texture can hold several tiles that fit together,
+// the ones to use most often first. Along tile edges, pixels are dithered between a tile
 // and its neighbour, so the turns leave no seams.
 //
 // Roads and paths carry UV.x from -1 to 1 across them and their half width in
@@ -10,7 +11,12 @@ render_mode cull_disabled;
 // Areas like parks carry a colour per vertex, which tints the texture.
 
 uniform sampler2D albedo_texture : source_color, filter_nearest, repeat_enable;
-uniform float tile_size = 5.0;
+uniform vec2 tile_size = vec2(5.0);
+// Where the first tile starts, and its number on the map (see Town._anchor_ground).
+uniform vec2 corner = vec2(0.0);
+uniform vec2 first_cell = vec2(0.0);
+// Tiles across and down in the texture, and pixels across one of them.
+uniform ivec2 tiles = ivec2(1);
 uniform float texture_pixels = 64.0;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform bool vertex_tint = false;
@@ -35,12 +41,22 @@ vec2 turn(vec2 f, vec2 cell) {
 	return f;
 }
 
+vec3 tile_colour(vec2 local, vec2 cell) {
+	vec2 name = mod(cell + first_cell, 1024.0);
+	vec2 f = turn(fract(local), name);
+	// Cubed, so the first tiles come up far more often than the last.
+	float pick = hash(name + 71.0);
+	int tile = int(pick * pick * pick * float(tiles.x * tiles.y));
+	vec2 slot = vec2(float(tile % tiles.x), float(tile / tiles.x));
+	return texture(albedo_texture, (slot + f) / vec2(tiles)).rgb;
+}
+
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
 void fragment() {
-	vec2 at = world_pos.xz / tile_size;
+	vec2 at = (world_pos.xz - corner) / tile_size;
 	// Snap to the texture's pixels, so dithering happens in whole pixels.
 	vec2 texel = (floor(at * texture_pixels) + 0.5) / texture_pixels;
 	vec2 cell = floor(texel);
@@ -57,22 +73,27 @@ void fragment() {
 		other.y += step_out.y;
 		inside = to_edge.y;
 	}
-	float pixel_noise = hash(floor(at * texture_pixels) + 17.0);
+	vec2 pixel = mod(floor(at * texture_pixels), 512.0);
+	float pixel_noise = hash(pixel + 17.0);
 	// Half the pixels at the edge come from the neighbour, none past blend_pixels.
 	bool from_other = pixel_noise < 0.5 * (1.0 - inside / blend_pixels);
 	vec2 use_cell = from_other ? other : cell;
 	vec2 local = texel - use_cell;
-	vec3 colour = texture(albedo_texture, turn(local, use_cell)).rgb;
+	vec3 colour = tile_colour(local, use_cell);
 
 	if (vertex_tint) {
 		float light = dot(colour, vec3(0.3, 0.59, 0.11));
-		colour = pow(COLOR.rgb, vec3(2.2)) * light / average;
+		vec3 tinted = pow(COLOR.rgb, vec3(2.2));
+		// Earth, straw and fallen leaves keep their own colour, only as dark as
+		// the ground around them.
+		bool grass = colour.g > colour.r;
+		colour = (grass ? tinted * light : colour * dot(tinted, vec3(0.3, 0.59, 0.11))) / average;
 	}
 	colour *= tint.rgb;
 
 	if (ragged_edge) {
 		float from_side = (1.0 - abs(UV.x)) * UV.y;
-		if (from_side < edge_width * hash(floor(at * texture_pixels) + 3.0)) {
+		if (from_side < edge_width * hash(pixel + 3.0)) {
 			discard;
 		}
 	}

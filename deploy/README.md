@@ -10,12 +10,23 @@ https://zombies.foxxed.dev/build.txt shows the live build number and its commit.
 
 GitHub has no access to the VPS, and no code from a pull request runs there before it is merged.
 
+## Addresses
+
+A Cloudflare tunnel leads to the VPS and adds HTTPS.
+
+| Address | Goes to |
+| --- | --- |
+| https://zombies.foxxed.dev | Port 8060: Caddy, which serves the game and passes `/api` on to the backend's port 8070 |
+| https://zombies-admin.foxxed.dev | Port 8071: the backend's admin site |
+
+The backend does not check who opens the admin site. Cloudflare Access does: it asks for an email address, sends a code to it, and lets only Mark through. The tunnel checks that a request has passed Access too, so the site is shut, not open, if the Access application is ever removed. Never send another address, or Caddy, to port 8071. The name has a dash because Cloudflare's free certificate does not cover `admin.zombies.foxxed.dev`.
+
 ## On the VPS
 
 | Path | What it is |
 | --- | --- |
 | `~/dead-frontier-live/current` | Points at the live build, in `builds/<number>/` (the last 5 are kept) |
-| `~/dead-frontier/backend/cache` | The map database. Builds do not contain it and updates never touch it |
+| `~/dead-frontier/backend/cache` | The database: map data, players, and the stats changed on the admin site. Builds do not contain it and updates never touch it |
 
 - Set up, or apply a change to a file in this folder: `git pull` in `~/dead-frontier`, then `deploy/install.sh`. Updates replace the game and the backend, not these files.
 - See what happened: `journalctl --user -u dead-frontier-update -n 50`

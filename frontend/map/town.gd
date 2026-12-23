@@ -16,7 +16,7 @@ const SIGHT_ROOM := 0.4
 const SIGHT_WIDTH := 0.35
 ## How far around the player the walls are kept, and how far the player may walk
 ## before they are looked up again.
-const CLOSE_WALLS := 6.0
+const CLOSE_WALLS := 9.0
 const CLOSE_WALLS_STEP := 3.0
 ## Chunks this many steps from the player's chunk are built...
 const LOAD_RING := 1
@@ -41,6 +41,10 @@ signal chunk_freed(chunk: Vector2i)
 
 const CROWN_SHADER := preload("res://map/trees/tree_crown.gdshader")
 const GROUND_SHADER := preload("res://map/ground/ground.gdshader")
+## Grass tiles across and down in grass.png.
+const GRASS_TILES := Vector2i(4, 2)
+## About how wide a ground tile is. It is fitted to the map tile (see _anchor_ground).
+const GROUND_TILE := 5.0
 const GRASS := preload("res://map/ground/grass.png")
 const ASPHALT := preload("res://map/ground/asphalt.png")
 const CONCRETE := preload("res://map/ground/concrete.png")
@@ -48,6 +52,8 @@ const SIDEWALK := preload("res://map/ground/sidewalk.png")
 const SIDEWALK_SHADER := preload("res://map/ground/sidewalk.gdshader")
 const LEAVES := preload("res://map/trees/leaves.png")
 const BARK := preload("res://map/trees/bark.png")
+const PLANT_SHADER := preload("res://map/plants/plants.gdshader")
+const PLANTS := preload("res://map/plants/plants.png")
 const STREET_OBJECT_SHADER := preload("res://map/street/street_object.gdshader")
 const STREET_OBJECTS := preload("res://map/street/street_objects.png")
 const CAR_SHADER := preload("res://map/street/car.gdshader")
@@ -79,6 +85,7 @@ var chunks := {}
 var skipped_tiles := 0
 
 var _materials := {}
+var _ground_materials: Array[ShaderMaterial] = []
 var _to_read: Array = []
 var _reading := false
 var _read_ms := READ_BUDGET_MS
@@ -101,7 +108,8 @@ var _level_fade: Tween
 var _furniture: Array[MeshInstance3D] = []
 var _shown_level := 0
 var _level_open := 1.0
-## The walls around the player, for sight_angle(): { "a", "b", "building" }.
+## The walls around the player, for sight_angle(): { "a", "b", "top" },
+## with the height of their tops.
 var _close_walls: Array[Dictionary] = []
 var _close_walls_at := Vector2.INF
 var _close_walls_in := Vector2i(-1, -1)
@@ -130,7 +138,7 @@ func _ready() -> void:
 	var paving := _ground_material(CONCRETE)
 	paving.set_shader_parameter("ragged_edge", true)
 	paving.set_shader_parameter("edge_width", 0.3)
-	var land := _ground_material(GRASS)
+	var land := _ground_material(GRASS, GRASS_TILES)
 	land.set_shader_parameter("vertex_tint", true)
 	var water := StandardMaterial3D.new()
 	water.albedo_color = WorldMap.AREA_COLORS.water
@@ -162,11 +170,15 @@ func _ready() -> void:
 		drawn.material_override = material
 		add_child(drawn)
 		_furniture.append(drawn)
+	var plants := ShaderMaterial.new()
+	plants.shader = PLANT_SHADER
+	plants.set_shader_parameter("albedo_texture", PLANTS)
+	plants.set_shader_parameter("average", _average_light(GRASS))
 	var road_paint := ShaderMaterial.new()
 	road_paint.shader = ROAD_PAINT_SHADER
 	_materials = { "walls": walls_material, "darkness": darkness_material, "floors": floors_material, "asphalt": asphalt, "paving": paving,
 			"land": land, "water": water, "trunk": trunk, "crown": crown_material, "sidewalk": sidewalk,
-			"street_objects": street_objects_material, "cars": cars_material, "road_paint": road_paint }
+			"street_objects": street_objects_material, "cars": cars_material, "road_paint": road_paint, "plants": plants }
 
 	# The ground goes on forever. It is one big square that follows the player.
 	_ground = MeshInstance3D.new()
@@ -174,18 +186,22 @@ func _ready() -> void:
 	_ground.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(240, 240)
-	plane.material = _ground_material(GRASS)
+	var grass := _ground_material(GRASS, GRASS_TILES)
+	plane.material = grass
+	_ground_materials = [asphalt, paving, land, grass]
 	_ground.mesh = plane
 	_ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_ground)
 
 
-## The pixel-art ground material for a texture (see ground/ground.gdshader).
-static func _ground_material(texture: Texture2D) -> ShaderMaterial:
+## The pixel-art ground material for a texture holding one or more tiles (see
+## ground/ground.gdshader).
+static func _ground_material(texture: Texture2D, tiles := Vector2i.ONE) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = GROUND_SHADER
 	material.set_shader_parameter("albedo_texture", texture)
-	material.set_shader_parameter("texture_pixels", float(texture.get_width()))
+	material.set_shader_parameter("texture_pixels", float(texture.get_width()) / tiles.x)
+	material.set_shader_parameter("tiles", tiles)
 	material.set_shader_parameter("average", _average_light(texture))
 	return material
 
@@ -199,6 +215,20 @@ static func _brightest(texture: Texture2D) -> float:
 			var c := image.get_pixel(x, y)
 			most = maxf(most, c.r * 0.3 + c.g * 0.59 + c.b * 0.11)
 	return most
+
+
+## Lays the ground's tiles from the corner of the map tile the run starts in, and
+## fits a whole number of them into it. Counted from the starting place instead,
+## a patch of bare earth would move when a run starts down the road.
+func _anchor_ground() -> void:
+	var tile := Vector2i(world._tile_position_of(Vector2.ZERO).floor())
+	var box := world.tile_rect_of(tile)
+	var count := roundi(PlaceSeed._tile_width(tile.y) / GROUND_TILE)
+	for material in _ground_materials:
+		material.set_shader_parameter("corner", box.position)
+		material.set_shader_parameter("tile_size", box.size / count)
+		# Kept small, because a shader's numbers are coarse. The shader wraps them the same way.
+		material.set_shader_parameter("first_cell", Vector2((tile * count) % 1024))
 
 
 ## A texture's average brightness, in the linear colour shaders work in.
@@ -227,6 +257,7 @@ func _exit_tree() -> void:
 ## Starts using a world. Tiles it lacks come from `tiles`, if given.
 func open(map: WorldMap, tiles: MapLoader = null) -> void:
 	world = map
+	_anchor_ground()
 	loader = tiles
 	if loader:
 		loader.tile_loaded.connect(_on_tile_loaded)
@@ -311,7 +342,7 @@ func _process(delta: float) -> void:
 		for x in range(-LOAD_RING - 1, LOAD_RING + 2):
 			for y in range(-LOAD_RING - 1, LOAD_RING + 2):
 				var next := chunk + Vector2i(x, y)
-				if not chunks.has(next) and world.prepare_tree_meshes(next):
+				if not chunks.has(next) and (world.prepare_tree_meshes(next) or world.prepare_plants(next, Time.get_ticks_usec() + BUILD_BUDGET_USEC)):
 					return
 
 
@@ -320,7 +351,7 @@ func _plan(here: Vector2i) -> void:
 	_planned_from = here
 	_plan_timer = 0.25
 	_wanted = _chunks_wanted(here)
-	world.drop_tree_meshes_beyond(here, LOAD_RING + 2)
+	world.drop_greenery_beyond(here, LOAD_RING + 2)
 	for chunk: Vector2i in chunks.keys():
 		var away: Vector2i = (chunk - here).abs()
 		if maxi(away.x, away.y) > KEEP_RING and not _wanted.has(chunk):
@@ -464,10 +495,10 @@ func sight_angle(feet: Vector3) -> float:
 				lerpf(a.y, b.y, clampf((SIGHT_WIDTH - a.x) / length, 0.0, 1.0)))
 		if south < -MapChunk.WALL_THICKNESS / 2.0:
 			continue
-		var level := active_level if wall.building == active_building else 0
-		var above := level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT - feet.y
+		var above: float = wall.top - feet.y
 		if above > 0.0:
-			steepest = maxf(steepest, atan2(above, maxf(south - MapChunk.WALL_THICKNESS / 2.0 - SIGHT_ROOM, 0.0)))
+			var angle := atan2(above, maxf(south - MapChunk.WALL_THICKNESS / 2.0 - SIGHT_ROOM, 0.0))
+			steepest = maxf(steepest, minf(angle, CameraRig.MOST_TILT if above > MapChunk.WALL_HEIGHT + 0.01 else CameraRig.LOW_WALL_TILT))
 	return steepest
 
 
@@ -475,9 +506,12 @@ func _find_close_walls(spot: Vector2) -> void:
 	_close_walls.clear()
 	var area := Rect2(spot, Vector2.ZERO).grow(CLOSE_WALLS)
 	for id in world.buildings_near(area):
-		for wall in world.walls_on(id, active_level if id == active_building else 0):
-			if area.intersects(Rect2(wall.a, Vector2.ZERO).expand(wall.b), true):
-				_close_walls.append({ "a": wall.a, "b": wall.b, "building": id })
+		# The building the player is in shows one floor, and others all of them.
+		var inside := id == active_building
+		for level in range(active_level, active_level + 1) if inside else range(world.floors_seen(id)):
+			for wall in world.walls_on(id, level) if inside else world.shell_on(id, level):
+				if area.intersects(Rect2(wall.a, Vector2.ZERO).expand(wall.b), true):
+					_close_walls.append({ "a": wall.a, "b": wall.b, "top": level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT })
 
 
 ## True outdoors, and on the player's floor of the building they are in.
@@ -678,6 +712,7 @@ func _set_active(building: int) -> void:
 func _set_open(amount: float) -> void:
 	_reveal = amount
 	darkness_material.set_shader_parameter("reveal", amount)
+	walls_material.set_shader_parameter("reveal", amount)
 
 
 ## How open the building the player is in is, from 0 to 1.

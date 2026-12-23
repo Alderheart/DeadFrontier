@@ -103,6 +103,8 @@ var lon := 0.0
 var credit := CREDIT
 ## True when no more tiles will come, so missing ones count as empty.
 var fixed := false
+## Furniture is laid out from this, so it is different every run. See begin_run().
+var run_seed := 0
 ## Nobody leaves this area. Unlimited on a real map.
 var limits := Rect2(-1.0e7, -1.0e7, 2.0e7, 2.0e7)
 
@@ -172,6 +174,8 @@ var _canopy := {}
 ## Chunk -> [trunks, crowns] MeshBuilders, made ahead in idle frames and taken
 ## when the chunk is built (see take_tree_meshes).
 var _tree_meshes := {}
+## Chunk -> its PlantBed, grown ahead in idle frames and taken when it is built.
+var _plant_beds := {}
 ## Chunk -> door clues: { "point": Vector2, "entrance": bool }.
 var _chunk_clues := {}
 ## Chunk -> street objects standing in it, and crosswalks (see StreetObjects).
@@ -684,6 +688,17 @@ func prepare(chunk: Vector2i) -> bool:
 	return true
 
 
+## Starts another run on this map. The buildings stay, with other furniture in them.
+func begin_run(with_seed: int) -> void:
+	if with_seed == run_seed:
+		return
+	run_seed = with_seed
+	_furniture.clear()
+	_furnishing.clear()
+	_planned.clear()
+	_seams.clear()
+
+
 ## Works on the plans of some buildings until a time in microseconds. True once
 ## all of them are done.
 func plan_houses(ids: PackedInt32Array, until: int) -> bool:
@@ -723,12 +738,34 @@ func take_tree_meshes(chunk: Vector2i) -> Array:
 	return _build_tree_meshes(chunk)
 
 
-## Forgets meshes made ahead for chunks the player has left far behind.
-func drop_tree_meshes_beyond(here: Vector2i, reach: int) -> void:
-	for chunk: Vector2i in _tree_meshes.keys():
-		var away: Vector2i = (chunk - here).abs()
-		if maxi(away.x, away.y) > reach:
-			_tree_meshes.erase(chunk)
+## Grows a chunk's low plants ahead of time, until a time in microseconds. True
+## if it did any work.
+func prepare_plants(chunk: Vector2i, until: int) -> bool:
+	if not _tree_cache.has(chunk):
+		return false
+	if not _plant_beds.has(chunk):
+		_plant_beds[chunk] = PlantBed.new(chunk)
+	var bed: PlantBed = _plant_beds[chunk]
+	if bed.done:
+		return false
+	bed.work(self, until)
+	return true
+
+
+## A chunk's low plants. Not all grown yet, unless that was done ahead.
+func take_plants(chunk: Vector2i) -> PlantBed:
+	var bed: PlantBed = _plant_beds.get(chunk)
+	_plant_beds.erase(chunk)
+	return bed if bed else PlantBed.new(chunk)
+
+
+## Forgets trees and plants made ahead for chunks the player has left far behind.
+func drop_greenery_beyond(here: Vector2i, reach: int) -> void:
+	for made: Dictionary in [_tree_meshes, _plant_beds]:
+		for chunk: Vector2i in made.keys():
+			var away: Vector2i = (chunk - here).abs()
+			if maxi(away.x, away.y) > reach:
+				made.erase(chunk)
 
 
 func _build_tree_meshes(chunk: Vector2i) -> Array:
@@ -970,14 +1007,19 @@ func _room_for_tree(spot: Vector2, road_margin: float) -> bool:
 		return false
 	if not crates_near(Rect2(spot, Vector2.ZERO).grow(1.0)).is_empty() or _near_fence(spot, 0.6) or _near_object(spot, 1.2):
 		return false
-	for id in buildings_near(Rect2(spot, Vector2.ZERO).grow(6.0)):
+	return not near_door(spot, 4.0)
+
+
+## True within `reach` of a building's outside door.
+func near_door(spot: Vector2, reach: float) -> bool:
+	for id in buildings_near(Rect2(spot, Vector2.ZERO).grow(reach + 2.0)):
 		# Doors are only placed once all the clues around are in.
 		if _walls[id] == null and not _settled(owners[id]):
 			continue
 		for wall in walls_of(id):
-			if wall.door and wall.door_at.distance_to(spot) < 4.0:
-				return false
-	return true
+			if wall.door and wall.get("door_at", (wall.a + wall.b) / 2.0).distance_to(spot) < reach:
+				return true
+	return false
 
 
 func trees_near(rect: Rect2) -> Array:
@@ -1259,7 +1301,7 @@ func _furnish(id: int) -> Furniture:
 		var walls := []
 		for level in plan.levels.size():
 			walls.append(walls_on(id, level))
-		_furnishing[id] = Furniture.new(plan, walls, hash([_place_seed(id), "furniture"]))
+		_furnishing[id] = Furniture.new(plan, walls, hash([_place_seed(id), "furniture", run_seed]))
 	return _furnishing[id]
 
 
@@ -1355,6 +1397,31 @@ func walls_on(id: int, level: int) -> Array[Dictionary]:
 		walls.append_array(walls_of(id))
 	if plan and level < plan.levels.size():
 		walls.append_array(plan.levels[level].walls)
+	return walls
+
+
+## How many floors a building shows from outside. It can have fewer inside, when
+## there was no room for stairs or nobody can get in.
+func floors_seen(id: int) -> int:
+	return 1 if fixed_plans.has(id) else floors_of(id)
+
+
+## True when a floor seen from outside has rooms of its own. The others are only
+## the building's outline, raised.
+func has_rooms_on(id: int, level: int) -> bool:
+	var plan := plan_of(id)
+	return plan != null and level < plan.levels.size()
+
+
+## The walls of one floor that are seen from outside.
+func shell_on(id: int, level: int) -> Array[Dictionary]:
+	if level == 0:
+		return walls_of(id)
+	if has_rooms_on(id, level):
+		return plan_of(id).levels[level].walls.filter(func(wall: Dictionary) -> bool: return wall.get("outer", false))
+	var walls: Array[Dictionary] = []
+	for wall in walls_of(id):
+		walls.append({ "a": wall.a, "b": wall.b, "door": false, "level": level })
 	return walls
 
 

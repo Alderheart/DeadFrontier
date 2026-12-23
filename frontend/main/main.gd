@@ -85,11 +85,11 @@ func _ready() -> void:
 	player.set_physics_process(false)
 	if not offline:
 		# Not waited for: it runs beside the map download, which takes longer.
-		var gun_stats := GunStats.new()
-		gun_stats.name = "GunStats"
-		add_child(gun_stats)
-		gun_stats.loaded.connect(player.refresh_gun)
-		gun_stats.fetch()
+		var stats := ServedStats.new()
+		stats.name = "ServedStats"
+		add_child(stats)
+		stats.loaded.connect(_use_stats)
+		stats.fetch()
 	var record := PlayerRecord.new()
 	record.name = "PlayerRecord"
 	record.player = player
@@ -100,8 +100,10 @@ func _ready() -> void:
 		world = await _load_world()
 	if world == null:
 		world = WorldMap.offline_yard(rng)
+		world.begin_run(run_seed)
 		town.open(world)
 	elif town.world == null:
+		world.begin_run(run_seed)
 		town.open(world)
 	var start := world.start_near(Vector2.ZERO)
 	await town.build_around(start)
@@ -143,6 +145,7 @@ func _load_world() -> WorldMap:
 	var map := _last_world
 	if map == null or map.lat != place.x or map.lon != place.y:
 		map = WorldMap.new(place.x, place.y)
+	map.begin_run(run_seed)
 	var loader := MapLoader.new()
 	loader.name = "MapLoader"
 	add_child(loader)
@@ -297,11 +300,17 @@ func _empty(chunk: Vector2i) -> void:
 			zombie.queue_free()
 
 
+## The backend's stats can arrive once the run is under way.
+func _use_stats() -> void:
+	player.refresh_gun()
+	get_tree().call_group("zombies", "refresh_type")
+
+
 func _spawn_zombie(at: Vector3, from: RandomNumberGenerator) -> void:
 	var zombie: Zombie = ZOMBIE.instantiate()
 	zombie.target = player
 	zombie.town = town
-	zombie.speed = from.randf_range(2.2, 3.2) * 0.99
+	zombie.pace = from.randf_range(-1.0, 1.0)
 	zombie.kind = Zombie.random_kind(from)
 	zombie.walk = from.randi() % ZombieModel.WALKS.size()
 	zombie.position = at

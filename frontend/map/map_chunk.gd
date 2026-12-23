@@ -47,13 +47,15 @@ var _darkness := MeshBuilder.new()
 var _wall_body: StaticBody3D
 var _rail_body: StaticBody3D
 var _furniture_body: StaticBody3D
+var _plants: PlantBed
 
 
 ## Gets ready to build a chunk. Call work() until it returns true.
 func start(world: WorldMap, at: Vector2i, materials: Dictionary, nav_maps: Array[RID]) -> void:
 	chunk = at
 	name = "Chunk%d_%d" % [at.x, at.y]
-	_jobs = [_add_land.bind(world, materials), _add_roads.bind(world, materials), _add_trees.bind(world, materials),
+	_plants = world.take_plants(chunk)
+	_jobs = [_add_land.bind(world, materials), _add_roads.bind(world, materials), _add_trees.bind(world, materials), _add_plants.bind(materials),
 			_add_fences.bind(world), _add_street_objects.bind(world, materials), _add_cars.bind(world, materials), _add_crates.bind(world)]
 	for id in world.buildings_in(chunk):
 		if world.owners[id] == chunk:
@@ -69,6 +71,8 @@ func start(world: WorldMap, at: Vector2i, materials: Dictionary, nav_maps: Array
 func work(world: WorldMap, until: int) -> bool:
 	# The navmesh needs the houses of neighbouring chunks that reach in here too.
 	if not world.plan_houses(world.buildings_near(WorldMap.chunk_rect(chunk).grow(NAV_BORDER + AGENT_RADIUS * 2.0 + 1.0)), until):
+		return false
+	if _plants and not _plants.work(world, until):
 		return false
 	while not _jobs.is_empty():
 		_jobs.pop_front().call()
@@ -141,6 +145,16 @@ func _add_building(world: WorldMap, id: int) -> void:
 	_floors.add_flat(outline, 0.02, Vector2(0, id), Vector2.ZERO)
 	# Just above the walls, so the tops of the inner ones do not show the layout.
 	_darkness.add_prism(outline, WALL_HEIGHT + 0.02, Vector2(0, id))
+	for level in range(1, world.floors_seen(id)):
+		var lid: Array[PackedVector2Array] = [outline]
+		if world.has_rooms_on(id, level):
+			lid.clear()
+			for room: Dictionary in plan.levels[level].rooms:
+				lid.append_array(room.parts)
+		else:
+			_jobs.push_front(_add_shell.bind(world, id, level))
+		for part in lid:
+			_darkness.add_flat(part, level * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT + 0.02, Vector2(level, id), Vector2.ZERO)
 	if plan == null:
 		return
 	_add_floors(plan, id, outline)
@@ -159,6 +173,18 @@ func _add_walls(world: WorldMap, id: int, level: int, from: int) -> void:
 		_add_wall(wall, id, level)
 	if from + WALLS_AT_ONCE < walls.size():
 		_jobs.push_front(_add_walls.bind(world, id, level, from + WALLS_AT_ONCE))
+
+
+## The outside of a floor nobody can get to. Only drawn: there is nothing up
+## there to stop.
+func _add_shell(world: WorldMap, id: int, level: int) -> void:
+	for wall in world.shell_on(id, level):
+		_walls.add_box(wall.a, wall.b, _wall_foot(level), level * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT, WALL_THICKNESS, Vector2(level, id), Vector2.ZERO)
+
+
+## Where a floor's walls start. Upper ones reach down to the top of the ones below.
+static func _wall_foot(level: int) -> float:
+	return (level - 1) * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT if level > 0 else 0.0
 
 
 ## What the furniture is bumped into with. Town draws it, once the player comes in.
@@ -198,14 +224,15 @@ func _add_body(body_name: String, layer: int) -> StaticBody3D:
 ## for houses/building_walls.gdshader.
 func _add_wall(wall: Dictionary, id: int, level: int) -> void:
 	var base := level * HousePlan.FLOOR_HEIGHT
-	# Upper walls reach down to the top of the ones below.
-	var foot := base - (HousePlan.FLOOR_HEIGHT - WALL_HEIGHT) if level > 0 else 0.0
+	var foot := _wall_foot(level)
+	# Upstairs, the inner walls are left out while the building is closed.
+	var inner := Vector2(1.0 if level > 0 and not wall.get("outer", false) else 0.0, 0.0)
 	for piece in wall_pieces(wall):
 		var p: Vector2 = piece.a
 		var q: Vector2 = piece.b
 		var bottom: float = base + piece.bottom if piece.lintel else foot
 		var top: float = base + piece.top
-		_walls.add_box(p, q, bottom, top, WALL_THICKNESS, Vector2(level, id), Vector2.ZERO)
+		_walls.add_box(p, q, bottom, top, WALL_THICKNESS, Vector2(level, id), inner)
 		if not piece.lintel:
 			_add_blocker(_wall_body, p, q, bottom, top, WALL_THICKNESS)
 
@@ -352,14 +379,17 @@ func _add_land(world: WorldMap, materials: Dictionary) -> void:
 
 
 ## Trees, built from parts (see TreeKit): a trunk to hide behind, and a crown
-## that thins out over the player.
+## that thins out over the player. Bushes are drawn along with the crowns.
 func _add_trees(world: WorldMap, materials: Dictionary) -> void:
 	var trees := world.trees_in(chunk)
-	if trees.is_empty():
-		return
 	var meshes := world.take_tree_meshes(chunk)
 	var trunks: MeshBuilder = meshes[0]
 	var crowns: MeshBuilder = meshes[1]
+	crowns.add_all(_plants.leaves)
+	_add_mesh("Trunks", trunks.commit(), materials.trunk, true)
+	_add_mesh("Crowns", crowns.commit(), materials.crown, true)
+	if trees.is_empty():
+		return
 	var body := StaticBody3D.new()
 	body.name = "Trees"
 	body.collision_layer = WALL_LAYER
@@ -374,8 +404,12 @@ func _add_trees(world: WorldMap, materials: Dictionary) -> void:
 		shape.shape = cylinder
 		shape.position = Vector3(at.x, 1.5, at.y)
 		body.add_child(shape)
-	_add_mesh("Trunks", trunks.commit(), materials.trunk, true)
-	_add_mesh("Crowns", crowns.commit(), materials.crown, true)
+
+
+## Tufts of grass and flowers. Too small for their shadows to be worth drawing.
+func _add_plants(materials: Dictionary) -> void:
+	_add_mesh("Plants", _plants.pictures.commit(), materials.plants, false)
+	_plants = null
 
 
 ## Traffic lights, benches and so on, and crosswalks. Like fences, the objects

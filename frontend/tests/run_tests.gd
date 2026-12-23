@@ -13,10 +13,10 @@ func _run() -> void:
 	var only := OS.get_cmdline_user_args()
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
-	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_real_map",
-			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
-			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
-			"test_street_objects", "test_models", "test_zombie_kinds", "test_running_and_dying", "test_holding", "test_melee", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
+	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map",
+			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
+			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
+			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_melee", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -37,6 +37,7 @@ func new_game(seed_value := 7, world: WorldMap = null) -> Node3D:
 	game.world = world
 	root.add_child(game)
 	game.player.mouse_aim = false
+	game.player.gun.accuracy = 10.0 # so that no test hangs on a lucky shot
 	if not game.started:
 		await game.map_ready
 	await frames(3)
@@ -194,10 +195,10 @@ func test_zombies_idle_until_close() -> void:
 	var zombie := keep_one_zombie(game)
 	var player: Player = game.player
 	player.global_position = Vector3.ZERO
-	zombie.global_position = Vector3(0, 0, Zombie.NOTICE_RANGE + 0.5)
+	zombie.global_position = Vector3(0, 0, zombie.type.notice_range + 0.5)
 	await frames(30)
 	check(zombie.state == Zombie.State.IDLE, "just out of range, it stays idle")
-	zombie.global_position = Vector3(0, 0, Zombie.NOTICE_RANGE - 0.5)
+	zombie.global_position = Vector3(0, 0, zombie.type.notice_range - 0.5)
 	await frames(2)
 	check(zombie.state == Zombie.State.CHASING and zombie.alert_mark.visible, "in range, it notices")
 	await frames(60 * 40)
@@ -220,7 +221,7 @@ func test_hearing() -> void:
 	var zombie := keep_one_zombie(game)
 	var player: Player = game.player
 	var hearing: float = player.gun.hearing_range
-	check(hearing > Zombie.NOTICE_RANGE, "a gunshot carries further than sight")
+	check(hearing > zombie.type.notice_range, "a gunshot carries further than sight")
 	player.global_position = Vector3.ZERO
 	player.aim_at(Vector3(-5, 0, 0)) # away from the zombie
 	zombie.global_position = Vector3(0, 0, hearing + 0.5)
@@ -249,7 +250,7 @@ func test_hearing() -> void:
 	while zombie.state == Zombie.State.INVESTIGATING:
 		await physics_frame
 	check(zombie.state == Zombie.State.CHASING and zombie.alert_mark.text == "!", "it chases once it sees the player")
-	check(zombie.global_position.distance_to(player.global_position) > Zombie.NOTICE_RANGE - 0.5, "as soon as they are in sight")
+	check(zombie.global_position.distance_to(player.global_position) > zombie.type.notice_range - 0.5, "as soon as they are in sight")
 	game.free()
 
 	# Sound goes through walls, unlike sight.
@@ -387,6 +388,67 @@ func test_camera_tilt() -> void:
 	game.free()
 
 
+## From outside a building stands at its full height, and the player stays in
+## view behind it.
+func test_tall_buildings() -> void:
+	var world := await fixture_world()
+	# The nearest house with a door and open ground behind it, made three floors tall.
+	var id := -1
+	var behind := Vector2.ZERO
+	for other in world.buildings_near(Rect2(Vector2.ZERO, Vector2.ZERO).grow(150.0)):
+		var middle := world.bounds[other].get_center()
+		if not world.is_house(other) or not world.has_door(other) or (id >= 0 and middle.length() > behind.length()):
+			continue
+		var spot := Vector2(middle.x, world.bounds[other].position.y)
+		while world.building_at(spot) != other and spot.y < middle.y:
+			spot.y += 0.05
+		spot.y -= 0.6
+		if world.is_open(spot, 0.3):
+			id = other
+			behind = spot
+	world.facts_of(id).floors = 3
+	world._plans.erase(id)
+	world._drafts.erase(id)
+	var game := await new_game(7, world)
+	var town: Town = game.town
+	var player: Player = game.player
+	keep_one_zombie(game).set_physics_process(false)
+	check(world.floors_seen(id) == 3, "a house with three floors on the map shows three")
+	player.global_position = Vector3(behind.x, 0, behind.y)
+	player.reset_physics_interpolation()
+	await town.build_around(behind)
+	await frames(150)
+	var full := 2 * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT
+	var chunk: MapChunk = town.chunks[world.owners[id]]
+	for material: Material in [town.walls_material, town.darkness_material]:
+		var drawn: Array = chunk.get_children().filter(func(n: Node) -> bool: return n is MeshInstance3D and n.material_override == material)
+		var arrays: Array = drawn[0].mesh.surface_get_arrays(0)
+		var top := 0.0
+		for i in arrays[Mesh.ARRAY_VERTEX].size():
+			if is_equal_approx(arrays[Mesh.ARRAY_TEX_UV][i].y, id):
+				top = maxf(top, arrays[Mesh.ARRAY_VERTEX][i].y)
+		check(absf(top - full) < 0.05, "its %s reaches the top (%.1f m)" % ["outside" if material == town.walls_material else "darkness", top])
+	check(town.active_building != id and town.reveal_amount() == 0.0, "nothing of it is hidden from outside")
+	var camera: Camera3D = game.camera_rig.camera
+	var ray := camera.global_position - player.global_position
+	var hidden := 0
+	for level in 3:
+		for wall in world.shell_on(id, level):
+			var met: Variant = Geometry2D.segment_intersects_segment(behind, behind + Vector2(ray.x, ray.z), wall.a, wall.b)
+			if met != null:
+				var height := (met as Vector2).distance_to(behind) / Vector2(ray.x, ray.z).length() * ray.y
+				hidden += int(height < level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT)
+	check(hidden == 0 and game.camera_rig.tilt > CameraRig.LOW_WALL_TILT, "the player is seen right behind it (%.0f degrees)" % rad_to_deg(game.camera_rig.tilt))
+	check(camera.global_position.y - full > camera.near, "and the camera stays clear of its top")
+
+	var inside := town.point_inside(RandomNumberGenerator.new(), id)
+	player.global_position = inside
+	player.reset_physics_interpolation()
+	await frames(40)
+	check(town.active_building == id and town.walls_material.get_shader_parameter("reveal") == 1.0, "going in takes the floors above away")
+	game.free()
+
+
 func test_real_map() -> void:
 	var start := Time.get_ticks_msec()
 	var world := await fixture_world()
@@ -521,6 +583,36 @@ func test_trees() -> void:
 
 
 ## The same tile read by runs that start at different addresses.
+func test_plants() -> void:
+	print("Grass, flowers and bushes grow off the roads and out of the houses")
+	var world := await fixture_world()
+	var kinds := { "tufts": 0, "flowers": 0, "bushes": 0 }
+	var misplaced := 0
+	var blocking_doors := 0
+	var most := 0
+	var chunks := 0
+	for x in range(-3, 4):
+		for y in range(-3, 4):
+			var bed := PlantBed.new(Vector2i(x, y))
+			while not bed.work(world, Time.get_ticks_usec() + 1000):
+				pass
+			chunks += 1
+			most = maxi(most, (bed.pictures.vertices.size() + bed.leaves.vertices.size()) / 3)
+			for kind: String in kinds:
+				var spots: PackedVector2Array = bed.get(kind)
+				kinds[kind] += spots.size()
+				for spot in spots:
+					misplaced += int(world.building_at(spot, 0.3) >= 0 or world._near_road(spot, 0.3) or world.in_water(spot) or world.on_sidewalk(spot))
+			for spot in bed.bushes:
+				blocking_doors += int(world.near_door(spot, 3.5))
+	print("     %s in %d chunks, at most %d triangles in one" % [kinds, chunks, most])
+	check(kinds.tufts > chunks * 60 and kinds.bushes > chunks, "tufts and bushes grow")
+	check(kinds.flowers > chunks and kinds.flowers < kinds.tufts / 5, "flowers do too, sparingly")
+	check(misplaced == 0, "none on roads, sidewalks, water or buildings (%d)" % misplaced)
+	check(blocking_doors == 0, "no bush stands before a door (%d)" % blocking_doors)
+	check(most < 5000, "a chunk's plants stay cheap to draw")
+
+
 func test_same_from_any_start() -> void:
 	print("What is made up depends on the place, not on where the run started")
 	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
@@ -529,6 +621,7 @@ func test_same_from_any_start() -> void:
 	var seen: Array[Dictionary] = []
 	var lengths: Array[float] = []
 	var seen_cars: Array[Dictionary] = []
+	var seen_plants: Array[PackedVector2Array] = []
 	for start: Vector2 in [Vector2(40.7945, -80.1365), Vector2(40.7871, -80.1502), Vector2(40.8302, -80.0903)]:
 		var world := WorldMap.new(start.x, start.y)
 		await world.add_tile(Vector2i(4544, 6155), tile, null, [], { "available": true, "street": rows })
@@ -548,6 +641,28 @@ func test_same_from_any_start() -> void:
 		for car: Dictionary in world.cars_near(Rect2(middle, Vector2.ZERO).grow(900.0)):
 			cars[[car.luck, car.kind, car.color]] = car.at - middle
 		seen_cars.append(cars)
+		var plants := PackedVector2Array()
+		var patch := Rect2(middle, Vector2.ZERO).grow(100.0)
+		for chunk in WorldMap.chunks_in(patch.grow(5.0)):
+			var bed := PlantBed.new(chunk)
+			while not bed.work(world, Time.get_ticks_usec() + 100000):
+				pass
+			for spots: PackedVector2Array in [bed.tufts, bed.flowers, bed.bushes]:
+				for spot in spots:
+					if patch.has_point(spot):
+						plants.append(spot - middle)
+		seen_plants.append(plants)
+	for other in seen_plants.slice(1):
+		var missing := 0
+		for spot in seen_plants[0]:
+			var found := false
+			for twin in other:
+				if twin.distance_squared_to(spot) < 0.04:
+					found = true
+					break
+			missing += int(not found)
+		# The odd one sits right at the edge of the square looked at, or only just fits.
+		check(seen_plants[0].size() > 300 and missing <= seen_plants[0].size() / 50, "the same plants grow (%d of %d differ)" % [missing, seen_plants[0].size()])
 	for other in seen_cars.slice(1):
 		var missing := seen_cars[0].keys().filter(func(car: Array) -> bool: return not other.has(car) or other[car].distance_to(seen_cars[0][car]) > 1.5)
 		check(seen_cars[0].size() > 30 and missing.size() <= 1, "the same cars stand there (%d of %d differ)" % [missing.size(), seen_cars[0].size()])
@@ -760,11 +875,18 @@ func test_outdoors() -> void:
 	busy.sort_custom(func(p: Vector2i, q: Vector2i) -> bool: return world.trees_in(p).size() + world.water_in(p).size() * 20 > world.trees_in(q).size() + world.water_in(q).size() * 20)
 	var worst := 0
 	var worst_meshes := 0
+	var worst_plants := 0
 	for chunk: Vector2i in busy.slice(0, 12):
 		# The game makes tree meshes ahead, in idle frames, one chunk a frame.
 		var ahead := Time.get_ticks_usec()
 		world.prepare_tree_meshes(chunk)
 		worst_meshes = maxi(worst_meshes, Time.get_ticks_usec() - ahead)
+		# Plants are grown ahead too, over several frames.
+		ahead = Time.get_ticks_usec()
+		while world.prepare_plants(chunk, Time.get_ticks_usec() + Town.BUILD_BUDGET_USEC):
+			var slice := Time.get_ticks_usec() - ahead
+			worst_plants = maxi(worst_plants, slice)
+			ahead = Time.get_ticks_usec()
 		var timer := Time.get_ticks_usec()
 		var piece := MapChunk.new()
 		piece.build(world, chunk, town._materials, town.nav_maps)
@@ -773,6 +895,7 @@ func test_outdoors() -> void:
 		piece.free()
 	print("     slowest busy chunk built in %.1f ms, its trees made ahead in %.1f ms" % [worst / 1000.0, worst_meshes / 1000.0])
 	check(worst_meshes < 16000, "a chunk's trees are made within one idle frame")
+	check(worst_plants < 16000, "low plants grow a bit each frame (%.1f ms at most)" % (worst_plants / 1000.0))
 	game.free()
 
 
@@ -927,6 +1050,10 @@ func test_cars() -> void:
 	check(cars.size() > 100, "cars stand about town (%d)" % cars.size())
 	var kinds := cars.map(func(car: Dictionary) -> String: return car.kind)
 	check(Cars.KINDS.keys().all(func(kind: String) -> bool: return kinds.has(kind)), "of every kind")
+	var clean: Node = load("res://map/street/clean_cars.glb").instantiate()
+	check(Cars.KINDS.keys().all(func(kind: String) -> bool:
+		return kind.begins_with("Crashed") or (clean.has_node(kind) and clean.get_node(kind).get_child_count() == 4)), "each has a clean model with four wheels of its own")
+	clean.free()
 	var corners := []
 	for car: Dictionary in cars:
 		corners.append_array(car.outline)
@@ -1160,6 +1287,7 @@ func test_furniture() -> void:
 	var outside := 0
 	var solids := 0
 	var couches := {}
+	var extras := {}
 	for id in range(0, world.buildings.size(), 11):
 		var plan := world.plan_of(id)
 		if plan == null:
@@ -1173,7 +1301,7 @@ func test_furniture() -> void:
 			solids += here.size()
 			for i in here.size():
 				for corner: Vector2 in outlines[i]:
-					outside += int(not Furniture.ROOMS.has(plan.room_at(corner, level).get("type", "")))
+					outside += int(not FurnitureRules.furnishes(plan.room_at(corner, level).get("type", "")))
 				for wall in walls:
 					for piece in MapChunk.wall_pieces(wall):
 						if not piece.lintel and not Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([piece.a, piece.b]), outlines[i]).is_empty():
@@ -1186,18 +1314,23 @@ func test_furniture() -> void:
 					if not (here[i].at.distance_to(here[j].at) < 1.1 * Furniture.SIZE) and Geometry2D.intersect_polygons(outlines[i], outlines[j]).any(func(p: PackedVector2Array) -> bool: return area_of.call(p) > 0.01):
 						overlaps += 1
 			for room: Dictionary in plan.levels[level].rooms:
-				if not Furniture.ROOMS.has(room.type):
+				if not FurnitureRules.furnishes(room.type):
 					continue
 				wanted[room.type] = wanted.get(room.type, 0) + 1
 				var inside: Array = furniture.levels[level].pieces.filter(func(p: Dictionary) -> bool: return room.parts.any(func(part: PackedVector2Array) -> bool: return Geometry2D.is_point_in_polygon(p.at, part)))
 				var kinds := inside.map(func(p: Dictionary) -> String: return p.kind)
 				var all: String = " ".join(kinds)
 				var whole := false
-				match Furniture.ROOMS[room.type]:
-					"_furnish_living": whole = all.contains("Tv") and all.contains("CouchSeat")
-					"_furnish_dining": whole = all.contains("Table") and all.contains("Chair")
-					"_furnish_bedroom": whole = all.contains("Bed") and all.contains("Cover") and all.contains("Nightstand")
-					"_furnish_bathroom": whole = all.contains("Toilet") and all.contains("Sink") and all.contains("Shower") == (room.type != "half_bath")
+				match room.type:
+					"living", "family": whole = all.contains("Tv") and all.contains("CouchSeat")
+					"dining": whole = all.contains("Table") and all.contains("Chair")
+					"bedroom", "main_bedroom": whole = all.contains("Bed") and all.contains("Cover") and all.contains("Nightstand")
+					"half_bath", "bath", "ensuite": whole = all.contains("Toilet") and all.contains("Sink") and all.contains("Shower") == (room.type != "half_bath")
+					"office": whole = all.contains("Desk") and all.contains("Computer") and all.contains("OfficeChair")
+					"kitchen": whole = all.contains("Fridge") and all.contains("Stove") and all.contains("WorktopSink")
+				for kind in ["Bookshelf", "Island"]:
+					if all.contains(kind):
+						extras[kind + " in " + room.type] = extras.get(kind + " in " + room.type, 0) + 1
 				furnished[room.type] = furnished.get(room.type, 0) + int(whole)
 				if all.contains("Couch"):
 					couches[" ".join(kinds.filter(func(k: String) -> bool: return k.begins_with("Couch")))] = true
@@ -1205,13 +1338,23 @@ func test_furniture() -> void:
 		check(furnished[type] >= wanted[type] * 0.9, "%s: %d of %d have all their furniture" % [type, furnished[type], wanted[type]])
 	check(in_walls == 0 and outside == 0 and overlaps == 0, "furniture stands clear of walls and other furniture (%d in walls, %d outside, %d overlap, of %d)" % [in_walls, outside, overlaps, solids])
 	check(in_doorways == 0, "and of doorways (%d in one)" % in_doorways)
+	check(["Bookshelf in office", "Bookshelf in bedroom", "Bookshelf in living", "Island in kitchen"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "bookshelves and islands turn up where they may (%s)" % extras)
 	check(couches.size() >= 10, "couches come in many shapes (%d)" % couches.size())
 	var again := await fixture_world()
 	var same := true
 	for id in range(0, world.buildings.size(), 97):
 		if world.furniture_of(id):
 			same = same and str(world.furniture_of(id).levels) == str(again.furniture_of(id).levels)
-	check(same, "a house has the same furniture every visit")
+	check(same, "a house has the same furniture every time with one seed")
+	again.begin_run(5)
+	var moved := 0
+	var houses := 0
+	for id in range(0, world.buildings.size(), 97):
+		if world.furniture_of(id):
+			houses += 1
+			moved += int(str(world.furniture_of(id).levels) != str(again.furniture_of(id).levels))
+			same = same and str(world.plan_of(id).levels) == str(again.plan_of(id).levels)
+	check(moved > houses * 0.9 and same, "and other furniture in the same rooms with another (%d of %d)" % [moved, houses])
 
 
 static func _solid_near(solid: Dictionary, spot: Vector2) -> bool:
@@ -1861,26 +2004,55 @@ func test_gun_stats() -> void:
 	var game := await new_game()
 	var player: Player = game.player
 	check(is_equal_approx(player.gun.knockback(), 5.0), "the M1911 throws bodies at 5 m/s")
-	var served := GunStats.new()
+	var served := ServedStats.new()
 	game.add_child(served)
 	served.loaded.connect(player.refresh_gun)
 	served.read("<html>Bad gateway</html>")
 	check(player.gun.damage == 18.0 and player.ammo == 7, "a broken answer changes nothing")
-	served.read('{"guns": [{"id": "m1911", "name": "Test gun", "type": "rifle", "damage": 40, "magazine_size": 20, "power": 6, "ammo_type": ".308"}]}')
+	served.read('{"guns": [{"id": "m1911", "name": "Test gun", "type": "rifle", "damage": 40, "magazine_size": 20, "power": 6, "accuracy": 8, "ammo_type": ".308", "fire_interval": 0.1, "reload_time": 2.5, "hearing_range": 40}]}')
 	await process_frame
 	await process_frame # the first one comes before the panel redraws
 	var gun := player.gun
-	check(gun.name == "Test gun" and gun.type == "rifle" and gun.damage == 40.0 and gun.power == 6.0 and gun.ammo_type == ".308", "the backend's stats are used")
+	check(gun.name == "Test gun" and gun.type == "rifle" and gun.damage == 40.0 and gun.power == 6.0 and gun.accuracy == 8.0 and gun.ammo_type == ".308" and gun.fire_interval == 0.1 and gun.reload_time == 2.5 and gun.hearing_range == 40.0, "the backend's stats are used")
 	check(game.hud.gun_panel.ammo.text == "20 / 20", "a full magazine stays full at its new size")
 	player.ammo = 15
-	served.read('{"guns": [{"id": "m1911", "damage": -5, "magazine_size": 10, "power": 99}]}')
-	check(player.ammo == 10 and gun.damage == 40.0 and gun.power == 10.0, "a smaller magazine holds less, and senseless numbers are not used")
+	served.read('{"guns": [{"id": "m1911", "damage": -5, "magazine_size": 10, "power": 99, "accuracy": -3, "reload_time": 0}]}')
+	check(player.ammo == 10 and gun.damage == 40.0 and gun.power == 10.0 and gun.accuracy == 1.0 and gun.reload_time == 2.5, "a smaller magazine holds less, and senseless numbers are not used")
 	game.free()
 	game = await new_game()
 	check(game.player.gun.magazine_size == 10 and game.player.ammo == 10, "the next run starts with them")
 	game.free()
-	GunStats._by_id = {}
-	GunStats._read = {}
+	ServedStats._by_id = {}
+
+
+func test_accuracy() -> void:
+	var game := await new_game()
+	AdminMenu.invincible = true
+	game._clear_zombies()
+	var player: Player = game.player
+	player.set_physics_process(false)
+	seed(11)
+	# High above the yard, so that nothing else is in the way.
+	player.global_position = Vector3(0, 50, 0)
+	var hits := {}
+	for far: float in [4.0, 20.0]:
+		var zombie := dummy(game, Vector3(0, 50, -far))
+		await frames(2)
+		player.aim_at(zombie.global_position)
+		for accuracy: float in [10.0, 6.0, 1.0]:
+			player.gun.accuracy = accuracy
+			zombie.health = 1.0e6
+			for i in 200:
+				player.shoot()
+			hits[[far, accuracy]] = roundi((1.0e6 - zombie.health) / player.gun.damage)
+		zombie.free()
+	print("     hits out of 200 by [distance, accuracy]: %s" % hits)
+	check(hits[[4.0, 10.0]] == 200 and hits[[20.0, 10.0]] == 200, "accuracy 10 never misses")
+	check(hits[[4.0, 6.0]] == 200, "a pistol does not miss up close")
+	check(hits[[20.0, 6.0]] < 190 and hits[[20.0, 6.0]] > 80, "but sometimes does from far off")
+	check(hits[[20.0, 1.0]] < hits[[20.0, 6.0]] - 30, "and a less accurate gun misses more")
+	AdminMenu.invincible = false
+	game.free()
 
 
 func test_landscape() -> void:
@@ -2136,6 +2308,51 @@ func test_touch() -> void:
 	game.free()
 
 
+func test_aim_line() -> void:
+	var game := await new_game()
+	var player: Player = game.player
+	player.touch_mode = true
+	var zombie := keep_one_zombie(game)
+	zombie.set_physics_process(false)
+	zombie.max_health = 1.0e6
+	zombie.health = zombie.max_health
+	player.global_position = Vector3.ZERO # the middle has no crates in the way
+	zombie.global_position = Vector3(0, 0, -3)
+	var line: AimLine = player._aim_line
+	var tip := func() -> Vector3: return line.global_transform * Vector3(0, 0, -1)
+	await frames(3)
+	check(not line.visible, "no line without a thumb on the aim stick")
+	player.aim_stick = Vector2.UP * 0.5
+	await frames(2)
+	check(line.visible and player.ammo == player.gun.magazine_size, "aiming shows a line and does not fire")
+	check(absf(tip.call().z + 3.0) < 0.7 and absf(tip.call().x) < 0.1, "it stops at the zombie aimed at (%s)" % tip.call())
+	zombie.hide()
+	game.town._hide_timer = 10.0 # or the town shows it again
+	await frames(2)
+	check(tip.call().z < -4.0, "but not at one that is hidden, which would give it away (%s)" % tip.call())
+	zombie.show()
+	player.aim_stick = Vector2.UP
+	await frames(2)
+	check(not line.visible and player.ammo < player.gun.magazine_size, "firing hides it")
+	player.aim_stick = Vector2.RIGHT * 0.5
+	await frames(2)
+	var way: Vector3 = tip.call() - line.global_position
+	check(line.visible and way.normalized().x > 0.99, "easing off shows it again, the way the stick points")
+	player.hold(1)
+	await frames(2)
+	check(not line.visible, "an empty hand has no line")
+	player.hold(0)
+	await frames(2)
+	player.aim_stick = Vector2.ZERO
+	await frames(2)
+	check(not line.visible, "letting go hides it")
+	player.aim_stick = Vector2.UP * 0.5
+	await frames(2)
+	player.take_damage(1.0e6)
+	check(not line.visible, "and so does dying")
+	game.free()
+
+
 func test_tap_to_shoot() -> void:
 	var original := root.size
 	root.size = Vector2i(844, 390)
@@ -2340,7 +2557,7 @@ func test_zombie_kinds() -> void:
 	var hits := {}
 	for kind: Zombie.Kind in Zombie.Kind.values():
 		for gun: String in ["m1911", "g19"]:
-			hits[[kind, gun]] = ceili(Zombie.MAX_HEALTH[kind] / load("res://guns/%s.tres" % gun).damage)
+			hits[[kind, gun]] = ceili(Zombie.type_of(kind).health / load("res://guns/%s.tres" % gun).damage)
 	check(hits.values() == [2, 3, 1, 2, 4, 6, 3, 4], "women take fewer hits than men, and fat zombies more than others, with either gun (%s)" % [hits.values()])
 
 	# A foot on the ground must move back as fast as the zombie moves on, or it skates.
@@ -2357,7 +2574,7 @@ func test_zombie_kinds() -> void:
 					return not clips.has_animation(clip) or clips.get_animation(clip).loop_mode == Animation.LOOP_NONE)
 				check(missing.is_empty(), "%s has every animation (missing: %s)" % [Zombie.Kind.keys()[kind], missing])
 				check(clips.has_animation("hit") and clips.get_animation("hit").loop_mode == Animation.LOOP_NONE, "and reels once when hit")
-				check(is_equal_approx(clips.get_animation("attack").length, Zombie.ATTACK_INTERVAL), "one loop of its attack goes with one hit")
+				check(is_equal_approx(clips.get_animation("attack").length, Zombie.type_of(kind).attack_interval), "one loop of its attack goes with one hit")
 			model.walk(2.5)
 			await frames(20)
 			for foot: String in ["foot_R", "foot_L"]:
@@ -2374,6 +2591,41 @@ func test_zombie_kinds() -> void:
 				var middle := speeds[speeds.size() / 2]
 				check(absf(middle - 2.5) < 0.3, "%s %s keeps its %s planted (%.2f m/s)" % [Zombie.Kind.keys()[kind], ZombieModel.WALKS.keys()[walk], foot, middle])
 			model.free()
+	game.free()
+
+
+func test_zombie_stats() -> void:
+	# The backend's own file, so the copies the game falls back on cannot drift from it.
+	var listed: Array = JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../backend/zombies.json")))
+	var ids := listed.map(func(stats: Dictionary) -> String: return stats.id)
+	check(ids == Zombie.TYPES.values().map(func(type: ZombieType) -> String: return type.id), "the game and the backend have the same types (%s)" % [ids])
+	for stats: Dictionary in listed:
+		var type: ZombieType = load("res://zombies/types/%s.tres" % stats.id)
+		for key: String in stats:
+			check(type.get(key) == stats[key], "the %s's %s is the same in both (%s, %s)" % [stats.id, key, type.get(key), stats[key]])
+
+	var game := await new_game()
+	game._clear_zombies()
+	var player: Player = game.player
+	player.max_health = 1000.0
+	player.health = 1000.0
+	var man := dummy(game, player.global_position + Vector3(3.0, 0, 0))
+	man.take_damage(5.0)
+	var served := ServedStats.new()
+	game.add_child(served)
+	served.loaded.connect(game._use_stats)
+	served.read('{"zombies": [{"id": "man", "health": 100, "speed": 5, "speed_variation": 0, "damage": 3, "attack_interval": 0.4, "attack_range": 2, "share": 0}, {"id": "woman", "health": -1, "share": 0}, {"id": "fat_man", "share": 0}]}')
+	check(man.max_health == 100.0 and man.health == 95.0 and man.speed == 5.0, "a zombie already there takes the backend's stats, and stays as hurt as it was")
+	check(Zombie.type_of(Zombie.Kind.FEMALE).health == 18.0, "senseless stats are not used")
+	check(Zombie.TYPES[Zombie.Kind.MALE].health == 35.0, "and the game's own copy is left alone")
+	var rng := RandomNumberGenerator.new()
+	check(range(50).all(func(_i: int) -> bool: return Zombie.random_kind(rng) == Zombie.Kind.FAT_FEMALE), "types with a share of 0 never turn up")
+	man.set_physics_process(true)
+	man.alert()
+	await frames(60 * 4)
+	var lost := 1000.0 - player.health
+	check(lost >= 18.0 and lost <= 30.0 and is_zero_approx(fmod(lost, 3.0)), "it hits as hard and as often as they say (%.0f in 4 s)" % lost)
+	ServedStats._by_id = {}
 	game.free()
 
 
@@ -2678,13 +2930,12 @@ func test_melee_stats() -> void:
 	var game := await new_game()
 	var player: Player = game.player
 	player.put_item(1, load("res://items/hammer.tres"))
-	var served := GunStats.new()
+	var served := ServedStats.new()
 	game.add_child(served)
 	served.loaded.connect(player.refresh_gun)
 	served.read('{"melee": [{"id": "hammer", "damage": 33, "weight": 2}]}')
 	check(player.items[1].damage == 33.0 and player.items[1].weight == 2.0, "the backend's stats reach a weapon already carried")
-	GunStats._by_id = {}
-	GunStats._read = {}
+	ServedStats._by_id = {}
 	game.free()
 
 

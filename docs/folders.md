@@ -7,7 +7,8 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 | Folder | Holds |
 | --- | --- |
 | `frontend/` | The Godot project. Everything the game loads |
-| `backend/` | The Node server, and the numbers it serves: `guns.json`, `melee.json` and `vitals.json` |
+| `backend/` | The Node server, and the numbers it serves: `guns.json`, `melee.json`, `zombies.json` and `vitals.json` |
+| `backend/admin/` | The admin site's page |
 | `deploy/` | Packing a build and running it on the server |
 | `docs/` | Everything written about the game. A folder's `README.md` only says how to use that folder |
 | `tools/` | Programs that make things for the game but run without Godot, one folder each |
@@ -16,9 +17,10 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 
 | Folder | Holds |
 | --- | --- |
-| `main/` | Starting and running a run: the main scene, camera, effect warm-up, the backend's address |
+| `main/` | Starting and running a run: the main scene, camera, effect warm-up, the backend's address, the stats it serves |
 | `player/` | The player: scene, movement, animation, model, and what the backend keeps about them |
 | `zombies/` | Zombies: scene, behaviour, animation, models, ragdolls, blood |
+| `zombies/types/` | One `.tres` file for each type of zombie, with its stats |
 | `guns/` | One `.tres` file and icon for each gun, the code they share, the flash and the bullet trail |
 | `guns/models/` | Guns as held in the hand |
 | `items/` | What all items share, and items that are not guns |
@@ -29,6 +31,7 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 | `map/houses/` | Buildings: floor plans, their rules, furniture, wall and floor shaders |
 | `map/street/` | Things standing on streets: traffic lights, signs, benches, cars |
 | `map/trees/` | Trees |
+| `map/plants/` | Low plants: tufts of grass, flowers and bushes |
 | `ui/` | Everything drawn on the screen: HUD, hotbar, inventory, touch controls, minimap, admin menu and their pictures |
 | `tests/` | Tests and their saved map data. Not in the published game |
 | `tools/` | Scripts that need Godot: making models and textures, testing, building |

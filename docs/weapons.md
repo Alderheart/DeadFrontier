@@ -31,7 +31,7 @@ SMGs, snipers and machine guns start to appear mid-game. Pistols are the mainsta
 | --- | --- |
 | Ammo that runs out, with weight and cost | Ammo is unlimited. `ammo_type` is stored but does nothing, and nothing has a weight or a price |
 | Suppressors and other modifications | None. Noise is `hearing_range` on each gun, which a suppressor could lower |
-| Accuracy and range | Shots go exactly where aimed, and do the same damage at any distance |
+| Range | `accuracy` makes far shots miss more, but a hit does the same damage at any distance, and every gun reaches 30 m |
 | Bullets that go through bodies | A shot stops at the first thing it hits |
 | Several pellets a shot, for shotguns | One ray a shot |
 | Stopping power | `power` throws the body of a killed zombie. It does nothing to a living one, which only melee staggers |
