@@ -16,7 +16,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_magazine", "test_shot_effects", "test_gun_stats", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
-			"test_street_objects", "test_models", "test_running_and_dying", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees"]:
+			"test_street_objects", "test_models", "test_running_and_dying", "test_turning", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -1580,6 +1580,71 @@ func test_running_and_dying() -> void:
 			worst = maxf(worst, absf(at.y - game.town.height_at(at) - 0.18))
 		check(worst < 0.3, "on stairs, the body lies along them (%.2f m off at most)" % worst)
 		break
+	game.free()
+
+
+## Degrees between where the player's gun points and `way`.
+func gun_off(player: Player, way: Vector3) -> float:
+	return rad_to_deg(player.model.facing().angle_to(way))
+
+
+func test_turning() -> void:
+	var game := await new_game()
+	var player: Player = game.player
+	game._clear_zombies()
+	player.touch_mode = true
+	player.move_stick = Vector2.UP
+	await frames(60)
+	check(gun_off(player, Vector3.FORWARD) < 3.0, "the body faces the way it walks")
+	# Turn right round, as a thumb flicked across the stick does.
+	player.move_stick = Vector2.DOWN
+	var biggest := 0.0
+	var before := player.model.facing()
+	var took := 0
+	for i in 60:
+		await physics_frame
+		biggest = maxf(biggest, rad_to_deg(before.angle_to(player.model.facing())))
+		before = player.model.facing()
+		if took == 0 and gun_off(player, Vector3.BACK) < 10.0:
+			took = i
+	check(biggest < 30.0, "turning round takes many small turns (%.0f degrees at most)" % biggest)
+	check(took >= 9 and took <= 30, "and about a third of a second (%.2f s)" % (took / 60.0))
+	player.move_stick = Vector2.ZERO
+	await frames(30)
+
+	# Standing still, the feet step round under the body.
+	var joints: PlayerJoints = player.model._joints
+	var steps := joints.steps
+	await frames(30)
+	check(joints.steps == steps, "standing still, the feet stay planted")
+	player.can_fire = false
+	player.aim_stick = Vector2.UP
+	await frames(60)
+	check(joints.steps >= steps + 2, "turning on the spot takes steps (%d)" % (joints.steps - steps))
+	check(gun_off(player, Vector3.FORWARD) < 3.0, "and ends facing the aim")
+	player.can_fire = true
+
+	# Shots go where the player aims at once, and the gun gets there right after.
+	var zombie_at := player.global_position + Vector3(4, 0, 0)
+	game._spawn_zombie(zombie_at, RandomNumberGenerator.new())
+	var zombie: Zombie = get_nodes_in_group("zombies")[-1]
+	zombie.set_physics_process(false)
+	zombie.max_health = 1.0e6
+	zombie.health = 1.0e6
+	for running: bool in [false, true]:
+		player.aim_stick = Vector2.ZERO
+		player.move_stick = Vector2.LEFT if running else Vector2.ZERO
+		player.sprint_held = running
+		await frames(40)
+		var from := player.global_position
+		zombie.global_position = from + Vector3(4, 0, 0)
+		var health := zombie.health
+		player.ammo = 12
+		player.aim_stick = Vector2.RIGHT
+		await frames(2)
+		check(zombie.health < health, "the first shot hits before the body has turned%s" % (", running the other way" if running else ""))
+		await frames(9)
+		check(gun_off(player, Vector3.RIGHT) < 15.0, "and the gun points there soon after (%.0f degrees off)" % gun_off(player, Vector3.RIGHT))
 	game.free()
 
 

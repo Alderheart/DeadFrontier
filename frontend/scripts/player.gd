@@ -140,6 +140,7 @@ func _physics_process(delta: float) -> void:
 			aim_at(hit)
 
 	# The gun stays up a moment after a shot, or a single tap would hardly raise it.
+	model.tracking = not touch_mode
 	model.aiming = can_fire and holding_gun and (firing or _cooldown > -GUN_UP_TIME)
 
 	if is_reloading():
@@ -291,14 +292,14 @@ func take_damage(amount: float) -> void:
 		died.emit()
 
 
-## Finds room for the body to lie: straight ahead if it fits there, or else the
+## Finds room for the body to lie: the way the hips face if it fits there, or else the
 ## nearest way round that does. Returns the turn from straight ahead and the
 ## slope of the ground that way, both in radians.
 func _way_to_fall() -> Vector2:
 	var best := Vector2.ZERO
 	var most_room := -1.0
 	for degrees: float in [0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180]:
-		var ahead := (-global_basis.z).rotated(Vector3.UP, deg_to_rad(degrees))
+		var ahead := (-model.global_basis.z).normalized().rotated(Vector3.UP, deg_to_rad(degrees))
 		var front := _room_along(ahead, BODY_AHEAD)
 		var back := _room_along(-ahead, BODY_BEHIND)
 		var room := front + back
