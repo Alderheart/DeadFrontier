@@ -49,7 +49,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Rooms are furnished by what they are: a table and chairs in a dining room, a bed and nightstand in a bedroom, a couch and a TV on its stand in a living room, a sink and toilet in a half bath, and a shower as well in a full one. A home office has a desk with a computer and an office chair. A kitchen has a full set: counters, an island, a stovetop and a sink. Bookshelves decorate home offices, bedrooms and living rooms.
 - Rugs in bedrooms and living rooms are flat sprites on the ground, not models.
 - Each kind of furniture lists the room types it can stand in, and rooms are laid out procedurally from the seed. Couches come in many variations. Other kinds of room stay empty for now.
-- The inside of a building stays dark until the player goes in.
+- **The inside of a building is noticeably dim, not black, until the player goes in.** Details such as rooms and furniture can be made out, but zombies in there cannot be seen.
 - **Hospitals and medical clinics are the real ones.** They come from outside lists of addresses, kept in the backend and placed on the game's map, not from what the map data calls a building.
 - **Buildings with two or more floors show all of them from outside**, until the player goes in. Only walls for now; roofs come later. The walls are seamless: no gaps at corners, and no line or step between floors.
 - OpenFreeMap is the base map, with Overture's details layered on top.
@@ -161,6 +161,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Trees stop bullets. Fences stop people but not bullets.
 - Cars stop people and bullets, but shots pass over a hood or a truck's bed, and zombies see over them. They stand only on streets, never on a crosswalk, and cannot be driven, searched or blown up.
 - Ammo is unlimited for now; reloading only costs time. Mark's [weapon plan](weapons.md) replaces this with ammo that has weight and cost. An empty hotbar slot cannot fire.
+- Dead zombies in a closed building are hidden like the living ones, because some of them get up. From outside its top floor shows, since there are no roofs. The dimness takes away half the light.
 - Zombies use stairs, both ways. Bullets pass over stair railings.
 - Inside a building, only the floor the player is on is shown.
 - From outside, no building is taller than the three floors that can be climbed inside, even where the real one is. Parts of a house that have only a ground floor stay low.

@@ -4,7 +4,7 @@ How the game fits together. For what it should be like, see [design-rules.md](de
 
 ## The short version
 
-You are dropped on a real street. The map streams in around you from OpenStreetMap and Overture data. Zombies stand about outdoors and wait in dark buildings until they see you or hear your gun. When you die, the run is over.
+You are dropped on a real street. The map streams in around you from OpenStreetMap and Overture data. Zombies stand about outdoors and wait unseen in dim buildings until they see you or hear your gun. When you die, the run is over.
 
 ```mermaid
 flowchart LR
@@ -68,7 +68,8 @@ Everything random comes from `run_seed`, which is the game's. Each chunk's zombi
 - **Hospitals and clinics:** the backend has real lists of them (`backend/medical/`), with a point inside each building. `WorldMap.facts_of(id).medical` is `"hospital"`, `"clinic"` or empty, and `name` is the real name. The list wins over what the map calls a building. They are laid out like offices for now.
 - **Furniture:** `WorldMap.furniture_of(id)` gives the pieces and solid parts on each floor. Chunks make the colliders and navmesh holes. `Town` draws the meshes, and only for the building the player is in. `WorldMap.begin_run()` clears it for a new seed, because a restart keeps the map.
 - **Floors:** `level` 0 is the ground, and each one is `HousePlan.FLOOR_HEIGHT` higher. The floor is written into the mesh too (`UV.x`), and `Town` tells the shaders which one to show. The player and zombies take their height from `Town.height_at()` each step, not from gravity or by standing on colliders. From outside, a building shows every floor in `floors_seen()`: `shell_on()` gives the outer walls of each, which upstairs follow `HousePlan.upper_outline` (the real outline without its wings), so they stand exactly on the ones below; and `building_walls.gdshader` fades the floors above the player's away on the way in. An upper floor's collider is on layer 4 only, so it blocks zombies' sight and nothing else.
-- **Dark insides:** a black solid fills every building (`building_darkness.gdshader`) and fades for the one the player is in. `Town` also hides the zombies in the others.
+- **Dim insides:** a see-through layer lies over every building (`building_darkness.gdshader`) and fades for the one the player is in. It hides nothing, so anything that must not be seen in a closed building has to ask `Town.shows()`, from the frame it appears. `Town` does this for zombies, ragdolls and corpses.
+- **Furniture:** each chunk draws what shows of it in closed buildings, in one mesh. `Town` draws it for the building the player is in, on every floor.
 - **Placing made-up things:** meters and chunks are counted from the starting place, so a seed or a rule that uses them gives another result when a run starts elsewhere. Find candidates for a whole tile in `add_tile()` with `PlaceSeed`, then check for room when a chunk asks, once the tiles around are in. `test_same_from_any_start` compares runs from three addresses.
 - **Any order:** phones in one game can read tiles in a different order, and must still build the same world. Never let the tile read first win. When two tiles disagree, pick by something both phones know, as `_gives_way()` does, and compare in `test_same_in_any_order`. A building's id is not the same on another phone; to name one, use the map tile and its outline.
 - **Sidewalks:** made-up ones are roads like mapped ones, marked by `made`. `on_sidewalk()` covers both. They need crosswalks, so there are none without Overture data, and they end at the edge of a tile.

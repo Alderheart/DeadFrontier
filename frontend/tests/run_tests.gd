@@ -1650,13 +1650,24 @@ func test_furnished_house() -> void:
 			id = other
 			break
 	var furniture := world.furniture_of(id)
-	check(town._furniture.all(func(drawn: MeshInstance3D) -> bool: return drawn.mesh == null), "outdoors no furniture is drawn")
+	check(town._furniture.all(func(drawn: MeshInstance3D) -> bool: return drawn.mesh == null), "outdoors only the chunks draw furniture")
 	var zombie := keep_one_zombie(game)
 	zombie.set_physics_process(false)
-	zombie.global_position = Vector3(999, 0, 999)
 	player.max_health = 1.0e6
 	player.health = 1.0e6
 	await town.build_around(world.bounds[id].get_center())
+	var closed := town.chunks[world.owners[id]].get_node_or_null("ClosedFurniture") as MeshInstance3D
+	var homes: PackedVector2Array = closed.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2] if closed else PackedVector2Array()
+	check(homes.has(Vector2(1, id)), "the furniture on its top floor shows from outside")
+	check(world.floors_seen(id) == 2 and town.floors_material.get_shader_parameter("active_building") != float(id), "while it is closed")
+	zombie.global_position = town.point_inside(RandomNumberGenerator.new(), id, 1)
+	await frames(10)
+	check(not zombie.visible, "but a zombie up there does not")
+	game._spawn_zombie(zombie.global_position, RandomNumberGenerator.new())
+	var newcomer: Zombie = get_nodes_in_group("zombies")[-1]
+	check(not newcomer.visible, "not even in the frame it appears")
+	newcomer.free()
+	zombie.global_position = Vector3(999, 0, 999)
 	for level: int in [0, 1]:
 		var solid: Dictionary = furniture.levels[level].solids[0]
 		var rng := RandomNumberGenerator.new()
@@ -1664,7 +1675,8 @@ func test_furnished_house() -> void:
 		var from := town.point_inside(rng, id, level)
 		player.global_position = from
 		await frames(40)
-		check(town._furniture[level].visible and town._furniture[level].mesh != null and not town._furniture[1 - level].visible and not town._rugs[1 - level].visible, "on floor %d its furniture shows, and no other floor's" % (level + 1))
+		check(town._furniture[level].visible and town._furniture[level].mesh != null and (level == 1 or not town._furniture[1].visible and not town._rugs[1].visible), "on floor %d its furniture shows, and nothing from above" % (level + 1))
+		check(closed.material_override.get_shader_parameter("active_building") == float(id), "and is not drawn twice")
 		# Straight at something solid, from right beside it.
 		var ahead := Vector2.ZERO
 		for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
