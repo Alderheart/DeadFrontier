@@ -319,6 +319,8 @@ func _add_roads(world: WorldMap, materials: Dictionary) -> void:
 	var sidewalks := MeshBuilder.new()
 	var layer := 0
 	for road: Dictionary in world.roads_in(chunk):
+		if road.made == "driveway":
+			continue # drawn below, as its shape is more than a strip
 		if road.get("slabs", false):
 			var start: Vector2 = road.points[0]
 			# Where made-up sidewalks overlap mapped ones, one lies on top, or they flicker.
@@ -337,8 +339,51 @@ func _add_roads(world: WorldMap, materials: Dictionary) -> void:
 		road_mesh.position.y = 0.012
 	if path_mesh:
 		path_mesh.position.y = 0.006
+	_add_driveways(world, materials)
 	if sidewalk_mesh:
 		sidewalk_mesh.position.y = 0.008
+
+
+## The part of each made-up driveway that is in this chunk. They lie under roads
+## and sidewalks, so a sidewalk runs on across them.
+func _add_driveways(world: WorldMap, materials: Dictionary) -> void:
+	var box := WorldMap._rect_polygon(WorldMap.chunk_rect(chunk))
+	var asphalt := MeshBuilder.new()
+	var concrete := MeshBuilder.new()
+	for driveway: Dictionary in world.driveways_in(chunk):
+		for piece in Geometry2D.intersect_polygons(driveway.outline, box):
+			if driveway.paved == "asphalt":
+				# So far from its sides, by its UV, that the edges stay straight.
+				var uvs := PackedVector2Array()
+				uvs.resize(piece.size())
+				uvs.fill(Vector2(0, 100))
+				asphalt.add_flat_textured(piece, 0.0, uvs, uvs)
+			else:
+				_add_slabs(concrete, driveway, piece)
+	for mesh: MeshInstance3D in [_add_mesh("AsphaltDriveways", asphalt.commit(), materials.asphalt, false),
+			_add_mesh("ConcreteDriveways", concrete.commit(), materials.driveway, false)]:
+		if mesh:
+			mesh.position.y = 0.005
+
+
+## A piece of a driveway in square slabs that run with it, one or two side by
+## side. The wider part at the kerb is cut from the next slabs over.
+static func _add_slabs(builder: MeshBuilder, driveway: Dictionary, piece: PackedVector2Array) -> void:
+	var start: Vector2 = driveway.points[0]
+	var out: Vector2 = driveway.out
+	var across := out.orthogonal()
+	var count := 2 if driveway.width > DrivewayMaker.WIDTH * 1.4 else 1
+	var half: float = driveway.width / count / 2.0
+	for i in range(-1, count + 1):
+		var middle: Vector2 = start + across * ((i * 2 + 1) * half - driveway.width / 2.0)
+		var row := _box_outline(middle - out, middle + out * (DrivewayMaker.LONGEST + 20.0), half * 2.0)
+		for part in Geometry2D.intersect_polygons(piece, row):
+			var uvs := PackedVector2Array()
+			var uv2s := PackedVector2Array()
+			for point in part:
+				uvs.append(Vector2((point - middle).dot(across) / half, half))
+				uv2s.append(Vector2((point - start).dot(out), driveway.tag + i))
+			builder.add_flat_textured(part, 0.0, uvs, uv2s)
 
 
 ## Grass, parks and woods as patches of ground, and water, which blocks the way.

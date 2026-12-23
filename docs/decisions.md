@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: Driveways are made by tile, and depend on the place
+
+Mark asked for driveways from the seed. That could have meant the run's seed, as for furniture, but driveways are part of the street, and he wants what is made up outdoors to stay put. So a house has the same one in every run.
+
+They are worked out when a tile is read, like sidewalks, so that everything placed later keeps off them without knowing about them. Working them out with each chunk would have let them use the finished floor plan, and lead to the room that became a garage. But plans depend on doors and doors on roads, and trees in the next chunk would have to wait for it all. Instead the outline decides: a small building behind a bigger one is taken for a garage, and so is a wing that sticks out towards the street. The cost is that the room behind the end of a driveway is not always a garage.
+
 ## 2026-12-23: One number sets the pace of a zombie's attack
 
 A type could have had separate times for winding up, striking and recovering. Mark asked for one field for speed, so the three are fixed shares of it. A slower type then gives more warning as well as attacking less often, which is what makes its harder hit fair. The game deals damage at one moment of the strike and not where the drawn claws pass, as with the player's swing.
