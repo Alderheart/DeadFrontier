@@ -1530,11 +1530,40 @@ func test_touch() -> void:
 	zombie.max_health = 1.0e6
 	zombie.health = zombie.max_health
 	await frames(2) # let physics see the move
+	var full := player.ammo
 	touch(1, Vector2(800, 400), true)
-	drag(1, Vector2(800, 340))
+	drag(1, Vector2(800, 370))
 	await frames(3)
-	check(zombie.health < zombie.max_health, "the right stick aims, assists and fires while moving")
-	touch(1, Vector2(800, 340), false)
+	var toward := zombie.global_position - player.global_position
+	check(rad_to_deg((-player.global_basis.z).angle_to(toward)) < 3.0, "a small push of the right stick aims and assists")
+	check(player.ammo == full and not player.stick_firing and player.model.aiming, "with the gun up, but does not fire")
+	await frames(20)
+	check(player.ammo == full, "however long it is held")
+	# The player has walked on, so put the zombie ahead again.
+	zombie.global_position = player.global_position + Vector3.FORWARD.rotated(Vector3.UP, 0.14) * 1.8
+	await frames(2)
+	drag(1, Vector2(800, 400 - TouchControls.AIM_REACH))
+	await frames(3)
+	check(zombie.health < zombie.max_health and player.ammo < full, "pushed all the way, it fires while moving")
+	drag(1, Vector2(800, 400 - TouchControls.AIM_REACH * 0.8))
+	await frames(1)
+	check(player.stick_firing, "a thumb slipping back a little keeps firing")
+	drag(1, Vector2(800, 370))
+	await frames(1)
+	full = player.ammo
+	await frames(30)
+	check(player.ammo == full and player.aim_stick != Vector2.ZERO, "easing off stops firing and goes on aiming")
+	touch(1, Vector2(800, 370), false)
+	await frames(1)
+	# A thumb landing at the very edge must still be able to push outward and fire.
+	var edge: float = game.touch.size.x
+	touch(1, Vector2(edge - 15.0, 400), true)
+	await frames(1)
+	check(not player.stick_firing, "a thumb landing at the edge does not fire by itself")
+	drag(1, Vector2(edge - 2.0, 400))
+	await frames(1)
+	check(player.stick_firing, "but can still push all the way out")
+	touch(1, Vector2(edge - 2.0, 400), false)
 	await frames(2)
 	check(player.aim_stick == Vector2.ZERO and player.move_stick != Vector2.ZERO, "sticks release separately")
 	# The left thumb is still down, so this tap is the second finger.

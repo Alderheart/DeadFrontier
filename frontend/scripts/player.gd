@@ -18,6 +18,11 @@ const AIM_ASSIST_DEGREES := 12.0
 const TRAIL_COUNT := 6
 ## How long the gun stays raised once it could fire again, in seconds.
 const GUN_UP_TIME := 0.25
+## The aim stick turns the player from its first push and fires near the end of
+## its reach, as a share of it. Firing stops a little closer in, so that a thumb
+## held right at the edge does not stutter.
+const FIRE_PUSH := 0.85
+const FIRE_KEEP := 0.75
 ## A tap this close to a zombie on screen, in pixels, is meant for it.
 const TAP_RADIUS := 45.0
 ## A tap waits this long for the gun to be ready, and keeps the player facing it.
@@ -56,7 +61,12 @@ var can_fire := true
 ## False while the hotbar has an empty slot or something other than a gun in hand.
 var holding_gun := true
 var move_stick := Vector2.ZERO
-var aim_stick := Vector2.ZERO
+var aim_stick := Vector2.ZERO:
+	set(value):
+		aim_stick = value
+		stick_firing = value.length() >= (FIRE_KEEP if stick_firing else FIRE_PUSH)
+## True while the aim stick is pushed far enough to fire.
+var stick_firing := false
 ## Where on the screen a finger is held down to shoot, or INF. See also tap().
 var held_tap := Vector2.INF
 ## Says how high the player stands indoors, on stairs and upper floors.
@@ -134,7 +144,7 @@ func _physics_process(delta: float) -> void:
 			_tap_left = TAP_TIME
 		else:
 			_tap_left -= delta
-		firing = aim_stick != Vector2.ZERO or held_tap.is_finite() or (_tap_waiting and _tap_left > 0.0)
+		firing = stick_firing or held_tap.is_finite() or (_tap_waiting and _tap_left > 0.0)
 		if aim_stick != Vector2.ZERO:
 			_aim_along(Vector3(aim_stick.x, 0, aim_stick.y).rotated(Vector3.UP, yaw))
 		elif _tap_left > 0.0 and camera:
@@ -151,7 +161,8 @@ func _physics_process(delta: float) -> void:
 
 	# The gun stays up a moment after a shot, or a single tap would hardly raise it.
 	model.tracking = not touch_mode
-	model.aiming = can_fire and holding_gun and (firing or _cooldown > -GUN_UP_TIME)
+	var aiming := firing or (touch_mode and aim_stick != Vector2.ZERO)
+	model.aiming = can_fire and holding_gun and (aiming or _cooldown > -GUN_UP_TIME)
 
 	if is_reloading():
 		_reload_left -= delta
