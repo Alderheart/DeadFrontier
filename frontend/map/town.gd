@@ -159,6 +159,9 @@ func _ready() -> void:
 	var sidewalk := ShaderMaterial.new()
 	sidewalk.shader = SIDEWALK_SHADER
 	sidewalk.set_shader_parameter("slab_texture", SIDEWALK)
+	# Lighter than sidewalks, to tell them apart where they cross.
+	var driveway := sidewalk.duplicate()
+	driveway.set_shader_parameter("tint", Color(2.3, 2.2, 2.0))
 	street_objects_material.shader = STREET_OBJECT_SHADER
 	street_objects_material.set_shader_parameter("albedo_texture", STREET_OBJECTS)
 	cars_material.shader = CAR_SHADER
@@ -174,7 +177,7 @@ func _ready() -> void:
 	var road_paint := ShaderMaterial.new()
 	road_paint.shader = ROAD_PAINT_SHADER
 	_materials = { "walls": walls_material, "darkness": darkness_material, "floors": floors_material, "asphalt": asphalt, "paving": paving,
-			"land": land, "water": water, "trunk": trunk, "crown": crown_material, "sidewalk": sidewalk,
+			"land": land, "water": water, "trunk": trunk, "crown": crown_material, "sidewalk": sidewalk, "driveway": driveway,
 			"street_objects": street_objects_material, "cars": cars_material, "road_paint": road_paint, "plants": plants }
 
 	# The ground goes on forever. It is one big square that follows the player.

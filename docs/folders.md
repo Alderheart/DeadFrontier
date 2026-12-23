@@ -29,7 +29,7 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 | `items/models/` | Items that are not guns, as held in the hand |
 | `map/` | The world as a whole: what is where, chunks, streaming, paths |
 | `map/data/` | Fetching and decoding map data, and looking up addresses |
-| `map/ground/` | Grass, roads and sidewalks |
+| `map/ground/` | Grass, roads, sidewalks and driveways |
 | `map/houses/` | Buildings: floor plans, their rules, furniture, wall and floor shaders |
 | `map/street/` | Things standing on streets: traffic lights, signs, benches, cars |
 | `map/trees/` | Trees |

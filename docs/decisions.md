@@ -40,6 +40,12 @@ A stat that differs from its file is stored alone, not the whole weapon, so new 
 
 The site has no accounts of its own. Cloudflare Access already guards Mark's other sites, and a password of ours would be one more thing to get wrong. It listens on its own port, so that nothing on the game's public address can reach it.
 
+## 2026-12-23: Driveways are made by tile, and depend on the place
+
+Mark asked for driveways from the seed. That could have meant the run's seed, as for furniture, but driveways are part of the street, and he wants what is made up outdoors to stay put. So a house has the same one in every run.
+
+They are worked out when a tile is read, like sidewalks, so that everything placed later keeps off them without knowing about them. Working them out with each chunk would have let them use the finished floor plan, and lead to the room that became a garage. But plans depend on doors and doors on roads, and trees in the next chunk would have to wait for it all. Instead the outline decides: a small building behind a bigger one is taken for a garage, and so is a wing that sticks out towards the street. The cost is that the room behind the end of a driveway is not always a garage.
+
 ## 2026-12-23: Low plants are leaning pictures, and nothing bumps into them
 
 A tuft or flower is one flat picture of two triangles. It leans back to face the camera, which always looks north and steeply down, so crossing two pictures as many games do would cost twice as much and show little more. If the camera ever turns, this has to change. All of a chunk's are one mesh.
