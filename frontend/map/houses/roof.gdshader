@@ -19,10 +19,12 @@ uniform float active_building = -1.0;
 uniform float level = 0.0;
 uniform float level_open = 1.0;
 uniform float reveal = 0.0;
+// Seen from almost straight above, slopes look alike. So how much more or less sun
+// each one gets than level ground does is made larger by this, wherever the sun is.
+uniform float contrast = 0.8;
 varying flat float fading;
 varying flat float above;
 varying flat float kind;
-varying flat float light;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -30,9 +32,6 @@ float hash(vec2 p) {
 
 void vertex() {
 	kind = floor(COLOR.a * 10.0 + 0.5);
-	// Seen from almost straight above, slopes look alike. A little extra light from
-	// the southwest, where the moon stands, shows which way each one faces.
-	light = 1.0 - NORMAL.x * 0.6 + NORMAL.z * 0.25;
 	bool here = abs(UV.y - active_building) < 0.5;
 	fading = here && abs(UV.x - level) < 0.5 ? 1.0 : 0.0;
 	above = here && UV.x > level + 0.5 ? 1.0 : 0.0;
@@ -65,6 +64,12 @@ void fragment() {
 		colour *= mix(1.0, shade, kind < 2.5 ? 1.0 : 0.15) * pixel.r * 1.6;
 		colour *= vec3(1.0 + warm * 0.2, 1.0, 1.0 - warm * 0.2);
 	}
-	ALBEDO = colour * light;
+	ALBEDO = colour;
 	ROUGHNESS = 0.95;
+}
+
+void light() {
+	float level_ground = dot((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz, LIGHT);
+	float slope = dot(NORMAL, LIGHT);
+	DIFFUSE_LIGHT += max(slope + (slope - level_ground) * contrast, 0.0) * ATTENUATION * LIGHT_COLOR / PI;
 }
