@@ -177,12 +177,14 @@ func test_shooting() -> void:
 	var zombie := keep_one_zombie(game)
 	zombie.set_physics_process(false)
 	zombie.global_position = Vector3(0, 0, -3)
-	zombie.health = zombie.max_health * 2.0 # so that the first shot never kills it
+	# Several shots, but less than a magazine, whichever type it is.
+	var health: float = game.player.gun.damage * 3.5
+	zombie.health = health
 	await frames(2)
 	game.player.aim_at(zombie.global_position)
 	Input.action_press("shoot")
 	await frames(2)
-	check(zombie.health < zombie.max_health * 2.0, "a shot damages the zombie")
+	check(zombie.health < health, "a shot damages the zombie")
 	await frames(120)
 	Input.action_release("shoot")
 	check(not is_instance_valid(zombie), "enough shots kill it")
