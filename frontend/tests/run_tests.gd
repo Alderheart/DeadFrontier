@@ -16,7 +16,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_outdoors", "test_overture", "test_medical",
-			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
+			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -1545,6 +1545,100 @@ func test_other_buildings() -> void:
 		check(cut_off <= rooms / 200 and holes == 0 and gaps <= laid_out / 20, "%s: all can be walked to and none have gaps (%d of %d cut off, %d holes, %d gaps)" % [kind, cut_off, rooms, holes, gaps])
 	var small := range(world.buildings.size()).filter(func(id: int) -> bool: return WorldMap._area(world.buildings[id]) / (WorldMap.SCALE * WorldMap.SCALE) < 30.0 and world.use_of(id).is_empty())
 	check(small.all(func(id: int) -> bool: return world.kind_of(id).is_empty()), "sheds and garages stay one space")
+
+
+func test_flats() -> void:
+	# Blocks of flats on real outlines of every size and shape.
+	var world := await fixture_world()
+	var blocks := 0
+	var tall := 0
+	var homes := 0
+	var lacking := 0
+	var doors_wrong := 0
+	var standard := 0
+	var same_floors := 0
+	var upstairs := 0
+	var short_floors := 0
+	var dark := 0
+	var lived_in := 0
+	var windows := 0
+	var above := 0
+	var windows_above := 0
+	var misplaced := 0
+	var slowest := 0
+	for id in range(0, world.buildings.size()):
+		var area := WorldMap._area(world.buildings[id]) / (WorldMap.SCALE * WorldMap.SCALE)
+		if area < 330.0 or area > 3000.0 or not world.has_door(id) or blocks >= 30:
+			continue
+		var outer := world.walls_of(id)
+		var plan := HousePlan.new(world.buildings[id], outer, 3, id, "flats")
+		var done := false
+		while not done:
+			var from := Time.get_ticks_usec()
+			done = plan.work()
+			slowest = maxi(slowest, Time.get_ticks_usec() - from)
+		if plan.failed():
+			continue
+		blocks += 1
+		tall += int(plan.levels.size() == 3)
+		var widths := {}
+		var below := []
+		for level in plan.levels.size():
+			var rooms: Array = plan.levels[level].rooms
+			var here := rooms.map(func(r: Dictionary) -> Array: return [r.type if r.get("home", 0) > 0 else "", r.get("home", 0)])
+			var types := {}
+			var ways_in := {}
+			for room: Dictionary in rooms:
+				if room.get("home", 0) > 0:
+					types.get_or_add(room.home, {})[room.type] = snappedf(room.area, 0.5)
+			for wall: Dictionary in plan.levels[level].walls:
+				if wall.door:
+					var across: Vector2 = (wall.b - wall.a).orthogonal().normalized()
+					var one := _room_beside(plan, level, wall.door_at, across)
+					var two := _room_beside(plan, level, wall.door_at, -across)
+					if one >= 0 and two >= 0 and rooms[one].get("home", 0) != rooms[two].get("home", 0):
+						for home: int in [rooms[one].get("home", 0), rooms[two].get("home", 0)]:
+							ways_in[home] = ways_in.get(home, 0) + 1
+			homes += types.size()
+			for home: int in types:
+				lacking += int(not types[home].has("living") or not types[home].has("bath"))
+				doors_wrong += int(ways_in.get(home, 0) != 1)
+				if level == 0:
+					# Homes of the same make have rooms of the same sizes.
+					widths[str(types[home])] = widths.get(str(types[home]), 0) + 1
+			if level > 0:
+				upstairs += 1
+				same_floors += int(here.filter(func(r: Array) -> bool: return r[1] > 0) == below)
+				short_floors += int(absf(WorldMap._area(plan.upper_outline) / WorldMap._area(world.buildings[id]) - 1.0) > 0.02)
+			below = here.filter(func(r: Array) -> bool: return r[1] > 0)
+			var walls: Array = outer if level == 0 else plan.levels[level].walls.filter(func(w: Dictionary) -> bool: return w.get("outer", false))
+			for window: Dictionary in plan.windows[level]:
+				windows += 1
+				var middle: Vector2 = (window.a + window.b) / 2.0
+				var on := walls.filter(func(w: Dictionary) -> bool: return Geometry2D.get_closest_point_to_segment(middle, w.a, w.b).distance_to(middle) < 0.01)
+				misplaced += int(on.is_empty() or on.any(func(w: Dictionary) -> bool: return w.door and w.door_at.distance_to(middle) < w.door_width / 2.0 + window.a.distance_to(middle)))
+				if level > 1:
+					above += 1
+					windows_above += int(plan.windows[level - 1].any(func(w: Dictionary) -> bool: return ((w.a + w.b) / 2.0).distance_to(middle) < 0.05))
+			for room: Dictionary in rooms:
+				if room.type in ["living", "bedroom", "main_bedroom"]:
+					lived_in += 1
+					dark += int(not plan.windows[level].any(func(w: Dictionary) -> bool: return room.parts.any(func(p: PackedVector2Array) -> bool: return WorldMap._distance_to_outline((w.a + w.b) / 2.0, p) < 0.4)))
+		var most: int = widths.values().max() if not widths.is_empty() else 0
+		var number := 0
+		for n: int in widths.values():
+			number += n
+		standard += int(most >= number * 0.4)
+	check(blocks >= 20 and homes > blocks * 9, "big buildings can be blocks of flats (%d, %.0f homes each)" % [blocks, float(homes) / blocks])
+	check(tall >= blocks * 0.95, "with stairs to every floor (%d)" % tall)
+	check(lacking <= homes / 50, "homes have a living room and a bath (%d of %d do not)" % [lacking, homes])
+	check(doors_wrong <= homes / 100, "and one door, onto the hallway (%d do not)" % doors_wrong)
+	check(standard >= blocks * 0.8, "one standard home repeats along the hallway (in %d of %d)" % [standard, blocks])
+	check(same_floors == upstairs and short_floors == 0, "every floor is the same as the one below, wings too (%d of %d, %d cut short)" % [same_floors, upstairs, short_floors])
+	check(dark <= lived_in / 20, "living rooms and bedrooms have windows (%d of %d do not)" % [dark, lived_in])
+	check(windows > homes * 2 and misplaced == 0, "windows are on outside walls, clear of doors (%d of %d are not)" % [misplaced, windows])
+	check(windows_above >= above * 0.99, "and right above each other (%d of %d)" % [windows_above, above])
+	print("  slowest step of planning flats: %.1f ms" % (slowest / 1000.0))
 
 
 func test_furniture() -> void:

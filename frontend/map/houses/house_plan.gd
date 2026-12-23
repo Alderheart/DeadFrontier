@@ -14,8 +14,9 @@ extends RefCounted
 ## 4. Rooms are stretched to the real outline, then walls go between them, and
 ##    doorways join every room to the hall.
 ## A new way to lay out rooms only has to produce cells (step 2); the rest follows.
-## Flats, shops, offices and schools are sketched their own way (see "Other
-## buildings" below), with halls between rows of rooms, or a shop floor in front.
+## Shops, offices and schools are sketched their own way (see "Other buildings"
+## below), with halls between rows of rooms, or a shop floor in front. Blocks of
+## flats are sketched by FlatPlan.
 
 ## World units. The next floor's walkway is this far above the last.
 const FLOOR_HEIGHT := 3.6
@@ -33,6 +34,9 @@ var levels: Array[Dictionary] = []
 ## The outline of the floors above the ground: the building's own, without its
 ## wings, so their walls stand exactly on the ones below. Empty with one floor.
 var upper_outline := PackedVector2Array()
+## The windows on each floor, ground first: { "a", "b": their ends on the outside
+## wall's line, "kind": "sash", "wide" or "small" }. Filled in here only for flats.
+var windows: Array[Array] = []
 ## Each flight: { "level": the floor it starts on, "foot_a", "foot_b": the ends
 ## of its bottom edge, "run": Vector2 from the bottom edge to the top edge,
 ## "rail_a", "rail_b": its open side }
@@ -68,12 +72,17 @@ var _landing := HouseRules.LANDING
 var _footprint := 0.0
 ## How many homes the flats have so far.
 var _homes := 0
+## What FlatPlan draws from, and whether it still might.
+var _seed := 0
+var _as_flats := false
 
 
 ## Starts a plan. Call work() until it returns true, then check failed().
 func _init(outline: PackedVector2Array, outer_walls: Array[Dictionary], floors: int, seed_value: int, kind := "house") -> void:
 	_rng.seed = seed_value
+	_seed = seed_value
 	_kind = kind
+	_as_flats = kind == "flats"
 	_floors = clampi(floors, 1, HouseRules.MAX_FLOORS)
 	_outline = outline
 	_footprint = WorldMap._area(outline) / (WorldMap.SCALE * WorldMap.SCALE)
@@ -94,7 +103,16 @@ func work() -> bool:
 	if _views.is_empty():
 		_failed = not _face_street(_outline, _outer_walls)
 		return _failed
-	var most: int = HouseRules.TRIES if _kind == "house" else HouseRules.OTHER_TRIES
+	if _as_flats and _best.is_empty():
+		# Nothing is left to chance once the building is known, so one try is enough.
+		_best = FlatPlan.floor_above(_ground) if _level > 0 else FlatPlan.sketch(_views, _floors, _flight_length, _landing, _seed)
+		if _best.is_empty() and (_floors == 1 or _landing == HouseRules.TIGHT_LANDING):
+			# Too small or odd for that. HousePlan's own way asks for less.
+			_as_flats = false
+			_landing = HouseRules.LANDING
+			_flight_length = HouseRules.STAIR_LENGTH
+			return false
+	var most: int = 0 if _as_flats else HouseRules.TRIES if _kind == "house" else HouseRules.OTHER_TRIES
 	if _tries < most and not (_tries >= HouseRules.FEWEST_TRIES and _best.get("score", INF) < HouseRules.GOOD_ENOUGH):
 		_tries += 1
 		var drawn := {}
@@ -356,6 +374,10 @@ static func _lines(outline: PackedVector2Array, axis: int) -> PackedFloat32Array
 ## Sorts what lies outside the main block into wings, which are rooms of their
 ## own, and bumps, which widen the rooms beside them.
 func _cut_wings(view: Dictionary) -> void:
+	_cut_wings_of(view)
+
+
+static func _cut_wings_of(view: Dictionary) -> void:
 	var block: Rect2 = view.block
 	var around := WorldMap._bounds_of(view.outline).grow(1.0)
 	var wings: Array[PackedVector2Array] = []
@@ -1109,6 +1131,11 @@ static func _link(types: Array, homes: Array, shared: Dictionary) -> Dictionary:
 	var root := types.find("hall")
 	if root < 0:
 		root = maxi(types.find("living"), 0)
+	# A home with an entry is entered nowhere else.
+	var entries := {}
+	for i in types.size():
+		if types[i] == "entry":
+			entries[homes[i]] = true
 	var near := {}
 	for pair: Vector2i in shared:
 		near.get_or_add(pair.x, []).append(pair.y)
@@ -1122,6 +1149,8 @@ static func _link(types: Array, homes: Array, shared: Dictionary) -> Dictionary:
 			if reached.has(other):
 				continue
 			var cost := _door_cost(types, homes, newest, other)
+			if types[newest] == "hall" and types[other] != "entry" and entries.has(homes[other]):
+				cost = maxf(cost, 100.0)
 			if not ways.has(other) or cost < ways[other][0]:
 				ways[other] = [cost, newest]
 		var best := INF
@@ -1179,7 +1208,7 @@ func _fit_rooms(drawn: Dictionary, view: Dictionary, level: int) -> Array[Dictio
 		if cell[0] == "stairs":
 			parts = [WorldMap._rect_polygon(cell[1])]
 		else:
-			parts = _parts_of(cell[1], view)
+			parts = _parts_of(cell[1], cell[3] if cell.size() > 3 else view)
 		if parts.is_empty():
 			continue
 		if cell[0] == "hall" and not hall.is_empty():
@@ -1189,7 +1218,10 @@ func _fit_rooms(drawn: Dictionary, view: Dictionary, level: int) -> Array[Dictio
 		if cell[0] == "hall":
 			hall = room
 		rooms.append(room)
-	if level == 0 and _kind == "house":
+	if drawn.has("nooks"):
+		for nook: PackedVector2Array in drawn.nooks:
+			rooms.append({ "type": "storage", "parts": [nook] as Array[PackedVector2Array], "home": 0 })
+	elif level == 0 and _kind == "house":
 		_add_wings(rooms, view)
 	elif level == 0:
 		for wing: PackedVector2Array in view.wings:
@@ -1237,12 +1269,13 @@ func _add_level(half: Dictionary) -> void:
 			if links.pairs[edge.pair]:
 				wall.door_width = clampf(length - 0.8, WorldMap.DOOR_WIDTH, HouseRules.OPENING_WIDTH * WorldMap.SCALE)
 			var spare: float = maxf(length - wall.door_width - 0.6, 0.0) / 2.0
-			wall.door_at = (wall.a + wall.b) / 2.0 + (wall.b - wall.a) / length * spare * _rng.randf_range(-0.7, 0.7)
+			wall.door_at = (wall.a + wall.b) / 2.0 + (wall.b - wall.a) / length * spare * (0.0 if drawn.has("nooks") else _rng.randf_range(-0.7, 0.7))
 	if level > 0:
 		# Not from the rooms' edges, which stop short of a slightly slanted wall
 		# and would leave steps and gaps.
 		if upper_outline.is_empty():
-			upper_outline = _outline_above(_outline, view)
+			# Flats have homes in their wings on every floor.
+			upper_outline = _outline_above(_outline, view.merged({ "wings": [] }, true) if drawn.has("nooks") else view)
 		for i in upper_outline.size():
 			walls.append({ "a": upper_outline[i - 1], "b": upper_outline[i], "door": false, "level": level, "outer": true,
 					"reach": WorldMap.corner_reach(upper_outline, i),
@@ -1274,6 +1307,8 @@ func _add_level(half: Dictionary) -> void:
 		stairs.append({ "level": level, "foot_a": to_world * flight.position, "foot_b": to_world * Vector2(flight.end.x, flight.position.y),
 				"run": to_world.basis_xform(Vector2(0, flight.size.y)),
 				"rail_a": to_world * Vector2(open_x, flight.position.y), "rail_b": to_world * Vector2(open_x, flight.end.y) })
+	if drawn.has("nooks"):
+		windows.append(FlatPlan.windows(rooms, edges.outer, to_world, walls.filter(func(w: Dictionary) -> bool: return w.get("outer", false)) if level > 0 else _outer_walls))
 	levels.append({ "rooms": rooms, "walls": walls, "bent": links.wrong })
 
 
