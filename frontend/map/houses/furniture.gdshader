@@ -1,10 +1,18 @@
 shader_type spatial;
-// Furniture: its pixel-art texture, tinted by vertex colour. Only the building
-// the player is in has any, so this need not hide it from outside. The top floor
-// shown comes and goes with its walls and floor, in the same dither pattern.
+// Furniture: its pixel-art texture, tinted by vertex colour. The floors of the
+// building the player is in come and go with their walls, in the same dither
+// pattern. In the mesh for closed buildings, UV2.y is the building's number, and
+// the one the player is in is left out, because Town draws that.
 
 uniform sampler2D albedo_texture : source_color, filter_nearest;
 uniform float level_open = 1.0;
+uniform float active_building = -1.0;
+
+void vertex() {
+	if (abs(UV2.y - active_building) < 0.5) {
+		VERTEX = vec3(0.0); // no size, so not drawn
+	}
+}
 
 void fragment() {
 	ivec2 p = ivec2(FRAGCOORD.xy) % 4;

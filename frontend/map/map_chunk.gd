@@ -31,7 +31,6 @@ const RAIL_THICKNESS := 0.1
 const STAIR_COLOR := Color("6e4c31")
 const RAIL_COLOR := Color("9a7a55")
 const FLOOR_COLOR := Color(0.4, 0.29, 0.2)
-const ROOF_COLOR := Color(0.02, 0.022, 0.03)
 
 var chunk: Vector2i
 var nav_region := RID()
@@ -51,6 +50,8 @@ var _jobs: Array[Callable] = []
 var _walls := MeshBuilder.new()
 var _floors := MeshBuilder.new()
 var _darkness := MeshBuilder.new()
+var _furniture := MeshBuilder.new()
+var _rugs := MeshBuilder.new()
 var _wall_body: StaticBody3D
 var _rail_body: StaticBody3D
 var _furniture_body: StaticBody3D
@@ -176,27 +177,29 @@ func _add_building(world: WorldMap, id: int) -> void:
 		_wall_body = _add_body("Walls", WALL_LAYER)
 	# Big buildings take a while, so their walls are jobs of their own.
 	for level in plan.levels.size() if plan else 0:
-		_jobs.push_front(_add_furniture.bind(world.furniture_of(id), level))
+		_jobs.push_front(_add_furniture.bind(world, id, level))
 		_jobs.push_front(_add_walls.bind(world, id, level, 0))
 	if plan == null:
 		_add_walls(world, id, 0, 0)
 	var outline := world.buildings[id]
 	_floors.color = FLOOR_COLOR
 	_floors.add_flat(outline, 0.02, Vector2(0, id), Vector2.ZERO)
-	# Just above the walls, so the tops of the inner ones do not show the layout.
-	_darkness.add_prism(outline, WALL_HEIGHT + 0.02, Vector2(0, id))
-	for level in range(1, world.floors_seen(id)):
-		var lid: Array[PackedVector2Array] = [outline]
-		if world.has_rooms_on(id, level):
-			lid.clear()
-			lid.append(plan.upper_outline)
-		else:
-			_jobs.push_front(_add_shell.bind(world, id, level))
+	# Never one lid above another, or it would be darker there.
+	_darkness.add_sides(outline, WALL_HEIGHT + 0.02, Vector2(0, id))
+	var floors := maxi(world.floors_seen(id), plan.levels.size() if plan else 1)
+	for level in floors:
+		var lid: Array[PackedVector2Array] = [plan.upper_outline if level > 0 and world.has_rooms_on(id, level) else outline]
+		if level + 1 < floors:
+			# Only the parts of the house that do not go up any further.
+			lid = WorldMap._cut_out(lid, plan.upper_outline) if world.has_rooms_on(id, level + 1) else ([] as Array[PackedVector2Array])
 		for part in lid:
 			_darkness.add_flat(part, level * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT + 0.02, Vector2(level, id), Vector2.ZERO)
+		if level > 0 and not world.has_rooms_on(id, level):
+			_jobs.push_front(_add_shell.bind(world, id, level))
+			_floors.add_flat(outline, level * HousePlan.FLOOR_HEIGHT, Vector2(level, id), Vector2.ZERO)
 	if plan == null:
 		return
-	_add_floors(plan, id, outline)
+	_add_floors(plan, id)
 	if not plan.stairs.is_empty() and _rail_body == null:
 		# Like fences, they stop people but not bullets.
 		_rail_body = _add_body("Rails", WATER_LAYER)
@@ -229,8 +232,18 @@ static func _wall_foot(level: int) -> float:
 	return (level - 1) * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT - 0.1 if level > 0 else 0.0
 
 
-## What the furniture is bumped into with. Town draws it, once the player comes in.
-func _add_furniture(furniture: Furniture, level: int) -> void:
+## One floor's furniture: what is bumped into, and what can be seen of it while the
+## building is closed. Town draws it once the player comes in.
+func _add_furniture(world: WorldMap, id: int, level: int) -> void:
+	var furniture := world.furniture_of(id)
+	var floors := maxi(world.floors_seen(id), world.plan_of(id).levels.size())
+	if level + 1 == floors:
+		furniture.add_pieces(_furniture, level, id)
+		furniture.add_rugs(_rugs, level, id)
+	elif world.has_rooms_on(id, level + 1):
+		var under := world.plan_of(id).upper_outline
+		furniture.add_pieces(_furniture, level, id, under)
+		furniture.add_rugs(_rugs, level, id, under)
 	for solid: Dictionary in furniture.levels[level].solids:
 		if _furniture_body == null:
 			# Like street objects, it stops people but not bullets.
@@ -247,10 +260,14 @@ func _add_furniture(furniture: Furniture, level: int) -> void:
 func _finish_buildings(materials: Dictionary) -> void:
 	_add_mesh("Walls", _walls.commit(), materials.walls, true)
 	_add_mesh("Floors", _floors.commit(), materials.floors, false)
+	_add_mesh("ClosedFurniture", _furniture.commit(), materials.furniture, false)
+	_add_mesh("ClosedRugs", _rugs.commit(), materials.rugs, false)
 	_add_mesh("Darkness", _darkness.commit(), materials.darkness, false)
 	_walls = null
 	_floors = null
 	_darkness = null
+	_furniture = null
+	_rugs = null
 
 
 func _add_body(body_name: String, layer: int) -> StaticBody3D:
@@ -267,8 +284,6 @@ func _add_body(body_name: String, layer: int) -> StaticBody3D:
 func _add_wall(wall: Dictionary, id: int, level: int) -> void:
 	var base := level * HousePlan.FLOOR_HEIGHT
 	var foot := _wall_foot(level)
-	# Upstairs, the inner walls are left out while the building is closed.
-	var inner := Vector2(1.0 if level > 0 and not wall.get("outer", false) else 0.0, 0.0)
 	for piece in wall_pieces(wall):
 		var p: Vector2 = piece.a
 		var q: Vector2 = piece.b
@@ -276,10 +291,10 @@ func _add_wall(wall: Dictionary, id: int, level: int) -> void:
 		var top: float = base + piece.top
 		if piece.has("shut"):
 			var side := (q - p).normalized().orthogonal() * SHUT_DOOR_THICKNESS / 2.0
-			_walls.add_block([p + side, q + side, q - side, p - side], bottom, top, Vector2(level, id), Vector2(0.0, wall.garage), true, true)
+			_walls.add_block([p + side, q + side, q - side, p - side], bottom, top, Vector2(level, id), Vector2(wall.garage, 0.0), true, true)
 			_add_blocker(_wall_body, p, q, bottom, top, WALL_THICKNESS)
 			continue
-		_walls.add_block(_drawn_corners(wall, piece), bottom, top, Vector2(level, id), inner,
+		_walls.add_block(_drawn_corners(wall, piece), bottom, top, Vector2(level, id), Vector2.ZERO,
 				wall.has("miters") and piece.get("first", false), wall.has("miters") and piece.get("last", false))
 		if not piece.lintel:
 			_add_blocker(_wall_body, p, q, bottom, top, WALL_THICKNESS)
@@ -296,10 +311,10 @@ static func _add_blocker(body: StaticBody3D, p: Vector2, q: Vector2, bottom: flo
 	body.add_child(shape)
 
 
-## Room floors in their colours, and for upper floors, a dark roof over the
-## parts of the house that do not go up. UV holds the floor and the building's
-## number, for houses/building_floor.gdshader.
-func _add_floors(plan: HousePlan, id: int, outline: PackedVector2Array) -> void:
+## Room floors in their colours, and under upper ones a plain floor for the
+## landings, which belong to no room. UV holds the floor and the building's number,
+## for houses/building_floor.gdshader.
+func _add_floors(plan: HousePlan, id: int) -> void:
 	for level in plan.levels.size():
 		var height := level * HousePlan.FLOOR_HEIGHT
 		var uv := Vector2(level, id)
@@ -319,12 +334,12 @@ func _add_floors(plan: HousePlan, id: int, outline: PackedVector2Array) -> void:
 		var shape := CollisionShape3D.new()
 		shape.shape = slab
 		_add_body("Slab", Zombie.WALL_MASK).add_child(shape)
-		var roof: Array[PackedVector2Array] = [outline]
+		var landing: Array[PackedVector2Array] = [plan.upper_outline]
 		var below := plan.flight_from(level - 1)
 		if not below.is_empty():
-			roof = WorldMap._cut_out(roof, HousePlan.stairs_outline(below))
-		_floors.color = ROOF_COLOR
-		for piece in roof:
+			landing = WorldMap._cut_out(landing, HousePlan.stairs_outline(below))
+		_floors.color = FLOOR_COLOR
+		for piece in landing:
 			_floors.add_flat(piece, height - 0.08, uv, Vector2.ZERO)
 
 
@@ -336,22 +351,20 @@ func _add_stairs(plan: HousePlan, flight: Dictionary, id: int) -> void:
 	var middle: Vector2 = (flight.foot_a + flight.foot_b) / 2.0
 	var run: Vector2 = flight.run
 	var width: float = flight.foot_a.distance_to(flight.foot_b)
-	# Seen only with the house open, since the top step is above the dark lid.
 	var uv := Vector2(flight.level, id)
-	var inside_only := Vector2(1, 0)
 	for i in STEPS:
 		var top := base + (i + 0.5) / STEPS * HousePlan.FLOOR_HEIGHT
 		var from := float(i) / STEPS
 		var to := float(i + 1) / STEPS
 		_floors.color = STAIR_COLOR.lightened(0.06 * (i % 2) + 0.012 * i)
-		_floors.add_box(middle + run * from, middle + run * to, base, top, width, uv, inside_only)
+		_floors.add_box(middle + run * from, middle + run * to, base, top, width, uv, Vector2.ZERO)
 		_floors.color = RAIL_COLOR
-		_floors.add_box(flight.rail_a + run * from, flight.rail_a + run * to, top, top + RAIL_HEIGHT, RAIL_THICKNESS, uv, inside_only)
+		_floors.add_box(flight.rail_a + run * from, flight.rail_a + run * to, top, top + RAIL_HEIGHT, RAIL_THICKNESS, uv, Vector2.ZERO)
 	_add_blocker(_rail_body, flight.rail_a, flight.rail_b, base, above + 1.0, 0.2)
 	var upper := Vector2(flight.level + 1, id)
-	_floors.add_box(flight.rail_a, flight.rail_b, above, above + RAIL_HEIGHT, RAIL_THICKNESS, upper, inside_only)
+	_floors.add_box(flight.rail_a, flight.rail_b, above, above + RAIL_HEIGHT, RAIL_THICKNESS, upper, Vector2.ZERO)
 	if plan.flight_from(flight.level + 1).is_empty():
-		_floors.add_box(flight.foot_a, flight.foot_b, above, above + RAIL_HEIGHT, RAIL_THICKNESS, upper, inside_only)
+		_floors.add_box(flight.foot_a, flight.foot_b, above, above + RAIL_HEIGHT, RAIL_THICKNESS, upper, Vector2.ZERO)
 		_add_blocker(_rail_body, flight.foot_a, flight.foot_b, above, above + 1.0, 0.2)
 	if flight.level == 0:
 		# The high end cannot be walked into from below. On other floors that is

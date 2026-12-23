@@ -14,7 +14,7 @@ func _run() -> void:
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map", "test_no_empty_navmesh",
-			"test_streaming", "test_admin_menu", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_outdoors", "test_overture", "test_medical",
 			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
@@ -1572,13 +1572,24 @@ func test_furnished_house() -> void:
 			id = other
 			break
 	var furniture := world.furniture_of(id)
-	check(town._furniture.all(func(drawn: MeshInstance3D) -> bool: return drawn.mesh == null), "outdoors no furniture is drawn")
+	check(town._furniture.all(func(drawn: MeshInstance3D) -> bool: return drawn.mesh == null), "outdoors only the chunks draw furniture")
 	var zombie := keep_one_zombie(game)
 	zombie.set_physics_process(false)
-	zombie.global_position = Vector3(999, 0, 999)
 	player.max_health = 1.0e6
 	player.health = 1.0e6
 	await town.build_around(world.bounds[id].get_center())
+	var closed := town.chunks[world.owners[id]].get_node_or_null("ClosedFurniture") as MeshInstance3D
+	var homes: PackedVector2Array = closed.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2] if closed else PackedVector2Array()
+	check(homes.has(Vector2(1, id)), "the furniture on its top floor shows from outside")
+	check(world.floors_seen(id) == 2 and town.floors_material.get_shader_parameter("active_building") != float(id), "while it is closed")
+	zombie.global_position = town.point_inside(RandomNumberGenerator.new(), id, 1)
+	await frames(10)
+	check(not zombie.visible, "but a zombie up there does not")
+	game._spawn_zombie(zombie.global_position, RandomNumberGenerator.new())
+	var newcomer: Zombie = get_nodes_in_group("zombies")[-1]
+	check(not newcomer.visible, "not even in the frame it appears")
+	newcomer.free()
+	zombie.global_position = Vector3(999, 0, 999)
 	for level: int in [0, 1]:
 		var solid: Dictionary = furniture.levels[level].solids[0]
 		var rng := RandomNumberGenerator.new()
@@ -1586,7 +1597,8 @@ func test_furnished_house() -> void:
 		var from := town.point_inside(rng, id, level)
 		player.global_position = from
 		await frames(40)
-		check(town._furniture[level].visible and town._furniture[level].mesh != null and not town._furniture[1 - level].visible and not town._rugs[1 - level].visible, "on floor %d its furniture shows, and no other floor's" % (level + 1))
+		check(town._furniture[level].visible and town._furniture[level].mesh != null and (level == 1 or not town._furniture[1].visible and not town._rugs[1].visible), "on floor %d its furniture shows, and nothing from above" % (level + 1))
+		check(closed.material_override.get_shader_parameter("active_building") == float(id), "and is not drawn twice")
 		# Straight at something solid, from right beside it.
 		var ahead := Vector2.ZERO
 		for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
@@ -2071,6 +2083,62 @@ func test_body_health() -> void:
 		game.free()
 
 
+## Without legs the player is slow, and without arms worse with every weapon.
+func test_lost_limbs() -> void:
+	var game := await new_game()
+	game._clear_zombies()
+	var player: Player = game.player
+	player.touch_mode = true
+	var gun := player.gun
+	var steady := gun.max_stray()
+	check(["move_speed", "melee_damage", "swing_speed", "accuracy"].all(func(a: String) -> bool: return player.body.keeps(a) == 1.0), "unhurt, nothing is worse")
+	player.take_damage(20.0, "legs")
+	player.take_damage(20.0, "arms")
+	check(player.body.keeps("move_speed") == 1.0 and player.body.keeps("accuracy") == 1.0, "nor with limbs that are only hurt")
+
+	var speeds := []
+	for legs: float in [35.0, 0.0]:
+		for sprint: bool in [false, true]:
+			player.body.left.legs = legs
+			player.global_position = Vector3.ZERO
+			player.energy = player.max_energy
+			player.sprint_held = sprint
+			player.move_stick = Vector2.UP
+			await frames(25)
+			speeds.append(player.velocity.length())
+			check(player.sprinting == (sprint and legs > 0.0), "with %d left in the legs, the player %s" % [legs, "sprints when asked" if player.sprinting else "does not sprint"])
+			player.move_stick = Vector2.ZERO
+			await frames(20)
+	check(absf(speeds[2] / speeds[0] - 0.5) < 0.02, "without legs, walking is half as fast (%.1f and %.1f m/s)" % [speeds[0], speeds[2]])
+	check(is_equal_approx(speeds[3], speeds[2]) and player.energy == player.max_energy, "and holding sprint changes nothing, nor uses energy")
+	player.sprint_held = false
+
+	game.hud.hotbar.give(load("res://items/hammer.tres"))
+	var hammer: MeleeWeapon = player.held
+	var times := []
+	for arms: float in [30.0, 0.0]:
+		player.body.left.arms = arms
+		player.energy = player.max_energy
+		player.aim_stick = Vector2.UP
+		await frames(2)
+		player.aim_stick = Vector2.ZERO
+		var took := 0
+		while player.is_swinging() and took < 600:
+			await frames(1)
+			took += 1
+		times.append(took)
+		var zombie := dummy(game, player.global_position - player.global_basis.z * 1.2)
+		var full := zombie.health
+		player.strike(hammer)
+		var share := 1.0 if arms > 0.0 else 0.25
+		check(is_equal_approx(full - zombie.health, hammer.damage * share), "with %d left in the arms, a blow does %d%% of its damage" % [arms, share * 100])
+		zombie.free()
+		await frames(3)
+	check(absf(float(times[1]) / times[0] - 2.0) < 0.1, "without arms a swing takes twice as long (%d and %d frames)" % [times[0], times[1]])
+	check(is_equal_approx(rad_to_deg(gun.max_stray(player.body.keeps("accuracy"))), (10.0 - gun.accuracy / 2.0) * Gun.STRAY_PER_POINT) and gun.max_stray() == steady, "and the gun is half as accurate, but not for good")
+	game.free()
+
+
 func test_vitals() -> void:
 	var game := await new_game()
 	var player: Player = game.player
@@ -2106,7 +2174,7 @@ func test_vitals() -> void:
 	# The backend's file is outside the project, but beside it in the repository.
 	var rules: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../backend/vitals.json")))
 	for part in BodyHealth.PARTS:
-		check(rules.health[part].max == player.body.most[part] and rules.health[part].hit_chance == player.body.hit_chance[part], "the game and the backend agree on the %s" % part)
+		check(rules.health[part].max == player.body.most[part] and rules.health[part].hit_chance == player.body.hit_chance[part] and rules.health[part].get("loses", {}) == player.body.loses.get(part, {}), "the game and the backend agree on the %s" % part)
 	for id in Player.VITALS.slice(1):
 		check(rules[id].max == player.get("max_" + id), "the game and the backend agree on the most %s" % id)
 	check(rules.thirst.loss_per_minute == player.thirst_loss and rules.hunger.loss_per_minute == player.hunger_loss, "and on how fast thirst and hunger go")

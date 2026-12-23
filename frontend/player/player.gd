@@ -194,7 +194,7 @@ func _physics_process(delta: float) -> void:
 	_update_sprint(input != Vector2.ZERO, delta)
 	thirst = maxf(thirst - thirst_loss * delta / 60.0, 0.0)
 	hunger = maxf(hunger - hunger_loss * delta / 60.0, 0.0)
-	var wanted := Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw) * speed
+	var wanted := Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw) * speed * body.keeps("move_speed")
 	if sprinting:
 		wanted *= sprint_boost
 	if is_staggered():
@@ -403,7 +403,7 @@ func shoot() -> void:
 	var from := global_position + Vector3.UP * MUZZLE_HEIGHT
 	var to := _aimed_to(from)
 	# Only sideways: up or down would not show from above.
-	to = from + (to - from).rotated(Vector3.UP, gun.stray())
+	to = from + (to - from).rotated(Vector3.UP, gun.stray(body.keeps("accuracy")))
 	var query := PhysicsRayQueryParameters3D.create(from, to, HIT_MASK)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit:
@@ -487,12 +487,13 @@ func _update_swing(weapon: MeleeWeapon, firing: bool, delta: float) -> void:
 	model.swing_at(_swing - 1 + _swing_time / _swing_part(weapon))
 
 
-## Seconds the current part of the swing takes.
+## Seconds the current part of the swing takes. At half the speed it takes twice as long.
 func _swing_part(weapon: MeleeWeapon) -> float:
+	var seconds := weapon.recovery_time()
 	match _swing:
-		Swing.WINDUP: return weapon.windup_time()
-		Swing.STRIKE: return weapon.strike_time()
-	return weapon.recovery_time()
+		Swing.WINDUP: seconds = weapon.windup_time()
+		Swing.STRIKE: seconds = weapon.strike_time()
+	return seconds / body.keeps("swing_speed")
 
 
 ## Hits the zombies in front of the player, the most squarely faced first.
@@ -521,7 +522,7 @@ func strike(weapon: MeleeWeapon) -> int:
 		# The swing comes round from the right, so it carries them a little to the left.
 		away = (away.normalized() - global_basis.x * 0.35).normalized()
 		var at := zombie.global_position + Vector3.UP * MUZZLE_HEIGHT - away * Zombie.RADIUS * 0.5
-		zombie.take_damage(weapon.damage, away * weapon.knockback(), at)
+		zombie.take_damage(weapon.damage * body.keeps("melee_damage"), away * weapon.knockback(), at)
 		zombie.stagger(weapon.stagger_time(), away * weapon.push())
 		if Blood.current:
 			Blood.current.struck(at, away, -global_basis.x, weapon)
@@ -551,7 +552,7 @@ func _end_swing() -> void:
 func _break_off_swing() -> void:
 	if is_swinging():
 		var weapon: MeleeWeapon = held
-		_cooldown = maxf(_cooldown, weapon.recovery_time())
+		_cooldown = maxf(_cooldown, weapon.recovery_time() / body.keeps("swing_speed"))
 		_end_swing()
 	_swing_asked = 0.0
 
@@ -689,7 +690,7 @@ func vitals() -> Dictionary:
 
 func _update_sprint(moving: bool, delta: float) -> void:
 	var asked := sprint_held if touch_mode else Input.is_action_pressed("sprint")
-	sprinting = asked and moving and not _tired and not is_swinging() and not is_staggered()
+	sprinting = asked and moving and body.keeps("sprint") > 0.0 and not _tired and not is_swinging() and not is_staggered()
 	if sprinting:
 		energy = maxf(energy - sprint_cost * delta, 0.0)
 		_tired = energy == 0.0

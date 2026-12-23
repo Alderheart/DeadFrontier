@@ -328,6 +328,7 @@ func _lay_corpse(place: Dictionary) -> void:
 	corpse.wake_range = fate.randf_range(Corpse.WAKE_RANGE.x, Corpse.WAKE_RANGE.y)
 	corpse.wake_delay = fate.randf_range(Corpse.WAKE_DELAY.x, Corpse.WAKE_DELAY.y)
 	corpse.woke.connect(_raise)
+	corpse.visible = town.shows(corpse.position)
 	add_child(corpse)
 
 
@@ -378,6 +379,8 @@ func _spawn_zombie(at: Vector3, from: RandomNumberGenerator, corpse: Corpse = nu
 		zombie.rises_with = corpse.clip
 		zombie.rises_facing = corpse.rotation.y
 	zombie.position = at
+	# From the first frame, or it would be seen for a moment in a closed building.
+	zombie.visible = town.shows(at)
 	add_child(zombie)
 	zombie.reset_physics_interpolation()
 
