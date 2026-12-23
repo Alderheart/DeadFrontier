@@ -9,6 +9,7 @@ extends Control
 ## straight to Admin.
 
 signal touch_style_picked(id: String)
+signal view_picked(first_person: bool)
 signal opened_changed(open: bool)
 ## The sidebars take up more or less of the screen.
 signal resized_sidebars
@@ -25,6 +26,8 @@ var admin := AdminMenu.new()
 var admin_tab := Sidebar.button("Admin")
 ## Touch control style -> the button that picks it.
 var style_buttons := {}
+## Whether it is first person -> the button that picks that view.
+var view_buttons := {}
 
 var _sidebars := HBoxContainer.new()
 ## The game beside the sidebars. A tap on it closes them.
@@ -78,20 +81,32 @@ func _ready() -> void:
 
 
 func _add_controls() -> void:
-	settings.rows.add_child(Sidebar.heading("Touch controls"))
+	var styles := {}
+	for id: String in TouchControls.STYLES:
+		styles[id] = TouchControls.STYLES[id].name
+	style_buttons = _add_choice("Touch controls", styles, touch_style_picked)
+	view_buttons = _add_choice("View", { false: "From above", true: "First person" }, view_picked)
+
+
+## A row of buttons of which one is pressed. `names` has the text for each value to
+## pick, and `picked` is emitted with the value. Returns the button for each.
+func _add_choice(title: String, names: Dictionary, picked: Signal) -> Dictionary:
+	settings.rows.add_child(Sidebar.heading(title))
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 8)
 	settings.rows.add_child(line)
 	var group := ButtonGroup.new()
-	for id: String in TouchControls.STYLES:
-		var pick := Sidebar.button(TouchControls.STYLES[id].name)
-		pick.name = id
+	var buttons := {}
+	for value: Variant in names:
+		var pick := Sidebar.button(names[value])
+		pick.name = str(value)
 		pick.toggle_mode = true
 		pick.button_group = group
 		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pick.pressed.connect(func() -> void: touch_style_picked.emit(id))
+		pick.pressed.connect(func() -> void: picked.emit(value))
 		line.add_child(pick)
-		style_buttons[id] = pick
+		buttons[value] = pick
+	return buttons
 
 
 ## Settings the game has nothing behind yet. Mark asked for them, to see the menu
@@ -125,6 +140,7 @@ func open() -> void:
 	if is_open():
 		return
 	style_buttons[TouchControls.style].button_pressed = true
+	view_buttons[FirstPerson.wanted].button_pressed = true
 	_sidebars.show()
 	_outside.show()
 	opened_changed.emit(true)

@@ -29,6 +29,14 @@ var drift := 0.0
 ## How the upper body is thrown about by a hit: the axis it bends around, as long as
 ## the angle in radians, in the skeleton's space.
 var jolt := Vector3.ZERO
+## How high the eyes are when the player is seen through them, in the skeleton's space,
+## or else 0. The upper body then turns around them by `pitch` radians, so that the arms
+## stay where they are on the screen, and the head stays behind them.
+var eyes := 0.0
+var pitch := 0.0
+## How far each arm then moves to show what is in hand, in the skeleton's space.
+var raised_right := Vector3.ZERO
+var raised_left := Vector3.ZERO
 ## True while the player stands still.
 var standing := true
 ## Steps taken to turn on the spot.
@@ -64,6 +72,8 @@ func _process_modification_with_delta(delta: float) -> void:
 		var up := sin(_time * 2.3 + 2.0) * 0.6 + sin(_time * 4.37) * 0.4
 		var by := Basis(Vector3.UP, side * DRIFT * drift) * Basis(Vector3.RIGHT, up * DRIFT * 0.6 * drift)
 		_turn(skeleton, skeleton.find_bone("chest"), by)
+	if eyes > 0.0:
+		_follow_eyes(skeleton)
 
 	if standing and _planted == 0.0:
 		for i in 2:
@@ -72,6 +82,28 @@ func _process_modification_with_delta(delta: float) -> void:
 	_planted = move_toward(_planted, float(standing), PLANT_SPEED * delta)
 	if _planted > 0.0:
 		_step(skeleton, delta)
+
+
+func _follow_eyes(skeleton: Skeleton3D) -> void:
+	var chest := skeleton.find_bone("chest")
+	var pose := skeleton.get_bone_global_pose(chest)
+	var turn := Basis(Vector3.UP, twist)
+	var middle := Vector3(0, eyes, 0)
+	var tilt := Basis(turn * Vector3.RIGHT, pitch)
+	pose.origin = middle + tilt * (pose.origin - middle)
+	pose.basis = tilt * pose.basis
+	skeleton.set_bone_global_pose(chest, pose)
+	for arm: Array in [["upper_arm_R", raised_right], ["upper_arm_L", raised_left]]:
+		var bone := skeleton.find_bone(arm[0])
+		var shoulder := skeleton.get_bone_global_pose(bone)
+		shoulder.origin += tilt * turn * arm[1]
+		skeleton.set_bone_global_pose(bone, shoulder)
+	# On a run the body leans, which would bring the face in front of the eyes.
+	var head := skeleton.find_bone("head")
+	var straight := skeleton.get_bone_global_rest(head)
+	straight.origin = middle + tilt * turn * (straight.origin - middle)
+	straight.basis = tilt * turn * straight.basis
+	skeleton.set_bone_global_pose(head, straight)
 
 
 ## Where the animation has a foot, in the world as drawn this frame.

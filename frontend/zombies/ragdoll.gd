@@ -31,6 +31,10 @@ const SITTING := 0.45
 ## The later pushes let it through whatever is in its way.
 const MAX_TOPPLES := 6
 const TOPPLES_BLOCKED := 2
+## After this many, its arms and legs no longer touch the floor either, since only they
+## can still be propping it up. They may sink in a little.
+const TOPPLES_PROPPED := 4
+const LIMBS: Array[String] = ["upper_arm_R", "forearm_R", "upper_arm_L", "forearm_L", "thigh_R", "shin_R", "thigh_L", "shin_L"]
 ## The first push is this fast, in m/s, and each one after that so much faster. The
 ## first comes after so many seconds on its feet, and then one every so many.
 const TOPPLE_SPEED := 2.5
@@ -231,14 +235,14 @@ func _physics_process(delta: float) -> void:
 	for body: RigidBody3D in _bodies.values():
 		fastest = maxf(fastest, body.linear_velocity.length())
 	_still = _still + delta if fastest < STILL_SPEED else 0.0
-	var over := _still >= STILL_TIME or _age >= MAX_FALL_TIME
-	# A body that lies still is looked at right away. One still moving gets its time.
-	if _topples < MAX_TOPPLES and (_still >= STILL_TIME or _age >= _next_topple):
-		_next_topple = _age + TOPPLE_INTERVAL
-		if is_upright():
-			_topple()
-			return
-	if over and (_topples == 0 or _still >= STILL_TIME or _age >= _next_topple):
+	var still := _still >= STILL_TIME
+	# One that lies still is looked at right away. One still moving gets its time.
+	if not still and _age < _next_topple:
+		return
+	_next_topple = _age + TOPPLE_INTERVAL
+	if _topples < MAX_TOPPLES and is_upright():
+		_topple()
+	elif still or _age >= MAX_FALL_TIME:
 		_settle()
 
 
@@ -275,7 +279,7 @@ func _topple() -> void:
 	for body: RigidBody3D in _bodies.values():
 		body.sleeping = false
 		if _topples > TOPPLES_BLOCKED:
-			body.collision_mask = FLOOR_LAYER
+			body.collision_mask = 0 if _topples > TOPPLES_PROPPED and String(body.name) in LIMBS else FLOOR_LAYER
 	for bone: String in ["head", "chest"]:
 		_bodies[bone].linear_velocity = way * speed
 
