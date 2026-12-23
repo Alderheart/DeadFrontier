@@ -23,6 +23,7 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 | `zombies/types/` | One `.tres` file for each type of zombie, with its stats |
 | `guns/` | One `.tres` file and icon for each gun, the code they share, the flash and the bullet trail |
 | `guns/models/` | Guns as held in the hand |
+| `gear/` | What can be worn: one `.tres` file and icon each, and the code they share |
 | `items/` | What all items share, and items that are not guns |
 | `items/models/` | Items that are not guns, as held in the hand |
 | `map/` | The world as a whole: what is where, chunks, streaming, paths |

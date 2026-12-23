@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d0cohw2dnuky4"
-path="res://.godot/imported/inventory_panel.png-33e5a32de269c5030f86c536b7ed4dcf.ctex"
+uid="uid://dwx1edpp0cm7e"
+path="res://.godot/imported/vest.png-58afe47a9179cb1e95c591f7673ad1ca.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://ui/inventory_panel.png"
-dest_files=["res://.godot/imported/inventory_panel.png-33e5a32de269c5030f86c536b7ed4dcf.ctex"]
+source_file="res://gear/vest.png"
+dest_files=["res://.godot/imported/vest.png-58afe47a9179cb1e95c591f7673ad1ca.ctex"]
 
 [params]
 

@@ -87,7 +87,7 @@ func show_category(title: String) -> void:
 func _add_items(page: VBoxContainer) -> void:
 	_items = Item.all()
 	var grids := {}
-	for title: String in ["Guns", "Melee", "Other"]:
+	for title: String in ["Guns", "Melee", "Gear", "Other"]:
 		var words := heading(title)
 		var grid := GridContainer.new()
 		grid.columns = 2
@@ -110,7 +110,7 @@ func _add_items(page: VBoxContainer) -> void:
 		pick.custom_minimum_size.y = 80
 		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pick.pressed.connect(item_picked.emit.bind(item))
-		grids["Guns" if item is Gun else "Melee" if item is MeleeWeapon else "Other"].add_child(pick)
+		grids["Guns" if item is Gun else "Melee" if item is MeleeWeapon else "Gear" if item is Gear else "Other"].add_child(pick)
 		item_buttons[item.id] = pick
 	for grid: GridContainer in grids.values():
 		if grid.get_child_count() == 0:

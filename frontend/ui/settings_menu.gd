@@ -19,7 +19,7 @@ const GEAR := preload("res://ui/gear.png")
 ## Between the minimap and the gear.
 const GEAR_GAP := 6.0
 
-var gear := TextureButton.new()
+var open_button := TextureButton.new()
 var settings := Sidebar.new("Settings", WIDTH)
 var admin := AdminMenu.new()
 var admin_tab := Sidebar.button("Admin")
@@ -47,16 +47,16 @@ func _ready() -> void:
 	add_child(_outside)
 
 	# Over the game's part of the screen, so the button that opens also closes.
-	gear.name = "Gear"
-	gear.texture_normal = GEAR
-	gear.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	gear.ignore_texture_size = true
-	gear.stretch_mode = TextureButton.STRETCH_SCALE
-	gear.focus_mode = Control.FOCUS_NONE
-	gear.size = GEAR.get_size() * TouchControls.PIXEL
-	gear.position = Minimap.CORNER + Vector2(0, Minimap.SIZE + GEAR_GAP)
-	gear.pressed.connect(toggle)
-	add_child(gear)
+	open_button.name = "Gear"
+	open_button.texture_normal = GEAR
+	open_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	open_button.ignore_texture_size = true
+	open_button.stretch_mode = TextureButton.STRETCH_SCALE
+	open_button.focus_mode = Control.FOCUS_NONE
+	open_button.size = GEAR.get_size() * TouchControls.PIXEL
+	open_button.position = Minimap.CORNER + Vector2(0, Minimap.SIZE + GEAR_GAP)
+	open_button.pressed.connect(toggle)
+	add_child(open_button)
 
 	_sidebars.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
 	_sidebars.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -165,7 +165,7 @@ func _input(event: InputEvent) -> void:
 	_fingers[event.index] = true
 	if not others:
 		return
-	var ways := { gear: toggle, settings.close_button: close, admin.close_button: show_admin.bind(false),
+	var ways := { open_button: toggle, settings.close_button: close, admin.close_button: show_admin.bind(false),
 			admin_tab: func() -> void: show_admin(not admin.visible) }
 	for button: BaseButton in ways:
 		if button.is_visible_in_tree() and button.get_global_rect().has_point(event.position):

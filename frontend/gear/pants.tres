@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="Gear" format=3]
+
+[ext_resource type="Script" path="res://gear/gear.gd" id="1"]
+[ext_resource type="Texture2D" path="res://gear/pants.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = "pants"
+name = "Pants"
+icon = ExtResource("2")
+cells = Vector2i(2, 3)
+worn_as = "pants"
+room = Vector2i(4, 1)
