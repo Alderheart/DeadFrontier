@@ -48,7 +48,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Rugs in bedrooms and living rooms are flat sprites on the ground, not models.
 - Each kind of furniture lists the room types it can stand in, and rooms are laid out procedurally from the seed. Couches come in many variations. Other kinds of room stay empty for now.
 - The inside of a building stays dark until the player goes in.
-- **Buildings with two or more floors show all of them from outside**, until the player goes in. Only walls for now; roofs come later.
+- **Buildings with two or more floors show all of them from outside**, until the player goes in. Only walls for now; roofs come later. The walls are seamless: no gaps at corners, and no line or step between floors.
 - OpenFreeMap is the base map, with Overture's details layered on top.
 - For testing, Illinois and North Carolina are loaded ahead of time.
 
@@ -72,23 +72,28 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 ## Guns
 
-- Weapons come in seven categories, each filling a niche: pistols, melee, shotguns, rifles, SMGs, snipers and machine guns. SMGs, snipers and machine guns start mid-game. The plan, and what is not built yet, is in [weapons.md](weapons.md).
+- Weapons come in seven categories, each filling a niche: pistols, melee, shotguns, rifles, SMGs, snipers and machine guns. Melee is there from the start, shotguns and rifles come in the early game, and SMGs, snipers and machine guns mid-game. The plan, and what is not built yet, is in [weapons.md](weapons.md).
 - The backend holds each gun's stats and serves them to the game: name, type, damage, magazine size, power, accuracy and ammo type. How fast it fires and reloads and how far it is heard are there too, since the admin site.
 - The guns so far are the Beretta 21A Bobcat (.22 LR, power 1), the M1911 (.45, power 3) and the Glock 19 (9mm, power 2). Magazines are the size of the real ones. Mark will come back to damage.
 - **The Bobcat is the first pistol on the tier list**, the cheap and common one. The list is in [weapons.md](weapons.md#pistol-tiers).
 - Power goes from 1 to 10. It is how hard a shot knocks zombies back, and also how big the muzzle flash is and how thick the bullet trail is. The trail varies only slightly: none may look thick.
 - A shot has two parts: a muzzle flash at the gun, and a trail that flies ahead as a short moving line. The trail is not a ray across the screen, and not a physics object.
+- Weapons and ammo can be found, and also bought with a currency. Neither is built, and Mark has yet to design the progression system.
 
 ## Melee
 
 - **A swing has weight, as in Dark Souls**: a brief wind-up, the swing, and a finishing movement. Never one hitting animation on repeat.
-- The backend holds each melee weapon's stats too, among them length, weight and damage type (blunt or sharp).
+- The backend holds each melee weapon's stats too, among them power, length, weight and damage type (blunt or sharp).
+- **Swings use the energy bar**, the same one as sprinting.
+- **Melee makes noise that zombies hear**, always less than a gun, and blunt more than sharp.
 
 ## Screen
 
 - **Top middle: four narrow bars, for health, energy, thirst and hunger.** The backend keeps track of all four.
 - Bottom middle: the hotbar. Two weapon slots, one above the other; to their right two slots called **Hands**, for things that are **not** weapons; to the right of those a bag, drawn without a background, that opens the inventory.
 - The inventory is laid out like Tarkov's, and has no background. Tabs at the top: Inventory and Health. On the left a grey, placeholder human body.
+- **The player is a man or a woman, and what is worn shows on the body.** With nothing on, he is in underwear and she in a bra and shorts.
+- Jeans come in any shade from light blue through blue to black, cargo pants in dark green, gray and black, and T-shirts in any color.
 - There are slots to wear a backpack, a vest, a jacket, a shirt and pants. **All room to carry things comes from what is worn**; there is no bag of its own.
 - **Pockets do not connect.** Jeans have two pockets of 2x2 and cargo pants four, and nothing can lie across two of them. T-shirts have no room.
 - **Jeans and cargo pants take 3% off the damage the player gets, and a T-shirt 1%.** The backend holds these numbers.
@@ -144,21 +149,23 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Ammo is unlimited for now; reloading only costs time. Mark's [weapon plan](weapons.md) replaces this with ammo that has weight and cost. An empty hotbar slot cannot fire.
 - Zombies use stairs, both ways. Bullets pass over stair railings.
 - Inside a building, only the floor the player is on is shown.
-- From outside, no building is taller than the three floors that can be climbed inside, even where the real one is. Parts of a house that have only a ground floor stay low. A thin dark line marks where floors meet.
+- From outside, no building is taller than the three floors that can be climbed inside, even where the real one is. Parts of a house that have only a ground floor stay low.
 - A female zombie has 18 health and a male 35. She is also drawn 6% shorter.
 - A fat male has 70 health and a fat female 45: four and three hits from the M1911. One zombie in five is fat. They are as fast as the others.
 - The player starts with the Bobcat. It kills a male zombie in four hits and a female in two. The M1911 takes two and one. The Glock 19 takes three and two, and a full one kills the most before reloading. Ammo type does nothing yet.
 - Zombies hear the Bobcat from 18 m, and the other two from 25 m, because a .22 is quieter.
 - Accuracy goes from 1 to 10 and sets how far a shot can stray to either side of the aim; at 10 it never does. The Bobcat has 5, for its short barrel, the M1911 6 and the Glock 19 7: none misses up close. Moving, sprinting and firing fast do not change it.
 - A swing is started the way a shot is, in both touch styles, and holding on swings again after each recovery. Once the strike starts, the player cannot turn until it is over, and the player walks slowly throughout.
-- Swings use the same energy bar as sprinting, which does not refill during them. A player who runs out must rest before swinging or sprinting again.
+- Energy does not refill during swings. A player who runs out must rest before swinging or sprinting again.
 - Thirst and hunger run down with time, a full bar in 25 and 40 minutes. For now nothing happens when they are empty, and there is nothing to eat or drink.
 - Reloading the page carries on with the same health, energy, thirst and hunger. A new run after dying, or going to another place, starts with all four full.
 - The four bars stand in one row on phones, and in two rows of two on screens that are less wide, where the gun panel is in the way.
-- Melee makes no noise that zombies hear, and guns stagger zombies only to break off an attack, for a moment.
+- The hammer is heard from 12 m, and only when it hits a zombie; a swing through the air is silent.
+- Guns stagger zombies only to break off an attack, for a moment.
 - Any hit breaks off a zombie's attack until its claws land: a shot as well as a blow. Its strike misses a player who has stepped back or aside, or is behind a wall.
 - A staggered player is pushed back, loses the swing, and cannot attack, reload or sprint until it is over. For 0.7 seconds after that, more hits hurt but do not stagger, so that a crowd cannot hold the player for good.
 - Damage, attack time and stagger: woman 8, 0.9 s, 0.25 s; man 13, 1.2 s, 0.35 s; fat woman 18, 1.5 s, 0.5 s; fat man 26, 1.9 s, 0.65 s. Slower is only about the attack: they all walk as fast as before.
+- A melee weapon's power is on the guns' scale, and also sets how far a zombie that lives is pushed. The hammer's is 3.3, which keeps it as it was.
 - The hammer does 20 damage: two hits for a male zombie, one for a female. Blunt weapons stagger for longer; sharp ones can hit three zombies a swing instead of two.
 - An item given in the admin menu is worn or goes in the hotbar if a slot for it is free, or else in the first room there is. A weapon that gets a slot is taken in hand. When all is full, nothing is given.
 - A new run starts wearing a backpack, jacket, T-shirt and jeans. Protection of what is worn adds up, so that is 4%. Other gear protects from nothing yet. How much room each gives, and how much each takes when carried, are our numbers.
@@ -179,5 +186,4 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Bodies stay for 20 seconds and then sink away, with at most 20 lying about.
 - "Clear zombies" in the Admin menu leaves no bodies.
 - Blood is red, and stays on the ground for 14 seconds. The pool under a body stays as long as the body. A shot sprays out of the zombie's back. A blunt blow bursts wide and coarse, and a sharp one throws a fine arc along the swing. A death spatters all the way round.
-- Melee has no power of its own, so its blood goes by how hard the weapon throws a body.
 - Blood nearly stands still for the moment a melee blow lands, along with the swing. The player does not bleed.

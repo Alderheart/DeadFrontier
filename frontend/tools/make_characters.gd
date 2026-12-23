@@ -9,8 +9,14 @@ extends SceneTree
 ## Characters are 1.8 m tall and face -Z. Edit shapes and colours in `_player`
 ## and `_zombie_...`, and movement in the `..._pose` functions.
 
-## The folder for what a character holds, by its name in the model.
-const HELD := { "Pistol": "res://guns/models", "Hammer": "res://items/models" }
+## The folder for the texture of what a character holds or wears, by its name in the
+## model.
+const PART_FOLDERS := {
+	"Pistol": "res://guns/models", "Hammer": "res://items/models",
+	"Backpack": "res://player/clothes", "Vest": "res://player/clothes", "Jacket": "res://player/clothes",
+	"Pants": "res://player/clothes", "Boots": "res://player/clothes",
+	"Jeans": "res://player/clothes", "Cargo_pants": "res://player/clothes", "Tshirt": "res://player/clothes",
+}
 
 const Sculptor := preload("res://tools/model_sculptor.gd")
 
@@ -49,6 +55,7 @@ const RISING_KEYS := 24
 const SKIN := ["8a5a40", "a8714f", "c58d67", "dba67e", "ebbf98"]
 const GREY_HAIR := ["3f3b38", "5b5652", "7a746e", "98918a"]
 const HAIR := ["23160f", "33211a", "463024", "5c4030"]
+const LONG_HAIR := ["3a1f14", "55301c", "734527", "8f5c36"]
 const JACKET := ["1c3a63", "254d82", "2f62a3", "3f79c0", "5b95d8"]
 const JACKET_TRIM := ["131f33", "1b2c47", "24395a"]
 const LEATHER := ["2e2018", "412d21", "573d2c", "6d4f39"]
@@ -59,6 +66,11 @@ const RUBBER_GRIP := ["5e1716", "7d201d", "9c2b25"]
 const STEEL := ["4b515b", "69717d", "8b939e", "b0b7bf", "d2d7db"]
 const METAL := ["1d1f24", "2b2e35", "3d424b", "5a606b"]
 # Dead skin, his and hers.
+const UNDERWEAR := ["34383f", "444951", "565c65", "69707a"]
+const WAISTBAND := ["a3a6a8", "bcbfc0"]
+## Cloth that the game tints with the garment's own colour.
+const PALE := ["a6a6a6", "bcbcbc", "d2d2d2", "e6e6e6", "ffffff"]
+const WEBBING := ["22261f", "2f352a", "3d4436", "4d5545"]
 const PALLID := ["66524a", "85695c", "a28475", "bb9f8e", "cfb8a6"]
 const ASHEN := ["65544e", "836e65", "9f887c", "b8a194", "ccb8aa"]
 const BRUISE := ["3b2a30", "54404a", "6d555c", "856a6c"]
@@ -132,32 +144,69 @@ func _between(a: String, b: String) -> Dictionary:
 
 # --- The player ---
 
+## The bodies wear only underwear. Clothes are meshes of their own over them, one for
+## each slot, so any mix can be worn. Everything is cut to the same outlines, a
+## little further out for each layer: body, shirt or pants, jacket, vest. Keep the
+## heights of a layer's rings where they are in the one below, so that both bend the
+## same and nothing pokes through.
 func _player() -> void:
-	var s := Sculptor.new()
-	var jacket := func(p: Vector3, n: Vector3, noise: float) -> Color:
-		if p.y < 0.92:
-			return _shade(JACKET_TRIM, 0.5, noise)
-		if p.y > 1.42 and n.y < 0.95:
-			return _shade(JACKET_TRIM, 0.7, noise) # collar
-		if n.z < 0.3 and absf(absf(p.x) - 0.115) < 0.022 and p.y > 1.1:
-			return _shade(LEATHER, 0.6, noise) # backpack straps
-		if n.z < -0.5 and absf(p.x) < 0.017:
-			return _shade(METAL, 0.8, noise) # zip
-		if n.z < -0.4 and absf(p.y - 1.03) < 0.017 and absf(p.x) > 0.05:
-			return _shade(JACKET_TRIM, 0.6, noise) # pockets
-		return _shade(JACKET, 0.3 + (p.y - 0.9) * 0.75, noise)
-	_torso(s, [[0.84, 0.200, 0.145, 0.140], [0.96, 0.172, 0.120, 0.115], [1.08, 0.150, 0.105, 0.100],
-		[1.24, 0.185, 0.130, 0.115], [1.36, 0.200, 0.125, 0.115], [1.43, 0.135, 0.085, 0.095], [1.49, 0.075, 0.070, 0.075]], jacket)
+	var gun := Sculptor.new()
+	_pistol(gun)
+	var hammer := Sculptor.new()
+	_hammer(hammer)
+	var parts := {"Woman": _woman(), "Pants": _pants(), "Jeans": _jeans(), "Cargo_pants": _cargo_pants(), "Boots": _boots(),
+		"Tshirt": _tshirt(), "Jacket": _jacket(), "Vest": _vest(),
+		"Backpack": _backpack(), "Pistol": gun, "Hammer": hammer}
 
-	var face := func(p: Vector3, n: Vector3, noise: float) -> Color:
+	var animations := {}
+	animations["idle-loop"] = _animate(2.8, func(t: float) -> Dictionary: return _player_idle_pose(t))
+	# One of each for every way the player can move while aiming ahead, clockwise
+	# from forward. "run_aim" is for shooting on the run.
+	for i in 8:
+		var way := deg_to_rad(i * 45.0)
+		animations["walk_%d-loop" % (i * 45)] = _animate(1.0, _player_walk_pose.bind(way))
+		animations["run_%d-loop" % (i * 45)] = _animate(1.0, _player_run_pose.bind(way, false))
+		animations["run_aim_%d-loop" % (i * 45)] = _animate(1.0, _player_run_pose.bind(way, true))
+	# The clips above hold a gun. These are the arms alone, laid over them for
+	# everything else. They keep step with the legs.
+	for grip: String in ["melee", "empty"]:
+		animations["arms_%s_idle-loop" % grip] = _animate(2.8, _player_arms_pose.bind(grip, "idle"), KEYS_PER_LOOP, ARM_BONES)
+		for gait: String in ["walk", "run"]:
+			animations["arms_%s_%s-loop" % [grip, gait]] = _animate(1.0, _player_arms_pose.bind(grip, gait), KEYS_PER_LOOP, ARM_BONES)
+	# One second for each part of a swing: winding up, striking and recovering.
+	# PlayerModel plays each at the pace of the weapon in hand.
+	animations["melee_swing"] = _animate(3.0, _player_swing_pose, 60, ["spine", "chest", "head"] + ARM_BONES)
+	animations["die"] = _animate(DYING_SECONDS, _player_dying_pose, 40)
+	_save("player", _man(), animations, parts, "res://player")
+
+
+func _man() -> Sculptor:
+	var s := Sculptor.new()
+	var torso := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if p.y < 0.955:
+			return _shade(WAISTBAND, 0.5, noise) if p.y > 0.925 else _shade(UNDERWEAR, 0.45, noise)
+		var light := 0.62
+		if n.z < -0.4:
+			# Chest and stomach, in a few flat shadows.
+			if p.y > 1.19 and p.y < 1.215 and absf(p.x) > 0.02 and absf(p.x) < 0.12:
+				light = 0.42
+			elif absf(p.x) < 0.013 and p.y < 1.36:
+				light = 0.45
+			elif p.y > 1.215 and p.y < 1.34:
+				light = 0.70
+		elif n.z > 0.4 and absf(p.x) < 0.013:
+			light = 0.47 # spine
+		return _shade(SKIN, light, noise, 0.2)
+	_torso(s, [[0.80, 0.105, 0.085, 0.085], [0.88, 0.158, 0.104, 0.118], [0.96, 0.150, 0.100, 0.100], [1.08, 0.137, 0.091, 0.087],
+		[1.24, 0.172, 0.117, 0.103], [1.36, 0.186, 0.111, 0.104], [1.43, 0.120, 0.072, 0.083], [1.49, 0.062, 0.058, 0.064]], torso)
+	_head(s, func(p: Vector3, n: Vector3, noise: float) -> Color:
 		if n.z < -0.5 and absf(p.y - 1.655) < 0.016 and absf(absf(p.x) - 0.045) < 0.017:
 			return Color("1b1412") # eyes
 		if n.z < -0.4 and absf(p.y - 1.565) < 0.015 and absf(p.x) < 0.032:
 			return _shade(SKIN, 0.1, noise) # mouth
 		if p.y < 1.58:
-			return _shade(SKIN, 0.38, noise) # stubble
-		return _shade(SKIN, 0.7, noise)
-	_head(s, face)
+			return _shade(SKIN, 0.38 if p.y > 1.51 else 0.55, noise) # stubble
+		return _shade(SKIN, 0.7, noise))
 	var hair := func(p: Vector3, _n: Vector3, noise: float) -> Color:
 		return _shade(HAIR, 0.3 + (p.y - 1.62) * 1.9, noise, 0.6)
 	var head := _on("head")
@@ -170,7 +219,212 @@ func _player() -> void:
 	s.spike(PackedVector3Array([Vector3(-0.02, 1.72, -0.10), Vector3(0.09, 1.72, -0.09), Vector3(0.05, 1.81, -0.05)]), Vector3(0.075, 1.77, -0.155), head, hair)
 	s.spike(PackedVector3Array([Vector3(-0.09, 1.72, -0.09), Vector3(0.02, 1.73, -0.10), Vector3(-0.03, 1.81, -0.05)]), Vector3(-0.035, 1.79, -0.15), head, hair)
 	s.spike(PackedVector3Array([Vector3(-0.06, 1.78, 0.02), Vector3(0.05, 1.78, 0.02), Vector3(0.0, 1.77, 0.11)]), Vector3(0.015, 1.865, 0.09), head, hair)
+	_bare_limbs(s, 0.88, 0.89, 1.0, 0.70)
+	return s
 
+
+func _woman() -> Sculptor:
+	var s := Sculptor.new()
+	var torso := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if p.y < 0.975:
+			return _shade(WAISTBAND, 0.5, noise) if p.y > 0.945 else _shade(UNDERWEAR, 0.45, noise)
+		# A plain sports bra: a wide band with two straps.
+		if p.y > 1.15 and p.y < 1.315 or p.y >= 1.315 and p.y < 1.45 and absf(absf(p.x) - 0.070) < 0.020:
+			return _shade(WAISTBAND, 0.2, noise) if p.y < 1.175 else _shade(UNDERWEAR, 0.6, noise)
+		if n.z > 0.4 and absf(p.x) < 0.013:
+			return _shade(SKIN, 0.52, noise, 0.2) # spine
+		return _shade(SKIN, 0.68, noise, 0.2)
+	_torso(s, [[0.80, 0.108, 0.085, 0.092], [0.88, 0.162, 0.103, 0.121], [0.96, 0.146, 0.094, 0.103], [1.08, 0.108, 0.076, 0.078],
+		[1.24, 0.140, 0.112, 0.092], [1.36, 0.160, 0.088, 0.098], [1.43, 0.102, 0.060, 0.078], [1.49, 0.052, 0.048, 0.054]], torso)
+	_head(s, func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.z < -0.5 and absf(p.y - 1.655) < 0.016 and absf(absf(p.x) - 0.045) < 0.017:
+			return Color("1b1412") # eyes
+		if n.z < -0.4 and absf(p.y - 1.560) < 0.012 and absf(p.x) < 0.026:
+			return Color("a9655a") # mouth
+		return _shade(SKIN, 0.55 if p.y < 1.55 else 0.75, noise, 0.2))
+	var head := _on("head")
+	var hair := func(p: Vector3, _n: Vector3, noise: float) -> Color:
+		return _shade(LONG_HAIR, 0.25 + (p.y - 1.55) * 2.0, noise, 0.6)
+	# Swept back into a ponytail, short enough to clear a backpack.
+	s.loft([
+		[_tilted(Sculptor.octagon(1.60, 0.106, -0.025, 0.122), 0.0), head],
+		[_tilted(Sculptor.octagon(1.71, 0.115, 0.095, 0.135), 0.30), head],
+		[_tilted(Sculptor.octagon(1.78, 0.100, 0.100, 0.114), 0.15), head],
+		[_tilted(Sculptor.octagon(1.818, 0.050, 0.052, 0.056), 0.08), head]], hair)
+	s.loft([
+		[_shifted(Sculptor.octagon(1.690, 0.040, 0.034, 0.034), 0.175), head],
+		[_shifted(Sculptor.octagon(1.745, 0.052, 0.045, 0.045), 0.165), head],
+		[_shifted(Sculptor.octagon(1.785, 0.028, 0.030, 0.030), 0.125), head]], hair)
+	for lock: Array in [
+			[Vector3(0.0, 1.70, 0.175), 0.046, Vector3(0.012, 1.49, 0.215)],
+			[Vector3(-0.088, 1.70, -0.045), 0.026, Vector3(-0.112, 1.55, -0.075)],
+			[Vector3(0.088, 1.70, -0.045), 0.026, Vector3(0.112, 1.55, -0.075)],
+			[Vector3(0.030, 1.765, -0.085), 0.036, Vector3(-0.072, 1.700, -0.130)]]:
+		_lock(s, lock, hair)
+	_bare_limbs(s, 0.74, 0.86, 0.86, 0.64)
+	return s
+
+
+## Bare arms, hands, legs and feet, with the underwear's legs down to `hem`.
+func _bare_limbs(s: Sculptor, arms: float, legs: float, hands: float, hem: float) -> void:
+	var skin := func(p: Vector3, _n: Vector3, noise: float) -> Color:
+		return _shade(SKIN, 0.62 if p.y > 0.12 else 0.52, noise, 0.2)
+	for side: String in SIDES:
+		_arm(s, side, skin, arms, 0.86, 1.415) # lower at the shoulder, to stay inside sleeves
+		_fist(s, side, skin, hands)
+		_leg(s, side, func(p: Vector3, n: Vector3, noise: float) -> Color:
+			if p.y > hem:
+				return _shade(UNDERWEAR, 0.45, noise)
+			if absf(p.y - 0.49) < 0.03 and n.z < -0.2:
+				return _shade(SKIN, 0.48, noise, 0.2) # knees
+			return skin.call(p, n, noise), legs)
+		var x: float = SIDES[side] * 0.095
+		var foot := _on("foot." + side)
+		s.loft([
+			[Sculptor.octagon(0.005, 0.040, 0.155, 0.055, x), foot],
+			[Sculptor.octagon(0.035, 0.046, 0.162, 0.060, x), foot],
+			[Sculptor.octagon(0.075, 0.042, 0.100, 0.058, x), foot],
+			[Sculptor.octagon(0.130, 0.040, 0.046, 0.052, x), foot]], func(p: Vector3, n: Vector3, noise: float) -> Color:
+				if p.z < -0.125 and posmod(int((p.x + 1.0) * 40.0), 2) == 0:
+					return _shade(SKIN, 0.38, noise, 0.2) # between the toes
+				return skin.call(p, n, noise))
+
+
+func _pants() -> Sculptor:
+	var s := Sculptor.new()
+	_seat(s, func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if p.y > 0.95:
+			return _shade(METAL, 0.9, noise) if n.z < -0.5 and absf(p.x) < 0.02 else _shade(LEATHER, 0.4, noise) # belt
+		return _shade(TROUSERS, 0.65, noise))
+	for side: String in SIDES:
+		var trousers := func(p: Vector3, n: Vector3, noise: float) -> Color:
+			if absf(p.y - 0.49) < 0.055 and n.z < -0.2:
+				return _shade(LEATHER, 0.75, noise) # knee pads
+			if n.x * SIDES[side] > 0.5 and p.y > 0.62 and p.y < 0.76:
+				return _shade(TROUSERS, 0.2, noise) # thigh pocket
+			return _shade(TROUSERS, 0.35 + p.y * 0.45, noise)
+		_leg(s, side, trousers, 1.0)
+	return s
+
+
+## Worn with any trousers, since there is no slot for shoes.
+func _boots() -> Sculptor:
+	var s := Sculptor.new()
+	for side: String in SIDES:
+		var boot := func(p: Vector3, _n: Vector3, noise: float) -> Color:
+			if p.y < 0.03:
+				return _shade(RUBBER, 0.5, noise)
+			return _shade(LEATHER, 0.45 + p.y * 2.0, noise)
+		_boot(s, side, boot, true, true)
+	return s
+
+
+## The seat of a pair of trousers, a little out from the hips.
+func _seat(s: Sculptor, paint: Callable) -> void:
+	_torso(s, [[0.80, 0.116, 0.094, 0.096], [0.88, 0.169, 0.114, 0.130], [0.96, 0.159, 0.108, 0.110], [0.985, 0.155, 0.106, 0.106]], paint)
+
+
+## Worn pale down the front of the thighs, with hems that fall over the boots.
+func _jeans() -> Sculptor:
+	var s := Sculptor.new()
+	_seat(s, func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if p.y > 0.955:
+			return _shade(PALE, 0.05 if absf(absf(p.x) - 0.10) < 0.013 else 0.6, noise) # belt loops
+		if n.z > 0.4 and p.y > 0.85 and absf(absf(p.x) - 0.075) < 0.045 and (p.y > 0.915 or absf(absf(p.x) - 0.075) > 0.030):
+			return _shade(PALE, 0.1, noise) # the edges of the back pockets
+		return _shade(PALE, 0.45, noise))
+	for side: String in SIDES:
+		var x: float = SIDES[side] * 0.095
+		var at := func(y: float, w: float, d: float, z := 0.0) -> PackedVector3Array:
+			return Sculptor.hexagon(Vector3(x, y, z), w, d)
+		s.loft([
+			[at.call(0.94, 0.066, 0.073), _on("thigh." + side)],
+			[at.call(0.80, 0.081, 0.089), _on("thigh." + side)],
+			[at.call(0.55, 0.066, 0.073), _on("thigh." + side)],
+			[at.call(0.49, 0.064, 0.072, -0.004), _between("thigh." + side, "shin." + side)],
+			[at.call(0.43, 0.063, 0.071), _on("shin." + side)],
+			[at.call(0.30, 0.065, 0.075, 0.010), _on("shin." + side)],
+			[at.call(0.20, 0.077, 0.094, 0.004), _on("shin." + side)],
+			[at.call(0.085, 0.078, 0.098, 0.004), _on("shin." + side)]], func(p: Vector3, n: Vector3, noise: float) -> Color:
+				if p.y < 0.11 or absf(n.x) > 0.6 and absf(p.z) < 0.013:
+					return _shade(PALE, 0.1, noise) # hems and side seams
+				if n.z < -0.3 and p.y > 0.42 and p.y < 0.80:
+					return _shade(PALE, 0.95 if absf(p.x - x) < 0.035 else 0.7, noise)
+				return _shade(PALE, 0.42, noise))
+	return s
+
+
+## Loose, tucked into the boots, with a bulging pocket on each thigh.
+func _cargo_pants() -> Sculptor:
+	var s := Sculptor.new()
+	_seat(s, func(p: Vector3, _n: Vector3, noise: float) -> Color:
+		return _shade(PALE, 0.15 if p.y > 0.955 else 0.6, noise))
+	for side: String in SIDES:
+		var out: float = SIDES[side]
+		var x := out * 0.095
+		var thigh := _on("thigh." + side)
+		var shin := _on("shin." + side)
+		var at := func(y: float, w: float, d: float, z := 0.0) -> PackedVector3Array:
+			return Sculptor.hexagon(Vector3(x, y, z), w, d)
+		s.loft([
+			[at.call(0.94, 0.069, 0.076), thigh],
+			[at.call(0.80, 0.088, 0.096), thigh],
+			[at.call(0.55, 0.078, 0.086), thigh],
+			[at.call(0.49, 0.073, 0.082, -0.004), _between("thigh." + side, "shin." + side)],
+			[at.call(0.43, 0.075, 0.082), shin],
+			[at.call(0.27, 0.080, 0.088, 0.008), shin],
+			[at.call(0.19, 0.058, 0.064, 0.002), shin],
+			[at.call(0.12, 0.046, 0.050, 0.002), shin]], func(p: Vector3, n: Vector3, noise: float) -> Color:
+				if absf(p.y - 0.545) < 0.013 or absf(p.y - 0.42) < 0.013:
+					return _shade(PALE, 0.1, noise) # seams round a doubled knee
+				if n.z < -0.3 and p.y > 0.43 and p.y < 0.54:
+					return _shade(PALE, 0.85, noise)
+				return _shade(PALE, 0.6 - 0.3 * float(_blotch(p, 15.0, 6.0) > 0.7), noise))
+		var pocket := func(p: Vector3, _n: Vector3, noise: float) -> Color:
+			if p.y > 0.70:
+				return _shade(PALE, 0.95 if p.y > 0.72 else 0.05, noise) # the flap and its shadow
+			return _shade(PALE, 0.5, noise)
+		s.loft([
+			[Sculptor.octagon(0.585, 0.018, 0.045, 0.050, x + out * 0.072, 0.3), thigh],
+			[Sculptor.octagon(0.605, 0.028, 0.055, 0.060, x + out * 0.076, 0.3), thigh],
+			[Sculptor.octagon(0.735, 0.028, 0.055, 0.060, x + out * 0.082, 0.3), thigh],
+			[Sculptor.octagon(0.760, 0.016, 0.050, 0.055, x + out * 0.080, 0.3), thigh]], pocket)
+	return s
+
+
+func _tshirt() -> Sculptor:
+	var s := Sculptor.new()
+	_torso(s, [[0.86, 0.178, 0.123, 0.137], [0.96, 0.166, 0.114, 0.113], [1.08, 0.145, 0.099, 0.095],
+		[1.24, 0.179, 0.124, 0.110], [1.36, 0.193, 0.118, 0.110], [1.43, 0.128, 0.079, 0.090], [1.455, 0.090, 0.066, 0.075]], func(p: Vector3, _n: Vector3, noise: float) -> Color:
+		if p.y > 1.445 or p.y < 0.88:
+			return _shade(PALE, 0.1, noise)
+		return _shade(PALE, 0.45 + (p.y - 0.9) * 0.6 - 0.25 * float(_blotch(p, 14.0, 3.0) > 0.7), noise))
+	for side: String in SIDES:
+		var x: float = SIDES[side] * 0.21
+		var upper := _on("upper_arm." + side)
+		s.loft([
+			[Sculptor.hexagon(Vector3(x - SIDES[side] * 0.035, 1.437, 0), 0.040, 0.044), upper],
+			[Sculptor.hexagon(Vector3(x - SIDES[side] * 0.010, 1.387, 0), 0.077, 0.081), upper],
+			[Sculptor.hexagon(Vector3(x, 1.27, 0), 0.068, 0.072), upper],
+			[Sculptor.hexagon(Vector3(x, 1.17, 0), 0.066, 0.070), upper]], func(p: Vector3, _n: Vector3, noise: float) -> Color:
+				return _shade(PALE, 0.2 if p.y < 1.195 else 0.6, noise))
+	return s
+
+
+func _jacket() -> Sculptor:
+	var s := Sculptor.new()
+	var jacket := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if p.y < 0.92:
+			return _shade(JACKET_TRIM, 0.5, noise)
+		if p.y > 1.42:
+			return _shade(JACKET_TRIM, 0.7, noise) # collar
+		if n.z < -0.5 and absf(p.x) < 0.017:
+			return _shade(METAL, 0.8, noise) # zip
+		if n.z < -0.4 and absf(p.y - 1.03) < 0.017 and absf(p.x) > 0.05:
+			return _shade(JACKET_TRIM, 0.6, noise) # pockets
+		return _shade(JACKET, 0.3 + (p.y - 0.9) * 0.75, noise)
+	_torso(s, [[0.84, 0.200, 0.145, 0.140], [0.96, 0.172, 0.120, 0.115], [1.08, 0.150, 0.105, 0.100],
+		[1.24, 0.185, 0.130, 0.115], [1.36, 0.200, 0.125, 0.115], [1.43, 0.135, 0.085, 0.095], [1.49, 0.075, 0.070, 0.075]], jacket)
 	for side: String in SIDES:
 		var sleeve := func(p: Vector3, n: Vector3, noise: float) -> Color:
 			if p.y < 0.895:
@@ -179,22 +433,42 @@ func _player() -> void:
 				return _shade(LEATHER, 0.7, noise) # elbow patches
 			return _shade(JACKET, 0.35 + (p.y - 0.85) * 0.65, noise)
 		_arm(s, side, sleeve, 1.0, 0.86)
-		var skin := func(_p: Vector3, _n: Vector3, noise: float) -> Color: return _shade(SKIN, 0.62, noise)
-		_fist(s, side, skin)
-		var trousers := func(p: Vector3, n: Vector3, noise: float) -> Color:
-			if absf(p.y - 0.49) < 0.055 and n.z < -0.2:
-				return _shade(LEATHER, 0.75, noise) # knee pads
-			if n.x * SIDES[side] > 0.5 and p.y > 0.62 and p.y < 0.76:
-				return _shade(TROUSERS, 0.2, noise) # thigh pocket
-			return _shade(TROUSERS, 0.35 + p.y * 0.45, noise)
-		_leg(s, side, trousers, 1.0)
-		var boot := func(p: Vector3, _n: Vector3, noise: float) -> Color:
-			if p.y < 0.03:
-				return _shade(RUBBER, 0.5, noise)
-			return _shade(LEATHER, 0.45 + p.y * 2.0, noise)
-		_boot(s, side, boot, true)
+	return s
 
-	# A backpack with slanted sides, a flap and a bedroll across the top.
+
+## A canvas vest with pouches, over whatever else is worn.
+func _vest() -> Sculptor:
+	var s := Sculptor.new()
+	var chest := _on("chest")
+	_torso(s, [[0.98, 0.186, 0.132, 0.126], [1.08, 0.170, 0.124, 0.114], [1.24, 0.196, 0.146, 0.128], [1.36, 0.206, 0.139, 0.128], [1.44, 0.130, 0.090, 0.104]],
+		func(p: Vector3, n: Vector3, noise: float) -> Color:
+			if n.z < -0.4 and absf(p.x) < 0.017:
+				return _shade(METAL, 0.8, noise) # zip
+			if posmod(int(p.y * 40.0), 4) == 0 and p.y < 1.34 and absf(n.y) < 0.5:
+				return _shade(WEBBING, 0.2, noise) # rows of webbing
+			return _shade(WEBBING, 0.35 + (p.y - 1.0) * 0.7, noise))
+	var pouch := func(p: Vector3, _n: Vector3, noise: float) -> Color:
+		return _shade(WEBBING, 0.25 if absf(p.y - 1.205) < 0.013 else 0.8, noise)
+	for x: float in [-0.105, 0.105]:
+		s.loft([
+			[_shifted(Sculptor.octagon(1.10, 0.042, 0.018, 0.03, x, 0.3), -0.130), chest],
+			[_shifted(Sculptor.octagon(1.12, 0.048, 0.030, 0.03, x, 0.3), -0.132), chest],
+			[_shifted(Sculptor.octagon(1.23, 0.048, 0.024, 0.03, x, 0.3), -0.138), chest],
+			[_shifted(Sculptor.octagon(1.24, 0.042, 0.010, 0.03, x, 0.3), -0.138), chest]], pouch)
+	return s
+
+
+func _backpack() -> Sculptor:
+	var s := Sculptor.new()
+	var strap := func(_p: Vector3, _n: Vector3, noise: float) -> Color: return _shade(LEATHER, 0.6, noise)
+	# Deep enough to reach the body with or without a jacket and vest under them.
+	for x: float in [-0.115, 0.115]:
+		var rings := []
+		for at: Vector4 in [Vector4(1.08, -0.100, 0.000, 0.034), Vector4(1.24, -0.126, 0.000, 0.034), Vector4(1.36, -0.118, 0.006, 0.034),
+				Vector4(1.425, -0.050, 0.030, 0.014), Vector4(1.43, 0.040, 0.030, 0.000), Vector4(1.36, 0.115, 0.020, 0.020)]:
+			rings.append([PackedVector3Array([Vector3(x - 0.022, at.x + at.z, at.y - at.w), Vector3(x + 0.022, at.x + at.z, at.y - at.w),
+				Vector3(x + 0.022, at.x - at.z, at.y + at.w), Vector3(x - 0.022, at.x - at.z, at.y + at.w)]), _on("spine" if at.x < 1.16 else "chest")])
+		s.loft(rings, strap)
 	var pack := func(p: Vector3, n: Vector3, noise: float) -> Color:
 		if n.y < 0.8 and absf(p.y - 1.27) < 0.017:
 			return _shade(CANVAS, 0.05, noise)
@@ -218,32 +492,7 @@ func _player() -> void:
 		return points
 	s.loft([[roll_ring.call(-0.165, 0.040), chest], [roll_ring.call(-0.140, 0.058), chest],
 		[roll_ring.call(0.140, 0.058), chest], [roll_ring.call(0.165, 0.040), chest]], roll)
-
-	var gun := Sculptor.new()
-	_pistol(gun)
-	var hammer := Sculptor.new()
-	_hammer(hammer)
-
-	var animations := {}
-	animations["idle-loop"] = _animate(2.8, func(t: float) -> Dictionary: return _player_idle_pose(t))
-	# One of each for every way the player can move while aiming ahead, clockwise
-	# from forward. "run_aim" is for shooting on the run.
-	for i in 8:
-		var way := deg_to_rad(i * 45.0)
-		animations["walk_%d-loop" % (i * 45)] = _animate(1.0, _player_walk_pose.bind(way))
-		animations["run_%d-loop" % (i * 45)] = _animate(1.0, _player_run_pose.bind(way, false))
-		animations["run_aim_%d-loop" % (i * 45)] = _animate(1.0, _player_run_pose.bind(way, true))
-	# The clips above hold a gun. These are the arms alone, laid over them for
-	# everything else. They keep step with the legs.
-	for grip: String in ["melee", "empty"]:
-		animations["arms_%s_idle-loop" % grip] = _animate(2.8, _player_arms_pose.bind(grip, "idle"), KEYS_PER_LOOP, ARM_BONES)
-		for gait: String in ["walk", "run"]:
-			animations["arms_%s_%s-loop" % [grip, gait]] = _animate(1.0, _player_arms_pose.bind(grip, gait), KEYS_PER_LOOP, ARM_BONES)
-	# One second for each part of a swing: winding up, striking and recovering.
-	# PlayerModel plays each at the pace of the weapon in hand.
-	animations["melee_swing"] = _animate(3.0, _player_swing_pose, 60, ["spine", "chest", "head"] + ARM_BONES)
-	animations["die"] = _animate(DYING_SECONDS, _player_dying_pose, 40)
-	_save("player", s, animations, {"Pistol": gun, "Hammer": hammer}, "res://player")
+	return s
 
 
 ## Drawn pointing forward from the right wrist, then hung on the hand at rest.
@@ -664,15 +913,15 @@ func _head(s: Sculptor, paint: Callable, jaw_drop := 0.0) -> void:
 	s.spike(PackedVector3Array([Vector3(-0.020, 1.605, -0.100), Vector3(0.020, 1.605, -0.100), Vector3(0, 1.665, -0.100)]), Vector3(0, 1.612, -0.142), head, paint)
 
 
-func _arm(s: Sculptor, side: String, paint: Callable, thickness: float, end: float) -> void:
+func _arm(s: Sculptor, side: String, paint: Callable, thickness: float, end: float, top := 1.435) -> void:
 	var x: float = SIDES[side] * (0.21 + _build.shoulders)
 	var upper := "upper_arm." + side
 	var fore := "forearm." + side
 	var at := func(y: float, w: float, d: float, inset := 0.0) -> PackedVector3Array:
 		return Sculptor.hexagon(Vector3(x - SIDES[side] * inset, y, 0), w * thickness, d * thickness)
 	s.loft([
-		[at.call(1.435, 0.040, 0.045, 0.035), _on(upper)],
-		[at.call(1.385, 0.080, 0.085, 0.010), _on(upper)],
+		[at.call(top, 0.040, 0.045, 0.035), _on(upper)],
+		[at.call(top - 0.05, 0.080, 0.085, 0.010), _on(upper)],
 		[at.call(1.27, 0.068, 0.072), _on(upper)],
 		[at.call(1.15, 0.055, 0.058), _on(upper)],
 		[at.call(1.10, 0.053, 0.058), _between(upper, fore)],
@@ -682,14 +931,14 @@ func _arm(s: Sculptor, side: String, paint: Callable, thickness: float, end: flo
 
 
 ## A closed hand. The thumb side faces forward at rest.
-func _fist(s: Sculptor, side: String, paint: Callable) -> void:
+func _fist(s: Sculptor, side: String, paint: Callable, size := 1.0) -> void:
 	var x: float = SIDES[side] * (0.21 + _build.shoulders)
 	var hand := _on("hand." + side)
 	s.loft([
-		[Sculptor.hexagon(Vector3(x, 0.87, 0), 0.032, 0.036), hand],
-		[Sculptor.hexagon(Vector3(x, 0.81, -0.005), 0.042, 0.052), hand],
-		[Sculptor.hexagon(Vector3(x, 0.755, -0.005), 0.038, 0.046), hand],
-		[Sculptor.hexagon(Vector3(x, 0.735, 0), 0.022, 0.028), hand]], paint)
+		[Sculptor.hexagon(Vector3(x, 0.87, 0), 0.032 * size, 0.036 * size), hand],
+		[Sculptor.hexagon(Vector3(x, 0.81, -0.005), 0.042 * size, 0.052 * size), hand],
+		[Sculptor.hexagon(Vector3(x, 0.755, -0.005), 0.038 * size, 0.046 * size), hand],
+		[Sculptor.hexagon(Vector3(x, 0.735, 0), 0.022 * size, 0.028 * size), hand]], paint)
 
 
 ## An open hand with three long pointed fingers and a thumb.
@@ -721,8 +970,9 @@ func _leg(s: Sculptor, side: String, paint: Callable, thickness: float) -> void:
 		[at.call(0.10, 0.056, 0.060), _on(shin)]], paint)
 
 
-## A wedge that slopes up from the toe to the ankle.
-func _boot(s: Sculptor, side: String, paint: Callable, heavy: bool) -> void:
+## A wedge that slopes up from the toe to the ankle. A `laced` boot is held to the shin,
+## so that it does not lift the hem of what is worn over it.
+func _boot(s: Sculptor, side: String, paint: Callable, heavy: bool, laced := false) -> void:
 	var x: float = SIDES[side] * (0.095 + _build.hips)
 	var foot := _on("foot." + side)
 	var size := 1.0 if heavy else 0.84
@@ -732,7 +982,7 @@ func _boot(s: Sculptor, side: String, paint: Callable, heavy: bool) -> void:
 		[Sculptor.octagon(0.075, 0.054 * size, 0.130, 0.076, x), foot],
 		[Sculptor.octagon(0.130, 0.050 * size, 0.055, 0.065, x), foot]]
 	if heavy:
-		rings.append([Sculptor.octagon(0.20, 0.060, 0.066, 0.072, x), foot])
+		rings.append([Sculptor.octagon(0.20, 0.060, 0.066, 0.072, x), _on("shin." + side) if laced else foot])
 	s.loft(rings, paint)
 
 
@@ -1430,7 +1680,7 @@ func _save(model_name: String, body: Sculptor, animations: Dictionary, extras :=
 	for part: String in parts:
 		var made: Dictionary = parts[part].finish(hash(model_name + part))
 		var file := model_name if part == "Body" else part.to_lower()
-		made.image.save_png("%s/%s.png" % [HELD.get(part, folder), file])
+		made.image.save_png("%s/%s.png" % [PART_FOLDERS.get(part, folder), file])
 		var material := StandardMaterial3D.new()
 		material.resource_name = file
 		material.albedo_texture = ImageTexture.create_from_image(made.image)

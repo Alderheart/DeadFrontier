@@ -30,6 +30,9 @@ const END_CLEAR := 1.0
 ## "walls": inner walls, plus the outer ones on upper floors, like
 ##   WorldMap.walls_of() with "level" added, and "outer" on the outer ones
 var levels: Array[Dictionary] = []
+## The outline of the floors above the ground: the building's own, without its
+## wings, so their walls stand exactly on the ones below. Empty with one floor.
+var upper_outline := PackedVector2Array()
 ## Each flight: { "level": the floor it starts on, "foot_a", "foot_b": the ends
 ## of its bottom edge, "run": Vector2 from the bottom edge to the top edge,
 ## "rail_a", "rail_b": its open side }
@@ -1236,8 +1239,23 @@ func _add_level(half: Dictionary) -> void:
 			var spare: float = maxf(length - wall.door_width - 0.6, 0.0) / 2.0
 			wall.door_at = (wall.a + wall.b) / 2.0 + (wall.b - wall.a) / length * spare * _rng.randf_range(-0.7, 0.7)
 	if level > 0:
+		# Not from the rooms' edges, which stop short of a slightly slanted wall
+		# and would leave steps and gaps.
+		if upper_outline.is_empty():
+			upper_outline = _outline_above(_outline, view)
+		for i in upper_outline.size():
+			walls.append({ "a": upper_outline[i - 1], "b": upper_outline[i], "door": false, "level": level, "outer": true,
+					"reach": WorldMap.corner_reach(upper_outline, i),
+					"miters": [WorldMap.corner_miter(upper_outline, i - 1), WorldMap.corner_miter(upper_outline, i)] })
+		# Walls for the few places where a room ends well inside the outline.
+		var shape: PackedVector2Array = view.frame * upper_outline
 		for edge: Dictionary in edges.outer:
-			add_wall.call(edge.a, edge.b).outer = true
+			var off := 0.0
+			var steps := ceili(edge.a.distance_to(edge.b) / 0.5)
+			for i in steps + 1:
+				off = maxf(off, _outline_distance(edge.a.lerp(edge.b, float(i) / steps), shape))
+			if off > (0.06 if rooms[edge.room].type == "stairs" else 0.1):
+				add_wall.call(edge.a, edge.b)
 	else:
 		# Where the outline bulges out beside the stairs, a wall closes the gap.
 		for edge: Dictionary in edges.outer:
@@ -1257,6 +1275,52 @@ func _add_level(half: Dictionary) -> void:
 				"run": to_world.basis_xform(Vector2(0, flight.size.y)),
 				"rail_a": to_world * Vector2(open_x, flight.position.y), "rail_b": to_world * Vector2(open_x, flight.end.y) })
 	levels.append({ "rooms": rooms, "walls": walls, "bent": links.wrong })
+
+
+## The outline without the wings of a view, in world units.
+static func _outline_above(outline: PackedVector2Array, view: Dictionary) -> PackedVector2Array:
+	var to_world: Transform2D = (view.frame as Transform2D).affine_inverse()
+	var middle: Vector2 = view.block.get_center()
+	var shape: PackedVector2Array = view.outline
+	for wing: PackedVector2Array in view.wings:
+		shape = _piece_around(middle, Geometry2D.clip_polygons(shape, wing), shape)
+	if not view.wings.is_empty():
+		# Shrinking and growing back loses the slivers that cutting leaves behind.
+		var core := _piece_around(middle, Geometry2D.offset_polygon(shape, -0.15, Geometry2D.JOIN_MITER), shape)
+		var grown := _piece_around(middle, Geometry2D.offset_polygon(core, 0.151, Geometry2D.JOIN_MITER), shape)
+		shape = _piece_around(middle, Geometry2D.intersect_polygons(grown, shape), shape)
+	var points := PackedVector2Array()
+	for point in shape:
+		var at := to_world * point
+		# Exactly on the corners of the walls below, which cutting moved a hair.
+		for corner in outline:
+			if corner.distance_to(at) < 0.03:
+				at = corner
+		if points.is_empty() or minf(points[-1].distance_to(at), points[0].distance_to(at)) > 0.03:
+			points.append(at)
+	# A wing cut off a hand's width beside a corner would leave a kink there. Wider
+	# ones stay, since straightening them would push the wall into a room.
+	for i in range(points.size() - 1, -1, -1):
+		if points.size() > 3 and not outline.has(points[i]):
+			for next: Vector2 in [points[i - 1], points[(i + 1) % points.size()]]:
+				if next.distance_to(points[i]) < 0.15 and outline.has(next):
+					points.remove_at(i)
+					break
+	# Points in the middle of a straight wall would only split it.
+	for i in range(points.size() - 1, -1, -1):
+		var before := points[i - 1]
+		var after := points[(i + 1) % points.size()]
+		if points.size() > 3 and Geometry2D.get_closest_point_to_segment(points[i], before, after).distance_to(points[i]) < 0.005:
+			points.remove_at(i)
+	return points
+
+
+## The polygon a point is in, or `otherwise`.
+static func _piece_around(point: Vector2, pieces: Array[PackedVector2Array], otherwise: PackedVector2Array) -> PackedVector2Array:
+	for piece in pieces:
+		if not Geometry2D.is_polygon_clockwise(piece) and Geometry2D.is_point_in_polygon(point, piece):
+			return piece
+	return otherwise
 
 
 ## A cell cut to the real outline, with the bumps beside it.
