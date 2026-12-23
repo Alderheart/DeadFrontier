@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: Gun stats come from the backend, with a copy in the game
+
+Mark wanted a gun object in the backend that serves stats to the game. They are in a file, `backend/guns.json`, not in SQLite: they are part of the game's design, so changes should be reviewed and undone like code, and the live database is not rebuilt by a new version. The game keeps a copy for playing without the backend and for tests, and a test fails when the two differ.
+
+`power` (1 to 10) replaced `knockback` in meters a second, which nobody could judge by eye. Fire rate, reload time and hearing range stay in the game only, because Mark's list does not have them.
+
 ## 2026-12-22: Tree density comes from the Forest Service's canopy map
 
 The map tiles say where woods and parks are, but not how leafy a street is. The USFS NLCD Tree Canopy Cover map does, at 30 m, and is public domain. LANDFIRE's canopy cover reads 0 in towns, and Overture's land cover is too coarse. The cost is that it covers only the contiguous US.

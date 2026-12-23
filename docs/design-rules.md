@@ -41,6 +41,11 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - They ragdoll when they die, and stop being physics objects once they lie still, to keep the game fast.
 - How hard a body is thrown depends on the weapon (a pistol less than a shotgun) and is adjustable.
 
+## Guns
+
+- The backend holds each gun's stats and serves them to the game: name, type, damage, magazine size, power and ammo type.
+- Power goes from 1 to 10. It is how hard a shot knocks zombies back, and also sets how big the muzzle flash and how thick the bullet trail is.
+
 ## Screen
 
 - Bottom middle: six item slots with the health bar above them, laid out like Minecraft's. The energy bar for sprinting sits above the health bar.
@@ -75,6 +80,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Ammo is unlimited; reloading only costs time. An empty hotbar slot cannot fire.
 - Zombies use stairs, both ways. Bullets pass over stair railings.
 - Only the floor the player is on is shown. From outside, every house still looks one floor tall.
+- The pistol has power 3, which throws bodies as hard as before power existed, and takes 9mm. Ammo type does nothing yet.
 - Shops and other big buildings stay one open room for now. Mark asked for houses first.
 - Areas you leave are emptied of zombies and filled again when you return.
 - The pick-one-of-three upgrades went when waves did. They could come back in another form.

@@ -77,6 +77,13 @@ func _ready() -> void:
 		run_seed = randi_range(1, 999_999)
 	rng.seed = run_seed
 	player.set_physics_process(false)
+	if not offline:
+		# Not waited for: it runs beside the map download, which takes longer.
+		var gun_stats := GunStats.new()
+		gun_stats.name = "GunStats"
+		add_child(gun_stats)
+		gun_stats.loaded.connect(player.refresh_gun)
+		gun_stats.fetch()
 	if world == null and not offline:
 		world = await _load_world()
 	if world == null:
