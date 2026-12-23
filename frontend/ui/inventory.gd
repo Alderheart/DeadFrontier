@@ -11,8 +11,8 @@ extends Control
 
 signal opened_changed(open: bool)
 
-## How wide one pixel of the art is drawn: larger than in the hotbar, for thumbs.
-const PIXEL := 2.5
+## How wide one pixel of the slots' art is drawn.
+const PIXEL := 2.125
 const GAP := PIXEL
 ## Everything is laid out in this much of the screen, in its middle.
 const AREA := Vector2(960, 540)
@@ -22,19 +22,22 @@ const TOP := 10.0
 const CLOSE_AT := Vector2(806, 8)
 const CLOSE_SIZE := 45.0
 const BODY_AT := Vector2(113, 62)
+const BODY_PIXEL := 2.5
 ## Where each slot for gear is, around the body.
 const GEAR_AT := {
-	"jacket": Vector2(20, 86), "shirt": Vector2(20, 172), "pants": Vector2(20, 258),
-	"backpack": Vector2(278, 86), "vest": Vector2(278, 172),
+	"jacket": Vector2(27, 90), "shirt": Vector2(27, 172), "pants": Vector2(27, 254),
+	"backpack": Vector2(278, 90), "vest": Vector2(278, 172),
 }
-const WEAPONS_AT := Vector2(79, 402)
-const HANDS_AT := Vector2(219, 402)
-## Where the room in each kind of gear starts, below its heading. Each has the space
-## of its largest piece: 5x5 cells for backpacks, 4x2 for vests and jackets, and
-## for shirts none. Pants have the whole width at the bottom, eight cells by two.
-const ROOM_AT := {
-	"backpack": Vector2(372, 82), "vest": Vector2(692, 82), "jacket": Vector2(692, 232), "pants": Vector2(372, 410),
-}
+const WEAPONS_AT := Vector2(91, 402)
+const HANDS_AT := Vector2(215, 402)
+## The room in what is worn, in two columns, each from the top down. What is not worn,
+## or has no room, leaves no hole, and nor does an empty column. Cargo pants do not fit
+## below a 5x5 backpack.
+const ROOM_COLUMNS := [["backpack", "jacket"], ["vest", "pants"]]
+const ROOMS_AT := Vector2(380, 82)
+const COLUMN_GAP := 24.0
+## Below the room in one piece, for the next one's heading.
+const ROOM_GAP := 32.0
 ## Between pockets, which do not connect.
 const POCKET_GAP := 8.0
 const WORDS_AT := Vector2(20, 18)
@@ -48,8 +51,8 @@ const NOBODY := -1
 const MOUSE := -2
 ## The icons that show faintly in empty slots.
 const MEANT_FOR := {
-	"backpack": preload("res://gear/backpack.png"), "vest": preload("res://gear/vest.png"), "jacket": preload("res://gear/jacket.png"),
-	"shirt": preload("res://gear/tshirt.png"), "pants": preload("res://gear/pants.png"),
+	"backpack": preload("res://gear/backpack.png"), "vest": preload("res://gear/vest.png"), "jacket": preload("res://ui/slot_jacket.png"),
+	"shirt": preload("res://gear/tshirt.png"), "pants": preload("res://gear/jeans.png"),
 }
 const CLOSE := preload("res://ui/close.png")
 const BODY := preload("res://ui/body.png")
@@ -113,7 +116,7 @@ func _ready() -> void:
 		label.draw.connect(_draw_tab.bind(label, TABS[i]))
 		_tabs[TABS[i]] = label
 	_close = _add_picture(_area, CLOSE, CLOSE_AT, Vector2.ONE * CLOSE_SIZE)
-	_body = _add_picture(_area, BODY, BODY_AT, BODY.get_size() * PIXEL)
+	_body = _add_picture(_area, BODY, BODY_AT, BODY.get_size() * BODY_PIXEL)
 
 	_inventory = Control.new()
 	_area.add_child(_inventory)
@@ -404,19 +407,40 @@ func _lay_out_rooms() -> void:
 	for old in _rooms.get_children():
 		_rooms.remove_child(old)
 		old.queue_free()
-	for kind: String in ROOM_AT:
-		var index := Belongings.slot_for(kind)
-		var gear := player.belongings.gear_in(index)
-		if gear == null or gear.pockets.is_empty():
-			continue
-		_add_label(_rooms, gear.name, ROOM_AT[kind] - Vector2(0, 21), 14)
-		for i in gear.pockets.size():
-			var pocket := gear.pockets[i]
-			var corner: Vector2 = ROOM_AT[kind] + Vector2(pocket.position) * _step() + Vector2(i * POCKET_GAP, 0)
-			for y in pocket.size.y:
-				for x in pocket.size.x:
-					var cell := Vector2i(x, y)
-					_add_slot(_rooms, Belongings.cell(index, pocket.position + cell), corner + Vector2(cell) * _step())
+	var left := ROOMS_AT.x
+	for column: Array in ROOM_COLUMNS:
+		var at := Vector2(left, ROOMS_AT.y)
+		var right := left
+		for kind: String in column:
+			var index := Belongings.slot_for(kind)
+			var gear := player.belongings.gear_in(index)
+			if gear == null or gear.pockets.is_empty():
+				continue
+			_add_label(_rooms, gear.name, at - Vector2(0, 21), 14)
+			var bottom := at.y
+			for pocket in gear.pockets:
+				var corner := at + Vector2(pocket.position) * _step() + _gaps_before(pocket, gear) * POCKET_GAP
+				for y in pocket.size.y:
+					for x in pocket.size.x:
+						var cell := Vector2i(x, y)
+						_add_slot(_rooms, Belongings.cell(index, pocket.position + cell), corner + Vector2(cell) * _step())
+				bottom = maxf(bottom, corner.y + pocket.size.y * _step())
+				right = maxf(right, corner.x + pocket.size.x * _step())
+			at.y = bottom + ROOM_GAP
+		if right > left:
+			left = right + COLUMN_GAP
+
+
+## How many pockets are to the left of one, and how many above it.
+func _gaps_before(pocket: Rect2i, gear: Gear) -> Vector2:
+	var lefts := {}
+	var tops := {}
+	for other in gear.pockets:
+		if other.end.x <= pocket.position.x:
+			lefts[other.position.x] = true
+		if other.end.y <= pocket.position.y:
+			tops[other.position.y] = true
+	return Vector2(lefts.size(), tops.size())
 
 
 func _show_items() -> void:

@@ -138,11 +138,6 @@ const CLOTHES := {
 		[Color("6d7352"), [Vector2(18, 22), Vector2(8, 22), Vector2(8, 33), Vector2(18, 33)]],
 		[Color("474c36"), [Vector2(18, 21), Vector2(8, 21), Vector2(8, 25), Vector2(18, 25)]],
 	],
-	"jacket": [
-		[Color("4d5f73"), [Vector2(20, 4), Vector2(13, 4), Vector2(6, 8), Vector2(2, 20), Vector2(1, 34), Vector2(7, 35), Vector2(9, 22), Vector2(9, 37), Vector2(20, 37)]],
-		[Color("37475a"), [Vector2(20, 9), Vector2(16, 3), Vector2(12, 4), Vector2(18, 14), Vector2(18, 37), Vector2(20, 37)]],
-		[Color("37475a"), [Vector2(16, 26), Vector2(11, 26), Vector2(11, 33), Vector2(16, 33)]],
-	],
 	# The game gives these three their color, so they are pale here.
 	"tshirt": [
 		[Color("d8d8d8"), [Vector2(20, 8), Vector2(16, 7), Vector2(14, 4), Vector2(7, 7), Vector2(1, 16), Vector2(6, 20), Vector2(9, 16), Vector2(9, 37), Vector2(20, 37)]],
@@ -159,11 +154,13 @@ const CLOTHES := {
 		[Color("c4c4c4"), [Vector2(12, 17), Vector2(4, 17), Vector2(3, 27), Vector2(11, 27)]],
 		[Color("a4a4a4"), [Vector2(12, 17), Vector2(4, 17), Vector2(4, 20), Vector2(12, 20)]],
 	],
-	"pants": [
-		[Color("5c564b"), [Vector2(20, 3), Vector2(10, 3), Vector2(7, 20), Vector2(6, 37), Vector2(15, 37), Vector2(19, 15), Vector2(20, 14)]],
-		[Color("3f3a32"), [Vector2(20, 3), Vector2(10, 3), Vector2(10, 7), Vector2(20, 7)]],
-	],
 }
+## Shows faintly in the empty slot for a jacket. There is no jacket to wear yet.
+const JACKET := [
+	[Color("4d5f73"), [Vector2(20, 4), Vector2(13, 4), Vector2(6, 8), Vector2(2, 20), Vector2(1, 34), Vector2(7, 35), Vector2(9, 22), Vector2(9, 37), Vector2(20, 37)]],
+	[Color("37475a"), [Vector2(20, 9), Vector2(16, 3), Vector2(12, 4), Vector2(18, 14), Vector2(18, 37), Vector2(20, 37)]],
+	[Color("37475a"), [Vector2(16, 26), Vector2(11, 26), Vector2(11, 33), Vector2(16, 33)]],
+]
 const LETTERS := {
 	"N": ["#...#", "##..#", "#.#.#", "#..##", "#...#"],
 	"E": ["#####", "#....", "####.", "#....", "#####"],
@@ -234,6 +231,7 @@ func _init() -> void:
 	_save("bag", _backpack())
 	_save("body", _sewn(Vector2i(52, 122), [[STEEL[3], BODY]]))
 	_backpack().save_png("res://gear/backpack.png")
+	_save("slot_jacket", _sewn(Vector2i(40, 40), JACKET))
 	for gear: String in CLOTHES:
 		_sewn(Vector2i(40, 40), CLOTHES[gear]).save_png("res://gear/%s.png" % gear)
 	var cross := _canvas(15)

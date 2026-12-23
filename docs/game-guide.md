@@ -225,7 +225,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | A type of zombie's stats | `backend/zombies.json` and its `.tres` file must agree (`test_zombie_stats`). A new stat goes in `STATS` in `zombies.js`, `ZombieType` and `ZombieType.use_stats()` |
 | A gun's stats | `backend/guns.json` and its `.tres` file must agree (`test_gun_stats`). A new stat goes in `STATS` in `guns.js`, `Gun` and `Gun.use_stats()` |
 | A melee weapon's stats | `backend/melee.json` and its `.tres` file must agree (`test_melee_stats`). A new stat goes in `STATS` in `melee.js`, `MeleeWeapon` and `MeleeWeapon.use_stats()` |
-| A piece of gear | `backend/gear.json` and its `.tres` file must agree (`test_gear_stats`). Its icon is made in `make_controls.gd`, pale if it is dyed. Its pockets must fit the screen (`ROOM_AT` in `inventory.gd`). A new stat goes in `STATS` in `gear.js`, `Gear` and `Gear.use_stats()` |
+| A piece of gear | `backend/gear.json` and its `.tres` file must agree (`test_gear_stats`). Its icon is made in `make_controls.gd`, pale if it is dyed. Its id must also be in `PlayerModel.LOOKS`. Its pockets must fit the screen (`ROOM_COLUMNS` in `inventory.gd`). A new stat goes in `STATS` in `gear.js`, `Gear` and `Gear.use_stats()` |
 | The rows or columns of `plants.png`, or the number of grass tiles | `make_textures.gd` against `PlantBed.SHEET` and its rows, and `Town.GRASS_TILES` |
 | Health, energy, thirst or hunger, or a new one | `backend/vitals.json` and the numbers in `player.gd` must agree (`test_vitals`). A new one also goes in `IDS` in `vitals.js`, `Player.VITALS` and `VitalBars.BARS`, with an icon in `make_controls.gd` |
 | The map layers read | `WorldMap.LAYERS`; layers not listed are never decoded |

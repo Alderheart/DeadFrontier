@@ -1926,9 +1926,9 @@ func test_items() -> void:
 		bar.give(thing)
 	var full := player.belongings.all().size()
 	check(bar.give(thing) == Belongings.NOWHERE and bar.give(kind) == Belongings.NOWHERE and player.belongings.all().size() == full, "once everything is full, a gift changes nothing")
-	# Backpack, jacket and jeans, less a pistol; and the four, both hands and two weapons.
-	check(full == 25 + 8 + 8 - 4 + 1 + 4 + 2 + 2, "every cell got used (%d)" % full)
-	check(bar.give(load("res://gear/vest.tres")).x == Belongings.slot_for("vest") and player.belongings.worn().size() == 5, "gear is put on when its slot is free")
+	# The jeans, less a pistol; and the shirt and jeans, both hands and two weapons.
+	check(full == 8 - 4 + 1 + 2 + 2 + 2, "every cell got used (%d)" % full)
+	check(bar.give(load("res://gear/vest.tres")).x == Belongings.slot_for("vest") and player.belongings.worn().size() == 3, "gear is put on when its slot is free")
 	check(Belongings.is_cell(bar.give(thing)), "and brings room")
 	game.free()
 
@@ -2315,7 +2315,7 @@ func test_inventory() -> void:
 	var pack := Belongings.slot_for("backpack")
 	var in_pack := func(x: int, y: int) -> Vector3i: return Vector3i(pack, x, y)
 	var pistol := player.gun
-	check(carried.worn() == ["backpack", "jacket", "shirt", "pants"], "a run starts dressed, with a backpack")
+	check(carried.worn() == ["shirt", "pants"] and player.items[Belongings.slot_for("shirt")].id == "tshirt" and player.items[Belongings.slot_for("pants")].id == "jeans", "a run starts in only a T-shirt and jeans")
 	bar.give(load("res://items/hammer.tres"))
 	bar.give(Item.new())
 	var hammer := player.items[1]
@@ -2331,7 +2331,8 @@ func test_inventory() -> void:
 	touch(1, bar.bag.get_global_rect().get_center(), false)
 	await frames(2)
 	check(bag.is_open() and paused and player.move_stick == Vector2.ZERO, "a second finger on it opens the inventory, pauses and lets go of the stick")
-	check(bag._slots.size() == 4 + 5 + 25 + 8 + 8, "it has the hotbar, five slots for gear, and the room in what is worn")
+	check(bag._slots.size() == 4 + 5 + 8, "it has the hotbar, five slots for gear, and the room in what is worn")
+	carried.add(load("res://gear/backpack.tres").duplicate())
 	carried.add(load("res://gear/vest.tres").duplicate())
 	bag._show_items()
 	await frames(1)
@@ -2340,6 +2341,17 @@ func test_inventory() -> void:
 	rects.append(game.admin.open_button.get_global_rect())
 	var screen := root.get_visible_rect()
 	check(rects.all(func(r: Rect2) -> bool: return screen.encloses(r) and rects.filter(func(o: Rect2) -> bool: return o.intersects(r)).size() == 1), "wearing everything, it fits the screen and nothing overlaps")
+	var jeans_worn := player.items[Belongings.slot_for("pants")]
+	player.items[Belongings.slot_for("pants")] = load("res://gear/cargo_pants.tres").duplicate()
+	bag._show_items()
+	await frames(1)
+	rects = bag._slots.values().map(func(s: ItemSlot) -> Rect2: return s.get_global_rect())
+	check(rects.all(func(r: Rect2) -> bool: return screen.encloses(r) and rects.filter(func(o: Rect2) -> bool: return o.intersects(r)).size() == 1), "and so it does with cargo pants, the highest")
+	var pocket_at := func(x: int, y: int) -> Vector2: return bag._slots[Belongings.cell(Belongings.slot_for("pants"), Vector2i(x, y))].position
+	check(pocket_at.call(2, 0).y == pocket_at.call(0, 0).y and pocket_at.call(0, 2).x == pocket_at.call(0, 0).x and pocket_at.call(2, 2) == Vector2(pocket_at.call(2, 0).x, pocket_at.call(0, 2).y), "whose four pockets make a square")
+	player.items[Belongings.slot_for("pants")] = jeans_worn
+	bag._show_items()
+	await frames(1)
 	check(bag._slots[in_pack.call(0, 0)].global_position.x > bag._body.get_global_rect().end.x, "with the body on the left")
 
 	var tap := func(at: Vector2) -> void:
@@ -2374,8 +2386,8 @@ func test_inventory() -> void:
 	var jeans := carried.gear_in(pants)
 	check(jeans.cells_of_room().all(func(c: Vector2i) -> bool: return not carried.fits(Belongings.cell(pants, c), hammer, false) and not carried.fits(Belongings.cell(pants, c), hammer, true)), "nor does it fit in jeans, whose pockets are 2x2")
 	check(jeans.cells_of_room().filter(func(c: Vector2i) -> bool: return carried.fits(Belongings.cell(pants, c), pistol)).size() == 2, "a pistol fits in each pocket, but not across the two")
-	await drop.call(in_pack.call(2, 2), Belongings.cell(Belongings.slot_for("jacket"), Vector2i(1, 0)))
-	check(carried.find(hammer).x == Belongings.slot_for("jacket") and not hammer.turned, "in the jacket, which is two cells high, it lies down by itself")
+	await drop.call(in_pack.call(2, 2), Belongings.cell(Belongings.slot_for("vest"), Vector2i(1, 0)))
+	check(carried.find(hammer).x == Belongings.slot_for("vest") and not hammer.turned, "in the vest, which is two cells high, it lies down by itself")
 	await tap.call(middle.call(carried.find(hammer)))
 	check(not hammer.turned and bag._words.text.contains("no room"), "and there is no room to turn it there")
 
@@ -2989,11 +3001,7 @@ func test_clothes() -> void:
 	game._clear_zombies()
 	await frames(3)
 	var dressed := shown_parts(player)
-	check(dressed.has("Body") and dressed.has("Jacket") and dressed.has("Boots") and dressed.has("Backpack"), "a run starts dressed (%s)" % [dressed])
-	check(not dressed.has("Woman") and not dressed.has("Tshirt"), "with one body, and nothing drawn under the jacket")
-	player.belongings.slots[Belongings.slot_for("jacket")] = null
-	await frames(3)
-	check(shown_parts(player).has("Tshirt") and not shown_parts(player).has("Jacket"), "taking off the jacket shows the shirt")
+	check(dressed == (["Body", "Boots", "Jeans", "Tshirt"] as Array[String]), "a run starts in a T-shirt and jeans (%s)" % [dressed])
 	for kind in Belongings.GEAR:
 		player.belongings.slots[Belongings.slot_for(kind)] = null
 	await frames(3)
@@ -3008,6 +3016,8 @@ func test_clothes() -> void:
 	var skeleton: Node = player.model.get_node("Model/Skeleton3D")
 	check(skeleton.get_node("Jeans").get_active_material(0).albedo_color == Color.RED, "clothes take their color")
 	check(skeleton.get_node("Boots").get_active_material(0).albedo_color == Color.WHITE, "but the boots do not")
+	player.model.wear({ "jacket": { "look": "jacket" }, "shirt": { "look": "tshirt" } })
+	check(shown_parts(player).has("Jacket") and not shown_parts(player).has("Tshirt"), "nothing is drawn under a jacket")
 	for slot: String in PlayerModel.LOOKS:
 		check(Belongings.GEAR.has(slot), "clothes for the %s go in a slot there is" % slot)
 	player.model.set_body(was)
