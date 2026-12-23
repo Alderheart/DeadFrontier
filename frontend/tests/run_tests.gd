@@ -13,7 +13,7 @@ func _run() -> void:
 	var only := OS.get_cmdline_user_args()
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
-	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map", "test_no_empty_navmesh",
+	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_wire", "test_game_server", "test_several_players",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
@@ -479,7 +479,8 @@ func test_tall_buildings() -> void:
 		for i in arrays[Mesh.ARRAY_VERTEX].size():
 			if is_equal_approx(arrays[Mesh.ARRAY_TEX_UV][i].y, id):
 				top = maxf(top, arrays[Mesh.ARRAY_VERTEX][i].y)
-		check(absf(top - full) < 0.05, "its %s reaches the top (%.1f m)" % ["outside" if material == town.walls_material else "darkness", top])
+		# Gables go higher than the walls.
+		check(top > full - 0.05 and top < (full + 0.05 if material == town.darkness_material else RoofMaker.HIGHEST + 0.1), "its %s reaches the top (%.1f m)" % ["outside" if material == town.walls_material else "darkness", top])
 	check(town.active_building != id and town.reveal_amount() == 0.0, "nothing of it is hidden from outside")
 	var camera: Camera3D = game.camera_rig.camera
 	var ray := camera.global_position - player.global_position
@@ -491,7 +492,7 @@ func test_tall_buildings() -> void:
 				var height := (met as Vector2).distance_to(behind) / Vector2(ray.x, ray.z).length() * ray.y
 				hidden += int(height < level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT)
 	check(hidden == 0 and game.camera_rig.tilt > CameraRig.LOW_WALL_TILT, "the player is seen right behind it (%.0f degrees)" % rad_to_deg(game.camera_rig.tilt))
-	check(camera.global_position.y - full > camera.near, "and the camera stays clear of its top")
+	check(camera.global_position.y - RoofMaker.HIGHEST > camera.near, "and the camera stays clear of its top")
 
 	var inside := town.point_inside(RandomNumberGenerator.new(), id)
 	player.global_position = inside
@@ -2005,6 +2006,81 @@ static func _solid_near(solid: Dictionary, spot: Vector2) -> bool:
 	return ((spot - solid.at).rotated(solid.turn).abs() - solid.half).max(Vector2.ZERO).length() < MapChunk.AGENT_RADIUS
 
 
+## Roofs cover every building, follow its shape and get out of the way inside.
+func test_roofs() -> void:
+	var world := await fixture_world()
+	var houses := 0
+	var plain := 0
+	var bare := 0
+	var outside := 0
+	var highest := 0.0
+	var facing_down := 0
+	var north := 0
+	for id in range(0, world.buildings.size(), 9):
+		var maker := RoofMaker.new(world, id)
+		var roofs := MeshBuilder.new()
+		maker.draw(roofs, MeshBuilder.new())
+		var outline := world.buildings[id]
+		var spots := PackedVector2Array()
+		for v in roofs.vertices:
+			spots.append(Vector2(v.x, v.z))
+			highest = maxf(highest, v.y)
+			outside += int(not Geometry2D.is_point_in_polygon(spots[-1], outline) and WorldMap._distance_to_outline(spots[-1], outline) > 1.2)
+		# Places inside that no slope is over.
+		var box := world.bounds[id]
+		for x in 6:
+			for y in 6:
+				var spot := box.position + box.size * (Vector2(x, y) + Vector2.ONE / 2.0) / 6.0
+				if not Geometry2D.is_point_in_polygon(spot, outline):
+					continue
+				var covered := false
+				for i in range(0, spots.size(), 3):
+					# Two places, because one can fall right between two triangles.
+					if Geometry2D.point_is_inside_triangle(spot, spots[i], spots[i + 1], spots[i + 2]) \
+							or Geometry2D.point_is_inside_triangle(spot + Vector2(0.011, 0.017), spots[i], spots[i + 1], spots[i + 2]):
+						covered = true
+						break
+				bare += int(not covered)
+		for i in range(0, spots.size(), 3):
+			var turned := (spots[i + 1] - spots[i]).cross(spots[i + 2] - spots[i])
+			facing_down += int(roofs.normals[i].y > 0.1 and turned < -0.001)
+		for block in maker.blocks:
+			for end in 2:
+				var out := Vector2.ZERO
+				out[block.along] = 1.0 if end else -1.0
+				north += int(block.ends[end] == RoofMaker.End.GABLE and block.lean == 0 and maker._to_world.basis_xform(out).y < -RoofMaker.NORTH)
+		if world.kind_of(id) == "house":
+			houses += 1
+			plain += int(maker.blocks.size() < 2)
+	check(houses > 80 and plain < houses * 0.1, "nearly every house's roof has a turn (%d of %d have none)" % [plain, houses])
+	check(bare == 0, "no roof has a hole (%d)" % bare)
+	check(outside == 0, "none sticks out far past its walls (%d corners)" % outside)
+	check(highest < RoofMaker.HIGHEST + 0.2, "they stay well below the camera (%.1f m)" % highest)
+	check(facing_down == 0, "the moon lights them (%d triangles face down)" % facing_down)
+	check(north == 0, "no gable stands where it would hide the player (%d)" % north)
+
+	# An L gets two ridges, with the wing's ending at the main one.
+	var corner := PackedVector2Array([Vector2(0, 0), Vector2(40, 0), Vector2(40, 18), Vector2(14, 18), Vector2(14, 36), Vector2(0, 36)])
+	var found := RoofMaker.rectangles(corner)
+	check(found.size() == 2 and found[0].rect.is_equal_approx(Rect2(0, 0, 40, 18)) and found[1].rect.is_equal_approx(Rect2(0, 0, 14, 36)), "an L is made of two blocks")
+
+	var game := await new_game(7, world)
+	var town: Town = game.town
+	var id := -1
+	for other in world.buildings_near(Rect2(Vector2(game.player.global_position.x, game.player.global_position.z), Vector2.ZERO).grow(90.0)):
+		if world.is_house(other) and world.plan_of(other):
+			id = other
+			break
+	await town.build_around(world.bounds[id].get_center())
+	check(town.chunks[world.owners[id]].has_node("Roofs"), "the game draws them")
+	keep_one_zombie(game).set_physics_process(false)
+	game.player.global_position = town.point_inside(RandomNumberGenerator.new(), id)
+	game.player.reset_physics_interpolation()
+	await frames(40)
+	check(town.roofs_material.get_shader_parameter("reveal") == 1.0 and town.roofs_material.get_shader_parameter("active_building") == float(id), "and takes the roof off the house the player is in")
+	game.free()
+
+
 func test_furnished_house() -> void:
 	var world := await fixture_world()
 	var game := await new_game(7, world)
@@ -2018,19 +2094,20 @@ func test_furnished_house() -> void:
 			id = other
 			break
 	var furniture := world.furniture_of(id)
-	check(town._furniture.all(func(drawn: MeshInstance3D) -> bool: return drawn.mesh == null), "outdoors only the chunks draw furniture")
+	check(town._furniture.all(func(drawn: MeshInstance3D) -> bool: return drawn.mesh == null), "outdoors no furniture is drawn, because roofs hide it")
 	var zombie := keep_one_zombie(game)
 	zombie.set_physics_process(false)
 	player.max_health = 1.0e6
 	player.health = 1.0e6
+	# Both close by, or the house and the zombie can be taken away while the test waits.
+	var corner := world.bounds[id].end + Vector2.ONE * 2.0
+	player.global_position = Vector3(corner.x, 0, corner.y)
+	zombie.global_position = player.global_position
 	await town.build_around(world.bounds[id].get_center())
-	var closed := town.chunks[world.owners[id]].get_node_or_null("ClosedFurniture") as MeshInstance3D
-	var homes: PackedVector2Array = closed.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2] if closed else PackedVector2Array()
-	check(homes.has(Vector2(1, id)), "the furniture on its top floor shows from outside")
-	check(world.floors_seen(id) == 2 and town.floors_material.get_shader_parameter("active_building") != float(id), "while it is closed")
+	check(world.floors_seen(id) == 2 and town.floors_material.get_shader_parameter("active_building") != float(id), "it stays closed while the player is outside")
 	zombie.global_position = town.point_inside(RandomNumberGenerator.new(), id, 1)
 	await frames(10)
-	check(not zombie.visible, "but a zombie up there does not")
+	check(not zombie.visible, "and a zombie up there does not show")
 	game._spawn_zombie(zombie.global_position, RandomNumberGenerator.new())
 	var newcomer: Zombie = get_nodes_in_group("zombies")[-1]
 	check(not newcomer.visible, "not even in the frame it appears")
@@ -2044,7 +2121,6 @@ func test_furnished_house() -> void:
 		player.global_position = from
 		await frames(40)
 		check(town._furniture[level].visible and town._furniture[level].mesh != null and (level == 1 or not town._furniture[1].visible and not town._rugs[1].visible), "on floor %d its furniture shows, and nothing from above" % (level + 1))
-		check(closed.material_override.get_shader_parameter("active_building") == float(id), "and is not drawn twice")
 		# Straight at something solid, from right beside it.
 		var ahead := Vector2.ZERO
 		for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
