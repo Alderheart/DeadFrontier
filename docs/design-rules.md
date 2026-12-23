@@ -28,7 +28,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 ## Map
 
 - Streets, buildings, parks and water come from real map data.
-- **Never invent fences.** Draw one only where the map data has it.
+- **Never invent fences.** Draw one only where the map data has it. The same goes for traffic lights, stop signs, crosswalks and other street objects.
 - Doors go where the map data suggests: a marked entrance, then the end of a driveway or path, then the side facing the street.
 - Sidewalks must not sit right up against the houses.
 - Trees grow on ordinary streets as well as in parks. Use mapped trees where there are any. How many grow follows map data on real tree cover.

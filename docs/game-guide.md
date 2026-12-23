@@ -39,6 +39,7 @@ Everything random comes from `run_seed`. Each chunk's zombies are seeded by the 
 | `VectorTile` | Decodes a tile |
 | `WorldMap` | Knows what is where: buildings, doors, roads, water, trees, fences. No nodes and no drawing |
 | `HousePlan` | Lays out one house: rooms, inner walls and stairs on each floor. The rules it follows are in `HouseRules` |
+| `StreetObjects` | Turns the map's points for traffic lights, stop signs, crosswalks, benches and so on into objects at the kerb, a tile at a time |
 | `TreeKit` | Builds trees from parts. A kind of tree is a recipe in `SPECIES`, and `MIX` says which kinds grow where |
 | `MapChunk` | Builds one 64 m square of it: meshes, colliders, navmeshes, minimap |
 | `Town` | Decides which chunks exist, reads tiles, darkens buildings, finds paths |
@@ -90,6 +91,7 @@ Generated files; change the script, not the output:
 | Script in `frontend/tools/` | Makes |
 | --- | --- |
 | `make_characters.gd`, with `model_sculptor.gd` | `models/*.glb` and their `.png` |
+| `make_street_objects.gd`, with `model_sculptor.gd` | `models/street_objects.glb` and its `.png`: one texture for every kind, so a chunk draws all its objects at once |
 | `make_textures.gd` | `textures/*.png` |
 | `make_controls.gd` | `ui/*.png`, the sticks, sprint button and tap marks |
 
@@ -110,6 +112,7 @@ Plain Node with no packages. Routes are listed in [`backend/README.md`](../backe
 
 - `server.js`: the routes, tiles, address lookups, and marked entrances and trees.
 - `overture.js`: runs DuckDB to cut an area out of Overture. The first visit to a new area starts this in the background, and the game goes without until it is done.
+- A kind of row added later has a name in `overture_extras`. On start, the server adds it to stored areas that lack it, in the background, and leaves their other rows alone.
 - `canopy.js`: fetches how much of a tile is under trees. Contiguous US only; elsewhere the game uses its base tree density.
 - `store.js`: the only file that touches the database.
 
@@ -123,7 +126,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | 2 player | 2 | The player | Zombies |
 | 3 zombies | 4 | Zombies | People and bullets |
 | 4 house walls | 8 | Walls and trunks, as well as layer 1 | Zombies' sight |
-| 5 water and fences | 16 | Water, fences and stair railings | People, not bullets |
+| 5 water and fences | 16 | Water, fences, stair railings and street objects | People, not bullets |
 | 6 ragdoll floor | 32 | The ground and floors under a falling body | Only falling bodies |
 
 ## If you change this, check that
@@ -137,6 +140,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | Anything placed or measured by height | The player and zombies can be upstairs, so compare heights as well as places on the map |
 | Walls or doors | `wall_pieces()` feeds the mesh, colliders and navmesh. Also `building_walls.gdshader`, `offline_house.txt`, and the door marks in `_add_minimap` (`test_minimap_doors`) |
 | The floors or stairs of a house | `HousePlan.height_at()` for the living and `solid_floors()` for dead bodies |
+| A kind of street object | Its class in `overture.js`, its mesh in `make_street_objects.gd`, and `KINDS`, `SOLIDS`, `REACH`, `KERB_GAP`, `WALL_GAP` and `LOW` in `street_objects.gd` |
 | Bones or the size of the zombie model | `PARTS` in `ragdoll.gd` |
 | What a tile's extras hold | Both ends: `server.js`, `overture.js` or `canopy.js`, and `MapLoader` with `WorldMap.add_tile()` |
 | The map layers read | `WorldMap.LAYERS`; layers not listed are never decoded |

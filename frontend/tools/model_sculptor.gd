@@ -6,8 +6,12 @@ extends RefCounted
 ## colours each pixel from where it sits on the body.
 
 const PIXELS_PER_METER := 40.0
-const ATLAS_WIDTH := 128
 const PADDING := 1
+
+## The texture's width in pixels. No face may be wider.
+var atlas_width := 128
+## Lets `paint` leave holes, by giving colours with no alpha.
+var see_through := false
 
 var _faces: Array[Dictionary] = []
 
@@ -74,13 +78,27 @@ func mark() -> int:
 ## Returns {mesh: ArrayMesh, image: Image}.
 func finish(noise_seed: int) -> Dictionary:
 	var image := _pack_and_paint(noise_seed)
-	var size := Vector2(image.get_size())
+	return {"mesh": _mesh_of(_faces, Vector2(image.get_size()), true), "image": image}
+
+
+## Like finish(), for several still models that share one texture. `starts` holds
+## the mark() taken before each. Returns {meshes: Array[ArrayMesh], image: Image}.
+func finish_apart(noise_seed: int, starts: Array[int]) -> Dictionary:
+	var image := _pack_and_paint(noise_seed)
+	var meshes: Array[ArrayMesh] = []
+	for i in starts.size():
+		var end := starts[i + 1] if i + 1 < starts.size() else _faces.size()
+		meshes.append(_mesh_of(_faces.slice(starts[i], end), Vector2(image.get_size()), false))
+	return {"meshes": meshes, "image": image}
+
+
+static func _mesh_of(faces: Array[Dictionary], size: Vector2, skinned: bool) -> ArrayMesh:
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var bones := PackedInt32Array()
 	var weights := PackedFloat32Array()
-	for face in _faces:
+	for face in faces:
 		var by: Transform3D = face.get("moved", Transform3D())
 		for i in range(1, face.points.size() - 1):
 			# Godot's front faces wind clockwise.
@@ -93,6 +111,8 @@ func finish(noise_seed: int) -> Dictionary:
 				vertices.append(by * face.points[c])
 				normals.append((by.basis * normal).normalized())
 				uvs.append(face.uvs[c] / size)
+				if not skinned:
+					continue
 				var joined: Dictionary = face.weights[c]
 				for slot in 4:
 					bones.append(joined.keys()[slot] if slot < joined.size() else 0)
@@ -102,11 +122,12 @@ func finish(noise_seed: int) -> Dictionary:
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	arrays[Mesh.ARRAY_BONES] = bones
-	arrays[Mesh.ARRAY_WEIGHTS] = weights
+	if skinned:
+		arrays[Mesh.ARRAY_BONES] = bones
+		arrays[Mesh.ARRAY_WEIGHTS] = weights
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return {"mesh": mesh, "image": image}
+	return mesh
 
 
 static func _average(points: PackedVector3Array) -> Vector3:
@@ -155,13 +176,13 @@ func _pack_and_paint(noise_seed: int) -> Image:
 	var row := 0
 	for i: int in order:
 		var size: Vector2i = _faces[i].size
-		if at.x + size.x > ATLAS_WIDTH:
+		if at.x + size.x > atlas_width:
 			at = Vector2i(0, at.y + row)
 			row = 0
 		_faces[i].at = at
 		at.x += size.x
 		row = maxi(row, size.y)
-	var image := Image.create(ATLAS_WIDTH, nearest_po2(at.y + row), false, Image.FORMAT_RGB8)
+	var image := Image.create(atlas_width, nearest_po2(at.y + row), false, Image.FORMAT_RGBA8 if see_through else Image.FORMAT_RGB8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = noise_seed
 	for face in _faces:
