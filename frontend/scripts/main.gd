@@ -272,8 +272,9 @@ func _spawn_zombie(at: Vector3, from: RandomNumberGenerator) -> void:
 	var zombie: Zombie = ZOMBIE.instantiate()
 	zombie.target = player
 	zombie.town = town
-	zombie.max_health = 35.0
-	zombie.speed = from.randf_range(2.2, 3.2) * 0.9
+	zombie.speed = from.randf_range(2.2, 3.2) * 0.99
+	zombie.kind = Zombie.Kind.values()[from.randi() % Zombie.Kind.size()]
+	zombie.walk = from.randi() % ZombieModel.WALKS.size()
 	zombie.position = at
 	add_child(zombie)
 	zombie.reset_physics_interpolation()

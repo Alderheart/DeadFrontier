@@ -1,7 +1,6 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/zombie.gd" id="1"]
-[ext_resource type="PackedScene" path="res://models/zombie.glb" id="model"]
 [ext_resource type="Script" path="res://scripts/zombie_model.gd" id="model_script"]
 
 [sub_resource type="CapsuleShape3D" id="shape"]
@@ -21,8 +20,6 @@ shape = SubResource("shape")
 [node name="Visual" type="Node3D" parent="."]
 transform = Transform3D(1.1, 0, 0, 0, 1.1, 0, 0, 0, 1.1, 0, 0, 0)
 script = ExtResource("model_script")
-
-[node name="Model" parent="Visual" instance=ExtResource("model")]
 
 [node name="OnScreen" type="VisibleOnScreenEnabler3D" parent="."]
 aabb = AABB(-1, 0, -1, 2, 2.2, 2)

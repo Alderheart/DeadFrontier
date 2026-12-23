@@ -41,6 +41,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 ## Zombies
 
+- They look like decaying humans, not green monsters. There are men and women, each with a model of their own, and women have less health.
+- There are three ways of walking, and each zombie gets one at random.
 - They see within one radius, and hear gunshots within another, larger one.
 - They ragdoll when they die, and stop being physics objects once they lie still, to keep the game fast.
 - How hard a body is thrown depends on the weapon (a pistol less than a shotgun) and is adjustable.
@@ -68,7 +70,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 Mark tuned these by eye. Do not change them as a side effect.
 
 - Real places are drawn at twice life size (`WorldMap.SCALE`), so buildings are not dwarfed by the player.
-- The player and zombies are 10% bigger and 10% slower than first built. Mark wanted both changed together.
+- The player and zombies are 10% bigger and 10% slower than first built. Mark wanted both changed together. He later made zombies alone 10% faster again.
 - Walls and doorways were made 30% bigger.
 
 ## How we work
@@ -89,7 +91,8 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Ammo is unlimited for now; reloading only costs time. Mark's [weapon plan](weapons.md) replaces this with ammo that has weight and cost. An empty hotbar slot cannot fire.
 - Zombies use stairs, both ways. Bullets pass over stair railings.
 - Only the floor the player is on is shown. From outside, every house still looks one floor tall.
-- The player starts with the M1911. It kills a zombie in two hits and the G19 in three, but a full G19 kills more before reloading. Ammo type does nothing yet.
+- A female zombie has 18 health and a male 35. She is also drawn 6% shorter.
+- The player starts with the M1911. It kills a male zombie in two hits and a female in one. The G19 takes three and two, but a full G19 kills more before reloading. Ammo type does nothing yet.
 - An item given in the admin menu goes in the first empty slot, or replaces the one in hand when all six are full.
 - Changing guns breaks off a reload. An empty gun reloads by itself when taken in hand.
 - Shops and other big buildings stay one open room for now. Mark asked for houses first.

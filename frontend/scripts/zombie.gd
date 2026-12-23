@@ -5,6 +5,10 @@ signal died
 
 ## Investigating zombies heard a gunshot and are walking to where it was fired.
 enum State { IDLE, INVESTIGATING, CHASING }
+enum Kind { MALE, FEMALE }
+
+## The M1911 needs two hits for a male and one for a female, the G19 three and two.
+const MAX_HEALTH := {Kind.MALE: 35.0, Kind.FEMALE: 18.0}
 
 const ATTACK_RANGE := 1.3
 const ATTACK_INTERVAL := 0.8
@@ -28,7 +32,11 @@ var target: Player
 var town: Town
 ## Set while the ground under the zombie is not built.
 var frozen := false
-var max_health := 35.0
+## Set these two before adding the zombie to the scene.
+var kind := Kind.MALE
+## Which of ZombieModel.WALKS it uses, for as long as it exists.
+var walk := 0
+var max_health := 0.0
 var speed := 2.5
 var damage := 10.0
 var health := 0.0
@@ -49,7 +57,9 @@ var _search_left := 0.0
 
 func _ready() -> void:
 	add_to_group("zombies")
+	max_health = MAX_HEALTH[kind]
 	health = max_health
+	model.become(kind, walk)
 	rotation.y = randf_range(-PI, PI)
 
 
