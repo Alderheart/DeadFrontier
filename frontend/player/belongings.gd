@@ -185,6 +185,93 @@ func turn(place: Vector3i) -> bool:
 	return false
 
 
+## A new thing of this kind. A copy, so that upgrades last for this run only and two of
+## a kind stay apart. Guns come loaded.
+static func new_item(kind: Item) -> Item:
+	var item: Item = kind.duplicate()
+	if item is Gun or item is MeleeWeapon or item is Gear:
+		item.use_stats(ServedStats.of(item.id))
+	if item is Gun:
+		item.ammo = item.magazine_size
+	if item is Gear:
+		item.dye_it()
+	return item
+
+
+## Takes the backend's stats for everything carried, which can arrive mid-run.
+func refresh_stats() -> void:
+	for item in all():
+		if item is Gun:
+			var was_full: bool = item.ammo == item.magazine_size
+			item.use_stats(ServedStats.of(item.id))
+			item.ammo = item.magazine_size if was_full else mini(item.ammo, item.magazine_size)
+		elif item is MeleeWeapon or item is Gear:
+			item.use_stats(ServedStats.of(item.id))
+
+
+## Everything, as JSON can hold it: the thing in each slot, or null.
+func save() -> Array:
+	return slots.map(_save_item)
+
+
+static func _save_item(item: Item) -> Variant:
+	if item == null:
+		return null
+	var told := { "id": item.id }
+	if item.turned:
+		told.turned = true
+	if item.tint != Color.WHITE:
+		told.tint = item.tint.to_html(false)
+	if item is Gun:
+		told.ammo = item.ammo
+	if item is Gear and not item.contents.is_empty():
+		told.holds = item.contents.keys().map(func(at: Vector2i) -> Array: return [at.x, at.y, _save_item(item.contents[at])])
+	return told
+
+
+## Takes over what save() gave. Whatever makes no sense or does not fit is left out.
+func restore(saved: Variant) -> void:
+	slots.fill(null)
+	if not saved is Array:
+		return
+	var kinds := {}
+	for kind in Item.all():
+		kinds[kind.id] = kind
+	for i in mini(saved.size(), SLOTS):
+		var item := _read_item(saved[i], kinds)
+		if item and fits(slot(i), item):
+			item.turned = false
+			slots[i] = item
+
+
+static func _read_item(told: Variant, kinds: Dictionary) -> Item:
+	if not told is Dictionary or not kinds.has(told.get("id")):
+		return null
+	var item := new_item(kinds[told.id])
+	item.turned = told.get("turned") is bool and told.turned
+	item.tint = Color.from_string(told.tint, Color.WHITE) if told.get("tint") is String else Color.WHITE
+	if item is Gun and told.get("ammo") is float:
+		item.ammo = clampi(int(told.ammo), 0, item.magazine_size)
+	if item is Gear and told.get("holds") is Array:
+		for held: Variant in told.holds:
+			if not held is Array or held.size() != 3 or not held[0] is float or not held[1] is float:
+				continue
+			var inside := _read_item(held[2], kinds)
+			var corner := Vector2i(int(held[0]), int(held[1]))
+			if inside and item.encloses(corner, inside.extent()) and item.in_the_way(corner, inside.extent()).is_empty():
+				item.contents[corner] = inside
+	return item
+
+
+## A place as JSON has it, or NOWHERE.
+static func read_place(sent: Variant) -> Vector3i:
+	if sent is Array and sent.size() == 3 and sent.all(func(n: Variant) -> bool: return n is float and absf(n) < 100.0):
+		var place := Vector3i(int(sent[0]), int(sent[1]), int(sent[2]))
+		if place.x >= 0 and place.x < SLOTS:
+			return place if place.y >= 0 and place.z >= 0 else slot(place.x)
+	return NOWHERE
+
+
 func _is_free(place: Vector3i, item: Item, turned: bool) -> bool:
 	return fits(place, item, turned) and _in_the_way(place, item, turned).is_empty()
 

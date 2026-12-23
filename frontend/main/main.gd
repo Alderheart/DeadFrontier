@@ -190,6 +190,9 @@ func _ready() -> void:
 	vehicles.begin()
 	vehicles.seated_changed.connect(first_person.refresh)
 	vehicles.seated_changed.connect(_on_seated)
+	player.belongings_replaced.connect(func() -> void:
+		hud.hotbar.select(hud.hotbar.selected)
+		hud.inventory.refresh())
 	horde.name = "Horde"
 	horde.town = town
 	horde.run_seed = run_seed
@@ -215,6 +218,7 @@ func play_online() -> void:
 	link.gave_up.connect(_go_alone)
 	link.watching.connect(_watch)
 	link.ended.connect(_on_everyone_died)
+	link.given.connect(_on_given)
 	vehicles.play_online(link)
 	link.start(horde)
 
@@ -358,7 +362,20 @@ func _give_item(item: Item) -> void:
 	if not started:
 		admin.say("Wait until the map has loaded.")
 		return
-	var place := hud.hotbar.give(item)
+	if link:
+		link.give(item.id)
+	else:
+		_say_given(hud.hotbar.give(item))
+
+
+## The game server gave the player something.
+func _on_given(place: Vector3i) -> void:
+	if place != Belongings.NOWHERE and place.x < Belongings.WEAPON_SLOTS:
+		hud.hotbar.select(place.x)
+	_say_given(place)
+
+
+func _say_given(place: Vector3i) -> void:
 	if place == Belongings.NOWHERE:
 		admin.say("There is no room for that in what you are wearing.")
 		return

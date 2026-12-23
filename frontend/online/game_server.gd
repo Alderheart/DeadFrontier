@@ -6,8 +6,8 @@ extends Node3D
 ##
 ## It knows where the players are, builds the same streets as their phones around all of
 ## them, and refuses moves that are too fast or go through a wall. It runs the zombies
-## (ServerCombat), and notices when everyone is dead. Items and health still are each
-## phone's own: see docs/multiplayer.md.
+## (ServerCombat), keeps what every player has and how they are (ServerPlayer), and notices
+## when everyone is dead. See docs/multiplayer.md.
 
 ## Which game to run. The backend's address is in Backend.VARIABLE.
 const GAME_VARIABLE := "DEAD_FRONTIER_GAME"
@@ -28,6 +28,10 @@ const COMES_BACK := 30.0
 const MAX_PLAYERS := 8
 ## Meters a second. Sprinting is 8.6, and hits push a little.
 const MAX_SPEED := 10.5
+## The same for someone who is not sprinting. Walking is 5.4.
+const MAX_WALK := 7.5
+## Seconds between telling a phone how its player is.
+const TELL_CONDITION := 1.0
 ## A bad connection holds messages up and then delivers them all at once. Seconds of
 ## moving that may arrive together.
 const MOST_AT_ONCE := 5.0
@@ -49,6 +53,9 @@ class Guest:
 	## Null until they have said where they are.
 	var pose: Wire.Pose
 	var body: StandIn
+	## Null until their phone has said how they are.
+	var me: ServerPlayer
+	var since_told := 0.0
 	## Meters they may still move.
 	var allowance := 0.0
 	var silent := 0.0
@@ -90,6 +97,10 @@ var _game: ServedGame
 var _ending := false
 ## Seconds left for those who were alive when their connection was lost, by key.
 var _away := {}
+## Everyone who has been in the game, by key, also those who may come back.
+var _known := {}
+## The backend's rules for health and the bars.
+var _rules := {}
 var _listener := TCPServer.new()
 var _next_id := 1
 var _empty_for := 0.0
@@ -125,8 +136,16 @@ func load_game(id: String) -> bool:
 	add_child(game)
 	var stats := ServedStats.new()
 	add_child(stats)
-	stats.loaded.connect(combat.refresh_stats)
+	stats.loaded.connect(func() -> void:
+		combat.refresh_stats()
+		for one: ServerPlayer in _known.values():
+			one.belongings.refresh_stats())
 	stats.fetch()
+	var record := PlayerRecord.new()
+	PlayerRecord.be_nobody()
+	add_child(record)
+	await record.fetch()
+	_rules = PlayerRecord.rules()
 	if not await game.join(id):
 		return false
 	_game = game
@@ -176,10 +195,15 @@ func _let_in(stream: StreamPeerTCP) -> void:
 
 func _listen_to(guest: Guest, delta: float) -> void:
 	guest.socket.poll()
-	var fastest := guest.car.motion.top * ServerVehicles.FASTER if guest.car else MAX_SPEED
+	var fastest := guest.car.motion.top * ServerVehicles.FASTER if guest.car else MAX_SPEED if _may_sprint(guest) else MAX_WALK
 	guest.allowance = minf(guest.allowance + fastest * delta, fastest * MOST_AT_ONCE)
 	guest.silent += delta
 	guest.attack_time = minf(guest.attack_time + delta, ServerCombat.SAVED_UP)
+	if guest.is_alive() and not guest.pose.has(Wire.Pose.PAUSED):
+		guest.me.pass_time(delta, guest.pose.has(Wire.Pose.SPRINTING), guest.pose.swing >= 0.0)
+		guest.since_told += delta
+		if guest.since_told >= TELL_CONDITION:
+			_tell_condition(guest)
 	while guest.socket.get_available_packet_count() > 0:
 		var message := guest.socket.get_packet()
 		if not _hear(guest, message):
@@ -221,6 +245,16 @@ func _hear(guest: Guest, message: PackedByteArray) -> bool:
 			vehicles.asked(guest, Wire.read_json(message))
 		Wire.FromPhone.RAN_OVER:
 			vehicles.ran_over(guest, Wire.read_json(message))
+		Wire.FromPhone.START:
+			_start(guest, Wire.read_json(message))
+		Wire.FromPhone.ACT:
+			if guest.me:
+				guest.me.act(Wire.read_json(message))
+		Wire.FromPhone.GIVE:
+			if guest.is_alive():
+				var id := str(Wire.read_json(message).get("id"))
+				var place := guest.me.give(id)
+				guest.send(Wire.json(Wire.FromServer.GIVEN, { "id": id, "place": [place.x, place.y, place.z] }))
 		_:
 			return _drop(guest, Wire.CLOSE_NONSENSE)
 	return true
@@ -258,18 +292,66 @@ func _greet(guest: Guest, hello: Dictionary) -> bool:
 	return true
 
 
+## Someone's phone says how they are. That counts only the first time: after a dropped
+## connection it hears how this server has them.
+func _start(guest: Guest, told: Dictionary) -> void:
+	if guest.me:
+		return
+	var is_back := _known.has(guest.key)
+	guest.me = _known[guest.key] if is_back else ServerPlayer.new()
+	_known[guest.key] = guest.me
+	guest.me.hurt.connect(_on_hurt.bind(guest))
+	guest.me.refused.connect(_tell_carried.bind(guest))
+	if is_back:
+		_tell_condition(guest)
+		guest.me.refuse()
+	else:
+		guest.me.adopt(_rules, told)
+
+
+func _on_hurt(guest: Guest) -> void:
+	guest.send(Wire.json(Wire.FromServer.HURT, { "health": guest.me.condition.body.left }))
+	if not guest.me.condition.is_alive():
+		_die(guest)
+
+
+func _die(guest: Guest) -> void:
+	guest.me.condition.body.share_out(0.0)
+	guest.body.alive = false
+	# Their phone says nothing more that counts.
+	guest.pose.flags |= Wire.Pose.DEAD
+
+
+func _tell_condition(guest: Guest) -> void:
+	guest.since_told = 0.0
+	var told := guest.me.condition.values()
+	told.tired = guest.me.condition.tired
+	guest.send(Wire.json(Wire.FromServer.CONDITION, told))
+
+
+func _tell_carried(guest: Guest) -> void:
+	guest.send(Wire.json(Wire.FromServer.CARRIED, guest.me.carried()))
+
+
+func _may_sprint(guest: Guest) -> bool:
+	return guest.pose == null or guest.me == null or (guest.pose.has(Wire.Pose.SPRINTING) and guest.me.may_sprint())
+
+
 ## Lets someone be where their phone says, if they can have got there. The first place
 ## is taken as it is, because a new process does not know where they were.
 func _move(guest: Guest, pose: Wire.Pose) -> void:
 	if not pose.at.is_finite() or pose.at.abs()[pose.at.abs().max_axis_index()] > MAX_COORDINATE:
 		_put_back(guest)
 		return
+	if guest.me == null:
+		return
 	if pose.has(Wire.Pose.SEATED) != (guest.car != null):
 		return # sent before they knew that they got in or out
 	if guest.pose == null:
 		guest.pose = pose
 		guest.body = _new_body(guest, pose.at)
-		guest.body.alive = not pose.has(Wire.Pose.DEAD)
+		if pose.has(Wire.Pose.DEAD) or not guest.me.condition.is_alive():
+			_die(guest)
 		_follow_everyone()
 		combat.welcome(guest.body)
 		return
@@ -283,7 +365,8 @@ func _move(guest: Guest, pose: Wire.Pose) -> void:
 	guest.allowance -= length
 	guest.pose = pose
 	guest.body.global_position = pose.at
-	guest.body.alive = not pose.has(Wire.Pose.DEAD)
+	if pose.has(Wire.Pose.DEAD):
+		_die(guest)
 	if guest.car:
 		vehicles.carry(guest.car, pose)
 
@@ -322,8 +405,7 @@ func _new_body(guest: Guest, at: Vector3) -> StandIn:
 	var body := StandIn.new()
 	body.collision_mask = SOLID
 	body.position = at
-	body.hurt.connect(func(damage: float) -> void:
-		guest.send(Wire.json(Wire.FromServer.HURT, { "damage": damage })))
+	body.hurt.connect(guest.me.take_damage)
 	body.staggered.connect(func(seconds: float, push: Vector3) -> void:
 		guest.send(Wire.json(Wire.FromServer.STAGGERED, { "seconds": seconds, "push": Wire.list(push) })))
 	add_child(body)
@@ -397,6 +479,9 @@ func tell_others(guest: Guest, message: PackedByteArray) -> void:
 ## Always false, for _hear().
 func _drop(guest: Guest, code := -1, reason := "") -> bool:
 	guests.erase(guest)
+	if guest.me:
+		guest.me.hurt.disconnect(_on_hurt)
+		guest.me.refused.disconnect(_tell_carried)
 	vehicles.get_out(guest)
 	if code >= 0:
 		guest.socket.close(code, reason)

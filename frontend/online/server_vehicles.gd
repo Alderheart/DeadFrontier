@@ -46,6 +46,8 @@ func asked(guest: GameServer.Guest, sent: Dictionary) -> void:
 		return
 	match sent.get("do"):
 		"unlock":
+			if not guest.me.belongings.has(Vehicles.PICK):
+				return
 			car.state.unlock()
 		"enter":
 			if guest.car or not car.state.enter(guest.id):

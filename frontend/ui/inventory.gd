@@ -330,11 +330,11 @@ func _move(at: Vector2) -> void:
 
 func _release(at: Vector2) -> void:
 	if _dragging:
-		if _landing != Belongings.NOWHERE and player.belongings.move(_picked, _landing, _lands_turned):
+		if _landing != Belongings.NOWHERE and player.move_item(_picked, _landing, _lands_turned):
 			# What is in hand is whatever the picked hotbar slot now holds.
 			hotbar.select(hotbar.selected)
 	elif _picked != Belongings.NOWHERE:
-		if Belongings.is_cell(_picked) and not player.belongings.turn(_picked):
+		if Belongings.is_cell(_picked) and not player.turn_item(_picked):
 			_words.text = "There is no room to turn it."
 	else:
 		# Only on letting go, or the mouse button still held would fire the gun.
@@ -345,6 +345,12 @@ func _release(at: Vector2) -> void:
 		if _close.get_global_rect().has_point(_down_at) and _close.get_global_rect().has_point(at):
 			close()
 	_let_go()
+
+
+## The player carries other things now.
+func refresh() -> void:
+	if visible:
+		_let_go()
 
 
 ## Forgets the finger and what it held.

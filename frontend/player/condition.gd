@@ -8,6 +8,9 @@ extends RefCounted
 ## thirst the player is parched.
 const VITALS: Array[String] = ["health", "energy", "thirst", "hunger"]
 
+## How far the phone's energy may be from the game server's.
+const ENERGY_OFF := 12.0
+
 var body := BodyHealth.new()
 var max_energy := 100.0
 ## Energy per second, used while sprinting and won back otherwise.
@@ -83,6 +86,16 @@ func use(rules: Dictionary, saved: Dictionary) -> void:
 		var value: Variant = saved.get(id)
 		set(id, clampf(value, 0.0, most) if alive and (value is float or value is int) else most)
 	tired = energy == 0.0
+
+
+## Takes over what the game server says, which was a moment ago. Energy changes so fast
+## that only a real difference counts.
+func follow(told: Dictionary) -> void:
+	thirst = told.thirst
+	hunger = told.hunger
+	if absf(told.energy - energy) > ENERGY_OFF:
+		energy = told.energy
+		tired = told.tired
 
 
 ## The current values, as the backend keeps them.

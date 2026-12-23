@@ -56,6 +56,16 @@ func read(text: String) -> void:
 		_saved = json.saved if json.get("saved") is Dictionary else {}
 
 
+## Only the rules are wanted, for a game server. Nothing is kept in a file.
+static func be_nobody() -> void:
+	_id = Crypto.new().generate_random_bytes(16).hex_encode()
+
+
+## The backend's maximums and rates, once fetch() has them.
+static func rules() -> Dictionary:
+	return _rules
+
+
 ## Gives the player what was saved, and saves from now on.
 func begin() -> void:
 	if _asking:

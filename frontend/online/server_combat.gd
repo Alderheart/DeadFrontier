@@ -26,8 +26,6 @@ const WALL_MASK := 0b1
 
 var horde := Horde.new()
 var server: GameServer
-## Everything there is to hold, by id, with the stats of now.
-var _items := {}
 ## Zombies by the number phones know them by.
 var _zombies := {}
 var _next_id := 1
@@ -51,7 +49,6 @@ func _init(whose: GameServer) -> void:
 	horde.body_rose.connect(func(at: Vector3) -> void:
 		server.tell_all(Wire.json(Wire.FromServer.RISEN, { "at": Wire.list(at) })))
 	add_child(horde)
-	refresh_stats()
 
 
 func begin(run_seed: int) -> void:
@@ -61,13 +58,7 @@ func begin(run_seed: int) -> void:
 
 ## The backend's stats can arrive once the game is under way.
 func refresh_stats() -> void:
-	for kind in Item.all():
-		if kind is Gun or kind is MeleeWeapon:
-			var item: Item = kind.duplicate()
-			item.use_stats(ServedStats.of(item.id))
-			_items[item.id] = item
-	if is_inside_tree():
-		get_tree().call_group(horde.zombie_group, "refresh_type")
+	get_tree().call_group(horde.zombie_group, "refresh_type")
 
 
 ## Stops the zombies while everyone has a menu open.
@@ -173,10 +164,13 @@ func _introduce(id: int) -> PackedByteArray:
 
 ## A guest says that they shot.
 func shot(guest: GameServer.Guest, sent: Dictionary) -> void:
-	var gun := _items.get(sent.get("gun")) as Gun
 	var to := Wire.place(sent.get("to"))
-	if gun == null or not to.is_finite() or not _may_attack(guest, gun.fire_interval):
+	if not to.is_finite() or not _may_attack(guest):
 		return
+	var gun := guest.me.fire(sent)
+	if gun == null:
+		return
+	guest.attack_time -= gun.fire_interval * EARLY
 	var here := guest.body.global_position
 	var zombie := _hit(guest, sent, Player.RANGE)
 	server.tell_others(guest, Wire.json(Wire.FromServer.SHOTS, {
@@ -189,13 +183,14 @@ func shot(guest: GameServer.Guest, sent: Dictionary) -> void:
 
 ## A guest says that a swing hit something.
 func blow(guest: GameServer.Guest, sent: Dictionary) -> void:
-	var weapon := _items.get(sent.get("weapon")) as MeleeWeapon
-	if weapon == null or not sent.get("hits") is Array:
+	if not sent.get("hits") is Array or not _may_attack(guest):
 		return
-	if not _may_attack(guest, weapon.windup_time() + weapon.strike_time() + weapon.recovery_time()):
+	var weapon := guest.me.land_blow(sent)
+	if weapon == null:
 		return
-	# Hurt arms hit less hard. Health is still kept on the phone.
-	var keeps: float = clampf(sent.keeps, 0.0, 1.0) if sent.get("keeps") is float else 1.0
+	guest.attack_time -= (weapon.windup_time() + weapon.strike_time() + weapon.recovery_time()) * EARLY
+	# Hurt arms hit less hard.
+	var keeps := guest.me.condition.body.keeps("melee_damage")
 	var here := guest.body.global_position
 	var hits := []
 	for hit: Variant in sent.hits.slice(0, weapon.targets()):
@@ -239,12 +234,9 @@ func _hit(guest: GameServer.Guest, sent: Dictionary, reach: float) -> Zombie:
 	return zombie if server.get_world_3d().direct_space_state.intersect_ray(query).is_empty() else null
 
 
-## True if enough time has passed since their last attacks. `seconds` is how long this one takes.
-func _may_attack(guest: GameServer.Guest, seconds: float) -> bool:
-	if guest.body == null or guest.car or not guest.body.is_alive() or guest.attack_time < 0.0:
-		return false
-	guest.attack_time -= seconds * EARLY
-	return true
+## True if enough time has passed since their last attacks.
+func _may_attack(guest: GameServer.Guest) -> bool:
+	return guest.is_alive() and guest.car == null and guest.attack_time >= 0.0
 
 
 func _chest(feet: Vector3) -> Vector3:

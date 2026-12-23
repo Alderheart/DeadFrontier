@@ -7,6 +7,10 @@ signal died
 signal falls_out
 ## Shot a round that flew to `to`, and hit `zombie` or nobody.
 signal fired(with: Gun, to: Vector3, zombie: Zombie)
+## Did something with what they carry, or began a swing: see ServerPlayer.act().
+signal acted(what: Dictionary)
+## The game server gave the player other things than they had.
+signal belongings_replaced
 ## Struck with a weapon: [zombie, at] for each one hit.
 signal struck(with: MeleeWeapon, hits: Array[Array])
 
@@ -207,6 +211,8 @@ var sprint_held := false
 var sprinting := false
 var _cooldown := 0.0
 var _reload_left := 0.0
+## The hotbar slot last taken in hand.
+var _hand := -1
 var _trails: Array[BulletTrail] = []
 var _next_trail := 0
 var _aim_line := AimLine.new()
@@ -234,7 +240,7 @@ func _ready() -> void:
 	put_item(0, gun)
 	put_item(1, melee)
 	for gear in OUTFIT:
-		belongings.add(_new_item(gear))
+		belongings.add(Belongings.new_item(gear))
 	model.wear(belongings.outfit())
 	hold(0)
 	for i in TRAIL_COUNT:
@@ -353,43 +359,50 @@ func tap(at: Vector2) -> void:
 
 ## Takes the backend's stats for every weapon and piece of gear carried, which can arrive mid-run.
 func refresh_gun() -> void:
-	for item in belongings.all():
-		if item is MeleeWeapon or item is Gear:
-			item.use_stats(ServedStats.of(item.id))
-		var carried := item as Gun
-		if carried:
-			var was_full := carried.ammo == carried.magazine_size
-			carried.use_stats(ServedStats.of(carried.id))
-			carried.ammo = carried.magazine_size if was_full else mini(carried.ammo, carried.magazine_size)
+	belongings.refresh_stats()
 
 
 ## Puts a new item of this kind in a slot, in place of what was there. Guns come loaded.
 func put_item(slot: int, kind: Item) -> void:
-	items[slot] = _new_item(kind)
+	items[slot] = Belongings.new_item(kind)
 
 
 ## Gives the player a new item of this kind. Returns its place, see Belongings, or
 ## Belongings.NOWHERE when there is no room.
 func take_item(kind: Item) -> Vector3i:
-	return belongings.add(_new_item(kind))
+	return belongings.add(Belongings.new_item(kind))
 
 
-func _new_item(kind: Item) -> Item:
-	# A copy, so upgrades last for this run only and two of a kind stay apart.
-	var item: Item = kind.duplicate()
-	if item is Gun:
-		item.use_stats(ServedStats.of(item.id))
-		item.ammo = item.magazine_size
-	elif item is MeleeWeapon or item is Gear:
-		item.use_stats(ServedStats.of(item.id))
-	if item is Gear:
-		item.dye_it()
-	return item
+## Moves a thing: see Belongings.move().
+func move_item(from: Vector3i, to: Vector3i, turned: bool) -> bool:
+	if not belongings.move(from, to, turned):
+		return false
+	acted.emit({ "do": "move", "from": [from.x, from.y, from.z], "to": [to.x, to.y, to.z], "turned": turned })
+	return true
+
+
+## See Belongings.turn().
+func turn_item(place: Vector3i) -> bool:
+	if not belongings.turn(place):
+		return false
+	acted.emit({ "do": "turn", "from": [place.x, place.y, place.z] })
+	return true
+
+
+## Takes over what the game server says the player carries.
+func use_belongings(carries: Array, reload_left: float) -> void:
+	belongings.restore(carries)
+	_hand = -1
+	belongings_replaced.emit()
+	_reload_left = reload_left if holding_gun else 0.0
 
 
 ## Takes what is in a hotbar slot in hand. Changing guns breaks off a reload, so the
 ## magazine of the one put away stays as it was.
 func hold(slot: int) -> void:
+	if slot != _hand:
+		_hand = slot
+		acted.emit({ "do": "hold", "slot": slot })
 	if items[slot] != held:
 		_break_off_swing()
 	held = items[slot]
@@ -402,6 +415,10 @@ func hold(slot: int) -> void:
 			reload()
 
 
+func hand() -> int:
+	return maxi(_hand, 0)
+
+
 func can_reload() -> bool:
 	return holding_gun and not seated and not is_reloading() and ammo < gun.magazine_size
 
@@ -409,6 +426,7 @@ func can_reload() -> bool:
 func reload() -> void:
 	if can_reload():
 		_reload_left = gun.reload_time
+		acted.emit({ "do": "reload" })
 
 
 func is_reloading() -> bool:
@@ -586,6 +604,7 @@ func _update_swing(weapon: MeleeWeapon, firing: bool, delta: float) -> void:
 			_swing_asked = 0.0
 			_has_struck = false
 			condition.use_energy(weapon.energy_cost())
+			acted.emit({ "do": "swing" })
 			_swing = Swing.WINDUP
 			_swing_time = 0.0
 			model.swing_at(0.0)
@@ -717,6 +736,20 @@ func take_damage(amount: float, part := "") -> void:
 	if part.is_empty():
 		part = body.pick_part()
 	body.hurt(part, amount * (1.0 - belongings.protection() / 100.0))
+	_feel_hurt()
+
+
+## Takes over the health of each part from the game server.
+func use_health(left: Dictionary) -> void:
+	if not is_alive() or left == body.left:
+		return
+	for each: String in left:
+		if body.left.has(each):
+			body.left[each] = left[each]
+	_feel_hurt()
+
+
+func _feel_hurt() -> void:
 	health_changed.emit(health, max_health)
 	if health == 0.0:
 		set_physics_process(false)
