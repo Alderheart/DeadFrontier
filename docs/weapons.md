@@ -27,13 +27,13 @@ SMGs, snipers and machine guns start to appear mid-game. Pistols are the mainsta
 
 ### Pistol tiers
 
-Weakest first. Mark placed only the first; the other two are not placed yet.
+Weakest first. Mark placed the Bobcat. The other two follow hits to kill, as a default he has not ruled on and can change.
 
 | Tier | Pistol | Why it is there |
 | --- | --- | --- |
 | 1 | Beretta 21A Bobcat, .22 LR, 7 rounds | Mark wanted a starter that is cheap, common and easy to find. Weak, but heard from less far away than the others |
-| Not placed yet | Glock 19, 9mm, 15 rounds | |
-| Not placed yet | M1911, .45, 7 rounds | |
+| 2 | Glock 19, 9mm, 15 rounds | Kills a male zombie in three hits instead of four, and has twice the magazine |
+| 3 | M1911, .45, 7 rounds | Kills a male zombie in two hits and a female in one |
 
 ## What the game still needs
 
@@ -54,7 +54,7 @@ Weakest first. Mark placed only the first; the other two are not placed yet.
 
 Ask Mark when the work reaches one of these. Do not guess.
 
-- How many pistol tiers there are, and where the Glock 19 and the M1911 go.
+- How many pistol tiers there are.
 - What "mid-game" is measured by: time, distance, places searched or something else.
 - How weapons, ammo and modifications are found or bought, and what "expensive" is paid in.
 - Whether melee stamina is the same bar as sprinting energy. For now it is.
