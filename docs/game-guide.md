@@ -55,7 +55,7 @@ Everything random comes from `run_seed`. Each chunk's zombies are seeded by the 
 - **Order matters:** a chunk is built only when every tile within `CHUNK_MARGIN` of it has been read, because doors depend on nearby roads and paths. Results that depend on neighbours are kept only once those tiles are in (`_settled`).
 - **Seams:** neighbouring chunks' navmeshes join only where their edges match exactly, so points on a shared edge go through `WorldMap.seam_point()`. A mismatch in a hall cuts a house in two for zombies.
 - **Owners:** a building can cross chunks. The chunk holding its middle builds it (`owners`).
-- **Building ids:** a building's id is its index in `WorldMap.buildings`. It is also written into the mesh (`UV.y`), which is how the shaders know which building to open up.
+- **Building ids:** a building's id is its index in `WorldMap.buildings`. It is also written into the mesh (`UV.y`), which is how the shaders know which building the player is in.
 - **Houses:** `WorldMap.plan_of(id)` gives a building's plan, or null when it is one open space, and `kind_of(id)` says which layout it gets. `walls_of()` gives only the outer walls; `walls_on(id, level)` gives all of a floor's. Planning is slow, so it is done ahead of the player, a bit each frame. See [houses.md](houses.md).
 - **Furniture:** `WorldMap.furniture_of(id)` gives the pieces and solid parts on each floor. Chunks make the colliders and navmesh holes. `Town` draws the meshes, and only for the building the player is in.
 - **Floors:** `level` 0 is the ground, and each one is `HousePlan.FLOOR_HEIGHT` higher. The floor is written into the mesh too (`UV.x`), and `Town` tells the shaders which one to show. The player and zombies take their height from `Town.height_at()` each step, not from gravity or by standing on colliders. An upper floor's collider is on layer 4 only, so it blocks zombies' sight and nothing else.
@@ -65,6 +65,12 @@ Everything random comes from `run_seed`. Each chunk's zombies are seeded by the 
 - **Trees:** `WorldMap.trees_in()` decides where they stand, with more of them where the tile's tree canopy is denser (`tree_density()`), and `TreeKit` decides what they look like. Their meshes are slow to make, so they are made ahead in idle frames (`prepare_tree_meshes()`).
 - **Cars:** `Cars.places()` collects a tile's candidates when it is read, and `WorldMap.cars_in(chunk)` keeps those with room once the tiles around are in. A car lies wholly on its street, so nothing beside the road has to make room for it.
 - **No network:** the game falls back to a small walled yard with one house, from `offline_house.txt`. Most tests run there.
+
+### The camera: `camera_rig.gd`
+
+It follows the player and looks north. Each frame it asks `Town.sight_angle()` how steeply it must look down to see the player over the walls to the south, and eases there, between `USUAL_TILT` and `MOST_TILT`. Doorways count as wall, because the piece above the door hides the player too. Only walls count: tree crowns, cars and street objects thin out in their shaders.
+
+So the camera's angle can change at any moment. Work from the camera as it is, as `Player._under_screen()` does, and never assume an angle.
 
 ### Player and guns
 
@@ -168,7 +174,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | How houses are laid out | [houses.md](houses.md), `test_house_plans` and `test_other_buildings`. `tools/draw_houses.gd` draws plans of real buildings, with their furniture, to look at |
 | A piece of furniture | Its mesh in `make_furniture.gd`, its size and arrangement in `furniture.gd`, and `test_furniture` |
 | Anything placed or measured by height | The player and zombies can be upstairs, so compare heights as well as places on the map |
-| Walls or doors | `wall_pieces()` feeds the mesh, colliders and navmesh. Also `building_walls.gdshader`, `offline_house.txt`, and the door marks in `_add_minimap` (`test_minimap_doors`) |
+| Walls or doors | `wall_pieces()` feeds the mesh, colliders and navmesh. Also `Town.sight_angle()`, `building_walls.gdshader`, `offline_house.txt`, and the door marks in `_add_minimap` (`test_minimap_doors`) |
 | The floors or stairs of a house | `HousePlan.height_at()` for the living and `solid_floors()` for dead bodies |
 | Where streets, mapped sidewalks or crosswalks are drawn | `SidewalkMaker`, which lines up with all three, and `test_made_sidewalks` |
 | A kind of street object | Its class in `overture.js`, its mesh in `make_street_objects.gd`, and `KINDS`, `SOLIDS`, `REACH`, `KERB_GAP`, `WALL_GAP` and `LOW` in `street_objects.gd` |
@@ -180,7 +186,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | A gun's stats | `backend/guns.json` and its `.tres` file must agree (`test_gun_stats`). A new stat goes in `guns.js`, `Gun` and `Gun.use_stats()` |
 | A melee weapon's stats | `backend/melee.json` and its `.tres` file must agree (`test_melee_stats`). A new stat goes in `melee.js`, `MeleeWeapon` and `MeleeWeapon.use_stats()` |
 | The map layers read | `WorldMap.LAYERS`; layers not listed are never decoded |
-| Where the player is drawn, or the camera's angle or height | `_out_of_view()` and `MIN_SPAWN_DISTANCE` in `main.gd`, `zombie_pointer.gd`, and `test_tap_to_shoot` |
+| Where the player is drawn, or the camera's angle or height | `_out_of_view()` and `MIN_SPAWN_DISTANCE` in `main.gd`, `zombie_pointer.gd`, `test_tap_to_shoot` and `test_camera_tilt` |
 | An effect that appears mid-game | Add it to `WarmUp` in `main.tscn`, or its first use stutters |
 | Stored tables | The live database is not rebuilt by a new version. See [`deploy/README.md`](../deploy/README.md) |
 

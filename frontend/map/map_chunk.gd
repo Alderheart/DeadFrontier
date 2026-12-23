@@ -19,9 +19,6 @@ const NAV_CELL := 0.05
 const EDGE_SNAP := 0.03
 ## Points on a chunk's edge this close together are the same point.
 const EDGE_REACH := 0.2
-## Walls in houses are drawn in pieces this long at most, so only the part
-## between the player and the camera drops out of the way.
-const WALL_PIECE := 3.0
 const WALLS_AT_ONCE := 40
 const STEPS := 10
 const RAIL_HEIGHT := 0.8
@@ -159,7 +156,7 @@ func _add_building(world: WorldMap, id: int) -> void:
 func _add_walls(world: WorldMap, id: int, level: int, from: int) -> void:
 	var walls := world.walls_on(id, level)
 	for wall in walls.slice(from, from + WALLS_AT_ONCE):
-		_add_wall(wall, id, level, world.plan_of(id) != null)
+		_add_wall(wall, id, level)
 	if from + WALLS_AT_ONCE < walls.size():
 		_jobs.push_front(_add_walls.bind(world, id, level, from + WALLS_AT_ONCE))
 
@@ -199,7 +196,7 @@ func _add_body(body_name: String, layer: int) -> StaticBody3D:
 
 ## One wall of a building, drawn and solid. Its number and floor go in the UVs,
 ## for houses/building_walls.gdshader.
-func _add_wall(wall: Dictionary, id: int, level: int, in_pieces: bool) -> void:
+func _add_wall(wall: Dictionary, id: int, level: int) -> void:
 	var base := level * HousePlan.FLOOR_HEIGHT
 	# Upper walls reach down to the top of the ones below.
 	var foot := base - (HousePlan.FLOOR_HEIGHT - WALL_HEIGHT) if level > 0 else 0.0
@@ -208,15 +205,7 @@ func _add_wall(wall: Dictionary, id: int, level: int, in_pieces: bool) -> void:
 		var q: Vector2 = piece.b
 		var bottom: float = base + piece.bottom if piece.lintel else foot
 		var top: float = base + piece.top
-		var uv := Vector2((1.0 if piece.lintel else 0.0) + level * 2.0, id)
-		if in_pieces:
-			var count := ceili(p.distance_to(q) / WALL_PIECE)
-			for n in count:
-				var from := p.lerp(q, float(n) / count)
-				var to := p.lerp(q, float(n + 1) / count)
-				_walls.add_box(from, to, bottom, top, WALL_THICKNESS, uv, (from + to) / 2.0)
-		else:
-			_walls.add_box(p, q, bottom, top, WALL_THICKNESS, uv, (wall.a + wall.b) / 2.0)
+		_walls.add_box(p, q, bottom, top, WALL_THICKNESS, Vector2(level, id), Vector2.ZERO)
 		if not piece.lintel:
 			_add_blocker(_wall_body, p, q, bottom, top, WALL_THICKNESS)
 

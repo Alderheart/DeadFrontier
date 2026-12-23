@@ -26,6 +26,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - A gun must not bob quickly or in an obvious loop while running.
 - Trees vary in kind, height and size, and are put together from parts that can be mixed and matched.
 - The camera looks straight up the map, not along a diagonal, from a steep angle close to overhead.
+- **Walls never move or drop to show what is behind them.** When the player is behind a wall, the camera tilts to look more straight down instead.
 
 ## Map
 
