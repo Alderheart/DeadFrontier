@@ -4,6 +4,16 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: A thumb points where the car goes, and keys turn its wheel
+
+The touch controls could have had a steering wheel and pedals. But the camera always looks north, so in a car that comes down the screen left and right would be swapped for the thumb, and it would take both thumbs all the time. Pointing works like walking. Keys cannot point as finely, so they are pedals and a wheel, as in most games with cars. Mark asked for driving with controls and has not ruled on which.
+
+## 2026-12-23: The driver's phone moves the car
+
+The server could have run the car from the pedals and sent back where it is. Then steering would answer a tenth of a second late, which at 20 m/s is two meters. So it goes as with walking: the phone moves it at once, and the server checks speed and walls. It only checks that the driver's body could go that way, not the whole car, because messages come 20 times a second and corners cut between two of them would throw honest drivers back.
+
+A physics engine's vehicle with springs and tires was the other way to build it. The ground is flat and has no collider, and one body swept along it costs a phone almost nothing.
+
 ## 2026-12-23: The shooter's phone says what was hit, and the server checks it
 
 Phones show zombies a moment late. A server that worked out hits by itself would have to remember where every zombie was and rebuild what each player saw, and would still miss at times where the player saw a hit. Instead the phone says which zombie was hit and where, and the server refuses what cannot be. A cheater can aim perfectly, but cannot shoot through walls, faster than the gun, or harder.
@@ -256,7 +266,7 @@ Canopy only raises the base chances and never lowers them, because density felt 
 
 To draw the player on the right half, the camera could move aside instead. Then walking north would drift sideways on screen, and tree crowns and walls would hide different things. So the camera stays above the player and only the projection is off-centre. The cost is that tall things at the far left edge lean more.
 
-Taps on the minimap still shoot in this style, because it covers ground close to the player. (Since 2026-12-23 the minimap is in the top left, so a first finger there starts the moving stick, as anywhere on the left half.)
+Taps on the minimap still shoot in this style, because it covers ground close to the player. (Since 2026-12-23 the minimap is in the top left, far from the player. Taps on it still shoot, as anywhere outside the stick's corner.)
 
 ## 2026-12-22: No code graph for now
 

@@ -1,8 +1,8 @@
 class_name TouchControls
 extends Control
 ## Controls for thumbs, in one of several styles picked in the settings. In all
-## of them a floating stick on the left half of the screen moves the player. It
-## starts where the thumb lands. Also decides between touch controls and
+## of them a floating stick at the bottom left moves the player. It starts where
+## the thumb lands. Also decides between touch controls and
 ## keyboard and mouse.
 
 signal touch_mode_changed(on: bool)
@@ -13,13 +13,18 @@ signal style_changed
 ## second stick on the right half.
 ## "player_at": where the player is drawn, from 0 at the left edge to 1 at the right.
 ## "sprint_at": the middle of the sprint button, from the bottom right corner.
+## "reload_at": the same for the reload button.
 const STYLES := {
-	"two_sticks": { "name": "Two sticks", "taps": false, "player_at": 0.5, "sprint_at": Vector2(-75, -258) },
-	"tap_to_shoot": { "name": "Tap to shoot", "taps": true, "player_at": 0.75, "sprint_at": Vector2(-75, -85) },
+	"two_sticks": { "name": "Two sticks", "taps": false, "player_at": 0.5, "sprint_at": Vector2(-75, -258), "reload_at": Vector2(-75, -348) },
+	"tap_to_shoot": { "name": "Tap to shoot", "taps": true, "player_at": 0.75, "sprint_at": Vector2(-75, -85), "reload_at": Vector2(-75, -175) },
 }
 const DEFAULT_STYLE := "two_sticks"
 const SETTINGS := "user://settings.cfg"
 
+## With taps, only a thumb landing this close to the bottom left corner, across and
+## up, moves the player. The rest of the left half is for shooting. In the other
+## style nothing else is there to touch, so the whole left half moves.
+const MOVE_CORNER := Vector2(240, 240)
 const REACH := 60.0
 ## The aim stick is bigger, as it has two tiers: aiming, then firing.
 const AIM_REACH := 79.0
@@ -45,6 +50,7 @@ static var style := _saved_style()
 @onready var player: Player = owner.get_node("../Player")
 @onready var gun_panel: GunPanel = $"../GunPanel"
 @onready var sprint_button: SprintButton = $Sprint
+@onready var reload_button: ReloadButton = $Reload
 
 ## Off while a menu is open, so thumbs can reach its buttons.
 var enabled := true:
@@ -52,6 +58,8 @@ var enabled := true:
 		enabled = value
 		if is_node_ready():
 			sprint_button.visible = value
+			sprint_button.queue_redraw() # it may be the brake now, or no longer
+			reload_button.visible = value and not player.driving
 		_release_all()
 
 # Finger index -> { "left": bool, "origin": Vector2, "now": Vector2 }
@@ -63,8 +71,8 @@ static var last_touch_msec := -1000
 
 
 func _ready() -> void:
-	texture_filter = TEXTURE_FILTER_NEAREST # the sprint button inherits this
-	sprint_button.center_offset = STYLES[style].sprint_at
+	texture_filter = TEXTURE_FILTER_NEAREST # the buttons inherit this
+	_place_buttons()
 	_set_touch_mode(_is_phone_or_tablet())
 
 
@@ -91,9 +99,11 @@ func _input(event: InputEvent) -> void:
 
 func _add_finger(index: int, at: Vector2) -> void:
 	var taps: bool = STYLES[style].taps and not player.driving
-	var left := at.x < size.x / 2.0
-	if player.driving and not left:
-		return # there is only the brake
+	var left := _starts_moving(at)
+	if player.driving:
+		left = at.x < size.x / 2.0
+		if not left:
+			return # there is only the brake
 	var taken := _fingers.values().any(func(f: Dictionary) -> bool: return f.left == left)
 	if taps and left and taken:
 		left = false # the stick is in use, so this finger is reaching over to shoot
@@ -111,6 +121,13 @@ func _add_finger(index: int, at: Vector2) -> void:
 		player.tap(at)
 
 
+## Whether a thumb landing here takes the moving stick.
+func _starts_moving(at: Vector2) -> bool:
+	if STYLES[style].taps:
+		return at.x < MOVE_CORNER.x and at.y > size.y - MOVE_CORNER.y
+	return at.x < size.x / 2.0
+
+
 func set_style(id: String) -> void:
 	style = id
 	var settings := ConfigFile.new()
@@ -118,8 +135,13 @@ func set_style(id: String) -> void:
 	settings.set_value("touch", "style", id)
 	settings.save(SETTINGS)
 	_release_all()
-	sprint_button.center_offset = STYLES[style].sprint_at
+	_place_buttons()
 	style_changed.emit()
+
+
+func _place_buttons() -> void:
+	sprint_button.center_offset = STYLES[style].sprint_at
+	reload_button.center_offset = STYLES[style].reload_at
 
 
 static func _saved_style() -> String:

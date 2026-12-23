@@ -51,7 +51,7 @@ Finding weapons, ammo with weight and cost, and food are planned but not built. 
 
 ## Still open about the world and movement
 
-- **Working cars** are only on the phone that made them. The server will have to hold each `VehicleState` and where the car stands.
+- **Working cars** are on the server, but it takes the phone's word that a lock was picked, and anyone can put a car down from the admin menu. Someone whose connection drops is out of their car.
 - The first place a phone reports after connecting is believed. Once the server keeps players between connections, it should not be.
 - A phone that fails to get a tile after several tries counts it as empty land, and then its streets differ from the others'. The server may then also put them back at walls they cannot see.
 - A test should compare what a phone builds with what the server builds. Rounding could differ between them.

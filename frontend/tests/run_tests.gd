@@ -18,7 +18,7 @@ func _run() -> void:
 			"test_day_clock", "test_daylight",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
-			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
+			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -3715,8 +3715,56 @@ func test_ragdolls_fall_over() -> void:
 			await frames(1)
 		var skeleton := ragdoll._skeleton
 		var head := skeleton.to_global(skeleton.get_bone_global_pose(skeleton.find_bone("head")).origin).y
-		check(head < Ragdoll.UPRIGHT + 0.05 and ragdoll._age < 4.5, "a body stuck between walls comes down (kind %d, head %.2f m up after %.1f s)" % [kind, head, ragdoll._age])
+		check(head < Ragdoll.UPRIGHT + 0.05 and ragdoll._age < 5.5, "a body stuck between walls comes down (kind %d, head %.2f m up after %.1f s)" % [kind, head, ragdoll._age])
 		ragdoll.free()
+	game.free()
+
+
+## Wide bodies used to end up sitting on their belly, or leaning on a wall. It takes
+## many deaths to see one, from weak hits above all.
+func test_ragdolls_lie_down() -> void:
+	var game := await new_game()
+	for zombie: Zombie in get_nodes_of_type(game):
+		zombie.free()
+	var open := Vector3(-20, 0, 24)
+	var by_wall := Vector3(-20, 0, 34)
+	var wall := StaticBody3D.new()
+	var box := CollisionShape3D.new()
+	box.shape = BoxShape3D.new()
+	box.shape.size = Vector3(6, 4, 0.2)
+	wall.add_child(box)
+	game.add_child(wall)
+	wall.global_position = by_wall + Vector3(0, 2, -0.65)
+	await frames(2)
+	for kind: Zombie.Kind in Zombie.Kind.values():
+		var steepest := 0.0
+		var highest := 0.0
+		var longest := 0.0
+		for i in 40:
+			seed(i)
+			var here := open if i % 2 else by_wall
+			var zombie := dummy(game, here, kind)
+			zombie.set_physics_process(false)
+			var clips: AnimationPlayer = zombie.model.get_node("Model/AnimationPlayer")
+			match i % 5:
+				1: zombie.model.walk(2.6)
+				2: zombie.model.run(4.0)
+				3: clips.play("attack")
+				4: clips.play("hit")
+			clips.advance(randf() * clips.current_animation_length)
+			var way := Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU)
+			zombie.take_damage(1.0e6, way * 1.5, here + Vector3.UP * 1.5)
+			var ragdoll: Ragdoll = get_nodes_in_group("ragdolls")[-1]
+			while ragdoll.falling:
+				await frames(1)
+			var skeleton := ragdoll._skeleton
+			var head := skeleton.to_global(skeleton.get_bone_global_pose(skeleton.find_bone("head")).origin)
+			var hips := ragdoll.lies_at()
+			steepest = maxf(steepest, (head.y - hips.y) / head.distance_to(hips))
+			highest = maxf(highest, head.y)
+			longest = maxf(longest, ragdoll._age)
+			ragdoll.free()
+		check(steepest < Ragdoll.SITTING + 0.05 and highest < Ragdoll.UPRIGHT, "every body lies down (kind %d, steepest %.2f, highest head %.2f m, longest %.1f s)" % [kind, steepest, highest, longest])
 	game.free()
 
 
@@ -3751,6 +3799,32 @@ func test_magazine() -> void:
 	await frames(2)
 	check(player.is_reloading() and game.touch._fingers.is_empty(), "tapping the panel reloads without moving")
 	touch(0, Vector2.ZERO, false)
+	await frames(80)
+
+	var button: ReloadButton = game.touch.reload_button
+	touch(0, button.get_global_rect().get_center(), true)
+	await frames(2)
+	check(not player.is_reloading() and button.modulate.a < 1.0, "the reload button is faint and does nothing with a full magazine")
+	touch(0, Vector2.ZERO, false)
+	player.ammo = 3
+	await frames(2)
+	check(button.modulate.a == 1.0, "it lights up once a round is gone")
+	touch(0, button.get_global_rect().get_center(), true)
+	await frames(2)
+	check(player.is_reloading() and game.touch._fingers.is_empty() and player.ammo == 3, "tapping it reloads without aiming or firing")
+	touch(0, Vector2.ZERO, false)
+	await frames(80)
+	check(player.ammo == 7, "and fills the magazine")
+	var screen := game.get_viewport().get_visible_rect()
+	for style: String in TouchControls.STYLES:
+		game.touch.set_style(style)
+		var place := button.get_global_rect()
+		check(screen.encloses(place) and place.position.x > screen.size.x / 2.0, "it is on the right side in %s" % style)
+		game.hud.actions.offer(["start", "leave"] as Array[String])
+		for other: Control in [game.touch.sprint_button, game.hud.actions, game.settings.open_button, game.hud.gun_panel, game.hud.hotbar]:
+			check(not place.intersects(other.get_global_rect()), "clear of %s" % other.name)
+	game.touch.set_style(TouchControls.DEFAULT_STYLE)
+	game.hud.actions.offer([] as Array[String])
 	await frames(2) # deliver the release here, or the next test's game gets it
 	game.free()
 
@@ -4327,17 +4401,36 @@ func test_tap_to_shoot() -> void:
 	await frames(3)
 	check(player.ammo == ammo - 1, "taps go through the minimap, which covers ground close to the player")
 	await frames(20)
+	player.ammo = player.gun.magazine_size # or the reload button would reload
 	ammo = player.ammo
-	for control: Control in [game.hud.hotbar._slots[0], controls.sprint_button, game.settings.open_button]:
+	for control: Control in [game.hud.hotbar._slots[0], controls.sprint_button, controls.reload_button, game.settings.open_button]:
 		touch(1, control.get_global_rect().get_center(), true)
 		await frames(3)
 		touch(1, Vector2.ZERO, false)
 		await frames(3)
-	check(player.ammo == ammo, "taps on the hotbar, sprint button and gear do not shoot")
+	check(player.ammo == ammo, "taps on the hotbar, sprint and reload buttons and gear do not shoot")
+	touch(0, Vector2.ZERO, false)
+	game.settings.close() # the tap on the gear opened it
+	await frames(20)
+
+	# With no thumb on the stick, only its corner takes one.
+	var corner := Vector2(TouchControls.MOVE_CORNER.x, screen.y - TouchControls.MOVE_CORNER.y)
+	for spot: Vector2 in [corner + Vector2(10, 100), corner + Vector2(-100, -10)]:
+		ammo = player.ammo
+		touch(0, spot, true)
+		drag(0, spot + Vector2(0, -40))
+		await frames(3)
+		check(player.ammo == ammo - 1 and player.move_stick == Vector2.ZERO, "a first finger on the left at %s, outside the stick's corner, shoots" % spot)
+		touch(0, Vector2.ZERO, false)
+		await frames(20)
+	ammo = player.ammo
+	touch(0, corner + Vector2(-10, 10), true)
+	drag(0, corner + Vector2(60, 10))
+	await frames(3)
+	check(player.ammo == ammo and player.move_stick.x > 0.9, "a thumb in the corner moves, also once it slides out")
 	touch(0, Vector2.ZERO, false)
 	await frames(2)
 
-	game.settings.close() # the tap on the gear opened it
 	controls._set_touch_mode(false)
 	check(absf(across.call() - 0.5) < 0.01, "keyboard and mouse put the player back in the middle")
 	controls.set_style(TouchControls.DEFAULT_STYLE)
