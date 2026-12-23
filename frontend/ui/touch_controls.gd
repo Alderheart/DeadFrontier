@@ -58,7 +58,8 @@ var enabled := true:
 var _fingers := {}
 ## Buttons on screen. Touches on them are left for the button.
 var blockers: Array[Control] = []
-var _last_touch_msec := -1000
+## When any finger last did something, by Time.get_ticks_msec().
+static var last_touch_msec := -1000
 
 
 func _ready() -> void:
@@ -69,7 +70,7 @@ func _ready() -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch or event is InputEventScreenDrag:
-		_last_touch_msec = Time.get_ticks_msec()
+		last_touch_msec = Time.get_ticks_msec()
 	if event is InputEventScreenTouch:
 		_set_touch_mode(true)
 		if not event.pressed:
@@ -134,8 +135,12 @@ func player_at() -> float:
 ## Godot mimics a mouse from touches. In browsers some of those events are not
 ## marked as emulated, so also distrust the mouse during and just after a touch.
 func _is_fake_mouse(event: InputEventMouse) -> bool:
-	return (event.device == InputEvent.DEVICE_ID_EMULATION or not _fingers.is_empty()
-			or Time.get_ticks_msec() - _last_touch_msec < 1000)
+	return not _fingers.is_empty() or just_touched(event)
+
+
+## The part of that which other screens can use too.
+static func just_touched(event: InputEventMouse) -> bool:
+	return event.device == InputEvent.DEVICE_ID_EMULATION or Time.get_ticks_msec() - last_touch_msec < 1000
 
 
 func _notification(what: int) -> void:

@@ -1,11 +1,15 @@
 class_name Hotbar
 extends Control
-## Six item slots at the bottom middle of the screen, showing Player.items. Keys 1 to 6, the mouse
-## wheel or a tap picks the slot in hand; only a gun can fire.
+## The bar at the bottom middle of the screen: two weapon slots, one above the
+## other, four slots for other items, and the bag that opens the Inventory. The
+## slots show the first of Player.items. Keys 1 to 6, the mouse wheel or a tap
+## picks the slot in hand. An empty slot leaves the hands empty.
 
-const SLOTS := 6
-const SLOT_SIZE := 46.0
 const GAP := 4.0
+## Between the weapons, the items and the bag.
+const GROUP_GAP := 8.0
+## Made by tools/make_controls.gd.
+const BAG := preload("res://ui/bag.png")
 const BOTTOM_MARGIN := 10.0
 
 var player: Player:
@@ -14,70 +18,69 @@ var player: Player:
 		_hold()
 var selected := 0
 
-var _slots: Array[Panel] = []
-var _icons: Array[TextureRect] = []
-var _plain := StyleBoxFlat.new()
-var _chosen := StyleBoxFlat.new()
+## Inventory listens for taps on it.
+var bag: TextureRect
+
+var _slots: Array[ItemSlot] = []
 
 
 func _ready() -> void:
-	var width := SLOTS * SLOT_SIZE + (SLOTS - 1) * GAP
+	var weapon := ItemSlot.size_of(true, TouchControls.PIXEL)
+	var small := ItemSlot.size_of(false, TouchControls.PIXEL)
+	var step := small + Vector2.ONE * GAP
+	var items_left := weapon.x + GROUP_GAP
+	var slots_width := items_left + step.x + small.x
+	var bag_size := BAG.get_size() * TouchControls.PIXEL
+	var width := slots_width + GROUP_GAP + bag_size.x
+	var height := step.y + small.y
 	set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	offset_left = -width / 2.0
 	offset_right = width / 2.0
-	offset_top = -SLOT_SIZE - BOTTOM_MARGIN
+	offset_top = -height - BOTTOM_MARGIN
 	offset_bottom = -BOTTOM_MARGIN
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	_plain.bg_color = Color(0.08, 0.08, 0.09, 0.6)
-	_plain.border_color = Color(0.55, 0.55, 0.55, 0.8)
-	_plain.set_border_width_all(2)
-	_chosen.bg_color = Color(0.16, 0.16, 0.17, 0.7)
-	_chosen.border_color = Color.WHITE
-	_chosen.set_border_width_all(3)
-	for i in SLOTS:
-		var slot := Panel.new()
+	for i in Player.HOTBAR_SLOTS:
+		var slot := ItemSlot.new(i < Player.WEAPON_SLOTS)
 		slot.name = "Slot%d" % (i + 1)
-		slot.position = Vector2(i * (SLOT_SIZE + GAP), 0)
-		slot.size = Vector2.ONE * SLOT_SIZE
-		slot.mouse_filter = Control.MOUSE_FILTER_STOP
+		slot.number = i + 1
+		if i < Player.WEAPON_SLOTS:
+			slot.position = Vector2(0, i * step.y)
+		else:
+			var at := i - Player.WEAPON_SLOTS
+			slot.position = Vector2(items_left, 0) + Vector2(at % 2, at / 2) * step
 		slot.gui_input.connect(_on_slot_input.bind(i))
 		add_child(slot)
-		var icon := TextureRect.new()
-		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
-		slot.add_child(icon)
-		var number := Label.new()
-		number.text = str(i + 1)
-		number.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		number.position = Vector2(4, 0)
-		number.add_theme_font_size_override("font_size", 10)
-		number.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-		number.add_theme_constant_override("outline_size", 3)
-		slot.add_child(number)
 		_slots.append(slot)
-		_icons.append(icon)
+
+	bag = TextureRect.new()
+	bag.name = "Bag"
+	bag.texture = BAG
+	bag.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	bag.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bag.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	# Tappable over the full height of the slots.
+	bag.position = Vector2(slots_width + GROUP_GAP, 0)
+	bag.size = Vector2(bag_size.x, step.y + small.y)
+	add_child(bag)
 	select(0)
 
 
-## Gives the player a new item of this kind and takes it in hand. It goes in the first
-## empty slot, or replaces what is in hand when all are full. Returns the slot.
+## Gives the player a new item of this kind, in the hotbar if a slot for it is free
+## and else in the bag. A weapon that gets a slot is taken in hand. Returns the slot,
+## or -1 when there is no room.
 func give(kind: Item) -> int:
-	var slot := player.items.find(null)
-	if slot == -1:
-		slot = selected
-	player.put_item(slot, kind)
-	select(slot)
+	var slot := player.room_for(kind)
+	if slot != -1:
+		player.put_item(slot, kind)
+		select(slot if slot < Player.WEAPON_SLOTS else selected)
 	return slot
 
 
 func select(index: int) -> void:
-	selected = posmod(index, SLOTS)
-	for i in SLOTS:
-		_slots[i].add_theme_stylebox_override("panel", _chosen if i == selected else _plain)
+	selected = posmod(index, Player.HOTBAR_SLOTS)
+	for i in _slots.size():
+		_slots[i].chosen = i == selected
 	_hold()
 
 
@@ -88,14 +91,14 @@ func _hold() -> void:
 
 
 func _show_items() -> void:
-	for i in SLOTS:
-		_icons[i].texture = player.items[i].icon if player and player.items[i] else null
+	for i in _slots.size():
+		_slots[i].item = player.items[i] if player else null
 
 
 ## Any finger can tap a slot, not just the first, which Godot turns into clicks.
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch and event.pressed:
-		for i in SLOTS:
+		for i in _slots.size():
 			if _slots[i].get_global_rect().has_point(event.position):
 				select(i)
 				return
@@ -104,7 +107,7 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var digit: int = event.physical_keycode - KEY_1
-		if digit >= 0 and digit < SLOTS:
+		if digit >= 0 and digit < Player.HOTBAR_SLOTS:
 			select(digit)
 			get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed:

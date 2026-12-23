@@ -14,7 +14,7 @@ func _run() -> void:
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_real_map",
-			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_magazine", "test_shot_effects", "test_gun_stats", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_gun_stats", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
 			"test_street_objects", "test_models", "test_zombie_kinds", "test_running_and_dying", "test_holding", "test_melee", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
@@ -1576,7 +1576,7 @@ func test_items() -> void:
 	var second: Gun = player.items[1]
 	check(second != null and second.id == kind.id and second != kind, "a tap puts a copy in the first empty slot")
 	check(bar.selected == 1 and player.gun == second and player.ammo == second.magazine_size, "in hand and loaded")
-	check(bar._icons[1].texture == kind.icon and admin._status.text.contains("slot 2"), "the slot shows it, and the menu says where it went")
+	check(bar._slots[1].item == second and admin._status.text.contains("slot 2"), "the slot shows it, and the menu says where it went")
 	admin.toggle()
 	check(first.ammo == 3 and not player.is_reloading(), "changing guns breaks off the reload")
 	await frames(2)
@@ -1590,18 +1590,16 @@ func test_items() -> void:
 	check(not player.holding_gun and not player.is_reloading(), "an empty slot holds nothing")
 	player.reload()
 	check(not player.is_reloading(), "so there is nothing to reload")
-	for i in 4:
-		bar.give(kind)
-	check(player.items.find(null) == -1 and bar.selected == 5, "gifts fill the bar")
-	bar.select(2)
-	var others := player.items.duplicate()
-	var replaced := player.gun
-	check(bar.give(kind) == 2 and player.gun != replaced, "with the bar full, a gift replaces what is in hand")
-	others[2] = player.gun
-	check(player.items == others, "and nothing else")
+	bar.select(0)
+	check(bar.give(kind) == Player.HOTBAR_SLOTS and player.held == first, "with both weapon slots full, a gift goes in the bag and the hand keeps what it has")
 	var thing := Item.new()
-	bar.give(thing)
-	check(player.held is Item and not player.holding_gun, "something that is not a gun can be held, and does not fire")
+	check(bar.give(thing) == Player.WEAPON_SLOTS and player.held == first, "something that is not a weapon goes in the first item slot")
+	bar.select(2)
+	check(player.held == player.items[2] and not player.holding_gun, "it can be held, and does not fire")
+	for i in 3 + Player.BAG_SLOTS - 1:
+		bar.give(thing)
+	var full := player.items.duplicate()
+	check(full.find(null) == -1 and bar.give(kind) == -1 and player.items == full, "once everything is full, a gift changes nothing")
 	game.free()
 
 
@@ -1830,11 +1828,14 @@ func test_zombies_fill_the_map() -> void:
 	check(in_chunk.call() == before, "and filled again on the way back (%d)" % before)
 	game.free()
 
-	# The hotbar: six slots, the gun in the first.
+	# The hotbar: two weapons, four items, the gun in the first.
 	game = await new_game()
 	var bar: Hotbar = game.hud.hotbar
 	await frames(1)
-	check(bar._slots.size() == 6 and bar._icons[0].texture == game.player.gun.icon and bar._icons[1].texture == null, "six slots, the gun in the first")
+	check(bar._slots.size() == 6 and bar._slots[0].item == game.player.gun and bar._slots[1].item == null, "six slots, the gun in the first")
+	var places := bar._slots.map(func(s: ItemSlot) -> Vector2: return s.position)
+	check(places[1].x == places[0].x and places[1].y > places[0].y, "the two weapons are one above the other")
+	check(places[2].x > places[0].x and places[2].y == places[0].y and places[3].y == places[2].y and places[4].x == places[2].x and places[5] == Vector2(places[3].x, places[1].y), "with the items two by two on their right")
 	var screen := game.get_viewport().get_visible_rect()
 	check(absf(bar.get_global_rect().get_center().x - screen.get_center().x) < 2.0 and screen.end.y - bar.get_global_rect().end.y < 20.0, "at the bottom middle")
 	var key := InputEventKey.new()
@@ -1847,6 +1848,78 @@ func test_zombies_fill_the_map() -> void:
 	Input.parse_input_event(key)
 	await frames(2)
 	check(bar.selected == 0 and game.player.holding_gun, "1 takes the gun back")
+	game.free()
+
+
+## Opening the bag beside the hotbar and moving things about in it.
+func test_inventory() -> void:
+	var game := await new_game()
+	var player: Player = game.player
+	var bar: Hotbar = game.hud.hotbar
+	var bag: Inventory = game.hud.inventory
+	var middle := func(slot: int) -> Vector2: return bag._slots[slot].get_global_rect().get_center()
+	var pistol := player.gun
+	bar.give(load("res://items/hammer.tres"))
+	bar.give(Item.new())
+	var hammer := player.items[1]
+	var thing := player.items[2]
+	await frames(2)
+	check(bar.bag.get_global_rect().position.x > bar._slots[3].get_global_rect().end.x, "the bag is right of the slots")
+	# The left thumb stays on the stick meanwhile.
+	touch(0, Vector2(100, 400), true)
+	drag(0, Vector2(100, 340))
+	await frames(2)
+	touch(1, bar.bag.get_global_rect().get_center(), true)
+	await frames(2)
+	touch(1, bar.bag.get_global_rect().get_center(), false)
+	await frames(2)
+	check(bag.is_open() and paused and player.move_stick == Vector2.ZERO, "a second finger on it opens the inventory, pauses and lets go of the stick")
+	check(bag._slots.size() == 6 + 36 and root.get_visible_rect().encloses(bag._panel.get_global_rect()), "it has the hotbar and a 6x6 bag, and fits the screen")
+	check(bag._slots[6].global_position.x > bag._slots[0].get_global_rect().end.x and bag._slots[2].global_position.y > bag._slots[1].get_global_rect().end.y, "weapons on the left, with quick access below")
+
+	var drop := func(from: int, to: int) -> void:
+		touch(1, middle.call(from), true)
+		drag(1, middle.call(from).lerp(middle.call(to), 0.5))
+		drag(1, middle.call(to))
+		touch(1, middle.call(to), false)
+		await frames(2)
+	await drop.call(1, 10)
+	check(player.items[1] == null and player.items[10] == hammer and player.held == null, "dragging a weapon to the bag takes it out of the hand")
+	check(bar._slots[1].item == null, "and the hotbar shows that")
+	await drop.call(10, 3)
+	check(player.items[10] == hammer and player.items[3] == null, "a weapon does not go in quick access")
+	await drop.call(2, 1)
+	check(player.items[2] == thing and player.items[1] == null, "nor anything else in a weapon slot")
+	await drop.call(10, 0)
+	check(player.items[0] == hammer and player.items[10] == pistol, "dropping on a full slot swaps the two")
+	await drop.call(2, 10)
+	check(player.items[2] == thing and player.items[10] == pistol, "but not when one of them would not fit")
+	for slot: int in [10, 1]:
+		touch(1, middle.call(slot), true)
+		touch(1, middle.call(slot), false)
+		await frames(2)
+	check(player.items[1] == pistol and player.held == pistol and bag._picked == -1, "tapping a thing and then a slot moves it too, and into the hand")
+	touch(0, Vector2(100, 340), false)
+	var way_out := bag._close.get_global_rect().get_center()
+	touch(1, way_out, true)
+	touch(1, way_out, false)
+	await frames(2)
+	check(not bag.is_open() and not paused and game.touch.enabled and player.touch_mode, "the cross closes it and play goes on")
+
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_I
+	key.pressed = true
+	Input.parse_input_event(key)
+	await frames(2)
+	check(bag.is_open(), "I opens it as well")
+	game.admin.toggle()
+	check(not bag.is_open() and paused, "the admin menu takes its place")
+	bag.open()
+	check(not bag.is_open(), "and keeps it shut")
+	game.admin.toggle()
+	player.take_damage(1.0e6)
+	bag.open()
+	check(not bag.is_open() and not paused, "the dead cannot open it")
 	game.free()
 
 

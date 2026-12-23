@@ -4,6 +4,12 @@ extends CharacterBody3D
 signal health_changed(health: float, max_health: float)
 signal died
 
+## What the player can carry. In `items`, the hotbar's weapons come first, then its
+## other items, then the bag.
+const WEAPON_SLOTS := 2
+const HOTBAR_SLOTS := WEAPON_SLOTS + 4
+const BAG_SLOTS := 36
+const SLOTS := HOTBAR_SLOTS + BAG_SLOTS
 ## Seconds to get most of the way (63%) to a new speed, and to a stop. Kept short:
 ## enough to give the body some weight without making the controls feel slow.
 const START_TIME := 0.06
@@ -101,7 +107,8 @@ var held_tap := Vector2.INF
 ## Says how high the player stands indoors, on stairs and upper floors.
 var town: Town
 var health := 0.0
-## What is in each hotbar slot, or null. Change it with put_item().
+## What is in each slot of the hotbar and the bag, or null. Change it with
+## put_item() and move_item().
 var items: Array[Item] = []
 ## What is in hand, or null. Change it with hold().
 var held: Item
@@ -141,7 +148,7 @@ var _was_firing := false
 
 func _ready() -> void:
 	use_vitals({}, {})
-	items.resize(Hotbar.SLOTS)
+	items.resize(SLOTS)
 	put_item(0, gun)
 	hold(0)
 	for i in TRAIL_COUNT:
@@ -265,7 +272,36 @@ func put_item(slot: int, kind: Item) -> void:
 	items[slot] = item
 
 
-## Takes what is in a slot in hand. Changing guns breaks off a reload, so the
+## The hotbar has slots for weapons and slots for everything else. The bag takes both.
+func fits(slot: int, item: Item) -> bool:
+	return item == null or slot >= HOTBAR_SLOTS or item.is_weapon() == (slot < WEAPON_SLOTS)
+
+
+## The first empty slot for an item of this kind, in the hotbar if there is one and
+## else in the bag. -1 when there is no room.
+func room_for(kind: Item) -> int:
+	for slot in SLOTS:
+		if items[slot] == null and fits(slot, kind):
+			return slot
+	return -1
+
+
+## True when what is in one slot can trade places with what is in the other.
+func can_move(from: int, to: int) -> bool:
+	return fits(to, items[from]) and fits(from, items[to])
+
+
+## Trades what is in two slots, either of which may be empty. Call hold() afterwards.
+func move_item(from: int, to: int) -> bool:
+	if not can_move(from, to):
+		return false
+	var item := items[from]
+	items[from] = items[to]
+	items[to] = item
+	return true
+
+
+## Takes what is in a hotbar slot in hand. Changing guns breaks off a reload, so the
 ## magazine of the one put away stays as it was.
 func hold(slot: int) -> void:
 	if items[slot] != held:
