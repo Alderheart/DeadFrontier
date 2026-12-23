@@ -46,8 +46,8 @@ What the map calls a building decides its layout (`KIND_OF_USE` and `KIND_OF_CLA
 
 | Kind | Layout |
 | --- | --- |
-| Flats | A hall from the front door to the back with the stairs in it, and halls off that. Homes line both sides, each with a living room, bedroom and bath, and more rooms when it is bigger. A home opens only onto the hall |
-| Offices, schools, hospitals, clinics | The same halls, with offices and meeting rooms or classrooms, bathrooms and storage |
+| Flats | A hallway with the same homes repeated along it, on every floor. They have rules of their own, in [apartments.md](apartments.md) |
+| Offices, schools, hospitals, clinics | A hall from the front door to the back with the stairs in it, and halls off that, with offices and meeting rooms or classrooms, bathrooms and storage |
 | Shops, warehouses, churches | One big room at the street. Storerooms, offices and a bathroom behind it, and the stairs in a back corner. Flats above small shops, offices above the others |
 
 Wide buildings get more halls, about one every 15 m. Very big ones get bigger rooms instead of more. Wings that stick out get a hall of their own if they are big enough.
@@ -63,6 +63,10 @@ Each room gets windows in its stretch of outer wall, spread evenly, by the rules
 They keep clear of corners, doorways and inner walls, and there is none where another building stands right outside. An upstairs window moves to be right above one below when it is close. Bookshelves, wall cabinets, stove hoods and paintings never cover one. A shower or fridge does only where it fits nowhere else.
 
 Shops, offices and schools have none yet.
+
+## Roofs
+
+[`roof_maker.gd`](../frontend/map/houses/roof_maker.gd) makes the roof from the outline alone, and its opening comment gives the steps. Each wing is a block with a roof of its own, which runs into the main one. Where only the ground floor goes further out, that part gets a low roof against the wall above. The shape, tiles and color depend only on the place. The numbers to change are the constants at the top of the file.
 
 ## Furniture
 

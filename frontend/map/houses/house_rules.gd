@@ -73,7 +73,7 @@ const FLATS_ABOVE_SHOP := 600.0
 const SHOP_DEPTH := 4.0
 const WING_ROOM := 90.0
 ## Rooms a home's front door may open into.
-const HOME_ENTRY := ["living", "dining", "kitchen"]
+const HOME_ENTRY := ["entry", "living"]
 const OTHER_TRIES := 5
 
 # --- Rooms ---
@@ -92,7 +92,7 @@ const ROOMS := {
 	"hall": { "area": [2.0, 8.0, 40.0], "side": 1.2, "place": 0.5, "floor": Color("8a6547"),
 			"from": ["hall", "shop", "assembly", "stock", "living", "family", "dining", "kitchen"] },
 	"living": { "area": [13.0, 22.0, 42.0], "side": 3.2, "place": 0.0, "floor": Color("7d5a3e"),
-			"from": ["hall", "dining", "family", "kitchen", "foyer"] },
+			"from": ["hall", "dining", "family", "kitchen", "foyer", "entry"] },
 	"kitchen": { "area": [8.0, 14.0, 26.0], "side": 2.5, "place": 1.0, "floor": Color("a39c8c"),
 			"from": ["dining", "hall", "living", "family", "foyer"] },
 	"dining": { "area": [9.0, 13.0, 24.0], "side": 2.6, "place": 0.7, "floor": Color("7d5a3e"),
@@ -104,7 +104,7 @@ const ROOMS := {
 	"bedroom": { "area": [8.0, 12.5, 22.0], "side": 2.6, "place": 0.5, "floor": Color("66707a"),
 			"from": ["hall", "living", "family", "dining", "kitchen", "foyer"] },
 	"bath": { "area": [3.4, 5.5, 11.0], "side": 1.7, "place": 0.6, "small": true, "floor": Color("8fa3a6"),
-			"from": ["hall", "living", "kitchen", "family", "dining", "laundry", "shop", "assembly", "stock", "foyer"] },
+			"from": ["hall", "living", "kitchen", "family", "dining", "laundry", "shop", "assembly", "stock", "foyer", "entry"] },
 	# Only a sink and a toilet, where nobody sleeps.
 	"half_bath": { "area": [2.6, 3.6, 7.0], "side": 1.6, "place": 0.6, "small": true, "floor": Color("9aa89c"),
 			"from": ["hall", "living", "kitchen", "family", "dining", "laundry", "shop", "assembly", "stock", "foyer"] },
@@ -123,6 +123,9 @@ const ROOMS := {
 			"from": ["laundry", "kitchen", "hall", "family", "dining", "living", "sunroom", "storage", "office"] },
 	"sunroom": { "area": [5.0, 12.0, 30.0], "side": 1.7, "place": 1.0, "floor": Color("8d7a5c"),
 			"from": ["living", "family", "kitchen", "dining", "hall", "main_bedroom"] },
+	# Just inside the door of a flat.
+	"entry": { "area": [2.0, 3.4, 10.0], "side": 1.2, "place": 0.5, "small": true, "floor": Color("8b7a62"),
+			"from": ["hall"] },
 	# Only in other buildings.
 	"shop": { "area": [16.0, 90.0, 6000.0], "side": 3.5, "place": 0.0, "floor": Color("8b8478"),
 			"from": ["hall", "stock"] },
@@ -169,7 +172,8 @@ const PUBLIC := ["living", "kitchen", "dining", "family", "laundry", "sunroom"]
 
 ## Rooms joined by a wide opening, without a door, wherever they touch. These
 ## also make the loops that give a way out when a zombie blocks one door.
-const OPEN_BETWEEN := [["living", "dining"], ["dining", "kitchen"], ["kitchen", "family"], ["living", "family"], ["hall", "living"], ["foyer", "hall"], ["foyer", "living"]]
+const OPEN_BETWEEN := [["living", "dining"], ["dining", "kitchen"], ["kitchen", "family"], ["living", "family"], ["hall", "living"], ["foyer", "hall"], ["foyer", "living"],
+		["entry", "living"]]
 ## Nobody walks through these to reach another room.
 const DEAD_ENDS := ["bath", "half_bath", "ensuite", "closet", "garage", "storage"]
 ## Rooms an outside door may open into, and how wrong it is (0 is fine).
