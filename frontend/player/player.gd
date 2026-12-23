@@ -252,11 +252,11 @@ func tap(at: Vector2) -> void:
 func refresh_gun() -> void:
 	for item in items:
 		if item is MeleeWeapon:
-			item.use_stats(GunStats.of(item))
+			item.use_stats(ServedStats.of(item.id))
 		var carried := item as Gun
 		if carried:
 			var was_full := carried.ammo == carried.magazine_size
-			carried.use_stats(GunStats.of(carried))
+			carried.use_stats(ServedStats.of(carried.id))
 			carried.ammo = carried.magazine_size if was_full else mini(carried.ammo, carried.magazine_size)
 
 
@@ -265,10 +265,10 @@ func put_item(slot: int, kind: Item) -> void:
 	# A copy, so upgrades last for this run only and two of a kind stay apart.
 	var item: Item = kind.duplicate()
 	if item is Gun:
-		item.use_stats(GunStats.of(item))
+		item.use_stats(ServedStats.of(item.id))
 		item.ammo = item.magazine_size
 	elif item is MeleeWeapon:
-		item.use_stats(GunStats.of(item))
+		item.use_stats(ServedStats.of(item.id))
 	items[slot] = item
 
 

@@ -1,25 +1,28 @@
-// The stats of every melee weapon, for the game to load when it starts. The
-// numbers are in melee.json, and are checked here like the guns' in guns.js.
+// The stats every melee weapon starts out with. The numbers are in melee.json,
+// and are checked here like the guns' in guns.js.
 
 'use strict';
 
-const { text, number } = require('./stat_checks');
+const { text, inRange, oneOf } = require('./stat_checks');
 
-const DAMAGE_TYPES = ['blunt', 'sharp'];
+// What can be changed on the admin site, as in guns.js. A stat with `options` is a choice.
+const STATS = [
+  { id: 'damage', label: 'Damage', min: 1, max: 100, step: 1, help: 'Health a hit takes from a zombie.' },
+  { id: 'length', label: 'Length', unit: 'm', min: 0.05, max: 3, step: 0.05, help: 'Longer reaches further.' },
+  { id: 'weight', label: 'Weight', unit: 'kg', min: 0.1, max: 20, step: 0.1, help: 'Heavier swings slower and costs more energy, but staggers for longer and pushes and throws harder.' },
+  { id: 'damage_type', label: 'Damage type', options: ['blunt', 'sharp'], help: 'Blunt staggers for longer and hits up to 2 zombies a swing. Sharp hits up to 3.' },
+];
 
 class MeleeWeapon {
-  constructor({ id, name, type, damage, length, weight, damage_type, ...rest }) {
+  constructor({ id, name, type, ...rest }) {
     // What the game knows the weapon by. Unlike the name, it must never change.
     this.id = text('id', id);
     this.name = text('name', name);
     this.type = text('type', type);
-    this.damage = number('damage', damage, damage > 0);
-    // In meters. Longer reaches further.
-    this.length = number('length', length, length > 0 && length <= 3);
-    // In kilograms. Heavier swings slower, tires more and staggers for longer.
-    this.weight = number('weight', weight, weight > 0 && weight <= 20);
-    if (!DAMAGE_TYPES.includes(damage_type)) throw new Error(`Weapon ${id}: damage_type must be one of ${DAMAGE_TYPES.join(', ')}`);
-    this.damage_type = damage_type;
+    for (const stat of STATS) {
+      this[stat.id] = stat.options ? oneOf(stat, rest[stat.id]) : inRange(stat, rest[stat.id]);
+      delete rest[stat.id];
+    }
     const unknown = Object.keys(rest);
     if (unknown.length) throw new Error(`Weapon ${id}: unknown stat ${unknown.join(', ')}`);
     Object.freeze(this);
@@ -27,8 +30,5 @@ class MeleeWeapon {
 }
 
 const melee = require('./melee.json').map((stats) => new MeleeWeapon(stats));
-// The game looks guns and melee weapons up in one list, so no two may share an id.
-const ids = [...require('./guns').guns, ...melee].map((weapon) => weapon.id);
-if (new Set(ids).size !== ids.length) throw new Error('Two weapons have the same id');
 
-module.exports = { MeleeWeapon, melee };
+module.exports = { MeleeWeapon, melee, STATS };

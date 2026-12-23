@@ -25,8 +25,9 @@ const STRAY_PER_POINT := 0.75
 @export_range(1.0, 10.0) var accuracy := 6.0
 @export var ammo_type := ""
 
-@export_group("Only here")
+## Seconds from one shot to the next.
 @export var fire_interval := 0.22
+## In seconds.
 @export var reload_time := 1.2
 ## Zombies this close, in meters, hear it fire.
 @export var hearing_range := 25.0
@@ -67,6 +68,11 @@ func use_stats(stats: Dictionary) -> void:
 		damage = stats.damage
 	if stats.get("magazine_size") is float and stats.magazine_size >= 1.0:
 		magazine_size = int(stats.magazine_size)
+	for key: String in ["fire_interval", "reload_time"]:
+		if stats.get(key) is float and stats[key] > 0.0:
+			set(key, stats[key])
+	if stats.get("hearing_range") is float and stats.hearing_range >= 0.0:
+		hearing_range = stats.hearing_range
 	if stats.get("power") is float:
 		power = clampf(stats.power, 1.0, 10.0)
 	if stats.get("accuracy") is float:
