@@ -164,6 +164,8 @@ func _ready() -> void:
 	paving.set_shader_parameter("edge_width", 0.3)
 	var land := _ground_material(GRASS, GRASS_TILES)
 	land.set_shader_parameter("vertex_tint", true)
+	for material: ShaderMaterial in [asphalt, paving]:
+		material.set_shader_parameter("in_sun", true)
 	var water := StandardMaterial3D.new()
 	water.albedo_color = WorldMap.AREA_COLORS.water
 	water.roughness = 0.15

@@ -113,6 +113,13 @@ It follows the player and looks north. Each frame it asks `Town.sight_angle()` h
 
 So the camera's angle can change at any moment. Work from the camera as it is, as `Player._under_screen()` does, and never assume an angle.
 
+### Time of day: `day_clock.gd` and `daylight.gd`
+
+`DayClock` says what hour it is, from the game's seed and how long ago the backend made the game (`age`), so everyone in it has the same time without telling each other. It counts real time, also while the game is paused. It knows nothing of the screen; `Daylight` shows it, by turning the one `Sun` and laying the orange filter under the Hud. The slider in the admin menu changes the time on that screen only.
+
+- **Shadows on the ground:** the meshes of roads, sidewalks and driveways face down. A new shader for such a mesh must use `sunlit.gdshaderinc`, or no shadow falls on it and it does not follow the light of the day.
+- **Night:** after `SUNSET` comes `SUNRISE`, and the sun is faded out while it goes back. Night goes in between those two.
+
 ### Player and guns
 
 The categories planned for weapons, and what the game lacks for them, are in [weapons.md](weapons.md).

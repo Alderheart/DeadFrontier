@@ -5,10 +5,11 @@ render_mode cull_disabled;
 // are the size of the asphalt's but turn with the line, so its sides are straight.
 // Paint comes off in chips, mostly from the edges, and greys in broad patches.
 
+#include "res://map/ground/sunlit.gdshaderinc"
+
 uniform vec3 color : source_color = vec3(1.0, 0.93, 0.80);
-// Far above 1, because the moon does not light the road (see sidewalk.gdshader),
-// which would leave plain white a dull grey.
-uniform float brightness = 1.75;
+// Above 1, or plain white would be a dull grey once multiplied by IN_SUN.
+uniform float brightness = 2.5;
 uniform float pixels_per_meter = 12.8;
 
 float hash(vec2 p) {
@@ -33,7 +34,7 @@ void fragment() {
 		discard;
 	}
 	float shade = 1.0 - 0.3 * worn - 0.1 * hash(place + 9.0);
-	ALBEDO = color * brightness * shade;
+	ALBEDO = color * brightness * shade * IN_SUN;
 	ROUGHNESS = 0.95;
-	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, -1.0, 0.0, 0.0)).xyz);
+	NORMAL = up(VIEW_MATRIX);
 }

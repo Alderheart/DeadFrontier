@@ -15,6 +15,7 @@ func _run() -> void:
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
+			"test_day_clock", "test_daylight",
 			"test_wire", "test_game_server", "test_several_players", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
@@ -835,6 +836,49 @@ func test_served_game() -> void:
 	var extras := MapLoader.read_extras(parts)
 	check(extras.entrances.size() == 1 and extras.canopy.grid == 30.0 and not extras.has("overture") and not extras.has("tile"), "and so are the extras of a tile")
 	check(MapLoader.read_extras({ "tile": PackedByteArray() }).entrances == [], "which can all be missing")
+
+
+func test_day_clock() -> void:
+	print("The time of day")
+	var clock := DayClock.new(7)
+	check(is_equal_approx(clock.hour(), DayClock.new(7).hour()) and absf(DayClock.new(8).hour() - clock.hour()) > 0.01, "it comes from the game's seed")
+	clock.set_hour(9.0)
+	var ahead := wrapf(DayClock.new(7, DayClock.SECONDS_PER_HOUR).hour() - DayClock.new(7).hour(), 0.0, DayClock.SUNSET - DayClock.SUNRISE)
+	check(absf(ahead - 1.0) < 0.01, "someone who joins later sees the time it has become")
+	OS.delay_msec(1200)
+	check(absf(clock.hour() - 9.01) < 0.005, "it goes on by itself")
+	clock.set_hour(DayClock.SUNSET + 0.5)
+	check(absf(clock.hour() - DayClock.SUNRISE - 0.5) < 0.01, "sunrise follows sunset")
+	check(DayClock.words(7.5) == "7:30" and DayClock.words(14.0) == "14:00", "it is written as a time")
+	var game := ServedGame.new()
+	var sent := '{"id":"2x4egf7mq7","seed":1,"lat":40.5,"lon":-80.5%s}'
+	check(game.read(JSON.parse_string(sent % ',"age":90.5')) and game.age == 90.5, "the backend says how long a game has gone on")
+	check(game.read(JSON.parse_string(sent % "")) and game.age == 0.0, "and an old backend that does not is no trouble")
+	game.free()
+
+
+func test_daylight() -> void:
+	print("Sun and shadows")
+	var game := await new_game()
+	var daylight: Daylight = game.daylight
+	var sun: DirectionalLight3D = daylight.sun
+	# A light shines along its -Z, and shadows fall the same way.
+	daylight.set_hour(8.0)
+	check(-sun.global_basis.z.x < -0.3 and sun.shadow_enabled, "in the morning shadows fall to the west")
+	daylight.set_hour(12.0)
+	check(absf(sun.global_basis.z.x) < 0.01 and -sun.global_basis.z.z < -0.3, "at noon to the north")
+	check(not daylight._filter.visible and is_equal_approx(sun.light_energy, 1.0), "with nothing orange")
+	var noon := sun.global_basis.z.y
+	daylight.set_hour(16.0)
+	check(-sun.global_basis.z.x > 0.3, "and in the afternoon to the east")
+	daylight.set_hour(17.0)
+	check(sun.global_basis.z.y < noon * 0.7, "they are longer when the sun is low")
+	check(daylight._filter.visible and daylight._filter.color.a > 0.05 and daylight.layer < game.hud.layer, "towards sunset the picture turns orange, and the bars do not")
+	check(Daylight.sunlight(DayClock.SUNRISE) == 0.0 and Daylight.sunlight(DayClock.SUNSET) == 0.0, "the sun is out while it goes back to the east")
+	check(is_equal_approx(Daylight.glow(DayClock.SUNRISE), Daylight.glow(DayClock.SUNSET)), "and sunset passes into sunrise without a jump")
+	game.admin._hour.value = 10.0
+	check(absf(game.clock.hour() - 10.0) < 0.01, "the admin menu can change the time")
+	game.free()
 
 
 func made_sidewalks(world: WorldMap) -> Array:
