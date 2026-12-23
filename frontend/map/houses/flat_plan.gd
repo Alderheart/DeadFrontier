@@ -17,6 +17,9 @@ extends RefCounted
 
 ## Sides of two blocks this close are the same wall on the map.
 const CLOSE := 0.6
+## A slightly slanted outside wall can be this far from the edge of a room that ends
+## at it, in world units. Its window still goes on the wall.
+const OFF_WALL := 1.3
 
 ## [room type, Rect2, home, view], as HousePlan reads them. The view is the bar's
 ## outline, which the cell is cut to.
@@ -619,7 +622,7 @@ static func _place_shallow(place: Callable, wide: float, deep: float) -> void:
 ## gives it, and `walls` are the outside walls, in world units.
 static func windows(rooms: Array[Dictionary], outer: Array, to_world: Transform2D, walls: Array) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
-	for edge: Dictionary in outer:
+	for edge: Dictionary in _joined(outer):
 		var rule: Array = FlatRules.WINDOWS.get(rooms[edge.room].type, [])
 		if rule.is_empty():
 			continue
@@ -642,6 +645,26 @@ static func windows(rooms: Array[Dictionary], outer: Array, to_world: Transform2
 	return found
 
 
+## Outer edges with those that carry on from each other made into one. A slanted
+## wall cuts a room's edge in two, and neither half may have room for a window.
+static func _joined(outer: Array) -> Array:
+	var by_room := {}
+	for edge: Dictionary in outer:
+		by_room.get_or_add(edge.room, []).append(edge.duplicate())
+	var joined := []
+	for edges: Array in by_room.values():
+		for edge: Dictionary in edges:
+			var next := edges.find_custom(func(other: Dictionary) -> bool:
+				return other != edge and edge.b.distance_to(other.a) <= HousePlan.TOUCH \
+						and (edge.b - edge.a as Vector2).normalized().dot((other.b - other.a as Vector2).normalized()) > 0.95)
+			if next >= 0:
+				edges[next].a = edge.a
+				edge.merge({ "a": Vector2.INF, "b": Vector2.INF }, true)
+			else:
+				joined.append(edge)
+	return joined
+
+
 ## A window's two ends on the outside wall at `middle`, or nothing if there is no
 ## room for it there.
 static func _on_wall(middle: Vector2, half: float, along: Vector2, walls: Array) -> Dictionary:
@@ -651,7 +674,7 @@ static func _on_wall(middle: Vector2, half: float, along: Vector2, walls: Array)
 			continue
 		var at := (middle - wall.a as Vector2).dot(way)
 		var room := half + FlatRules.WINDOW_MARGIN
-		if at < room or at > wall.a.distance_to(wall.b) - room or absf((middle - wall.a as Vector2).cross(way)) > 0.35:
+		if at < room or at > wall.a.distance_to(wall.b) - room or absf((middle - wall.a as Vector2).cross(way)) > OFF_WALL:
 			continue
 		if wall.door and absf((wall.door_at - wall.a as Vector2).dot(way) - at) < wall.door_width / 2.0 + room:
 			continue

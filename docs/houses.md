@@ -20,6 +20,10 @@ Every house gets rooms, and stairs if it has more than one floor. The rules come
 | Ground floor | living, kitchen | half bath, dining, laundry, family, office, storage |
 | Upstairs | main bedroom, bath | bedroom, bedroom, closet, ensuite, bedroom, office, bedroom |
 
+**No more than makes sense.** `LIMITS` says how many of each kind a whole house may have, all floors and wings together: one living room, family room, kitchen, dining room, office, laundry, sunroom and foyer, a main bedroom and up to five others, and so on. When a big house has everything, its rooms get bigger, and what is still left becomes storage. A third floor gets bedrooms, a bathroom and storage.
+
+**Foyer.** When the front door opens into the hall, the front end of the hall is a foyer, down to the foot of the stairs if there are any. A small wing with the front door in it can be one too. Layouts with a foyer are preferred, but small houses often still open into the living room. About four in ten houses have one.
+
 **Bathrooms** come in two kinds. A half bath has a sink and a toilet, for floors where nobody sleeps and for shops, offices and schools. A full one (`bath`, or `ensuite` when it belongs to a bedroom) has a shower too.
 
 **Where rooms go.** Living rooms and offices like the street side; kitchens, laundries and family rooms like the back. In a one-floor house, the bedrooms gather on one side of the hall. Upstairs bathrooms like to be over a kitchen, bathroom or laundry.
@@ -48,6 +52,18 @@ What the map calls a building decides its layout (`KIND_OF_USE` and `KIND_OF_CLA
 
 Wide buildings get more halls, about one every 15 m. Very big ones get bigger rooms instead of more. Wings that stick out get a hall of their own if they are big enough.
 
+## Windows
+
+Each room gets windows in its stretch of outer wall, spread evenly, by the rules in `ROOMS` in [`windows.gd`](../frontend/map/houses/windows.gd):
+
+- Living, family and sun rooms get wide windows with three panes, or ordinary ones where the wall is short.
+- Bedrooms, kitchens, dining rooms and offices get one or two ordinary ones on each outer wall, and a hall one.
+- Bathrooms, laundries and stairs get a small one, high up. Closets, storage and garages get none.
+
+They keep clear of corners, doorways and inner walls, and there is none where another building stands right outside. An upstairs window moves to be right above one below when it is close. Bookshelves, wall cabinets, stove hoods and paintings never cover one. A shower or fridge does only where it fits nowhere else.
+
+Shops, offices and schools have none yet.
+
 ## Roofs
 
 [`roof_maker.gd`](../frontend/map/houses/roof_maker.gd) makes the roof from the outline alone, and its opening comment gives the steps. Each wing is a block with a roof of its own, which runs into the main one. Where only the ground floor goes further out, that part gets a low roof against the wall above. The shape, tiles and color depend only on the place. The numbers to change are the constants at the top of the file.
@@ -65,7 +81,11 @@ Rooms not named here stay empty for now.
 
 - **Office:** a desk with a computer and an office chair, against a wall or looking out into the room, and usually bookshelves. Shops, offices and schools get the same, with more desks in big rooms.
 - **Kitchen:** a row of counters with a fridge, a stove and a sink, along one wall, round a corner or on two walls. Bigger kitchens get more counters, and most of those with room get an island with stools or a small table.
-- **Extras:** bookshelves in offices, bedrooms and living and family rooms, an armchair in some of these, and sometimes a desk in a bedroom.
+- **Foyer:** a sitting bench and a rack of shoes, in the biggest size that leaves the doors and stairs free. A few have doors on every side and room for only one of them, or none.
+- **Round tables:** some dining rooms and most small kitchen tables, with chairs or stools around them.
+- **Coffee tables** stand in front of most couches.
+- **Paintings:** a lake, flowers and a ship, flat pictures without a model. They only hang on walls that face the camera, which looks north, because the others are never seen. They keep off doorways and tall furniture, and rather take inner walls. They are in the same picture file as the rugs, so they cost no extra draw call.
+- **Extras:** padded or wooden stools in most kinds of room, bookshelves in offices, bedrooms and living and family rooms, an armchair in some of these, and sometimes a desk in a bedroom.
 - **Rugs:** three flat pictures, Persian, braided and round, or striped. They lie in most bedrooms and living and family rooms, in front of the couch, across the foot of a double bed or beside a single one. Nothing has to make way for them, and people walk over them.
 
 All furniture is drawn 10% bigger than it was modelled. `SIZE` in `furniture.gd` changes all of it at once.
@@ -75,7 +95,7 @@ Doorways stay clear, and nothing is placed that would cut off a part of the room
 ## Changing them
 
 - Sizes, colours, and which rooms open into which: `ROOMS`.
-- Which rooms a house gets, and at what size: `PROGRAMS` and `FILLERS`.
+- Which rooms a house gets, and at what size: `PROGRAMS` and `FILLERS`. The most of each: `LIMITS`.
 - A new kind of room: add a line to `ROOMS`, then name it in `PROGRAMS`, or in `ROWS` for other buildings.
 - A new kind of building: add a line to `KINDS`, and say what gets it in `KIND_OF_USE`.
 - Which rooms a piece of furniture may stand in, how often, and its colours: `ITEMS` and the lists below it in `furniture_rules.gd`. A new piece that stands against a wall needs only its model and a line there. Something arranged in its own way also needs a `_place_` function in `furniture.gd`.

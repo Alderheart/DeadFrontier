@@ -129,6 +129,8 @@ var _walls: Array = []
 var _plans := {}
 ## Plans being worked on, by building id.
 var _drafts := {}
+## The windows on each floor of each building.
+var _windows := {}
 ## Finished Furniture of each building, or null, and what is not finished yet.
 var _furniture := {}
 var _furnishing := {}
@@ -1598,9 +1600,11 @@ func _furnish(id: int) -> Furniture:
 	if not _furnishing.has(id):
 		var plan := plan_of(id)
 		var walls := []
+		var windows := []
 		for level in plan.levels.size():
 			walls.append(walls_on(id, level))
-		_furnishing[id] = Furniture.new(plan, walls, hash([_place_seed(id), "furniture", run_seed]))
+			windows.append(windows_on(id, level))
+		_furnishing[id] = Furniture.new(plan, walls, windows, hash([_place_seed(id), "furniture", run_seed]))
 	return _furnishing[id]
 
 
@@ -1768,6 +1772,37 @@ func shell_on(id: int, level: int) -> Array[Dictionary]:
 	for wall in walls_of(id):
 		walls.append({ "a": wall.a, "b": wall.b, "door": false, "level": level, "reach": wall.reach, "miters": wall.miters })
 	return walls
+
+
+## The windows on one floor of a building, as { "a", "b", "out", "kind" } (see
+## Windows). Anything put against an outer wall should keep clear of them.
+func windows_on(id: int, level: int) -> Array:
+	if not _windows.has(id):
+		var floors := []
+		var plan := plan_of(id)
+		if plan and not plan.windows.is_empty():
+			floors = plan.windows.map(func(windows: Array) -> Array: return Windows.facing_out(windows, buildings[id]))
+		elif is_house(id) and not fixed_plans.has(id):
+			for i in floors_seen(id):
+				floors.append(Windows.place(self, id, i, shell_on(id, i), floors[0] if i > 0 else []) if i == 0 or has_rooms_on(id, i) else floors[0])
+		if not _settled(owners[id]):
+			return floors[mini(level, floors.size() - 1)] if not floors.is_empty() else []
+		_windows[id] = floors
+	var kept: Array = _windows[id]
+	# Floors that are only seen from outside repeat the ground floor's.
+	return [] if kept.is_empty() else kept[level] if level < kept.size() else kept[0]
+
+
+## True when there is another building, or the end of the world, right outside a
+## spot on a building's wall.
+func is_built_up(id: int, middle: Vector2, out: Vector2) -> bool:
+	var point := middle + out * 1.2
+	if not limits.grow(-1.0).has_point(point):
+		return true
+	for other in buildings_near(Rect2(point, Vector2.ZERO)):
+		if other != id and Geometry2D.is_point_in_polygon(point, buildings[other]):
+			return true
+	return false
 
 
 ## How far the wall from corner i - 1 of an outline to corner i goes on past each

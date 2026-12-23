@@ -85,7 +85,7 @@ class Store {
       player: this.db.prepare('SELECT vitals FROM players WHERE id = ?'),
       putPlayer: this.db.prepare('INSERT OR REPLACE INTO players VALUES (?, ?, ?)'),
       forgetPlayers: this.db.prepare('DELETE FROM players WHERE saved_at < ?'),
-      game: this.db.prepare('SELECT id, seed, lat, lon FROM games WHERE id = ?'),
+      game: this.db.prepare('SELECT id, seed, lat, lon, made_at FROM games WHERE id = ?'),
       putGame: this.db.prepare('INSERT INTO games VALUES (?, ?, ?, ?, ?, ?)'),
       sawGame: this.db.prepare('UPDATE games SET seen_at = ? WHERE id = ?'),
       copyGameTiles: this.db.prepare('INSERT INTO game_tiles SELECT ?, x, y, part, hash FROM game_tiles WHERE game = ?'),
@@ -168,7 +168,7 @@ class Store {
     return Number(this.statements.forgetPlayers.run(before).changes);
   }
 
-  // { id, seed, lat, lon } or null.
+  // { id, seed, lat, lon, made_at } or null.
   game(id) {
     const row = this.statements.game.get(id);
     return row ? { ...row } : null;

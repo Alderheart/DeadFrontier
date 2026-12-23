@@ -426,6 +426,7 @@ func shoot() -> void:
 		to = hit.position
 		if hit.collider is Zombie:
 			var way := from.direction_to(to)
+			to = hit.collider.hit_spot(to)
 			hit.collider.take_damage(gun.damage, way * gun.knockback(), to)
 			if Blood.current:
 				Blood.current.shot(to, way, gun.power)
@@ -537,7 +538,7 @@ func strike(weapon: MeleeWeapon) -> int:
 		away.y = 0.0
 		# The swing comes round from the right, so it carries them a little to the left.
 		away = (away.normalized() - global_basis.x * 0.35).normalized()
-		var at := zombie.global_position + Vector3.UP * MUZZLE_HEIGHT - away * Zombie.RADIUS * 0.5
+		var at := zombie.hit_spot(zombie.global_position + Vector3.UP * MUZZLE_HEIGHT - away * Zombie.RADIUS * 0.5)
 		zombie.take_damage(weapon.damage * body.keeps("melee_damage"), away * weapon.knockback(), at)
 		zombie.stagger(weapon.stagger_time(), away * weapon.push())
 		if Blood.current:

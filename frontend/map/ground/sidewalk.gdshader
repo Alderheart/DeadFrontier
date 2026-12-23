@@ -6,6 +6,8 @@ render_mode cull_disabled;
 // and slabs repeat along the path, so they turn with it at bends. Each slab is
 // flipped and shaded by its own hash, which hides the repeat.
 
+#include "res://map/ground/sunlit.gdshaderinc"
+
 uniform sampler2D slab_texture : source_color, filter_nearest, repeat_enable;
 uniform float texture_pixels = 64.0;
 uniform vec4 tint : source_color = vec4(1.3, 1.26, 1.16, 1.0);
@@ -33,10 +35,8 @@ void fragment() {
 		f.y = 1.0 - f.y;
 	}
 	vec3 colour = texture(slab_texture, f).rgb * (0.93 + 0.12 * fract(h * 13.0));
-	ALBEDO = colour * tint.rgb;
+	ALBEDO = colour * tint.rgb * IN_SUN;
 	ROUGHNESS = 0.95;
-	// The ground's triangles face down, so the moon does not light them and the
-	// tints are chosen for that. Where a sharp bend folds the path over, they face
-	// up instead and shone white. Light every part alike.
-	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, -1.0, 0.0, 0.0)).xyz);
+	// Also where a sharp bend folds the path over, so that every part is lit alike.
+	NORMAL = up(VIEW_MATRIX);
 }
