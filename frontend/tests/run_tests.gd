@@ -1642,6 +1642,8 @@ func test_house_plans() -> void:
 	var divided := 0
 	var tall := 0
 	var lacking := 0
+	var too_many := 0
+	var foyers := 0
 	var cut_off := 0
 	var rooms := 0
 	var gaps := 0
@@ -1678,6 +1680,15 @@ func test_house_plans() -> void:
 					var off := WorldMap._distance_to_outline(middle, world.buildings[id])
 					# Short ones are where a wing was cut off close to a corner.
 					stray += int(off > 0.005 and off < 0.4 and shell[i].a.distance_to(shell[i].b) > 0.3)
+		var counts := {}
+		for level in plan.levels.size():
+			for room: Dictionary in plan.levels[level].rooms:
+				counts[room.type] = counts.get(room.type, 0) + 1
+		foyers += counts.get("foyer", 0)
+		# Storage is what is left over, so it may go past its limit.
+		for type: String in counts:
+			if type != "storage" and counts[type] > HouseRules.LIMITS.get(type, 1000):
+				too_many += 1
 		if not ["living", "kitchen", "bath", "main_bedroom"].all(func(type: String) -> bool: return types.has(type)):
 			lacking += 1
 		var covered := 0.0
@@ -1694,6 +1705,8 @@ func test_house_plans() -> void:
 	check(houses > 100 and divided >= houses * 0.95, "nearly every house gets rooms (%d of %d, %.1f rooms each)" % [divided, houses, float(rooms) / divided])
 	check(tall > divided / 4 and tall < divided, "some have an upstairs (%d)" % tall)
 	check(lacking <= divided / 50, "houses have a living room, kitchen, bath and bedroom (%d lack one)" % lacking)
+	check(too_many == 0, "and never more of a kind than a house may have (%d do)" % too_many)
+	check(foyers > divided / 4, "many have a foyer (%d)" % foyers)
 	check(cut_off <= rooms / 500, "rooms can be walked to from the hall (%d of %d cannot)" % [cut_off, rooms])
 	check(open_corners == 0, "the outer walls upstairs all join at their corners (%d of %d do not)" % [open_corners, uppers])
 	check(stray <= uppers / 50, "and stand exactly on the walls below (%d of %d are a little off)" % [stray, uppers])
@@ -1927,6 +1940,8 @@ func test_furniture() -> void:
 	var extras := {}
 	var rugs := {}
 	var rugs_out := 0
+	var paintings := {}
+	var badly_hung := 0
 	for id in range(0, world.buildings.size(), 11):
 		var plan := world.plan_of(id)
 		if plan == null:
@@ -1957,6 +1972,15 @@ func test_furniture() -> void:
 				var half: Vector2 = FurnitureRules.RUGS[rug.kind].size / FurnitureRules.RUG_PIXELS / 2.0 * Furniture.SIZE
 				for corner in Furniture.outline({ "at": rug.at, "half": half, "turn": rug.turn }):
 					rugs_out += int(not plan.room_at(corner, level).get("type", "") in ["living", "family", "bedroom", "main_bedroom"])
+			for painting: Dictionary in furniture.levels[level].paintings:
+				paintings[painting.kind] = paintings.get(painting.kind, 0) + 1
+				var out := Vector2(0, -1).rotated(-painting.turn)
+				var side: Vector2 = out.orthogonal() * FurnitureRules.PAINTINGS[painting.kind].size.x / FurnitureRules.RUG_PIXELS / 2.0 * Furniture.SIZE
+				# Its whole width is just in front of one solid piece of wall.
+				var back: Vector2 = painting.at - out * Furniture.PAINTING_OFF
+				var hangs := walls.any(func(wall: Dictionary) -> bool: return MapChunk.wall_pieces(wall).any(func(piece: Dictionary) -> bool:
+					return not piece.lintel and [back - side, back + side].all(func(end: Vector2) -> bool: return Geometry2D.get_closest_point_to_segment(end, piece.a, piece.b).distance_to(end) < 0.02)))
+				badly_hung += int(not hangs or out.y < 0.49)
 			for room: Dictionary in plan.levels[level].rooms:
 				if not FurnitureRules.furnishes(room.type):
 					continue
@@ -1967,22 +1991,26 @@ func test_furniture() -> void:
 				var whole := false
 				match room.type:
 					"living", "family": whole = all.contains("Tv") and all.contains("CouchSeat")
-					"dining": whole = all.contains("Table") and all.contains("Chair")
+					"dining": whole = all.contains("Table") and (all.contains("Chair") or all.contains("StoolWood"))
 					"bedroom", "main_bedroom": whole = all.contains("Bed") and all.contains("Cover") and all.contains("Nightstand")
 					"half_bath", "bath", "ensuite": whole = all.contains("Toilet") and all.contains("Sink") and all.contains("Shower") == (room.type != "half_bath")
 					"office": whole = all.contains("Desk") and all.contains("Computer") and all.contains("OfficeChair")
 					"kitchen": whole = all.contains("Fridge") and all.contains("Stove") and all.contains("WorktopSink")
-				for kind in ["Bookshelf", "Island"]:
+					"foyer": whole = all.contains("Bench") or all.contains("ShoeRack") # the doors may leave no room for both
+				for kind in ["Bookshelf", "Island", "Bench", "ShoeRack", "CoffeeTable", "TableRound", "Stool"]:
 					if all.contains(kind):
 						extras[kind + " in " + room.type] = extras.get(kind + " in " + room.type, 0) + 1
 				furnished[room.type] = furnished.get(room.type, 0) + int(whole)
 				if all.contains("Couch"):
 					couches[" ".join(kinds.filter(func(k: String) -> bool: return k.begins_with("Couch")))] = true
 	for type: String in wanted:
-		check(furnished[type] >= wanted[type] * 0.9, "%s: %d of %d have all their furniture" % [type, furnished[type], wanted[type]])
+		# Some foyers have a door in every wall.
+		check(furnished[type] >= wanted[type] * (0.8 if type == "foyer" else 0.9), "%s: %d of %d have all their furniture" % [type, furnished[type], wanted[type]])
 	check(in_walls == 0 and outside == 0 and overlaps == 0, "furniture stands clear of walls and other furniture (%d in walls, %d outside, %d overlap, of %d)" % [in_walls, outside, overlaps, solids])
 	check(in_doorways == 0, "and of doorways (%d in one)" % in_doorways)
 	check(["Bookshelf in office", "Bookshelf in bedroom", "Bookshelf in living", "Island in kitchen"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "bookshelves and islands turn up where they may (%s)" % extras)
+	check(["Bench in foyer", "ShoeRack in foyer", "CoffeeTable in living", "TableRound in dining", "TableRound in kitchen", "Stool in bedroom"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "so do benches, shoe racks, coffee tables, round tables and stools")
+	check(paintings.size() == 3 and paintings.values().min() > 20 and badly_hung == 0, "all three paintings hang on walls, away from doorways, where the camera sees them (%s, %d do not)" % [paintings, badly_hung])
 	check(rugs.size() == 3 and rugs.values().min() > 20 and rugs_out == 0, "all three rugs lie within bedrooms and living rooms (%s, %d corners outside)" % [rugs, rugs_out])
 	check(couches.size() >= 10, "couches come in many shapes (%d)" % couches.size())
 	var again := await fixture_world()
