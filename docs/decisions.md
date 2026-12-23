@@ -4,6 +4,10 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: What counts as a city street
+
+Benches and trash cans go on city streets, but the map does not say which those are. A street's class does not tell: a main road can run past fields, and a side street downtown is "minor" like one in a suburb. So `StreetFurniture` goes by the buildings: one that is no house close to the kerb, and at least one more nearby. That covers downtowns and small-town main streets, and leaves out houses and most shops behind a big car park.
+
 ## 2026-12-23: Each game keeps its own version of the map
 
 Everyone in a game must have the same walls, but map data changes: Overture's part of a new area arrives half a minute after the first visitor, and tiles are renewed monthly. The server could have sent finished streets, which would mean building them there and sending far more. Instead it remembers, for each game, a hash of each part of every tile someone asked for, and serves parts by hash. A part is stored once for all games that use it, and since what is at a hash never changes, browsers keep it without asking again. The cost is that the first game in a new area goes without Overture's data to its end.

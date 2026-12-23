@@ -362,7 +362,7 @@ func _is_clear(driveway: Dictionary) -> bool:
 			var over: Vector2 = crossing.along.orthogonal() * (crossing.width / 2.0 + CROSSING_GAP)
 			if _touch(shape, _strip(crossing.at - over, crossing.at + over, StreetObjects.CROSSING_DEPTH / 2.0 + CROSSING_GAP)):
 				return false
-	for object: Dictionary in _world.objects_near(box.grow(OBJECT_GAP)):
+	for object: Dictionary in _world.mapped_objects_near(box.grow(OBJECT_GAP)):
 		if WorldMap._distance_to_line(object.at, line) < driveway.half + FLARE + object.reach + OBJECT_GAP:
 			return false
 	return true

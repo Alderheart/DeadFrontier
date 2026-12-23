@@ -190,6 +190,10 @@ var _chunk_clues := {}
 ## Chunk -> street objects standing in it, and crosswalks (see StreetObjects).
 var _chunk_objects := {}
 var _chunk_crossings := {}
+## Chunk -> places where a made-up bench or trash can may stand, and those that
+## turned out to have room (see StreetFurniture).
+var _chunk_furniture_places := {}
+var _street_furniture_cache := {}
 ## Chunk -> cars that may stand in it, and those that do, kept once every tile
 ## they depend on is read (see Cars).
 var _chunk_car_places := {}
@@ -413,11 +417,12 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 			_chunk_mapped_trees.get_or_add(chunk_of(spot), []).append({ "at": spot, "place": [float(entrance[0]), float(entrance[1])] })
 		else:
 			_add_clue(spot, true)
+	var mapped: StreetObjects = null
 	if overture.get("available", false):
 		_add_overture(at, overture, tile_rect, names)
-		var crossings := await _add_street_objects(at, tile, overture.get("street", []), budget)
+		mapped = await _add_street_objects(at, tile, overture.get("street", []), budget)
 		var maker := SidewalkMaker.new()
-		await maker.make(self, tile_rect, streets + lanes, paved, crossings, edge_buildings, budget)
+		await maker.make(self, tile_rect, streets + lanes, paved, mapped.crossings, edge_buildings, budget)
 		for line in maker.walks:
 			_add_road(line, SidewalkMaker.WIDTH, true, true, "walk")
 		for line in maker.joins:
@@ -432,6 +437,16 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 	await driveway_maker.make(self, tile_rect, names, edge_buildings, streets, lanes, paths, budget)
 	for driveway in driveway_maker.driveways:
 		_add_driveway(driveway)
+	if mapped:
+		var ways: Array[Array] = []
+		for line in paths:
+			ways.append([line, SidewalkMaker.WIDTH / 2.0, _bounds_of(line).grow(6.0)])
+		for driveway in driveway_maker.driveways:
+			ways.append([driveway.points, driveway.half, _bounds_of(driveway.points).grow(driveway.half + 3.0)])
+		for place in StreetFurniture.places(streets, mapped, ways, tile_rect):
+			_chunk_furniture_places.get_or_add(chunk_of(place.at), []).append(place)
+	if budget:
+		await budget.check()
 	_find_street_tree_places(streets, tile_rect)
 	for place in Cars.places(streets, tile_rect):
 		_chunk_car_places.get_or_add(chunk_of(place.at), []).append(place)
@@ -669,21 +684,41 @@ func _add_overture(at: Vector2i, data: Dictionary, tile_rect: Rect2, names: Dict
 				_chunk_fences_reaching.get_or_add(chunk, []).append(fence)
 
 
-func _add_street_objects(at: Vector2i, tile: VectorTile, rows: Array, budget: FrameBudget) -> Array[Dictionary]:
-	if rows.is_empty():
-		return []
+func _add_street_objects(at: Vector2i, tile: VectorTile, rows: Array, budget: FrameBudget) -> StreetObjects:
 	var street := StreetObjects.new()
 	await street.place(self, rows, tile, at, budget)
 	for object in street.objects:
 		_chunk_objects.get_or_add(chunk_of(object.at), []).append(object)
 	for crossing in street.crossings:
 		_chunk_crossings.get_or_add(chunk_of(crossing.at), []).append(crossing)
-	return street.crossings
+	return street
 
 
 ## Traffic lights, hydrants and so on in a chunk: { "kind", "at", "turn", "reach", "bounds" }.
+## Both the map's own and made-up benches and trash cans.
 func objects_in(chunk: Vector2i) -> Array:
-	return _chunk_objects.get(chunk, [])
+	return _chunk_objects.get(chunk, []) + _street_furniture_in(chunk)
+
+
+func _street_furniture_in(chunk: Vector2i) -> Array:
+	if _street_furniture_cache.has(chunk):
+		return _street_furniture_cache[chunk]
+	if not _settled(chunk):
+		return []
+	_street_furniture_cache[chunk] = _chunk_furniture_places.get(chunk, []).filter(func(place: Dictionary) -> bool:
+		return StreetFurniture.has_room(self, place))
+	return _street_furniture_cache[chunk]
+
+
+## Places for made-up benches and trash cans near a spot, whether or not they
+## turn out to have room.
+func furniture_places_near(spot: Vector2, reach: float) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for chunk in chunks_in(Rect2(spot, Vector2.ZERO).grow(reach)):
+		for place: Dictionary in _chunk_furniture_places.get(chunk, []):
+			if place.at.distance_to(spot) < reach:
+				found.append(place)
+	return found
 
 
 ## Crosswalks painted in a chunk: { "at", "along", "width", "lines" }.
@@ -695,6 +730,16 @@ func objects_near(rect: Rect2) -> Array:
 	var found := []
 	for chunk in chunks_in(rect.grow(2.0)):
 		for object: Dictionary in objects_in(chunk):
+			if object.bounds.intersects(rect):
+				found.append(object)
+	return found
+
+
+## Only those from the map, for whatever is placed before the made-up ones.
+func mapped_objects_near(rect: Rect2) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for chunk in chunks_in(rect.grow(2.0)):
+		for object: Dictionary in _chunk_objects.get(chunk, []):
 			if object.bounds.intersects(rect):
 				found.append(object)
 	return found
@@ -1130,6 +1175,11 @@ func _room_for_tree(spot: Vector2, road_margin: float) -> bool:
 	if not crates_near(Rect2(spot, Vector2.ZERO).grow(1.0)).is_empty() or _near_fence(spot, 0.6) or _near_object(spot, 1.2):
 		return false
 	return not near_door(spot, 4.0)
+
+
+func _near_mapped_tree(spot: Vector2, reach: float) -> bool:
+	return chunks_in(Rect2(spot, Vector2.ZERO).grow(reach)).any(func(chunk: Vector2i) -> bool:
+		return _chunk_mapped_trees.get(chunk, []).any(func(tree: Dictionary) -> bool: return tree.at.distance_to(spot) < reach))
 
 
 ## True within `reach` of a building's outside door.

@@ -1,8 +1,9 @@
 class_name StreetObjects
 extends RefCounted
 ## Traffic lights, stop signs, street lights, bus stops, hydrants, benches,
-## mailboxes and crosswalks, placed from the map data. Nothing is made up: each
-## one comes from a point in Overture's data (see backend/overture.js).
+## mailboxes and crosswalks, placed from the map data. Nothing is made up here: each
+## one comes from a point in Overture's data (see backend/overture.js). Made-up
+## benches and trash cans are for StreetFurniture, and are built here too.
 ##
 ## The data marks lights, stop signs and crosswalks as points in the middle of
 ## the road, sometimes one for a whole junction and sometimes one for each way
@@ -27,21 +28,22 @@ const SOLIDS := {
 	"Hydrant": [[Vector2.ZERO, Vector2(0.24, 0.24), 0.9]],
 	"Bench": [[Vector2.ZERO, Vector2(0.95, 0.34), 0.9]],
 	"Mailbox": [[Vector2.ZERO, Vector2(0.34, 0.32), 1.3]],
+	"TrashCan": [[Vector2.ZERO, Vector2(0.32, 0.32), 1.1]],
 }
 ## How far each reaches from its middle, for keeping them apart.
 const REACH := {
-	"TrafficLight": 0.35, "StopSign": 0.35, "StreetLight": 0.3, "BusStop": 0.35, "BusShelter": 1.9, "Hydrant": 0.35, "Bench": 1.0, "Mailbox": 0.5,
+	"TrafficLight": 0.35, "StopSign": 0.35, "StreetLight": 0.3, "BusStop": 0.35, "BusShelter": 1.9, "Hydrant": 0.35, "Bench": 1.0, "Mailbox": 0.5, "TrashCan": 0.45,
 }
 ## How far each stands back from the road's edge. World units.
 const KERB_GAP := {
-	"TrafficLight": 0.7, "StopSign": 0.8, "StreetLight": 0.7, "BusStop": 0.7, "BusShelter": 1.6, "Hydrant": 0.8, "Bench": 1.2, "Mailbox": 0.9,
+	"TrafficLight": 0.7, "StopSign": 0.8, "StreetLight": 0.7, "BusStop": 0.7, "BusShelter": 1.6, "Hydrant": 0.8, "Bench": 1.2, "Mailbox": 0.9, "TrashCan": 0.9,
 }
 ## Gaps to walls: enough to walk past the wide ones, so none shuts a door in.
 const WALL_GAP := {
-	"TrafficLight": 0.4, "StopSign": 0.3, "StreetLight": 0.4, "BusStop": 0.3, "BusShelter": 2.3, "Hydrant": 0.4, "Bench": 1.6, "Mailbox": 1.6,
+	"TrafficLight": 0.4, "StopSign": 0.3, "StreetLight": 0.4, "BusStop": 0.3, "BusShelter": 2.3, "Hydrant": 0.4, "Bench": 1.6, "Mailbox": 1.6, "TrashCan": 1.6,
 }
 ## Kinds low enough to stand under the leaves of a tree.
-const LOW: Array[String] = ["Hydrant", "Bench", "Mailbox"]
+const LOW: Array[String] = ["Hydrant", "Bench", "Mailbox", "TrashCan"]
 ## Things marked within this of a street's edge go in the strip of grass beside
 ## it, since that is where the sidewalk is drawn. See WorldMap._beside_street().
 const SIDEWALK_EDGE := 8.4
@@ -136,7 +138,7 @@ func _add_for_traffic(kind: String, spot: Vector2, stops: String) -> void:
 		for arm: Dictionary in arms:
 			if arm.road.oneway * arm.forward > 0 or _joins_another(junction, arm):
 				continue # traffic only leaves this way, or it is the middle of a bigger junction
-			_add_at_kerb(kind, junction.at + arm.along * (_widest_across(junction, arm) + 2.2), -arm.along, arm.road)
+			_add_at_kerb(kind, junction.at + arm.along * (widest_across(junction, arm) + 2.2), -arm.along, arm.road)
 		return
 	junction = _junction_ahead(on, near.along)
 	if junction.is_empty():
@@ -189,7 +191,7 @@ func _add_crossing(spot: Vector2, marked: Variant) -> void:
 				best = fits
 				chosen = arm
 		if best > 0.9:
-			var need: float = _widest_across(junction, chosen) + CROSSING_DEPTH / 2.0 + 0.4
+			var need: float = widest_across(junction, chosen) + CROSSING_DEPTH / 2.0 + 0.4
 			if on.distance_to(junction.at) < need:
 				on = junction.at + chosen.along * need
 				along = chosen.along
@@ -287,21 +289,34 @@ func _put_near(kind: String, spot: Vector2, along: Vector2, front: Vector2, near
 
 
 func _put(kind: String, at: Vector2, front: Vector2, heading := Vector2.ZERO) -> void:
-	var object := { "kind": kind, "at": at, "turn": atan2(-front.x, -front.y), "reach": REACH[kind], "heading": heading,
-			"bounds": Rect2(at, Vector2.ZERO).grow(REACH[kind]) }
+	var object := object_at(kind, at, front)
+	object.heading = heading
 	objects.append(object)
 	_placed.get_or_add(_cell(at), []).append(object)
 
 
-func _is_clear(kind: String, spot: Vector2) -> bool:
-	var reach: float = REACH[kind]
-	for other: Dictionary in _placed_near(spot, reach + 3.0):
-		if other.at.distance_to(spot) < reach + other.reach + 0.3:
-			return false
+## True where nothing placed in this tile is within `margin`.
+func is_apart(spot: Vector2, margin: float) -> bool:
+	return _placed_near(spot, margin + 3.0).all(func(other: Dictionary) -> bool: return other.at.distance_to(spot) >= margin + other.reach)
+
+
+## True where no road for cars in this tile is within `margin`.
+func is_off_roads(spot: Vector2, margin: float) -> bool:
 	for n in _pieces_near(spot, 16.0):
 		var road: Dictionary = _roads[_pieces[n][2]]
-		if not road.foot and spot.distance_to(Geometry2D.get_closest_point_to_segment(spot, _pieces[n][0], _pieces[n][1])) < road.half + KERB_GAP[kind] - 0.1:
+		if not road.foot and spot.distance_to(Geometry2D.get_closest_point_to_segment(spot, _pieces[n][0], _pieces[n][1])) < road.half + margin:
 			return false
+	return true
+
+
+static func object_at(kind: String, at: Vector2, front: Vector2) -> Dictionary:
+	return { "kind": kind, "at": at, "turn": atan2(-front.x, -front.y), "reach": REACH[kind], "bounds": Rect2(at, Vector2.ZERO).grow(REACH[kind]) }
+
+
+func _is_clear(kind: String, spot: Vector2) -> bool:
+	var reach: float = REACH[kind]
+	if not is_apart(spot, reach + 0.3) or not is_off_roads(spot, KERB_GAP[kind] - 0.1):
+		return false
 	if _world.building_at(spot, WALL_GAP[kind]) >= 0:
 		return false
 	for area: Dictionary in _world.areas_in(WorldMap.chunk_of(spot)):
@@ -328,7 +343,7 @@ func _read_roads(tile: VectorTile, at: Vector2i, budget: FrameBudget) -> void:
 			var width: float = WorldMap.ROAD_WIDTHS[kind]
 			# Bridges and tunnels meet nothing they cross, but still have lights at their ends.
 			_roads.append({ "points": points, "half": width * WorldMap.SCALE / 2.0, "foot": WorldMap.FOOTPATHS.has(kind),
-					"service": kind == "service", "oneway": int(feature.props.get("oneway", 0)), "rank": width,
+					"service": kind == "service", "kind": kind, "key": PlaceSeed.name_line(at, line), "oneway": int(feature.props.get("oneway", 0)), "rank": width,
 					"level": str(feature.props.get("brunnel", "")) })
 			for i in range(1, points.size()):
 				for cell in _cells(Rect2(points[i - 1], Vector2.ZERO).expand(points[i]).grow(1.5)):
@@ -395,6 +410,19 @@ func _find_junctions(budget: FrameBudget) -> void:
 			await budget.check()
 
 
+## Every junction in the tile: { "at", "arms", "streets": how many arms are
+## streets, "key": its name for PlaceSeed }.
+func junctions() -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for some: Array in _junctions.values():
+		for junction: Dictionary in some:
+			var keys: Array = junction.arms.map(func(arm: Dictionary) -> int: return arm.road.key)
+			keys.sort()
+			junction.key = keys
+			found.append(junction)
+	return found
+
+
 ## The nearest junction of streets, or of anything with `any`. Empty if none is close.
 func _junction_near(spot: Vector2, reach: float, any := false) -> Dictionary:
 	var best := reach
@@ -433,7 +461,7 @@ func _joins_another(junction: Dictionary, arm: Dictionary) -> bool:
 
 ## Half the width of the widest street crossing an arm of a junction, measured
 ## along the arm.
-func _widest_across(junction: Dictionary, arm: Dictionary) -> float:
+func widest_across(junction: Dictionary, arm: Dictionary) -> float:
 	var widest := 0.0
 	for other: Dictionary in junction.arms:
 		var across := absf(other.along.cross(arm.along))
