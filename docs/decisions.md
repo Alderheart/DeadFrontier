@@ -8,6 +8,12 @@ A small choice that belongs to one function is better as a comment there.
 
 Benches and trash cans go on city streets, but the map does not say which those are. A street's class does not tell: a main road can run past fields, and a side street downtown is "minor" like one in a suburb. So `StreetFurniture` goes by the buildings: one that is no house close to the kerb, and at least one more nearby. That covers downtowns and small-town main streets, and leaves out houses and most shops behind a big car park.
 
+## 2026-12-23: The game server is this same Godot project, one process for each game
+
+Zombies, paths, houses and combat already exist in GDScript. Rewriting the rules in Node would mean keeping two copies that agree exactly, and letting one player's phone run the game would end it whenever that phone locks. One process for each game means that a crash or a slow moment touches one group. Phones reach it by WebSocket, because browsers have no plain UDP and Cloudflare passes WebSockets through as set up now. The backend starts the processes, so the server needed no new services or ports.
+
+The proposal was that phones send what the player wants to do, and the server moves them. Instead the phone moves its player and the server checks each move. Walking then feels the same as alone on any connection, and there is one way of moving instead of two that must agree. A cheater can at most move at full sprint, not through walls.
+
 ## 2026-12-23: Each game keeps its own version of the map
 
 Everyone in a game must have the same walls, but map data changes: Overture's part of a new area arrives half a minute after the first visitor, and tiles are renewed monthly. The server could have sent finished streets, which would mean building them there and sending far more. Instead it remembers, for each game, a hash of each part of every tile someone asked for, and serves parts by hash. A part is stored once for all games that use it, and since what is at a hash never changes, browsers keep it without asking again. The cost is that the first game in a new area goes without Overture's data to its end.
@@ -80,7 +86,15 @@ The site has no accounts of its own. Cloudflare Access already guards Mark's oth
 
 Mark asked for driveways from the seed. That could have meant the run's seed, as for furniture, but driveways are part of the street, and he wants what is made up outdoors to stay put. So a house has the same one in every run.
 
-They are worked out when a tile is read, like sidewalks, so that everything placed later keeps off them without knowing about them. Working them out with each chunk would have let them use the finished floor plan, and lead to the room that became a garage. But plans depend on doors and doors on roads, and trees in the next chunk would have to wait for it all. Instead the outline decides: a small building behind a bigger one is taken for a garage, and so is a wing that sticks out towards the street. The cost is that the room behind the end of a driveway is not always a garage.
+They are worked out when a tile is read, like sidewalks, so that everything placed later keeps off them without knowing about them. Working them out with each chunk would have let them use the finished floor plan, and lead to the room that became a garage. But plans depend on doors and doors on roads, and trees in the next chunk would have to wait for it all. Instead the outline decides.
+
+## 2026-12-23: The driveway decides where the garage goes, not the floor plan
+
+Mark wanted every driveway to end at a garage. At first the plan of a house picked its rooms, so the room behind a driveway was only sometimes a garage. Planning every house when its tile is read, to know where the garage is, would take far too long. So it is the other way round: `DrivewayMaker` cuts the garage out of the outline with a few checks, and the plan later divides what is left.
+
+Where the map shows no separate garage and the house has no room for one, a small building is made up behind the house or at the alley. Dropping those driveways instead would have left old, narrow streets with few. A house where nothing fits loses its driveway, because a garage without one looks odder than a house without either.
+
+The cost is time: reading a tile takes about half as long again as with driveways alone, spread over many frames.
 
 ## 2026-12-23: Low plants are leaning pictures, and nothing bumps into them
 

@@ -19,6 +19,7 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 | Folder | Holds |
 | --- | --- |
 | `main/` | Starting and running a run: the main scene, camera, effect warm-up, the backend's address, the stats it serves |
+| `online/` | Playing together: the game server, the phone's connection to it, what they send each other, and other players as shown |
 | `player/` | The player: scene, movement, animation, model, and what the backend keeps about them |
 | `player/clothes/` | Textures and materials of clothes as worn. The meshes are in `player.glb`, and the items in `gear/` |
 | `zombies/` | Zombies: scene, behaviour, animation, models, ragdolls, blood |

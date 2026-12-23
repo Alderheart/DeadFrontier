@@ -12,6 +12,7 @@
 //   GET /api/games/{id}              -> { id, seed, lat, lon }, to join it
 //   GET /api/games/{id}/tiles/14/{x}/{y}.json -> { tile, entrances, overture, canopy, medical }
 //       the hash of each part of a tile, the same for everyone in the game
+//   WebSocket /api/games/{id}/play   -> the game's own server (rooms.js)
 //   GET /api/map/{hash}              -> such a part, as the routes below give it
 //
 // The game gets its map through those. The rest are where the parts come from, and
@@ -51,6 +52,7 @@ const { medicalTile, medicalPlaces } = require('./medical');
 const { Tuning } = require('./tuning');
 const { createAdmin } = require('./admin');
 const { Games } = require('./games');
+const { Rooms, refuse } = require('./rooms');
 const { vitals, readValues } = require('./vitals');
 
 const PORT = Number(process.env.PORT || 8070);
@@ -84,6 +86,16 @@ const canopy = new Canopy(store, tileBounds);
 const games = new Games(store, {
   tile,
   extras: { entrances, overture: async (x, y) => overture.tile(x, y), canopy: (x, y) => canopy.tile(x, y), medical: async (x, y) => medicalTile(x, y) },
+});
+// The program that runs one game. Found by the path this was started with, which on the
+// VPS goes through a link to the live build, so that new games run the newest one.
+const GAME_SERVER = process.env.GAME_SERVER
+  ? process.env.GAME_SERVER.split(' ')
+  : [path.join(path.dirname(path.resolve(process.argv[1])), '../server/DeadFrontierServer.x86_64'), '--headless'];
+const rooms = new Rooms(GAME_SERVER, {
+  backend: `http://${HOST}:${PORT}`,
+  // Set by systemd for the services it runs.
+  scoped: Boolean(process.env.INVOCATION_ID),
 });
 function forgetGames() {
   const gone = games.forgetOld();
@@ -421,6 +433,12 @@ const server = http.createServer(async (request, response) => {
     console.error(error);
     sendJson(response, 500, { error: 'server error' });
   }
+});
+
+server.on('upgrade', (request, socket, head) => {
+  const [, id] = request.url.match(/^\/api\/games\/([^/?]+)\/play$/) || [];
+  if (!id || !games.join(id)) return refuse(socket, 404, 'Not Found');
+  rooms.connect(id, request, socket, head);
 });
 
 server.listen(PORT, HOST, () => {

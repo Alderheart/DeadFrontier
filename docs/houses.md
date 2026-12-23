@@ -28,7 +28,9 @@ Every house gets rooms, and stairs if it has more than one floor. The rules come
 
 **How rooms connect.** Each kind of room lists which rooms it may be entered from. Bedrooms open off the hall, an ensuite off a bedroom, a garage off the laundry or kitchen. Nobody has to walk through a bathroom, closet or garage. Living, dining, kitchen and family rooms join through wide openings, which also makes loops to run around.
 
-**Odd outlines.** The biggest rectangle in the outline is the main block. What sticks out becomes a garage, sunroom, family room or office, on the ground floor only. Small bumps just widen the room beside them.
+**Odd outlines.** The biggest rectangle in the outline is the main block. What sticks out becomes a sunroom, family room or office, on the ground floor only. Small bumps just widen the room beside them.
+
+**Garages** are not picked by the plan. A house has one only if a driveway leads there (see `garage_maker.gd`): a front corner of the house, about 5 to 6 m wide for two cars or 3 to 4 m for one, and at most 36% of it. It is cut off before the rest of the house is laid out, and gets a door to one of the rooms beside it. Nothing is built above it.
 
 **The same every visit.** A house's layout depends only on where it stands and what the map says about it, not on the run. Its furniture does change from run to run. Starting from another place can tip a few houses (about 1 in 60) to another layout.
 

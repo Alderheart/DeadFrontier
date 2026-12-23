@@ -2,3 +2,4 @@
 build/
 backend/cache/
 node_modules/
+frontend/online/build.txt

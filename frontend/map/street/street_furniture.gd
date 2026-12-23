@@ -19,7 +19,7 @@ const STREETS := ["minor", "tertiary", "secondary", "primary"]
 const BENCH_SPACING := 80.0
 const BENCH_CHANCE := 0.5
 ## The chance that a city intersection has a trash can, and then a second.
-const CAN_CHANCE := 0.4
+const CAN_CHANCE := 0.3
 const SECOND_CAN_CHANCE := 0.3
 ## How far a trash can stands from the kerb of the street that is crossed there.
 const PAST_CROSSING := 0.4 + StreetObjects.CROSSING_DEPTH + 1.0
