@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: Interactions do not pause the game
+
+The inventory and settings still pause, but a shared game cannot, so a new screen that did would have to be changed soon. Picking a lock with zombies about is also more exciting than in a frozen street. The player cannot fight meanwhile, so the panel closes with one tap and leaves the health bar, the minimap and the sides of the street in view.
+
+A lock is picked by lifting pins to a line, as real ones are, and not by finding one secret angle, as in many games. It gives both thumbs a job, and difficulty comes from the number of pins and how exact one has to be.
+
 ## 2026-12-23: What counts as a city street
 
 Benches and trash cans go on city streets, but the map does not say which those are. A street's class does not tell: a main road can run past fields, and a side street downtown is "minor" like one in a suburb. So `StreetFurniture` goes by the buildings: one that is no house close to the kerb, and at least one more nearby. That covers downtowns and small-town main streets, and leaves out houses and most shops behind a big car park.
@@ -21,6 +27,16 @@ The exact way to roof any outline is a "straight skeleton", which finds every ri
 Roofs hide the rooms and furniture that had just been made visible in closed buildings, so chunks no longer draw that furniture. This gives phones back what it cost.
 
 Gables that face north are hips instead. The camera looks north and never sees that side, but a gable there would hide players and make the camera tilt more.
+
+## 2026-12-23: Backyards are made up, fences included
+
+Mark had ruled out made-up fences, because they stood about at random. He then asked for backyards with fences, pools, patios and gardens, and the map has none of these. So fences are made up again, but only as part of a backyard: they join the house, leave a gate, and are shared by neighbors.
+
+Yards are laid out by tile after driveways and garages, not with each chunk, for the same reasons as driveways. Near the edge of a tile there are none. Settling there which of two tiles' yards gives way would have taken more rules than the few missing yards are worth.
+
+A pool could have been a real hole, but the ground is one flat mesh with paths and colliders on it. Its depth is painted by the shader instead, which looks right from the game's steep camera. The cost is that nothing can ever be in the water.
+
+Reading a tile takes about a tenth longer, spread over many frames, and a chunk about a millisecond more to build.
 
 ## 2026-12-23: Each game keeps its own version of the map
 
@@ -241,7 +257,7 @@ A gunshot sends zombies to where it was fired, rather than straight at the playe
 
 ## 2026-12-22: No made-up fences
 
-Overture has few fences, so houses without one were first given a backyard fence and gate. Mark did not want random fences. The generated ones were removed, and most houses have none.
+Overture has few fences, so houses without one were first given a backyard fence and gate. Mark did not want random fences. The generated ones were removed, and most houses have none. (Since 2026-12-23, backyards have made-up fences. See above.)
 
 ## 2026-12-22: Houses get floors you can climb
 
