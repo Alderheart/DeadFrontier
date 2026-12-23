@@ -13,7 +13,7 @@ import urllib.request
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageChops, ImageFilter
 
 CACHE = Path(os.environ.get("GUN_ART_MODELS", Path.home() / ".cache/dead-frontier-gun-art"))
 HUB = "https://huggingface.co"
@@ -26,7 +26,7 @@ MODELS = {
 }
 CUTOUT_SIZE = 1024
 PROMPT = (
-    "Repaint this exact gun as stylized video game weapon art. Keep the same outline, proportions, "
+    "Repaint this exact {what} as stylized video game weapon art. Keep the same outline, proportions, "
     "angle and every part in the same place. Flat angular planes of color, bold simple shading, "
     "crisp bright edge highlights along the top, deep dark shadows in the gaps, clear separation "
     "between parts. Remove small text, scratches and glare. Plain white background, no shadow."
@@ -61,20 +61,46 @@ def cut_out(picture: Image.Image) -> Image.Image:
     return picture
 
 
-def redraw(cutout: Image.Image, seed: int, width: int = 512) -> Image.Image:
-    """A painted version of the gun on white. Takes about ten minutes without a graphics card."""
-    from stable_diffusion_cpp import StableDiffusion
-
-    # A little space around the gun, and sides the model can work with.
+def _on_page(cutout: Image.Image, width: int) -> Image.Image:
+    """The gun with a little space around it, and sides the image model can work with."""
     scale = width * 0.9 / cutout.width
     gun = cutout.resize((round(cutout.width * scale), round(cutout.height * scale)), Image.Resampling.LANCZOS)
     height = -(-int(gun.height + width * 0.1) // 64) * 64
-    page = Image.new("RGB", (width, height), "white")
-    page.paste(gun, ((width - gun.width) // 2, (height - gun.height) // 2), gun)
+    page = Image.new("RGBA", (width, height))
+    page.paste(gun, ((width - gun.width) // 2, (height - gun.height) // 2))
+    return page
+
+
+def fill_holes(painted: Image.Image, page: Image.Image) -> Image.Image:
+    """Makes solid again what the photo shows is solid.
+
+    Shiny parts are painted white on a white background, and get cut out of the
+    painting as if they were background.
+    """
+    # Stay clear of the edges, where the painting may differ a little.
+    solid = page.getchannel("A").filter(ImageFilter.MinFilter(7))
+    painted = painted.copy()
+    painted.putalpha(ImageChops.lighter(painted.getchannel("A"), solid))
+    return painted
+
+
+def redraw(cutout: Image.Image, what: str, seed: int, width: int = 512) -> Image.Image:
+    """A painted version of the gun, or whatever `what` says it is, cut out.
+
+    Takes about ten minutes without a graphics card.
+    """
+    from stable_diffusion_cpp import StableDiffusion
+
+    page = _on_page(cutout, width)
+    white = Image.new("RGB", page.size, "white")
+    white.paste(page, (0, 0), page)
     model = StableDiffusion(
         diffusion_model_path=_model("klein.gguf"), llm_path=_model("qwen3.gguf"),
         vae_path=_model("vae.safetensors"), diffusion_flash_attn=True,
         n_threads=os.cpu_count(), verbose=False)
-    return model.generate_image(
-        prompt=PROMPT, ref_images=[page], width=width, height=height,
+    painted = model.generate_image(
+        prompt=PROMPT.format(what=what), ref_images=[white], width=page.width, height=page.height,
         sample_steps=4, cfg_scale=1.0, seed=seed)[0]
+    # Free its memory, which the cutout needs.
+    del model
+    return fill_holes(cut_out(painted), page)

@@ -17,6 +17,8 @@ MIN_PIECE = 6
 MIN_WOOD = 0.02
 # At most about this percentage of the metal gets the two lightest tones.
 MAX_SHINE = 15
+# Metal at least this light in the middle is bright steel, not a black gun.
+BRIGHT = 0.5
 BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16.0 - 0.47
 CROSS = ndimage.generate_binary_structure(2, 1)
 
@@ -115,8 +117,9 @@ def pixelate(cutout: Image.Image, style: Style) -> Image.Image:
         low, middle, high = np.percentile(light[part], (2, 50, 98))
         level = np.clip((light - low) / max(high - low, 1e-3), 0.0, 1.0)
         center = np.clip((middle - low) / max(high - low, 1e-3), 0.05, 0.95)
-        level = level ** (np.log(style.middle) / np.log(center))
-        if kind == 0:
+        bright = kind == 0 and middle >= BRIGHT
+        level = level ** (np.log(style.middle + (0.1 if bright else 0.0)) / np.log(center))
+        if kind == 0 and not bright:
             # A broad light side on a dark gun is not a highlight. Keep it a little
             # below the two lightest tones, so small differences do not reach them.
             broad = np.percentile(level[part], 100 - MAX_SHINE)

@@ -1,8 +1,10 @@
 [gd_resource type="Resource" script_class="MeleeWeapon" format=3]
 
 [ext_resource type="Script" path="res://items/melee_weapon.gd" id="1"]
+[ext_resource type="Texture2D" path="res://items/hammer.png" id="2"]
 
 [resource]
 script = ExtResource("1")
 id = "hammer"
 name = "Hammer"
+icon = ExtResource("2")
