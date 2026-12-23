@@ -1,8 +1,8 @@
 class_name CameraRig
 extends Node3D
 ## Follows the target. The child camera looks straight north and steeply down,
-## so the map's grid lines up with the screen. When a wall hides the target, the
-## camera swings up towards overhead to look over it, always aimed at the target
+## so the map's grid lines up with the screen. When a wall running across the
+## screen hides the target, the camera swings up towards overhead to look over it, always aimed at the target
 ## and as far away, so nothing changes size.
 
 ## How steeply the camera looks down when nothing is in the way, in radians.
@@ -15,9 +15,12 @@ const MOST_TILT := deg_to_rad(88.0)
 ## How quickly it swings up, and back down. Slower back, which is calmer.
 const TILT_SPEED := 9.0
 const RETURN_SPEED := 5.0
-## Seconds it stays up after the view is clear, so a row of short walls does not
-## make it rock.
-const TILT_HOLD := 0.4
+## Seconds a wall must be in the way before it swings up, so that just passing one
+## does not move it.
+const TILT_WAIT := 0.15
+## Seconds it stays up after the view is clear, so walking behind a wall with
+## doorways does not make it rock.
+const TILT_HOLD := 0.6
 
 @export var target: Node3D
 @export var follow_speed := 8.0
@@ -32,6 +35,7 @@ var view_shift := 0.0
 var _tilt_goal := USUAL_TILT
 var _tilt_velocity := 0.0
 var _hold_left := 0.0
+var _hidden_for := 0.0
 
 ## Its near plane is far out, just above the tallest trees. Close to the camera it
 ## would cost so much depth precision that flat things on the ground, which lie
@@ -58,7 +62,10 @@ func _process(delta: float) -> void:
 func _update_tilt(at: Vector3, delta: float) -> void:
 	var wanted := clampf(town.sight_angle(at) if town else 0.0, USUAL_TILT, MOST_TILT)
 	_hold_left -= delta
-	if wanted >= _tilt_goal:
+	_hidden_for = _hidden_for + delta if wanted > USUAL_TILT else 0.0
+	if wanted > USUAL_TILT and _tilt_goal == USUAL_TILT and _hidden_for < TILT_WAIT:
+		pass
+	elif wanted >= _tilt_goal:
 		_hold_left = TILT_HOLD
 		_tilt_goal = wanted
 	elif _hold_left <= 0.0:

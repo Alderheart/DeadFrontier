@@ -77,7 +77,7 @@ Everything random comes from `run_seed`. Each chunk's zombies are seeded by the 
 
 ### The camera: `camera_rig.gd`
 
-It follows the player and looks north. Each frame it asks `Town.sight_angle()` how steeply it must look down to see the player over the walls to the south, and eases there, between `USUAL_TILT` and `MOST_TILT` (`LOW_WALL_TILT` for a wall one floor high). Doorways count as wall, because the piece above the door hides the player too. Only walls count: tree crowns, cars and street objects thin out in their shaders.
+It follows the player and looks north. Each frame it asks `Town.sight_angle()` how steeply it must look down to see the player over the walls to the south, and eases there, between `USUAL_TILT` and `MOST_TILT` (`LOW_WALL_TILT` for a wall one floor high). Only walls within 45 degrees of running across the screen count. Doorways are gaps, although the piece above a door covers the player for a step. The one exception is a building of more than one floor seen from outside: beside a wall that runs up and down the screen, the camera tilts just enough to show head and shoulders, if they would be hidden. Other things do not count: tree crowns, cars and street objects thin out in their shaders.
 
 So the camera's angle can change at any moment. Work from the camera as it is, as `Player._under_screen()` does, and never assume an angle.
 
