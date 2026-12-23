@@ -1,5 +1,17 @@
 [
   {
+    "id": "pocket_knife",
+    "name": "Pocket knife",
+    "type": "melee",
+    "damage": 7,
+    "power": 1.2,
+    "length": 0.15,
+    "weight": 0.1,
+    "speed": 1.9,
+    "damage_type": "sharp",
+    "hearing_range": 6
+  },
+  {
     "id": "hammer",
     "name": "Hammer",
     "type": "melee",
@@ -7,6 +19,7 @@
     "power": 3.3,
     "length": 0.35,
     "weight": 0.6,
+    "speed": 1,
     "damage_type": "blunt",
     "hearing_range": 12
   }

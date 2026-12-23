@@ -72,6 +72,11 @@ _subresources={
 "use_external/fallback_path": "res://player/clothes/jeans.tres",
 "use_external/path": "res://player/clothes/jeans.tres"
 },
+"knife": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://items/models/knife.tres",
+"use_external/path": "res://items/models/knife.tres"
+},
 "pants": {
 "use_external/enabled": true,
 "use_external/fallback_path": "res://player/clothes/pants.tres",

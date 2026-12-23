@@ -1,6 +1,6 @@
 # Weapons
 
-Mark's plan for weapon categories and progression, from 2026-12-23. **Most of it is not built yet:** the game has three pistols, the Beretta 21A Bobcat, the M1911 and the Glock 19, one rifle, the Ruger 10/22, and one melee weapon, a hammer. Ammo is unlimited. Each category fills a niche, so a new weapon should keep both the strengths and the downsides of its own.
+Mark's plan for weapon categories and progression, from 2026-12-23. **Most of it is not built yet:** the game has three pistols, the Beretta 21A Bobcat, the M1911 and the Glock 19, one rifle, the Ruger 10/22, and two melee weapons, a pocket knife and a hammer. Ammo is unlimited. Each category fills a niche, so a new weapon should keep both the strengths and the downsides of its own.
 
 ## Categories
 
@@ -43,6 +43,15 @@ Weakest first. Mark placed the Bobcat. The other two follow hits to kill, as a d
 | 2 | Glock 19, 9mm, 15 rounds | Kills a male zombie in three hits instead of four, and has twice the magazine |
 | 3 | M1911, .45, 7 rounds | Kills a male zombie in two hits and a female in one |
 
+### Melee tiers
+
+Weakest first. Mark placed both.
+
+| Tier | Weapon | Why it is there |
+| --- | --- | --- |
+| 1 | Pocket knife, sharp | The second weapon every run starts with. Little reach and damage, but fast and quiet |
+| 2 | Hammer, blunt | Kills in fewer hits, reaches further and staggers for longer, but slower, louder and more tiring |
+
 ## What the game still needs
 
 | The plan needs | Today |
@@ -53,11 +62,11 @@ Weakest first. Mark placed the Bobcat. The other two follow hits to kill, as a d
 | Bullets that go through bodies | A shot stops at the first thing it hits |
 | Several pellets a shot, for shotguns | One ray a shot |
 | Stopping power | `power` throws the body of a killed zombie. It does nothing to a living one: a shot of any power only breaks off an attack. A melee weapon's `power` also pushes back a zombie that lives |
-| More melee weapons | Only the hammer. A new one needs its damage, power, length, weight and damage type; timing, reach, cost and stagger follow from those (`melee_weapon.gd`) |
+| More melee weapons | Only the pocket knife and the hammer. A new one needs its damage, power, length, weight, speed and damage type; timing, reach, cost and stagger follow from those (`melee_weapon.gd`) |
 | Large guns being awkward indoors | Every gun handles the same everywhere |
 | Zooming out, and not firing on the move, for snipers | Neither. Zooming out also changes where zombies may spawn unseen: see "Where the player is drawn" in the [game guide](game-guide.md#if-you-change-this-check-that) |
 | A progression system | None |
-| Weapons and ammo to find | The player starts with the Bobcat and finds nothing |
+| Weapons and ammo to find | The player starts with the Bobcat and a pocket knife, and finds nothing |
 | A currency, and somewhere to buy | Neither |
 
 ## Not decided

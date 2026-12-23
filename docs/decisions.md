@@ -4,6 +4,10 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: Melee weapons have a speed of their own
+
+A swing's pace came from weight alone, and even a weightless weapon would have been only a tenth quicker than the hammer. Mark wanted the pocket knife fast. Making weight count for more would have changed the hammer and made heavy weapons unusable, so `speed` divides the times instead. It also divides the stagger and the energy: a knife that staggered as its weight says would have held a zombie still for good, and one that cost as much would have drained the bar in seconds.
+
 ## 2026-12-23: Apartment buildings are worked out, not picked from random tries
 
 Flats shared the way offices are laid out: a few random sketches, and the best one kept. Homes came out in different widths, mirrored by chance, and upper floors had other homes than the ones below, so nothing repeated. Mark asked for rules that make a building look like apartments. Now `FlatPlan` cuts the outline into bars, keeps the ways to the doors and stairs free, and fills the rest with one standard home. Chance only picks between one and two bedrooms. Wings used to be ground floor only, which cut L and U shaped buildings short upstairs, so flats now build them on every floor.
