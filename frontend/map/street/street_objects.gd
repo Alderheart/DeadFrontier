@@ -55,13 +55,26 @@ const APPROACH := 64.0
 ## road is crossed, and need no lights between them.
 const SAME_JUNCTION := 44.0
 ## How deep a crosswalk is, from one side of the walkers to the other.
-const CROSSING_DEPTH := 4.6
-## Crosswalks marked in these ways are two lines. Others are bars.
+const CROSSING_DEPTH := 5.4
+## Crosswalks marked in these ways are two lines across the road, and in these,
+## bars between two such lines. Others are bars alone.
 const LINED := ["lines", "lines:paired", "dashes", "dots", "surface"]
+const LADDERS := ["ladder", "ladder:skewed"]
+## Sizes of the paint. As on real roads, bars are about as wide as the gaps
+## between them, and the lines half as wide as a bar.
+const BAR_WIDTH := 1.1
+const BAR_STEP := 2.2
+const LINE_WIDTH := 0.55
+## Paint stops this far from the kerb, clear of the asphalt's ragged edge.
+const PAINT_INSET := 0.65
+## Two crosswalks over the same road, closer together than this, are one.
+const SAME_CROSSING := 14.0
+## How far a crosswalk may move along its road to get clear of another.
+const CROSSING_SHIFT := 9.0
 const CELL := 32.0
 
 ## Results: { "kind", "at", "turn", "bounds" }, where `turn` is the object's
-## rotation.y, and crosswalks as { "at", "along", "width", "lines" }, where
+## rotation.y, and crosswalks as { "at", "along", "width", "lines", "ladder" }, where
 ## `along` is the way the road runs and `width` is the road's.
 var objects: Array[Dictionary] = []
 var crossings: Array[Dictionary] = []
@@ -182,9 +195,37 @@ func _add_crossing(spot: Vector2, marked: Variant) -> void:
 				along = chosen.along
 				half = chosen.road.half
 	for other in crossings:
-		if other.at.distance_to(on) < CROSSING_DEPTH + 0.6 and absf(other.along.dot(along)) > 0.7:
+		var apart: Vector2 = other.at - on
+		if absf(other.along.dot(along)) > 0.7 and absf(apart.dot(along)) < SAME_CROSSING and absf(apart.cross(along)) < half:
+			return # the same one, marked twice
+	# Two roads that meet at a sharp angle would have theirs on top of each other.
+	var away := 1.0 if junction.is_empty() else signf((on - junction.at).dot(along))
+	var moved := 0.0
+	while _overlaps_crossing(on, along, half):
+		moved += 1.0
+		on += along * away
+		if moved > CROSSING_SHIFT:
 			return
-	crossings.append({ "at": on, "along": along, "width": half * 2.0, "lines": LINED.has(str(marked)) })
+	# The road may have bent on the way.
+	if moved > 0.0:
+		near = _nearest_road(on, 1.0)
+		if near.is_empty() or absf(near.along.dot(along)) < 0.98:
+			return
+		on = near.on
+	crossings.append({ "at": on, "along": along, "width": half * 2.0, "lines": LINED.has(str(marked)), "ladder": LADDERS.has(str(marked)) })
+
+
+func _overlaps_crossing(on: Vector2, along: Vector2, half: float) -> bool:
+	var mine := _crossing_outline(on, along, half, 0.3)
+	return crossings.any(func(other: Dictionary) -> bool:
+		return other.at.distance_to(on) < half + other.width / 2.0 + CROSSING_DEPTH \
+				and not Geometry2D.intersect_polygons(mine, _crossing_outline(other.at, other.along, other.width / 2.0, 0.3)).is_empty())
+
+
+static func _crossing_outline(on: Vector2, along: Vector2, half: float, margin: float) -> PackedVector2Array:
+	var side := along.orthogonal() * half
+	var depth := along * (CROSSING_DEPTH / 2.0 + margin)
+	return PackedVector2Array([on - side - depth, on + side - depth, on + side + depth, on - side + depth])
 
 
 ## Something marked where it really stands. It moves only if that is on a road,
@@ -523,28 +564,40 @@ static func read_parts(model: String) -> Dictionary:
 	return parts
 
 
-## Paints a crosswalk: bars that point the way cars go, or two lines across.
+## Paints a crosswalk: bars that point the way cars go, two lines across, or both.
 static func paint_crossing(builder: MeshBuilder, crossing: Dictionary) -> void:
 	var along: Vector2 = crossing.along
 	var across := along.orthogonal()
-	var half: float = crossing.width / 2.0 - 0.5
-	if crossing.lines:
+	var half: float = crossing.width / 2.0 - PAINT_INSET
+	var depth := CROSSING_DEPTH / 2.0
+	if crossing.lines or crossing.ladder:
 		for side: float in [-1.0, 1.0]:
-			var middle: Vector2 = crossing.at + along * side * (CROSSING_DEPTH / 2.0 - 0.25)
-			_paint_line(builder, middle - across * half, middle + across * half, 0.25)
-		return
-	var bars := maxi(2, roundi(half * 2.0 / 1.6))
+			var middle: Vector2 = crossing.at + along * side * (depth - LINE_WIDTH / 2.0)
+			_paint_line(builder, middle - across * half, middle + across * half, LINE_WIDTH / 2.0)
+		if crossing.lines:
+			return
+		# The bars only fill the space between, since paint on paint would flicker.
+		depth -= LINE_WIDTH
+	# Whole bars only, the same distance from both kerbs.
+	var bars := maxi(1, floori((half * 2.0 - BAR_WIDTH) / BAR_STEP) + 1)
 	for i in bars:
-		var middle: Vector2 = crossing.at + across * lerpf(-half + 0.4, half - 0.4, float(i) / (bars - 1))
-		_paint_line(builder, middle - along * CROSSING_DEPTH / 2.0, middle + along * CROSSING_DEPTH / 2.0, 0.4)
+		var middle: Vector2 = crossing.at + across * (i - (bars - 1) / 2.0) * BAR_STEP
+		_paint_line(builder, middle - along * depth, middle + along * depth, BAR_WIDTH / 2.0)
 
 
-## A painted line. UV.x runs from -1 to 1 across it and UV.y holds its half
-## width, like a road, so the shader can wear its sides away.
+## A painted line. UV is the place on it in meters, from its middle, and UV2 half
+## its size, so the shader's pixels line up with the paint whichever way it runs.
+## The colour's red is a number of its own for each line, for wear.
 static func _paint_line(builder: MeshBuilder, a: Vector2, b: Vector2, half_width: float) -> void:
 	var side := (b - a).orthogonal().normalized() * half_width
-	var at := func(p: Vector2) -> Vector3: return Vector3(p.x, 0, p.y)
-	var left := Vector2(-1, half_width)
-	var right := Vector2(1, half_width)
-	builder.add_triangle_uvs(at.call(a - side), at.call(b - side), at.call(b + side), Vector3.UP, left, left, right)
-	builder.add_triangle_uvs(at.call(a - side), at.call(b + side), at.call(a + side), Vector3.UP, left, right, right)
+	var size := Vector2(half_width, a.distance_to(b) / 2.0)
+	var middle := (a + b) / 2.0
+	builder.color = Color(fposmod(middle.x * 0.37 + middle.y * 0.71, 1.0), 0, 0)
+	var corners := [a - side, b - side, b + side, a + side]
+	var places := [Vector2(-size.x, -size.y), Vector2(-size.x, size.y), size, Vector2(size.x, -size.y)]
+	for i: int in [0, 1, 2, 0, 2, 3]:
+		builder.vertices.append(Vector3(corners[i].x, 0, corners[i].y))
+		builder.normals.append(Vector3.UP)
+		builder.colors.append(builder.color)
+		builder.uvs.append(places[i])
+		builder.uv2s.append(size)

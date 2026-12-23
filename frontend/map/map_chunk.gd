@@ -288,11 +288,15 @@ func _add_roads(world: WorldMap, materials: Dictionary) -> void:
 	var roads := MeshBuilder.new()
 	var paths := MeshBuilder.new()
 	var sidewalks := MeshBuilder.new()
+	var layer := 0
 	for road: Dictionary in world.roads_in(chunk):
 		if road.get("slabs", false):
 			var start: Vector2 = road.points[0]
 			# Where made-up sidewalks overlap mapped ones, one lies on top, or they flicker.
 			var lift: float = { "walk": 0.0015, "join": -0.0015 }.get(road.made, 0.0)
+			# Mapped ones overlap each other too, at corners.
+			lift += layer % 12 * 0.0001
+			layer += 1
 			sidewalks.add_path(road.points, road.width / 2.0, lift, fposmod(start.x * 0.37 + start.y * 0.71, 97.0))
 			continue
 		var target := paths if road.footpath else roads

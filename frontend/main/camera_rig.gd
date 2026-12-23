@@ -30,6 +30,9 @@ var _tilt_goal := USUAL_TILT
 var _tilt_velocity := 0.0
 var _hold_left := 0.0
 
+## Its near plane is far out, just above the tallest trees. Close to the camera it
+## would cost so much depth precision that flat things on the ground, which lie
+## millimetres apart, flicker through each other.
 @onready var camera: Camera3D = $Camera
 @onready var _distance := camera.position.length()
 
