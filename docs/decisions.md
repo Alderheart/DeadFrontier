@@ -141,6 +141,10 @@ Overture has few fences, so houses without one were first given a backyard fence
 
 The other option was taller buildings that only look taller, which is far less work. Mark asked for stairs to other floors, starting with houses. Heights and floor counts were already stored from Overture. Upper floors cover only the main block of a house, and are not visible from outside yet.
 
+## 2026-12-23: Tall buildings stop at three floors outside too
+
+Mark asked for buildings to show their full height from outside. Real heights were the other option, but the camera is only about 21 m up and floors are 3.6 m, so a five-floor building would reach into its view, and pulling the camera back would make everything smaller. Three is also as far as the player can climb, so a building looks the same outside as in. To follow Mark's rule that walls never move, the camera tilts further behind a tall building instead.
+
 ## 2026-12-22: SQLite, behind one file
 
 Mark chose SQLite for now. Node has it built in, so the backend still needs no packages. All reads and writes go through `backend/store.js`, so moving to another database means changing that file only.

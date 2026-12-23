@@ -28,7 +28,7 @@ const END_CLEAR := 1.0
 ## One entry per floor, ground first:
 ## "rooms": [{ "type", "parts": Array[PackedVector2Array], "area" (real m2) }]
 ## "walls": inner walls, plus the outer ones on upper floors, like
-##   WorldMap.walls_of() with "level" added
+##   WorldMap.walls_of() with "level" added, and "outer" on the outer ones
 var levels: Array[Dictionary] = []
 ## Each flight: { "level": the floor it starts on, "foot_a", "foot_b": the ends
 ## of its bottom edge, "run": Vector2 from the bottom edge to the top edge,
@@ -1237,7 +1237,7 @@ func _add_level(half: Dictionary) -> void:
 			wall.door_at = (wall.a + wall.b) / 2.0 + (wall.b - wall.a) / length * spare * _rng.randf_range(-0.7, 0.7)
 	if level > 0:
 		for edge: Dictionary in edges.outer:
-			add_wall.call(edge.a, edge.b)
+			add_wall.call(edge.a, edge.b).outer = true
 	else:
 		# Where the outline bulges out beside the stairs, a wall closes the gap.
 		for edge: Dictionary in edges.outer:

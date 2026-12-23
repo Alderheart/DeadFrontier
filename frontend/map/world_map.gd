@@ -1387,6 +1387,31 @@ func walls_on(id: int, level: int) -> Array[Dictionary]:
 	return walls
 
 
+## How many floors a building shows from outside. It can have fewer inside, when
+## there was no room for stairs or nobody can get in.
+func floors_seen(id: int) -> int:
+	return 1 if fixed_plans.has(id) else floors_of(id)
+
+
+## True when a floor seen from outside has rooms of its own. The others are only
+## the building's outline, raised.
+func has_rooms_on(id: int, level: int) -> bool:
+	var plan := plan_of(id)
+	return plan != null and level < plan.levels.size()
+
+
+## The walls of one floor that are seen from outside.
+func shell_on(id: int, level: int) -> Array[Dictionary]:
+	if level == 0:
+		return walls_of(id)
+	if has_rooms_on(id, level):
+		return plan_of(id).levels[level].walls.filter(func(wall: Dictionary) -> bool: return wall.get("outer", false))
+	var walls: Array[Dictionary] = []
+	for wall in walls_of(id):
+		walls.append({ "a": wall.a, "b": wall.b, "door": false, "level": level })
+	return walls
+
+
 func has_door(id: int) -> bool:
 	return walls_of(id).any(func(wall: Dictionary) -> bool: return wall.door)
 
