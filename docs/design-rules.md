@@ -8,6 +8,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - It is played in a browser and is made for phones first. Computers get WASD and the mouse. The game works out which one it is on.
 - Landscape only.
+- It will be multiplayer. For now it is for one player; what has to change is in [multiplayer.md](multiplayer.md).
 - Not like Vampire Survivors: zombies do not stream towards you. They stand idle until they notice you.
 - No waves, no zombies-left count and no kill count.
 - Walking takes a brief moment to get up to speed and to stop, short enough not to feel clunky. The player can sprint while energy lasts.
