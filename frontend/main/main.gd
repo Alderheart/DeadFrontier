@@ -373,6 +373,7 @@ func _spawn_zombie(at: Vector3, from: RandomNumberGenerator, corpse: Corpse = nu
 	zombie.pace = from.randf_range(-1.0, 1.0)
 	zombie.kind = Zombie.random_kind(from)
 	zombie.walk = from.randi() % ZombieModel.WALKS.size()
+	zombie.run_luck = from.randf()
 	if corpse:
 		zombie.kind = corpse.kind
 		zombie.rises_with = corpse.clip

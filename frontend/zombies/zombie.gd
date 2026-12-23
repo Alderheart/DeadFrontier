@@ -6,7 +6,7 @@ signal died
 ## Investigating zombies heard a gunshot or a blow and are walking to where it was.
 ## Rising ones were lying dead (see Corpse) and are getting up.
 enum State { IDLE, INVESTIGATING, CHASING, RISING }
-enum Kind { MALE, FEMALE, FAT_MALE, FAT_FEMALE }
+enum Kind { MALE, FEMALE, FAT_MALE, FAT_FEMALE, MUSCULAR_MALE, MUSCULAR_FEMALE }
 
 ## The parts of an attack. Once the strike starts it can no longer turn, so the
 ## player can step aside.
@@ -18,6 +18,8 @@ const TYPES := {
 	Kind.FEMALE: preload("res://zombies/types/woman.tres"),
 	Kind.FAT_MALE: preload("res://zombies/types/fat_man.tres"),
 	Kind.FAT_FEMALE: preload("res://zombies/types/fat_woman.tres"),
+	Kind.MUSCULAR_MALE: preload("res://zombies/types/muscular_man.tres"),
+	Kind.MUSCULAR_FEMALE: preload("res://zombies/types/muscular_woman.tres"),
 }
 
 ## Of its body, as in the scene.
@@ -71,12 +73,17 @@ var kind := Kind.MALE
 var walk := 0
 ## Where between its type's slowest and fastest it is, from -1 to 1.
 var pace := 0.0
+## Whether it is one that runs, from 0 to 1: it does if its type's `run_chance` is above this.
+var run_luck := 1.0
 ## The clip it gets up with, for one that was lying dead, and the way it faces then.
 var rises_with := ""
 var rises_facing := 0.0
 var type: ZombieType
 var max_health := 0.0
 var speed := 0.0
+var run_speed := 0.0
+## True for one that runs once it is after the player.
+var runs := false
 var health := 0.0
 var state := State.IDLE
 var _cooldown := 0.0
@@ -125,6 +132,8 @@ func refresh_type() -> void:
 	max_health = type.health
 	health = maxf(max_health - hurt, 1.0)
 	speed = type.speed_at(pace)
+	run_speed = type.run_speed_at(pace)
+	runs = run_luck * 100.0 < type.run_chance
 
 
 func _ready() -> void:
@@ -251,12 +260,17 @@ func _walk_to(goal: Vector3, delta: float) -> void:
 		direction = Vector3(_path[_next_point].x, 0, _path[_next_point].y) - global_position
 	# With no path yet (a new chunk's navmesh takes a moment), head straight there.
 	direction.y = 0.0
-	velocity = direction.normalized() * speed
+	# It does not know yet what made a noise, so it walks there.
+	var running := runs and state == State.CHASING
+	velocity = direction.normalized() * (run_speed if running else speed)
 	move_and_slide()
 	if town:
 		global_position.y = town.height_at(global_position)
 	look_at(global_position + direction)
-	model.walk(speed)
+	if running:
+		model.run(run_speed)
+	else:
+		model.walk(speed)
 
 
 ## Wakes the zombie. It chases the player from then on.
@@ -372,7 +386,7 @@ func take_damage(amount: float, knockback := Vector3.ZERO, at := global_position
 		# The body takes the model with it.
 		set_physics_process(false)
 		var floors: Array[Shape3D] = town.solid_floors_at(global_position) if town else []
-		Ragdoll.drop(model, get_parent(), floors, velocity if model.is_walking() else Vector3.ZERO, knockback, at)
+		Ragdoll.drop(model, get_parent(), floors, velocity if model.is_moving() else Vector3.ZERO, knockback, at)
 		queue_free()
 		if Blood.current:
 			Blood.current.death(at, knockback)
