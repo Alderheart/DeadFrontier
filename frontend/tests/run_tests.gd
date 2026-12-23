@@ -1941,7 +1941,7 @@ func test_items() -> void:
 	admin.show_category("Items")
 	await process_frame
 	await process_frame # lets the menu lay itself out
-	var kind: Gun = kinds.filter(func(i: Item) -> bool: return i is Gun)[-1]
+	var kind: Gun = kinds.filter(func(i: Item) -> bool: return i is Gun and i.type == "pistol")[-1]
 	var button: Button = admin.item_buttons[kind.id]
 	check(button.text == kind.name and button.size.y >= 44.0, "each has a button big enough for a thumb")
 	check(game.hud.get_viewport().get_visible_rect().encloses(button.get_global_rect()), "on the screen")
@@ -2419,6 +2419,8 @@ func test_inventory() -> void:
 		if kind is Gun and kind.type == "pistol":
 			check(kind.bag_size() == Vector2i(2, 2), "%s takes 2x2 cells" % kind.name)
 	check(hammer.bag_size() == Vector2i(3, 1), "the hammer takes three in a row")
+	var rifle: Item = load("res://guns/ruger1022.tres").duplicate()
+	check(rifle.bag_size() == Vector2i(5, 2) and carried.fits(in_pack.call(0, 2), rifle, false), "a rifle takes 5x2 cells, which a backpack has room for")
 
 	await drop.call(Belongings.slot(1), in_pack.call(1, 0))
 	check(player.items[1] == null and carried.at(in_pack.call(0, 0)) == hammer and player.held == null, "dragging a weapon to the backpack takes it out of the hand")
@@ -3037,7 +3039,7 @@ func test_running_and_dying() -> void:
 func shown_parts(player: Player) -> Array[String]:
 	var parts: Array[String] = []
 	for part in player.model.get_node("Model/Skeleton3D").find_children("*", "MeshInstance3D", false):
-		if part.visible and not part.name in ["Pistol", "Hammer"]:
+		if part.visible and not part.name in ["Pistol", "Rifle", "Hammer"]:
 			parts.append(String(part.name))
 	parts.sort()
 	return parts
@@ -3120,6 +3122,24 @@ func test_holding() -> void:
 				check(swing.z > 0.15 and opposite > 0.0, "%s with %s, the free arm swings against the legs (%s)" % [gait, what, swing])
 			elif running:
 				check(swing.y < 0.03 and swing.x < 0.03, "running, the gun hardly bobs (%s)" % swing)
+	# A rifle is held at the shoulder, with the left hand further along it.
+	player.items[1] = load("res://guns/ruger1022.tres").duplicate()
+	player.hold(1)
+	player.move_stick = Vector2.ZERO
+	player.sprint_held = false
+	await frames(40)
+	check(skeleton.get_node("Rifle").visible and not skeleton.get_node("Pistol").visible and not skeleton.get_node("Hammer").visible, "holding a rifle shows just that")
+	var grip := bone_at(player.model, "hand_R")
+	var ahead := bone_at(player.model, "hand_L")
+	check(grip.y > 1.15 and ahead.z < grip.z - 0.1, "it is raised, with the left hand ahead of the right (%s, %s)" % [ahead, grip])
+	player.energy = player.max_energy
+	player.move_stick = Vector2.UP
+	player.sprint_held = true
+	await frames(60)
+	check(bone_at(player.model, "hand_R").y < grip.y - 0.1, "and carried lower while sprinting")
+	player.move_stick = Vector2.ZERO
+	player.sprint_held = false
+	player.items[1] = hammer
 	# A shot needs a gun, and dying works with any grip.
 	player.hold(1)
 	player.move_stick = Vector2.ZERO

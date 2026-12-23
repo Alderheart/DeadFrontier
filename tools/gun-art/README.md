@@ -44,4 +44,5 @@ The tool works for anything held in the hand. Say what it is with `--what`, whic
 | `m1911.jpg` | Springfield M1911-A1, made smaller | [Jan Hrdonka, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:1911A1-JH01.jpg) | Public domain |
 | `glock19.jpg` | Glock 19 | [US Bureau of Alcohol, Tobacco, Firearms and Explosives, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Glock_19_(transparent_background).jpg) | Public domain |
 | `bobcat.jpg` | Beretta 21A Bobcat in stainless steel, made smaller | [DickClarkMises, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Beretta_21A_Inox.jpg) | CC0 |
+| `ruger1022.jpg` | Ruger 10/22 with a wooden stock, made smaller and without its sling rings | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Ruger_10-22.jpg) | Public domain |
 | `hammer.jpg` | Hultafors claw hammer, made smaller | [Dmitry G, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Hultafors_HHSH_16.JPG) | Public domain |
