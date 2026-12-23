@@ -144,8 +144,9 @@ func add_box(a: Vector2, b: Vector2, bottom: float, top: float, thickness: float
 
 
 ## Four corners on the ground, in order, raised into a solid. The first two are
-## one long side.
-func add_block(corners: PackedVector2Array, bottom: float, top: float, uv: Vector2, uv2: Vector2) -> void:
+## one long side. Ends that meet another block are best left open: a closed one
+## shows as specks along the joint.
+func add_block(corners: PackedVector2Array, bottom: float, top: float, uv: Vector2, uv2: Vector2, open_start := false, open_end := false) -> void:
 	var along := (corners[1] - corners[0]).normalized()
 	var side := along.orthogonal()
 	var low: Array[Vector3] = []
@@ -156,6 +157,8 @@ func add_block(corners: PackedVector2Array, bottom: float, top: float, uv: Vecto
 	add_quad(high[0], high[1], high[2], high[3], Vector3.UP, uv, uv2)
 	var outward := [Vector3(side.x, 0, side.y), Vector3(along.x, 0, along.y), Vector3(-side.x, 0, -side.y), Vector3(-along.x, 0, -along.y)]
 	for i in 4:
+		if i == 1 and open_end or i == 3 and open_start:
+			continue
 		var j := (i + 1) % 4
 		add_quad(low[i], low[j], high[j], high[i], outward[i].normalized(), uv, uv2)
 	if bottom > 0.0:

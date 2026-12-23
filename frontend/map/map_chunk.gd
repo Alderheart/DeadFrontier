@@ -112,7 +112,8 @@ static func wall_pieces(wall: Dictionary) -> Array[Dictionary]:
 	var b: Vector2 = wall.b
 	var length := a.distance_to(b)
 	var pieces: Array[Dictionary] = []
-	if length < 0.05:
+	# Outer walls have to join up, however short.
+	if length < (0.001 if wall.has("miters") else 0.05):
 		return pieces
 	var along := (b - a) / length
 	var reach: Vector2 = wall.get("reach", Vector2.ONE * WALL_THICKNESS / 2.0)
@@ -142,7 +143,15 @@ static func _drawn_corners(wall: Dictionary, piece: Dictionary) -> PackedVector2
 	var q: Vector2 = piece.b
 	var side := (q - p).normalized().orthogonal() * WALL_THICKNESS / 2.0
 	var corners := PackedVector2Array([p + side, q + side, q - side, p - side])
-	if wall.has("miters") and not piece.lintel:
+	if not wall.has("miters") and not piece.lintel:
+		# An inner wall reaches the outer face of the wall it ends at. A hair less,
+		# or its end shows through there as specks.
+		var back := (q - p).normalized() * 0.01
+		corners[0] += back
+		corners[3] += back
+		corners[1] -= back
+		corners[2] -= back
+	elif not piece.lintel:
 		var a: Vector2 = wall.a
 		var b: Vector2 = wall.b
 		if piece.get("first", false):
@@ -203,7 +212,8 @@ func _add_walls(world: WorldMap, id: int, level: int, from: int) -> void:
 func _add_shell(world: WorldMap, id: int, level: int) -> void:
 	for wall in world.shell_on(id, level):
 		for piece in wall_pieces(wall):
-			_walls.add_block(_drawn_corners(wall, piece), _wall_foot(level), level * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT, Vector2(level, id), Vector2.ZERO)
+			_walls.add_block(_drawn_corners(wall, piece), _wall_foot(level), level * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT, Vector2(level, id), Vector2.ZERO,
+					piece.get("first", false), piece.get("last", false))
 
 
 ## Where a floor's walls start. Upper ones reach a little below the top of the
@@ -257,7 +267,8 @@ func _add_wall(wall: Dictionary, id: int, level: int) -> void:
 		var q: Vector2 = piece.b
 		var bottom: float = base + piece.bottom if piece.lintel else foot
 		var top: float = base + piece.top
-		_walls.add_block(_drawn_corners(wall, piece), bottom, top, Vector2(level, id), inner)
+		_walls.add_block(_drawn_corners(wall, piece), bottom, top, Vector2(level, id), inner,
+				wall.has("miters") and piece.get("first", false), wall.has("miters") and piece.get("last", false))
 		if not piece.lintel:
 			_add_blocker(_wall_body, p, q, bottom, top, WALL_THICKNESS)
 
