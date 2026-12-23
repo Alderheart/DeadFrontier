@@ -111,7 +111,7 @@ func _request(method: HTTPClient.Method, body := "") -> Array:
 	request.accept_gzip = not OS.has_feature("web")
 	add_child(request)
 	var reply := [HTTPRequest.RESULT_CANT_CONNECT, 0, PackedStringArray(), PackedByteArray()]
-	if request.request("%s/api/players/%s" % [Backend.url(), _player_id()], ["Content-Type: application/json"], method, body) == OK:
+	if request.request("%s/api/players/%s" % [Backend.url(), player_id()], ["Content-Type: application/json"], method, body) == OK:
 		reply = await request.request_completed
 	request.queue_free()
 	if reply[0] != HTTPRequest.RESULT_SUCCESS or reply[1] != 200:
@@ -119,7 +119,7 @@ func _request(method: HTTPClient.Method, body := "") -> Array:
 	return reply
 
 
-static func _player_id() -> String:
+static func player_id() -> String:
 	if _id.is_empty():
 		var settings := ConfigFile.new()
 		settings.load(TouchControls.SETTINGS) # keeps whatever else is in it

@@ -24,8 +24,8 @@ const SILENCE := 20.0
 const LOADING := 90.0
 ## The run goes on this long for someone alive whose connection was lost.
 const COMES_BACK := 30.0
-## Only so that a stranger cannot fill the server. Mark has not said how big a group is.
-const MAX_PLAYERS := 8
+## Our pick, not Mark's. It can be raised: see docs/multiplayer.md for what it costs.
+const MAX_PLAYERS := 4
 ## Meters a second. Sprinting is 8.6, and hits push a little.
 const MAX_SPEED := 10.5
 ## The same for someone who is not sprinting. Walking is 5.4.
@@ -38,6 +38,12 @@ const MOST_AT_ONCE := 5.0
 ## Corners are cut a little between two messages, so the way may end this far off.
 const SLACK := 0.35
 const MAX_SLIDES := 4
+## Someone who joins begins this far from a friend, in meters, or from a friend's car.
+const BESIDE := 1.5
+const BESIDE_CAR := 3.0
+## A phone may begin this far from where it was told to. After a dropped connection its
+## player may have run on for GameLink.QUIET seconds.
+const BEGINS_WITHIN := MAX_SPEED * GameLink.QUIET
 ## What stops a player: walls, water and fences. Zombies do too, but only on the phone,
 ## where they are seen a moment later.
 const SOLID := 0b10001
@@ -58,6 +64,8 @@ class Guest:
 	var since_told := 0.0
 	## Meters they may still move.
 	var allowance := 0.0
+	## Where they were told to begin, or INF.
+	var begins_at := Vector3.INF
 	var silent := 0.0
 	## Counts how often they were put back. Moves sent before they knew of it are ignored.
 	var put_back := 0
@@ -281,15 +289,47 @@ func _greet(guest: Guest, hello: Dictionary) -> bool:
 	guest.silent = 0.0
 	_away.erase(key)
 	guest.look = OtherPlayer.clean_look(hello.get("look"))
-	guest.send(Wire.json(Wire.FromServer.WELCOME, { "id": guest.id, "risen": combat.horde.risen_at.map(Wire.list) }))
+	guest.begins_at = _place_for(guest)
+	var welcome := { "id": guest.id, "risen": combat.horde.risen_at.map(Wire.list), "friends": guests.any(func(other: Guest) -> bool: return other != guest and not other.key.is_empty()) }
+	if guest.begins_at.is_finite():
+		welcome.at = Wire.list(guest.begins_at)
+	guest.send(Wire.json(Wire.FromServer.WELCOME, welcome))
 	for other in guests:
 		if other != guest and not other.key.is_empty():
 			guest.send(_look_of(other))
-	tell_others(guest, _look_of(guest))
+	tell_others(guest, _look_of(guest, true))
 	vehicles.introduce(guest)
 	if not ended.is_empty():
 		guest.send(Wire.json(Wire.FromServer.OVER, ended))
 	return true
+
+
+## Where someone begins: where they were before, or beside a friend. INF for the first one
+## in, who begins where the game does.
+func _place_for(guest: Guest) -> Vector3:
+	if _known.has(guest.key) and _known[guest.key].at.is_finite():
+		return _known[guest.key].at
+	for other in guests:
+		if other != guest and other.is_alive():
+			return _beside(other)
+	return Vector3.INF
+
+
+func _beside(friend: Guest) -> Vector3:
+	var away := BESIDE_CAR if friend.car else BESIDE
+	var from := friend.pose.at
+	for i in 8:
+		var to := from + Vector3(away, 0.0, 0.0).rotated(Vector3.UP, i * TAU / 8.0)
+		if _is_clear(friend.body, from, to):
+			return to
+	return from
+
+
+## True when nothing solid is on the straight way there.
+func _is_clear(body: StandIn, from: Vector3, to: Vector3) -> bool:
+	if not has_world or not town.is_built(from) or not town.is_built(to):
+		return false
+	return not body.test_move(Transform3D(Basis.IDENTITY, from), to - from)
 
 
 ## Someone's phone says how they are. That counts only the first time: after a dropped
@@ -338,7 +378,7 @@ func _may_sprint(guest: Guest) -> bool:
 
 
 ## Lets someone be where their phone says, if they can have got there. The first place
-## is taken as it is, because a new process does not know where they were.
+## is taken as it is if this server did not tell them where to begin.
 func _move(guest: Guest, pose: Wire.Pose) -> void:
 	if not pose.at.is_finite() or pose.at.abs()[pose.at.abs().max_axis_index()] > MAX_COORDINATE:
 		_put_back(guest)
@@ -348,7 +388,11 @@ func _move(guest: Guest, pose: Wire.Pose) -> void:
 	if pose.has(Wire.Pose.SEATED) != (guest.car != null):
 		return # sent before they knew that they got in or out
 	if guest.pose == null:
+		if guest.begins_at.is_finite() and pose.at.distance_to(guest.begins_at) > BEGINS_WITHIN:
+			_put_back(guest)
+			return
 		guest.pose = pose
+		guest.me.at = pose.at
 		guest.body = _new_body(guest, pose.at)
 		if pose.has(Wire.Pose.DEAD) or not guest.me.condition.is_alive():
 			_die(guest)
@@ -364,6 +408,7 @@ func _move(guest: Guest, pose: Wire.Pose) -> void:
 		return
 	guest.allowance -= length
 	guest.pose = pose
+	guest.me.at = pose.at
 	guest.body.global_position = pose.at
 	if pose.has(Wire.Pose.DEAD):
 		_die(guest)
@@ -395,7 +440,7 @@ func _put_back(guest: Guest) -> void:
 	guest.put_back = (guest.put_back + 1) % 256
 	var out := Wire.start(Wire.FromServer.PUT_BACK)
 	out.put_u8(guest.put_back)
-	Wire.put_place(out, guest.pose.at if guest.pose else Vector3.ZERO)
+	Wire.put_place(out, guest.pose.at if guest.pose else guest.begins_at if guest.begins_at.is_finite() else Vector3.ZERO)
 	guest.send(out.data_array)
 	if guest.body:
 		guest.body.global_position = guest.pose.at
@@ -462,8 +507,8 @@ func _end() -> void:
 	tell_all(Wire.json(Wire.FromServer.OVER, ended))
 
 
-func _look_of(guest: Guest) -> PackedByteArray:
-	return Wire.json(Wire.FromServer.LOOKS, { "id": guest.id, "look": guest.look })
+func _look_of(guest: Guest, is_new := false) -> PackedByteArray:
+	return Wire.json(Wire.FromServer.LOOKS, { "id": guest.id, "look": guest.look, "new": is_new })
 
 
 func tell_all(message: PackedByteArray) -> void:

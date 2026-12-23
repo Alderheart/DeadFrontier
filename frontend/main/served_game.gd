@@ -37,9 +37,9 @@ func begin(place: Vector2) -> bool:
 		return false
 	var found := {}
 	if not _has_begun:
-		found = await _join(_id_from_page())
+		found = await _join(_newest(_id_from_page()))
 	elif not _next.is_empty():
-		found = await _join(_next.next)
+		found = await _join(_newest(_next.next))
 		found.same_map = _next.same_map
 	_next = {}
 	if not found.has("id"):
@@ -71,7 +71,7 @@ static func go_on_to(next: Dictionary) -> void:
 
 ## Makes a game at the same place with the same map, for everyone in this one.
 func make_next() -> Dictionary:
-	return await _ask(HTTPClient.METHOD_POST, "", JSON.stringify({ "lat": lat, "lon": lon, "after": id }))
+	return await _ask(HTTPClient.METHOD_POST, "", JSON.stringify({ "lat": lat, "lon": lon, "after": id, "ended": true }))
 
 
 ## Reads the backend's answer. False when it is not a game.
@@ -87,9 +87,14 @@ func read(found: Dictionary) -> bool:
 	return true
 
 
-## The run is over, so a page reload starts a new one.
+## The run is over, so a page reload starts a new one, or the one the others go on to.
 static func leave_page() -> void:
-	_name_in_page("")
+	_name_in_page(_next.get("next", ""))
+
+
+## People may have gone on to another game since the address was made.
+static func _newest(wanted: String) -> String:
+	return "" if wanted.is_empty() else wanted + "/newest"
 
 
 func _join(wanted: String) -> Dictionary:

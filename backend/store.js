@@ -73,6 +73,10 @@ class Store {
         area TEXT, extra TEXT, release TEXT, rows INTEGER, made TEXT,
         PRIMARY KEY (area, extra)) WITHOUT ROWID;
     `);
+    // Added after the first games were stored.
+    if (!this.db.prepare('PRAGMA table_info(games)').all().some((column) => column.name === 'next')) {
+      this.db.exec('ALTER TABLE games ADD COLUMN next TEXT');
+    }
     this.statements = {
       tile: this.db.prepare('SELECT data, fetched_at FROM tiles WHERE z = ? AND x = ? AND y = ?'),
       putTile: this.db.prepare('INSERT OR REPLACE INTO tiles VALUES (?, ?, ?, ?, ?)'),
@@ -86,7 +90,9 @@ class Store {
       putPlayer: this.db.prepare('INSERT OR REPLACE INTO players VALUES (?, ?, ?)'),
       forgetPlayers: this.db.prepare('DELETE FROM players WHERE saved_at < ?'),
       game: this.db.prepare('SELECT id, seed, lat, lon, made_at FROM games WHERE id = ?'),
-      putGame: this.db.prepare('INSERT INTO games VALUES (?, ?, ?, ?, ?, ?)'),
+      putGame: this.db.prepare('INSERT INTO games (id, seed, lat, lon, made_at, seen_at) VALUES (?, ?, ?, ?, ?, ?)'),
+      nextGame: this.db.prepare('SELECT next FROM games WHERE id = ?'),
+      setNextGame: this.db.prepare('UPDATE games SET next = ? WHERE id = ? AND next IS NULL'),
       sawGame: this.db.prepare('UPDATE games SET seen_at = ? WHERE id = ?'),
       copyGameTiles: this.db.prepare('INSERT INTO game_tiles SELECT ?, x, y, part, hash FROM game_tiles WHERE game = ?'),
       gameTile: this.db.prepare('SELECT part, hash FROM game_tiles WHERE game = ? AND x = ? AND y = ?'),
@@ -180,6 +186,16 @@ class Store {
       this.statements.putGame.run(id, seed, lat, lon, Date.now(), Date.now());
       if (mapFrom) this.statements.copyGameTiles.run(id, mapFrom);
     });
+  }
+
+  // The game that everyone in this one went on to, or null.
+  nextGame(id) {
+    return this.statements.nextGame.get(id)?.next ?? null;
+  }
+
+  // Only the first time counts, so that a group is never sent two ways.
+  setNextGame(id, next) {
+    this.statements.setNextGame.run(next, id);
   }
 
   sawGame(id) {

@@ -171,6 +171,8 @@ func _ready() -> void:
 			hud.show_message("")
 		else:
 			_drop_link()
+	if link and link.begins_at.is_finite():
+		await _begin_at(link.begins_at)
 	player.set_physics_process(true)
 	player.died.connect(_on_player_died)
 	hud.restart_pressed.connect(restart)
@@ -210,6 +212,19 @@ func _ready() -> void:
 	map_ready.emit()
 
 
+## The server knows the player, or a friend is somewhere already.
+func _begin_at(at: Vector3) -> void:
+	var there := Vector2(at.x, at.z)
+	if not town.is_built(at):
+		hud.show_message("Going to your friends..." if link.found_friends else "Loading the map...")
+		await town.read_around(there, WorldMap.CHUNK_SIZE * 2.5 + WorldMap.CHUNK_MARGIN)
+		await town.build_around(there)
+		hud.show_message("")
+	player.position = at
+	player.reset_physics_interpolation()
+	camera_rig.global_position = at
+
+
 ## From now on the zombies are the game server's.
 func play_online() -> void:
 	horde.only_bodies = true
@@ -219,14 +234,29 @@ func play_online() -> void:
 	link.watching.connect(_watch)
 	link.ended.connect(_on_everyone_died)
 	link.given.connect(_on_given)
+	link.came.connect(func(other: OtherPlayer) -> void: _say_of_friends("%s joined you." % other.called))
+	link.went.connect(func(other: OtherPlayer) -> void: _say_of_friends("%s left." % other.called))
 	vehicles.play_online(link)
 	link.start(horde)
+	settings.can_invite(true)
+	if link.found_friends:
+		_say_of_friends("You are playing with friends.")
+
+
+## Not over what a dead player reads.
+func _say_of_friends(what: String) -> void:
+	if state != State.PLAYING or link.holding:
+		return
+	if PlayerName.get_own().is_empty():
+		what += " Pick a name under the gear, so that they see who you are."
+	hud.show_message(what, 6.0)
 
 
 func _drop_link() -> void:
 	link.close()
 	link.queue_free()
 	link = null
+	settings.can_invite(false)
 
 
 ## The game server is gone for good, so the zombies are this phone's.
@@ -264,7 +294,7 @@ func _watch(other: OtherPlayer) -> void:
 	first_person.refresh()
 	hud.get_node("Minimap").player = seen
 	if other:
-		hud.show_message("You died. You see what a friend sees until everyone is dead.")
+		hud.show_message("You died. You see what %s sees until everyone is dead." % other.called.replace(OtherPlayer.NAMELESS, "a friend"))
 
 
 ## Everyone goes on to the same game. Someone who came once it was over does so at once.
@@ -497,7 +527,6 @@ func _use_stats() -> void:
 
 func _on_player_died() -> void:
 	state = State.DEAD
-	ServedGame.leave_page()
 	interactions.close()
 	vehicles.leave()
 	_update_touch()
@@ -514,6 +543,7 @@ func _show_game_over() -> void:
 	if _over:
 		return
 	_over = true
+	ServedGame.leave_page() # until then a reload comes back to watch
 	hud.show_message("")
 	# Let the body hit the ground first. R restarts at once, for the impatient.
 	get_tree().create_timer(PlayerModel.DYING_TIME, false).timeout.connect(hud.show_game_over.bind(run_seed))

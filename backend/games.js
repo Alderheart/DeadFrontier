@@ -44,14 +44,16 @@ class Games {
 
   // Starts a game at { lat, lon }. `after` is the game the player comes from: at the
   // same place it keeps that game's map, so the phone need not read it all again.
-  // Null when what was sent makes no sense.
+  // With `ended`, everyone in that game goes on to this one, and so do those who come later
+  // with an invitation to it. Null when what was sent makes no sense.
   create(sent) {
-    const { lat, lon, after } = sent || {};
+    const { lat, lon, after, ended } = sent || {};
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > MAX_LAT || Math.abs(lon) > 180) return null;
     const game = { id: newId(), seed: crypto.randomInt(1, MAX_SEED + 1), lat, lon };
     const last = typeof after === 'string' && ID.test(after) ? this.store.game(after) : null;
     const same_map = last !== null && last.lat === lat && last.lon === lon;
     this.store.putGame(game, same_map ? last.id : null);
+    if (last && ended === true) this.store.setNextGame(last.id, game.id);
     return { ...game, age: 0, same_map };
   }
 
@@ -63,6 +65,18 @@ class Games {
     this.store.sawGame(id);
     const { made_at, ...shared } = game;
     return { ...shared, age: Math.max(0, (Date.now() - made_at) / 1000) };
+  }
+
+  // Where the people of a game are now, for someone with an old invitation, or null.
+  newest(id) {
+    let at = ID.test(id) && this.store.game(id) ? id : null;
+    for (const seen = new Set(); at && !seen.has(at);) {
+      seen.add(at);
+      const next = this.store.nextGame(at);
+      if (!next || !this.store.game(next)) break;
+      at = next;
+    }
+    return at && this.join(at);
   }
 
   // { tile, entrances, overture, ... }: the hash of each part of a tile, the same

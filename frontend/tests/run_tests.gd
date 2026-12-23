@@ -17,7 +17,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_together", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight",
-			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_crawlers",
+			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
@@ -6225,6 +6225,73 @@ func test_served_items() -> void:
 	for i in 20: # limbs can be hit first
 		server.guests[0].body.take_damage(1e6)
 	check(await wait_until(func() -> bool: return not player.is_alive()) and not server.guests[0].is_alive(), "and the server says when they die")
+	ServedGame.go_on_to({})
+	game.free()
+	server.get_parent().free()
+
+
+## Names, joining beside a friend, and coming back as the same person.
+func test_getting_together() -> void:
+	print("Getting together")
+	check(PlayerName.clean("  Sam\n\t ") == "Sam" and PlayerName.clean("x".repeat(99)).length() == PlayerName.LONGEST and PlayerName.clean(5.0) == "", "a name fits over a head")
+	var server := await _new_server()
+	var game := await _new_online_game(server)
+	var player: Player = game.player
+	var link: GameLink = game.link
+	check(not link.begins_at.is_finite() and not link.found_friends, "the first one begins where the game does")
+	check(not game.settings.invite_button.disabled, "friends can be invited")
+	check(await wait_until(func() -> bool: return server.guests[0].body != null and server.town.is_built(player.global_position), 1500), "the player is in")
+
+	var heard := {}
+	var friend: WebSocketPeer
+	var enter := func(at: Vector3) -> WebSocketPeer:
+		var phone := WebSocketPeer.new()
+		phone.connect_to_url("ws://127.0.0.1:%d" % server.port)
+		await wait_until(func() -> bool: phone.poll(); return phone.get_ready_state() == WebSocketPeer.STATE_OPEN)
+		phone.send(Wire.json(Wire.FromPhone.HELLO, { "build": Wire.build(), "key": "a friend's own key", "look": { "name": "Sam" } }))
+		phone.send(Wire.json(Wire.FromPhone.START, { "condition": player.vitals(), "carries": player.belongings.save(), "hand": 0 }))
+		heard.clear()
+		await wait_until(func() -> bool:
+			phone.poll()
+			while phone.get_available_packet_count() > 0:
+				var message := phone.get_packet()
+				if message[0] == Wire.FromServer.WELCOME:
+					heard.merge(Wire.read_json(message))
+			return not heard.is_empty())
+		var pose := Wire.Pose.new()
+		pose.at = at if at.is_finite() else Wire.place(heard.at)
+		var out := Wire.start(Wire.FromPhone.MOVED)
+		out.put_u8(0)
+		Wire.put_pose(out, pose)
+		phone.send(out.data_array)
+		return phone
+	friend = await enter.call(Vector3.INF)
+	var gap := Wire.place(heard.at).distance_to(player.global_position)
+	check(heard.friends, "a friend hears that someone is there")
+	check(gap > 1.0 and gap < 2.0, "a friend begins beside the player")
+	check(await wait_until(func() -> bool: friend.poll(); return link.others.size() == 1 and server.guests.size() == 2 and server.guests[1].body != null), "and is there")
+	check(link.others.values()[0]._label.text == "Sam", "with their name over their head")
+	check(game.hud.message.text.begins_with("Sam joined you."), "and the player is told")
+
+	# The page is loaded anew while the old connection still counts.
+	var spot: Vector3 = server.guests[1].pose.at
+	server.guests[1].me.condition.thirst = 33.0
+	var again: WebSocketPeer = await enter.call(Vector3.INF)
+	check(Wire.place(heard.at).distance_to(spot) < 0.01, "after a reload they are where they were")
+	check(await wait_until(func() -> bool: again.poll(); friend.poll(); return server.guests.size() == 2 and server.guests[1].body != null and friend.get_ready_state() == WebSocketPeer.STATE_CLOSED), "once")
+	check(friend.get_close_code() == Wire.CLOSE_REPLACED and server.guests[1].me.condition.thirst < 34.0, "and as they were")
+	again.close()
+	check(await wait_until(func() -> bool: again.poll(); return server.guests.size() == 1), "they leave")
+	check(await wait_until(func() -> bool: return game.hud.message.text.begins_with("Sam left.")), "and the player is told that too")
+	again = await enter.call(spot + Vector3(500.0, 0.0, 0.0))
+	await wait_until(func() -> bool: again.poll(); return server.guests.size() == 2 and server.guests[1].put_back > 0)
+	check(server.guests[1].body == null and server.guests[1].put_back == 1, "they cannot begin far from there")
+	again.close()
+
+	# The same player on another page.
+	server.guests[0].socket.close(Wire.CLOSE_REPLACED)
+	check(await wait_until(func() -> bool: return game.link == null, 600), "a page whose player went to another page goes on alone")
+	check(game.settings.invite_button.disabled, "where nobody can be invited")
 	ServedGame.go_on_to({})
 	game.free()
 	server.get_parent().free()
