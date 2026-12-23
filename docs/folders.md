@@ -60,7 +60,7 @@ Other work is changing the old files, so they stay put until it has merged. Mean
 | `models/pistol.*` | `guns/models/` |
 | `guns/glock19.png` | `guns/g19.png`, to match its `id` |
 | `scenes/hud.tscn`; `scripts/`: `hud`, `hotbar`, `gun_panel`, `touch_controls`, `sprint_button`, `minimap`, `admin_menu`, `zombie_pointer` | `ui/` |
-| `scripts/map/`: `town`, `map_chunk`, `world_map`, `mesh_builder`, `frame_budget` | `map/` |
+| `scripts/map/`: `town`, `map_chunk`, `world_map`, `mesh_builder`, `frame_budget`, `place_seed` | `map/` |
 | `scripts/map/`: `map_loader`, `vector_tile`, `geocoder` | `map/data/` |
 | `shaders/`: `ground`, `road_paint`, `sidewalk`; `textures/`: `asphalt`, `concrete`, `grass`, `sidewalk` | `map/ground/` |
 | `scripts/map/`: `house_plan`, `house_rules`, `offline_house.txt`; `shaders/building_*` | `map/houses/` |

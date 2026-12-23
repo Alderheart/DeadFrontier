@@ -301,7 +301,9 @@ func _add_roads(world: WorldMap, materials: Dictionary) -> void:
 	for road: Dictionary in world.roads_in(chunk):
 		if road.get("slabs", false):
 			var start: Vector2 = road.points[0]
-			sidewalks.add_path(road.points, road.width / 2.0, 0.0, fposmod(start.x * 0.37 + start.y * 0.71, 97.0))
+			# Where made-up sidewalks overlap mapped ones, one lies on top, or they flicker.
+			var lift: float = { "walk": 0.0015, "join": -0.0015 }.get(road.made, 0.0)
+			sidewalks.add_path(road.points, road.width / 2.0, lift, fposmod(start.x * 0.37 + start.y * 0.71, 97.0))
 			continue
 		var target := paths if road.footpath else roads
 		target.add_strip(road.points, road.width / 2.0, 0.0)
