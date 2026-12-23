@@ -61,6 +61,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - They see within one radius, and hear gunshots within another, larger one.
 - They ragdoll when they die, and stop being physics objects once they lie still, to keep the game fast.
 - **A zombie hit with a melee weapon staggers**, with an animation of its own.
+- **Zombies attack as the player swings**: they wind up, strike and recover. Being close to one does not hurt by itself. If the player hits a zombie in the middle of its attack, the attack is cancelled.
+- Each type has its own attack speed, and its own stagger, which is how hard its hit throws the player off balance. For now, fat zombies attack slower and harder than the others, and men slower and harder than women.
 - **Blood must be satisfying**, melee most of all. There are three kinds that look different: a zombie being shot, one hit with a melee weapon, and one dying.
 - How hard a body is thrown depends on the weapon (a pistol less than a shotgun) and is adjustable.
 
@@ -139,7 +141,10 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Thirst and hunger run down with time, a full bar in 25 and 40 minutes. For now nothing happens when they are empty, and there is nothing to eat or drink.
 - Reloading the page carries on with the same health, energy, thirst and hunger. A new run after dying, or going to another place, starts with all four full.
 - The four bars stand in one row on phones, and in two rows of two on screens that are less wide, where the gun panel is in the way.
-- Melee makes no noise that zombies hear, and guns do not stagger them.
+- Melee makes no noise that zombies hear, and guns stagger zombies only to break off an attack, for a moment.
+- Any hit breaks off a zombie's attack until its claws land: a shot as well as a blow. Its strike misses a player who has stepped back or aside, or is behind a wall.
+- A staggered player is pushed back, loses the swing, and cannot attack, reload or sprint until it is over. For 0.7 seconds after that, more hits hurt but do not stagger, so that a crowd cannot hold the player for good.
+- Damage, attack time and stagger: woman 8, 0.9 s, 0.25 s; man 13, 1.2 s, 0.35 s; fat woman 18, 1.5 s, 0.5 s; fat man 26, 1.9 s, 0.65 s. Slower is only about the attack: they all walk as fast as before.
 - The hammer does 20 damage: two hits for a male zombie, one for a female. Blunt weapons stagger for longer; sharp ones can hit three zombies a swing instead of two.
 - An item given in the admin menu goes in the first empty hotbar slot of its sort, or else in the bag. A weapon that gets a slot is taken in hand. When all is full, nothing is given.
 - The inventory's weapon slots and quick access are the hotbar's own slots, not copies. The bag holds weapons too.

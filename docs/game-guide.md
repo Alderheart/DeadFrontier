@@ -113,6 +113,8 @@ stateDiagram-v2
 - They move along `Town.find_path()`, worked out about four times a second. Without a path they head straight for the target.
 - Paths are points seen from above, even up stairs. Each floor number has its own navigation map, and `find_path()` joins them at the stairs.
 - `kind` (man, woman, or a fat one of either) and `walk` are drawn from the chunk's seed when `main.gd` spawns them. `ZombieModel.become()` then puts on the body, so `zombie.tscn` has no model of its own.
+- **Attacks** run beside the states: a chasing zombie in reach goes through winding up, striking and recovering (`Attack`), and only checks where the player is when the strike lands (`_strike()`). Then it calls `Player.take_damage()` and `Player.stagger()`. `Zombie.stagger()` ends an attack, and `take_damage()` calls it when one is still on its way.
+- The player's stagger is not a clip: `PlayerJoints.jolt` bends the upper body the way the hit pushed, so it works with anything in hand.
 - `met` is set by `Town` once a zombie is on screen, and by `alert()`. The minimap and `ZombiePointer` leave out the others.
 - `frozen` stops them while the ground under them is not built.
 - `main.gd` spawns them and removes those in chunks left behind, except chasing ones.

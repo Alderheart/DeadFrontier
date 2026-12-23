@@ -4,6 +4,10 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: One number sets the pace of a zombie's attack
+
+A type could have had separate times for winding up, striking and recovering. Mark asked for one field for speed, so the three are fixed shares of it. A slower type then gives more warning as well as attacking less often, which is what makes its harder hit fair. The game deals damage at one moment of the strike and not where the drawn claws pass, as with the player's swing.
+
 ## 2026-12-23: A corpse is swapped for a zombie when it gets up
 
 A body that can get up could have been a zombie all along, in a state of its own. Then everything that looks at zombies would have to leave it out: the minimap, aim assist, tapping, swings, gunshots. Forgetting one would tell the player which bodies are alive. So all bodies are the same plain `Corpse`, which also costs a phone almost nothing, and a zombie takes its place in the same pose the moment it stirs. The cost is that bodies on the ground cannot be hit.

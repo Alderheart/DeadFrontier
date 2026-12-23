@@ -16,7 +16,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
-			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_melee", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
+			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_melee", "test_zombie_attack", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -2595,14 +2595,14 @@ func test_zombie_kinds() -> void:
 			if walk == 0:
 				var clips: AnimationPlayer = model.get_node("Model/AnimationPlayer")
 				# The list in docs/zombies.md.
-				var missing := (["idle", "attack"] + ZombieModel.WALKS.keys()).filter(func(clip: String) -> bool:
+				var missing := (["idle"] + ZombieModel.WALKS.keys()).filter(func(clip: String) -> bool:
 					return not clips.has_animation(clip) or clips.get_animation(clip).loop_mode == Animation.LOOP_NONE)
 				check(missing.is_empty(), "%s has every animation (missing: %s)" % [Zombie.Kind.keys()[kind], missing])
 				check(clips.has_animation("hit") and clips.get_animation("hit").loop_mode == Animation.LOOP_NONE, "and reels once when hit")
 				var gets_up := (Corpse.LYING + Corpse.SITTING).all(func(clip: String) -> bool:
 					return clips.has_animation(clip) and clips.get_animation(clip).loop_mode == Animation.LOOP_NONE)
 				check(gets_up, "and can get up from every way a corpse lies")
-				check(is_equal_approx(clips.get_animation("attack").length, Zombie.type_of(kind).attack_interval), "one loop of its attack goes with one hit")
+				check(clips.has_animation("attack") and is_equal_approx(clips.get_animation("attack").length, 3.0), "and an attack with a second for each part")
 			model.walk(2.5)
 			await frames(20)
 			for foot: String in ["foot_R", "foot_L"]:
@@ -2642,7 +2642,7 @@ func test_zombie_stats() -> void:
 	var served := ServedStats.new()
 	game.add_child(served)
 	served.loaded.connect(game._use_stats)
-	served.read('{"zombies": [{"id": "man", "health": 100, "speed": 5, "speed_variation": 0, "damage": 3, "attack_interval": 0.4, "attack_range": 2, "share": 0}, {"id": "woman", "health": -1, "share": 0}, {"id": "fat_man", "share": 0}]}')
+	served.read('{"zombies": [{"id": "man", "health": 100, "speed": 5, "speed_variation": 0, "damage": 3, "attack_interval": 0.4, "stagger": 0, "attack_range": 2, "share": 0}, {"id": "woman", "health": -1, "share": 0}, {"id": "fat_man", "share": 0}]}')
 	check(man.max_health == 100.0 and man.health == 95.0 and man.speed == 5.0, "a zombie already there takes the backend's stats, and stays as hurt as it was")
 	check(Zombie.type_of(Zombie.Kind.FEMALE).health == 18.0, "senseless stats are not used")
 	check(Zombie.TYPES[Zombie.Kind.MALE].health == 35.0, "and the game's own copy is left alone")
@@ -2928,6 +2928,111 @@ func test_melee() -> void:
 	player.take_damage(1.0e6)
 	await frames(90)
 	check(not player.is_swinging() and bone_at(player.model, "head").y < 0.4, "dying ends a swing")
+	game.free()
+
+
+func test_zombie_attack() -> void:
+	var game := await new_game()
+	var player: Player = game.player
+	player.max_health = 1000.0
+	player.health = 1000.0
+	game._clear_zombies()
+	await frames(2)
+	var here := player.global_position
+	player.aim_at(here + Vector3.FORWARD)
+	var man := dummy(game, here + Vector3(0, 0, -1.2))
+	man.alert()
+	man._reaction = 0.0
+	await frames(3)
+	var type := man.type
+	var windup := type.attack_interval * Zombie.ATTACK_SHARES[Zombie.Attack.WINDUP]
+	check(man._attack == Zombie.Attack.WINDUP and man.is_attacking(), "in reach, it winds up")
+	await frames(int(windup * 60.0) - 6)
+	check(player.health == 1000.0 and man._attack == Zombie.Attack.WINDUP, "being close to it does not hurt yet")
+	player.sprint_held = true
+	await frames(18)
+	check(player.health == 1000.0 - type.damage, "the strike does, once")
+	check(player.is_staggered() and player.global_position.z > here.z + 0.1, "it staggers the player, and pushes them back (%.2f m)" % (player.global_position.z - here.z))
+	check(player.model._joints.jolt.length() > 0.3, "whose body shows it")
+	var ammo := player.ammo
+	Input.action_press("shoot")
+	await frames(5)
+	check(player.ammo == ammo, "a staggered player cannot shoot")
+	await frames(int(type.stagger * 60.0))
+	check(not player.is_staggered() and player.ammo < ammo, "but can right after")
+	Input.action_release("shoot")
+	await frames(2)
+	man.free()
+
+	# Stepping away or aside in time.
+	for step: Vector3 in [Vector3(0, 0, 1.2), Vector3(1.1, 0, -1.9)]:
+		here = player.global_position
+		var dodged := dummy(game, here + Vector3(0, 0, -1.2))
+		dodged.alert()
+		dodged._reaction = 0.0
+		var health := player.health
+		while dodged._attack != Zombie.Attack.STRIKE:
+			await physics_frame
+		player.global_position += step
+		await frames(20)
+		check(player.health == health and dodged._has_struck, "a strike misses a player who has moved by %s" % step)
+		dodged.free()
+
+	# Any hit that lands breaks it off.
+	player._steady_left = 0.0
+	for weapon: String in ["a shot", "a hammer"]:
+		here = player.global_position
+		player.aim_at(here + Vector3.FORWARD)
+		var hit := dummy(game, here + Vector3(0, 0, -1.2), Zombie.Kind.FAT_MALE)
+		hit.alert()
+		hit._reaction = 0.0
+		await frames(20)
+		check(hit.is_attacking(), "a zombie winds up")
+		var health := player.health
+		if weapon == "a shot":
+			player.gun.accuracy = 10.0
+			player.shoot()
+		else:
+			player.strike(load("res://items/hammer.tres"))
+		check(not hit.is_attacking() and hit.is_staggered() and hit.model._player.assigned_animation == "hit", "%s breaks off its attack" % weapon)
+		await frames(45)
+		check(player.health == health, "which never lands")
+		hit.free()
+	var calm := dummy(game, player.global_position + Vector3(0, 0, -4))
+	calm.set_physics_process(false)
+	player.shoot()
+	check(calm.health < calm.max_health and not calm.is_staggered(), "a shot at one that is not attacking does not stagger it")
+	calm.free()
+
+	# A hit breaks off the player's swing too.
+	player.hold(1)
+	player.put_item(1, load("res://items/hammer.tres"))
+	player.hold(1)
+	player._cooldown = 0.0
+	player.energy = player.max_energy
+	Input.action_press("shoot")
+	await frames(4)
+	check(player.is_swinging(), "the player winds up")
+	player.stagger(0.3, Vector3(0, 0, 3))
+	check(not player.is_swinging(), "a hit breaks off the swing")
+	Input.action_release("shoot")
+	await frames(20)
+	player.stagger(0.3, Vector3(0, 0, 3))
+	check(not player.is_staggered(), "a second hit right after does not stagger again")
+	await frames(45)
+	player.stagger(0.3, Vector3(0, 0, 3))
+	check(player.is_staggered(), "a later one does")
+
+	# How the types differ.
+	var types := {}
+	for kind: Zombie.Kind in Zombie.TYPES:
+		types[kind] = Zombie.type_of(kind)
+	for pair: Array in [[Zombie.Kind.MALE, Zombie.Kind.FEMALE], [Zombie.Kind.FAT_MALE, Zombie.Kind.FAT_FEMALE],
+			[Zombie.Kind.FAT_MALE, Zombie.Kind.MALE], [Zombie.Kind.FAT_FEMALE, Zombie.Kind.FEMALE]]:
+		var heavy: ZombieType = types[pair[0]]
+		var light: ZombieType = types[pair[1]]
+		check(heavy.attack_interval > light.attack_interval and heavy.damage > light.damage and heavy.stagger > light.stagger,
+			"a %s attacks slower and harder than a %s" % [heavy.name.to_lower(), light.name.to_lower()])
 	game.free()
 
 

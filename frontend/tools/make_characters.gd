@@ -615,7 +615,8 @@ func _zombie_animations() -> Dictionary:
 		"walk_lurch-loop": _animate(1.0, _zombie_lurch_pose),
 		"walk_stagger-loop": _animate(1.0, _zombie_stagger_pose),
 		"walk_limp-loop": _animate(1.0, _zombie_limp_pose),
-		"attack-loop": _animate(0.8, _zombie_attack_pose),
+		# One second each for winding up, striking and recovering, as in melee_swing.
+		"attack": _animate(3.0, _zombie_attack_pose, 48),
 		"hit": _animate(0.6, _zombie_hit_pose, 24),
 		"rise_back": _animate(RISING_SECONDS, _rising_pose.bind(_rise_from_back), RISING_KEYS),
 		"rise_front": _animate(RISING_SECONDS, _rising_pose.bind(_rise_from_front), RISING_KEYS),
@@ -1248,20 +1249,41 @@ func _gathering() -> Dictionary:
 	}
 
 
-## Two raking swipes, one with each arm.
+## One heavy rake of the right claw. It rears back with the arm high, which is the
+## player's warning, throws its whole body into the blow, and hangs there spent
+## before it straightens up.
 func _zombie_attack_pose(t: float) -> Dictionary:
-	var pose := _zombie_idle_pose(0.25)
-	var lunge := absf(sin(t * TAU))
-	pose.hips = Vector3(0, -0.08, -0.03 - lunge * 0.04)
-	pose.chest_turn = _turn(-20 - lunge * 12.0, sin(t * TAU) * 16.0)
-	pose.head_turn = _turn(4 - lunge * 14.0, 0, sin(t * TAU) * 12.0)
-	for side: String in SIDES:
-		var s: float = SIDES[side]
-		var a := t * TAU + (PI if side == "L" else 0.0)
-		pose.arms[side] = {"at": Vector3(s * (0.17 + 0.07 * cos(a)), 1.24 + 0.20 * cos(a), -0.45 - 0.10 * sin(a)),
-			"pole": Vector3(s, -0.8, 0.2), "turn": _turn(80 + 35.0 * cos(a), s * 8.0)}
-	pose.legs = {"R": _standing("R", 0.15, 0.16, -24), "L": _standing("L", 0.13, -0.16, 8)}
-	return pose
+	var standing := _zombie_idle_pose(0.0)
+	var reared := standing.duplicate(true)
+	reared.merge({
+		"hips": Vector3(0.03, -0.06, 0.08), "hips_turn": _turn(6, -16, -3),
+		"chest_turn": _turn(12, -44, -8), "head_turn": _turn(4, -8, 10),
+		"arms": {
+			"R": _hand(Vector3(0.46, 1.74, 0.16), Vector3(1, -0.2, 0.6), Vector3(0.1, 0.8, -0.5), Vector3(-0.6, 0.4, 0.6)),
+			"L": _hand(Vector3(-0.12, 1.30, -0.50), Vector3(-0.9, -0.8, 0), Vector3(0.1, 0.3, -1), Vector3.UP)},
+		"legs": {"R": _standing("R", 0.17, 0.24, -30), "L": _standing("L", 0.13, -0.12, 10)}}, true)
+	# It sinks back a little further just before it lets go.
+	var coiled := reared.duplicate(true)
+	coiled.hips += Vector3(0, -0.04, 0.03)
+	coiled.chest_turn = _turn(18, -52, -10)
+	coiled.arms.R = _hand(Vector3(0.44, 1.76, 0.24), Vector3(1, -0.1, 0.5), Vector3(0.1, 0.9, 0.2), Vector3(-0.6, 0.2, 0.7))
+	var landing := standing.duplicate(true)
+	landing.merge({
+		"hips": Vector3(0, -0.13, -0.10), "hips_turn": _turn(-12, 8, 2),
+		"chest_turn": _turn(-38, 16, 6), "head_turn": _turn(-6, 4, -6),
+		"arms": {
+			"R": _hand(Vector3(0.10, 1.24, -0.72), Vector3(1, -0.2, 0.2), Vector3(-0.4, -0.3, -1), Vector3(-0.7, 0.6, 0)),
+			"L": _hand(Vector3(-0.44, 1.02, -0.08), Vector3(-0.6, 0, 1), Vector3(-0.2, -0.8, -0.5), Vector3(0, 0.5, -0.8))},
+		"legs": {"R": _standing("R", 0.14, 0.26, -30), "L": _standing("L", 0.13, -0.28, 6)}}, true)
+	var spent := landing.duplicate(true)
+	spent.merge({
+		"hips": Vector3(-0.02, -0.19, -0.08), "hips_turn": _turn(-16, 20, 4),
+		"chest_turn": _turn(-54, 42, 12), "head_turn": _turn(-22, 22, 4),
+		"arms": {
+			"R": _hand(Vector3(-0.28, 0.72, -0.52), Vector3(0.8, 0.5, -0.2), Vector3(-0.5, -0.9, -0.1), Vector3(-0.4, 0.2, -1)),
+			"L": _hand(Vector3(-0.48, 0.98, 0.14), Vector3(-0.6, 0.2, 1), Vector3(-0.3, -0.9, 0.2), Vector3(-0.2, 0, -1))}}, true)
+	return _between_poses(t * 3.0, [[0.0, standing, 1.0], [0.65, reared, 0.6], [1.0, coiled, 1.0],
+		[1.5, landing, 1.4], [2.0, spent, 0.7], [2.35, spent, 1.0], [3.0, standing, 0.8], [4.0, standing, 1.0]])
 
 
 ## Where a foot is along the way of travel: planted for `duty` of the loop,
