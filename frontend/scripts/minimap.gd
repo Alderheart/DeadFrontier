@@ -1,94 +1,139 @@
 class_name Minimap
 extends Control
-## A small north-up map in the top right corner: streets, buildings
-## and their doors, the player and the zombies that can be seen. Each chunk
-## brings its own flat meshes, so a frame costs a few draw calls.
+## A small north-up map in the top left corner: streets, buildings and their
+## doors, the player and the zombies that can be seen. Each chunk brings its own
+## flat meshes, so a frame costs a few draw calls.
+##
+## The map is first drawn very small, one pixel for each pixel of the art, and
+## ui/minimap.gdshader then turns that picture into pixel art.
 
-const SIZE := 150.0
-## World meters from the middle of the minimap to its edge.
-const REACH := 70.0
-const BACKGROUND := Color(0.16, 0.19, 0.15, 0.8)
-const BORDER := Color(1, 1, 1, 0.35)
-const PLAYER := Color(0.35, 0.7, 1.0)
-const ZOMBIE_AWAKE := Color(1.0, 0.3, 0.25)
-const ZOMBIE_IDLE := Color(0.55, 0.85, 0.45)
-## Which edge each letter sits on. They never move, as the map never turns.
-const COMPASS := { "N": Vector2.UP, "E": Vector2.RIGHT, "S": Vector2.DOWN, "W": Vector2.LEFT }
-const COMPASS_SIZE := 13
-## The dark tab behind each letter, so it reads over pale buildings.
-const COMPASS_TAB := Vector2(16, 15)
-const COMPASS_BACK := Color(0.08, 0.09, 0.08, 0.8)
-const COMPASS_NORTH := Color(1.0, 0.85, 0.35)
-const COMPASS_OTHER := Color(1, 1, 1, 0.85)
+## Its width in pixels of the art, with the frame.
+const FRAME := 78
+## How many of those the frame covers on each side.
+const RIM := 5
+## How wide one pixel of the art is drawn, as on the touch controls.
+const PIXEL := TouchControls.PIXEL
+const SIZE := FRAME * PIXEL
+## World meters to one pixel of the map.
+const METERS := 2.0
+const CORNER := Vector2(12, 14)
+## The arrow's width in pixels, and how many directions it is drawn in.
+const ARROW := 13
+const ARROW_TURNS := 16
+## The map's width in pixels. One more on each side than fits in the frame, as
+## the map slides by parts of a pixel while the player walks.
+const MAP := FRAME - RIM * 2 + 2
+## Made by tools/make_controls.gd.
+const FRAME_ART := preload("res://ui/minimap_frame.png")
+const PLAYER := preload("res://ui/minimap_player.png")
+const ZOMBIE_AWAKE := preload("res://ui/minimap_zombie_awake.png")
+const ZOMBIE_IDLE := preload("res://ui/minimap_zombie_idle.png")
 
 var town: Town
 var player: Node3D
 
+var _viewport := SubViewport.new()
+## Draws the flat map inside the viewport.
+var _flat := Node2D.new()
+## Shows the finished map, cut off at the frame.
+var _window := Control.new()
+var _ground := TextureRect.new()
+## Drawn over the map: zombies, the player and the frame.
+var _over := Control.new()
+## The world place, in map pixels, of the map's first pixel.
+var _corner := Vector2.ZERO
+
 
 func _ready() -> void:
-	anchor_left = 1.0
-	anchor_right = 1.0
-	offset_left = -SIZE - 16.0
-	offset_right = -16.0
-	offset_top = 14.0
-	offset_bottom = 14.0 + SIZE
-	clip_contents = true
+	position = CORNER
+	size = Vector2.ONE * SIZE
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_filter = TEXTURE_FILTER_NEAREST
+
+	_viewport.size = Vector2i(MAP, MAP)
+	_viewport.disable_3d = true
+	_viewport.transparent_bg = true
+	add_child(_viewport)
+	var unblended := ShaderMaterial.new()
+	unblended.shader = preload("res://ui/minimap_flat.gdshader")
+	_flat.material = unblended
+	_flat.draw.connect(_draw_flat)
+	_viewport.add_child(_flat)
+
+	_window.position = Vector2.ONE * RIM * PIXEL
+	_window.size = size - _window.position * 2.0
+	_window.clip_contents = true
+	_window.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_window)
+	_ground.texture = _viewport.get_texture()
+	_ground.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_ground.size = Vector2.ONE * MAP * PIXEL
+	_ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var paint := ShaderMaterial.new()
+	paint.shader = preload("res://ui/minimap.gdshader")
+	_ground.material = paint
+	_window.add_child(_ground)
+
+	_over.size = _window.size
+	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_over.draw.connect(_draw_people)
+	_window.add_child(_over)
+	var frame := TextureRect.new()
+	frame.texture = FRAME_ART
+	frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	frame.size = size
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(frame)
 
 
 func _process(_delta: float) -> void:
-	if is_visible_in_tree():
-		queue_redraw()
-
-
-func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), BACKGROUND)
-	if town == null or player == null:
+	var shown := is_visible_in_tree() and town != null and player != null
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if shown else SubViewport.UPDATE_DISABLED
+	if not shown:
 		return
-	var here := Vector2(player.global_position.x, player.global_position.z)
-	var zoom := size.x / (REACH * 2.0)
-	# Map meters to minimap pixels, with the player in the middle.
-	draw_set_transform(size / 2.0 - here * zoom, 0.0, Vector2.ONE * zoom)
-	var view := Rect2(here, Vector2.ZERO).grow(REACH)
+	# The map is only ever drawn at whole pixels, so shapes do not shimmer as
+	# they pass. The finished picture slides by what is left over.
+	var top_left := Vector2(player.global_position.x, player.global_position.z) / METERS - Vector2.ONE * MAP / 2.0
+	_corner = top_left.round()
+	_ground.position = (_corner - top_left - Vector2.ONE) * PIXEL
+	_ground.material.set_shader_parameter("corner", _corner)
+	_flat.queue_redraw()
+	_over.queue_redraw()
+
+
+func _draw_flat() -> void:
+	_flat.draw_set_transform(-_corner, 0.0, Vector2.ONE / METERS)
+	var view := Rect2(_corner * METERS, Vector2.ONE * MAP * METERS)
 	for chunk: MapChunk in town.chunks.values():
-		if chunk.minimap_mesh and WorldMap.chunk_rect(chunk.chunk).intersects(view):
-			draw_mesh(chunk.minimap_mesh, null)
+		# By what is drawn, as buildings can reach far past their chunk.
+		if chunk.minimap_mesh and view.intersects(_flat_bounds(chunk.minimap_mesh)):
+			_flat.draw_mesh(chunk.minimap_mesh, null)
 	# After every chunk's ground. A door can lie just past its own chunk's edge.
 	for chunk: MapChunk in town.chunks.values():
 		if chunk.minimap_doors and view.intersects(_flat_bounds(chunk.minimap_doors)):
-			draw_mesh(chunk.minimap_doors, null)
-	draw_set_transform(Vector2.ZERO)
+			_flat.draw_mesh(chunk.minimap_doors, null)
+
+
+func _draw_people() -> void:
+	var reach := Rect2(Vector2.ZERO, _over.size)
 	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
 		if not zombie.visible:
 			continue
-		var at := size / 2.0 + (Vector2(zombie.global_position.x, zombie.global_position.z) - here) * zoom
-		if Rect2(Vector2.ZERO, size).has_point(at):
-			draw_rect(Rect2(at - Vector2(2.5, 2.5), Vector2(5, 5)),
-					ZOMBIE_AWAKE if zombie.state != Zombie.State.IDLE else ZOMBIE_IDLE)
-	# The player, as an arrow pointing where they face.
+		# On a whole pixel of the map, so one standing still never jitters.
+		var pixel := (Vector2(zombie.global_position.x, zombie.global_position.z) / METERS).floor() - _corner
+		var art := ZOMBIE_AWAKE if zombie.state != Zombie.State.IDLE else ZOMBIE_IDLE
+		var extent := art.get_size() * PIXEL
+		var at := _ground.position + (pixel + Vector2(0.5, 0.5)) * PIXEL
+		if reach.has_point(at):
+			_over.draw_texture_rect(art, Rect2(at - extent / 2.0, extent), false)
 	var way: Vector3 = player.model.facing()
-	var facing := Vector2(way.x, way.z).normalized()
-	if facing == Vector2.ZERO:
-		facing = Vector2.UP
-	var middle := size / 2.0
-	var side := facing.orthogonal()
-	draw_colored_polygon(PackedVector2Array([middle + facing * 7.0, middle - facing * 4.0 + side * 4.5, middle - facing * 2.0, middle - facing * 4.0 - side * 4.5]), PLAYER)
-	draw_rect(Rect2(Vector2.ZERO, size), BORDER, false, 1.0)
-	_draw_compass()
+	var turn := posmod(roundi(Vector2.UP.angle_to(Vector2(way.x, way.z)) / TAU * ARROW_TURNS), ARROW_TURNS)
+	var width := ARROW * PIXEL
+	_over.draw_texture_rect_region(PLAYER, Rect2(_over.size / 2.0 - Vector2.ONE * width / 2.0, Vector2.ONE * width),
+			Rect2(turn * ARROW, 0, ARROW, ARROW))
 
 
 ## Where a flat mesh lies, in world meters.
 static func _flat_bounds(mesh: ArrayMesh) -> Rect2:
 	var box := mesh.get_aabb()
 	return Rect2(box.position.x, box.position.y, box.size.x, box.size.y)
-
-
-func _draw_compass() -> void:
-	var font := get_theme_default_font()
-	# Puts the middle of a capital, not of the whole line, in the middle of its tab.
-	var baseline := font.get_ascent(COMPASS_SIZE) * 0.38
-	for letter: String in COMPASS:
-		var middle: Vector2 = size / 2.0 + COMPASS[letter] * (size - COMPASS_TAB) / 2.0
-		draw_rect(Rect2(middle - COMPASS_TAB / 2.0, COMPASS_TAB), COMPASS_BACK)
-		draw_string(font, middle + Vector2(-COMPASS_TAB.x / 2.0, baseline), letter, HORIZONTAL_ALIGNMENT_CENTER,
-				COMPASS_TAB.x, COMPASS_SIZE, COMPASS_NORTH if letter == "N" else COMPASS_OTHER)
