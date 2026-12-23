@@ -94,9 +94,11 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - **Top middle: four narrow bars, for health, energy, thirst and hunger.** The backend keeps track of all four.
 - Bottom middle: the hotbar. Two weapon slots, one above the other; to their right two slots called **Hands**, for things that are **not** weapons; to the right of those a bag, drawn without a background, that opens the inventory.
-- The inventory is laid out like Tarkov's, and has no background. Tabs at the top: Inventory and Health. On the left a grey, placeholder human body.
+- The inventory is laid out like Tarkov's, and has no background. Tabs at the top: Inventory and Health. The body is an outline in Tarkov's style, not a filled grey figure. Below it are energy, thirst and hunger, as an icon with the number left of the most, not as bars.
 - **The player is a man or a woman, and what is worn shows on the body.** With nothing on, he is in underwear and she in a bra and shorts.
 - Jeans come in any shade from light blue through blue to black, cargo pants in dark green, gray and black, and T-shirts in any color.
+- **Health is kept for each part of the body**, each with a bar of its own: head 25, arms 30, torso 50 and legs 35, 140 in all. The two arms count as one part, and so do the legs.
+- **A zombie's hit lands on the head 10% of the time, the arms 35%, the torso 40% and the legs 15%.** When the head or torso has nothing left, the player dies at once.
 - There are slots to wear a backpack, a vest, a jacket, a shirt and pants. **All room to carry things comes from what is worn**; there is no bag of its own.
 - **Pockets do not connect.** Jeans have two pockets of 2x2, side by side. Cargo pants have four, laid out in a square. Nothing can lie across two of them. **Shirts never have room.**
 - **A new run starts in only a T-shirt and jeans**: no backpack and no jacket.
@@ -165,7 +167,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - The Ruger 10/22 does 12 damage to the Bobcat's 9: a male zombie takes three hits instead of four, and a female two with either. It holds 10 rounds, has accuracy 9, and otherwise fires, reloads and sounds like the Bobcat. It comes only from the admin menu.
 - A rifle takes 5x2 cells, so of what can be worn only a backpack has room for one. It is held at the shoulder, and across the chest while sprinting until the player shoots.
 - Zombies hear the Bobcat from 18 m, and the other two pistols from 25 m, because a .22 is quieter.
-- Accuracy goes from 1 to 10 and sets how far a shot can stray to either side of the aim; at 10 it never does. The Bobcat has 5, for its short barrel, the M1911 6 and the Glock 19 7: none misses up close. Moving, sprinting and firing fast do not change it.
+- Accuracy goes from 1 to 10 and sets how far a shot can stray to either side of the aim; at 10 it never does. Mark had misses made 10% stronger, by how far shots stray and not by the guns' numbers. The Bobcat has 5, for its short barrel, the M1911 6 and the Glock 19 7: none misses up close. Moving, sprinting and firing fast do not change it.
 - A swing is started the way a shot is, in both touch styles, and holding on swings again after each recovery. Once the strike starts, the player cannot turn until it is over, and the player walks slowly throughout.
 - Energy does not refill during swings. A player who runs out must rest before swinging or sprinting again.
 - Thirst and hunger run down with time, a full bar in 25 and 40 minutes. For now nothing happens when they are empty, and there is nothing to eat or drink.
@@ -183,7 +185,8 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - **Gear that is taken off keeps what is in it.** Its things cannot be reached until it is worn again. It can be carried in the hands or in other gear, but nothing goes inside itself.
 - The inventory pauses the game, and dims it so that the slots can be read. Dropping one thing on another swaps them, and if the other is too big for the place left, it goes where there is room. A thing cannot be dropped on two others at once.
 - A long thing turns by itself while dragged over a place where it only fits that way. In a slot, size and turning do not matter.
-- The Health tab shows the body, redder the more hurt the player is, and the four bars with numbers. There are no injuries.
+- Arms and legs with nothing left do no harm yet. They are not hit any more, and the other parts get hit instead, in the same proportions. Damage beyond what a part has left is lost.
+- Each part of the outline goes from pale through yellow to red as it is hurt, and dark when nothing is left. The health bar at the top of the screen shows all parts together, out of 140. It empties at once when the player dies.
 - Picking an empty slot leaves the hands empty. There is no way yet to throw anything away.
 - Changing guns breaks off a reload. An empty gun reloads by itself when taken in hand.
 - Shops, offices, schools, churches and blocks of flats get rooms too, because most buildings downtown are not houses and stood empty. Sheds and garages stay one space.

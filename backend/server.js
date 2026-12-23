@@ -6,8 +6,8 @@
 //   GET /api/melee                   -> { melee: [{ id, name, type, damage, ... }] } (melee.js, tuning.js)
 //   GET /api/gear                    -> { gear: [{ id, name, type, protection }] } (gear.js, tuning.js)
 //   GET /api/zombies                 -> { zombies: [{ id, name, health, speed, ... }] } (zombies.js, tuning.js)
-//   GET /api/players/{id}            -> { vitals: { health: { max }, ... }, saved: { health, energy, thirst, hunger } or null }
-//   PUT /api/players/{id}            <- { health, energy, thirst, hunger } (vitals.js)
+//   GET /api/players/{id}            -> { vitals: { health: { head: { max, hit_chance }, ... }, energy: { max }, ... }, saved: { health: { head, ... }, energy, thirst, hunger } or null }
+//   PUT /api/players/{id}            <- { health: { head, torso, arms, legs }, energy, thirst, hunger } (vitals.js)
 //   GET /api/tiles/14/{x}/{y}.pbf    -> an OpenStreetMap vector tile (buildings, roads)
 //   GET /api/geocode?q=...           -> { lat, lon, name } for an address
 //   GET /api/entrances/14/{x}/{y}.json -> { available, points: [[lat, lon, kind]] }
@@ -285,9 +285,9 @@ async function readJson(request) {
 
 async function player(request, response, id) {
   if (!PLAYER_ID.test(id)) return sendJson(response, 404, { error: 'no such player' });
-  if (request.method !== 'PUT') return sendJson(response, 200, { vitals, saved: store.player(id) });
+  if (request.method !== 'PUT') return sendJson(response, 200, { vitals, saved: readValues(store.player(id)) });
   const values = readValues(await readJson(request));
-  if (!values) return sendJson(response, 400, { error: 'health, energy, thirst and hunger must be numbers' });
+  if (!values) return sendJson(response, 400, { error: 'health of each part, energy, thirst and hunger must be numbers' });
   store.putPlayer(id, values);
   return sendJson(response, 200, { ok: true });
 }

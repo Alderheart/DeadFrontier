@@ -1,5 +1,10 @@
 {
-	"health": { "max": 100 },
+	"health": {
+		"head": { "max": 25, "hit_chance": 10 },
+		"torso": { "max": 50, "hit_chance": 40 },
+		"arms": { "max": 30, "hit_chance": 35 },
+		"legs": { "max": 35, "hit_chance": 15 }
+	},
 	"energy": { "max": 100 },
 	"thirst": { "max": 100, "loss_per_minute": 4 },
 	"hunger": { "max": 100, "loss_per_minute": 2.5 }

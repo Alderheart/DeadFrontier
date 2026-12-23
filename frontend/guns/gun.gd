@@ -11,8 +11,8 @@ extends Item
 const KNOCKBACK_PER_POWER := 5.0 / 3.0
 ## Each point of accuracy short of 10 lets a shot stray this much further to
 ## either side, in degrees. At 6, one zombie across is missed now and then from
-## about 10 m, and about half the time from 25 m.
-const STRAY_PER_POINT := 0.75
+## about 10 m, and about half the time from 23 m.
+const STRAY_PER_POINT := 0.825
 
 ## The cells each type of gun takes in worn gear, across and down. A type that is
 ## not listed goes by its `cells`.
