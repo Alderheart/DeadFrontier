@@ -34,7 +34,7 @@ const WALL_GAP := 0.18 / SIZE
 ## How far into the room a doorway is kept clear.
 const DOOR_CLEAR := 1.5 / SIZE
 ## People need this much from their middle to anything solid.
-const WALKER := 0.66 / SIZE
+const WALKER := 0.72 / SIZE
 ## The space people get beside a table, or behind a couch away from the wall.
 const LANE := 1.4 / SIZE
 const GRID := 0.4 / SIZE

@@ -20,7 +20,7 @@ extends Resource
 ## Seconds a hit staggers the player for.
 @export var stagger := 0.35
 ## How close it must be to attack, in meters, from middle to middle.
-@export var attack_range := 1.3
+@export var attack_range := 1.45
 ## How far off it sees the player, in meters.
 @export var notice_range := 7.5
 ## Seconds between noticing something and going after it.
