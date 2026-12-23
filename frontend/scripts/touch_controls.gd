@@ -22,7 +22,16 @@ const SETTINGS := "user://settings.cfg"
 
 const REACH := 60.0
 const DEAD_ZONE := 0.2
-const CIRCLE := preload("res://ui/circle.svg")
+## Made by tools/make_controls.gd.
+const BASE := preload("res://ui/stick_base.png")
+const MOVE_KNOB := preload("res://ui/stick_move.png")
+const AIM_KNOB := preload("res://ui/stick_aim.png")
+const TAP_MARK := preload("res://ui/tap_mark.png")
+const TAP_HINT := preload("res://ui/tap_hint.png")
+## How wide one pixel of that art is drawn.
+const PIXEL := 2.0
+## How solid a control looks while no thumb is on it.
+const RESTING := 0.75
 
 ## A key of STYLES. Kept on this device. Change it with set_style().
 static var style := _saved_style()
@@ -48,6 +57,7 @@ var _has_tapped := false
 
 
 func _ready() -> void:
+	texture_filter = TEXTURE_FILTER_NEAREST # the sprint button inherits this
 	sprint_button.center_offset = STYLES[style].sprint_at
 	_set_touch_mode(_is_phone_or_tablet())
 
@@ -166,36 +176,30 @@ func _update_sticks() -> void:
 func _draw() -> void:
 	if not enabled:
 		return
-	_draw_stick(true, "MOVE")
+	_draw_stick(true, MOVE_KNOB)
 	if not STYLES[style].taps:
-		_draw_stick(false, "SHOOT")
+		_draw_stick(false, AIM_KNOB)
 		return
 	for finger: Dictionary in _fingers.values():
 		if not finger.left:
-			_draw_disc(finger.now, 34.0, Color(1, 1, 1, 0.25))
+			_draw_art(TAP_MARK, finger.now)
 	if not _has_tapped:
-		_draw_label(Vector2(size.x * player_at(), size.y - 110.0), "TAP TO SHOOT")
+		_draw_art(TAP_HINT, Vector2(size.x * player_at(), size.y - 110.0))
 
 
-func _draw_stick(left: bool, label: String) -> void:
+func _draw_stick(left: bool, knob_art: Texture2D) -> void:
 	var center := Vector2(110.0 if left else size.x - 110.0, size.y - 110.0)
 	var knob := center
-	var alpha := 0.18
+	var alpha := RESTING
 	for finger: Dictionary in _fingers.values():
 		if finger.left == left:
 			center = finger.origin
 			knob = center + (finger.now - center).limit_length(REACH)
-			alpha = 0.4
-	_draw_disc(center, REACH + 14.0, Color(1, 1, 1, alpha * 0.5))
-	_draw_disc(knob, 28.0, Color(1, 1, 1, alpha))
-	if alpha < 0.4:
-		_draw_label(center, label)
+			alpha = 1.0
+	_draw_art(BASE, center, alpha)
+	_draw_art(knob_art, knob, alpha)
 
 
-func _draw_label(center: Vector2, label: String) -> void:
-	draw_string(get_theme_default_font(), center + Vector2(-60, 6), label, HORIZONTAL_ALIGNMENT_CENTER, 120, 15, Color(1, 1, 1, 0.7))
-
-
-## draw_circle() builds new geometry on every redraw, which is slow on phones.
-func _draw_disc(at: Vector2, radius: float, color: Color) -> void:
-	draw_texture_rect(CIRCLE, Rect2(at - Vector2.ONE * radius, Vector2.ONE * radius * 2.0), false, color)
+func _draw_art(art: Texture2D, at: Vector2, alpha := 1.0) -> void:
+	var extent := art.get_size() * PIXEL
+	draw_texture_rect(art, Rect2(at - extent / 2.0, extent), false, Color(1, 1, 1, alpha))

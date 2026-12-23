@@ -89,6 +89,7 @@ Generated files; change the script, not the output:
 | --- | --- |
 | `make_characters.gd`, with `model_sculptor.gd` | `models/*.glb` and their `.png` |
 | `make_textures.gd` | `textures/*.png` |
+| `make_controls.gd` | `ui/*.png`, the sticks, sprint button and tap marks |
 
 `player_model.gd` and `zombie_model.gd` play the animations. Walking speed is matched to the feet by `WALK_LENGTH`.
 
