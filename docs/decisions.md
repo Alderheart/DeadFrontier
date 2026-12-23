@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: The shooter's phone says what was hit, and the server checks it
+
+Phones show zombies a moment late. A server that worked out hits by itself would have to remember where every zombie was and rebuild what each player saw, and would still miss at times where the player saw a hit. Instead the phone says which zombie was hit and where, and the server refuses what cannot be. A cheater can aim perfectly, but cannot shoot through walls, faster than the gun, or harder.
+
+A phone that loses the server stands still instead of playing on with zombies of its own, because two different streets full of zombies cannot be joined again. After 25 seconds it does take over, so that nobody loses a run to a bad connection or an update.
+
 ## 2026-12-23: Windows are drawn on the wall, not cut into it
 
 The camera looks down so steeply that through a real opening mostly the sill would show. A frame with a picture of the glass reads better, costs few triangles, and leaves the walls' seams alone. It also leaves seeing and shooting through windows for later: that changes how safe a house is, and glass that breaks has to be kept by the game server, so it is Mark's to decide.

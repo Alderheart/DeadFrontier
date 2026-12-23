@@ -19,8 +19,10 @@ flowchart LR
   T --> WM[WorldMap<br/>what is where]
   WM --> MC[MapChunk<br/>meshes, colliders, navmesh]
   T --> MC
-  T -->|chunk_built| M[main.gd<br/>runs the game]
-  M --> Z[Zombies]
+  M[main.gd<br/>runs the game] --> H[Horde<br/>fills the chunks]
+  T -->|chunk_built| H
+  H --> Z[Zombies]
+  GS -->|runs, with others there| H
   P <-->|GameLink| GS[Game server<br/>one for each game]
   BE -->|starts| GS
   T -->|find_path| Z
@@ -33,7 +35,7 @@ Files are grouped by what they are about: `main/`, `player/`, `zombies/`, `guns/
 
 ### A run: `main.gd`
 
-Starts a run, fills chunks with zombies and handles death. It asks the backend for a game (`ServedGame`), loads the tiles around the start, picks a spot on the nearest road, and waits for the first chunks. A restart reloads the scene but keeps the world already read (`_last_world`), when the new game has the same map.
+Starts a run, joins its game server and handles death. It asks the backend for a game (`ServedGame`), loads the tiles around the start, picks a spot on the nearest road, and waits for the first chunks. A restart reloads the scene but keeps the world already read (`_last_world`), when the new game has the same map.
 
 **A game** is a world that several people can be in. The backend (`games.js`) picks its seed, the place positions are measured from, and which version of every map tile it uses, so everyone in it builds the same streets. Its id is in the page's address as `game`: opening that address elsewhere joins it, and reloading comes back to it. Dying or going to another place starts a new game. Without a backend the phone picks a seed by itself. See [multiplayer.md](multiplayer.md).
 
@@ -41,13 +43,17 @@ Everything random comes from `run_seed`, which is the game's. Each chunk's zombi
 
 ### Playing together: `online/`
 
-Everyone in a game sees the others walk. The rest is still each phone's own: zombies, shots, items and health. [multiplayer.md](multiplayer.md) says what moves next.
+Everyone in a game sees the others and fights the same zombies. Health and items are still each phone's own. [multiplayer.md](multiplayer.md) says what moves next.
 
-- **The game server** is this same project without a screen (`server.tscn`, `GameServer`), in one process for each game. The backend starts it when the first phone connects (`rooms.js`), and it ends itself a minute after the last one leaves. It builds the same streets, around every player: `Town.followed` holds them, while `Town.player` is the one whose screen it is and is empty on the server.
+- **The game server** is this same project without a screen (`server.tscn`, `GameServer`), in one process for each game. The backend starts it when the first phone connects (`rooms.js`), and it ends itself a minute after the last one leaves, or a few seconds if the run is over. It builds the same streets, around every player: `Town.followed` holds them, while `Town.player` is the one whose screen it is and is empty on the server.
 - **Moving:** the phone moves its own player at once and tells the server, which refuses what is too fast or goes through a wall and puts the player back. If you make players faster, raise `GameServer.MAX_SPEED`. If you change what stops a player, change `GameServer.SOLID`.
 - **Seeing others:** `OtherPlayer` shows them 0.15 s late, which hides uneven connections. A new thing to wear, hold or do shows on others only when it is in `look_of()` or `Wire.Pose`.
+- **Zombies** run on the server alone (`ServerCombat`), and go after `StandIn`s, which pass what happens to them on to their phones. A phone is told of the zombies near its player and makes a `Zombie` for each, moved by a `ZombiePuppet`: with `remote` set it does not think, and hits do nothing to it. What a zombie's body does goes through `Zombie.perform()`, as phones are only told about those acts. A new act must be in `Act`, and a new number that differs between zombies in `ServerCombat._introduce()`.
+- **Attacks:** the phone works out what its player hit, as only it knows what they saw, and shows the flash and blood at once. The server checks that it can have been (weapon, pace, distance, walls), and does the damage with its own numbers.
+- **Pausing:** a menu stops the game only for someone alone in it. With others there it goes on, and `Player.busy` keeps the player still.
+- **Dying:** the dead watch the nearest living player (`main._watch()`), and once all are dead the server makes the next game, which everyone's restart joins (`ServedGame.go_on_to()`). It waits half a minute for someone alive whose connection was lost.
 - **Builds:** only phones and servers of the same build play together, as another build may have other walls. `export_web.sh` writes which one it is into `online/build.txt`.
-- **Alone:** without a connection the game plays on, and `GameLink` keeps trying.
+- **Alone:** if the server cannot be reached at the start, the phone runs its own zombies for the whole run. If the connection is lost later, the game stands still while `GameLink` tries for 25 seconds, and then the phone takes over (`Horde.take_over()`).
 - **On a browser**, a socket can open between two steps, before `poll()`. Do not wait to see its state change.
 
 To try it on one computer: `frontend/tools/export_web.sh`, then run the backend with `GAME_SERVER="<path>/frontend/build/server/DeadFrontierServer.x86_64 --headless"`, and open the same address, with its `game`, in two windows.
@@ -155,21 +161,22 @@ stateDiagram-v2
 - Seeing takes distance (`notice_range`) and a clear line past walls and trees. Hearing takes only distance.
 - They move along `Town.find_path()`, worked out about four times a second. Without a path they head straight for the target.
 - Paths are points seen from above, even up stairs. Each floor number has its own navigation map, and `find_path()` joins them at the stairs.
-- `kind` (man, woman, a fat or muscular one of either, or a crawler), `walk` and `run_luck` are drawn from the chunk's seed when `main.gd` spawns them. `ZombieModel.become()` then puts on the body, so `zombie.tscn` has no model of its own.
+- `kind` (man, woman, a fat or muscular one of either, or a crawler), `walk` and `run_luck` are drawn from the chunk's seed when `Horde` spawns them. `ZombieModel.become()` then puts on the body, so `zombie.tscn` has no model of its own.
 - Those whose `run_luck` is under their type's `run_chance` run while `CHASING`. Investigating ones always walk. For crawlers the two are running and galloping.
-- **Attacks** run beside the states: a chasing zombie in reach goes through winding up, striking and recovering (`Attack`), and only checks where the player is when the strike lands (`_strike()`). Then it calls `Player.take_damage()` and `Player.stagger()`. `Zombie.stagger()` ends an attack, and `take_damage()` calls it when one is still on its way.
+- **Attacks** run beside the states: a chasing zombie in reach goes through winding up, striking and recovering (`Attack`), and only checks where the player is when the strike lands (`_strike()`). Then it calls `take_damage()` and `stagger()` of its target, a `Survivor`: the `Player`, or a `StandIn` on the game server. `Zombie.stagger()` ends an attack, and `take_damage()` calls it when one is still on its way.
 - The player's stagger is not a clip: `PlayerJoints.jolt` bends the upper body the way the hit pushed, so it works with anything in hand.
 - `met` is set by `Town` once a zombie is on screen, and by `alert()`. The minimap and `ZombiePointer` leave out the others.
 - `frozen` stops them while the ground under them is not built.
-- `main.gd` spawns them and removes those in chunks left behind, except chasing ones.
+- They go after the nearest of `survivors`, and stay with that one until they are dead or gone.
+- `Horde` spawns them, out of sight of every survivor, and removes those in chunks left behind, except chasing ones. It runs on the phone of someone alone, or else on the game server.
 
 ### Corpses: `corpse.gd`
 
 Dead zombies that were there before the player came. Those the player kills are ragdolls, below.
 
-- `CorpsePlaces` picks where they lie in a chunk, from the run's seed, and `main.gd` puts them there along with the chunk's zombies.
+- `CorpsePlaces` picks where they lie in a chunk, from the run's seed, and `Horde` puts them there along with the chunk's zombies. With a game server, phones lay the same bodies but do not know which can get up.
 - A `Corpse` is only a posed model, and is not in the "zombies" group. So the minimap, aim assist, swings and gunshots ignore it, and one that can get up looks no different from the rest.
-- When one gets up, `main.gd` swaps it for a zombie of the same kind in the state `RISING`, which starts in the very same pose. Its place goes in `risen`, so that it is not found lying there again.
+- When one gets up, `Horde` swaps it for a zombie of the same kind in the state `RISING`, which starts in the very same pose. Its place goes in `risen`, so that it is not found lying there again.
 
 ### Dead zombies: `ragdoll.gd`
 
@@ -256,7 +263,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 
 | Change | Also check |
 | --- | --- |
-| How zombies move or their states | `_empty()` in `main.gd`, `RISING` in `zombie.gd`, which nothing may interrupt but death, zombie colours in `minimap.gd`, `WALKS` in `zombie_model.gd` (stride), `Town.find_path()`, and `test_zombies_idle_until_close`, `test_hearing`, `test_zombies_fill_the_map`, `test_stairs` |
+| How zombies move or their states | `empty()` in `horde.gd`, `Act` and `ZombiePuppet` for how phones show it, `RISING` in `zombie.gd`, which nothing may interrupt but death, zombie colours in `minimap.gd`, `WALKS` in `zombie_model.gd` (stride), `Town.find_path()`, and `test_zombies_idle_until_close`, `test_hearing`, `test_zombies_fill_the_map`, `test_served_zombies`, `test_stairs` |
 | Something solid on the map | Three places: its collider, its hole in the navmesh (`_add_navigation`), and `WorldMap.is_open()`, so nothing spawns in it. Usually `_add_minimap` and `_room_for_tree()` too |
 | The size of the player or zombies | Both scenes and `ZombieModel.SCALE`. What people need: `MapChunk.AGENT_RADIUS`, `Furniture.WALKER`, `DOOR_WIDTH`. What follows from a body: `MUZZLE_HEIGHT`, `MUZZLE_REACH`, `BODY_AHEAD` and `BODY_BEHIND` in `player.gd`, `WALK_LENGTH`, `RUN_LENGTH`, `ARM_REACH`, `Zombie.RADIUS`, `EYES`, `attack_range` (here and in `backend/zombies.json`), `HEIGHTS` in `zombie_model.gd`, and the room dead bodies take in `corpse.gd` and `corpse_places.gd` |
 | How houses are laid out | [houses.md](houses.md), `test_house_plans` and `test_other_buildings`. `tools/draw_houses.gd` draws plans of real buildings, with their furniture, to look at |
@@ -281,7 +288,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | The rows or columns of `plants.png`, or the number of grass tiles | `make_textures.gd` against `PlantBed.SHEET` and its rows, and `Town.GRASS_TILES` |
 | Health, energy, thirst or hunger, or a new one | `backend/vitals.json` and the numbers in `player.gd` and `body_health.gd` must agree (`test_vitals`). A new part of the body also goes in `PARTS` in both `vitals.js` and `BodyHealth`, in `BODY` in `make_controls.gd`, and in `inventory.gd`. A new one also goes in `IDS` in `vitals.js`, `Player.VITALS` and `VitalBars.BARS`, with an icon in `make_controls.gd` |
 | The map layers read | `WorldMap.LAYERS`; layers not listed are never decoded |
-| Where the player is drawn, or the camera's angle or height | `_out_of_view()` and `MIN_SPAWN_DISTANCE` in `main.gd`, `zombie_pointer.gd`, `test_tap_to_shoot` and `test_camera_tilt` |
+| Where the player is drawn, or the camera's angle or height | `out_of_view()` and `MIN_SPAWN_DISTANCE` in `horde.gd`, the margin for phones in `ServerCombat` (`view_shift`), `zombie_pointer.gd`, `test_tap_to_shoot` and `test_camera_tilt` |
 | An effect that appears mid-game | Add it to `WarmUp` in `main.tscn`, or its first use stutters |
 | Stored tables | The live database is not rebuilt by a new version. See [`deploy/README.md`](../deploy/README.md) |
 

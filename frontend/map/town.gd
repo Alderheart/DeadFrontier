@@ -613,6 +613,13 @@ func shows(spot: Vector3) -> bool:
 			and absf(spot.y - player.global_position.y) < HousePlan.FLOOR_HEIGHT * 0.7)
 
 
+## True for a spot outdoors, and for one in the same building and on the same floor as
+## someone standing at `feet`. Unlike shows(), it does not depend on whose screen it is.
+func together(spot: Vector3, feet: Vector3) -> bool:
+	var home := building_at(spot)
+	return home < 0 or (home == building_at(feet) and absf(spot.y - feet.y) < HousePlan.FLOOR_HEIGHT * 0.7)
+
+
 ## True when the chunk under a point is built.
 func is_built(point: Vector3) -> bool:
 	return chunks.has(WorldMap.chunk_of(Vector2(point.x, point.z)))

@@ -1,8 +1,12 @@
 class_name Player
-extends CharacterBody3D
+extends Survivor
 
 signal health_changed(health: float, max_health: float)
 signal died
+## Shot a round that flew to `to`, and hit `zombie` or nobody.
+signal fired(with: Gun, to: Vector3, zombie: Zombie)
+## Struck with a weapon: [zombie, at] for each one hit.
+signal struck(with: MeleeWeapon, hits: Array[Array])
 
 ## What a new run starts out wearing.
 const OUTFIT: Array[Gear] = [preload("res://gear/tshirt.tres"), preload("res://gear/jeans.tres")]
@@ -413,12 +417,14 @@ func shoot() -> void:
 	to = from + (to - from).rotated(Vector3.UP, gun.stray(body.keeps("accuracy")))
 	var query := PhysicsRayQueryParameters3D.create(from, to, HIT_MASK)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var zombie: Zombie = null
 	if hit:
 		to = hit.position
 		if hit.collider is Zombie:
+			zombie = hit.collider
 			var way := from.direction_to(to)
 			to = hit.collider.hit_spot(to)
-			hit.collider.take_damage(gun.damage, way * gun.knockback(), to)
+			hit.collider.take_damage(gun.damage, way * gun.knockback(), to, self)
 			if Blood.current:
 				Blood.current.shot(to, way, gun.power)
 	# The shot is tested from the body, so it cannot start inside a wall, but drawn from the barrel.
@@ -427,6 +433,7 @@ func shoot() -> void:
 	_trails[_next_trail].fly(muzzle, to, gun.power)
 	_next_trail = (_next_trail + 1) % TRAIL_COUNT
 	_make_noise(gun.hearing_range)
+	fired.emit(gun, to, zombie)
 
 
 ## Zombies this close, in meters, come to look.
@@ -523,6 +530,7 @@ func strike(weapon: MeleeWeapon) -> int:
 			found.append([angle, zombie])
 	found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	found.resize(mini(found.size(), weapon.targets()))
+	var hits: Array[Array] = []
 	for hit: Array in found:
 		var zombie: Zombie = hit[1]
 		var away := zombie.global_position - global_position
@@ -530,13 +538,15 @@ func strike(weapon: MeleeWeapon) -> int:
 		# The swing comes round from the right, so it carries them a little to the left.
 		away = (away.normalized() - global_basis.x * 0.35).normalized()
 		var at := zombie.hit_spot(zombie.global_position + Vector3.UP * MUZZLE_HEIGHT - away * Zombie.RADIUS * 0.5)
-		zombie.take_damage(weapon.damage * body.keeps("melee_damage"), away * weapon.knockback(), at)
+		zombie.take_damage(weapon.damage * body.keeps("melee_damage"), away * weapon.knockback(), at, self)
 		zombie.stagger(weapon.stagger_time(), away * weapon.push())
 		if Blood.current:
 			Blood.current.struck(at, away, -global_basis.x, weapon)
+		hits.append([zombie, at])
 	# A swing through the air is silent.
 	if not found.is_empty():
 		_make_noise(weapon.hearing_range)
+		struck.emit(weapon, hits)
 	return found.size()
 
 
@@ -586,6 +596,10 @@ func _zombie_on_stairs() -> Zombie:
 				and (best == null or ahead < (best.global_position - global_position).length()):
 			best = zombie
 	return best
+
+
+func is_alive() -> bool:
+	return health > 0.0
 
 
 ## A hit lands on a part of the body by chance, or on the one given.

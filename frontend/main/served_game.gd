@@ -15,6 +15,8 @@ static var _last_lon := 0.0
 static var _last_place := Vector2.INF
 ## Only the first run on a page joins the game in its address.
 static var _has_begun := false
+## The game that everyone in the last one goes on to: { "next", "same_map" }.
+static var _next := {}
 
 var id := ""
 var run_seed := 0
@@ -36,7 +38,11 @@ func begin(place: Vector2) -> bool:
 	var found := {}
 	if not _has_begun:
 		found = await _join(_id_from_page())
-	if found.is_empty():
+	elif not _next.is_empty():
+		found = await _join(_next.next)
+		found.same_map = _next.same_map
+	_next = {}
+	if not found.has("id"):
 		var wanted := { "lat": place.x, "lon": place.y }
 		if place == _last_place:
 			wanted = { "lat": _last_lat, "lon": _last_lon, "after": _last_id }
@@ -56,6 +62,16 @@ func begin(place: Vector2) -> bool:
 ## Joins a game by its id alone, as the game server does. False when there is none.
 func join(wanted: String) -> bool:
 	return read(await _join(wanted))
+
+
+## The next run goes on in this game, unless the player goes to another place.
+static func go_on_to(next: Dictionary) -> void:
+	_next = next if next.get("next") is String and not next.next.is_empty() and next.get("same_map") is bool else {}
+
+
+## Makes a game at the same place with the same map, for everyone in this one.
+func make_next() -> Dictionary:
+	return await _ask(HTTPClient.METHOD_POST, "", JSON.stringify({ "lat": lat, "lon": lon, "after": id }))
 
 
 ## Reads the backend's answer. False when it is not a game.

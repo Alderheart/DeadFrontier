@@ -28,7 +28,12 @@ var kind := Zombie.Kind.MALE
 var clip: String = LYING[0]
 ## Which place this is. See CorpsePlaces.
 var place: Variant
-var target: Player
+## Everyone it can get up for.
+var survivors: Array[Survivor] = []
+## Knows who is in the same building. Without it only walls hide them.
+var town: Town
+## The group it joins. See Horde.
+var group := "corpses"
 ## Whether it can get up, and what decides when.
 var rises := false
 var wake_range := WAKE_RANGE.x
@@ -39,7 +44,7 @@ var _noticed := false
 
 
 func _ready() -> void:
-	add_to_group("corpses")
+	add_to_group(group)
 	var model := ZombieModel.new()
 	model.name = "Visual"
 	model.scale = Vector3.ONE * ZombieModel.SCALE
@@ -51,7 +56,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if target == null or target.health <= 0.0:
+	if not survivors.any(func(one: Survivor) -> bool: return one.is_alive()):
 		return
 	if _noticed:
 		wake_delay -= delta
@@ -62,13 +67,14 @@ func _physics_process(delta: float) -> void:
 	_next_look -= delta
 	if _next_look <= 0.0:
 		_next_look = LOOK_INTERVAL
-		_noticed = _player_is_near()
+		_noticed = survivors.any(_is_near)
 
 
-## Hidden bodies are in a dark building or on another floor.
-func _player_is_near() -> bool:
-	if not visible or global_position.distance_to(target.global_position) > wake_range:
+func _is_near(one: Survivor) -> bool:
+	if not one.is_alive() or global_position.distance_to(one.global_position) > wake_range:
+		return false
+	if town and not town.together(global_position, one.global_position):
 		return false
 	var up := Vector3.UP * Zombie.EYES
-	var query := PhysicsRayQueryParameters3D.create(global_position + up, target.global_position + up, Zombie.WALL_MASK)
+	var query := PhysicsRayQueryParameters3D.create(global_position + up, one.global_position + up, Zombie.WALL_MASK)
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
