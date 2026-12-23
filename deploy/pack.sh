@@ -13,7 +13,7 @@ cp -r frontend/build/web "$stage/web"
 git archive HEAD backend | tar -x -C "$stage"
 # The admin site shows them, and a build has no other copy outside the game's own package.
 mkdir -p "$stage/backend/admin/icons"
-cp frontend/guns/*.png frontend/items/*.png "$stage/backend/admin/icons/"
+cp frontend/guns/*.png frontend/items/*.png frontend/gear/*.png "$stage/backend/admin/icons/"
 echo "$build $commit" > "$stage/web/build.txt"
 tar -czf "$out/dead-frontier.tar.gz" -C "$stage" web backend
 echo "$build $(sha256sum "$out/dead-frontier.tar.gz" | cut -d' ' -f1)" > "$out/latest.txt"

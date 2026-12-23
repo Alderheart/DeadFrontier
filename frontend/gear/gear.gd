@@ -4,16 +4,58 @@ extends Item
 ## keeps them when it is taken off. To add another, make a new .tres file in gear/.
 
 @export_enum("backpack", "vest", "jacket", "shirt", "pants") var worn_as := "backpack"
-## The cells of room it brings, across and down.
-@export var room := Vector2i(2, 2)
+## The room it brings, in cells: across and down, and where. Pockets do not connect,
+## even side by side, so nothing can lie across two of them.
+@export var pockets: Array[Rect2i] = []
+## How each new piece gets its color: from `colors`, somewhere between two that are
+## next to each other, or one of them made a little lighter or darker. Or any color
+## at all. Its icon and model must be pale to take it.
+@export_enum("none", "between", "near", "any") var dye := "none"
+@export var colors: Array[Color] = []
+
+@export_group("Also in the backend")
+## How much less damage the player takes while wearing it, in percent.
+@export var protection := 0.0
 
 ## What is in it: the top left cell of each thing -> the thing. Changed by Belongings.
 var contents: Dictionary[Vector2i, Item] = {}
 
 
-## True when something this large would not stick out.
+func dye_it() -> void:
+	match dye:
+		"between":
+			var along := randf() * (colors.size() - 1)
+			var first := mini(int(along), colors.size() - 2)
+			tint = colors[first].lerp(colors[first + 1], along - first)
+		"near":
+			var color: Color = colors.pick_random()
+			var change := randf_range(-0.12, 0.12)
+			tint = color.lightened(change) if change > 0.0 else color.darkened(-change)
+		"any":
+			tint = Color.from_hsv(randf(), randf_range(0.0, 0.8), randf_range(0.25, 1.0))
+
+
+## Takes over the backend's stats. Anything missing or senseless is left as it is.
+func use_stats(stats: Dictionary) -> void:
+	if stats.get("name") is String and not stats.name.is_empty():
+		name = stats.name
+	if stats.get("protection") is float:
+		protection = clampf(stats.protection, 0.0, 100.0)
+
+
+## True when something this large would lie in one pocket.
 func encloses(corner: Vector2i, extent: Vector2i) -> bool:
-	return Rect2i(Vector2i.ZERO, room).encloses(Rect2i(corner, extent))
+	return pockets.any(func(pocket: Rect2i) -> bool: return pocket.encloses(Rect2i(corner, extent)))
+
+
+## All cells, one pocket after the other.
+func cells_of_room() -> Array[Vector2i]:
+	var found: Array[Vector2i] = []
+	for pocket in pockets:
+		for y in range(pocket.position.y, pocket.end.y):
+			for x in range(pocket.position.x, pocket.end.x):
+				found.append(Vector2i(x, y))
+	return found
 
 
 ## The top left cells of the things that something put here would lie on.

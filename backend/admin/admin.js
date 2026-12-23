@@ -1,10 +1,11 @@
 // The admin page. What can be changed, and how far, comes from the backend
-// (STATS in guns.js, melee.js and zombies.js), so a stat added there shows up
+// (STATS in guns.js, melee.js, gear.js and zombies.js), so a stat added there shows up
 // here by itself.
 'use strict';
 
 const AREAS = [
   { id: 'weapons', label: 'Weapons', lists: ['guns', 'melee'] },
+  { id: 'gear', label: 'Gear', lists: ['gear'] },
   { id: 'zombies', label: 'Zombies', lists: ['zombies'] },
 ];
 // The sections for weapons, by their `type`. One not named here comes last, under its own name.
@@ -76,6 +77,9 @@ const hits = (health, damage) => (damage > 0 ? Math.ceil(health / damage) : '∞
 
 function facts(listId, thing) {
   const now = (stat) => value(thing, stat);
+  if (listId === 'gear') {
+    return list('zombies').things.map((type) => [`Damage from ${type.name}`, tidy(value(type, 'damage') * (1 - now('protection') / 100))]);
+  }
   if (listId === 'zombies') {
     const spread = now('speed_variation') / 100;
     const shares = list('zombies').things.reduce((sum, type) => sum + value(type, 'share'), 0);
