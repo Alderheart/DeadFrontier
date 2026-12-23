@@ -59,6 +59,7 @@ const PLANT_SHADER := preload("res://map/plants/plants.gdshader")
 const PLANTS := preload("res://map/plants/plants.png")
 const STREET_OBJECT_SHADER := preload("res://map/street/street_object.gdshader")
 const STREET_OBJECTS := preload("res://map/street/street_objects.png")
+const POOL_SHADER := preload("res://map/yards/pool.gdshader")
 const CAR_SHADER := preload("res://map/street/car.gdshader")
 const CARS := preload("res://map/street/cars.png")
 const FURNITURE_SHADER := preload("res://map/houses/furniture.gdshader")
@@ -78,6 +79,7 @@ var crown_material := ShaderMaterial.new()
 var darkness_material := ShaderMaterial.new()
 var street_objects_material := ShaderMaterial.new()
 var cars_material := ShaderMaterial.new()
+var yards_material := ShaderMaterial.new()
 ## The zombies' navigation map. Each chunk adds its piece.
 var nav_map := RID()
 ## The same for each floor number, starting with nav_map for the ground.
@@ -169,6 +171,10 @@ func _ready() -> void:
 	driveway.set_shader_parameter("tint", Color(2.3, 2.2, 2.0))
 	street_objects_material.shader = STREET_OBJECT_SHADER
 	street_objects_material.set_shader_parameter("albedo_texture", STREET_OBJECTS)
+	yards_material.shader = STREET_OBJECT_SHADER
+	yards_material.set_shader_parameter("albedo_texture", YardArt.PICTURE)
+	var pools := ShaderMaterial.new()
+	pools.shader = POOL_SHADER
 	cars_material.shader = CAR_SHADER
 	cars_material.set_shader_parameter("albedo_texture", CARS)
 	for level in HouseRules.MAX_FLOORS:
@@ -184,7 +190,7 @@ func _ready() -> void:
 	road_paint.shader = ROAD_PAINT_SHADER
 	_materials = { "walls": walls_material, "darkness": darkness_material, "floors": floors_material, "asphalt": asphalt, "paving": paving,
 			"land": land, "water": water, "trunk": trunk, "crown": crown_material, "sidewalk": sidewalk, "driveway": driveway,
-			"street_objects": street_objects_material, "cars": cars_material, "road_paint": road_paint, "plants": plants,
+			"street_objects": street_objects_material, "cars": cars_material, "road_paint": road_paint, "plants": plants, "yards": yards_material, "pools": pools,
 			"furniture": _closed_materials[0], "rugs": _closed_materials[1] }
 
 	# The ground goes on forever. It is one big square that follows the player.
@@ -468,6 +474,7 @@ func _physics_process(delta: float) -> void:
 	crown_material.set_shader_parameter("player_pos", player_drawn)
 	street_objects_material.set_shader_parameter("player_pos", player_drawn)
 	cars_material.set_shader_parameter("player_pos", player_drawn)
+	yards_material.set_shader_parameter("player_pos", player_drawn)
 
 	_hide_timer -= delta
 	if _hide_timer <= 0.0:

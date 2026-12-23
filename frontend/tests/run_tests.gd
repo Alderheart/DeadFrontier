@@ -15,7 +15,7 @@ func _run() -> void:
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
-			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_outdoors", "test_overture", "test_medical",
+			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
 			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
@@ -674,6 +674,7 @@ func test_same_from_any_start() -> void:
 	var seen_cars: Array[Dictionary] = []
 	var seen_plants: Array[PackedVector2Array] = []
 	var seen_driveways: Array[Dictionary] = []
+	var seen_yards: Array[Dictionary] = []
 	for start: Vector2 in [Vector2(40.7945, -80.1365), Vector2(40.7871, -80.1502), Vector2(40.8302, -80.0903)]:
 		var world := WorldMap.new(start.x, start.y)
 		await world.add_tile(Vector2i(4544, 6155), tile, null, [], { "available": true, "street": rows })
@@ -700,6 +701,10 @@ func test_same_from_any_start() -> void:
 		for garage: Dictionary in world.garages.values():
 			driveways[garage.name] = [garage.door_at - middle, [garage.closed, garage.paint, garage.attached, garage.cars.size()]]
 		seen_driveways.append(driveways)
+		var yards := {}
+		for yard: Dictionary in world.backyards.values():
+			yards[yard.name] = [yard.door_at - middle, [yard.patio.is_empty(), yard.pool.is_empty(), yard.fences.size(), yard.things.size()]]
+		seen_yards.append(yards)
 		var plants := PackedVector2Array()
 		var patch := Rect2(middle, Vector2.ZERO).grow(100.0)
 		for chunk in WorldMap.chunks_in(patch.grow(5.0)):
@@ -729,6 +734,10 @@ func test_same_from_any_start() -> void:
 		var missing := seen_driveways[0].keys().filter(func(tag: Variant) -> bool:
 			return not other.has(tag) or other[tag][1] != seen_driveways[0][tag][1] or other[tag][0].distance_to(seen_driveways[0][tag][0]) > 1.5)
 		check(seen_driveways[0].size() > 150 and missing.size() <= seen_driveways[0].size() / 50, "the same driveways and garages belong to the houses (%d of %d differ)" % [missing.size(), seen_driveways[0].size()])
+	for other in seen_yards.slice(1):
+		var missing := seen_yards[0].keys().filter(func(house: Variant) -> bool:
+			return not other.has(house) or other[house][1] != seen_yards[0][house][1] or other[house][0].distance_to(seen_yards[0][house][0]) > 1.5)
+		check(seen_yards[0].size() > 300 and missing.size() <= seen_yards[0].size() / 50, "the same backyards lie behind the houses (%d of %d differ)" % [missing.size(), seen_yards[0].size()])
 	for other in seen.slice(1):
 		var missing := seen[0].keys().filter(func(tree: int) -> bool: return not other.has(tree) or other[tree].distance_to(seen[0][tree]) > 1.5)
 		# Rounding may tip the odd one that only just fits.
@@ -776,7 +785,7 @@ func lon_lat(world: WorldMap, spot: Vector2) -> Array:
 
 ## Everything solid in an area, by kind, each exactly where it stands.
 func what_stands(world: WorldMap, area: Rect2) -> Dictionary:
-	var found := { "buildings": {}, "walls": {}, "furniture": {}, "sidewalks": {}, "trees": {}, "cars": {}, "street objects": {}, "driveways": {}, "garages": {} }
+	var found := { "buildings": {}, "walls": {}, "furniture": {}, "sidewalks": {}, "trees": {}, "cars": {}, "street objects": {}, "driveways": {}, "garages": {}, "backyards": {} }
 	for id in world.buildings_near(area):
 		found.buildings[world.buildings[id]] = true
 		for wall in world.walls_of(id):
@@ -797,6 +806,9 @@ func what_stands(world: WorldMap, area: Rect2) -> Dictionary:
 		if world.garages.has(id):
 			var garage: Dictionary = world.garages[id]
 			found.garages[[garage.shape, garage.door_at, garage.door_width, garage.closed, garage.paint]] = true
+	for chunk in WorldMap.chunks_in(area):
+		for yard: Dictionary in world.backyards_in(chunk):
+			found.backyards[var_to_str([yard.outline, yard.door_at, yard.patio, yard.pool, yard.fences, yard.things])] = true
 	for tree: Dictionary in world.trees_near(area):
 		found.trees[[tree.at, tree.seed]] = true
 	for car: Dictionary in world.cars_near(area):
@@ -1043,6 +1055,133 @@ func test_garages() -> void:
 	game.free()
 
 
+func test_backyards() -> void:
+	print("Houses that stand alone have backyards")
+	var world := await fixture_world()
+	var yards: Array = world.backyards.values()
+	var houses := range(world.buildings.size()).filter(func(id: int) -> bool: return world.is_house(id)).size()
+	var fenced := yards.filter(func(yard: Dictionary) -> bool: return yard.fences.any(func(fence: Dictionary) -> bool: return fence.kind != "railing"))
+	var porches := yards.filter(func(yard: Dictionary) -> bool: return not yard.patio.is_empty() and yard.patio.porch).size()
+	var patios := yards.filter(func(yard: Dictionary) -> bool: return not yard.patio.is_empty()).size() - porches
+	var pools := yards.filter(func(yard: Dictionary) -> bool: return not yard.pool.is_empty())
+	var gardens := yards.filter(func(yard: Dictionary) -> bool: return yard.things.any(func(thing: Dictionary) -> bool: return thing.kind.begins_with("Garden"))).size()
+	print("     %d for %d houses: %d fences, %d patios, %d porches, %d pools, %d gardens" % [yards.size(), houses, fenced.size(), patios, porches, pools.size(), gardens])
+	check(yards.size() > houses * 0.4 and yards.size() < houses * 0.9, "many houses have one, not all")
+	check(fenced.size() > yards.size() * 0.5 and fenced.size() < yards.size() * 0.9 and patios > 50 and porches > 50 and gardens > 50, "with fences, patios, porches and gardens")
+	check(pools.size() > 20 and pools.size() < yards.size() * 0.3, "and a pool now and then")
+	var in_the_way := 0
+	var no_door := 0
+	var overlapping := 0
+	var loose := 0
+	var overgrown := 0
+	for yard: Dictionary in yards:
+		var room := Geometry2D.offset_polygon(yard.outline, -0.05)
+		for id in world.buildings_near(yard.bounds):
+			in_the_way += int(room.any(func(part: PackedVector2Array) -> bool: return not Geometry2D.intersect_polygons(part, world.buildings[id]).is_empty()))
+		for driveway in world.driveways_near(yard.bounds):
+			in_the_way += int(room.any(func(part: PackedVector2Array) -> bool: return not Geometry2D.intersect_polygons(part, driveway.outline).is_empty()))
+		no_door += int(not world.walls_of(yard.house).any(func(wall: Dictionary) -> bool: return wall.door and wall.door_at.distance_to(yard.door_at) < 1.0 + wall.a.distance_to(wall.b) / 2.0))
+		for chunk in WorldMap.chunks_in(yard.bounds):
+			for other: Dictionary in world.backyards_in(chunk):
+				overlapping += int(other.house != yard.house and room.any(func(part: PackedVector2Array) -> bool: return not Geometry2D.intersect_polygons(part, other.outline).is_empty()))
+		var around := Geometry2D.offset_polygon(yard.outline, 0.3)[0]
+		for part: Array in [[yard.patio, "outline"], [yard.pool, "around"]]:
+			if not part[0].is_empty():
+				loose += int(not Geometry2D.clip_polygons(part[0][part[1]], around).is_empty())
+				for tree: Dictionary in world.trees_near(yard.bounds):
+					overgrown += int(Geometry2D.is_point_in_polygon(tree.at, part[0][part[1]]))
+		for fence: Dictionary in yard.fences:
+			for point: Vector2 in fence.points:
+				loose += int(not Geometry2D.is_point_in_polygon(point, around))
+		for thing: Dictionary in yard.things:
+			loose += int(not Geometry2D.is_point_in_polygon(thing.at, yard.outline))
+	check(in_the_way == 0, "no building or driveway in one (%d)" % in_the_way)
+	check(overlapping == 0, "none overlaps another (%d)" % overlapping)
+	check(no_door == 0, "every one has a door of its house on it (%d do not)" % no_door)
+	check(loose == 0, "everything lies in its own yard (%d do not)" % loose)
+	check(overgrown == 0, "no tree grows on a patio or in a pool (%d)" % overgrown)
+
+	# Zombies must find their way in from the street, by the gate or through the house.
+	var game := await new_game(7, world)
+	var town: Town = game.town
+	var middle := world.tile_rect_of(Vector2i(4544, 6155)).get_center()
+	fenced.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.bounds.get_center().distance_to(middle) < b.bounds.get_center().distance_to(middle))
+	var shut := 0
+	for yard: Dictionary in fenced.slice(0, 8):
+		var spot := open_spot_in(world, yard)
+		# Or else the town takes down again what is far from the player.
+		game.player.position = Vector3(spot.x, 0, spot.y)
+		await town.build_around(spot)
+		await frames(5)
+		var street := world.start_near(world.bounds[yard.house].get_center())
+		shut += int(not spot.is_finite() or not reachable(town, Vector3(street.x, 0, street.y), Vector3(spot.x, 0, spot.y)))
+	check(shut == 0, "zombies can get into fenced ones (%d of 8 are shut)" % shut)
+	var with_pool: Dictionary = pools.filter(func(yard: Dictionary) -> bool: return not yard.fences.is_empty())[0]
+	var pool: Dictionary = with_pool.pool
+	game.player.position = Vector3(pool.middle.x, 0, pool.middle.y) + Vector3.BACK * 20.0
+	await town.build_around(pool.middle)
+	await frames(3)
+	var side: Vector2 = pool.along * (pool.half.x + 1.2)
+	var up := Vector3.UP * 0.5
+	var ray := PhysicsRayQueryParameters3D.create(Vector3(pool.middle.x - side.x, 0, pool.middle.y - side.y) + up, Vector3(pool.middle.x, 0, pool.middle.y) + up, game.player.collision_mask)
+	var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
+	check(world.in_water(pool.middle) and not space.intersect_ray(ray).is_empty(), "nobody walks into a pool")
+	ray.collision_mask = Player.HIT_MASK
+	check(space.intersect_ray(ray).is_empty(), "but bullets fly over it")
+	game.free()
+
+
+## An open spot in a backyard, or INF.
+func open_spot_in(world: WorldMap, yard: Dictionary) -> Vector2:
+	var box: Rect2 = yard.bounds
+	for x in range(1, 12):
+		for y in range(1, 12):
+			var spot := box.position + box.size * Vector2(x, y) / 12.0
+			if Geometry2D.is_point_in_polygon(spot, yard.outline) and world.is_open(spot, 0.9):
+				return spot
+	return Vector2.INF
+
+
+func test_backyard_rules() -> void:
+	print("Backyards lie where they make sense")
+	var house := [Vector2(0, 40), Vector2(24, 18)]
+	var with_one := 0
+	var behind := 0
+	for i in 60:
+		var made := await made_backyards([house], str(i))
+		with_one += made.size()
+		for yard in made:
+			behind += int(yard.door_at.is_equal_approx(Vector2(0, 49)) and yard.bounds.position.y > 48.0)
+	check(with_one > 40 and with_one < 60, "most houses get one, not all (%d of 60)" % with_one)
+	check(behind == with_one, "behind the house, seen from the street (%d)" % behind)
+	var in_row := 0
+	var halfway := 0
+	var pairs := 0
+	for i in 20:
+		in_row += (await made_backyards([[Vector2(-14, 40), Vector2(14, 18)], [Vector2(0, 40), Vector2(14, 18)], [Vector2(14, 40), Vector2(14, 18)]], str(i))).size()
+		var two := await made_backyards([[Vector2(-15, 40), Vector2(20, 18)], [Vector2(15, 40), Vector2(20, 18)]], str(i))
+		if two.size() == 2:
+			pairs += 1
+			halfway += int(two[0].bounds.end.x < 0.01 and two[1].bounds.position.x > -0.01)
+			var along := 0
+			for yard in two:
+				for fence: Dictionary in yard.fences:
+					along += int(fence.points.size() == 2 and absf(fence.points[0].x) < 0.1 and absf(fence.points[1].x) < 0.1 and absf(fence.points[0].y - fence.points[1].y) > 15.0)
+			halfway -= int(along > 1)
+	check(in_row == 0, "townhouses get none (%d)" % in_row)
+	check(pairs > 5 and halfway == pairs, "neighbours share the ground and the fence between them (%d of %d)" % [halfway, pairs])
+
+
+## Like made_driveways().
+func made_backyards(houses: Array, name: String) -> Array[Dictionary]:
+	var lots := await driveway_maker(houses, [], name)
+	var maker := BackyardMaker.new()
+	for garage in lots.garages:
+		lots._world._add_garage(garage)
+	await maker.make(lots._world, lots, Rect2(-300, -300, 600, 600), [])
+	return maker.yards
+
+
 func test_door_clues() -> void:
 	# A 10 x 8 m house (real meters) north of an east-west road.
 	var world := WorldMap.new(40.0, -80.0)
@@ -1208,10 +1347,10 @@ func test_overture() -> void:
 	var plain := WorldMap.new(40.7945, -80.1365)
 	await plain.add_tile(Vector2i(4544, 6155), tile)
 	plain.fixed = true
-	# Without fence data, no fences are made up.
+	# Without fence data, no fences are made up but those around backyards.
 	var made_up := 0
 	for chunk: Vector2i in plain._chunk_areas:
-		made_up += plain.fences_of(chunk).size()
+		made_up += plain.fences_of(chunk).filter(func(fence: Dictionary) -> bool: return not fence.has("made")).size()
 	check(made_up == 0, "with no fence data there are no fences (%d)" % made_up)
 
 	# With Overture: facts for a mapped building, a traced building, a business, a fence.
@@ -1343,7 +1482,7 @@ func test_street_objects() -> void:
 			return t.at.distance_to(o.at) < t.radius))
 	check(hidden.is_empty(), "and no crown hides a sign or light (%d)" % hidden.size())
 	var bare := await fixture_world()
-	check(bare._chunk_objects.is_empty() and bare._chunk_crossings.is_empty(), "without data, none are made up")
+	check(bare._chunk_objects.values().all(func(some: Array) -> bool: return some.all(func(o: Dictionary) -> bool: return not StreetObjects.KINDS.values().has(o.kind))) and bare._chunk_crossings.is_empty(), "without data, none are made up")
 
 	var game := await new_game(7, world)
 	var light: Dictionary = lights[0]

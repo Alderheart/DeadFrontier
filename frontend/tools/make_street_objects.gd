@@ -1,6 +1,7 @@
 extends SceneTree
 ## Makes the street objects in res://map/street/street_objects.glb: traffic lights,
-## stop signs, street lights, bus stops, hydrants, benches and mailboxes. Run:
+## stop signs, street lights, bus stops, hydrants, benches and mailboxes, and the
+## things that stand in backyards. Run:
 ##   tools/godot.sh --script res://tools/make_street_objects.gd
 ##   tools/godot.sh --import
 ##
@@ -25,6 +26,8 @@ const BLUE := ["16294a", "1f3b6b", "2a5190", "3b6bb3"]
 const WOOD := ["4a2f1c", "61402a", "7a5336", "926845"]
 const CONCRETE := ["5b5953", "716e67", "86837b", "9a978f"]
 const GLASS := ["8fb3bd", "b2d0d6"]
+const LEAVES := ["22401c", "2f5a26", "3f7431", "569040"]
+const SOIL := ["2c1e14", "3a281b", "4a3424"]
 const LAMP := ["c9b98a", "e6d8a8", "f5ecc8"]
 
 const LETTERS := {
@@ -67,6 +70,8 @@ func _init() -> void:
 	var objects := {
 		"TrafficLight": _traffic_light, "StopSign": _stop_sign, "StreetLight": _street_light, "BusStop": _bus_stop,
 		"BusShelter": _bus_shelter, "Hydrant": _hydrant, "Bench": _bench, "Mailbox": _mailbox,
+		"PatioTable": _patio_table, "PoolLadder": _pool_ladder, "GardenGreens": _garden.bind("greens"),
+		"GardenTomatoes": _garden.bind("tomatoes"), "GardenFlowers": _garden.bind("flowers"),
 	}
 	for object: String in objects:
 		names.append(object)
@@ -378,6 +383,91 @@ func _mailbox(s: Sculptor) -> void:
 	s.loft(rings, body)
 	# The pull-down door's handle and its lip.
 	_bar(s, Vector3(-0.2, 1.06, -0.30), Vector3(0.2, 1.06, -0.30), 0.05, 0.07, _plain(STEEL, 0.7))
+
+
+# --- In backyards ---
+
+## A round table, or as round as eight sides make it, with four chairs. One has been
+## knocked askew.
+func _patio_table(s: Sculptor) -> void:
+	var iron := _metal(DARK_STEEL, 0.6, 0.12, 0.8)
+	_turned(s, [[0.0, 0.26], [0.05, 0.24], [0.08, 0.06], [0.7, 0.05]], iron)
+	var top := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.y > 0.5 and maxf(maxf(absf(p.x), absf(p.z)), (absf(p.x) + absf(p.z)) * 0.72) < 0.1:
+			return _shade(DARK_STEEL, 0.2, noise)
+		return _planks(WOOD, 0.45).call(p, n, noise)
+	_turned(s, [[0.7, 0.58], [0.78, 0.62]], top)
+	for i in 4:
+		var from := s.mark()
+		for x: float in [-0.2, 0.2]:
+			_bar(s, Vector3(x, 0, -0.2), Vector3(x, 0.42, -0.18), 0.05, 0.05, iron)
+			_bar(s, Vector3(x, 0, 0.22), Vector3(x, 0.95, 0.27), 0.05, 0.05, iron)
+		_bar(s, Vector3(0, 0.44, -0.23), Vector3(0, 0.44, 0.23), 0.5, 0.06, _planks(WOOD, 0.4))
+		for y: float in [0.66, 0.86]:
+			_bar(s, Vector3(-0.23, y, 0.25), Vector3(0.23, y, 0.25), 0.05, 0.13, _planks(WOOD, 0.45))
+		var askew := 0.5 if i == 1 else 0.0
+		s.transform_from(from, Transform3D(Basis(Vector3.UP, i * PI / 2.0), Vector3.ZERO) * Transform3D(Basis(Vector3.UP, askew), Vector3(0.0, 0.0, 0.88 + askew * 0.1)))
+
+
+## Two bent rails and the top steps, at the edge of a pool. The water is behind it.
+func _pool_ladder(s: Sculptor) -> void:
+	var steel := _plain(STEEL, 0.85)
+	for x: float in [-0.3, 0.3]:
+		_bar(s, Vector3(x, 0, -0.45), Vector3(x, 0.72, -0.4), 0.07, 0.07, steel)
+		_bar(s, Vector3(x, 0.7, -0.42), Vector3(x, 0.86, -0.15), 0.07, 0.07, steel)
+		_bar(s, Vector3(x, 0.86, -0.17), Vector3(x, 0.66, 0.14), 0.07, 0.07, steel)
+		_bar(s, Vector3(x, 0.7, 0.13), Vector3(x, 0.02, 0.17), 0.07, 0.07, steel)
+	_bar(s, Vector3(-0.3, 0.14, 0.17), Vector3(0.3, 0.14, 0.17), 0.14, 0.05, steel)
+
+
+## A raised bed of planks with rows of something growing in it, a little gone wild.
+func _garden(s: Sculptor, what: String) -> void:
+	var side := _planks(WOOD, 0.35)
+	for z: float in [-0.56, 0.56]:
+		_bar(s, Vector3(-1.3, 0.17, z), Vector3(1.3, 0.17, z), 0.08, 0.34, side)
+	for x: float in [-1.26, 1.26]:
+		_bar(s, Vector3(x, 0.17, -0.56), Vector3(x, 0.17, 0.56), 0.08, 0.34, side)
+	var soil := PackedVector3Array([Vector3(-1.24, 0.27, -0.54), Vector3(1.24, 0.27, -0.54), Vector3(1.24, 0.27, 0.54), Vector3(-1.24, 0.27, 0.54)])
+	s.face(soil, Vector3.ZERO, func(p: Vector3, _n: Vector3, noise: float) -> Color: return _shade(SOIL, 0.35 + 0.3 * float(fposmod(p.z, 0.36) < 0.18), noise, 0.6))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(what)
+	match what:
+		"greens":
+			for i in 12:
+				_leafy(s, Vector3(-1.02 + (i % 6) * 0.41, 0.26, -0.27 + (i / 6) * 0.54), rng.randf_range(0.2, 0.27), rng)
+		"tomatoes":
+			for i in 6:
+				var foot := Vector3(-0.85 + (i % 3) * 0.85, 0.26, -0.27 + (i / 3) * 0.54)
+				var height := rng.randf_range(0.75, 1.05)
+				_bar(s, foot, foot + Vector3(0, height + 0.12, 0), 0.04, 0.04, _plain(WOOD, 0.7))
+				var fruit := func(p: Vector3, n: Vector3, noise: float) -> Color:
+					return _shade(RED, 0.8, noise) if _blotch(p, 22.0, 6.0) > 0.68 else _shade(LEAVES, 0.45 + n.y * 0.25, noise, 0.5)
+				_turned(s, [[0.32, 0.1], [0.45, 0.2], [0.26 + height * 0.7, 0.17], [0.26 + height, 0.04]], fruit, Vector2(foot.x, foot.z))
+		"flowers":
+			var petals := [["b8872a", "dcae3c", "f0cf62"], ["8a2f4a", "b8496a", "d77a94"], ["c9c8c0", "e2e1da", "f2f1ea"], ["6a4a94", "8c6bb8", "ad92d2"]]
+			for i in 12:
+				var foot := Vector3(-1.05 + (i % 6) * 0.42 + rng.randf_range(-0.05, 0.05), 0.26, -0.27 + (i / 6) * 0.54 + rng.randf_range(-0.08, 0.08))
+				var height := rng.randf_range(0.25, 0.5)
+				# Four leaves drawn to a stem, and the petals an open cup on it.
+				var stem := foot + Vector3(0, height, 0)
+				s.spike(_square(foot, 0.13), stem, NONE, _plain(LEAVES, 0.5, 0.5))
+				var colors: Array = petals[rng.randi() % petals.size()]
+				s.spike(_square(stem + Vector3(0, 0.04, 0), 0.14), stem - Vector3(0, 0.12, 0), NONE, _plain(colors, 0.6, 0.6))
+
+
+## Four corners level around a spot.
+static func _square(middle: Vector3, half: float) -> PackedVector3Array:
+	return PackedVector3Array([middle + Vector3(half, 0, 0), middle + Vector3(0, 0, half), middle + Vector3(-half, 0, 0), middle + Vector3(0, 0, -half)])
+
+
+## A few pointed leaves leaning out from one foot.
+func _leafy(s: Sculptor, foot: Vector3, size: float, rng: RandomNumberGenerator) -> void:
+	var turn := rng.randf() * TAU
+	for i in 5:
+		var out := Vector3.FORWARD.rotated(Vector3.UP, turn + TAU * i / 5.0)
+		var side := out.cross(Vector3.UP) * size * 0.35
+		s.spike(PackedVector3Array([foot + out * size * 0.25 + side, foot + out * size * 0.25 - side, foot + Vector3(0, size * 0.7, 0)]),
+				foot + out * size + Vector3(0, size * 0.8, 0), NONE, _plain(LEAVES, 0.5, 0.5))
 
 
 # --- Saving ---

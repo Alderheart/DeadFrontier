@@ -1,8 +1,11 @@
 class_name StreetObjects
 extends RefCounted
 ## Traffic lights, stop signs, street lights, bus stops, hydrants, benches,
-## mailboxes and crosswalks, placed from the map data. Nothing is made up: each
+## mailboxes and crosswalks, placed from the map data. Nothing here is made up: each
 ## one comes from a point in Overture's data (see backend/overture.js).
+##
+## The things in backyards are drawn and bumped into in the same way, so that a chunk
+## draws them all at once. BackyardMaker makes those up.
 ##
 ## The data marks lights, stop signs and crosswalks as points in the middle of
 ## the road, sometimes one for a whole junction and sometimes one for each way
@@ -27,10 +30,16 @@ const SOLIDS := {
 	"Hydrant": [[Vector2.ZERO, Vector2(0.24, 0.24), 0.9]],
 	"Bench": [[Vector2.ZERO, Vector2(0.95, 0.34), 0.9]],
 	"Mailbox": [[Vector2.ZERO, Vector2(0.34, 0.32), 1.3]],
+	"PatioTable": [[Vector2.ZERO, Vector2(1.2, 1.2), 0.8]],
+	"PoolLadder": [[Vector2.ZERO, Vector2(0.4, 0.2), 0.9]],
+	"GardenGreens": [[Vector2.ZERO, Vector2(1.3, 0.6), 0.6]],
+	"GardenTomatoes": [[Vector2.ZERO, Vector2(1.3, 0.6), 0.6]],
+	"GardenFlowers": [[Vector2.ZERO, Vector2(1.3, 0.6), 0.6]],
 }
 ## How far each reaches from its middle, for keeping them apart.
 const REACH := {
 	"TrafficLight": 0.35, "StopSign": 0.35, "StreetLight": 0.3, "BusStop": 0.35, "BusShelter": 1.9, "Hydrant": 0.35, "Bench": 1.0, "Mailbox": 0.5,
+	"PatioTable": 1.4, "PoolLadder": 0.5, "GardenGreens": 1.45, "GardenTomatoes": 1.45, "GardenFlowers": 1.45,
 }
 ## How far each stands back from the road's edge. World units.
 const KERB_GAP := {
@@ -41,7 +50,7 @@ const WALL_GAP := {
 	"TrafficLight": 0.4, "StopSign": 0.3, "StreetLight": 0.4, "BusStop": 0.3, "BusShelter": 2.3, "Hydrant": 0.4, "Bench": 1.6, "Mailbox": 1.6,
 }
 ## Kinds low enough to stand under the leaves of a tree.
-const LOW: Array[String] = ["Hydrant", "Bench", "Mailbox"]
+const LOW: Array[String] = ["Hydrant", "Bench", "Mailbox", "PatioTable", "PoolLadder", "GardenGreens", "GardenTomatoes", "GardenFlowers"]
 ## Things marked within this of a street's edge go in the strip of grass beside
 ## it, since that is where the sidewalk is drawn. See WorldMap._beside_street().
 const SIDEWALK_EDGE := 8.4
