@@ -1,5 +1,5 @@
 class_name Player
-extends CharacterBody3D
+extends Survivor
 
 signal health_changed(health: float, max_health: float)
 signal died
@@ -586,6 +586,10 @@ func _zombie_on_stairs() -> Zombie:
 				and (best == null or ahead < (best.global_position - global_position).length()):
 			best = zombie
 	return best
+
+
+func is_alive() -> bool:
+	return health > 0.0
 
 
 ## A hit lands on a part of the body by chance, or on the one given.

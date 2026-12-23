@@ -4,19 +4,6 @@ extends Node3D
 ## player. Everything random comes from the run's seed, so a seed replays a run
 ## on the same map.
 
-const ZOMBIE := preload("res://zombies/zombie.tscn")
-## From the middle of the view. Far enough to be past the corners of a wide phone.
-const MIN_SPAWN_DISTANCE := 26.0
-## Indoors they are out of sight, so they may be closer.
-const MIN_INDOOR_DISTANCE := 10.0
-## Zombies waiting in each built chunk, outdoors, on average. The part after the
-## point is the chance of one more.
-const OUTDOOR_ZOMBIES := 1.65
-## The chance that each floor of a building with a door has a zombie on it.
-const INDOOR_CHANCE := 0.44
-## No more than this many at once, so a phone keeps up.
-const MAX_ZOMBIES := 50
-
 enum State { PLAYING, DEAD }
 
 ## 0 takes the seed of the backend's game, or a random one without a backend.
@@ -35,11 +22,7 @@ static var _last_world: WorldMap
 
 var rng := RandomNumberGenerator.new()
 var state := State.PLAYING
-## Chunks that have had their zombies put in. Leaving a chunk empties it, so
-## coming back finds it filled again.
-var populated := {}
-## Places of dead zombies that got up. They are not found lying there again.
-var risen := {}
+var horde := Horde.new()
 var _restarting := false
 var started := false
 var settings: SettingsMenu
@@ -137,12 +120,14 @@ func _ready() -> void:
 	hud.hotbar.player = player
 	hud.inventory.hotbar = hud.hotbar
 	hud.inventory.player = player
-	town.chunk_built.connect(_populate)
-	town.chunk_freed.connect(_empty)
-	var built: Array = town.chunks.keys()
-	built.sort()
-	for chunk: Vector2i in built:
-		_populate(chunk)
+	horde.name = "Horde"
+	horde.town = town
+	horde.run_seed = run_seed
+	horde.survivors.append(player)
+	horde.place = self
+	horde.view_shift = camera_rig.view_shift
+	add_child(horde)
+	horde.begin()
 	if not player.touch_mode:
 		hud.key_help.show()
 		get_tree().create_timer(20.0).timeout.connect(hud.key_help.hide)
@@ -228,13 +213,7 @@ func _go_to(lat: float, lon: float, _place: String) -> void:
 
 
 func _clear_zombies() -> void:
-	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
-		# Without bodies, since dozens falling at once would stall a phone.
-		zombie.queue_free()
-	# Those that would have got up are now as dead as the rest.
-	for corpse: Corpse in get_tree().get_nodes_in_group("corpses"):
-		corpse.rises = false
-		corpse.set_physics_process(false)
+	horde.clear()
 
 
 func _give_item(item: Item) -> void:
@@ -324,115 +303,15 @@ func _fit_screen() -> void:
 	# In the middle of what the sidebars leave free.
 	var free := 1.0 - settings.covered() / touch.size.x if settings else 1.0
 	camera_rig.place_player(touch.player_at() * free)
+	horde.view_shift = camera_rig.view_shift
 	if player.touch_mode:
 		hud.key_help.hide()
-
-
-## Puts zombies in a newly built chunk: a few outdoors, out of the player's
-## sight, and some waiting in dark buildings.
-func _populate(chunk: Vector2i) -> void:
-	if populated.has(chunk) or state == State.DEAD:
-		return
-	populated[chunk] = true
-	var chunk_rng := RandomNumberGenerator.new()
-	chunk_rng.seed = hash([run_seed, chunk])
-	var spots: Array[Vector3] = []
-	var outdoors := int(OUTDOOR_ZOMBIES) + int(chunk_rng.randf() < fmod(OUTDOOR_ZOMBIES, 1.0))
-	for attempt in outdoors * 6:
-		var spot := town.open_point_in(chunk_rng, chunk)
-		if spot.is_finite() and _out_of_view(spot):
-			spots.append(spot)
-			if spots.size() == outdoors:
-				break
-	for id in world.buildings_in(chunk):
-		if world.owners[id] != chunk or not world.has_door(id) or town.contains(id, player.global_position, 2.0):
-			continue
-		var plan := world.plan_of(id)
-		for level in plan.levels.size() if plan else 1:
-			if chunk_rng.randf() >= INDOOR_CHANCE:
-				continue
-			var spot := town.point_inside(chunk_rng, id, level)
-			if spot.is_finite() and spot.distance_to(player.global_position) >= MIN_INDOOR_DISTANCE:
-				spots.append(spot)
-	var room := MAX_ZOMBIES - get_tree().get_nodes_in_group("zombies").size()
-	for spot in spots.slice(0, maxi(room, 0)):
-		_spawn_zombie(spot, chunk_rng)
-	for place in CorpsePlaces.in_chunk(town, chunk):
-		_lay_corpse(place)
-
-
-## Puts a dead zombie at one of CorpsePlaces, and decides whether it can get up.
-func _lay_corpse(place: Dictionary) -> void:
-	if risen.has(place.place):
-		return
-	var corpse := Corpse.new()
-	corpse.place = place.place
-	corpse.clip = place.clip
-	corpse.position = Vector3(place.at.x, place.level * HousePlan.FLOOR_HEIGHT, place.at.y)
-	corpse.rotation.y = place.turn
-	corpse.target = player
-	var fate: RandomNumberGenerator = place.luck
-	corpse.kind = Zombie.random_kind(fate)
-	# Never right where the run starts, before the player has looked around.
-	corpse.rises = fate.randf() < Corpse.RISE_CHANCE and corpse.position.distance_to(player.global_position) > MIN_INDOOR_DISTANCE
-	corpse.wake_range = fate.randf_range(Corpse.WAKE_RANGE.x, Corpse.WAKE_RANGE.y)
-	corpse.wake_delay = fate.randf_range(Corpse.WAKE_DELAY.x, Corpse.WAKE_DELAY.y)
-	corpse.woke.connect(_raise)
-	corpse.visible = town.shows(corpse.position)
-	add_child(corpse)
-
-
-## Swaps a corpse for a zombie in the same pose, which gets up.
-func _raise(corpse: Corpse) -> void:
-	risen[corpse.place] = true
-	var fate := PlaceSeed.rng([run_seed, corpse.place], "risen")
-	_spawn_zombie(corpse.position, fate, corpse)
-	corpse.queue_free()
-	corpse.hide()
-
-
-## True when a spot outdoors is too far away to be on screen. The player is not
-## always drawn in the middle, so it also measures from the middle of the view.
-func _out_of_view(spot: Vector3) -> bool:
-	var middle := player.global_position + Vector3.LEFT * camera_rig.view_shift
-	return minf(spot.distance_to(player.global_position), spot.distance_to(middle)) >= MIN_SPAWN_DISTANCE
-
-
-## Takes away the zombies in a chunk left behind. Chasing ones follow on.
-func _empty(chunk: Vector2i) -> void:
-	populated.erase(chunk)
-	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
-		if zombie.state != Zombie.State.CHASING and WorldMap.chunk_of(Vector2(zombie.global_position.x, zombie.global_position.z)) == chunk:
-			zombie.queue_free()
-	for corpse: Corpse in get_tree().get_nodes_in_group("corpses"):
-		if WorldMap.chunk_of(Vector2(corpse.position.x, corpse.position.z)) == chunk:
-			corpse.queue_free()
 
 
 ## The backend's stats can arrive once the run is under way.
 func _use_stats() -> void:
 	player.refresh_gun()
 	get_tree().call_group("zombies", "refresh_type")
-
-
-## Of a kind of its own, or getting up as `corpse` if given.
-func _spawn_zombie(at: Vector3, from: RandomNumberGenerator, corpse: Corpse = null) -> void:
-	var zombie: Zombie = ZOMBIE.instantiate()
-	zombie.target = player
-	zombie.town = town
-	zombie.pace = from.randf_range(-1.0, 1.0)
-	zombie.kind = Zombie.random_kind(from)
-	zombie.walk = from.randi() % ZombieModel.WALKS.size()
-	zombie.run_luck = from.randf()
-	if corpse:
-		zombie.kind = corpse.kind
-		zombie.rises_with = corpse.clip
-		zombie.rises_facing = corpse.rotation.y
-	zombie.position = at
-	# From the first frame, or it would be seen for a moment in a closed building.
-	zombie.visible = town.shows(at)
-	add_child(zombie)
-	zombie.reset_physics_interpolation()
 
 
 func _on_player_died() -> void:

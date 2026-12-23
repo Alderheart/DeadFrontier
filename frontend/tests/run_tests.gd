@@ -298,7 +298,7 @@ func test_house() -> void:
 	var inside := func(z: Zombie) -> bool: return town.building_at(z.global_position) == 0
 	var indoors := get_nodes_of_type(game).filter(inside)
 	var rng := RandomNumberGenerator.new()
-	game._spawn_zombie(town.point_inside(rng, 0), rng)
+	game.horde.spawn(town.point_inside(rng, 0), rng)
 	indoors = get_nodes_of_type(game).filter(inside)
 	check(not indoors.is_empty(), "zombies can wait in the house")
 	check(town.active_building == -1 and town.reveal_amount() == 0.0, "the house starts dark")
@@ -399,7 +399,7 @@ func test_camera_tilt() -> void:
 	for x in range(-60, 61):
 		for z in range(-60, 61):
 			var spot := player.global_position + Vector3(x, 0, z)
-			if game._out_of_view(spot) and not camera.is_position_behind(spot) and root.get_visible_rect().has_point(camera.unproject_position(spot)):
+			if game.horde.out_of_view(spot) and not camera.is_position_behind(spot) and root.get_visible_rect().has_point(camera.unproject_position(spot)):
 				seen += 1
 	check(seen == 0, "and zombies are not placed in view (%d spots)" % seen)
 
@@ -2108,7 +2108,7 @@ func test_furnished_house() -> void:
 	zombie.global_position = town.point_inside(RandomNumberGenerator.new(), id, 1)
 	await frames(10)
 	check(not zombie.visible, "and a zombie up there does not show")
-	game._spawn_zombie(zombie.global_position, RandomNumberGenerator.new())
+	game.horde.spawn(zombie.global_position, RandomNumberGenerator.new())
 	var newcomer: Zombie = get_nodes_in_group("zombies")[-1]
 	check(not newcomer.visible, "not even in the frame it appears")
 	newcomer.free()
@@ -3293,19 +3293,19 @@ func test_landscape() -> void:
 func test_zombies_fill_the_map() -> void:
 	var game := await new_game()
 	var town: Town = game.town
-	check(game.populated.size() == town.chunks.size(), "every built chunk gets its zombies")
+	check(game.horde.populated.size() == town.chunks.size(), "every built chunk gets its zombies")
 	var player_at: Vector3 = game.player.global_position
 	var outdoors := get_nodes_of_type(game).filter(func(z: Zombie) -> bool: return town.building_at(z.global_position) < 0)
-	check(outdoors.all(func(z: Zombie) -> bool: return z.global_position.distance_to(player_at) >= game.MIN_SPAWN_DISTANCE - 0.01), "none appear in sight of the player")
+	check(outdoors.all(func(z: Zombie) -> bool: return z.global_position.distance_to(player_at) >= Horde.MIN_SPAWN_DISTANCE - 0.01), "none appear in sight of the player")
 	check(not game.hud.has_node("Status") and not game.hud.has_node("Health"), "no wave, zombie or kill counters")
 	# Leaving a chunk takes its waiting zombies away; coming back fills it again.
 	var chunk: Vector2i = town.chunks.keys()[0]
 	var in_chunk := func() -> int: return get_nodes_of_type(game).filter(func(z: Zombie) -> bool: return not z.is_queued_for_deletion() and WorldMap.chunk_of(Vector2(z.global_position.x, z.global_position.z)) == chunk).size()
 	var before: int = in_chunk.call()
-	game._empty(chunk)
-	check(in_chunk.call() == 0 and not game.populated.has(chunk), "a chunk left behind is emptied")
+	game.horde.empty(chunk)
+	check(in_chunk.call() == 0 and not game.horde.populated.has(chunk), "a chunk left behind is emptied")
 	await frames(1)
-	game._populate(chunk)
+	game.horde.populate(chunk)
 	check(in_chunk.call() == before, "and filled again on the way back (%d)" % before)
 	game.free()
 
@@ -3679,7 +3679,7 @@ func test_tap_to_shoot() -> void:
 	for x in range(-60, 61):
 		for z in range(-60, 61):
 			var spot := player.global_position + Vector3(x, 0, z)
-			if game._out_of_view(spot) and Rect2(Vector2.ZERO, screen).grow(-20.0).has_point(camera.unproject_position(spot)) and not camera.is_position_behind(spot):
+			if game.horde.out_of_view(spot) and Rect2(Vector2.ZERO, screen).grow(-20.0).has_point(camera.unproject_position(spot)) and not camera.is_position_behind(spot):
 				seen += 1
 	check(seen == 0, "zombies are not placed in view on the wide side (%d spots)" % seen)
 
@@ -3854,7 +3854,7 @@ func test_zombie_kinds() -> void:
 	var runners := 0
 	var others := 0
 	for i in 700:
-		game._spawn_zombie(Vector3(999, 0, 999), rng)
+		game.horde.spawn(Vector3(999, 0, 999), rng)
 		var zombie: Zombie = game.get_child(-1)
 		seen[[zombie.kind, zombie.walk]] = true
 		if zombie.kind in strong:
@@ -4665,7 +4665,7 @@ func test_turning() -> void:
 
 	# Shots go where the player aims at once, and the gun gets there right after.
 	var zombie_at := player.global_position + Vector3(4, 0, 0)
-	game._spawn_zombie(zombie_at, RandomNumberGenerator.new())
+	game.horde.spawn(zombie_at, RandomNumberGenerator.new())
 	var zombie: Zombie = get_nodes_in_group("zombies")[-1]
 	zombie.set_physics_process(false)
 	zombie.max_health = 1.0e6
@@ -4689,7 +4689,7 @@ func test_turning() -> void:
 
 ## Spawns a zombie at a spot and kills it with a shot from the player's gun.
 func shoot_dead(game: Node3D, at: Vector3, power: float) -> Ragdoll:
-	game._spawn_zombie(at, RandomNumberGenerator.new())
+	game.horde.spawn(at, RandomNumberGenerator.new())
 	var zombie: Zombie = get_nodes_in_group("zombies")[-1]
 	await frames(2)
 	zombie.health = 1.0
@@ -4763,7 +4763,7 @@ func test_ragdoll_limits() -> void:
 	var knees_wrong := 0
 	var elbows_wrong := 0
 	for i in Ragdoll.MAX_BODIES + 5:
-		game._spawn_zombie(Vector3(-20 + i % 5 * 3, 0, 20 + i / 5 * 3), rng)
+		game.horde.spawn(Vector3(-20 + i % 5 * 3, 0, 20 + i / 5 * 3), rng)
 		var zombie: Zombie = get_nodes_in_group("zombies")[-1]
 		var way := Vector3.FORWARD.rotated(Vector3.UP, i * 1.3)
 		zombie.take_damage(1000.0, way * (2.0 + i % 4 * 3.0), zombie.global_position + Vector3.UP * 1.4)
@@ -4811,7 +4811,7 @@ func test_ragdolls_on_stairs() -> void:
 			zombie.free()
 		for spot: Vector2 in [middle, top]:
 			var height := HousePlan.FLOOR_HEIGHT * (0.5 if spot == middle else 1.0)
-			game._spawn_zombie(Vector3(spot.x, height, spot.y), rng)
+			game.horde.spawn(Vector3(spot.x, height, spot.y), rng)
 			var zombie: Zombie = get_nodes_in_group("zombies")[-1]
 			var before := Time.get_ticks_usec()
 			zombie.take_damage(1000.0, Vector3(2, 0, 1), zombie.global_position + Vector3.UP * 1.4)
@@ -4880,7 +4880,7 @@ func test_corpse_places() -> void:
 	var rising := corpses.filter(func(c: Corpse) -> bool: return c.rises)
 	check(not rising.is_empty() and rising.size() < corpses.size(), "some of them can get up (%d of %d)" % [rising.size(), corpses.size()])
 	var chunk := WorldMap.chunk_of(Vector2(corpses[0].position.x, corpses[0].position.z))
-	game._empty(chunk)
+	game.horde.empty(chunk)
 	check(corpses[0].is_queued_for_deletion(), "a chunk left behind loses its corpses")
 	game.free()
 
@@ -4890,9 +4890,9 @@ func lay_corpse(game: Node3D, at: Vector3, clip: String, rises: bool) -> Corpse:
 	corpse.clip = clip
 	corpse.place = [at, clip]
 	corpse.position = at
-	corpse.target = game.player
+	corpse.survivors = game.horde.survivors
 	corpse.rises = rises
-	corpse.woke.connect(game._raise)
+	corpse.woke.connect(game.horde.raise)
 	game.add_child(corpse)
 	return corpse
 
