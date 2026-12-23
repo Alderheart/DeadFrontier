@@ -20,6 +20,15 @@ const RANGE := 30.0
 ## How high the model holds the gun.
 const MUZZLE_HEIGHT := 1.6
 const HIT_MASK := 0b101 # world and zombies
+## Seen through the player's eyes. Shots that go up or down also stop at the floors of buildings.
+const EYE_HEIGHT := 1.9
+const EYES_HIT_MASK := HIT_MASK | 0b1000
+## The furthest the head tilts up and down, in radians.
+const MOST_PITCH := 1.45
+## With thumbs, a shot that would pass this close to a zombie hits it, in degrees.
+const EYES_ASSIST_DEGREES := 3.5
+## The muzzle flash is this much smaller there, as it is so close.
+const EYES_FLASH := 0.3
 const AIM_ASSIST_DEGREES := 12.0
 ## Enough that a new shot never cuts short a trail still in the air.
 const TRAIL_COUNT := 6
@@ -101,6 +110,15 @@ var mouse_aim := true
 ## True while the hands are at an InteractionMenu. The player then stands still and
 ## cannot attack or reload, but can be hurt.
 var busy := false
+## Seen through the player's own eyes, see FirstPerson. The player then faces where
+## `look` says, and shots go to the crosshair.
+var first_person := false
+## The way the head points, in radians: round, and up from level.
+var look := Vector2.ZERO
+## False while the mouse button is down for something else than shooting.
+var trigger_free := true
+## True while a thumb is on the fire button, which first person has instead of an aim stick.
+var fire_held := false
 ## True while the player sits in a vehicle, which carries them: see Vehicles. They are
 ## not drawn.
 var seated := false:
@@ -211,7 +229,7 @@ func _physics_process(delta: float) -> void:
 		input = Vector2.ZERO
 	# Turn the input by the camera's yaw, so "up" is up on the screen.
 	var camera := get_viewport().get_camera_3d()
-	var yaw := camera.global_rotation.y if camera else 0.0
+	var yaw := look.x if first_person else camera.global_rotation.y if camera else 0.0
 	_update_stagger(delta)
 	_update_sprint(input != Vector2.ZERO, delta)
 	thirst = maxf(thirst - thirst_loss * delta / 60.0, 0.0)
@@ -242,7 +260,11 @@ func _physics_process(delta: float) -> void:
 	model.wear(belongings.outfit())
 
 	var firing := false
-	if touch_mode:
+	if first_person:
+		firing = fire_held if touch_mode else Input.is_action_pressed("shoot") and trigger_free
+		rotation = Vector3(0, look.x, 0)
+		model.pitch = look.y
+	elif touch_mode:
 		# In touch mode every tap also counts as a left click, so ignore "shoot".
 		if held_tap.is_finite():
 			_tap_spot = held_tap
@@ -261,14 +283,14 @@ func _physics_process(delta: float) -> void:
 	else:
 		firing = Input.is_action_pressed("shoot")
 	firing = firing and not is_occupied()
-	if mouse_aim and not touch_mode and not is_occupied() and camera and not is_committed():
+	if mouse_aim and not first_person and not touch_mode and not is_occupied() and camera and not is_committed():
 		var mouse := get_viewport().get_mouse_position()
 		var hit: Variant = _under_screen(mouse, camera)
 		if hit != null:
 			aim_at(hit)
 
 	# The gun stays up a moment after a shot, or a single tap would hardly raise it.
-	model.tracking = not touch_mode
+	model.tracking = first_person or not touch_mode
 	var aiming := firing or (touch_mode and aim_stick != Vector2.ZERO)
 	model.aiming = can_fire and holding_gun and (aiming or _cooldown > -GUN_UP_TIME)
 
@@ -373,6 +395,12 @@ func reload_progress() -> float:
 	return 1.0 - _reload_left / gun.reload_time if is_reloading() else 0.0
 
 
+## Turns the head by this much, seen on the screen: to the right and down.
+func turn_head(by: Vector2) -> void:
+	if is_alive():
+		look = Vector2(wrapf(look.x - by.x, -PI, PI), clampf(look.y - by.y, -MOST_PITCH, MOST_PITCH))
+
+
 func aim_at(point: Vector3) -> void:
 	point.y = global_position.y
 	if point.distance_to(global_position) > 0.1:
@@ -430,11 +458,15 @@ func _aim_along(direction: Vector3) -> void:
 
 
 func shoot() -> void:
-	var from := global_position + Vector3.UP * MUZZLE_HEIGHT
-	var to := _aimed_to(from)
-	# Only sideways: up or down would not show from above.
+	var from := global_position + Vector3.UP * (EYE_HEIGHT if first_person else MUZZLE_HEIGHT)
+	var to := _looked_to(from) if first_person else _aimed_to(from)
 	to = from + (to - from).rotated(Vector3.UP, gun.stray(body.keeps("accuracy")))
-	var query := PhysicsRayQueryParameters3D.create(from, to, HIT_MASK)
+	if first_person:
+		# From above, up or down would not show.
+		to = from + (to - from).rotated(global_basis.x, gun.stray(body.keeps("accuracy")))
+		if to.y < 0.0:
+			to = from.lerp(to, from.y / (from.y - to.y)) # the ground has no collider
+	var query := PhysicsRayQueryParameters3D.create(from, to, EYES_HIT_MASK if first_person else HIT_MASK)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	var zombie: Zombie = null
 	if hit:
@@ -447,12 +479,44 @@ func shoot() -> void:
 			if Blood.current:
 				Blood.current.shot(to, way, gun.power)
 	# The shot is tested from the body, so it cannot start inside a wall, but drawn from the barrel.
-	var muzzle := from.move_toward(to, gun.muzzle_reach())
-	muzzle_flash.flash(muzzle, from.direction_to(to), gun.power)
+	var muzzle := model.muzzle() if first_person else from.move_toward(to, gun.muzzle_reach())
+	muzzle_flash.flash(muzzle, from.direction_to(to), gun.power, EYES_FLASH if first_person else 1.0)
 	_trails[_next_trail].fly(muzzle, to, gun.power)
 	_next_trail = (_next_trail + 1) % TRAIL_COUNT
 	_make_noise(gun.hearing_range)
 	fired.emit(gun, to, zombie)
+
+
+## The same for someone looking through the player's eyes: where the crosshair points,
+## or a zombie right beside it for thumbs, which are imprecise.
+func _looked_to(from: Vector3) -> Vector3:
+	var way := Vector3.FORWARD.rotated(Vector3.RIGHT, look.y).rotated(Vector3.UP, look.x)
+	var to := from + way * RANGE
+	if not touch_mode:
+		return to
+	var space := get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(from, to, EYES_HIT_MASK)
+	var ahead := space.intersect_ray(query)
+	if ahead and ahead.collider is Zombie:
+		return to
+	var best := deg_to_rad(EYES_ASSIST_DEGREES)
+	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
+		# The nearest part of its body to where the shot would pass.
+		var feet := zombie.global_position
+		var away := Vector2(feet.x - from.x, feet.z - from.z).length()
+		if away > RANGE:
+			continue
+		var spot := feet
+		spot.y += clampf(from.y + away * tan(look.y) - feet.y, 0.3, Zombie.LOW_BACK if zombie.kind == Zombie.Kind.CRAWLER else MUZZLE_HEIGHT)
+		var off := way.angle_to(spot - from) - atan2(Zombie.RADIUS, away)
+		if off >= best:
+			continue
+		query.to = spot
+		var between := space.intersect_ray(query)
+		if between and between.collider == zombie:
+			best = off
+			to = from + from.direction_to(spot) * RANGE
+	return to
 
 
 ## Zombies this close, in meters, come to look.
@@ -471,7 +535,7 @@ func _aimed_to(from: Vector3) -> Vector3:
 
 ## Shows where the gun points while the aim stick is pushed, but not far enough to fire.
 func _update_aim_line(firing: bool, delta: float) -> void:
-	if firing or not touch_mode or aim_stick == Vector2.ZERO or not holding_gun or not can_fire:
+	if firing or first_person or not touch_mode or aim_stick == Vector2.ZERO or not holding_gun or not can_fire:
 		_aim_line.hide()
 		return
 	var from := global_position + Vector3.UP * MUZZLE_HEIGHT

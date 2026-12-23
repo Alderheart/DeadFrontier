@@ -119,6 +119,16 @@ It follows the player and looks north. Each frame it asks `Town.sight_angle()` h
 
 So the camera's angle can change at any moment. Work from the camera as it is, as `Player._under_screen()` does, and never assume an angle.
 
+### First person: `first_person.gd`
+
+`FirstPerson` decides when the game is seen through the player's eyes, and sets `first_person` on everything that then works differently: `CameraRig`, `Player`, `PlayerModel`, `Town` and `TouchControls`. It also brings the sky and the haze, which hides where the built streets end. Everything is made for the view from above, so check a new thing in first person too:
+
+- **Buildings** stay whole: only `building_darkness.gdshader` and the furniture still follow the building the player is in. Each chunk has ceilings, which are hidden from above. A shader that fades something with `active_building`, or thins it out over the player, needs a way to stop (`Town.first_person`).
+- **Hiding zombies** is up to the walls, so `Town.shows()` is always true. A zombie is met only once nothing is between it and the camera.
+- **The way the player looks** is `Player.look`, not the camera or the mouse. Thumbs and the mouse both change it through `turn_head()`. Shots start at the eyes instead of the chest; the game server knows nothing of it, and checks them as always.
+- **The arms** are those of the usual model. `PlayerJoints` turns the upper body around the eyes and keeps the head behind them, and `PlayerModel.RAISED` lifts the arms into view for each way of holding something.
+- **The mouse** is caught by a click, as browsers demand, and let go by Escape or a menu.
+
 ### Time of day: `day_clock.gd` and `daylight.gd`
 
 `DayClock` says what hour it is, from the game's seed and how long ago the backend made the game (`age`), so everyone in it has the same time without telling each other. It counts real time, also while the game is paused. It knows nothing of the screen; `Daylight` shows it, by turning the one `Sun` and laying the orange filter under the Hud. The slider in the admin menu changes the time on that screen only.

@@ -299,7 +299,7 @@ func _physics_process(delta: float) -> void:
 	var drawn := player.get_global_transform_interpolated().origin
 	for vehicle in all:
 		# One with someone in it has nobody to show behind it.
-		vehicle.show_player_at(drawn if vehicle.state.driver == null else Vector3(0, -1000, 0))
+		vehicle.show_player_at(drawn if vehicle.state.driver == null else Vector3(0, -1000, 0), player.first_person)
 
 
 func _drive(delta: float) -> void:

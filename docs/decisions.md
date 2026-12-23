@@ -14,6 +14,12 @@ The server could have run the car from the pedals and sent back where it is. The
 
 A physics engine's vehicle with springs and tires was the other way to build it. The ground is flat and has no collider, and one body swept along it costs a phone almost nothing.
 
+## 2026-12-23: First person shows the same world and the same body
+
+Mark asked for a first-person mode for fun. It could have had its own arms and guns fixed to the camera, as most shooters do, but then every new weapon would need a second model and second animations. Instead the camera sits at the eyes of the usual model, whose arms are lifted into view. The cost is that swings, made to be seen from above, partly leave the screen.
+
+Buildings get ceilings, but windows stay pictures on the wall, and a house is only furnished once the player is in it. Low plants still lean towards the north-facing camera, so from the side they look thin.
+
 ## 2026-12-23: The shooter's phone says what was hit, and the server checks it
 
 Phones show zombies a moment late. A server that worked out hits by itself would have to remember where every zombie was and rebuild what each player saw, and would still miss at times where the player saw a hit. Instead the phone says which zombie was hit and where, and the server refuses what cannot be. A cheater can aim perfectly, but cannot shoot through walls, faster than the gun, or harder.

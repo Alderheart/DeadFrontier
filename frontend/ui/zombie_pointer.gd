@@ -24,12 +24,15 @@ func _process(_delta: float) -> void:
 				continue
 			if nearest == null or zombie.global_position.distance_to(from) < nearest.global_position.distance_to(from):
 				nearest = zombie
-		if nearest and not camera.is_position_in_frustum(nearest.global_position):
+		var rig := camera.get_parent() as CameraRig
+		var first_person := rig != null and rig.first_person
+		if nearest and not camera.is_position_in_frustum(nearest.global_position + (Vector3.UP if first_person else Vector3.ZERO)):
 			# Work from the ground, because points behind the camera do not project.
 			var offset := (nearest.global_position - from).rotated(Vector3.UP, -camera.global_rotation.y)
-			var direction := Vector2(offset.x, offset.z * absf(sin(camera.global_rotation.x)))
+			# Through the player's eyes, it points as on a map with ahead at the top.
+			var direction := Vector2(offset.x, offset.z * (1.0 if first_person else absf(sin(camera.global_rotation.x))))
 			# The player is not always drawn in the middle of the screen.
-			var center := camera.unproject_position(from)
+			var center := size / 2.0 if first_person else camera.unproject_position(from)
 			var room := Vector2(size.x - center.x if direction.x > 0.0 else center.x,
 					size.y - center.y if direction.y > 0.0 else center.y) - Vector2.ONE * MARGIN
 			var shrink := minf(room.x / maxf(absf(direction.x), 0.01), room.y / maxf(absf(direction.y), 0.01))

@@ -13,11 +13,12 @@ func _run() -> void:
 	var only := OS.get_cmdline_user_args()
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
+	FirstPerson.wanted = false
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_together", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_crawlers",
-			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
+			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
@@ -3191,7 +3192,10 @@ func test_driving_together() -> void:
 	check(theirs.global_position.distance_to(car.global_position) < 0.01 and server.town.world.parked.size() == 1, "in the same place, for zombies to walk round")
 	player.global_position = vehicles._place_to_stand(car)
 	server.guests[0].pose.at = player.global_position
-	await frames(5)
+	# What the phone said before that can still be on its way, and then it is put back once.
+	await frames(30)
+	check(server.guests[0].pose.at.distance_to(player.global_position) < 0.1, "the player stands beside it")
+	var put_back := link._put_back
 	vehicles.use("enter")
 	await frames(20)
 	check(not player.seated, "nobody gets into a locked car")
@@ -3228,7 +3232,7 @@ func test_driving_together() -> void:
 	Input.action_release("move_up")
 	Input.action_release("move_down")
 	await frames(150)
-	check(car.global_position.distance_to(from) > 5.0 and link._put_back == 0, "it drives without being held up")
+	check(car.global_position.distance_to(from) > 5.0 and link._put_back == put_back, "it drives without being held up")
 	check(theirs.global_position.distance_to(car.global_position) < 0.3 and server.guests[0].body.global_position.distance_to(player.global_position) < 0.3, "and the server has it where it went")
 
 	# Over a zombie of the server's.
@@ -3255,13 +3259,13 @@ func test_driving_together() -> void:
 	cheat.at = guest.pose.at + Vector3(500, 0, 0)
 	server._move(guest, cheat)
 	check(theirs.global_position.distance_to(car.global_position) < 0.3, "a leap across the map is refused")
-	check(await wait_until(func() -> bool: return link._put_back == 1) and player.driving, "and the driver is put back, in the car")
+	check(await wait_until(func() -> bool: return link._put_back == put_back + 1) and player.driving, "and the driver is put back, in the car")
 
 	vehicles.use("leave")
 	check(not player.seated, "getting out needs no waiting")
 	check(await wait_until(func() -> bool: return guest.car == null and server.town.world.parked.size() == 1), "and the server knows")
 	await frames(20)
-	check(link._put_back == 1 and guest.pose.at.distance_to(player.global_position) < 0.1, "where they stand")
+	check(link._put_back == put_back + 1 and guest.pose.at.distance_to(player.global_position) < 0.1, "where they stand")
 
 	# A car someone else drives follows them. Then the server goes away.
 	var told := theirs.tell()
@@ -4173,6 +4177,168 @@ func drag(index: int, at: Vector2) -> void:
 	event.index = index
 	event.position = root.get_final_transform() * at
 	Input.parse_input_event(event)
+
+
+## Goes over to first person, or back, without saving it on this computer.
+func see_first_person(game: Node3D, on := true) -> void:
+	FirstPerson.wanted = on
+	game.first_person.refresh()
+	await frames(3)
+	await process_frame
+
+
+func test_first_person() -> void:
+	var game := await new_game()
+	var player: Player = game.player
+	var camera := root.get_camera_3d()
+	var from_above := camera.global_transform
+	var zombie := keep_one_zombie(game)
+	zombie.set_physics_process(false)
+	zombie.max_health = 1.0e6
+	zombie.health = zombie.max_health
+	player.global_position = Vector3.ZERO
+	await see_first_person(game)
+	check(camera.global_position.distance_to(player.global_position + Vector3.UP * Player.EYE_HEIGHT) < 0.3, "the camera is at the player's eyes")
+	check(game.town.shows(zombie.global_position), "walls hide zombies now, and not the rule for closed buildings")
+
+	player.look = Vector2(-PI / 2.0, 0.0) # east
+	Input.action_press("move_up")
+	await frames(20)
+	Input.action_release("move_up")
+	check(player.global_position.x > 1.0 and absf(player.global_position.z) < 0.1, "up on the keys walks the way the player looks")
+	await frames(10)
+	player.global_position = Vector3.ZERO
+	await frames(3)
+	await process_frame
+	check((-camera.global_basis.z).dot(Vector3.RIGHT) > 0.99 and (-player.global_basis.z).dot(Vector3.RIGHT) > 0.99, "the camera and the body face there")
+
+	# Shots go up and down with the crosshair.
+	var landed := [Vector3.ZERO, null]
+	player.fired.connect(func(_gun: Gun, to: Vector3, hit: Zombie) -> void:
+		landed[0] = to
+		landed[1] = hit)
+	zombie.global_position = Vector3(3, 0, 0)
+	await frames(2)
+	player.look = Vector2(-PI / 2.0, 0.0)
+	await frames(2)
+	player.shoot()
+	check(landed[1] == zombie, "a shot hits the zombie under the crosshair")
+	player.look.y = 0.6
+	await frames(2)
+	player.shoot()
+	check(landed[1] == null and landed[0].y > 5.0, "one over its head does not")
+	player.look = Vector2(PI / 2.0, -0.8)
+	await frames(2)
+	player.shoot()
+	check(absf(landed[0].y) < 0.01 and landed[0].x < -1.0, "and one at the ground ends there")
+	check(player.model.muzzle().distance_to(camera.global_position) < 1.2, "the flash is at the gun in view")
+	player.turn_head(Vector2(0, 100))
+	check(is_equal_approx(player.look.y, -Player.MOST_PITCH), "the head does not turn over")
+
+	# A click first catches the mouse.
+	game.touch._set_touch_mode(false)
+	player._cooldown = 0.0
+	var ammo := player.ammo
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = root.get_final_transform() * Vector2(480, 200)
+	click.pressed = true
+	TouchControls.last_touch_msec = -1000
+	Input.parse_input_event(click)
+	await frames(6)
+	check(player.ammo == ammo, "the click that catches the mouse does not fire")
+	click = click.duplicate()
+	click.pressed = false
+	Input.parse_input_event(click)
+	await frames(2)
+	await process_frame
+	check(player.trigger_free, "and the next one can")
+
+	# Inside, a house stays whole.
+	var town: Town = game.town
+	player.global_position = Vector3(0, 0, -10)
+	await frames(40)
+	check(town.active_building == 0 and town.walls_material.get_shader_parameter("active_building") == -1.0, "a house stays whole around the player")
+	check(get_nodes_in_group(MapChunk.CEILINGS).size() > 0 and get_nodes_in_group(MapChunk.CEILINGS).all(func(c: Node3D) -> bool: return c.visible), "and has ceilings")
+	# The front wall is at z = -8, with the door in the middle.
+	zombie.met = false
+	zombie.global_position = Vector3(-6, 0, -5)
+	player.global_position = Vector3(-6, 0, -10)
+	player.look = Vector2(PI, 0)
+	await frames(20)
+	check(zombie.visible and not zombie.met, "a zombie behind a wall is not met")
+	player.global_position = Vector3(-6, 0, -2)
+	player.look = Vector2.ZERO
+	await frames(20)
+	check(zombie.met, "but one in plain view is")
+
+	player.global_position = Vector3.ZERO
+	await see_first_person(game, false)
+	await frames(60)
+	check(camera.global_basis.is_equal_approx(from_above.basis) and is_equal_approx(camera.near, 4.0), "going back shows it from above again")
+	check(not get_nodes_in_group(MapChunk.CEILINGS).any(func(c: Node3D) -> bool: return c.visible), "without ceilings")
+	check(not game.first_person.environment.fog_enabled, "and without the haze")
+
+	# Sitting in a car and watching a friend are seen from above.
+	await see_first_person(game)
+	player.seated = true
+	game.first_person.refresh()
+	check(not game.camera_rig.first_person and not player.first_person, "a car is seen from above")
+	player.seated = false
+	game.first_person.refresh()
+	check(game.camera_rig.first_person, "and outside it the player looks through their eyes again")
+	player.take_damage(1000.0, "head")
+	await frames(100)
+	await process_frame
+	check(camera.global_position.y < 0.6, "whoever dies sees it from the ground")
+	await see_first_person(game, false)
+	game.free()
+
+
+func test_first_person_by_touch() -> void:
+	var game := await new_game()
+	var player: Player = game.player
+	var zombie := keep_one_zombie(game)
+	zombie.set_physics_process(false)
+	zombie.max_health = 1.0e6
+	zombie.health = zombie.max_health
+	TouchControls.style = "tap_to_shoot" # the picked style makes no difference
+	await see_first_person(game)
+	player.global_position = Vector3.ZERO
+	player.look = Vector2.ZERO
+	touch(0, Vector2(100, 400), true)
+	drag(0, Vector2(100, 340))
+	touch(1, Vector2(600, 200), true)
+	drag(1, Vector2(700, 200))
+	await frames(10)
+	check(player.touch_mode and player.velocity.length() > 1.0, "the left thumb walks")
+	check(player.look.x < -0.4 and player.look.y == 0.0, "the right one turns the head")
+	check(player._cooldown < 0.0 and not player.fire_held, "without shooting")
+	touch(1, Vector2(700, 200), false)
+	touch(0, Vector2(100, 340), false)
+	await frames(10)
+
+	player.global_position = Vector3.ZERO
+	player.look = Vector2.ZERO
+	zombie.global_position = Vector3(0.65, 0, -8) # the crosshair just misses it
+	await frames(2)
+	var fire: Vector2 = game.touch.size + TouchControls.FIRE_AT
+	touch(1, fire, true)
+	await frames(3)
+	check(player.fire_held and zombie.health < zombie.max_health, "the button fires, and helps an imprecise thumb")
+	drag(1, fire + Vector2(-50, 0))
+	await frames(2)
+	check(player.fire_held and player.look.x > 0.2, "sliding on turns the head while it fires")
+	touch(1, fire, false)
+	await frames(2)
+	check(not player.fire_held, "letting go stops")
+	game.touch._set_touch_mode(true)
+	var button := Rect2(game.touch.size + TouchControls.FIRE_AT, Vector2.ZERO).grow(TouchControls.FIRE_RADIUS)
+	for other: Control in [game.touch.sprint_button, game.touch.reload_button, game.hud.hotbar, game.hud.gun_panel]:
+		check(not button.intersects(other.get_global_rect()), "the fire button is clear of %s" % other.name)
+	await see_first_person(game, false)
+	TouchControls.style = TouchControls.DEFAULT_STYLE
+	game.free()
 
 
 func test_touch() -> void:

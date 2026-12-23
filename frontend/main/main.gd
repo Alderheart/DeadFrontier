@@ -34,6 +34,7 @@ var game_id := ""
 ## What time of day it is, the same for everyone in the game.
 var clock: DayClock
 var daylight: Daylight
+var first_person := FirstPerson.new()
 
 ## The connection to the game server, which runs the zombies, or null for a player on
 ## their own.
@@ -70,6 +71,14 @@ func _ready() -> void:
 	minimap.player = player
 	hud.add_child(minimap)
 	hud.move_child(minimap, 0)
+	first_person.town = town
+	first_person.player = player
+	first_person.rig = camera_rig
+	first_person.touch = touch
+	first_person.environment = $Environment.environment
+	first_person.changed.connect(_fit_screen)
+	hud.add_child(first_person)
+	hud.move_child(first_person, 0)
 	hud.actions = ActionButtons.new()
 	hud.actions.name = "Actions"
 	hud.actions.player = player
@@ -92,6 +101,7 @@ func _ready() -> void:
 	admin.vehicle_picked.connect(_spawn_vehicle)
 	admin.body_picked.connect(player.model.set_body)
 	settings.touch_style_picked.connect(touch.set_style)
+	settings.view_picked.connect(first_person.choose)
 	settings.resized_sidebars.connect(_fit_screen)
 	settings.opened_changed.connect(_on_settings_toggled)
 	hud.inventory.opened_changed.connect(_on_inventory_toggled)
@@ -100,6 +110,7 @@ func _ready() -> void:
 	touch.blockers.append(touch.sprint_button)
 	touch.blockers.append(touch.reload_button)
 	_fit_screen()
+	first_person.refresh()
 	player.set_physics_process(false)
 	if not offline:
 		# Not waited for: it runs beside the map download, which takes longer.
@@ -177,6 +188,7 @@ func _ready() -> void:
 	vehicles.camera_rig = camera_rig
 	add_child(vehicles)
 	vehicles.begin()
+	vehicles.seated_changed.connect(first_person.refresh)
 	vehicles.seated_changed.connect(_on_seated)
 	horde.name = "Horde"
 	horde.town = town
@@ -245,6 +257,7 @@ func _watch(other: OtherPlayer) -> void:
 	town.player = seen
 	blood.player = seen
 	camera_rig.target = seen
+	first_person.refresh()
 	hud.get_node("Minimap").player = seen
 	if other:
 		hud.show_message("You died. You see what a friend sees until everyone is dead.")

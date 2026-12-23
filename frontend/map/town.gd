@@ -7,6 +7,8 @@ extends Node3D
 ## zombies hidden, until the player walks in.
 
 const FADE_TIME := 0.25
+## How far around the line of sight to the player things thin out, in meters.
+const CLEAR_RADIUS := 1.7
 ## Stops flickering when the player stands in a doorway.
 const EXIT_MARGIN := 0.5
 ## How much ground in front of the player's middle sight_angle() keeps in view.
@@ -79,6 +81,19 @@ var player: Node3D:
 		followed.clear()
 		if value:
 			followed.append(value)
+## Seen through the player's eyes, a building stays whole around them: its upper
+## floors and roof do not fade, it has ceilings, and walls hide whoever is behind them.
+## Set by FirstPerson.
+var first_person := false:
+	set(value):
+		first_person = value
+		# From above, these thin out over the player.
+		crown_material.set_shader_parameter("clear_view", not value)
+		for material: ShaderMaterial in [street_objects_material, cars_material, yards_material]:
+			material.set_shader_parameter("clear_radius", 0.001 if value else CLEAR_RADIUS)
+		get_tree().set_group(MapChunk.CEILINGS, "visible", value)
+		_set_active(_shown_building)
+		_hide_timer = 0.0
 ## Everyone whose surroundings are kept built.
 var followed: Array[Node3D] = []
 ## The building the player is in, or -1.
@@ -127,6 +142,8 @@ var _furniture: Array[MeshInstance3D] = []
 ## The rugs under it, which have a picture of their own.
 var _rugs: Array[MeshInstance3D] = []
 var _shown_level := 0
+## The building the materials show open: active_building, once the one before has closed.
+var _shown_building := -1
 var _level_open := 1.0
 ## The walls around the player, for sight_angle(): { "a", "b", "top", "eaves", "across", "half" }, with a to the west,
 ## with the height of their tops.
@@ -437,6 +454,8 @@ func _build(chunk: Vector2i) -> void:
 func _add_chunk(node: MapChunk) -> void:
 	add_child(node)
 	chunks[node.chunk] = node
+	for ceilings in node.find_children(MapChunk.CEILINGS, "", false, false):
+		ceilings.visible = first_person
 	_join_sides(node.chunk)
 	chunk_built.emit(node.chunk)
 
@@ -545,7 +564,7 @@ func _physics_process(delta: float) -> void:
 		for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
 			# The insides of closed buildings can be seen, but not who is in them.
 			zombie.visible = shows(zombie.global_position)
-			if zombie.visible and not zombie.met and _in_view(zombie.global_position):
+			if zombie.visible and not zombie.met and _in_view(zombie):
 				zombie.meet()
 			# Zombies left behind wait where they are until their chunk is back.
 			zombie.frozen = not is_built(zombie.global_position)
@@ -555,10 +574,18 @@ func _physics_process(delta: float) -> void:
 			corpse.visible = shows(corpse.global_position)
 
 
-## True when someone standing at a point is on screen.
-func _in_view(feet: Vector3) -> bool:
+## True when a zombie is on screen, and not behind a wall or lost in the haze.
+func _in_view(zombie: Zombie) -> bool:
 	var camera := get_viewport().get_camera_3d()
-	return camera != null and camera.is_position_in_frustum(feet + Vector3.UP)
+	var middle := zombie.global_position + Vector3.UP
+	if camera == null or not camera.is_position_in_frustum(middle):
+		return false
+	if not first_person:
+		return true
+	if camera.global_position.distance_to(middle) > FirstPerson.HAZE_TO * 0.7:
+		return false
+	var query := PhysicsRayQueryParameters3D.create(camera.global_position, middle, Zombie.WALL_MASK)
+	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
 ## How steeply the camera, due south, must look down to see the player over the
@@ -631,8 +658,11 @@ func _find_close_walls(spot: Vector2) -> void:
 					})
 
 
-## True outdoors, and on the player's floor of the building they are in.
+## True outdoors, and on the player's floor of the building they are in. In first person
+## it is always true, as walls and ceilings hide the rest.
 func shows(spot: Vector3) -> bool:
+	if first_person:
+		return true
 	var home := building_at(spot)
 	return home < 0 or (home == active_building and _reveal > 0.5 \
 			and absf(spot.y - player.global_position.y) < HousePlan.FLOOR_HEIGHT * 0.7)
@@ -832,7 +862,9 @@ func _show_furniture() -> void:
 	for level in _furniture.size():
 		for drawn: MeshInstance3D in [_furniture[level], _rugs[level]]:
 			var open := 1.0
-			if level > _shown_level:
+			if first_person:
+				pass # the floors between hide them
+			elif level > _shown_level:
 				open = 1.0 - _reveal
 			elif level == _shown_level and level > 0:
 				open = _level_open
@@ -848,8 +880,10 @@ func _set_level_open(amount: float) -> void:
 
 
 func _set_active(building: int) -> void:
-	for material: ShaderMaterial in [floors_material, walls_material, windows_material, roofs_material, darkness_material]:
-		material.set_shader_parameter("active_building", float(building))
+	_shown_building = building
+	for material: ShaderMaterial in [floors_material, walls_material, windows_material, roofs_material]:
+		material.set_shader_parameter("active_building", -1.0 if first_person else float(building))
+	darkness_material.set_shader_parameter("active_building", float(building))
 	var furniture := world.furniture_of(building) if building >= 0 else null
 	for level in _furniture.size():
 		_furniture[level].mesh = furniture.mesh_of(level) if furniture else null
