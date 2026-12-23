@@ -22,6 +22,8 @@ extends RefCounted
 ## World units per unit of the models. Mark found them 10% too small.
 const SIZE := 1.1
 const RUG_PICTURE := preload("res://map/houses/rugs.png")
+## How far a painting hangs off the middle of its wall, in world units.
+const PAINTING_OFF := MapChunk.WALL_THICKNESS / 2.0 + 0.02
 ## Just above the floor of a room, which lies at 0.03, and under any blood.
 const RUG_HEIGHT := 0.037
 # Sizes as made by tools/make_furniture.gd.
@@ -40,7 +42,8 @@ const LANE := 1.4 / SIZE
 const GRID := 0.4 / SIZE
 
 ## One entry per floor: { "pieces": [{ "kind", "at", "turn", "tint" }], "solids":
-## [{ "at", "half", "turn", "height" }], "rugs": [{ "kind", "at", "turn" }] }. `turn` is about the Y axis, and turn 0
+## [{ "at", "half", "turn", "height" }], "rugs": [{ "kind", "at", "turn" }],
+## "paintings": the same }. `turn` is about the Y axis, and turn 0
 ## faces -Z, as with StreetObjects.
 var levels: Array[Dictionary] = []
 
@@ -48,6 +51,7 @@ var levels: Array[Dictionary] = []
 static var _parts := {}
 
 var _rng := RandomNumberGenerator.new()
+var _plan: HousePlan
 var _turn := 0.0
 ## What the pieces that have no colour of their own are tinted with.
 var _tints := {}
@@ -72,18 +76,23 @@ var _solids: Array[Rect2] = []
 ## Good places for a rug, as [middle, way its long side faces, what may stand on it].
 var _rug_spots: Array[Array] = []
 var _rugs: Array[Dictionary] = []
+## Where a coffee table goes, as [middle, way the couch faces, what is kept clear for the
+## screen], or nothing without a couch.
+var _table_spot := []
+var _paintings: Array[Dictionary] = []
 
 
 ## `walls` holds the walls of each floor, as WorldMap.walls_on() gives them. Call
 ## work() until it returns true.
 func _init(plan: HousePlan, walls: Array, seed_value: int) -> void:
 	_rng.seed = seed_value
+	_plan = plan
 	_turn = plan.turn
 	_walls = walls
 	_wood = _any(FurnitureRules.WOODS)
-	_tints = { "": Color.WHITE, "wood": _wood, "cabinet": _any(FurnitureRules.CABINETS), "worktop": _any(FurnitureRules.WORKTOPS) }
+	_tints = { "": Color.WHITE, "wood": _wood, "cabinet": _any(FurnitureRules.CABINETS), "worktop": _any(FurnitureRules.WORKTOPS), "cloth": _cloth() }
 	for level in plan.levels.size():
-		levels.append({ "pieces": [], "solids": [], "rugs": [] })
+		levels.append({ "pieces": [], "solids": [], "rugs": [], "paintings": [] })
 		for room: Dictionary in plan.levels[level].rooms:
 			if FurnitureRules.furnishes(room.type):
 				_to_do.append([level, room])
@@ -164,6 +173,8 @@ func _finish_room() -> void:
 	for rug in _rugs:
 		levels[_level].rugs.append({ "kind": rug.kind, "at": rug.at.rotated(_turn) * SIZE, "turn": rug.turn - _turn })
 	_rugs.clear()
+	levels[_level].paintings.append_array(_paintings)
+	_paintings.clear()
 	for solid in _solids:
 		levels[_level].solids.append({ "at": solid.get_center().rotated(_turn) * SIZE, "half": solid.size / 2.0 * SIZE, "turn": -_turn, "height": 0.9 * SIZE })
 
@@ -189,6 +200,7 @@ func _look_at(room: Dictionary, level: int) -> bool:
 	_entries = PackedVector2Array()
 	_solids.clear()
 	_rug_spots.clear()
+	_table_spot = []
 	for part: PackedVector2Array in room.parts:
 		if _shape.is_empty() or WorldMap._area(part) > WorldMap._area(_shape):
 			_shape = part
@@ -210,6 +222,13 @@ func _look_at(room: Dictionary, level: int) -> bool:
 			var half: float = (wall.get("door_width", WorldMap.DOOR_WIDTH) / 2.0 + 0.15) / SIZE
 			var along := out.orthogonal() * half
 			_keep_clear(at, along, out * side)
+	# So is the foot of the stairs, which may be in the foyer.
+	for flight in _plan.stairs:
+		var foot: Vector2 = ((flight.foot_a + flight.foot_b) / 2.0).rotated(-_turn) / SIZE
+		if flight.level == level and _inner.grow(0.5).has_point(foot):
+			var up: Vector2 = flight.run.rotated(-_turn).normalized()
+			if Geometry2D.is_point_in_polygon(foot - up * 0.4 / SIZE, _shape):
+				_keep_clear(foot, (flight.foot_b - flight.foot_a).rotated(-_turn) / 2.0 / SIZE, -up)
 	# The rest of the room is reached through its biggest part, so the way there
 	# is kept clear like a doorway.
 	for part: PackedVector2Array in room.parts:
@@ -400,7 +419,7 @@ func _place_bed(type: String) -> Array:
 	return []
 
 
-const SLIDES := [0.0, -0.3, 0.3, -0.65, 0.65, -1.0, 1.0]
+const SLIDES := [0.0, -0.2, 0.2, -0.4, 0.4, -0.6, 0.6, -0.8, 0.8, -1.0, 1.0]
 
 
 ## Stands things with their backs to the walls, each with room to use it. They all
@@ -690,6 +709,9 @@ func _in_middle(ahead: Vector2, half: Vector2, off: Vector2) -> Vector2:
 func _place_table(type: String) -> Array:
 	var chair := "ChairSlats" if _rng.randf() < 0.5 else "ChairPanel"
 	var tables: Array = FurnitureRules.TABLES if type == "dining" else FurnitureRules.TABLES.slice(2)
+	if _rng.randf() < FurnitureRules.ROUND[type]:
+		tables = [FurnitureRules.ROUND_TABLE] + tables
+	var stools := _rng.randf() < FurnitureRules.ROUND_WITH_STOOLS
 	for table: Array in tables:
 		var ahead := _ways_round()[0]
 		var half := Vector2(table[1] / 2.0 + (0.42 if table[4] else 0.0), table[2] / 2.0 + 0.42)
@@ -702,13 +724,14 @@ func _place_table(type: String) -> Array:
 			if not at.is_finite() or not _put([_box(at, ahead, -half, half)] as Array[Rect2]):
 				continue
 			var pieces := [_piece(table[0], at, ahead, Vector2.ZERO, 0.0, _wood)]
+			var seat := "StoolWood" if stools and table == FurnitureRules.ROUND_TABLE else chair
 			for side: float in [-1.0, 1.0]:
 				var turn := 0.0 if side > 0.0 else PI
 				for i: int in table[3]:
 					var x: float = (i - (table[3] - 1) / 2.0) * table[1] / table[3] * 0.95
-					pieces.append(_piece(chair, at, ahead, Vector2(x, side * (table[2] / 2.0 + _pulled_out())), turn + _rng.randf_range(-0.12, 0.12), _wood))
+					pieces.append(_piece(seat, at, ahead, Vector2(x, side * (table[2] / 2.0 + _pulled_out())), turn + _rng.randf_range(-0.12, 0.12), _wood))
 				if table[4]:
-					pieces.append(_piece(chair, at, ahead, Vector2(side * (table[1] / 2.0 + _pulled_out()), 0.0), (PI / 2.0 if side > 0.0 else -PI / 2.0) + _rng.randf_range(-0.12, 0.12), _wood))
+					pieces.append(_piece(seat, at, ahead, Vector2(side * (table[1] / 2.0 + _pulled_out()), 0.0), (PI / 2.0 if side > 0.0 else -PI / 2.0) + _rng.randf_range(-0.12, 0.12), _wood))
 			return pieces
 	return []
 
@@ -759,6 +782,7 @@ func _place_couch_and_tv(_type: String) -> Array:
 					# Nothing goes in front of the screen.
 					_clear.append(_box(screen, ahead, Vector2(-0.8, -TV_DEPTH - gap), Vector2(0.8, -TV_DEPTH - 0.02)))
 					# In front of the couch, with its front feet on it.
+					_table_spot = [couch - ahead * (COUCH_DEPTH / 2.0 + 0.62), ahead, _clear[-1]]
 					_rug_spots.append([screen + ahead * (TV_DEPTH + gap / 2.0 + 0.2), ahead, _solids.duplicate()])
 					pieces.append(_piece("TvBig" if big else "TvSmall", screen, ahead, Vector2(0, -TV_DEPTH / 2.0), 0.0, _wood))
 					return pieces
@@ -768,6 +792,84 @@ func _place_couch_and_tv(_type: String) -> Array:
 		if _put(made.solids):
 			return made.pieces
 	return []
+
+
+## A coffee table in front of the couch, within reach of those on it.
+func _place_coffee_table(_type: String) -> Array:
+	const HALF := Vector2(0.5, 0.28)
+	if _table_spot.is_empty():
+		return []
+	var at: Vector2 = _table_spot[0]
+	var ahead: Vector2 = _table_spot[1]
+	var table := _box(at, ahead, -HALF, HALF)
+	# It is low enough to stand in front of the screen.
+	var before := _clear.duplicate()
+	_clear.erase(_table_spot[2])
+	var stands := _put([table] as Array[Rect2])
+	_clear = before
+	if not stands:
+		return []
+	for spot in _rug_spots:
+		spot[2].append(table)
+	var pieces := [_piece("CoffeeTable", at, ahead, Vector2.ZERO, 0.0, _wood)]
+	if _rng.randf() < 0.7:
+		pieces.append(_piece("CoffeeTableThings", at, ahead, Vector2.ZERO, PI if _rng.randf() < 0.5 else 0.0))
+	return pieces
+
+
+## A painting in the middle of a free stretch of wall, only on walls that face the
+## camera, as nobody would ever see the others.
+func _place_painting(_type: String) -> Array:
+	var kinds := FurnitureRules.PAINTINGS.keys()
+	var kind: String = kinds[_rng.randi_range(0, kinds.size() - 1)]
+	var half: float = FurnitureRules.PAINTINGS[kind].size.x / FurnitureRules.RUG_PIXELS / 2.0 * SIZE
+	var room := Transform2D(_turn, Vector2.ZERO).scaled(Vector2.ONE * SIZE) * _shape
+	var best := {}
+	var most := 0.0
+	for wall: Dictionary in _walls[_level]:
+		var length: float = wall.a.distance_to(wall.b)
+		if length < half * 2.0 + 0.4:
+			continue
+		var along: Vector2 = (wall.b - wall.a) / length
+		for out: Vector2 in [along.orthogonal(), -along.orthogonal()]:
+			# The camera is to the south, looking north and down.
+			if out.y < 0.5:
+				continue
+			const STEP := 0.2
+			var from := INF
+			for i in ceili(length / STEP) + 1:
+				var spot: Vector2 = wall.a + along * i * STEP
+				var free := i * STEP < length and _wall_is_free(wall, spot, out, room)
+				if free and from == INF:
+					from = i * STEP
+				elif not free and from != INF:
+					var long := (i - 1) * STEP - from
+					# Rather on an inner wall, where no window can be.
+					var worth := long * out.y * _rng.randf_range(0.6, 1.0) * (0.3 if wall.has("miters") else 1.0)
+					if long >= half * 2.0 + 0.2 and worth > most:
+						most = worth
+						best = { "kind": kind, "at": wall.a + along * (from + long / 2.0) + out * PAINTING_OFF, "turn": -PI / 2.0 - out.angle() }
+					from = INF
+	if not best.is_empty():
+		_paintings.append(best)
+	return []
+
+
+## True when nothing covers this spot of a wall, seen from the `room` on its `out` side.
+func _wall_is_free(wall: Dictionary, spot: Vector2, out: Vector2, room: PackedVector2Array) -> bool:
+	if not Geometry2D.is_point_in_polygon(spot + out * 0.3, room):
+		return false
+	if wall.door and spot.distance_to(wall.door_at) < wall.get("door_width", WorldMap.DOOR_WIDTH) / 2.0 + 0.2:
+		return false
+	for other in _paintings:
+		if other.at.distance_to(spot) < 1.0:
+			return false
+	for piece: Dictionary in _pieces:
+		if piece.kind in FurnitureRules.TALL:
+			var off: Vector2 = piece.at.rotated(_turn) * SIZE - spot
+			if absf(off.dot(out)) < 1.2 and absf(off.cross(out)) < 0.85:
+				return false
+	return true
 
 
 ## A rug where the bed or the couch wants one, or else on open floor. It lies flat,
@@ -875,29 +977,38 @@ func add_pieces(builder: MeshBuilder, level: int, building: int, under := Packed
 		builder.uv2s.append_array(homes)
 
 
-## One floor's rugs as flat pictures, or null when there are none.
+## One floor's rugs and paintings, all flat pictures, or null when there are none.
 func rugs_of(level: int) -> ArrayMesh:
 	var builder := MeshBuilder.new()
 	add_rugs(builder, level, 0)
 	return builder.commit()
 
 
-## Adds one floor's rugs to a mesh, as add_pieces() does its furniture.
+## Adds one floor's rugs and paintings to a mesh, as add_pieces() does its furniture.
 func add_rugs(builder: MeshBuilder, level: int, building: int, under := PackedVector2Array()) -> void:
 	if level >= levels.size():
 		return
 	for rug: Dictionary in levels[level].rugs:
-		if Geometry2D.is_point_in_polygon(rug.at, under):
-			continue
-		var part: Rect2 = FurnitureRules.RUGS[rug.kind]
-		var place := Transform3D(Basis(Vector3.UP, rug.turn), Vector3(rug.at.x, level * HousePlan.FLOOR_HEIGHT + RUG_HEIGHT, rug.at.y))
-		for corner: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]:
-			var off := (corner - Vector2.ONE / 2.0) * part.size / FurnitureRules.RUG_PIXELS * SIZE
-			builder.vertices.append(place * Vector3(off.x, 0, off.y))
-			builder.normals.append(Vector3.UP)
-			builder.uvs.append((part.position + corner * part.size) / RUG_PICTURE.get_size())
-			builder.colors.append(Color.WHITE)
-			builder.uv2s.append(Vector2(level, building))
+		_add_picture(builder, rug, FurnitureRules.RUGS[rug.kind], RUG_HEIGHT, Basis.IDENTITY, Vector2(level, building), under)
+	for painting: Dictionary in levels[level].paintings:
+		# Stood up, facing -Z as furniture does, with its left side at +X.
+		_add_picture(builder, painting, FurnitureRules.PAINTINGS[painting.kind], FurnitureRules.PAINTING_HEIGHT * SIZE, Basis(Vector3.LEFT, Vector3.FORWARD, Vector3.DOWN),
+				Vector2(level, building), under)
+
+
+## Adds one part of the picture. `tilt` turns it from lying on the floor, seen from
+## above, to how it hangs.
+static func _add_picture(builder: MeshBuilder, picture: Dictionary, part: Rect2, height: float, tilt: Basis, home: Vector2, under: PackedVector2Array) -> void:
+	if Geometry2D.is_point_in_polygon(picture.at, under):
+		return
+	var place := Transform3D(Basis(Vector3.UP, picture.turn) * tilt, Vector3(picture.at.x, home.x * HousePlan.FLOOR_HEIGHT + height, picture.at.y))
+	for corner: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]:
+		var off := (corner - Vector2.ONE / 2.0) * part.size / FurnitureRules.RUG_PIXELS * SIZE
+		builder.vertices.append(place * Vector3(off.x, 0, off.y))
+		builder.normals.append(place.basis.y)
+		builder.uvs.append((part.position + corner * part.size) / RUG_PICTURE.get_size())
+		builder.colors.append(Color.WHITE)
+		builder.uv2s.append(home)
 
 
 ## [vertices, normals, uvs] of one piece, three to a triangle.

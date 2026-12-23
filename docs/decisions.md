@@ -4,6 +4,10 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: Paintings only hang where the camera sees them
+
+The camera always looks north, so a painting on a wall that faces north would be drawn and never seen. They go on the other walls only. They are in the rugs' picture and mesh instead of a material of their own, which would have added a draw call for each floor and chunk.
+
 ## 2026-12-23: Each game keeps its own version of the map
 
 Everyone in a game must have the same walls, but map data changes: Overture's part of a new area arrives half a minute after the first visitor, and tiles are renewed monthly. The server could have sent finished streets, which would mean building them there and sending far more. Instead it remembers, for each game, a hash of each part of every tile someone asked for, and serves parts by hash. A part is stored once for all games that use it, and since what is at a hash never changes, browsers keep it without asking again. The cost is that the first game in a new area goes without Overture's data to its end.

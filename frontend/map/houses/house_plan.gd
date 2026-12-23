@@ -60,6 +60,8 @@ var _best := {}
 var _half_done := {}
 var _ground := {}
 var _failed := false
+## How many of each kind of room the finished floors of a house have.
+var _had := {}
 ## One of HouseRules.KINDS, or "house".
 var _kind := "house"
 ## The size of the stairs and the space at their ends. Small houses that have no
@@ -129,6 +131,8 @@ func work() -> bool:
 		_ground = _best
 	score += _best.score
 	_half_done = { "drawn": _best, "level": _level, "rooms": _fit_rooms(_best, _views[_best.view], _level) }
+	for room: Dictionary in _half_done.rooms:
+		_had[room.type] = _had.get(room.type, 0) + 1
 	_level += 1
 	_tries = 0
 	_best = {}
@@ -502,14 +506,14 @@ func _sketch_ground() -> Dictionary:
 		# The stairs go against a wall of the hall: the outer one if there is one.
 		var stair_left := left < 0.01 or (wide - hall - left > 0.01 and _rng.randf() < 0.5)
 		var slack := block.size.y - _flight_length - _landing * 2.0
-		var start := _landing + (slack * _rng.randf() if _rng.randf() < 0.3 else minf(slack, 0.4))
+		var start := _landing + (slack * _rng.randf() if _rng.randf() < 0.3 else minf(slack, HouseRules.FOYER_DEPTH.y - _landing))
 		drawn.stairs = Rect2(spine.position + Vector2(0.0 if stair_left else HouseRules.HALL_WIDTH, start), Vector2(HouseRules.STAIR_WIDTH, _flight_length))
 	_fill(drawn, block)
 	return drawn
 
 
 func _sketch_upper(ground: Dictionary) -> Dictionary:
-	var drawn := { "view": ground.view, "spine": ground.spine, "stairs": ground.stairs, "cells": [], "program": "upper", "level": 1, "score": 0.0 }
+	var drawn := { "view": ground.view, "spine": ground.spine, "stairs": ground.stairs, "cells": [], "program": "upper" if _level == 1 else "top", "level": 1, "score": 0.0 }
 	drawn.below = ground.cells
 	_fill(drawn, _views[ground.view].block)
 	return drawn
@@ -522,9 +526,11 @@ func _fill(drawn: Dictionary, block: Rect2) -> void:
 	var hall_end := block.end.y
 	var types: Array[String] = []
 	var needed := 0
+	drawn.have = _had.duplicate()
 	for entry: Array in HouseRules.PROGRAMS[drawn.program]:
-		if block.get_area() >= entry[1]:
+		if block.get_area() >= entry[1] and _may_have(drawn.have, entry[0]):
 			types.append(entry[0])
+			drawn.have[entry[0]] = drawn.have.get(entry[0], 0) + 1
 			needed += int(entry[1] == 0)
 	drawn.needed = types.slice(0, needed)
 	if spine.size.x > 0.0:
@@ -543,11 +549,17 @@ func _fill(drawn: Dictionary, block: Rect2) -> void:
 		if drawn.has("stairs"):
 			var flight: Rect2 = drawn.stairs
 			cells.append(["stairs", flight])
-			cells.append(["hall", Rect2(hall.position, Vector2(hall.size.x, flight.position.y - hall.position.y))])
+			var front := Rect2(hall.position, Vector2(hall.size.x, flight.position.y - hall.position.y))
+			cells.append(["foyer" if _enters(drawn, front) else "hall", front])
 			cells.append(["hall", Rect2(hall.position.x, flight.end.y, hall.size.x, hall.end.y - flight.end.y)])
 			var beside := hall.position.x if flight.position.x > hall.position.x + 0.1 else flight.end.x
 			cells.append(["hall", Rect2(beside, flight.position.y, hall.size.x - flight.size.x, flight.size.y)])
 		else:
+			# The same in a house without stairs, if that leaves a hall behind it.
+			var front := Rect2(hall.position, Vector2(hall.size.x, minf(HouseRules.FOYER_DEPTH.y, hall.size.y * 0.4)))
+			if front.size.y >= HouseRules.FOYER_DEPTH.x and _enters(drawn, front):
+				cells.append(["foyer", front])
+				hall = Rect2(hall.position.x, front.end.y, hall.size.x, hall.end.y - front.end.y)
 			cells.append(["hall", hall])
 	var zones: Array[Rect2] = []
 	for zone: Rect2 in [Rect2(block.position, Vector2(spine.position.x - block.position.x, block.size.y)),
@@ -572,6 +584,17 @@ func _fill(drawn: Dictionary, block: Rect2) -> void:
 		var hall_on_right := spine.position.x > zones[i].position.x
 		var homely: bool = drawn.program == "upper" or (split and i != public_side)
 		_fill_zone(drawn, zones[i], shares[i], hall_on_right, homely)
+
+
+## Whether a house with these rooms may have one more of a kind.
+static func _may_have(have: Dictionary, type: String) -> bool:
+	return have.get(type, 0) < HouseRules.LIMITS.get(type, 1000)
+
+
+## True when the front door opens into this part of the ground floor.
+func _enters(drawn: Dictionary, part: Rect2) -> bool:
+	return drawn.level == 0 and _views[drawn.view].doors.any(func(door: Dictionary) -> bool:
+		return door.front and door.wing < 0 and part.grow(0.3).has_point(door.at))
 
 
 ## Draws one zone: rooms in a row from front to back, or a hall down the middle
@@ -620,10 +643,13 @@ func _fill_row(drawn: Dictionary, zone: Rect2, types: Array, placed: Dictionary)
 	var wanted := func() -> float: return list.reduce(func(sum: float, t: String) -> float: return sum + HouseRules.ROOMS[t].area[1], 0.0)
 	while not filler.is_empty() and wanted.call() * 1.3 < zone.get_area():
 		var extra: String = filler.pop_front()
-		if HouseRules.ROOMS[extra].area[1] < zone.get_area() - wanted.call() * 0.85:
+		if _may_have(drawn.have, extra) and HouseRules.ROOMS[extra].area[1] < zone.get_area() - wanted.call() * 0.85:
 			list.append(extra)
+			drawn.have[extra] = drawn.have.get(extra, 0) + 1
 	if list.is_empty():
-		list.append(HouseRules.FILLERS[drawn.program][0])
+		var left: Array = HouseRules.FILLERS[drawn.program].filter(func(type: String) -> bool: return _may_have(drawn.have, type))
+		list.append(left[0] if not left.is_empty() else "storage")
+		drawn.have[list[0]] = drawn.have.get(list[0], 0) + 1
 	# Front to back by where each room likes to be, with a little chance.
 	var order := {}
 	for i in list.size():
@@ -655,6 +681,7 @@ func _fill_row(drawn: Dictionary, zone: Rect2, types: Array, placed: Dictionary)
 			if not drawn.needed.has(list[indices[n]]) and (drawn.needed.has(list[indices[least_needed]]) \
 					or HouseRules.ROOMS[list[indices[n]]].area[1] <= HouseRules.ROOMS[list[indices[least_needed]]].area[1]):
 				least_needed = n
+		drawn.have[list[indices[least_needed]]] -= 1
 		indices.remove_at(least_needed)
 	# Share the length out, keeping every band's shortest.
 	var low := 0.0
@@ -1079,6 +1106,8 @@ func _judge(drawn: Dictionary, limit: float) -> void:
 		if drawn.has("below") and cell[0] in ["bath", "half_bath", "ensuite"]:
 			if not drawn.below.any(func(c: Array) -> bool: return c[0] in ["bath", "half_bath", "kitchen", "laundry"] and c[1].intersects(rect)):
 				total += 5.0
+	if drawn.program in ["only", "ground"] and not types.has("foyer"):
+		total += HouseRules.NO_FOYER
 	if drawn.level == 0:
 		for door: Dictionary in view.doors:
 			if door.wing >= 0:
@@ -1256,7 +1285,7 @@ func _add_level(half: Dictionary) -> void:
 		var edge: Dictionary = edges.between[n]
 		var one: String = rooms[edge.pair.x].type
 		var two: String = rooms[edge.pair.y].type
-		if (one == "stairs" and two == "hall") or (one == "hall" and two == "stairs"):
+		if (one == "stairs" and two in ["hall", "foyer"]) or (one in ["hall", "foyer"] and two == "stairs"):
 			continue # open, or railed off with the stairs
 		var wall: Dictionary = add_wall.call(edge.a, edge.b)
 		if links.pairs.has(edge.pair) and longest.get(edge.pair, -1) == n:
@@ -1412,27 +1441,26 @@ func _add_wings(rooms: Array[Dictionary], view: Dictionary) -> void:
 			var box := WorldMap._bounds_of(piece).size
 			var short := minf(box.x, box.y)
 			var doors: Array = view.doors.filter(func(d: Dictionary) -> bool: return _outline_distance(d.at, piece) < 0.1)
-			var choices := []
-			if doors.any(func(d: Dictionary) -> bool: return d.front):
-				choices = ["family", "sunroom"]
-			else:
-				if not has.call("family"):
-					choices.append("family")
-				if not has.call("dining") and not has.call("sunroom"):
+			var choices := ["foyer", "family", "sunroom"]
+			if not doors.any(func(d: Dictionary) -> bool: return d.front):
+				choices = ["family"]
+				if not has.call("dining"):
 					choices.append("sunroom")
 				if doors.is_empty():
-					choices.append_array(["office", "laundry"])
+					choices.append_array(["office", "laundry", "dining"])
 				choices.append("sunroom")
-			if not has.call("living"):
-				choices.push_front("living") # a small house beside a garage
-			var chosen := "storage" if doors.is_empty() else "sunroom"
+				if doors.is_empty():
+					choices.append_array(["bedroom", "closet"])
+			choices.push_front("living") # a small house beside a garage may lack one
+			var chosen := "storage"
+			var have := {}
+			for room in rooms:
+				have[room.type] = have.get(room.type, 0) + 1
 			for type: String in choices:
 				var room: Dictionary = HouseRules.ROOMS[type]
-				if area >= room.area[0] and area <= room.area[2] and short >= room.side:
+				if _may_have(have, type) and area >= room.area[0] and area <= room.area[2] and short >= room.side:
 					chosen = type
 					break
-			if chosen in ["storage", "sunroom"] and area > HouseRules.ROOMS.sunroom.area[2]:
-				chosen = "family"
 			rooms.append({ "type": chosen, "parts": [piece] as Array[PackedVector2Array] })
 
 

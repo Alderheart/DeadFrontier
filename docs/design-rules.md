@@ -49,7 +49,9 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Trees grow on ordinary streets as well as in parks. Use mapped trees where there are any. How many grow follows map data on real tree cover.
 - Houses get rooms from a set of rules drawn from real houses, written so more can be added. Rooms suit the size and use of the building, and every building with more than one floor gets stairs. Stairs are objects the player walks up to reach another floor. The rules are in [houses.md](houses.md).
 - Rooms are furnished by what they are: a table and chairs in a dining room, a bed and nightstand in a bedroom, a couch and a TV on its stand in a living room, a sink and toilet in a half bath, and a shower as well in a full one. A home office has a desk with a computer and an office chair. A kitchen has a full set: counters, an island, a stovetop and a sink. Bookshelves decorate home offices, bedrooms and living rooms.
-- Rugs in bedrooms and living rooms are flat sprites on the ground, not models.
+- Rugs in bedrooms and living rooms are flat sprites on the ground, not models. So are paintings on walls, for performance.
+- **A house has a limited number of each kind of room.** It never has three living rooms, for example.
+- Houses can have a foyer, with a sitting bench and a shoe rack.
 - Each kind of furniture lists the room types it can stand in, and rooms are laid out procedurally from the seed. Couches come in many variations. Other kinds of room stay empty for now.
 - **The inside of a building is noticeably dim, not black, until the player goes in.** Details such as rooms and furniture can be made out, but zombies in there cannot be seen.
 - **Hospitals and medical clinics are the real ones.** They come from outside lists of addresses, kept in the backend and placed on the game's map, not from what the map data calls a building.
@@ -205,7 +207,8 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Changing guns breaks off a reload. An empty gun reloads by itself when taken in hand.
 - Shops, offices, schools, churches and blocks of flats get rooms too, because most buildings downtown are not houses and stood empty. Sheds and garages stay one space.
 - A clinic inside a school, church or home does not turn that building into a clinic.
-- Family rooms are furnished like living rooms.
+- Family rooms are furnished like living rooms. A big house may have one of each, so at most two rooms with a couch and a TV.
+- The most of each kind of room in a house, in `HouseRules.LIMITS`, is Claude's choice, and so is where stools and round tables stand.
 - Areas you leave are emptied of zombies and filled again when you return.
 - The 10% more zombies covers streets, buildings and the dead ones lying about. The limit on how many are there at once went from 45 to 50.
 - The pick-one-of-three upgrades went when waves did. They could come back in another form.

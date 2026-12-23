@@ -86,35 +86,38 @@ const OTHER_TRIES := 5
 ## small: may share a strip with another room, as a bath and a closet do.
 ## floor: the floor's colour.
 const ROOMS := {
+	# Just inside the front door, at the end of the hall. FOYER_DEPTH says how deep.
+	"foyer": { "area": [1.8, 4.0, 12.0], "side": 1.2, "place": 0.0, "small": true, "floor": Color("9a8f7f"),
+			"from": ["hall", "living", "family", "dining", "kitchen"] },
 	"hall": { "area": [2.0, 8.0, 40.0], "side": 1.2, "place": 0.5, "floor": Color("8a6547"),
 			"from": ["hall", "shop", "assembly", "stock", "living", "family", "dining", "kitchen"] },
 	"living": { "area": [13.0, 22.0, 42.0], "side": 3.2, "place": 0.0, "floor": Color("7d5a3e"),
-			"from": ["hall", "dining", "family", "kitchen"] },
+			"from": ["hall", "dining", "family", "kitchen", "foyer"] },
 	"kitchen": { "area": [8.0, 14.0, 26.0], "side": 2.5, "place": 1.0, "floor": Color("a39c8c"),
-			"from": ["dining", "hall", "living", "family"] },
+			"from": ["dining", "hall", "living", "family", "foyer"] },
 	"dining": { "area": [9.0, 13.0, 24.0], "side": 2.6, "place": 0.7, "floor": Color("7d5a3e"),
-			"from": ["living", "hall", "kitchen", "family"] },
+			"from": ["living", "hall", "kitchen", "family", "foyer"] },
 	"family": { "area": [14.0, 22.0, 45.0], "side": 3.2, "place": 0.9, "floor": Color("7a5d48"),
-			"from": ["kitchen", "hall", "living", "dining"] },
+			"from": ["kitchen", "hall", "living", "dining", "foyer"] },
 	"main_bedroom": { "area": [11.0, 17.0, 30.0], "side": 3.0, "place": 0.6, "floor": Color("6f6a78"),
-			"from": ["hall", "living", "family", "dining", "kitchen"] },
+			"from": ["hall", "living", "family", "dining", "kitchen", "foyer"] },
 	"bedroom": { "area": [8.0, 12.5, 22.0], "side": 2.6, "place": 0.5, "floor": Color("66707a"),
-			"from": ["hall", "living", "family", "dining", "kitchen"] },
+			"from": ["hall", "living", "family", "dining", "kitchen", "foyer"] },
 	"bath": { "area": [3.4, 5.5, 11.0], "side": 1.7, "place": 0.6, "small": true, "floor": Color("8fa3a6"),
-			"from": ["hall", "living", "kitchen", "family", "dining", "laundry", "shop", "assembly", "stock"] },
+			"from": ["hall", "living", "kitchen", "family", "dining", "laundry", "shop", "assembly", "stock", "foyer"] },
 	# Only a sink and a toilet, where nobody sleeps.
 	"half_bath": { "area": [2.6, 3.6, 7.0], "side": 1.6, "place": 0.6, "small": true, "floor": Color("9aa89c"),
-			"from": ["hall", "living", "kitchen", "family", "dining", "laundry", "shop", "assembly", "stock"] },
+			"from": ["hall", "living", "kitchen", "family", "dining", "laundry", "shop", "assembly", "stock", "foyer"] },
 	"ensuite": { "area": [3.4, 5.5, 11.0], "side": 1.7, "place": 0.6, "small": true, "floor": Color("8fa3a6"),
 			"from": ["main_bedroom", "bedroom", "hall"] },
 	"closet": { "area": [2.6, 4.0, 9.0], "side": 1.5, "place": 0.5, "small": true, "floor": Color("6f6a78"),
-			"from": ["main_bedroom", "bedroom", "hall"] },
+			"from": ["main_bedroom", "bedroom", "hall", "foyer"] },
 	"laundry": { "area": [3.6, 6.0, 12.0], "side": 1.7, "place": 0.9, "small": true, "floor": Color("938d80"),
-			"from": ["kitchen", "hall", "family", "dining", "garage"] },
+			"from": ["kitchen", "hall", "family", "dining", "garage", "foyer"] },
 	"office": { "area": [6.5, 10.0, 18.0], "side": 2.4, "place": 0.2, "floor": Color("6b4e37"),
-			"from": ["hall", "living", "family", "dining", "shop", "assembly", "stock"] },
+			"from": ["hall", "living", "family", "dining", "shop", "assembly", "stock", "foyer"] },
 	"storage": { "area": [3.0, 7.0, 24.0], "side": 1.6, "place": 0.7, "small": true, "floor": Color("75695a"),
-			"from": ["hall", "kitchen", "laundry", "garage", "family", "living", "dining", "shop", "assembly", "stock", "office", "bath", "half_bath"] },
+			"from": ["hall", "kitchen", "laundry", "garage", "family", "living", "dining", "shop", "assembly", "stock", "office", "bath", "half_bath", "foyer"] },
 	# Placed by GarageMaker, never by the plan.
 	"garage": { "area": [15.0, 30.0, 52.0], "side": 3.0, "place": 0.2, "floor": Color("77787a"),
 			"from": ["laundry", "kitchen", "hall", "family", "dining", "living", "sunroom", "storage", "office"] },
@@ -142,12 +145,22 @@ const PROGRAMS := {
 	# The ground floor when there are bedrooms upstairs.
 	"ground": [["living", 0], ["kitchen", 0], ["half_bath", 40], ["dining", 44], ["laundry", 74], ["family", 88], ["office", 104], ["storage", 135]],
 	"upper": [["main_bedroom", 0], ["bath", 0], ["bedroom", 36], ["bedroom", 56], ["closet", 72], ["ensuite", 84], ["bedroom", 94], ["office", 120], ["bedroom", 145]],
+	# The floor above that one.
+	"top": [["bedroom", 0], ["bath", 30], ["bedroom", 36], ["storage", 50], ["office", 60], ["closet", 72]],
 }
-## Added one by one when the rooms above would come out too big.
+## Added one by one when the rooms above would come out too big, as far as LIMITS
+## allows.
 const FILLERS := {
 	"only": ["office", "bedroom", "storage", "closet", "sunroom"],
 	"ground": ["office", "storage", "laundry", "sunroom", "family"],
 	"upper": ["bedroom", "closet", "office", "storage", "bedroom"],
+	"top": ["bedroom", "storage", "closet", "office"],
+}
+## The most of each kind of room in a whole house, on all its floors together, wings
+## included. Only what is left when everything else is there becomes more storage.
+const LIMITS := {
+	"foyer": 1, "living": 1, "family": 1, "kitchen": 1, "dining": 1, "office": 1, "laundry": 1, "sunroom": 1,
+	"main_bedroom": 1, "bedroom": 5, "bath": 2, "half_bath": 1, "ensuite": 1, "closet": 3, "storage": 2,
 }
 ## In a one-storey house, these gather on one side and the bedrooms on the other.
 const PUBLIC := ["living", "kitchen", "dining", "family", "laundry", "sunroom"]
@@ -156,11 +169,11 @@ const PUBLIC := ["living", "kitchen", "dining", "family", "laundry", "sunroom"]
 
 ## Rooms joined by a wide opening, without a door, wherever they touch. These
 ## also make the loops that give a way out when a zombie blocks one door.
-const OPEN_BETWEEN := [["living", "dining"], ["dining", "kitchen"], ["kitchen", "family"], ["living", "family"], ["hall", "living"]]
+const OPEN_BETWEEN := [["living", "dining"], ["dining", "kitchen"], ["kitchen", "family"], ["living", "family"], ["hall", "living"], ["foyer", "hall"], ["foyer", "living"]]
 ## Nobody walks through these to reach another room.
 const DEAD_ENDS := ["bath", "half_bath", "ensuite", "closet", "garage", "storage"]
 ## Rooms an outside door may open into, and how wrong it is (0 is fine).
-const OUTSIDE_DOOR := { "hall": 0.0, "living": 0.0, "kitchen": 5.0, "family": 3.0, "laundry": 3.0, "dining": 8.0, "sunroom": 0.0, "garage": 0.0,
+const OUTSIDE_DOOR := { "foyer": 0.0, "hall": 0.0, "living": 0.0, "kitchen": 5.0, "family": 3.0, "laundry": 3.0, "dining": 8.0, "sunroom": 0.0, "garage": 0.0,
 		"shop": 0.0, "stock": 2.0, "assembly": 0.0 }
 const WRONG_OUTSIDE_DOOR := 30.0
 const OPENING_WIDTH := 1.9
@@ -168,6 +181,11 @@ const OPENING_WIDTH := 1.9
 # --- Halls and stairs ---
 
 const HALL_WIDTH := 1.35
+## How deep the foyer is, at least and at most, where the front door opens into the
+## hall. With stairs it reaches to their foot.
+const FOYER_DEPTH := Vector2(1.4, 2.8)
+## How wrong a house without a foyer is.
+const NO_FOYER := 10.0
 ## Stairs run straight along one side of the hall.
 const STAIR_WIDTH := 1.1
 const STAIR_LENGTH := 3.0
