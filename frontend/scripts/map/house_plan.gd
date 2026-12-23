@@ -17,6 +17,9 @@ extends RefCounted
 
 ## World units. The next floor's walkway is this far above the last.
 const FLOOR_HEIGHT := 3.6
+## How solid stairs are below their slope. With less, a fast falling body can
+## end up under them.
+const RAMP_DEPTH := 1.2
 ## Rooms sharing less wall than this (real meters) cannot have a doorway.
 const DOOR_ROOM := 1.2
 const TOUCH := 0.03
@@ -178,16 +181,16 @@ func solid_floors() -> Array[Shape3D]:
 		# A ramp through the middle of the steps.
 		var outline := stairs_outline(flight)
 		_solid.append(_slab(outline, func(spot: Vector2) -> float:
-			return (flight.level + (spot - flight.foot_a).dot(flight.run) / flight.run.length_squared()) * FLOOR_HEIGHT))
+			return (flight.level + (spot - flight.foot_a).dot(flight.run) / flight.run.length_squared()) * FLOOR_HEIGHT, RAMP_DEPTH))
 	return _solid
 
 
-static func _slab(outline: PackedVector2Array, height: Callable) -> ConvexPolygonShape3D:
+static func _slab(outline: PackedVector2Array, height: Callable, depth := 0.3) -> ConvexPolygonShape3D:
 	var points := PackedVector3Array()
 	for corner in outline:
 		var top: float = height.call(corner)
 		points.append(Vector3(corner.x, top, corner.y))
-		points.append(Vector3(corner.x, top - 0.3, corner.y))
+		points.append(Vector3(corner.x, top - depth, corner.y))
 	var shape := ConvexPolygonShape3D.new()
 	shape.points = points
 	return shape

@@ -275,7 +275,7 @@ func _land(crossing: Dictionary, side: float, seeds: PackedInt32Array) -> void:
 		paved = Vector2.INF
 	# The map often has a path over the crosswalk already.
 	if paved.is_finite() and not _nearest_mapped(kerb, WIDTH * 0.75).is_finite() and _is_free(kerb, paved):
-		_join(kerb, paved)
+		_pave_way(kerb, out, paved)
 	var close: Array[Vector2] = [] # [distance, node], to try the nearest first
 	for n in _near(_node_grid, Rect2(aim, Vector2.ZERO).grow(LAND_REACH)):
 		if _nodes[n].distance_to(aim) < LAND_REACH and beyond.call(_nodes[n]):
@@ -290,7 +290,7 @@ func _land(crossing: Dictionary, side: float, seeds: PackedInt32Array) -> void:
 		seeds.append(start)
 		_anchored[start] = true
 		if not paved.is_finite():
-			_join(kerb, _nodes[start])
+			_pave_way(kerb, out, _nodes[start])
 		elif _nearest_mapped(_nodes[start], SAME_WALK).is_finite():
 			# A mapped path that ends here still has to meet what sets out from here.
 			_join(_nodes[start], _nearest_mapped(_nodes[start], SAME_WALK))
@@ -515,6 +515,18 @@ func _is_mapped(n: int) -> bool:
 
 
 # --- Lines and points ---
+
+## Joins a kerb to the sidewalk at `to`: straight on from the crosswalk, and then
+## along the sidewalk's own line, which may start a little to one side.
+func _pave_way(kerb: Vector2, out: Vector2, to: Vector2) -> void:
+	var turn := kerb + out * (to - kerb).dot(out)
+	if turn.distance_to(to) > WIDTH / 2.0 and _is_free(turn, turn):
+		joins.append(PackedVector2Array([kerb, turn, to]))
+	elif turn.distance_to(to) > WIDTH / 2.0:
+		_join(kerb, to)
+	else:
+		_join(kerb, turn)
+
 
 ## Adds a short way from a to the sidewalk at b, stopping at its side.
 func _join(a: Vector2, b: Vector2) -> void:

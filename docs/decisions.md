@@ -4,6 +4,16 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: Made-up sidewalks grow out from crosswalks
+
+Many crosswalks led nowhere, because the map often lacks the sidewalks beside them. The simple fix, a sidewalk along both sides of every street, would pave lanes that have none in real life. So a sidewalk starts at a crosswalk and follows the street up to 130 real meters, or until it meets a mapped one. It bends towards the kerb past a wall that is too close, and stops where nothing fits. Streets without a crosswalk get none.
+
+They are worked out for a whole map tile at once, so they do not depend on where the player is. The cost is that one stops at the edge of a tile, about every two kilometers.
+
+## 2026-12-23: Made-up things are placed by map tile, not by meters from the start
+
+Trees were seeded by meters from the starting place. They stayed put during a run, but the same street grew other trees when a run started at another address. `PlaceSeed` names places by their map tile instead. Moving the world's origin to a fixed point would also have worked, but far from it positions get too coarse to draw. Rounding can still tip about one tree in two thousand.
+
 ## 2026-12-23: The body turns after the aim, not with it
 
 Turning the player itself slowly would have smoothed the model, but made shots miss while it came round. Only the model turns over time, and shots stay exact. Steps for turning on the spot are worked out as it plays rather than made as clips, because a turn can be any size and can change halfway.
