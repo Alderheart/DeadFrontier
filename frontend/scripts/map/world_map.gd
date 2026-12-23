@@ -160,6 +160,8 @@ var _chunk_clues := {}
 ## Chunk -> street objects standing in it, and crosswalks (see StreetObjects).
 var _chunk_objects := {}
 var _chunk_crossings := {}
+## Chunk -> broken-down cars whose middles are in it (see Cars).
+var _chunk_cars := {}
 ## Tiles read so far.
 var _tiles := {}
 
@@ -365,6 +367,9 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 	if overture.get("available", false):
 		_add_overture(at, overture, tile_rect)
 		await _add_street_objects(at, tile, overture.get("street", []), budget)
+	# Last, since cars keep clear of the buildings and crosswalks.
+	for car in await Cars.place(self, tile, at, budget):
+		_chunk_cars.get_or_add(chunk_of(car.at), []).append(car)
 	# Only now, so nothing builds on a half-read tile.
 	_tiles[at] = true
 
@@ -526,6 +531,25 @@ func objects_near(rect: Rect2) -> Array:
 func _near_object(spot: Vector2, margin: float) -> bool:
 	return objects_near(Rect2(spot, Vector2.ZERO).grow(margin + 0.01)).any(func(object: Dictionary) -> bool:
 		return object.at.distance_to(spot) < object.reach + margin)
+
+
+## Broken-down cars in a chunk: { "kind", "at", "turn", "color", "outline", "bounds" }.
+func cars_in(chunk: Vector2i) -> Array:
+	return _chunk_cars.get(chunk, [])
+
+
+func cars_near(rect: Rect2) -> Array:
+	var found := []
+	for chunk in chunks_in(rect.grow(5.0)):
+		for car: Dictionary in cars_in(chunk):
+			if car.bounds.intersects(rect):
+				found.append(car)
+	return found
+
+
+func _near_car(spot: Vector2, margin: float) -> bool:
+	return cars_near(Rect2(spot, Vector2.ZERO).grow(margin + 0.01)).any(func(car: Dictionary) -> bool:
+		return Geometry2D.is_point_in_polygon(spot, car.outline) or _distance_to_outline(spot, car.outline) < margin)
 
 
 ## What Overture says about a building: { "height", "floors", "class",
@@ -903,6 +927,19 @@ func _near_road(spot: Vector2, margin: float) -> bool:
 	return false
 
 
+## True on a road that cars use.
+func on_street(spot: Vector2) -> bool:
+	for chunk in chunks_in(Rect2(spot, Vector2.ZERO).grow(20.0)):
+		for road: Dictionary in roads_in(chunk):
+			if road.footpath:
+				continue
+			var points: PackedVector2Array = road.points
+			for i in range(1, points.size()):
+				if spot.distance_to(Geometry2D.get_closest_point_to_segment(spot, points[i - 1], points[i])) < road.width / 2.0:
+					return true
+	return false
+
+
 func _add_clue(point: Vector2, entrance: bool) -> void:
 	var chunk := chunk_of(point)
 	if not _chunk_clues.has(chunk):
@@ -1004,7 +1041,7 @@ func is_open(spot: Vector2, margin: float) -> bool:
 	for id in buildings_near(around):
 		if contains(id, spot, margin):
 			return false
-	if not crates_near(around).is_empty() or in_water(spot, margin) or _near_fence(spot, margin) or _near_object(spot, margin):
+	if not crates_near(around).is_empty() or in_water(spot, margin) or _near_fence(spot, margin) or _near_object(spot, margin) or _near_car(spot, margin):
 		return false
 	return trees_near(around.grow(TRUNK_RADIUS)).all(func(tree: Dictionary) -> bool: return tree.at.distance_to(spot) > margin + TRUNK_RADIUS)
 
