@@ -1,0 +1,137 @@
+class_name PlayerJoints
+extends SkeletonModifier3D
+## Bends the player's body on top of its animations. The upper body twists to
+## where the gun points. While the player stands, the feet stay where they are
+## planted and step round one at a time as the body turns over them.
+
+## A planted foot steps once the body has left it this far behind, in meters or radians.
+const STEP_DISTANCE := 0.09
+const STEP_TURN := 0.4
+## Seconds a step takes, and how high it lifts the foot, in meters.
+const STEP_TIME := 0.12
+const STEP_LIFT := 0.09
+## The other foot may lift once a step is this far along, from 0 to 1.
+const NEXT_STEP := 0.7
+## How fast the feet pass between walking and standing planted.
+const PLANT_SPEED := 12.0
+## Farther than this from its place, a foot was not left behind: the player was moved.
+const LOST := 0.7
+const LEGS := [["thigh_R", "shin_R", "foot_R"], ["thigh_L", "shin_L", "foot_L"]]
+
+## How far the upper body is turned from the hips, in radians.
+var twist := 0.0
+## How far the body leans to its left, in radians.
+var lean := 0.0
+## True while the player stands still.
+var standing := true
+## Steps taken to turn on the spot.
+var steps := 0
+
+var _planted := 0.0
+var _feet: Array[Foot] = [Foot.new(), Foot.new()]
+
+
+class Foot:
+	## Where the foot is planted in the world, or was when its step began.
+	var place := Transform3D()
+	## Where it was last drawn.
+	var drawn := Transform3D()
+	## From 0 to 1 during a step, and 1 while planted.
+	var step := 1.0
+
+
+func _process_modification_with_delta(delta: float) -> void:
+	var skeleton := get_skeleton()
+	# Half in the waist and half in the chest, so neither bends sharply.
+	var bend := Basis(Vector3.UP, twist / 2.0) * Basis(Vector3.BACK, lean / 2.0)
+	for bone: String in ["spine", "chest"]:
+		_turn(skeleton, skeleton.find_bone(bone), bend)
+
+	if standing and _planted == 0.0:
+		for i in 2:
+			_feet[i].place = _feet_now(skeleton, i)
+			_feet[i].step = 1.0
+	_planted = move_toward(_planted, float(standing), PLANT_SPEED * delta)
+	if _planted > 0.0:
+		_step(skeleton, delta)
+
+
+## Where the animation has a foot, in the world as drawn this frame.
+func _feet_now(skeleton: Skeleton3D, side: int) -> Transform3D:
+	var at := skeleton.get_global_transform_interpolated() * skeleton.get_bone_global_pose(skeleton.find_bone(LEGS[side][2]))
+	return at.orthonormalized()
+
+
+func _step(skeleton: Skeleton3D, delta: float) -> void:
+	var goals: Array[Transform3D] = [_feet_now(skeleton, 0), _feet_now(skeleton, 1)]
+	var next := -1
+	var worst := 1.0
+	for i in 2:
+		var foot := _feet[i]
+		if foot.place.origin.distance_to(goals[i].origin) > LOST:
+			foot.place = goals[i]
+			foot.step = 1.0
+		foot.step = minf(foot.step + delta / STEP_TIME, 1.0) if foot.step < 1.0 else 1.0
+		if foot.step < 1.0:
+			continue
+		var off := maxf(foot.place.origin.distance_to(goals[i].origin) / STEP_DISTANCE,
+			foot.place.basis.get_rotation_quaternion().angle_to(goals[i].basis.get_rotation_quaternion()) / STEP_TURN)
+		if off > worst and _feet[1 - i].step >= NEXT_STEP:
+			worst = off
+			next = i
+	if next >= 0 and standing:
+		_feet[next].step = 0.0
+		steps += 1
+	var into := skeleton.get_global_transform_interpolated().affine_inverse()
+	for i in 2:
+		var foot := _feet[i]
+		var at := foot.place
+		if foot.step < 1.0:
+			# Aims for where the body wants the foot by now, not when the step began.
+			at = foot.place.interpolate_with(goals[i], smoothstep(0.0, 1.0, foot.step))
+			at.origin.y += sin(foot.step * PI) * STEP_LIFT
+		foot.drawn = goals[i].interpolate_with(at, _planted)
+		_reach(skeleton, LEGS[i], into * foot.drawn)
+		# Landed: from here on it stays put.
+		if foot.step < 1.0 and foot.step + delta / STEP_TIME >= 1.0:
+			foot.place = goals[i]
+			foot.step = 1.0
+
+
+## Bends a leg so that its foot is at `target`, in the skeleton's space.
+func _reach(skeleton: Skeleton3D, leg: Array, target: Transform3D) -> void:
+	var thigh := skeleton.find_bone(leg[0])
+	var shin := skeleton.find_bone(leg[1])
+	var foot := skeleton.find_bone(leg[2])
+	var hip := skeleton.get_bone_global_pose(thigh).origin
+	var knee := skeleton.get_bone_global_pose(shin).origin
+	var ankle := skeleton.get_bone_global_pose(foot).origin
+	var upper := hip.distance_to(knee)
+	var lower := knee.distance_to(ankle)
+	var reach := target.origin - hip
+	var length := clampf(reach.length(), absf(upper - lower) + 0.01, (upper + lower) * 0.998)
+	reach = reach.normalized()
+	# The knee points between where the hips and the foot do.
+	var ahead := Vector3.FORWARD + (target.basis * Vector3.FORWARD).slide(Vector3.UP).normalized()
+	var out := ahead.slide(reach).normalized() if ahead.length() > 0.2 else Vector3.FORWARD
+	var along := (upper * upper - lower * lower + length * length) / (2.0 * length)
+	var bent := hip + reach * along + out * sqrt(maxf(upper * upper - along * along, 0.0))
+	_point(skeleton, thigh, bent - hip, out)
+	_point(skeleton, shin, hip + reach * length - bent, out)
+	_set_basis(skeleton, foot, target.basis.orthonormalized())
+
+
+## Points a leg bone, which hangs straight down at rest, along `to` with its front to `front`.
+func _point(skeleton: Skeleton3D, bone: int, to: Vector3, front: Vector3) -> void:
+	var y := -to.normalized()
+	var z := -front.slide(y).normalized()
+	_set_basis(skeleton, bone, Basis(y.cross(z), y, z))
+
+
+func _turn(skeleton: Skeleton3D, bone: int, by: Basis) -> void:
+	_set_basis(skeleton, bone, by * skeleton.get_bone_global_pose(bone).basis.orthonormalized())
+
+
+func _set_basis(skeleton: Skeleton3D, bone: int, basis_now: Basis) -> void:
+	var parent := skeleton.get_bone_global_pose(skeleton.get_bone_parent(bone)).basis.orthonormalized()
+	skeleton.set_bone_pose_rotation(bone, (parent.inverse() * basis_now).get_rotation_quaternion())
