@@ -44,7 +44,7 @@ It used about 230 MB of memory. So one small group fits easily, and running the 
 | **Melee** | `Player.strike()` finds and hits zombies on the phone | The server runs the swing's timing and decides who is hit. The short freeze on a hit becomes only a picture |
 | **Damage, stagger and death** | The zombie calls `Player.take_damage()` directly | Decided on the server and sent to everyone near |
 | **Zombies** | `zombie.gd` thinks, moves and attacks, with one `target`: the one player | Runs only on the server; phones draw what they are told. It must choose between players, and needs a rule for when its target dies or leaves, as it never gives up a chase now |
-| **Spawning** | `main.gd` fills a chunk out of sight of one player, 45 at most in the whole game | Out of sight of every player, with a limit that suits a group. Phones cannot work zombies out from the seed, because where they appear also depends on where the player is |
+| **Spawning** | `main.gd` fills a chunk out of sight of one player, 50 at most in the whole game | Out of sight of every player, with a limit that suits a group. Phones cannot work zombies out from the seed, because where they appear also depends on where the player is |
 | **What has been killed** | Leaving a chunk empties it, and coming back fills it again (`_empty()`) | The server keeps a chunk while anyone is near and remembers it afterwards |
 | **Corpses that get up** | Each phone decides when, by its own player (`corpse.gd`, `risen`) | The server decides, by whichever player comes near. Phones must not be told which bodies can rise |
 | **Noise** | `shoot()` tells every zombie | The same, on the server, for any player's shot |
