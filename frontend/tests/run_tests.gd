@@ -15,7 +15,7 @@ func _run() -> void:
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
-			"test_wire", "test_game_server", "test_several_players",
+			"test_wire", "test_game_server", "test_several_players", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
@@ -3963,6 +3963,10 @@ func test_zombie_kinds() -> void:
 	var fastest := 0.0
 	var fastest_runner := 0.0
 	var slowest_strong := INF
+	var fastest_strong := 0.0
+	var slowest_crawler := INF
+	var galloping := 0
+	var crawlers := 0
 	var runners := 0
 	var others := 0
 	for i in 700:
@@ -3971,6 +3975,11 @@ func test_zombie_kinds() -> void:
 		seen[[zombie.kind, zombie.walk]] = true
 		if zombie.kind in strong:
 			slowest_strong = minf(slowest_strong, zombie.run_speed if zombie.runs else 0.0)
+			fastest_strong = maxf(fastest_strong, zombie.run_speed)
+		elif zombie.kind == Zombie.Kind.CRAWLER:
+			slowest_crawler = minf(slowest_crawler, zombie.speed)
+			galloping += int(zombie.runs)
+			crawlers += 1
 		else:
 			slowest = minf(slowest, zombie.speed)
 			fastest = maxf(fastest, zombie.speed)
@@ -3981,27 +3990,36 @@ func test_zombie_kinds() -> void:
 	check(seen.size() == Zombie.Kind.size() * ZombieModel.WALKS.size(), "every kind turns up with every walk")
 	check(slowest >= 2.17 and fastest <= 3.17 and fastest - slowest > 0.7, "at speeds of %.2f to %.2f m/s" % [slowest, fastest])
 	check(runners > others * 0.08 and runners < others * 0.20, "some of them run (%d of %d)" % [runners, others])
-	check(700 - others > 10 and 700 - others < 50, "muscular ones are rare (%d of 700)" % (700 - others))
-	check(slowest_strong > fastest_runner + 0.5, "and all of them run, faster than any other can (%.2f and %.2f m/s)" % [slowest_strong, fastest_runner])
+	var muscular := 700 - others - crawlers
+	check(muscular > 10 and muscular < 50, "muscular ones are rare (%d of 700)" % muscular)
+	check(crawlers > 15 and crawlers < 60 and galloping > crawlers * 0.15 and galloping < crawlers * 0.6, "so are crawlers, some of which gallop (%d, %d)" % [crawlers, galloping])
+	check(slowest_crawler > fastest_strong, "and even the slowest outruns every muscular one (%.2f and %.2f m/s)" % [slowest_crawler, fastest_strong])
+	check(slowest_strong > fastest_runner + 0.5, "and all of them run, faster than any other on two legs (%.2f and %.2f m/s)" % [slowest_strong, fastest_runner])
 	for kind in strong:
 		var strongest := Zombie.type_of(kind)
 		check(Zombie.TYPES.keys().all(func(other: Zombie.Kind) -> bool:
 			var type := Zombie.type_of(other)
-			return other in strong or (strongest.health > type.health * 1.3 and strongest.damage > type.damage * 1.3 and strongest.speed > type.speed * 1.3)),
-			"a %s is far stronger than the rest, and faster on foot" % strongest.name.to_lower())
+			return other in strong or (strongest.health > type.health * 1.3 and strongest.damage > type.damage * 1.15)),
+			"a %s is stronger than the rest" % strongest.name.to_lower())
+
+	var by_speed := Zombie.TYPES.keys().map(func(kind: Zombie.Kind) -> ZombieType: return Zombie.type_of(kind))
+	by_speed.sort_custom(func(a: ZombieType, b: ZombieType) -> bool: return a.run_speed < b.run_speed)
+	for i in range(1, by_speed.size()):
+		check(by_speed[i].notice_range > by_speed[i - 1].notice_range, "a %s is faster than a %s and sees further" % [by_speed[i].name.to_lower(), by_speed[i - 1].name.to_lower()])
 
 	var hits := {}
 	for kind: Zombie.Kind in Zombie.Kind.values():
 		for gun: String in ["bobcat", "m1911", "g19"]:
 			hits[[kind, gun]] = ceili(Zombie.type_of(kind).health / load("res://guns/%s.tres" % gun).damage)
-	check(hits.values() == [4, 2, 3, 2, 1, 2, 8, 4, 6, 5, 3, 4, 16, 8, 12, 12, 6, 9], "women take fewer hits than men, fat zombies more than others and muscular ones the most, with any gun (%s)" % [hits.values()])
+	check(hits.values() == [4, 2, 3, 2, 1, 2, 8, 4, 6, 5, 3, 4, 16, 8, 12, 12, 6, 9, 2, 1, 1], "women take fewer hits than men, fat zombies more than others and muscular ones the most, with any gun (%s)" % [hits.values()])
 
 	# A foot on the ground must move back as fast as the zombie moves on, or it skates.
 	for kind: Zombie.Kind in Zombie.Kind.values():
 		# One more than there are walks, for running.
 		for walk in ZombieModel.WALKS.size() + 1:
 			var running := walk == ZombieModel.WALKS.size()
-			var pace := 5.0 if running else 2.5
+			var crawls := kind == Zombie.Kind.CRAWLER
+			var pace := 5.0 if running or crawls else 2.5
 			var model := ZombieModel.new()
 			model.scale = Vector3.ONE * 1.1
 			game.add_child(model)
@@ -4009,7 +4027,7 @@ func test_zombie_kinds() -> void:
 			if walk == 0:
 				var clips: AnimationPlayer = model.get_node("Model/AnimationPlayer")
 				# The list in docs/zombies.md.
-				var missing := (["idle", "run"] + ZombieModel.WALKS.keys()).filter(func(clip: String) -> bool:
+				var missing := (["idle", "scurry", "gallop"] if crawls else ["idle", "run"] + ZombieModel.WALKS.keys()).filter(func(clip: String) -> bool:
 					return not clips.has_animation(clip) or clips.get_animation(clip).loop_mode == Animation.LOOP_NONE)
 				check(missing.is_empty(), "%s has every animation (missing: %s)" % [Zombie.Kind.keys()[kind], missing])
 				check(clips.has_animation("hit") and clips.get_animation("hit").loop_mode == Animation.LOOP_NONE, "and reels once when hit")
@@ -4022,7 +4040,7 @@ func test_zombie_kinds() -> void:
 			else:
 				model.walk(pace)
 			await frames(20)
-			for foot: String in ["foot_R", "foot_L"]:
+			for foot: String in ["foot_R", "foot_L"] + (["hand_R", "hand_L"] if crawls else []):
 				var places: Array[Vector3] = []
 				for i in 90:
 					await process_frame
@@ -4030,11 +4048,11 @@ func test_zombie_kinds() -> void:
 				var lowest: float = places.map(func(p: Vector3) -> float: return p.y).min()
 				var speeds: Array[float] = []
 				for i in range(1, places.size()):
-					if maxf(places[i].y, places[i - 1].y) < lowest + 0.004:
+					if maxf(places[i].y, places[i - 1].y) < lowest + (0.03 if crawls else 0.004):
 						speeds.append((places[i].z - places[i - 1].z) * 60.0)
 				speeds.sort()
 				var middle := speeds[speeds.size() / 2]
-				check(absf(middle - pace) < pace * 0.12, "%s %s keeps its %s planted (%.2f m/s)" % [Zombie.Kind.keys()[kind], "run" if running else ZombieModel.WALKS.keys()[walk], foot, middle])
+				check(absf(middle - pace) < pace * (0.15 if crawls else 0.12), "%s %s keeps its %s planted (%.2f m/s)" % [Zombie.Kind.keys()[kind], "run" if running else ZombieModel.WALKS.keys()[walk], foot, middle])
 			model.free()
 	game.free()
 
@@ -4061,7 +4079,7 @@ func test_zombie_stats() -> void:
 	var served := ServedStats.new()
 	game.add_child(served)
 	served.loaded.connect(game._use_stats)
-	served.read('{"zombies": [{"id": "man", "health": 100, "speed": 5, "speed_variation": 0, "damage": 3, "attack_interval": 0.4, "stagger": 0, "attack_range": 2, "share": 0}, {"id": "woman", "health": -1, "share": 0}, {"id": "fat_man", "share": 0}, {"id": "muscular_man", "share": 0}, {"id": "muscular_woman", "share": 0}]}')
+	served.read('{"zombies": [{"id": "man", "health": 100, "speed": 5, "speed_variation": 0, "damage": 3, "attack_interval": 0.4, "stagger": 0, "attack_range": 2, "share": 0}, {"id": "woman", "health": -1, "share": 0}, {"id": "fat_man", "share": 0}, {"id": "muscular_man", "share": 0}, {"id": "muscular_woman", "share": 0}, {"id": "crawler", "share": 0}]}')
 	check(man.max_health == 100.0 and man.health == 95.0 and man.speed == 5.0, "a zombie already there takes the backend's stats, and stays as hurt as it was")
 	check(Zombie.type_of(Zombie.Kind.FEMALE).health == 18.0, "senseless stats are not used")
 	check(Zombie.TYPES[Zombie.Kind.MALE].health == 35.0, "and the game's own copy is left alone")
@@ -4102,6 +4120,38 @@ func test_zombies_run() -> void:
 	await frames(45)
 	check(is_equal_approx(flat.call(runner), runner.run_speed) and clips.assigned_animation == "run", "and runs at the player (%.2f m/s)" % flat.call(runner))
 	check(is_equal_approx(flat.call(walker), walker.speed), "while the others walk (%.2f m/s)" % flat.call(walker))
+	game.free()
+
+
+func test_crawlers() -> void:
+	var game := await new_game()
+	game._clear_zombies()
+	var player: Player = game.player
+	var there := player.global_position + Vector3(9.0, 0, 0)
+	for gallops: bool in [false, true]:
+		var crawler := dummy(game, there, Zombie.Kind.CRAWLER)
+		crawler.run_luck = 0.0 if gallops else 0.99
+		crawler.refresh_type()
+		crawler.set_physics_process(true)
+		crawler.model.process_mode = Node.PROCESS_MODE_INHERIT
+		crawler.alert()
+		await frames(40)
+		var clips: AnimationPlayer = crawler.model.get_node("Model/AnimationPlayer")
+		check(clips.assigned_animation == ("gallop" if gallops else "scurry"), "a crawler comes at the player on all fours (%s)" % clips.assigned_animation)
+		check(bone_at(crawler.model, "head").y < 1.0, "with its head low")
+		crawler.free()
+
+	# Level shots and swings would pass over it.
+	var crawler := dummy(game, player.global_position + Vector3(0, 0, -4.0), Zombie.Kind.CRAWLER)
+	crawler.set_physics_process(false)
+	player.look_at(crawler.global_position)
+	await frames(2)
+	var chest := crawler.global_position + Vector3.UP * Player.MUZZLE_HEIGHT
+	check(crawler.hit_spot(chest).y < 1.0, "a hit on it shows on its back")
+	check(crawler.hit_spot(crawler.global_position).is_equal_approx(crawler.global_position), "and one lower down stays where it is")
+	var health := crawler.health
+	player.shoot()
+	check(crawler.health < health, "a level shot hits it")
 	game.free()
 
 
@@ -4842,7 +4892,9 @@ func test_ragdoll_limits() -> void:
 					var knee := bend_of(ragdoll, "shin_" + side)
 					var elbow := bend_of(ragdoll, "forearm_" + side)
 					measured += 1
-					knees_wrong += int(knee > 30.0 or knee < -160.0)
+					# A crawler's knees fold further.
+					var folded: float = ragdoll._model.joints.get("shin_R", Ragdoll.PARTS.shin_R[4])[0]
+					knees_wrong += int(knee > 30.0 or knee < folded - 30.0)
 					elbows_wrong += int(elbow < -30.0 or elbow > 165.0)
 	check(most_falling == Ragdoll.MAX_FALLING, "only so many fall at once (%d)" % most_falling)
 	check(get_nodes_in_group("ragdolls").size() <= Ragdoll.MAX_BODIES, "and only so many lie about (%d)" % get_nodes_in_group("ragdolls").size())

@@ -148,8 +148,8 @@ stateDiagram-v2
 - Seeing takes distance (`notice_range`) and a clear line past walls and trees. Hearing takes only distance.
 - They move along `Town.find_path()`, worked out about four times a second. Without a path they head straight for the target.
 - Paths are points seen from above, even up stairs. Each floor number has its own navigation map, and `find_path()` joins them at the stairs.
-- `kind` (man, woman, or a fat or muscular one of either), `walk` and `run_luck` are drawn from the chunk's seed when `main.gd` spawns them. `ZombieModel.become()` then puts on the body, so `zombie.tscn` has no model of its own.
-- Those whose `run_luck` is under their type's `run_chance` run while `CHASING`. Investigating ones always walk.
+- `kind` (man, woman, a fat or muscular one of either, or a crawler), `walk` and `run_luck` are drawn from the chunk's seed when `main.gd` spawns them. `ZombieModel.become()` then puts on the body, so `zombie.tscn` has no model of its own.
+- Those whose `run_luck` is under their type's `run_chance` run while `CHASING`. Investigating ones always walk. For crawlers the two are running and galloping.
 - **Attacks** run beside the states: a chasing zombie in reach goes through winding up, striking and recovering (`Attack`), and only checks where the player is when the strike lands (`_strike()`). Then it calls `Player.take_damage()` and `Player.stagger()`. `Zombie.stagger()` ends an attack, and `take_damage()` calls it when one is still on its way.
 - The player's stagger is not a clip: `PlayerJoints.jolt` bends the upper body the way the hit pushed, so it works with anything in hand.
 - `met` is set by `Town` once a zombie is on screen, and by `alert()`. The minimap and `ZombiePointer` leave out the others.
@@ -186,7 +186,7 @@ Generated files; change the script, not the output:
 
 | Script in `frontend/tools/` | Makes |
 | --- | --- |
-| `make_characters.gd`, with `model_sculptor.gd` | `player/player.glb`, `zombies/zombie.glb` (the man), `zombie_female.glb`, `zombie_fat.glb`, `zombie_fat_female.glb`, `zombie_muscular.glb` and `zombie_muscular_female.glb` beside it, and their `.png`. Also the textures of what the player holds and wears, in `guns/models/`, `items/models/` and `player/clothes/` |
+| `make_characters.gd`, with `model_sculptor.gd` | `player/player.glb`, `zombies/zombie.glb` (the man), `zombie_female.glb`, `zombie_fat.glb`, `zombie_fat_female.glb`, `zombie_muscular.glb`, `zombie_muscular_female.glb` and `zombie_crawler.glb` beside it, and their `.png`. Also the textures of what the player holds and wears, in `guns/models/`, `items/models/` and `player/clothes/` |
 | `draw_zombies.gd` | `backend/admin/zombies/*.png`, each type walking, for the admin site |
 | `make_street_objects.gd`, with `model_sculptor.gd` | `map/street/street_objects.glb` and its `.png`: one texture for every kind, so a chunk draws all its objects at once |
 | `make_cars.gd`, with `model_sculptor.gd` | `map/street/cars.glb` and its `.png`. Bodywork is grey with half its alpha, which `car.gdshader` tints with each car's color. Also `clean_cars.glb` and its `.png`, for vehicles that work: nothing uses them yet. Their wheels are separate nodes, and `car.gdshader`'s `paint` colors them |

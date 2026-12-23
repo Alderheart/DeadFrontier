@@ -6,7 +6,7 @@ signal died
 ## Investigating zombies heard a gunshot or a blow and are walking to where it was.
 ## Rising ones were lying dead (see Corpse) and are getting up.
 enum State { IDLE, INVESTIGATING, CHASING, RISING }
-enum Kind { MALE, FEMALE, FAT_MALE, FAT_FEMALE, MUSCULAR_MALE, MUSCULAR_FEMALE }
+enum Kind { MALE, FEMALE, FAT_MALE, FAT_FEMALE, MUSCULAR_MALE, MUSCULAR_FEMALE, CRAWLER }
 
 ## The parts of an attack. Once the strike starts it can no longer turn, so the
 ## player can step aside.
@@ -20,10 +20,16 @@ const TYPES := {
 	Kind.FAT_FEMALE: preload("res://zombies/types/fat_woman.tres"),
 	Kind.MUSCULAR_MALE: preload("res://zombies/types/muscular_man.tres"),
 	Kind.MUSCULAR_FEMALE: preload("res://zombies/types/muscular_woman.tres"),
+	Kind.CRAWLER: preload("res://zombies/types/crawler.tres"),
 }
 
 ## Of its body, as in the scene.
 const RADIUS := 0.484
+## How high up the back of one on all fours is, in meters. Shots and swings are level and
+## would pass over it, so its body is as tall as any other's, and the hit is shown here.
+const LOW_BACK := 0.75
+## How much lower the mark over its head is then.
+const LOW_MARK := 1.1
 ## How much of ZombieType.attack_interval each part takes. The wind-up is the
 ## player's chance to hit first or get away.
 const ATTACK_SHARES := {Attack.WINDUP: 0.45, Attack.STRIKE: 0.15, Attack.RECOVERY: 0.40}
@@ -73,7 +79,7 @@ var kind := Kind.MALE
 var walk := 0
 ## Where between its type's slowest and fastest it is, from -1 to 1.
 var pace := 0.0
-## Whether it is one that runs, from 0 to 1: it does if its type's `run_chance` is above this.
+## Whether it is one that runs, or for a crawler gallops, from 0 to 1: it does if its type's `run_chance` is above this.
 var run_luck := 1.0
 ## The clip it gets up with, for one that was lying dead, and the way it faces then.
 var rises_with := ""
@@ -140,6 +146,8 @@ func _ready() -> void:
 	add_to_group("zombies")
 	refresh_type()
 	model.become(kind, walk)
+	if kind == Kind.CRAWLER:
+		alert_mark.position.y -= LOW_MARK
 	rotation.y = randf_range(-PI, PI)
 	if rises_with != "":
 		rotation.y = rises_facing
@@ -355,6 +363,13 @@ func stagger(seconds: float, push: Vector3) -> void:
 	if not push.is_zero_approx():
 		look_at(global_position - push)
 	model.stagger(seconds)
+
+
+## Where its body is hit by something level that reached it at `at`.
+func hit_spot(at: Vector3) -> Vector3:
+	if kind == Kind.CRAWLER:
+		at.y = minf(at.y, global_position.y + LOW_BACK)
+	return at
 
 
 func is_staggered() -> bool:

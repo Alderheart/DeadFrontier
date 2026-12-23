@@ -93,8 +93,8 @@ function facts(listId, thing) {
       ...[...list('guns').things, ...list('melee').things].map((weapon) => [`Hits to kill with ${weapon.name}`, hits(now('health'), value(weapon, 'damage'))]),
       ['Hits to the head to kill the player', hits(PLAYER_HEAD, now('damage'))],
       ['Hits to the torso to kill the player', hits(PLAYER_TORSO, now('damage'))],
-      ['Walking, slowest to fastest', range(now('speed'))],
-      ['Running, slowest to fastest', now('run_chance') > 0 ? range(Math.max(now('run_speed'), now('speed'))) : 'none run'],
+      ['Slowest to fastest', range(now('speed'))],
+      ['Runners, slowest to fastest', now('run_chance') > 0 ? range(Math.max(now('run_speed'), now('speed'))) : 'none run'],
       ['Of all zombies', shares ? `${Math.round((100 * now('share')) / shares)}%` : '0%'],
     ];
   }
