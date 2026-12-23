@@ -2036,7 +2036,11 @@ func test_ragdolls_on_stairs() -> void:
 			var lowest := INF
 			for bone: String in ["head", "chest", "hips", "shin_R", "shin_L"]:
 				var at := skeleton.to_global(skeleton.get_bone_global_pose(skeleton.find_bone(bone)).origin)
-				lowest = minf(lowest, at.y - plan.height_at(at))
+				var under := plan.height_at(at)
+				if spot == middle and plan.stairs.all(func(f: Dictionary) -> bool: return HousePlan.climb(f, Vector2(at.x, at.z)) < 0.0):
+					# Hanging over the side of the stairs, it is above the floor they start from.
+					under = 0.0
+				lowest = minf(lowest, at.y - under)
 			check(absf(lies.y - plan.height_at(lies)) < 0.7 and lowest > -0.35, "killed %s, it lies on what is under it (hips %.2f m up, %.2f above that, lowest %.2f, %.1f ms)" % [
 				"on the stairs" if spot == middle else "upstairs", lies.y, lies.y - plan.height_at(lies), lowest, took])
 			ragdoll.free()

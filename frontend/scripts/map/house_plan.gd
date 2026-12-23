@@ -175,19 +175,21 @@ func solid_floors() -> Array[Shape3D]:
 				for piece in Geometry2D.decompose_polygon_in_convex(part):
 					_solid.append(_slab(piece, func(_spot: Vector2) -> float: return level * FLOOR_HEIGHT))
 	for flight in stairs:
-		# A ramp through the middle of the steps.
+		# A ramp through the middle of the steps, filled in below like the drawn
+		# steps, or bodies that roll off its side end up under the stairs.
 		var outline := stairs_outline(flight)
 		_solid.append(_slab(outline, func(spot: Vector2) -> float:
-			return (flight.level + (spot - flight.foot_a).dot(flight.run) / flight.run.length_squared()) * FLOOR_HEIGHT))
+			return (flight.level + (spot - flight.foot_a).dot(flight.run) / flight.run.length_squared()) * FLOOR_HEIGHT, flight.level * FLOOR_HEIGHT))
 	return _solid
 
 
-static func _slab(outline: PackedVector2Array, height: Callable) -> ConvexPolygonShape3D:
+## A floor with its top at `height`, 0.3 m thick, or reaching down to `foot`.
+static func _slab(outline: PackedVector2Array, height: Callable, foot := INF) -> ConvexPolygonShape3D:
 	var points := PackedVector3Array()
 	for corner in outline:
 		var top: float = height.call(corner)
 		points.append(Vector3(corner.x, top, corner.y))
-		points.append(Vector3(corner.x, top - 0.3, corner.y))
+		points.append(Vector3(corner.x, minf(top, foot) - 0.3, corner.y))
 	var shape := ConvexPolygonShape3D.new()
 	shape.points = points
 	return shape
