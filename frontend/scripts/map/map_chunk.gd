@@ -21,6 +21,7 @@ const EDGE_GRID := 0.2
 ## Walls in houses are drawn in pieces this long at most, so only the part
 ## between the player and the camera drops out of the way.
 const WALL_PIECE := 3.0
+const WALLS_AT_ONCE := 40
 const STEPS := 10
 const RAIL_HEIGHT := 0.8
 const RAIL_THICKNESS := 0.1
@@ -131,9 +132,12 @@ func _add_building(world: WorldMap, id: int) -> void:
 	var plan := world.plan_of(id)
 	if _wall_body == null:
 		_wall_body = _add_body("Walls", WALL_LAYER)
-	for level in plan.levels.size() if plan else 1:
-		for wall in world.walls_on(id, level):
-			_add_wall(wall, id, level, plan != null)
+	# Big buildings take a while, so their walls are jobs of their own.
+	for level in plan.levels.size() if plan else 0:
+		_jobs.push_front(_add_furniture.bind(world.furniture_of(id), level))
+		_jobs.push_front(_add_walls.bind(world, id, level, 0))
+	if plan == null:
+		_add_walls(world, id, 0, 0)
 	var outline := world.buildings[id]
 	_floors.color = FLOOR_COLOR
 	_floors.add_flat(outline, 0.02, Vector2(0, id), Vector2.ZERO)
@@ -147,23 +151,31 @@ func _add_building(world: WorldMap, id: int) -> void:
 		_rail_body = _add_body("Rails", WATER_LAYER)
 	for flight in plan.stairs:
 		_add_stairs(plan, flight, id)
-	_add_furniture(world.furniture_of(id))
+
+
+## Adds some of a floor's walls, starting with the one numbered `from`, and
+## leaves the rest for the next job.
+func _add_walls(world: WorldMap, id: int, level: int, from: int) -> void:
+	var walls := world.walls_on(id, level)
+	for wall in walls.slice(from, from + WALLS_AT_ONCE):
+		_add_wall(wall, id, level, world.plan_of(id) != null)
+	if from + WALLS_AT_ONCE < walls.size():
+		_jobs.push_front(_add_walls.bind(world, id, level, from + WALLS_AT_ONCE))
 
 
 ## What the furniture is bumped into with. Town draws it, once the player comes in.
-func _add_furniture(furniture: Furniture) -> void:
-	for level in furniture.levels.size():
-		for solid: Dictionary in furniture.levels[level].solids:
-			if _furniture_body == null:
-				# Like street objects, it stops people but not bullets.
-				_furniture_body = _add_body("Furniture", WATER_LAYER)
-			var shape := CollisionShape3D.new()
-			var box := BoxShape3D.new()
-			box.size = Vector3(solid.half.x * 2.0, solid.height, solid.half.y * 2.0)
-			shape.shape = box
-			shape.position = Vector3(solid.at.x, level * HousePlan.FLOOR_HEIGHT + solid.height / 2.0, solid.at.y)
-			shape.rotation.y = solid.turn
-			_furniture_body.add_child(shape)
+func _add_furniture(furniture: Furniture, level: int) -> void:
+	for solid: Dictionary in furniture.levels[level].solids:
+		if _furniture_body == null:
+			# Like street objects, it stops people but not bullets.
+			_furniture_body = _add_body("Furniture", WATER_LAYER)
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(solid.half.x * 2.0, solid.height, solid.half.y * 2.0)
+		shape.shape = box
+		shape.position = Vector3(solid.at.x, level * HousePlan.FLOOR_HEIGHT + solid.height / 2.0, solid.at.y)
+		shape.rotation.y = solid.turn
+		_furniture_body.add_child(shape)
 
 
 func _finish_buildings(materials: Dictionary) -> void:
@@ -535,24 +547,29 @@ func _add_upper_navigation(world: WorldMap, nav_maps: Array[RID]) -> void:
 	for id in world.buildings_in(chunk):
 		var plan := world.plan_of(id) if world.owners[id] == chunk else null
 		for level in range(1, plan.levels.size() if plan else 0):
-			var source := NavigationMeshSourceGeometryData2D.new()
-			for room: Dictionary in plan.levels[level].rooms:
-				for part: PackedVector2Array in room.parts:
-					# Grown a little, so rooms run into each other.
-					for grown in Geometry2D.offset_polygon(part, 0.05):
-						source.add_traversable_outline(grown)
-			_block_walls(source, world.walls_on(id, level))
-			for flight in plan.stairs:
-				source.add_obstruction_outline(_stairs_obstacle(flight))
-			_block_furniture(source, world.furniture_of(id), level)
-			var polygon := NavigationPolygon.new()
-			polygon.agent_radius = AGENT_RADIUS
-			polygon.cell_size = NAV_CELL
-			NavigationServer2D.bake_from_source_geometry_data(polygon, source)
-			var region := NavigationServer2D.region_create()
-			NavigationServer2D.region_set_navigation_polygon(region, polygon)
-			NavigationServer2D.region_set_map(region, nav_maps[level])
-			upper_regions.append(region)
+			_jobs.push_front(_add_floor_navigation.bind(world, id, level, nav_maps[level]))
+
+
+func _add_floor_navigation(world: WorldMap, id: int, level: int, nav_map: RID) -> void:
+	var plan := world.plan_of(id)
+	var source := NavigationMeshSourceGeometryData2D.new()
+	for room: Dictionary in plan.levels[level].rooms:
+		for part: PackedVector2Array in room.parts:
+			# Grown a little, so rooms run into each other.
+			for grown in Geometry2D.offset_polygon(part, 0.05):
+				source.add_traversable_outline(grown)
+	_block_walls(source, world.walls_on(id, level))
+	for flight in plan.stairs:
+		source.add_obstruction_outline(_stairs_obstacle(flight))
+	_block_furniture(source, world.furniture_of(id), level)
+	var polygon := NavigationPolygon.new()
+	polygon.agent_radius = AGENT_RADIUS
+	polygon.cell_size = NAV_CELL
+	NavigationServer2D.bake_from_source_geometry_data(polygon, source)
+	var region := NavigationServer2D.region_create()
+	NavigationServer2D.region_set_navigation_polygon(region, polygon)
+	NavigationServer2D.region_set_map(region, nav_map)
+	upper_regions.append(region)
 
 
 ## Neighbouring chunks bake the points along their shared edge a few

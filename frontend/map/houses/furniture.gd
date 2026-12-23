@@ -259,7 +259,7 @@ func _wall_spots(wide: float, cost: Callable) -> Array:
 
 
 func _cloth() -> Color:
-	return Color(CLOTH[_rng.randi_range(0, CLOTH.size() - 1)]).lightened(0.25)
+	return Color(CLOTH[_rng.randi_range(0, CLOTH.size() - 1)]).lightened(0.35)
 
 
 ## A bed with its head to a wall, and a nightstand on each side if there is room.

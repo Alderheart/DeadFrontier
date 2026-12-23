@@ -923,6 +923,7 @@ func test_furniture() -> void:
 			var walls := world.walls_on(id, level)
 			var here: Array = furniture.levels[level].solids
 			var outlines := here.map(func(s: Dictionary) -> PackedVector2Array: return Furniture.outline(s))
+			var area_of := func(p: PackedVector2Array) -> float: return WorldMap._area(Transform2D(0.0, -p[0]) * p) # near zero, for accuracy
 			solids += here.size()
 			for i in here.size():
 				for corner: Vector2 in outlines[i]:
@@ -936,7 +937,7 @@ func test_furniture() -> void:
 				for j in i:
 					# The nightstands and the bed between them overlap on purpose, and
 					# the parts of a corner couch touch.
-					if not (here[i].at.distance_to(here[j].at) < 1.0) and Geometry2D.intersect_polygons(outlines[i], outlines[j]).any(func(p: PackedVector2Array) -> bool: return WorldMap._area(p) > 0.01):
+					if not (here[i].at.distance_to(here[j].at) < 1.0) and Geometry2D.intersect_polygons(outlines[i], outlines[j]).any(func(p: PackedVector2Array) -> bool: return area_of.call(p) > 0.01):
 						overlaps += 1
 			for room: Dictionary in plan.levels[level].rooms:
 				if not Furniture.ROOMS.has(room.type):

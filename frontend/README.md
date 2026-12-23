@@ -13,7 +13,8 @@ Explore while zombies stand idle, outdoors and in dark buildings, until they see
 - `../deploy/` explains how builds reach https://zombies.foxxed.dev.
 - `tools/export.sh` builds Windows and Linux into `build/`.
 - `scripts/map/` builds the world from real OpenStreetMap buildings and roads, as vector tiles. In a browser they come from the backend; other builds fetch them from OpenFreeMap directly. The world is endless: tiles download ahead of the player and the world is built in 64 m chunks around them (`town.gd`, `map_chunk.gd`, `world_map.gd`). Without a connection, it falls back to a small offline yard whose house is drawn in `offline_house.txt`.
-- `HOUSES.md` explains how houses get their rooms and stairs, and how to change the rules in `scripts/map/house_rules.gd`.
+- `HOUSES.md` explains how buildings get their rooms, stairs and furniture, and how to change the rules in `scripts/map/house_rules.gd`.
+- `map/houses/furniture.glb` holds the tables, chairs, beds, nightstands, TV stands and parts of couches, made by `tools/make_furniture.gd`. `map/houses/furniture.gd` arranges them.
 - The **Admin** button (top right, or the ` key) takes an address or "lat, lon" and starts a run there. `?lat=...&lon=...` in the page address does the same. **Give yourself** in the same menu puts any item in the hotbar.
 - `guns/` holds one file per gun. Name, type, damage, magazine, power (1 to 10) and ammo type are copies of `../backend/guns.json`, for playing without the backend, whose numbers win. Icon, fire rate, reload time and how far away zombies hear it (`hearing_range`, in meters) are only here.
 - `models/` holds the player, zombie and the pistol in the player's hand, which every gun uses for now. `tools/make_characters.gd` makes their meshes, pixel-art textures and animations; edit it and run it again to change them. `player_model.gd` and `zombie_model.gd` play the animations.
