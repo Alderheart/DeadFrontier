@@ -116,6 +116,7 @@ Mark tuned these by eye. Do not change them as a side effect.
 - Real places are drawn at 2.2 times life size (`WorldMap.SCALE`), so buildings are not dwarfed by the player. It was 2 until Mark asked for rooms 10% larger.
 - The player and zombies are 10% bigger and 10% slower than first built. Mark wanted both changed together. He later made zombies alone 10% faster again, and then both another 10% bigger, at the same speed.
 - Walls and doorways were made 30% bigger.
+- The player's body turns 20% faster than first built.
 
 ## How we work
 
@@ -170,7 +171,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Areas you leave are emptied of zombies and filled again when you return.
 - The pick-one-of-three upgrades went when waves did. They could come back in another form.
 - The restart screen appears 1.3 seconds after the player dies, once the body is down. R restarts at once.
-- Turning right round takes about a quarter of a second, and less while shooting. A shot goes where the player aims at once, even if the body is still turning.
+- Turning right round takes about a fifth of a second, and less while shooting. The speed is Mark's, under [Size and speed](#size-and-speed). A shot goes where the player aims at once, even if the body is still turning.
 - Sprinting pulls the gun in to the chest until the player shoots.
 - Bodies stay for 20 seconds and then sink away, with at most 20 lying about.
 - "Clear zombies" in the Admin menu leaves no bodies.
