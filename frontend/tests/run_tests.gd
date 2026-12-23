@@ -400,11 +400,38 @@ func test_camera_tilt() -> void:
 				seen += 1
 	check(seen == 0, "and zombies are not placed in view (%d spots)" % seen)
 
-	# The front door, from the inside: the wall over it would hide the player's head.
+	# The front door, straight up from the start, and the wall beside it.
+	await stand.call(Vector3(0, 0, -4))
+	player.touch_mode = true
+	var walk := func(way: Vector2, count: int) -> float:
+		var most := 0.0
+		player.move_stick = way
+		for i in count:
+			await physics_frame
+			most = maxf(most, rig.tilt)
+		player.move_stick = Vector2.ZERO
+		return most
+	var most: float = await walk.call(Vector2.UP, 90)
+	check(player.global_position.z < -9.0 and most < CameraRig.USUAL_TILT + deg_to_rad(0.1), "it keeps still when the player walks in through a door")
 	await stand.call(Vector3(0, 0, -8.9))
-	check(rig.tilt > deg_to_rad(75.0), "it stays up past a doorway")
+	check(rig.tilt < CameraRig.USUAL_TILT + deg_to_rad(0.1), "and when the player stands behind the doorway")
 	await stand.call(Vector3(0, 0, -4))
 	check(rig.tilt < CameraRig.USUAL_TILT + deg_to_rad(0.1), "and comes back down outside")
+
+	# Real walls stand at every angle. Beside one, as close as the player can get,
+	# only those nearer to running across the screen count.
+	var town: Town = game.town
+	var beside := func(degrees: float, floors: int) -> float:
+		var along := Vector2.from_angle(deg_to_rad(degrees))
+		var middle := Vector2(-along.y, along.x) * 0.62
+		town._close_walls.assign([{ "a": middle - along * 9.0, "b": middle + along * 9.0, "across": along.x >= absf(along.y),
+				"top": (floors - 1) * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT, "half": MapChunk.WALL_THICKNESS / 2.0 / maxf(along.x, 0.05) }])
+		town._close_walls_at = Vector2.ZERO
+		town._close_walls_in = Vector2i(town.active_building, town.active_level)
+		return town.sight_angle(Vector3.ZERO)
+	check(beside.call(0.0, 1) > CameraRig.USUAL_TILT and beside.call(40.0, 1) > CameraRig.USUAL_TILT, "a wall running across the screen tilts it")
+	check(beside.call(50.0, 1) == 0.0 and beside.call(80.0, 1) == 0.0 and beside.call(90.0, 1) == 0.0, "one running up and down does not")
+	check(beside.call(90.0, 3) < CameraRig.USUAL_TILT and beside.call(70.0, 3) > CameraRig.USUAL_TILT, "unless it is tall and hides the player completely")
 	root.size = original
 	await process_frame
 	game.free()

@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: The camera tilts for fewer walls
+
+The camera used to tilt for any wall that covered some of the player, doorways included. Mark found that disorienting, and asked for it only behind walls that run across the screen. Real walls stand at every angle, so the line is drawn at 45 degrees. The cost is that a wall just past that covers the player's legs, and the piece above a door covers a strip of them for a step.
+
+Beside a tall building that is slightly turned, leaving out its side walls altogether would lose the player completely, so there the camera still tilts, only enough to show head and shoulders.
+
 ## 2026-12-23: Hospitals and clinics come from health registers, matched to buildings ahead of time
 
 The map leaves most buildings in Chicago and Raleigh without a use, so Mark suggested lists of addresses from elsewhere. We use three public domain ones: Medicare's hospitals, the federal health centers, and the national provider register for other clinics. The well-known hospital list with coordinates, HIFLD, was taken offline in 2025.

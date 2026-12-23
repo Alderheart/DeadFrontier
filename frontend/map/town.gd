@@ -14,6 +14,9 @@ const SIGHT_ROOM := 0.4
 ## Half the width of the player that it keeps in view. Less than the gap between
 ## the player's middle and a wall beside them, which hides nothing.
 const SIGHT_WIDTH := 0.39
+## Seeing the player from this height up will do beside a tall wall that runs up
+## and down the screen.
+const SHOULDERS := 1.6
 ## How far around the player the walls are kept, and how far the player may walk
 ## before they are looked up again.
 const CLOSE_WALLS := 9.0
@@ -110,7 +113,7 @@ var _furniture: Array[MeshInstance3D] = []
 var _rugs: Array[MeshInstance3D] = []
 var _shown_level := 0
 var _level_open := 1.0
-## The walls around the player, for sight_angle(): { "a", "b", "top" },
+## The walls around the player, for sight_angle(): { "a", "b", "top", "across", "half" }, with a to the west,
 ## with the height of their tops.
 var _close_walls: Array[Dictionary] = []
 var _close_walls_at := Vector2.INF
@@ -485,8 +488,9 @@ func _in_view(feet: Vector3) -> bool:
 
 
 ## How steeply the camera, due south, must look down to see the player over the
-## walls: an angle in radians, or 0 when none is in the way. The space above a
-## doorway counts as wall, which also keeps the camera still past a row of them.
+## walls: an angle in radians, or 0 when none is in the way. Doorways are gaps,
+## and walls running up and down the screen count only if they are tall and hide
+## the player's head too, because Mark found any more tilting disorienting.
 func sight_angle(feet: Vector3) -> float:
 	var spot := Vector2(feet.x, feet.z)
 	var inside := Vector2i(active_building, active_level)
@@ -498,22 +502,27 @@ func sight_angle(feet: Vector3) -> float:
 	for wall in _close_walls:
 		var a: Vector2 = wall.a - spot
 		var b: Vector2 = wall.b - spot
-		if a.x > b.x:
-			var swap := a
-			a = b
-			b = swap
-		if a.x > SIGHT_WIDTH or b.x < -SIGHT_WIDTH:
-			continue
-		# Only the part of the wall south of the player's width.
-		var length := maxf(b.x - a.x, 0.001)
-		var south := minf(lerpf(a.y, b.y, clampf((-SIGHT_WIDTH - a.x) / length, 0.0, 1.0)),
-				lerpf(a.y, b.y, clampf((SIGHT_WIDTH - a.x) / length, 0.0, 1.0)))
-		if south < -MapChunk.WALL_THICKNESS / 2.0:
+		# A wall across the screen is in the way of the player's whole width, and
+		# one up and down it only where it crosses straight in front.
+		var width := SIGHT_WIDTH if wall.across else 0.0
+		if a.x > width or b.x < -width:
 			continue
 		var above: float = wall.top - feet.y
-		if above > 0.0:
-			var angle := atan2(above, maxf(south - MapChunk.WALL_THICKNESS / 2.0 - SIGHT_ROOM, 0.0))
-			steepest = maxf(steepest, minf(angle, CameraRig.MOST_TILT if above > MapChunk.WALL_HEIGHT + 0.01 else CameraRig.LOW_WALL_TILT))
+		var tall := above > MapChunk.WALL_HEIGHT + 0.01
+		if above <= 0.0 or not (tall or wall.across):
+			continue
+		# Only the part of the wall south of that width.
+		var length := maxf(b.x - a.x, 0.001)
+		var south := minf(lerpf(a.y, b.y, clampf((-width - a.x) / length, 0.0, 1.0)),
+				lerpf(a.y, b.y, clampf((width - a.x) / length, 0.0, 1.0)))
+		if south < -wall.half:
+			continue
+		if wall.across:
+			var angle := atan2(above, maxf(south - wall.half - SIGHT_ROOM, 0.0))
+			steepest = maxf(steepest, minf(angle, CameraRig.MOST_TILT if tall else CameraRig.LOW_WALL_TILT))
+		else:
+			var angle := atan2(above - SHOULDERS, maxf(south - wall.half, 0.0))
+			steepest = maxf(steepest, minf(angle, CameraRig.LOW_WALL_TILT))
 	return steepest
 
 
@@ -525,8 +534,22 @@ func _find_close_walls(spot: Vector2) -> void:
 		var inside := id == active_building
 		for level in range(active_level, active_level + 1) if inside else range(world.floors_seen(id)):
 			for wall in world.walls_on(id, level) if inside else world.shell_on(id, level):
-				if area.intersects(Rect2(wall.a, Vector2.ZERO).expand(wall.b), true):
-					_close_walls.append({ "a": wall.a, "b": wall.b, "top": level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT })
+				if not area.intersects(Rect2(wall.a, Vector2.ZERO).expand(wall.b), true):
+					continue
+				for piece in MapChunk.wall_pieces(wall):
+					if piece.lintel:
+						continue
+					var a: Vector2 = piece.a
+					var b: Vector2 = piece.b
+					var along := (b - a).normalized().abs()
+					_close_walls.append({
+						"a": a if a.x <= b.x else b,
+						"b": b if a.x <= b.x else a,
+						"top": level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT,
+						"across": along.x >= along.y,
+						# Half its thickness, measured straight up the screen.
+						"half": MapChunk.WALL_THICKNESS / 2.0 / maxf(along.x, 0.05),
+					})
 
 
 ## True outdoors, and on the player's floor of the building they are in.
