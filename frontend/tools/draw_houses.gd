@@ -69,6 +69,11 @@ func _draw_level(world: WorldMap, id: int, plan: HousePlan, level: int, corner: 
 		if wall.get("front", false):
 			var at: Vector2 = to_page * (wall.door_at as Vector2)
 			text += "<circle cx='%.1f' cy='%.1f' r='4' fill='#ff5a3c'/>" % [at.x, at.y]
+	for solid: Dictionary in world.furniture_of(id).levels[level].solids:
+		var points := ""
+		for p in to_page * Furniture.outline(solid):
+			points += "%.1f,%.1f " % [p.x, p.y]
+		text += "<polygon points='%s' fill='#e8d9b0' fill-opacity='0.6'/>" % points
 	for flight in plan.stairs:
 		if flight.level == level or flight.level == level - 1:
 			for i in 9:

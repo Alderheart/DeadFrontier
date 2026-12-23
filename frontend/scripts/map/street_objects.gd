@@ -498,17 +498,24 @@ static func mesh_of(some: Array) -> ArrayMesh:
 ## [vertices, normals, uvs] of one kind, three to a triangle.
 static func _part(kind: String) -> Array:
 	if _parts.is_empty():
-		var scene: Node = load("res://models/street_objects.glb").instantiate()
-		for child: MeshInstance3D in scene.get_children():
-			var arrays := child.mesh.surface_get_arrays(0)
-			var part := [PackedVector3Array(), PackedVector3Array(), PackedVector2Array()]
-			for index: int in arrays[Mesh.ARRAY_INDEX]:
-				part[0].append(arrays[Mesh.ARRAY_VERTEX][index])
-				part[1].append(arrays[Mesh.ARRAY_NORMAL][index])
-				part[2].append(arrays[Mesh.ARRAY_TEX_UV][index])
-			_parts[String(child.name)] = part
-		scene.free()
+		_parts = read_parts("res://models/street_objects.glb")
 	return _parts[kind]
+
+
+## The meshes in a model by name, each as [vertices, normals, uvs], three to a triangle.
+static func read_parts(model: String) -> Dictionary:
+	var parts := {}
+	var scene: Node = load(model).instantiate()
+	for child: MeshInstance3D in scene.get_children():
+		var arrays := child.mesh.surface_get_arrays(0)
+		var part := [PackedVector3Array(), PackedVector3Array(), PackedVector2Array()]
+		for index: int in arrays[Mesh.ARRAY_INDEX]:
+			part[0].append(arrays[Mesh.ARRAY_VERTEX][index])
+			part[1].append(arrays[Mesh.ARRAY_NORMAL][index])
+			part[2].append(arrays[Mesh.ARRAY_TEX_UV][index])
+		parts[String(child.name)] = part
+	scene.free()
+	return parts
 
 
 ## Paints a crosswalk: bars that point the way cars go, or two lines across.

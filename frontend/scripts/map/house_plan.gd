@@ -34,6 +34,8 @@ var levels: Array[Dictionary] = []
 ## of its bottom edge, "run": Vector2 from the bottom edge to the top edge,
 ## "rail_a", "rail_b": its open side }
 var stairs: Array[Dictionary] = []
+## How far the building is turned from the axes. Its walls run this way.
+var turn := 0.0
 ## How far the layout is from the rules. 0 is perfect.
 var score := 0.0
 
@@ -248,7 +250,7 @@ func _face_street(outline: PackedVector2Array, outer_walls: Array[Dictionary]) -
 	for i in outline.size():
 		var along := outline[i] - outline[i - 1]
 		vote += Vector2.from_angle(along.angle() * 4.0) * along.length()
-	var turn := vote.angle() / 4.0
+	turn = vote.angle() / 4.0
 	var doors := outer_walls.filter(func(w: Dictionary) -> bool: return w.door)
 	var facing := Vector2.UP.rotated(turn)
 	if not doors.is_empty():

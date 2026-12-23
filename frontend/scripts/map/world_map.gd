@@ -116,6 +116,9 @@ var _walls: Array = []
 var _plans := {}
 ## Plans being worked on, by building id.
 var _drafts := {}
+## Finished Furniture of each building, or null, and what is not finished yet.
+var _furniture := {}
+var _furnishing := {}
 ## Chunks whose houses are all planned.
 var _planned := {}
 ## Ids of buildings whose inner walls come from a drawn floor plan.
@@ -593,13 +596,18 @@ func prepare(chunk: Vector2i) -> bool:
 ## all of them are done.
 func plan_houses(ids: PackedInt32Array, until: int) -> bool:
 	for id in ids:
-		if _plans.has(id) or not _settled(owners[id]):
+		if _furniture.has(id) or not _settled(owners[id]):
 			continue
 		var plan := _draft(id)
 		while plan and not plan.work():
 			if Time.get_ticks_usec() >= until:
 				return false
-		plan_of(id)
+		if plan_of(id):
+			var furniture := _furnish(id)
+			while not furniture.work():
+				if Time.get_ticks_usec() >= until:
+					return false
+		furniture_of(id)
 		if Time.get_ticks_usec() >= until:
 			return false
 	return true
@@ -1112,6 +1120,31 @@ func plan_of(id: int) -> HousePlan:
 	if _settled(owners[id]):
 		_plans[id] = plan
 	return plan
+
+
+## The furniture in a building, or null for one without rooms.
+func furniture_of(id: int) -> Furniture:
+	if _furniture.has(id):
+		return _furniture[id]
+	var furniture: Furniture = null
+	if plan_of(id):
+		furniture = _furnish(id)
+		while not furniture.work():
+			pass
+	_furnishing.erase(id)
+	if _settled(owners[id]):
+		_furniture[id] = furniture
+	return furniture
+
+
+func _furnish(id: int) -> Furniture:
+	if not _furnishing.has(id):
+		var plan := plan_of(id)
+		var walls := []
+		for level in plan.levels.size():
+			walls.append(walls_on(id, level))
+		_furnishing[id] = Furniture.new(plan, walls, hash([_place_seed(id), "furniture"]))
+	return _furnishing[id]
 
 
 ## The unfinished plan for a building, or null if it gets none.

@@ -47,6 +47,7 @@ var _floors := MeshBuilder.new()
 var _darkness := MeshBuilder.new()
 var _wall_body: StaticBody3D
 var _rail_body: StaticBody3D
+var _furniture_body: StaticBody3D
 
 
 ## Gets ready to build a chunk. Call work() until it returns true.
@@ -146,6 +147,23 @@ func _add_building(world: WorldMap, id: int) -> void:
 		_rail_body = _add_body("Rails", WATER_LAYER)
 	for flight in plan.stairs:
 		_add_stairs(plan, flight, id)
+	_add_furniture(world.furniture_of(id))
+
+
+## What the furniture is bumped into with. Town draws it, once the player comes in.
+func _add_furniture(furniture: Furniture) -> void:
+	for level in furniture.levels.size():
+		for solid: Dictionary in furniture.levels[level].solids:
+			if _furniture_body == null:
+				# Like street objects, it stops people but not bullets.
+				_furniture_body = _add_body("Furniture", WATER_LAYER)
+			var shape := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = Vector3(solid.half.x * 2.0, solid.height, solid.half.y * 2.0)
+			shape.shape = box
+			shape.position = Vector3(solid.at.x, level * HousePlan.FLOOR_HEIGHT + solid.height / 2.0, solid.at.y)
+			shape.rotation.y = solid.turn
+			_furniture_body.add_child(shape)
 
 
 func _finish_buildings(materials: Dictionary) -> void:
@@ -464,6 +482,7 @@ func _add_navigation(world: WorldMap, nav_map: RID) -> void:
 		if plan:
 			for flight in plan.stairs:
 				source.add_obstruction_outline(_stairs_obstacle(flight))
+			_block_furniture(source, world.furniture_of(id), 0)
 	for crate in world.crates_near(near):
 		source.add_obstruction_outline(WorldMap._rect_polygon(crate.rect))
 	for at in WorldMap.chunks_in(near):
@@ -505,6 +524,11 @@ static func _block_walls(source: NavigationMeshSourceGeometryData2D, walls: Arra
 				source.add_obstruction_outline(_box_outline(piece.a, piece.b, WALL_THICKNESS))
 
 
+static func _block_furniture(source: NavigationMeshSourceGeometryData2D, furniture: Furniture, level: int) -> void:
+	for solid: Dictionary in furniture.levels[level].solids:
+		source.add_obstruction_outline(Furniture.outline(solid))
+
+
 ## Upper floors have navigation maps of their own, one for each floor number.
 ## Town.find_path() joins them up at the stairs.
 func _add_upper_navigation(world: WorldMap, nav_maps: Array[RID]) -> void:
@@ -520,6 +544,7 @@ func _add_upper_navigation(world: WorldMap, nav_maps: Array[RID]) -> void:
 			_block_walls(source, world.walls_on(id, level))
 			for flight in plan.stairs:
 				source.add_obstruction_outline(_stairs_obstacle(flight))
+			_block_furniture(source, world.furniture_of(id), level)
 			var polygon := NavigationPolygon.new()
 			polygon.agent_radius = AGENT_RADIUS
 			polygon.cell_size = NAV_CELL

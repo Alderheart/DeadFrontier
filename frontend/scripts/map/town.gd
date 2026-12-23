@@ -41,6 +41,8 @@ const LEAVES := preload("res://textures/leaves.png")
 const BARK := preload("res://textures/bark.png")
 const STREET_OBJECT_SHADER := preload("res://shaders/street_object.gdshader")
 const STREET_OBJECTS := preload("res://models/street_objects.png")
+const FURNITURE_SHADER := preload("res://map/houses/furniture.gdshader")
+const FURNITURE := preload("res://map/houses/furniture.png")
 const ROAD_PAINT_SHADER := preload("res://shaders/road_paint.gdshader")
 
 var world: WorldMap
@@ -83,6 +85,9 @@ var _cut := 0.0
 var _reveal := 0.0
 var _hide_timer := 0.0
 var _level_fade: Tween
+## The furniture of the building the player is in, a mesh for each floor. The
+## others are closed, so theirs is not drawn at all.
+var _furniture: Array[MeshInstance3D] = []
 var _shown_level := 0
 var _level_open := 1.0
 
@@ -133,6 +138,15 @@ func _ready() -> void:
 	sidewalk.set_shader_parameter("slab_texture", SIDEWALK)
 	street_objects_material.shader = STREET_OBJECT_SHADER
 	street_objects_material.set_shader_parameter("albedo_texture", STREET_OBJECTS)
+	for level in HouseRules.MAX_FLOORS:
+		var material := ShaderMaterial.new()
+		material.shader = FURNITURE_SHADER
+		material.set_shader_parameter("albedo_texture", FURNITURE)
+		var drawn := MeshInstance3D.new()
+		drawn.name = "Furniture%d" % level
+		drawn.material_override = material
+		add_child(drawn)
+		_furniture.append(drawn)
 	var road_paint := ShaderMaterial.new()
 	road_paint.shader = ROAD_PAINT_SHADER
 	_materials = { "walls": walls_material, "darkness": darkness_material, "floors": floors_material, "asphalt": asphalt, "paving": paving,
@@ -521,6 +535,8 @@ func point_inside(rng: RandomNumberGenerator, building: int, level := 0) -> Vect
 		if Geometry2D.is_point_in_polygon(spot, world.buildings[building]) and not near_wall(building, spot, 0.7, level):
 			if level > 0 and plan.room_at(spot, level).is_empty():
 				continue # over a part of the house that does not go up
+			if plan and world.furniture_of(building).blocks(spot, level, 0.6):
+				continue
 			return Vector3(spot.x, level * HousePlan.FLOOR_HEIGHT, spot.y)
 	return Vector3.INF
 
@@ -570,18 +586,32 @@ func _set_level(level: int) -> void:
 	_shown_level = level
 	for material: ShaderMaterial in [walls_material, floors_material]:
 		material.set_shader_parameter("level", float(level))
+	_show_furniture()
+
+
+## Shows the furniture of the floor shown, and of the one below while the floor
+## shown is still coming or going.
+func _show_furniture() -> void:
+	for level in _furniture.size():
+		_furniture[level].visible = level == _shown_level or (level == _shown_level - 1 and _level_open < 1.0)
+		_furniture[level].material_override.set_shader_parameter("level_open", _level_open if level == _shown_level and level > 0 else 1.0)
 
 
 func _set_level_open(amount: float) -> void:
 	_level_open = amount
 	for material: ShaderMaterial in [walls_material, floors_material]:
 		material.set_shader_parameter("level_open", amount)
+	_show_furniture()
 
 
 func _set_active(building: int) -> void:
 	floors_material.set_shader_parameter("active_building", float(building))
 	walls_material.set_shader_parameter("active_building", float(building))
 	darkness_material.set_shader_parameter("active_building", float(building))
+	var furniture := world.furniture_of(building) if building >= 0 else null
+	for level in _furniture.size():
+		_furniture[level].mesh = furniture.mesh_of(level) if furniture else null
+	_show_furniture()
 
 
 func _set_open(amount: float) -> void:
