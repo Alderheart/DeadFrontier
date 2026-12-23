@@ -16,7 +16,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_items", "test_magazine", "test_shot_effects", "test_gun_stats", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
-			"test_street_objects", "test_models", "test_zombie_kinds", "test_running_and_dying", "test_holding", "test_turning", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees"]:
+			"test_street_objects", "test_models", "test_zombie_kinds", "test_running_and_dying", "test_holding", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -825,7 +825,10 @@ func _holes_in_walls(plan: HousePlan, level: int) -> int:
 
 ## How many rooms on a floor no doorway leads to.
 func _rooms_cut_off(world: WorldMap, id: int, level: int) -> int:
-	var plan := world.plan_of(id)
+	return _cut_off(world.plan_of(id), level)
+
+
+func _cut_off(plan: HousePlan, level: int) -> int:
 	var rooms: Array = plan.levels[level].rooms
 	var next_to := {}
 	for wall: Dictionary in plan.levels[level].walls:
@@ -860,6 +863,172 @@ func _room_beside(plan: HousePlan, level: int, door: Vector2, side: Vector2) -> 
 		if not room.is_empty():
 			return plan.levels[level].rooms.find(room)
 	return -1
+
+
+func test_other_buildings() -> void:
+	# Every kind, on real outlines of every size, with as many floors as they can have.
+	var world := await fixture_world()
+	for kind: String in HouseRules.KINDS:
+		var tried := 0
+		var laid_out := 0
+		var tall := 0
+		var rooms := 0
+		var cut_off := 0
+		var gaps := 0
+		var holes := 0
+		for id in range(3, world.buildings.size(), 5):
+			var area := WorldMap._area(world.buildings[id]) / (WorldMap.SCALE * WorldMap.SCALE)
+			if area < 150.0 or not world.has_door(id):
+				continue
+			tried += 1
+			var plan := HousePlan.new(world.buildings[id], world.walls_of(id), 1 + tried % 3, id, kind)
+			while not plan.work():
+				pass
+			if plan.failed():
+				continue
+			laid_out += 1
+			tall += int(plan.levels.size() == 1 + tried % 3)
+			var covered := 0.0
+			for level in plan.levels.size():
+				rooms += plan.levels[level].rooms.size()
+				cut_off += _cut_off(plan, level)
+				holes += _holes_in_walls(plan, level) if level > 0 else 0
+			for room: Dictionary in plan.levels[0].rooms:
+				covered += room.area
+			gaps += int(absf(covered / area - 1.0) > 0.03)
+			if tried >= 45:
+				break
+		check(laid_out >= tried * 0.95 and rooms > laid_out * 3, "%s: rooms by size (%d of %d buildings, %.0f rooms each)" % [kind, laid_out, tried, float(rooms) / laid_out])
+		check(tall >= laid_out * 0.9, "%s: stairs to every floor (%d of %d)" % [kind, tall, laid_out])
+		check(cut_off <= rooms / 200 and holes == 0 and gaps <= laid_out / 20, "%s: all can be walked to and none have gaps (%d of %d cut off, %d holes, %d gaps)" % [kind, cut_off, rooms, holes, gaps])
+	var small := range(world.buildings.size()).filter(func(id: int) -> bool: return WorldMap._area(world.buildings[id]) / (WorldMap.SCALE * WorldMap.SCALE) < 30.0 and world.use_of(id).is_empty())
+	check(small.all(func(id: int) -> bool: return world.kind_of(id).is_empty()), "sheds and garages stay one space")
+
+
+func test_furniture() -> void:
+	var world := await fixture_world()
+	var wanted := {}
+	var furnished := {}
+	var in_walls := 0
+	var in_doorways := 0
+	var overlaps := 0
+	var outside := 0
+	var solids := 0
+	var couches := {}
+	for id in range(0, world.buildings.size(), 11):
+		var plan := world.plan_of(id)
+		if plan == null:
+			continue
+		var furniture := world.furniture_of(id)
+		for level in plan.levels.size():
+			var walls := world.walls_on(id, level)
+			var here: Array = furniture.levels[level].solids
+			var outlines := here.map(func(s: Dictionary) -> PackedVector2Array: return Furniture.outline(s))
+			var area_of := func(p: PackedVector2Array) -> float: return WorldMap._area(Transform2D(0.0, -p[0]) * p) # near zero, for accuracy
+			solids += here.size()
+			for i in here.size():
+				for corner: Vector2 in outlines[i]:
+					outside += int(not Furniture.ROOMS.has(plan.room_at(corner, level).get("type", "")))
+				for wall in walls:
+					for piece in MapChunk.wall_pieces(wall):
+						if not piece.lintel and not Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([piece.a, piece.b]), outlines[i]).is_empty():
+							in_walls += 1
+					if wall.door and furniture.blocks(wall.door_at, level, MapChunk.AGENT_RADIUS) and _solid_near(here[i], wall.door_at):
+						in_doorways += 1
+				for j in i:
+					# The nightstands and the bed between them overlap on purpose, and
+					# the parts of a corner couch touch.
+					if not (here[i].at.distance_to(here[j].at) < 1.0) and Geometry2D.intersect_polygons(outlines[i], outlines[j]).any(func(p: PackedVector2Array) -> bool: return area_of.call(p) > 0.01):
+						overlaps += 1
+			for room: Dictionary in plan.levels[level].rooms:
+				if not Furniture.ROOMS.has(room.type):
+					continue
+				wanted[room.type] = wanted.get(room.type, 0) + 1
+				var inside: Array = furniture.levels[level].pieces.filter(func(p: Dictionary) -> bool: return room.parts.any(func(part: PackedVector2Array) -> bool: return Geometry2D.is_point_in_polygon(p.at, part)))
+				var kinds := inside.map(func(p: Dictionary) -> String: return p.kind)
+				var all: String = " ".join(kinds)
+				var whole := false
+				match Furniture.ROOMS[room.type]:
+					"_furnish_living": whole = all.contains("Tv") and all.contains("CouchSeat")
+					"_furnish_dining": whole = all.contains("Table") and all.contains("Chair")
+					"_furnish_bedroom": whole = all.contains("Bed") and all.contains("Cover") and all.contains("Nightstand")
+				furnished[room.type] = furnished.get(room.type, 0) + int(whole)
+				if all.contains("Couch"):
+					couches[" ".join(kinds.filter(func(k: String) -> bool: return k.begins_with("Couch")))] = true
+	for type: String in wanted:
+		check(furnished[type] >= wanted[type] * 0.9, "%s: %d of %d have all their furniture" % [type, furnished[type], wanted[type]])
+	check(in_walls == 0 and outside == 0 and overlaps == 0, "furniture stands clear of walls and other furniture (%d in walls, %d outside, %d overlap, of %d)" % [in_walls, outside, overlaps, solids])
+	check(in_doorways == 0, "and of doorways (%d in one)" % in_doorways)
+	check(couches.size() >= 10, "couches come in many shapes (%d)" % couches.size())
+	var again := await fixture_world()
+	var same := true
+	for id in range(0, world.buildings.size(), 97):
+		if world.furniture_of(id):
+			same = same and str(world.furniture_of(id).levels) == str(again.furniture_of(id).levels)
+	check(same, "a house has the same furniture every visit")
+
+
+static func _solid_near(solid: Dictionary, spot: Vector2) -> bool:
+	return ((spot - solid.at).rotated(solid.turn).abs() - solid.half).max(Vector2.ZERO).length() < MapChunk.AGENT_RADIUS
+
+
+func test_furnished_house() -> void:
+	var world := await fixture_world()
+	var game := await new_game(7, world)
+	var town: Town = game.town
+	var player: Player = game.player
+	var start := Vector2(player.global_position.x, player.global_position.z)
+	var id := -1
+	for other in world.buildings_near(Rect2(start, Vector2.ZERO).grow(90.0)):
+		var found := world.plan_of(other)
+		if found and found.levels.size() > 1 and not world.furniture_of(other).levels[1].solids.is_empty() and not world.furniture_of(other).levels[0].solids.is_empty():
+			id = other
+			break
+	var furniture := world.furniture_of(id)
+	check(town._furniture.all(func(drawn: MeshInstance3D) -> bool: return drawn.mesh == null), "outdoors no furniture is drawn")
+	var zombie := keep_one_zombie(game)
+	zombie.set_physics_process(false)
+	zombie.global_position = Vector3(999, 0, 999)
+	player.max_health = 1.0e6
+	player.health = 1.0e6
+	await town.build_around(world.bounds[id].get_center())
+	for level: int in [0, 1]:
+		var solid: Dictionary = furniture.levels[level].solids[0]
+		var rng := RandomNumberGenerator.new()
+		var from := town.point_inside(rng, id, level)
+		player.global_position = from
+		await frames(40)
+		check(town._furniture[level].visible and town._furniture[level].mesh != null and not town._furniture[1 - level].visible, "on floor %d its furniture shows, and no other floor's" % (level + 1))
+		# Straight at something solid, from right beside it.
+		var ahead := Vector2.ZERO
+		for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			var beside: Vector2 = solid.at + (way * (solid.half + Vector2.ONE * 0.8)).rotated(-solid.turn)
+			if not furniture.blocks(beside, level, 0.6) and not town.near_wall(id, beside, 0.6, level):
+				ahead = (solid.at - beside).normalized()
+				player.global_position = Vector3(beside.x, level * HousePlan.FLOOR_HEIGHT, beside.y)
+				break
+		player.touch_mode = true
+		player.move_stick = ahead
+		await frames(60)
+		player.move_stick = Vector2.ZERO
+		check(ahead != Vector2.ZERO and not furniture.blocks(Vector2(player.global_position.x, player.global_position.z), level, 0.1), "the player cannot walk through it")
+		var missed := 0
+		var spots := 0
+		var through := 0
+		for i in 40:
+			var a := town.point_inside(rng, id, level)
+			var b := town.point_inside(rng, id, level)
+			if not a.is_finite() or not b.is_finite():
+				continue
+			spots += 1
+			missed += int(furniture.blocks(Vector2(a.x, a.z), level, 0.5))
+			var path := town.find_path(a, b)
+			missed += int(path.is_empty() or path[-1].distance_to(Vector2(b.x, b.z)) > 0.6)
+			for n in range(1, path.size()):
+				for step in 8:
+					through += int(furniture.blocks(path[n - 1].lerp(path[n], step / 8.0), level, 0.3))
+		check(spots > 30 and missed <= 1 and through == 0, "zombies can get anywhere on it, around the furniture (%d of %d missed, %d through)" % [missed, spots, through])
+	game.free()
 
 
 func test_stairs() -> void:
