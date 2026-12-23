@@ -7,7 +7,8 @@ extends Node
 ## Ask for tiles with `request()`. Each one arrives through `tile_loaded`, with
 ## `ok` false if it could not be downloaded. From the backend, each tile also
 ## brings extras: "entrances", the doors and trees OpenStreetMap marks on it as
-## [lat, lon, kind], and "overture", building types, fences and businesses.
+## [lat, lon, kind], "overture", building types, fences and businesses, and
+## "medical", the buildings that are hospitals and clinics.
 
 signal tile_loaded(at: Vector2i, bytes: PackedByteArray, ok: bool, extras: Dictionary)
 
@@ -23,6 +24,7 @@ var _template := ""
 var _entrances_url := ""
 var _overture_url := ""
 var _canopy_url := ""
+var _medical_url := ""
 var _queue: Array[Vector2i] = []
 var _busy := {}
 
@@ -36,6 +38,7 @@ func prepare() -> bool:
 		_entrances_url = backend + "/api/entrances/{z}/{x}/{y}.json"
 		_overture_url = backend + "/api/overture/{z}/{x}/{y}.json"
 		_canopy_url = backend + "/api/canopy/{z}/{x}/{y}.json"
+		_medical_url = backend + "/api/medical/{z}/{x}/{y}.json"
 		return true
 	_template = await _tile_url_template()
 	return not _template.is_empty()
@@ -67,18 +70,20 @@ func _next() -> void:
 
 
 func _load(at: Vector2i) -> void:
-	# Both downloads at once.
+	# All downloads at once.
 	var doors := { "done": false, "points": [] }
 	var overture := { "done": false, "data": {} }
 	var canopy := { "done": false, "data": {} }
+	var medical := { "done": false, "data": {} }
 	_load_entrances(at, doors)
 	_load_json(_overture_url, at, overture)
 	_load_json(_canopy_url, at, canopy)
+	_load_json(_medical_url, at, medical)
 	var reply: Dictionary = await _tile_bytes(at)
-	while not doors.done or not overture.done or not canopy.done:
+	while not doors.done or not overture.done or not canopy.done or not medical.done:
 		await get_tree().process_frame
 	_busy.erase(at)
-	tile_loaded.emit(at, reply.bytes, reply.ok, { "entrances": doors.points, "overture": overture.data, "canopy": canopy.data })
+	tile_loaded.emit(at, reply.bytes, reply.ok, { "entrances": doors.points, "overture": overture.data, "canopy": canopy.data, "medical": medical.data })
 	_next()
 
 

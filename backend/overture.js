@@ -260,4 +260,4 @@ class Overture {
   }
 }
 
-module.exports = { Overture, importArea, latestRelease, tileOf, tileBounds };
+module.exports = { Overture, importArea, latestRelease, runDuckdb, s3Path, inBox, tileOf, tileBounds };

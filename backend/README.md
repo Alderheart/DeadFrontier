@@ -19,11 +19,26 @@ node server.js            # the game's part on 127.0.0.1:8070, the admin site on
 | `GET /api/geocode?q=...` | `{ "lat", "lon", "name" }` for an address, or 404 |
 | `GET /api/entrances/14/{x}/{y}.json` | Doors and single trees marked in OpenStreetMap, from Overpass |
 | `GET /api/overture/14/{x}/{y}.json` | Overture buildings (use, height, floors; outlines of ones OpenStreetMap lacks), fences, businesses, and street objects (`street`) |
+| `GET /api/medical/14/{x}/{y}.json` | Buildings in the tile that are hospitals or clinics: a point inside each, `kind` (`hospital` or `clinic`), `type` and name |
+| `GET /api/medical?state=IL&city=Springfield&kind=hospital` | `{ "places": [...] }`, every hospital and clinic on the lists, with name, type, address and building. Leave out what you do not want to filter by |
 | `GET /api/canopy/14/{x}/{y}.json` | Percent tree canopy on a 30 x 30 grid over the tile (USFS NLCD Tree Canopy Cover, contiguous US only), which sets how many trees grow |
 
 Everything fetched is kept in one SQLite database, `cache/backend.sqlite`, through `store.js` (Node's built-in `node:sqlite`). Tiles come from [OpenFreeMap](https://openfreemap.org) and are kept for 30 days, so each one is downloaded once for all players; if OpenFreeMap is down, older tiles are still served. Address lookups go to Nominatim (at most one a second, as its rules ask), with Photon as a backup.
 
 Tree canopy comes from the USDA Forest Service's [NLCD Tree Canopy Cover](https://data.fs.usda.gov/geodata/rastergateway/treecanopycover/) (public domain, 30 m pixels), sampled through its public image service in one request per tile and kept in SQLite (`canopy.js`). Outside the contiguous US there is none, and the game uses its base tree density.
+
+## Hospitals and clinics
+
+`medical/` holds a list for each state (for now Illinois and North Carolina), which `medical.js` serves. `tools/medical-list.js` makes them; do not edit them by hand:
+
+```
+node tools/medical-list.js IL NC
+```
+
+- Hospitals come from [CMS](https://data.cms.gov/provider-data/), the Medicare agency, community health centers from [HRSA](https://data.hrsa.gov/data/download), and all other clinics from [NPPES](https://download.cms.gov/nppes/NPI_Files.html), the national register of health care providers. All are public domain. Dentists, therapists, counsellors, chiropractors, imaging and labs are left out, and so are clinics inside schools.
+- Each address is looked up among Overture's address points, or else with the Census geocoder, and then matched to the building there. Places without a fitting building, or probably run from somebody's home, stay on the list without `building`, and the game does not get them.
+- NPPES keeps some clinics that have closed. In both states, about three in four of its clinics have a health business at the same number and ZIP code in Overture, whether the entry is new or old, so leaving out old entries would not help.
+- For another state, add its box with a `state` to `overture-regions.json` (which also makes the preload tool fetch it) and run the tool with its code.
 
 ## Guns
 
