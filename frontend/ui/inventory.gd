@@ -4,8 +4,10 @@ extends Control
 ## beside the hotbar or the I key, and pauses the game. Tabs at the top switch
 ## between the inventory and the player's health.
 ##
-## On the left is the body, with the slots for gear around it and the hotbar's own
-## slots below. On the right is the room in each piece of gear that is worn. Drag a
+## The body is an outline with its parts colored by how hurt they are, and below it is
+## how much energy, thirst and hunger are left. The Health tab shows it larger, with the
+## health of each part. In the inventory it is on the left, with the slots for gear
+## around it and the hotbar's own slots below. On the right is the room in each piece of gear that is worn. Drag a
 ## thing to move it, and tap it to turn it. While dragging, a frame shows where it
 ## would land. What may go where is decided by Belongings.
 
@@ -21,8 +23,20 @@ const TAB_SIZE := Vector2(130, 40)
 const TOP := 10.0
 const CLOSE_AT := Vector2(806, 8)
 const CLOSE_SIZE := 45.0
-const BODY_AT := Vector2(113, 62)
-const BODY_PIXEL := 2.5
+## Where the body is on each tab, and how wide one pixel of its art.
+const BODY_AT := {"Inventory": Vector2(119, 62), "Health": Vector2(402, 70)}
+const BODY_PIXEL := {"Inventory": 2.25, "Health": 3.0}
+## What is shown below the body, as an icon with numbers.
+const BELOW_BODY: Array[String] = ["energy", "thirst", "hunger"]
+const NUMBERS_WIDTH := 100.0
+## The bar of each part on the Health tab, and the point on the body that its line
+## goes to, in pixels of the art.
+const BAR_AT := {"head": Vector2(620, 89), "torso": Vector2(620, 197), "arms": Vector2(120, 197), "legs": Vector2(120, 332)}
+const BAR_SIZE := Vector2(220, 28)
+const POINT_ON := {"head": Vector2(31, 11), "torso": Vector2(33, 47), "arms": Vector2(8, 47), "legs": Vector2(18, 92)}
+const HEALTHY := Color("dfe3e0")
+const HURT := Color("f0b93c")
+const GONE := Color("5a2320")
 ## Where each slot for gear is, around the body.
 const GEAR_AT := {
 	"jacket": Vector2(27, 90), "shirt": Vector2(27, 172), "pants": Vector2(27, 254),
@@ -55,7 +69,10 @@ const MEANT_FOR := {
 	"shirt": preload("res://gear/tshirt.png"), "pants": preload("res://gear/jeans.png"),
 }
 const CLOSE := preload("res://ui/close.png")
-const BODY := preload("res://ui/body.png")
+const BODY := {
+	"head": preload("res://ui/body_head.png"), "torso": preload("res://ui/body_torso.png"),
+	"arms": preload("res://ui/body_arms.png"), "legs": preload("res://ui/body_legs.png"),
+}
 
 var player: Player
 var hotbar: Hotbar
@@ -64,10 +81,12 @@ var tab := TABS[0]
 
 var _area: Control
 var _close: TextureRect
-var _body: TextureRect
+var _body: Control
 var _tabs := {}
 var _inventory: Control
 var _health: Control
+## The bar of each part of the body on the Health tab.
+var _bars := {}
 var _words: Label
 var _ghost: Control
 ## Drawn around where a dragged thing would land.
@@ -116,7 +135,11 @@ func _ready() -> void:
 		label.draw.connect(_draw_tab.bind(label, TABS[i]))
 		_tabs[TABS[i]] = label
 	_close = _add_picture(_area, CLOSE, CLOSE_AT, Vector2.ONE * CLOSE_SIZE)
-	_body = _add_picture(_area, BODY, BODY_AT, BODY.get_size() * BODY_PIXEL)
+	_body = Control.new()
+	_body.draw.connect(_draw_body)
+	_area.add_child(_body)
+	for part in BodyHealth.PARTS:
+		_bars[part] = Rect2(BAR_AT[part], BAR_SIZE)
 
 	_inventory = Control.new()
 	_area.add_child(_inventory)
@@ -211,9 +234,9 @@ func show_tab(which: String) -> void:
 	tab = which
 	_inventory.visible = tab == "Inventory"
 	_health.visible = tab == "Health"
-	_body.modulate = Color.WHITE
-	if tab == "Health":
-		_body.modulate = Color.WHITE.lerp(DOES_NOT_FIT, 1.0 - player.health / player.max_health)
+	_body.position = BODY_AT[tab]
+	_body.size = BODY["head"].get_size() * BODY_PIXEL[tab]
+	_body.queue_redraw()
 	for label: Label in _tabs.values():
 		label.queue_redraw()
 	_health.queue_redraw()
@@ -482,28 +505,50 @@ func _draw_tab(label: Label, which: String) -> void:
 		label.draw_rect(Rect2(20, TAB_SIZE.y - PIXEL * 1.5, TAB_SIZE.x - 40, PIXEL * 1.5), LANDS)
 
 
-## The bars from the top of the screen, larger and with numbers.
+## Pale when unhurt, then yellow and red, and dark when nothing is left.
+func _color_of(part: String) -> Color:
+	var share: float = player.body.left[part] / player.body.most[part]
+	if share <= 0.0:
+		return GONE
+	return HURT.lerp(HEALTHY, share * 2.0 - 1.0) if share > 0.5 else DOES_NOT_FIT.lerp(HURT, share * 2.0)
+
+
+## The outline, and below it an icon with numbers for what else keeps the player going.
+func _draw_body() -> void:
+	if player == null:
+		return
+	for part in BodyHealth.PARTS:
+		_body.draw_texture_rect(BODY[part], Rect2(Vector2.ZERO, _body.size), false, _color_of(part))
+	const ICON := 22.0
+	var at := Vector2((_body.size.x - NUMBERS_WIDTH * BELOW_BODY.size()) / 2.0, _body.size.y + 8.0)
+	for vital in BELOW_BODY:
+		_body.draw_texture_rect(VitalBars.BARS[vital].icon, Rect2(at, Vector2.ONE * ICON), false)
+		_write(_body, "%d/%d" % [ceili(player.get(vital)), roundi(player.get("max_" + vital))], at + Vector2(ICON + 4, 16), 14)
+		at.x += NUMBERS_WIDTH
+
+
+## The health of each part, with a line to where it is.
 func _draw_health() -> void:
 	if player == null:
 		return
-	const ICON := 44.0
-	const BAR := Vector2(360, 28)
-	var font := get_theme_default_font()
-	var at := Vector2(440, 110)
-	for vital in Player.VITALS:
-		var look: Dictionary = VitalBars.BARS[vital]
-		var value: float = player.get(vital)
-		var most: float = player.get("max_" + vital)
-		var bar := Rect2(at + Vector2(ICON + 12, 22), BAR)
-		_health.draw_string_outline(font, bar.position - Vector2(0, 8), vital.capitalize(), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 4, Color(0, 0, 0, 0.8))
-		_health.draw_string(font, bar.position - Vector2(0, 8), vital.capitalize(), HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
+	for part in BodyHealth.PARTS:
+		var bar: Rect2 = _bars[part]
+		var on_body: Vector2 = BODY_AT["Health"] + POINT_ON[part] * BODY_PIXEL["Health"]
+		var end := Vector2(bar.end.x if bar.end.x < on_body.x else bar.position.x, bar.get_center().y)
+		_health.draw_line(end, on_body, Color(LANDS, 0.6), 1.5)
+		_health.draw_rect(Rect2(on_body - Vector2.ONE * 3.0, Vector2.ONE * 6.0), LANDS)
+		_write(_health, part.capitalize(), bar.position - Vector2(0, 8), 16)
 		_health.draw_rect(bar, VitalBars.OUTLINE)
 		var inside := bar.grow(-PIXEL)
 		_health.draw_rect(inside, VitalBars.BACK)
-		inside.size.x *= clampf(value / most, 0.0, 1.0)
-		_health.draw_rect(inside, look.color)
-		_health.draw_texture_rect(look.icon, Rect2(at + Vector2(0, 14), Vector2.ONE * ICON), false)
-		var numbers := "%d / %d" % [ceili(value), roundi(most)]
-		_health.draw_string_outline(font, bar.position + Vector2(0, 20), numbers, HORIZONTAL_ALIGNMENT_CENTER, BAR.x, 16, 4, Color(0, 0, 0, 0.8))
-		_health.draw_string(font, bar.position + Vector2(0, 20), numbers, HORIZONTAL_ALIGNMENT_CENTER, BAR.x, 16)
-		at.y += 88
+		inside.size.x *= player.body.left[part] / player.body.most[part]
+		_health.draw_rect(inside, VitalBars.BARS["health"].color)
+		_write(_health, "%d/%d" % [ceili(player.body.left[part]), roundi(player.body.most[part])], bar.position + Vector2(0, 20), 16, bar.size.x)
+
+
+## Writes with a dark edge, in the middle of `width` if one is given.
+func _write(on: Control, text: String, at: Vector2, font_size: int, width := -1.0) -> void:
+	var font := get_theme_default_font()
+	var way := HORIZONTAL_ALIGNMENT_LEFT if width < 0.0 else HORIZONTAL_ALIGNMENT_CENTER
+	on.draw_string_outline(font, at, text, way, width, font_size, 4, Color(0, 0, 0, 0.8))
+	on.draw_string(font, at, text, way, width, font_size)

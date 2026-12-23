@@ -14,7 +14,7 @@ func _run() -> void:
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map",
-			"test_streaming", "test_admin_menu", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_outdoors", "test_overture", "test_medical",
 			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
@@ -2011,6 +2011,35 @@ func test_items() -> void:
 	game.free()
 
 
+func test_body_health() -> void:
+	var body := BodyHealth.new()
+	check(body.total() == 140.0 and body.most == {"head": 25.0, "torso": 50.0, "arms": 30.0, "legs": 35.0}, "the parts add up to 140")
+	var hits := {"head": 0, "torso": 0, "arms": 0, "legs": 0}
+	for i in 1000:
+		hits[body.part_hit((i + 0.5) / 1000.0)] += 1
+	check(hits == {"head": 100, "torso": 400, "arms": 350, "legs": 150}, "hits land as often as they should (%s)" % hits)
+	body.hurt("arms", 100.0)
+	check(body.left.arms == 0.0 and body.total() == 110.0, "an arm loses no more than it has")
+	check(range(100).all(func(i: int) -> bool: return body.part_hit(i / 100.0) != "arms"), "and is not hit again")
+	body.hurt("legs", 35.0)
+	check(body.total() == 75.0, "losing the limbs does not kill")
+
+	for part: String in ["head", "torso"]:
+		var game := await new_game()
+		game._clear_zombies()
+		var player: Player = game.player
+		var deaths := [0]
+		player.died.connect(func() -> void: deaths[0] += 1)
+		player.take_damage(1000.0, "arms")
+		player.take_damage(1000.0, "legs")
+		check(deaths[0] == 0 and player.health == 75.0, "the player lives on without arms and legs")
+		player.take_damage(10.0, part)
+		check(deaths[0] == 0, "a scratch to the %s is survived" % part)
+		player.take_damage(60.0, part)
+		check(deaths[0] == 1 and player.health == 0.0, "but losing the %s kills at once" % part)
+		game.free()
+
+
 func test_vitals() -> void:
 	var game := await new_game()
 	var player: Player = game.player
@@ -2032,7 +2061,7 @@ func test_vitals() -> void:
 
 	player.use_vitals({}, {})
 	player.take_damage(10.0)
-	check(is_equal_approx(bars.filled("health"), 0.904), "the health bar shows a hit, less the 4% that a T-shirt and jeans take off")
+	check(is_equal_approx(bars.filled("health"), 1.0 - 9.6 / 140.0), "the health bar shows a hit, less the 4% that a T-shirt and jeans take off")
 	await frames(60 * 6)
 	check(absf(player.max_thirst - player.thirst - player.thirst_loss / 10.0) < 0.02, "thirst runs down with time")
 	check(absf(player.max_hunger - player.hunger - player.hunger_loss / 10.0) < 0.02, "and so does hunger")
@@ -2045,7 +2074,9 @@ func test_vitals() -> void:
 
 	# The backend's file is outside the project, but beside it in the repository.
 	var rules: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../backend/vitals.json")))
-	for id in Player.VITALS:
+	for part in BodyHealth.PARTS:
+		check(rules.health[part].max == player.body.most[part] and rules.health[part].hit_chance == player.body.hit_chance[part], "the game and the backend agree on the %s" % part)
+	for id in Player.VITALS.slice(1):
 		check(rules[id].max == player.get("max_" + id), "the game and the backend agree on the most %s" % id)
 	check(rules.thirst.loss_per_minute == player.thirst_loss and rules.hunger.loss_per_minute == player.hunger_loss, "and on how fast thirst and hunger go")
 
@@ -2055,21 +2086,26 @@ func test_vitals() -> void:
 	var kept_rules := PlayerRecord._rules
 	PlayerRecord._has_begun = false
 	rules.hunger.max = 50
-	record.read(JSON.stringify({ "vitals": rules, "saved": { "health": 40, "energy": 30, "thirst": 20, "hunger": 80 } }))
+	record.read(JSON.stringify({ "vitals": rules, "saved": { "health": { "head": 40, "torso": 20, "arms": 0, "legs": 5 }, "energy": 30, "thirst": 20, "hunger": 80 } }))
 	await record.begin()
-	check(player.vitals() == { "health": 40.0, "energy": 30.0, "thirst": 20.0, "hunger": 50.0 }, "a page load carries on from what was saved, within the limits")
+	check(player.vitals() == { "health": { "head": 25.0, "torso": 20.0, "arms": 0.0, "legs": 5.0 }, "energy": 30.0, "thirst": 20.0, "hunger": 50.0 }, "a page load carries on from what was saved, within the limits")
 	player.died.disconnect(record.save)
 	await record.begin()
-	check(player.health == 100.0 and player.thirst == 100.0 and player.hunger == 50.0, "the next run starts full")
+	check(player.health == 140.0 and player.thirst == 100.0 and player.hunger == 50.0, "the next run starts full")
 	player.died.disconnect(record.save)
 	PlayerRecord._has_begun = false
-	record.read(JSON.stringify({ "vitals": rules, "saved": { "health": 0, "energy": 30, "thirst": 20, "hunger": 10 } }))
+	record.read(JSON.stringify({ "vitals": rules, "saved": { "health": { "head": 0, "torso": 0, "arms": 0, "legs": 0 }, "energy": 30, "thirst": 20, "hunger": 10 } }))
 	await record.begin()
-	check(player.health == 100.0 and player.thirst == 100.0, "and so does a page load after dying")
+	check(player.health == 140.0 and player.thirst == 100.0, "and so does a page load after dying")
+	player.died.disconnect(record.save)
+	PlayerRecord._has_begun = false
+	record.read(JSON.stringify({ "vitals": rules, "saved": { "health": 40, "energy": 30, "thirst": 20, "hunger": 10 } }))
+	await record.begin()
+	check(player.health == 140.0 and player.energy == 100.0, "what was saved before health had parts starts afresh")
 	player.died.disconnect(record.save)
 	record.read("<html>")
 	await record.begin()
-	check(player.health == 100.0, "a broken answer is ignored")
+	check(player.health == 140.0, "a broken answer is ignored")
 	PlayerRecord._rules = kept_rules
 	game.free()
 
@@ -2502,6 +2538,7 @@ func test_inventory() -> void:
 	# The tabs.
 	await tap.call(bag._tabs["Health"].get_global_rect().get_center())
 	check(bag.tab == "Health" and bag._health.visible and not bag._inventory.visible and bag._body.visible, "the Health tab shows the body without the slots")
+	check(bag._bars.keys() == BodyHealth.PARTS and bag._bars.values().all(func(b: Rect2) -> bool: return Rect2(Vector2.ZERO, Inventory.AREA).encloses(b) and not Rect2(bag._body.position, bag._body.size).intersects(b)), "with a bar for each part beside it")
 	await tap.call(middle.call(Belongings.slot(0)))
 	check(bag._picked == Belongings.NOWHERE, "and what is hidden cannot be touched")
 	await tap.call(bag._tabs["Inventory"].get_global_rect().get_center())
@@ -2525,7 +2562,7 @@ func test_inventory() -> void:
 	bag.open()
 	check(not bag.is_open(), "and keeps it shut")
 	game.settings.toggle()
-	player.take_damage(1.0e6)
+	player.take_damage(1.0e6, "head")
 	bag.open()
 	check(not bag.is_open() and not paused, "the dead cannot open it")
 	game.free()
@@ -2626,7 +2663,7 @@ func test_touch() -> void:
 	touch(1, Vector2.ZERO, false)
 	touch(0, Vector2.ZERO, false)
 	await frames(2)
-	player.take_damage(1.0e6)
+	player.take_damage(1.0e6, "head")
 	await create_timer(PlayerModel.DYING_TIME + 0.7).timeout
 	var pressed := [0]
 	game.hud.restart_pressed.disconnect(game.restart)
@@ -2694,7 +2731,7 @@ func test_aim_line() -> void:
 	check(not line.visible, "letting go hides it")
 	player.aim_stick = Vector2.UP * 0.5
 	await frames(2)
-	player.take_damage(1.0e6)
+	player.take_damage(1.0e6, "head")
 	check(not line.visible, "and so does dying")
 	game.free()
 
@@ -3002,7 +3039,7 @@ func test_running_and_dying() -> void:
 	player.energy = player.max_energy
 	await frames(40)
 
-	player.take_damage(1.0e6)
+	player.take_damage(1.0e6, "head")
 	await frames(30)
 	check(not game.hud.panel.visible and game.state == game.State.DEAD, "the restart screen waits for the body to fall")
 	await frames(60)
@@ -3023,7 +3060,7 @@ func test_running_and_dying() -> void:
 	wall.global_position = player.global_position + Vector3(0, 1.5, -0.7)
 	player.aim_at(player.global_position + Vector3.FORWARD)
 	await frames(3)
-	player.take_damage(1.0e6)
+	player.take_damage(1.0e6, "head")
 	await frames(90)
 	var head: Vector3 = player.model.to_global(bone_at(player.model, "head"))
 	check(head.z > wall.global_position.z + 0.25, "a body does not fall into a wall (%.2f m from it)" % (head.z - wall.global_position.z))
@@ -3049,7 +3086,7 @@ func test_running_and_dying() -> void:
 		# Across the stairs, where there is no room.
 		var side := (top - foot).orthogonal()
 		player.aim_at(player.global_position + Vector3(side.x, 0, side.y))
-		player.take_damage(1.0e6)
+		player.take_damage(1.0e6, "head")
 		await frames(90)
 		var worst := 0.0
 		for bone: String in ["head", "hips", "foot_R", "foot_L"]:
@@ -3154,7 +3191,7 @@ func test_holding() -> void:
 	var ammo := player.ammo
 	await frames(20)
 	check(player.ammo == ammo and not player.model.aiming, "a hammer does not shoot")
-	player.take_damage(1.0e6)
+	player.take_damage(1.0e6, "head")
 	await frames(90)
 	check(bone_at(player.model, "head").y < 0.4, "and the player falls with it in hand")
 	game.free()
@@ -3290,7 +3327,7 @@ func test_melee() -> void:
 	Input.action_press("shoot")
 	await frames(10)
 	Input.action_release("shoot")
-	player.take_damage(1.0e6)
+	player.take_damage(1.0e6, "head")
 	await frames(90)
 	check(not player.is_swinging() and bone_at(player.model, "head").y < 0.4, "dying ends a swing")
 	game.free()
