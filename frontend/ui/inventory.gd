@@ -171,7 +171,7 @@ func _ready() -> void:
 	_ghost.draw.connect(func() -> void:
 		var item := _picked_item()
 		if item:
-			ItemSlot.draw_icon(_ghost, item.icon, Rect2(Vector2.ZERO, _ghost.size), _lands_turned, item.tint))
+			ItemSlot.draw_item(_ghost, item, Rect2(Vector2.ZERO, _ghost.size), PIXEL, _lands_turned))
 	_inventory.add_child(_ghost)
 
 	_health = Control.new()

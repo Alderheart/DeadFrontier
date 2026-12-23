@@ -8,6 +8,15 @@
 //   GET /api/zombies                 -> { zombies: [{ id, name, health, speed, ... }] } (zombies.js, tuning.js)
 //   GET /api/players/{id}            -> { vitals: { health: { head: { max, hit_chance }, ... }, energy: { max }, ... }, saved: { health: { head, ... }, energy, thirst, hunger } or null }
 //   PUT /api/players/{id}            <- { health: { head, torso, arms, legs }, energy, thirst, hunger } (vitals.js)
+//   POST /api/games                  <- { lat, lon, after? } -> { id, seed, lat, lon, same_map } (games.js)
+//   GET /api/games/{id}              -> { id, seed, lat, lon }, to join it
+//   GET /api/games/{id}/tiles/14/{x}/{y}.json -> { tile, entrances, overture, canopy, medical }
+//       the hash of each part of a tile, the same for everyone in the game
+//   GET /api/map/{hash}              -> such a part, as the routes below give it
+//
+// The game gets its map through those. The rest are where the parts come from, and
+// still serve pages that were open before there were games:
+//
 //   GET /api/tiles/14/{x}/{y}.pbf    -> an OpenStreetMap vector tile (buildings, roads)
 //   GET /api/geocode?q=...           -> { lat, lon, name } for an address
 //   GET /api/entrances/14/{x}/{y}.json -> { available, points: [[lat, lon, kind]] }
@@ -41,6 +50,7 @@ const { Canopy } = require('./canopy');
 const { medicalTile, medicalPlaces } = require('./medical');
 const { Tuning } = require('./tuning');
 const { createAdmin } = require('./admin');
+const { Games } = require('./games');
 const { vitals, readValues } = require('./vitals');
 
 const PORT = Number(process.env.PORT || 8070);
@@ -71,6 +81,16 @@ const tuning = new Tuning(store);
 const overture = new Overture(store, CACHE);
 // tileBounds is a function declaration below, so it is ready here.
 const canopy = new Canopy(store, tileBounds);
+const games = new Games(store, {
+  tile,
+  extras: { entrances, overture: async (x, y) => overture.tile(x, y), canopy: (x, y) => canopy.tile(x, y), medical: async (x, y) => medicalTile(x, y) },
+});
+function forgetGames() {
+  const gone = games.forgetOld();
+  if (gone) console.log(`Forgot ${gone} games nobody is in any more`);
+}
+forgetGames();
+setInterval(forgetGames, 86400 * 1000).unref();
 
 // Public Overpass servers, tried in turn. They are often busy or down.
 const OVERPASS = [
@@ -292,17 +312,50 @@ async function player(request, response, id) {
   return sendJson(response, 200, { ok: true });
 }
 
+// Everything under /api/games. `rest` is what follows it in the address.
+async function game(request, response, rest) {
+  if (!rest) {
+    if (request.method !== 'POST') return sendJson(response, 405, { error: 'POST only' });
+    const made = games.create(await readJson(request));
+    return made ? sendJson(response, 200, made) : sendJson(response, 400, { error: 'lat and lon must be a place on the map' });
+  }
+  if (request.method !== 'GET' && request.method !== 'HEAD') return sendJson(response, 405, { error: 'GET only' });
+  const [, id, tileName] = rest.match(/^\/([^/]+)(?:\/tiles\/(.+))?$/) || [];
+  const found = id && games.join(id);
+  if (!found) return sendJson(response, 404, { error: 'no such game' });
+  if (!tileName) return sendJson(response, 200, found);
+  const [z, x, y] = (tileName.match(/^(\d+)\/(\d+)\/(\d+)\.json$/) || []).slice(1).map(Number);
+  if (z !== ZOOM || x >= 1 << ZOOM || y >= 1 << ZOOM) return sendJson(response, 404, { error: `only zoom ${ZOOM} tiles` });
+  const parts = await games.parts(id, x, y);
+  return parts ? sendJson(response, 200, parts) : sendJson(response, 502, { error: 'map data unavailable' });
+}
+
 const server = http.createServer(async (request, response) => {
   try {
     const url = new URL(request.url, 'http://localhost');
     const who = url.pathname.match(/^\/api\/players\/([^/]+)$/);
     if (who && ['GET', 'HEAD', 'PUT'].includes(request.method)) return await player(request, response, who[1]);
+    const shared = url.pathname.match(/^\/api\/games(\/.*)?$/);
+    if (shared) return await game(request, response, shared[1]);
     if (request.method !== 'GET' && request.method !== 'HEAD') return sendJson(response, 405, { error: 'GET only' });
     if (url.pathname === '/api/health') return sendJson(response, 200, { ok: true });
     if (url.pathname === '/api/guns') return sendJson(response, 200, { guns: tuning.all('guns') });
     if (url.pathname === '/api/melee') return sendJson(response, 200, { melee: tuning.all('melee') });
     if (url.pathname === '/api/gear') return sendJson(response, 200, { gear: tuning.all('gear') });
     if (url.pathname === '/api/zombies') return sendJson(response, 200, { zombies: tuning.all('zombies') });
+
+    const hashed = url.pathname.match(/^\/api\/map\/([^/]+)$/);
+    if (hashed) {
+      const part = games.part(hashed[1]);
+      if (!part) return sendJson(response, 404, { error: 'no such map data' });
+      const gzip = /\bgzip\b/.test(request.headers['accept-encoding'] || '');
+      return send(response, 200, gzip ? part : zlib.gunzipSync(part), {
+        'Content-Type': 'application/octet-stream',
+        ...(gzip ? { 'Content-Encoding': 'gzip' } : {}),
+        'Cache-Control': 'public, max-age=31536000, immutable',
+        Vary: 'Accept-Encoding',
+      });
+    }
 
     const match = url.pathname.match(/^\/api\/tiles\/(\d+)\/(\d+)\/(\d+)\.pbf$/);
     if (match) {

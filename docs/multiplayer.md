@@ -1,13 +1,25 @@
 # Multiplayer
 
-Mark said on 2026-12-23 that the game will be multiplayer. This is an audit of the game as it was that day: what has to move off the phone, what can stay, and in what order. **Nothing here is built yet**, and the plan is a proposal. When a part is built, move what is still true into the [game guide](game-guide.md) and delete it here.
+Mark said on 2026-12-23 that the game will be multiplayer: small groups first, one big world later. This is what has to move off the phone, what can stay, and in what order. It moves one whole system at a time, and the game stays playable after each. When a system is done, what is still true goes in the [game guide](game-guide.md) and is deleted here.
+
+## Where it stands
+
+| | System | |
+| --- | --- | --- |
+| 1 | **Shared world:** seed, starting place and exact map come from the backend | Done |
+| 2 | **Game server and movement:** two people walking in the same street | Being moved now |
+| 3 | **Zombies and combat** | |
+| 4 | **Items, ammo, health, energy, thirst, hunger, and the admin menu's powers** | |
+| 5 | **Getting together:** names, inviting friends, rejoining | |
+
+Other threads change the game meanwhile. Before changing something in the system being moved, ask the thread "Move game to multiplayer backend".
 
 ## The short version
 
-Today every phone runs its own complete game. The backend serves map data and stats, and stores the four bars exactly as the phone reports them. Two people at the same address are in two separate games.
+Today every phone runs its own complete game. The backend gives everyone in a game the same world, serves stats, and stores the bars exactly as the phone reports them. Two people in the same game have the same streets but cannot see each other.
 
-- **Must move to a server:** where players are, everything about zombies, every hit and all damage, ammo and reloading, the four bars, what everyone carries, the run's seed, and the admin menu's powers.
-- **Must be identical on the server and every phone:** the map, houses, furniture and cars. The code can stay as it is and run in both places, but three things now make two phones build slightly different worlds. See [One world for everyone](#one-world-for-everyone).
+- **Must move to a server:** where players are, everything about zombies, every hit and all damage, ammo and reloading, the four bars, what everyone carries, and the admin menu's powers.
+- **Must be identical on the server and every phone:** the map, houses, furniture and cars. The same code builds them in both places, from the seed and map the backend gives. See [the game guide](game-guide.md#a-run-maingd).
 - **Stays on the phone:** drawing, camera, controls, minimap, blood, ragdolls, bullet trails and menus.
 
 ## Where it should run
@@ -50,21 +62,16 @@ It used about 230 MB of memory. So one small group fits easily, and running the 
 | **Noise** | `shoot()` tells every zombie | The same, on the server, for any player's shot |
 | **Health, energy, thirst, hunger** | The phone changes them, and reports them every five seconds. The backend checks only that they are in range | The server changes them. The phone only shows them |
 | **Items, ammo, hotbar** | Exist only on the phone, and are lost on a reload | The server holds them and allows or refuses each move. Without this, items can be duplicated. The rules are already being split from the screen into `Belongings`, in the open inventory pull requests |
-| **Seed and starting place** | Each phone picks a random seed and reads the place from its page address | The server picks them, for everyone in the game |
 | **Admin menu** | Everyone sees it: go anywhere, be invincible, clear zombies, give items. It acts on the phone | The server must do these, and only for people who are allowed. Otherwise anyone can use them on everyone |
 | **Who a player is** | A random id in the browser, which is also the only proof of being that player | Other players must never see it. Give each a separate public id and a name. Accounts can come later |
 
 Finding weapons, ammo with weight and cost, and food are planned but not built. They should start out on the server.
 
-## One world for everyone
+## Still open about the shared world
 
-Everyone must have the same walls and furniture, or people walk through walls on each other's screens and shots hit things only one player sees. Much is ready: made-up things depend on the place (`PlaceSeed`), and furniture and corpses on the run's seed. What still differs:
-
-1. **Positions are measured from where the run started** (`WorldMap.lat`, `lon`). Someone who starts elsewhere has other coordinates, and east-west distances are scaled by the starting latitude, which adds up to about a meter over two kilometers. All players in a game need the same origin, whichever street they start on.
-2. **A building's id is its place in the list**, which follows the order tiles finished downloading in. Two phones can use the same number for different houses. Anything sent about a building needs a name that comes from the place, as `_place_seed()` does.
-3. **Phones can hold different map data.** The first visitor to an area plays without Overture's buildings and fences while they are fetched, and later ones get them. A phone also goes without doors, Overture or tree data when they take over five seconds. Tiles stay on a phone for good, while the backend renews them every 30 days. The server must fix one version of each tile for a game, and phones must wait for exactly that.
-
-Rounding differs too: about one tree in two thousand is not the same from another start. With one origin and the same data this should go away, but a test should compare a phone's build with the server's.
+- A phone that fails to get a tile after several tries counts it as empty land, and then its streets differ from the others'. Once the server runs the world, it should decide.
+- A test should compare what a phone builds with what the server builds. Rounding could differ between them.
+- If joining fails because of a bad connection, the phone starts a game of its own.
 
 ## What stays on the phone
 
@@ -86,26 +93,15 @@ To make cheating harder, the server should send a phone only what is near it, an
 - **One of everything.** `Town` builds around one player. `Zombie.target`, `Corpse.target`, the camera and the screen all assume one too.
 - **Updates.** Merging puts a new build live within minutes. That would end games being played, and a phone with the old page open would disagree with a new server. Joining needs a version check, and updates should wait for games to end or warn people.
 
-## Order of work
+## Writing new features meanwhile
 
-Each step leaves a game that works.
-
-1. **Split rules from screen, still for one player.** Player actions become a small set of commands (move, aim, fire, swing, reload, move an item). Zombies pick a target from a list of players. What is visible is worked out per viewer. Nothing should look different.
-2. **Make the world identical:** one origin, building names from the place, fixed map data, and the seed given by the server.
-3. **Two people walking in the same street.** The Godot server, joining and leaving, and smooth movement of others. This is the first proof on real phones, and the best moment to measure the VPS.
-4. **Zombies and combat on the server.**
-5. **Items, ammo and the four bars on the server,** saved so that a player can rejoin. The admin menu gets permissions.
-6. **Getting together:** names, inviting friends, rejoining after a lost connection.
-
-Steps 1 and 2 are worth doing early: every feature added before them has to be untangled later.
-
-**Until then, for new features:** keep what happens apart from how it is shown. A function that changes health, items or zombies should not read `Input`, the camera, the screen or `visible`, and should not assume there is only one player.
+Keep what happens apart from how it is shown. A function that changes health, items or zombies should not read `Input`, the camera, the screen or `visible`, and should not assume there is only one player.
 
 ## Not decided
 
 Ask Mark when the work reaches one of these. Do not guess.
 
-- Who shares a world: small groups of friends, or everyone in one. The steps above suit both up to step 3. One world for everyone needs many areas running at once, and kills and loot saved for good.
+- How many can be in a group.
 - Whether players can hurt each other.
 - What happens when one dies: watch, come back, or be revived. And whether the run ends only when all are dead.
 - What a player keeps from one run to the next.

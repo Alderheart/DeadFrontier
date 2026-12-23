@@ -15,6 +15,10 @@ node server.js            # the game's part on 127.0.0.1:8070, the admin site on
 | `GET /api/zombies` | `{ "zombies": [...] }`, one for each type, with `id`, `name` and the stats in `zombies.js` |
 | `GET /api/players/{id}` | `{ "vitals", "saved" }`: the maximum of `energy`, `thirst` and `hunger` and how fast the last two run down, and for each part of the body under `health` its maximum and the percent of hits that land there; then the player's own values, or null for a new player |
 | `PUT /api/players/{id}` | Saves `{ "health": { "head", "torso", "arms", "legs" }, "energy", "thirst", "hunger" }`. Health as one number up to 100, as it used to be, is still taken, and shared out over the parts |
+| `POST /api/games` | Makes a game at `{ "lat", "lon" }`: `{ "id", "seed", "lat", "lon", "same_map" }`. With `"after"`, the id of a game at the same place, it gets that game's map, and `same_map` is true |
+| `GET /api/games/{id}` | The game, to join it, or 404 |
+| `GET /api/games/{id}/tiles/14/{x}/{y}.json` | The hash of each part of a tile (`tile`, `entrances`, `overture`, `canopy`, `medical`), the same for everyone in the game. Null for a part there was nothing of |
+| `GET /api/map/{hash}` | That part, as the routes below give it. The game gets its map through these |
 | `GET /api/tiles/14/{x}/{y}.pbf` | An OpenStreetMap vector tile with buildings and roads (zoom 14 only), gzipped |
 | `GET /api/geocode?q=...` | `{ "lat", "lon", "name" }` for an address, or 404 |
 | `GET /api/entrances/14/{x}/{y}.json` | Doors and single trees marked in OpenStreetMap, from Overpass |
@@ -71,6 +75,12 @@ A page in `admin/` with a slider for every stat of weapons, gear and zombies, se
 `vitals.json` holds the health of each body part and the chance that it is hit, the maximum of each bar and how much thirst and hunger are lost a minute; `vitals.js` checks it. `loses` is what gets worse, in percent, once a limb has no health left. The game keeps a copy in `../frontend/player/player.gd` and `body_health.gd`, and a test fails if the two differ.
 
 There are no accounts. The game makes up a random id of 32 hex digits and keeps it in the browser, so another browser or cleared site data is a new player. The game reports its own values and the backend only checks that they are in range, so a player could cheat. Players not seen for 90 days are forgotten when the server starts.
+
+## Games
+
+`games.js` makes them, and [decisions.md](../docs/decisions.md) says why each has its own version of the map. Whoever knows a game's id can join it. A game holds the place it started at, so ids must never be listed anywhere. Games not seen for 7 days are forgotten, with the map data only they used, when the server starts and once a day.
+
+A new kind of map data goes in `extras`, where `server.js` makes `Games`. The older routes for tiles and their extras are still there for pages opened before there were games.
 
 ## Overture Maps
 

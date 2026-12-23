@@ -14,9 +14,9 @@ func _run() -> void:
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map", "test_no_empty_navmesh",
-			"test_streaming", "test_admin_menu", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_outdoors", "test_overture", "test_medical",
-			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
+			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -731,6 +731,84 @@ func test_same_from_any_start() -> void:
 		check(seen[0].size() > 300 and missing.size() <= seen[0].size() / 200, "the same trees grow (%d of %d differ)" % [missing.size(), seen[0].size()])
 	check(lengths.all(func(length: float) -> bool: return length > 1000.0 and absf(length - lengths[0]) < lengths[0] * 0.005),
 			"and the same sidewalks are made (%s long)" % ", ".join(lengths.map(func(length: float) -> String: return "%.0f" % length)))
+
+
+func test_same_in_any_order() -> void:
+	print("Two phones in one game build the same world, whichever tile comes first")
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
+	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/zelienople_street_objects.json"))
+	# The same town twice, side by side. A building traced from imagery stands on the
+	# line between them, once for each tile, a little apart, so only one can stay.
+	var at := [Vector2i(4544, 6155), Vector2i(4545, 6155)]
+	var seen: Array[Dictionary] = []
+	for order: Array in [[0, 1], [1, 0]]:
+		var world := WorldMap.new(40.7945, -80.1365)
+		var edge := world.tile_rect_of(at[1]).position.x
+		var middle_y := world.tile_rect_of(at[1]).get_center().y
+		for i: int in order:
+			var traced := []
+			for n in 40:
+				var y := middle_y + (n - 20) * 90.0
+				var x := edge + (6.0 if i == 1 else -6.0)
+				var ring := []
+				for corner: Vector2 in [Vector2(-10, -8), Vector2(10, -8), Vector2(10, 8), Vector2(-10, 8), Vector2(-10, -8)]:
+					ring.append(lon_lat(world, Vector2(x, y) + corner))
+				traced.append({ "c": lon_lat(world, Vector2(x, y)), "g": { "type": "Polygon", "coordinates": [ring] } })
+			await world.add_tile(at[i], tile, null, [], { "available": true, "street": rows, "buildings": traced })
+		world.fixed = true
+		seen.append(what_stands(world, Rect2(Vector2(edge, middle_y), Vector2.ZERO).grow(1300.0)))
+	for kind: String in seen[0]:
+		var here: Dictionary = seen[0][kind]
+		var there: Dictionary = seen[1][kind]
+		var odd := here.keys().filter(func(thing: Variant) -> bool: return not there.has(thing)).size() \
+				+ there.keys().filter(func(thing: Variant) -> bool: return not here.has(thing)).size()
+		check(here.size() > 0 and odd == 0, "the same %s (%d of %d differ)" % [kind, odd, here.size()])
+
+
+func lon_lat(world: WorldMap, spot: Vector2) -> Array:
+	return [world.lon + spot.x / WorldMap.SCALE / (111320.0 * cos(deg_to_rad(world.lat))), world.lat - spot.y / WorldMap.SCALE / 110574.0]
+
+
+## Everything solid in an area, by kind, each exactly where it stands.
+func what_stands(world: WorldMap, area: Rect2) -> Dictionary:
+	var found := { "buildings": {}, "walls": {}, "furniture": {}, "sidewalks": {}, "trees": {}, "cars": {}, "street objects": {} }
+	for id in world.buildings_near(area):
+		found.buildings[world.buildings[id]] = true
+		for wall in world.walls_of(id):
+			found.walls[[wall.a, wall.b, wall.door, wall.get("door_at")]] = true
+		var plan := world.plan_of(id)
+		if plan and area.grow(-1000.0).has_point(world.bounds[id].get_center()):
+			for level in plan.levels.size():
+				for wall in world.walls_on(id, level):
+					found.walls[[level, wall.a, wall.b, wall.door]] = true
+			found.furniture[var_to_str(world.furniture_of(id).levels)] = true
+	for chunk in WorldMap.chunks_in(area):
+		for road: Dictionary in world.roads_in(chunk):
+			if not road.made.is_empty():
+				found.sidewalks[road.points] = true
+	for tree: Dictionary in world.trees_near(area):
+		found.trees[[tree.at, tree.seed]] = true
+	for car: Dictionary in world.cars_near(area):
+		found.cars[[car.at, car.kind, car.turn]] = true
+	for object: Dictionary in world.objects_near(area):
+		found["street objects"][[object.at, object.kind]] = true
+	return found
+
+
+func test_served_game() -> void:
+	print("What the backend says about a game")
+	var game := ServedGame.new()
+	var sent := '{"id":"2x4egf7mq7","seed":982489,"lat":40.79451234567,"lon":-80.13651234567,"same_map":true}'
+	check(game.read(JSON.parse_string(sent)) and game.id == "2x4egf7mq7" and game.run_seed == 982489 and game.same_map, "the game is read")
+	check(game.lat == 40.79451234567 and game.lon == -80.13651234567, "and its place exactly")
+	check(not game.read({}) and not game.read({ "error": "no such game" }), "an error is no game")
+	game.free()
+	var parts := { "tile": PackedByteArray([1]), "entrances": '{"available":true,"points":[[1,2,"yes"],[3]]}'.to_utf8_buffer(),
+			"canopy": '{"available":true,"grid":30}'.to_utf8_buffer() }
+	var extras := MapLoader.read_extras(parts)
+	check(extras.entrances.size() == 1 and extras.canopy.grid == 30.0 and not extras.has("overture") and not extras.has("tile"), "and so are the extras of a tile")
+	check(MapLoader.read_extras({ "tile": PackedByteArray() }).entrances == [], "which can all be missing")
 
 
 func made_sidewalks(world: WorldMap) -> Array:
@@ -2371,6 +2449,26 @@ func test_magazine() -> void:
 	check(player.is_reloading() and game.touch._fingers.is_empty(), "tapping the panel reloads without moving")
 	touch(0, Vector2.ZERO, false)
 	await frames(2) # deliver the release here, or the next test's game gets it
+	game.free()
+
+
+func test_weapon_sizes() -> void:
+	var bobcat: Gun = load("res://guns/bobcat.tres")
+	var m1911: Gun = load("res://guns/m1911.tres")
+	var hammer: MeleeWeapon = load("res://items/hammer.tres")
+	check(absf(bobcat.real_length() - 0.125) < 0.005 and absf(m1911.real_length() - 0.216) < 0.005, "pistols are drawn at their real length")
+	check(absf(hammer.real_length() - hammer.length) < 0.005, "the hammer's picture is as long as the hammer")
+	var room := ItemSlot.size_of(true, 1.0) - Vector2.ONE * 2.0 * ItemSlot.WEAPON_MARGIN
+	for weapon: Item in [bobcat, m1911, hammer]:
+		var drawn := weapon.icon.get_size() * ItemSlot.WEAPON_SCALE
+		check(drawn.x <= room.x and drawn.y <= room.y, "%s fits a weapon slot at the scale all share" % weapon.name)
+
+	var game := await new_game()
+	var model: PlayerModel = game.player.model
+	var size_in_hand := func(gun: Gun) -> float:
+		model.hold(gun)
+		return model._pistol.skin.get_bind_pose(0).basis.get_scale().x
+	check(is_equal_approx(size_in_hand.call(bobcat) / size_in_hand.call(m1911), bobcat.real_length() / m1911.real_length()), "a smaller pistol is smaller in the hand")
 	game.free()
 
 

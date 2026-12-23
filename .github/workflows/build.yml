@@ -61,6 +61,8 @@ jobs:
         run: frontend/tools/export_web.sh
       - name: Run the game tests
         run: frontend/tools/test.sh
+      - name: Run the backend tests
+        run: node --test 'backend/tests/*.test.js'
       - name: Check that the backend starts
         run: |
           PORT=8099 ADMIN_PORT=8098 CACHE_DIR="$RUNNER_TEMP/cache" node backend/server.js &
