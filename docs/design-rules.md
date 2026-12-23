@@ -125,6 +125,13 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - The admin menu can give the player any item in the game.
 - Touch controls come in styles to experiment with, switched in the settings. In **Two sticks**, the right thumb aims with a stick that has two tiers: pushing it aims without firing, and only a push all the way fires. A thin red band in its art shows where. While it aims without firing, a line shows where the player is aiming: solid, thin and turning smoothly with the stick. Aim assist stays, and the line shows what it picked. It is about a third bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction. Nothing is drawn for the taps: no hint, and no mark under the finger.
 
+## Interactions
+
+- **An interaction menu opens on the screen to do something by hand**, such as picking a lock or turning a car key. More kinds can follow.
+- Every one is played with touch and with mouse and keyboard.
+- **Picking a lock** takes two tools, one for each thumb: a wrench that turns the lock, and a pick that moves in and out. It has levels of difficulty.
+- **Starting a car** is moving the key to its slot and then turning it.
+
 ## Admin site
 
 - A website of its own, at zombies-admin.foxxed.dev, for changing the game's attributes. It is not the Admin menu inside the game.
@@ -208,6 +215,10 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Family rooms are furnished like living rooms.
 - Areas you leave are emptied of zombies and filled again when you return.
 - The 10% more zombies covers streets, buildings and the dead ones lying about. The limit on how many are there at once went from 45 to 50.
+- Nothing in the world opens an interaction yet: which doors and cars are locked, and where picks and keys come from, is for Mark to say. Until then they open from Minigames in the admin menu.
+- The game goes on around an open interaction, and the player stands still and can be hurt. A hit does not close it, but dying does.
+- Locks have five levels, from two pins to six. Higher ones also want the wrench and the pins more exactly, and from the third on the pin to lift is not marked until the pick finds it. A pick that slips drops every pin but does not break.
+- The car key has no levels. It is held at START for 0.7 seconds, and springs back to ON when let go sooner.
 - The pick-one-of-three upgrades went when waves did. They could come back in another form.
 - The restart screen appears 1.3 seconds after the player dies, once the body is down. R restarts at once.
 - Turning right round takes about a fifth of a second, and less while shooting. The speed is Mark's, under [Size and speed](#size-and-speed). A shot goes where the player aims at once, even if the body is still turning.
