@@ -1,7 +1,8 @@
 extends SceneTree
 ## Makes the furniture in res://map/houses/furniture.glb: dining tables and chairs,
 ## beds, nightstands, the parts couches are put together from, TV stands, desks,
-## bookshelves, and what is in bathrooms and kitchens. Run:
+## bookshelves, coffee tables, stools, what is in foyers, and what is in bathrooms
+## and kitchens. Run:
 ##   tools/godot.sh --script res://tools/make_furniture.gd
 ##   tools/godot.sh --import
 ##
@@ -74,6 +75,13 @@ func _init() -> void:
 		"IslandLong": _island.bind(2.1), "IslandShort": _island.bind(1.4), "Stool": _stool,
 		"IslandTopLong": _worktop.bind(Vector2(2.2, 0.98), false), "IslandTopShort": _worktop.bind(Vector2(1.5, 0.98), false),
 	}
+	pieces.merge({
+		"TableRound": _round_table, "CoffeeTable": _coffee_table, "CoffeeTableThings": _coffee_table_things,
+		"StoolWood": _low_stool, "StoolLegs": _padded_stool.bind(false), "StoolPad": _padded_stool.bind(true),
+		"BenchLong": _bench.bind(1.15), "BenchPadLong": _bench_pad.bind(1.15), "BenchShort": _bench.bind(0.85), "BenchPadShort": _bench_pad.bind(0.85),
+		"ShoeRackLong": _shoe_rack.bind(0.95), "ShoesLong": _shoes.bind(0.95, 1), "ShoeRackShort": _shoe_rack.bind(0.65), "ShoesShort": _shoes.bind(0.65, 2),
+		"ShoeRackNarrow": _shoe_rack.bind(0.42), "ShoesNarrow": _shoes.bind(0.42, 5), "BenchNarrow": _bench.bind(0.6), "BenchPadNarrow": _bench_pad.bind(0.6),
+	})
 	for style in 3:
 		pieces["CouchArm%d" % style] = _couch_arm.bind(style)
 		pieces["CouchSeat%d" % style] = _couch_seat.bind(style)
@@ -763,6 +771,106 @@ func _stool(s: Sculptor) -> void:
 	for side: float in [-1.0, 1.0]:
 		_box(s, Vector3(-0.14, 0.24, side * 0.145 - 0.015), Vector3(0.14, 0.27, side * 0.145 + 0.015), _wood(0, 0.35))
 	s.loft([[Sculptor.octagon(0.63, 0.18, 0.18, 0.18), NONE], [Sculptor.octagon(0.67, 0.19, 0.19, 0.19), NONE], [Sculptor.octagon(0.7, 0.16, 0.16, 0.16), NONE]], _wood(0, 0.6))
+
+
+# --- Tables, stools and the foyer ---
+
+## A round table on one foot, for four.
+func _round_table(s: Sculptor) -> void:
+	s.loft([[_round(0.72, 0.58), NONE], [_round(0.75, 0.62), NONE], [_round(0.8, 0.6), NONE]], _wood(0, 0.55, 0.24))
+	s.loft([[Sculptor.octagon(0.1, 0.12, 0.12, 0.12), NONE], [Sculptor.octagon(0.3, 0.06, 0.06, 0.06), NONE], [Sculptor.octagon(0.55, 0.075, 0.075, 0.075), NONE],
+			[Sculptor.octagon(0.72, 0.2, 0.2, 0.2), NONE]], _wood(1, 0.35), false)
+	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		_leg(s, Vector3(corner.x * 0.28, 0, corner.y * 0.28), Vector3(corner.x * 0.05, 0.2, corner.y * 0.05), 0.09, _wood(1, 0.3), 0.9)
+
+
+## Sixteen corners, which looks round from above.
+static func _round(y: float, radius: float) -> PackedVector3Array:
+	var ring := PackedVector3Array()
+	for i in 16:
+		# The same way round as the other shapes.
+		ring.append(Vector3(0, y, -radius).rotated(Vector3.UP, -(i + 0.5) * TAU / 16.0))
+	return ring
+
+
+## A low table with a shelf under it, to stand in front of a couch.
+func _coffee_table(s: Sculptor) -> void:
+	_block(s, Vector3(-0.5, 0.36, -0.28), Vector3(0.5, 0.42, 0.28), 0.05, 0.015, _wood(0, 0.6, 0.19))
+	_block(s, Vector3(-0.42, 0.13, -0.21), Vector3(0.42, 0.16, 0.21), 0.02, 0.0, _wood(0, 0.35))
+	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		_leg(s, Vector3(corner.x * 0.42, 0, corner.y * 0.21), Vector3(corner.x * 0.42, 0.37, corner.y * 0.21), 0.07, _wood(1, 0.4), 1.0)
+
+
+## Magazines, a mug and the remote control.
+func _coffee_table_things(s: Sculptor) -> void:
+	_box(s, Vector3(-0.34, 0.42, -0.14), Vector3(-0.1, 0.445, 0.16), _plain(["2f4f73", "3b6189", "e2e0da"], 0.4))
+	_box(s, Vector3(-0.31, 0.445, -0.1), Vector3(-0.08, 0.465, 0.18), _plain(PAPER, 0.5), Vector3(0.02, 0, 0.01))
+	s.loft([[Sculptor.octagon(0.42, 0.045, 0.045, 0.045), NONE], [Sculptor.octagon(0.53, 0.05, 0.05, 0.05), NONE]], _plain(CERAMIC, 0.6))
+	_box(s, Vector3(0.24, 0.42, -0.06), Vector3(0.3, 0.445, 0.13), _plain(PLASTIC, 0.6))
+
+
+## A plain stool, low enough to sit at a table.
+func _low_stool(s: Sculptor) -> void:
+	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		_leg(s, Vector3(corner.x * 0.16, 0, corner.y * 0.16), Vector3(corner.x * 0.11, 0.42, corner.y * 0.11), 0.055, _wood(1, 0.4), 0.9)
+	s.loft([[_round(0.41, 0.19), NONE], [_round(0.45, 0.21), NONE], [_round(0.48, 0.19), NONE]], _wood(0, 0.6, 0.14))
+
+
+## A round stool with a cushion: its legs, or the cushion, which is tinted.
+func _padded_stool(s: Sculptor, pad: bool) -> void:
+	if pad:
+		s.loft([[_round(0.28, 0.24), NONE], [_round(0.32, 0.26), NONE], [_round(0.41, 0.26), NONE], [_round(0.46, 0.2), NONE]], _cloth(0.62))
+		return
+	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		_leg(s, Vector3(corner.x * 0.17, 0, corner.y * 0.17), Vector3(corner.x * 0.13, 0.29, corner.y * 0.13), 0.06, _wood(1, 0.35), 0.9)
+
+
+## A bench to sit on while putting shoes on.
+func _bench(s: Sculptor, length: float) -> void:
+	var x := length / 2.0
+	_block(s, Vector3(-x, 0.38, -0.19), Vector3(x, 0.43, 0.19), 0.03, 0.01, _wood(0, 0.55, 0.13))
+	for side: float in [-1.0, 1.0]:
+		_box(s, Vector3(side * (x - 0.09) - 0.03, 0, -0.16), Vector3(side * (x - 0.09) + 0.03, 0.38, 0.16), _wood(1, 0.4))
+	_box(s, Vector3(-x + 0.1, 0.14, -0.13), Vector3(x - 0.1, 0.17, 0.13), _wood(0, 0.35))
+
+
+func _bench_pad(s: Sculptor, length: float) -> void:
+	var x := length / 2.0 - 0.03
+	_block(s, Vector3(-x, 0.43, -0.17), Vector3(x, 0.5, 0.17), 0.05, 0.02, _cloth(0.6))
+
+
+const SHOE_SHELVES := [0.1, 0.36, 0.62]
+
+
+## Two open shelves for shoes and a top.
+func _shoe_rack(s: Sculptor, length: float) -> void:
+	var x := length / 2.0
+	for side: float in [-1.0, 1.0]:
+		_box(s, Vector3(side * (x - 0.02) - 0.02, 0, -0.15), Vector3(side * (x - 0.02) + 0.02, 0.62, 0.15), _wood(1, 0.45))
+	for y: float in SHOE_SHELVES:
+		# The shelves reach out under the top, so the shoes show from above.
+		_box(s, Vector3(-x + 0.04, y - 0.03, -0.15), Vector3(x - 0.04, y, 0.14), _wood(0, 0.5))
+
+
+## Pairs of shoes on the shelves and on top.
+func _shoes(s: Sculptor, length: float, seed_value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var room := length - 0.12
+	var pairs := floori(room / 0.24)
+	for y: float in SHOE_SHELVES:
+		for i in pairs:
+			if rng.randf() < 0.2:
+				continue
+			var color := Color(BOOKS[rng.randi_range(0, BOOKS.size() - 1)])
+			var sole := Color(SHEET[2]) if rng.randf() < 0.5 else Color(PLASTIC[1])
+			for foot: float in [-0.05, 0.05]:
+				var x := -room / 2.0 + (i + 0.5) * room / pairs + foot
+				var paint := func(p: Vector3, _n: Vector3, noise: float) -> Color: return sole if p.y < y + 0.025 else color.darkened(noise * 0.2)
+				_box(s, Vector3(x - 0.04, y, -0.14), Vector3(x + 0.04, y + 0.06, 0.11), paint)
+				# The heel stands higher, with a dark opening.
+				_box(s, Vector3(x - 0.037, y + 0.06, -0.02), Vector3(x + 0.037, y + 0.11, 0.11),
+						func(_p: Vector3, n: Vector3, _noise: float) -> Color: return Color(PLASTIC[0]) if n.y > 0.8 else color)
 
 
 func _save(names: Array[String], meshes: Array[ArrayMesh], image: Image) -> void:

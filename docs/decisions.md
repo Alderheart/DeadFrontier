@@ -4,6 +4,10 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: Paintings only hang where the camera sees them
+
+The camera always looks north, so a painting on a wall that faces north would be drawn and never seen. They go on the other walls only. They are in the rugs' picture and mesh instead of a material of their own, which would have added a draw call for each floor.
+
 ## 2026-12-23: Melee weapons have a speed of their own
 
 A swing's pace came from weight alone, and even a weightless weapon would have been only a tenth quicker than the hammer. Mark wanted the pocket knife fast. Making weight count for more would have changed the hammer and made heavy weapons unusable, so `speed` divides the times instead. It also divides the stagger and the energy: a knife that staggered as its weight says would have held a zombie still for good, and one that cost as much would have drained the bar in seconds.
