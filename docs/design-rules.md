@@ -45,6 +45,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 ## Guns
 
+- Weapons come in seven categories, each filling a niche: pistols, melee, shotguns, rifles, SMGs, snipers and machine guns. SMGs, snipers and machine guns start mid-game. The plan, and what is not built yet, is in [weapons.md](weapons.md).
 - The backend holds each gun's stats and serves them to the game: name, type, damage, magazine size, power and ammo type.
 - Power goes from 1 to 10. It is how hard a shot knocks zombies back, and also how big the muzzle flash is and how thick the bullet trail is. The trail varies only slightly: none may look thick.
 - A shot has two parts: a muzzle flash at the gun, and a trail that flies ahead as a short moving line. The trail is not a ray across the screen, and not a physics object.
@@ -80,7 +81,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Once a zombie is chasing, it never gives up.
 - Water blocks walking, but bullets fly over it. Streams can be waded. Roads and paths cross water as bridges.
 - Trees stop bullets. Fences stop people but not bullets.
-- Ammo is unlimited; reloading only costs time. An empty hotbar slot cannot fire.
+- Ammo is unlimited for now; reloading only costs time. Mark's [weapon plan](weapons.md) replaces this with ammo that has weight and cost. An empty hotbar slot cannot fire.
 - Zombies use stairs, both ways. Bullets pass over stair railings.
 - Only the floor the player is on is shown. From outside, every house still looks one floor tall.
 - The pistol has power 3, which throws bodies as hard as before power existed, and takes 9mm. Ammo type does nothing yet.
