@@ -103,7 +103,7 @@ Generated files; change the script, not the output:
 | `make_characters.gd`, with `model_sculptor.gd` | `models/player.glb`, `models/zombie.glb` (the man), `zombies/zombie_female.glb`, and their `.png` |
 | `make_street_objects.gd`, with `model_sculptor.gd` | `models/street_objects.glb` and its `.png`: one texture for every kind, so a chunk draws all its objects at once |
 | `make_textures.gd` | `textures/*.png` |
-| `make_controls.gd` | `ui/*.png`, the sticks, sprint button and tap marks |
+| `make_controls.gd` | `ui/*.png`, the sticks, sprint button, tap marks and the minimap's frame and marks |
 
 Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/README.md), which is Python and not part of the game. Its `styles.py` holds the one look and the colors all guns share. The steel and wood colors match the characters' in `make_characters.gd`.
 
@@ -117,7 +117,7 @@ Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/REA
 
 ### Screen
 
-`scenes/hud.tscn` holds the gun panel, hotbar, touch sticks and messages. The minimap and admin menu are added by `main.gd`. The minimap's compass letters are fixed because neither it nor the camera turns. Add anything new that can be tapped to `touch.blockers`, or a thumb on it also moves or fires. (The gun panel has its own check in `touch_controls.gd`.)
+`scenes/hud.tscn` holds the gun panel, hotbar, touch sticks and messages. The minimap and admin menu are added by `main.gd`. The minimap's compass letters are fixed because neither it nor the camera turns. `MapChunk` makes its flat meshes, with colors whose alpha says what each thing is (road, roof, water); `ui/minimap.gdshader` reads that to pick a texture. Its frame, arrow and zombie marks come from `tools/make_controls.gd`. Add anything new that can be tapped to `touch.blockers`, or a thumb on it also moves or fires. (The gun panel has its own check in `touch_controls.gd`.)
 
 ## Backend
 

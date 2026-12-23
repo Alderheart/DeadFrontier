@@ -4,6 +4,10 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: The minimap is textured by a shader, not from pictures
+
+The map streams in and never ends, so it cannot be drawn ahead of time. Laying the game's own ground textures on it would not work either: one minimap pixel covers 2 m, so they turn to noise. Instead the map is drawn flat at one pixel per 2 m, and a shader gives each pixel its texture, outline and shadow by what is there and what is beside it. It moves in whole pixels, because edges would shimmer otherwise.
+
 ## 2026-12-23: Folders are by subject, not by file type
 
 Mark wants files grouped where they make sense together. Folders by type (`scripts/`, `shaders/`, `models/`) left 22 unrelated scripts in one folder and spread guns over three. By subject, everything about zombies is in one place, and a new subject gets a folder instead of adding to a pile. Generated files live with what uses them too, so a tool may write to several folders. The layout is in [folders.md](folders.md).
@@ -42,7 +46,7 @@ Canopy only raises the base chances and never lowers them, because density felt 
 
 To draw the player on the right half, the camera could move aside instead. Then walking north would drift sideways on screen, and tree crowns and walls would hide different things. So the camera stays above the player and only the projection is off-centre. The cost is that tall things at the far left edge lean more.
 
-Taps on the minimap still shoot in this style, because it covers ground close to the player.
+Taps on the minimap still shoot in this style, because it covers ground close to the player. (Since 2026-12-23 the minimap is in the top left, so a first finger there starts the moving stick, as anywhere on the left half.)
 
 ## 2026-12-22: No code graph for now
 

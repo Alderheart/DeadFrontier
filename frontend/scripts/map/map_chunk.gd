@@ -552,17 +552,25 @@ static func _line_up_edges(polygon: NavigationPolygon, rect: Rect2) -> void:
 	polygon.vertices = vertices
 
 
-const MINIMAP_ROAD := Color(0.36, 0.38, 0.42)
-const MINIMAP_PATH := Color(0.42, 0.40, 0.35)
+## Minimap colors carry in their alpha what they are, so that
+## ui/minimap.gdshader knows which texture to draw. It lists the same numbers.
+## Anything solid is drawn as a plain color.
+const MINIMAP_AREA := 0.2
+const MINIMAP_WATER := 0.3
+const MINIMAP_ROOF := 0.7
+const MINIMAP_ROAD := Color(0.36, 0.38, 0.42, 0.4)
+const MINIMAP_PATH := Color(0.47, 0.42, 0.33, 0.5)
 const MINIMAP_BUILDING := Color(0.78, 0.77, 0.74)
 const MINIMAP_CRATE := Color(0.55, 0.42, 0.28)
-const MINIMAP_TREE := Color(0.20, 0.32, 0.18)
+const MINIMAP_TREE := Color(0.27, 0.50, 0.20, 0.6)
+## Smaller trees are drawn this big, or they would be lone pixels.
+const MINIMAP_TREE_RADIUS := 3.4
 ## Stands out from every building color. Not orange, which at this size looks
 ## like the red of a chasing zombie.
 const MINIMAP_DOOR := Color(0.58, 0.16, 0.95)
-## Drawn bigger than life, or a door would be two pixels wide on a phone.
-const MINIMAP_DOOR_LENGTH := 4.5
-const MINIMAP_DOOR_THICKNESS := 3.0
+## Drawn bigger than life, so that a door always covers a few of the minimap's pixels.
+const MINIMAP_DOOR_LENGTH := 6.0
+const MINIMAP_DOOR_THICKNESS := 4.0
 ## Buildings on the minimap are tinted by use, where Overture knows it.
 const MINIMAP_USES := {
 	"house": Color(0.82, 0.78, 0.70), "residential": Color(0.82, 0.78, 0.70),
@@ -583,14 +591,14 @@ func _add_minimap(world: WorldMap) -> void:
 			colors.append(color)
 	for area: Dictionary in world.areas_in(chunk):
 		if not WorldMap.HIDDEN_AREAS.has(area.kind):
-			add.call(area.polygon, WorldMap.AREA_COLORS[area.kind].lightened(0.08))
+			add.call(area.polygon, Color(WorldMap.AREA_COLORS[area.kind].lightened(0.08), MINIMAP_WATER if area.kind == "water" else MINIMAP_AREA))
 	for stream: Dictionary in world.streams_in(chunk):
 		var line: PackedVector2Array = stream.points
 		for i in range(1, line.size()):
 			var side: Vector2 = (line[i] - line[i - 1]).orthogonal().normalized() * stream.width / 2.0
-			add.call(PackedVector2Array([line[i - 1] - side, line[i] - side, line[i] + side, line[i - 1] + side]), WorldMap.AREA_COLORS.water.lightened(0.08))
+			add.call(PackedVector2Array([line[i - 1] - side, line[i] - side, line[i] + side, line[i - 1] + side]), Color(WorldMap.AREA_COLORS.water.lightened(0.08), MINIMAP_WATER))
 	for tree: Dictionary in world.trees_in(chunk):
-		add.call(_circle(tree.at, tree.radius * 0.8), MINIMAP_TREE)
+		add.call(_circle(tree.at, maxf(tree.radius, MINIMAP_TREE_RADIUS)), MINIMAP_TREE)
 	for road: Dictionary in world.roads_in(chunk):
 		var line: PackedVector2Array = road.points
 		var half_width: float = road.width / 2.0
@@ -606,7 +614,7 @@ func _add_minimap(world: WorldMap) -> void:
 			add.call(WorldMap._rect_polygon(crate.rect), MINIMAP_CRATE)
 	for id in world.buildings_in(chunk):
 		if world.owners[id] == chunk:
-			add.call(world.buildings[id], MINIMAP_USES.get(world.use_of(id), MINIMAP_BUILDING))
+			add.call(world.buildings[id], Color(MINIMAP_USES.get(world.use_of(id), MINIMAP_BUILDING), MINIMAP_ROOF))
 	for fence: Dictionary in world.fences_of(chunk):
 		var line: PackedVector2Array = fence.points
 		for i in range(1, line.size()):

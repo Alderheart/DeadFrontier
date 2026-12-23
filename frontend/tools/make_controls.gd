@@ -1,5 +1,5 @@
 extends SceneTree
-## Makes the pixel art for the touch controls in res://ui. Run:
+## Makes the pixel art for the touch controls and the minimap in res://ui. Run:
 ##   tools/godot.sh --script res://tools/make_controls.gd
 ##
 ## The game draws each pixel TouchControls.PIXEL units wide. The plates are
@@ -60,6 +60,16 @@ const HAND: Array[String] = [
 	"....##########..",
 ]
 
+const LETTERS := {
+	"N": ["#...#", "##..#", "#.#.#", "#..##", "#...#"],
+	"E": ["#####", "#....", "####.", "#....", "#####"],
+	"S": [".####", "#....", ".###.", "....#", "####."],
+	"W": ["#...#", "#...#", "#.#.#", "##.##", "#...#"],
+}
+const BLUE := Color("59b2ff")
+## The parts of the minimap's arrow furthest from the light.
+const BLUE_SHADE := Color("2f74c4")
+
 
 func _init() -> void:
 	var base := _canvas(74)
@@ -102,6 +112,14 @@ func _init() -> void:
 	_stamp(hint, HAND, ICON)
 	_outline(hint, [ICON, RED])
 	_save("tap_hint", hint)
+
+	_save("minimap_frame", _minimap_frame())
+	_save("minimap_player", _minimap_arrows())
+	for blip: Array in [["minimap_zombie_idle", Color("8cd973")], ["minimap_zombie_awake", Color("ff4d40")]]:
+		var dot := _canvas(5)
+		dot.fill_rect(Rect2i(1, 1, 3, 3), blip[1])
+		_outline(dot, [blip[1]])
+		_save(blip[0], dot)
 	quit()
 
 
@@ -174,6 +192,59 @@ func _knob(image: Image) -> void:
 			else:
 				var shade := 0.25 if grit < 0.75 else (0.4 if grit < 0.94 else 0.55)
 				image.set_pixel(x, y, _steel(shade, 0.6))
+
+
+## A steel rim around a hole for the map, with a plate for each compass letter.
+func _minimap_frame() -> Image:
+	var image := _canvas(Minimap.FRAME)
+	var last := Minimap.FRAME - 1
+	for y in Minimap.FRAME:
+		for x in Minimap.FRAME:
+			var inward := mini(mini(x, y), mini(last - x, last - y))
+			# Corners are cut at a slant, like those of the sticks.
+			var slant := mini(mini(x + y, last - x + y), mini(x + last - y, last - x + last - y)) - 4
+			inward = mini(inward, slant)
+			if inward < 0 or inward >= Minimap.RIM:
+				continue
+			if inward == 0 or inward == Minimap.RIM - 1:
+				image.set_pixel(x, y, OUTLINE)
+			else:
+				var at := Vector2(x + 0.5, y + 0.5) - Vector2.ONE * Minimap.FRAME / 2.0
+				image.set_pixel(x, y, _steel(0.3 + _light(at) * 0.45 + (_grit(x, y) - 0.5) * 0.3, 1.0))
+	var middle := Minimap.FRAME / 2
+	for letter: String in LETTERS:
+		var at: Vector2i = { "N": Vector2i(middle, 5), "E": Vector2i(last - 5, middle), "S": Vector2i(middle, last - 5), "W": Vector2i(5, middle) }[letter]
+		var plate := Rect2i(at - Vector2i(5, 5), Vector2i(11, 11))
+		image.fill_rect(plate, OUTLINE)
+		image.fill_rect(plate.grow(-1), STEEL[2])
+		image.fill_rect(plate.grow(-2), STEEL[0])
+		var rows: Array = LETTERS[letter]
+		for y in 5:
+			for x in 5:
+				if rows[y][x] == "#":
+					image.set_pixelv(at + Vector2i(x - 2, y - 2), YELLOW if letter == "N" else ICON)
+	return image
+
+
+## The player's arrow in every direction side by side, clockwise from north.
+func _minimap_arrows() -> Image:
+	const WIDTH := Minimap.ARROW
+	var strip := Image.create(WIDTH * Minimap.ARROW_TURNS, WIDTH, false, Image.FORMAT_RGBA8)
+	for i in Minimap.ARROW_TURNS:
+		var ahead := Vector2.UP.rotated(TAU * i / Minimap.ARROW_TURNS)
+		var side := ahead.orthogonal()
+		var arrow := _canvas(WIDTH)
+		_paint(arrow, BLUE, func(at: Vector2) -> bool:
+			var along := at.dot(ahead)
+			var out := absf(at.dot(side))
+			# Long and narrow, or on a slant all three points look like the tip.
+			return out < (5.6 - along) * 0.36 and along > -3.6 - out * 0.3)
+		_paint(arrow, BLUE_SHADE, func(at: Vector2) -> bool:
+			var pixel := Vector2i((at + Vector2.ONE * WIDTH / 2.0).floor())
+			return arrow.get_pixelv(pixel).a > 0.0 and at.dot(side) * signf(side.dot(Vector2(1, 1)) + 0.01) > 0.4)
+		_outline(arrow, [BLUE, BLUE_SHADE])
+		strip.blit_rect(arrow, Rect2i(0, 0, WIDTH, WIDTH), Vector2i(i * WIDTH, 0))
+	return strip
 
 
 func _stamp(image: Image, rows: Array[String], color: Color) -> void:
