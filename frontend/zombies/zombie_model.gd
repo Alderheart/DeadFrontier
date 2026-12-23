@@ -23,6 +23,7 @@ const WALKS := {
 	"walk_limp": 0.50 / 0.40,
 }
 const BLEND_TIME := 0.2
+const ATTACK_BLEND := 0.1
 
 ## How thick its parts are where that differs from Ragdoll.PARTS, by bone.
 var thickness := {}
@@ -59,9 +60,17 @@ func is_walking() -> bool:
 	return _player.assigned_animation == _walk
 
 
-## Claws once every `interval` seconds.
-func attack(interval: float) -> void:
-	_play("attack", _player.get_animation("attack").length / interval)
+## Shows one part of an attack, stretched to last some seconds: 0 winding up,
+## 1 striking and 2 recovering. The clip has one second for each.
+func attack(part: int, seconds: float) -> void:
+	if part == 0:
+		_player.stop(true)
+		_player.play("attack", ATTACK_BLEND)
+	elif _player.assigned_animation != "attack":
+		return
+	# Off screen the clip stands still, so it may have to catch up.
+	_player.seek(part)
+	_player.speed_scale = 1.0 / seconds
 
 
 ## Plays the reaction to a hit, stretched to last some seconds. A new hit starts it over.

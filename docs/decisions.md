@@ -4,6 +4,10 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: One number sets the pace of a zombie's attack
+
+A type could have had separate times for winding up, striking and recovering. Mark asked for one field for speed, so the three are fixed shares of it. A slower type then gives more warning as well as attacking less often, which is what makes its harder hit fair. The game deals damage at one moment of the strike and not where the drawn claws pass, as with the player's swing.
+
 ## 2026-12-23: Furniture follows the run's seed, and rooms follow the place
 
 Mark asked for rooms to be decorated from the seed. Rooms and stairs still depend only on the place, so a street someone knows keeps its houses, but what stands in them is new every run. Seeding furniture by place too, as it was, made every run at one address look the same inside.

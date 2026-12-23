@@ -60,6 +60,13 @@ const SWING_BUFFER := 0.3
 ## A zombie this much higher or lower, on stairs, is out of a swing's reach.
 const SWING_CLIMB := 1.2
 const WALL_MASK := 0b1
+## Walking speed while staggered, as a share of the usual.
+const STAGGER_SPEED := 0.25
+## How quickly being pushed back wears off: higher is quicker.
+const PUSH_FADE := 7.0
+## After a stagger, hits only hurt for this long. Otherwise a crowd could keep the
+## player from ever acting again.
+const STEADY_TIME := 0.7
 ## What keeps the player going. Each has a value and a maximum by these names, and
 ## all are best when full: at 0 thirst the player is parched.
 const VITALS: Array[String] = ["health", "energy", "thirst", "hunger"]
@@ -142,6 +149,9 @@ var _hit_stop := 0.0
 ## Seconds that a press still counts for.
 var _swing_asked := 0.0
 var _was_firing := false
+var _stagger_left := 0.0
+var _steady_left := 0.0
+var _pushed := Vector3.ZERO
 
 @onready var muzzle_flash: MuzzleFlash = $MuzzleFlash
 @onready var model: PlayerModel = $Visual
@@ -170,13 +180,16 @@ func _physics_process(delta: float) -> void:
 	# Turn the input by the camera's yaw, so "up" is up on the screen.
 	var camera := get_viewport().get_camera_3d()
 	var yaw := camera.global_rotation.y if camera else 0.0
+	_update_stagger(delta)
 	_update_sprint(input != Vector2.ZERO, delta)
 	thirst = maxf(thirst - thirst_loss * delta / 60.0, 0.0)
 	hunger = maxf(hunger - hunger_loss * delta / 60.0, 0.0)
 	var wanted := Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw) * speed
 	if sprinting:
 		wanted *= sprint_boost
-	if is_swinging():
+	if is_staggered():
+		wanted = wanted * STAGGER_SPEED + _pushed
+	elif is_swinging():
 		wanted *= SWING_SPEED[_swing]
 		if _hit_stop > 0.0:
 			wanted = Vector3.ZERO
@@ -222,7 +235,9 @@ func _physics_process(delta: float) -> void:
 	var aiming := firing or (touch_mode and aim_stick != Vector2.ZERO)
 	model.aiming = can_fire and holding_gun and (aiming or _cooldown > -GUN_UP_TIME)
 
-	if is_reloading():
+	if is_staggered():
+		pass # a reload waits too
+	elif is_reloading():
 		_reload_left -= delta
 		if not is_reloading():
 			ammo = gun.magazine_size
@@ -230,7 +245,7 @@ func _physics_process(delta: float) -> void:
 		reload()
 
 	_cooldown -= delta
-	if firing and can_fire and holding_gun and _cooldown <= 0.0 and not is_reloading():
+	if firing and can_fire and not is_staggered() and holding_gun and _cooldown <= 0.0 and not is_reloading():
 		_cooldown = gun.fire_interval
 		_tap_waiting = false
 		shoot()
@@ -444,7 +459,7 @@ func _update_aim_line(firing: bool) -> void:
 func _update_swing(weapon: MeleeWeapon, firing: bool, delta: float) -> void:
 	_swing_asked = SWING_BUFFER if firing and not _was_firing else _swing_asked - delta
 	if not is_swinging():
-		if (firing or _swing_asked > 0.0) and can_fire and _cooldown <= 0.0 and not _tired:
+		if (firing or _swing_asked > 0.0) and can_fire and not is_staggered() and _cooldown <= 0.0 and not _tired:
 			_tap_waiting = false
 			_swing_asked = 0.0
 			_has_struck = false
@@ -572,6 +587,32 @@ func take_damage(amount: float) -> void:
 		died.emit()
 
 
+## Knocks the player off balance for some seconds, pushed back at first at the speed
+## `push`. It breaks off a swing, and until it ends the player can neither attack,
+## reload nor sprint.
+func stagger(seconds: float, push: Vector3) -> void:
+	if health <= 0.0 or seconds <= 0.0 or is_staggered() or _steady_left > 0.0:
+		return
+	_stagger_left = seconds
+	_pushed = push
+	_break_off_swing()
+	model.stagger(seconds, push)
+
+
+func is_staggered() -> bool:
+	return _stagger_left > 0.0
+
+
+func _update_stagger(delta: float) -> void:
+	_steady_left -= delta
+	if not is_staggered():
+		return
+	_stagger_left -= delta
+	_pushed *= exp(-PUSH_FADE * delta)
+	if not is_staggered():
+		_steady_left = STEADY_TIME
+
+
 ## Finds room for the body to lie: the way the hips face if it fits there, or else the
 ## nearest way round that does. Returns the turn from straight ahead and the
 ## slope of the ground that way, both in radians.
@@ -645,7 +686,7 @@ func heal(amount: float) -> void:
 
 func _update_sprint(moving: bool, delta: float) -> void:
 	var asked := sprint_held if touch_mode else Input.is_action_pressed("sprint")
-	sprinting = asked and moving and not _tired and not is_swinging()
+	sprinting = asked and moving and not _tired and not is_swinging() and not is_staggered()
 	if sprinting:
 		energy = maxf(energy - sprint_cost * delta, 0.0)
 		_tired = energy == 0.0

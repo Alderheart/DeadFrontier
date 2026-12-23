@@ -7,6 +7,10 @@ signal died
 enum State { IDLE, INVESTIGATING, CHASING }
 enum Kind { MALE, FEMALE, FAT_MALE, FAT_FEMALE }
 
+## The parts of an attack. Once the strike starts it can no longer turn, so the
+## player can step aside.
+enum Attack { NONE, WINDUP, STRIKE, RECOVERY }
+
 ## Each kind's stats as the game holds them. Use type_of(), which has the backend's.
 const TYPES := {
 	Kind.MALE: preload("res://zombies/types/man.tres"),
@@ -17,6 +21,23 @@ const TYPES := {
 
 ## Of its body, as in the scene.
 const RADIUS := 0.44
+## How much of ZombieType.attack_interval each part takes. The wind-up is the
+## player's chance to hit first or get away.
+const ATTACK_SHARES := {Attack.WINDUP: 0.45, Attack.STRIKE: 0.15, Attack.RECOVERY: 0.40}
+## How far into the strike the claws land, from 0 to 1.
+const CONTACT := 0.5
+## How fast it turns after the player while winding up, in radians a second.
+const ATTACK_TURN := 5.0
+## The step into the strike, in meters a second.
+const STEP_IN := 3.5
+## The strike lands this far past where an attack may start, in meters, ...
+const STRIKE_SLACK := 0.15
+## ... up to this far to either side, in degrees, and up or down, on stairs, in meters.
+const STRIKE_ARC := 50.0
+const STRIKE_CLIMB := 1.2
+## A shot that breaks off an attack makes it flinch for this long, pushed back this fast.
+const FLINCH_TIME := 0.3
+const FLINCH_PUSH := 1.5
 ## After reeling, it needs this long before it can claw at the player again.
 const STAGGER_REST := 0.35
 ## How quickly being pushed back wears off: higher is quicker.
@@ -52,6 +73,10 @@ var state := State.IDLE
 var _cooldown := 0.0
 var _stagger_left := 0.0
 var _pushed := Vector3.ZERO
+var _attack := Attack.NONE
+## Seconds into the current part of the attack.
+var _attack_time := 0.0
+var _has_struck := false
 
 var _reaction := 0.0
 var _repath := 0.0
@@ -102,6 +127,7 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	_cooldown -= delta
 	if target == null or target.health <= 0.0 or frozen:
+		_attack = Attack.NONE
 		model.idle()
 		return
 	if _stagger_left > 0.0:
@@ -121,13 +147,72 @@ func _physics_process(delta: float) -> void:
 	if state == State.INVESTIGATING:
 		_investigate(delta)
 		return
-	if global_position.distance_to(target.global_position) <= type.attack_range:
-		model.attack(type.attack_interval)
+	if _attack != Attack.NONE:
+		_update_attack(delta)
+		return
+	# Not through a wall: then it has to walk round.
+	if global_position.distance_to(target.global_position) <= type.attack_range and _can_see_target():
 		if _cooldown <= 0.0:
-			_cooldown = type.attack_interval
-			target.take_damage(type.damage)
+			_start_part(Attack.WINDUP)
+		else:
+			model.idle()
+			_turn_to_target(delta)
 		return
 	_walk_to(target.global_position, delta)
+
+
+func _update_attack(delta: float) -> void:
+	_attack_time += delta
+	if _attack_time >= _part_time():
+		if _attack == Attack.RECOVERY:
+			_attack = Attack.NONE
+			return
+		_start_part((_attack + 1) as Attack)
+	if _attack == Attack.WINDUP:
+		_turn_to_target(delta)
+	elif _attack == Attack.STRIKE:
+		velocity = -global_basis.z * STEP_IN
+		move_and_slide()
+		if town:
+			global_position.y = town.height_at(global_position)
+		if not _has_struck and _attack_time >= _part_time() * CONTACT:
+			_has_struck = true
+			_strike()
+
+
+func _start_part(part: Attack) -> void:
+	_attack = part
+	_attack_time = 0.0
+	_has_struck = _has_struck and part != Attack.WINDUP
+	model.attack(part - 1, _part_time())
+
+
+## Seconds the current part of the attack takes.
+func _part_time() -> float:
+	return type.attack_interval * ATTACK_SHARES[_attack]
+
+
+func _turn_to_target(delta: float) -> void:
+	var toward := target.global_position - global_position
+	rotation.y = rotate_toward(rotation.y, atan2(-toward.x, -toward.z), ATTACK_TURN * delta)
+
+
+## Hits the player if still there: close enough, in front and not behind a wall.
+func _strike() -> void:
+	var toward := target.global_position - global_position
+	var climb := absf(toward.y)
+	toward.y = 0.0
+	var ahead := -global_basis.z
+	if climb > STRIKE_CLIMB or toward.length() > type.attack_range + STRIKE_SLACK \
+			or ahead.angle_to(toward) > deg_to_rad(STRIKE_ARC) or not _can_see_target():
+		return
+	target.take_damage(type.damage)
+	target.stagger(type.stagger, ahead * type.push())
+
+
+## True until its claws have landed or missed. A hit before then breaks it off.
+func is_attacking() -> bool:
+	return _attack != Attack.NONE and not _has_struck
 
 
 func _walk_to(goal: Vector3, delta: float) -> void:
@@ -220,6 +305,7 @@ func _idle(delta: float) -> void:
 func stagger(seconds: float, push: Vector3) -> void:
 	if health <= 0.0:
 		return
+	_attack = Attack.NONE
 	_stagger_left = seconds
 	_pushed = push
 	_cooldown = maxf(_cooldown, seconds + STAGGER_REST)
@@ -245,6 +331,7 @@ func _reel(delta: float) -> void:
 		global_position.y = town.height_at(global_position)
 
 
+## Any hit breaks off an attack that has not landed yet.
 ## If this kills it, `knockback` is how fast, and which way, the body is thrown
 ## from `at`, the spot that was hit.
 func take_damage(amount: float, knockback := Vector3.ZERO, at := global_position) -> void:
@@ -263,3 +350,6 @@ func take_damage(amount: float, knockback := Vector3.ZERO, at := global_position
 		queue_free()
 	else:
 		alert()
+		if is_attacking():
+			knockback.y = 0.0
+			stagger(FLINCH_TIME, knockback.normalized() * FLINCH_PUSH)

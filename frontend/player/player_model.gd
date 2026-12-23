@@ -51,6 +51,12 @@ const ARM_BONES := ["upper_arm_R", "forearm_R", "hand_R", "upper_arm_L", "forear
 const DYING_TIME := 1.3
 const TOPPLE_START := 0.6
 const TOPPLE_END := 0.98
+## How far a hit throws the upper body, in radians: at least JOLT, and more the
+## longer it staggers. It takes JOLT_RISE seconds to get there.
+const JOLT := 0.6
+const JOLT_PER_SECOND := 0.9
+const MAX_JOLT := 1.1
+const JOLT_RISE := 0.07
 
 ## In world space.
 var velocity := Vector3.ZERO
@@ -71,6 +77,11 @@ var _grips := {"melee": 0.0, "empty": 0.0}
 ## drawn between the last two.
 var _swing := -1.0
 var _swing_before := -1.0
+## Seconds since the last hit that staggered, how long that lasts, and which way it
+## throws the upper body, as PlayerJoints.jolt but in the world.
+var _reeling := 0.0
+var _reel_time := 0.0
+var _thrown := Vector3.ZERO
 var _dying := -1.0
 var _fall_from := 0.0
 var _fall_turn := 0.0
@@ -228,6 +239,7 @@ func _process(delta: float) -> void:
 		_tree.set("parameters/arms_%s/blend_position" % grip, way.length() + running)
 	# A gun carried at the chest drifts about slowly, out of step with the legs.
 	_joints.drift = running * (1.0 - _aim) * float(_grip == "gun")
+	_show_stagger(delta)
 	_show_swing()
 	_tree.set("parameters/pace/scale", maxf(speed / lerpf(WALK_LENGTH, RUN_LENGTH, running), 0.5))
 
@@ -237,6 +249,23 @@ func _process(delta: float) -> void:
 func swing_at(point: float) -> void:
 	_swing_before = _swing if _swing >= 0.0 and point > _swing else point
 	_swing = point
+
+
+## Throws the upper body the way a hit pushes, for some seconds. It works whatever
+## is in hand and whatever the legs do, so it is no clip.
+func stagger(seconds: float, push: Vector3) -> void:
+	_reeling = 0.0
+	_reel_time = seconds
+	_thrown = Vector3.UP.cross(push.normalized()) * minf(JOLT + JOLT_PER_SECOND * seconds, MAX_JOLT)
+
+
+func _show_stagger(delta: float) -> void:
+	if _reeling >= _reel_time:
+		_joints.jolt = Vector3.ZERO
+		return
+	_reeling += delta
+	var strength := smoothstep(0.0, JOLT_RISE, _reeling) * (1.0 - smoothstep(0.35, 1.0, _reeling / _reel_time))
+	_joints.jolt = (_thrown * strength).rotated(Vector3.UP, -_hips)
 
 
 func _show_swing() -> void:
@@ -280,6 +309,7 @@ func _topple(delta: float) -> void:
 	var straighten := 1.0 - exp(-12.0 * delta)
 	_joints.twist = lerpf(_joints.twist, 0.0, straighten)
 	_joints.lean = lerpf(_joints.lean, 0.0, straighten)
+	_joints.jolt = _joints.jolt.lerp(Vector3.ZERO, straighten)
 	rotation.x = _fall_slope * smoothstep(TOPPLE_START, TOPPLE_END, _dying)
 	if _dying >= DYING_TIME:
 		set_process(false)

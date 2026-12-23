@@ -12,12 +12,12 @@ Every type's model must hold every clip marked "yes", under exactly this name. A
 | `walk_lurch` | yes | 1 s, loops | Walking to a noise or chasing | Both arms out, the right foot dragging |
 | `walk_stagger` | yes | 1 s, loops | The same | Legs wide, arms dangling, the body swinging from side to side |
 | `walk_limp` | yes | 1 s, loops | The same | Hunched, a stiff left leg trailing, one arm reaching |
-| `attack` | yes | 0.8 s, loops | The player is within its type's `attack_range` | Two raking swipes, one with each arm |
-| `hit` | yes | 0.6 s, once | A melee weapon hits it and it lives | Head and chest snap round and back, the arms fly up, and it catches itself on a step back. Not to be confused with `walk_stagger`, which is a way of walking |
+| `attack` | yes | 3 s, once: a second each for winding up, striking and recovering | The player is within its type's `attack_range` | It rears back with the right arm high, throws its whole body into one raking blow, and hangs there spent |
+| `hit` | yes | 0.6 s, once | A melee weapon hits it and it lives, or a shot breaks off its attack | Head and chest snap round and back, the arms fly up, and it catches itself on a step back. Not to be confused with `walk_stagger`, which is a way of walking |
 
 - **Walks:** each zombie is given one of the three at random and keeps it, so every type needs all three. Playback speeds up or slows down to match how fast the zombie moves.
-- **Attack:** sped up or slowed down to last as long as its type's `attack_interval`, so that one loop goes with one hit. The damage is timed by `zombie.gd`, not by the clip.
-- **Hit:** stretched to last as long as the weapon staggers (`MeleeWeapon.stagger_time()`). The zombie turns to face the player, is pushed back by `zombie.gd` and can do nothing else. Another hit starts it over. Guns do not play it.
+- **Attack:** each second is sped up or slowed down to last as long as that part of the attack, which is a share (`Zombie.ATTACK_SHARES`) of its type's `attack_interval`. The blow lands at 1.5 s in the clip (`Zombie.CONTACT`), so a new attack must reach furthest there. The wind-up is the player's warning, so it must be easy to see from above.
+- **Hit:** stretched to last as long as the weapon staggers (`MeleeWeapon.stagger_time()`). The zombie turns to face the player, is pushed back by `zombie.gd` and can do nothing else. Another hit starts it over. A shot plays it, briefly, only when it breaks off an attack.
 - **Death has no clip.** The body becomes a [ragdoll](game-guide.md#dead-zombies-ragdollgd) from whatever pose it was in.
 - **Noticing the player or a shot has no clip.** It stands in `idle` for a moment under a "!" or "?".
 
