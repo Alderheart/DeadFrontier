@@ -6205,8 +6205,12 @@ func test_served_items() -> void:
 	player.move_item(Belongings.slot(2), Belongings.slot(3), false)
 	check(await wait_until(func() -> bool: return player.items[3] == null and player.items[2] == null) and same.call(), "what the server does not know of is gone")
 
+	# JSON rounds the last digit of what armour leaves of a hit.
+	var as_hurt := func() -> bool:
+		return me.condition.body.left.keys().all(func(part: String) -> bool:
+			return is_equal_approx(player.body.left[part], me.condition.body.left[part]))
 	server.guests[0].body.take_damage(20.0)
-	check(await wait_until(func() -> bool: return player.health < player.max_health and player.body.left == me.condition.body.left), "the server says where a hit landed")
+	check(await wait_until(func() -> bool: return player.health < player.max_health and as_hurt.call()), "the server says where a hit landed")
 	me.condition.thirst = 40.0
 	check(await wait_until(func() -> bool: return absf(player.thirst - 40.0) < 1.0), "and how thirsty they are")
 
@@ -6216,7 +6220,7 @@ func test_served_items() -> void:
 	player.condition.body.left = player.body.most.duplicate()
 	player.items[0] = null
 	check(await wait_until(func() -> bool: return link.is_open() and me.version > version and link._version == me.version, 600) and same.call(), "they have what they had")
-	check(player.body.left == me.condition.body.left, "and are as hurt as they were")
+	check(as_hurt.call(), "and are as hurt as they were")
 	await wait_until(func() -> bool: return server.guests[0].body != null)
 	for i in 20: # limbs can be hit first
 		server.guests[0].body.take_damage(1e6)
