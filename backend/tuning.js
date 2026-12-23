@@ -1,16 +1,18 @@
-// Stats of weapons and zombies as changed on the admin site. guns.json, melee.json
-// and zombies.json hold what each starts out with. Only what differs from them is
+// Stats of weapons, gear and zombies as changed on the admin site. guns.json, melee.json,
+// gear.json and zombies.json hold what each starts out with. Only what differs from them is
 // kept in the database, so a stat nobody touched still follows its file.
 
 'use strict';
 
 const { Gun, guns, STATS: GUN_STATS } = require('./guns');
 const { MeleeWeapon, melee, STATS: MELEE_STATS } = require('./melee');
+const { Gear, gear, STATS: GEAR_STATS } = require('./gear');
 const { ZombieType, zombies, STATS: ZOMBIE_STATS, checkShares } = require('./zombies');
 
 const LISTS = {
   guns: { Kind: Gun, originals: guns, stats: GUN_STATS },
   melee: { Kind: MeleeWeapon, originals: melee, stats: MELEE_STATS },
+  gear: { Kind: Gear, originals: gear, stats: GEAR_STATS },
   zombies: { Kind: ZombieType, originals: zombies, stats: ZOMBIE_STATS, checkAll: checkShares },
 };
 // Changes and what the game asks for name a thing by its id alone.
@@ -44,7 +46,7 @@ class Tuning {
     }
   }
 
-  // The weapons or zombies as the game should have them. `list` is a key of LISTS.
+  // The weapons, gear or zombies as the game should have them. `list` is a key of LISTS.
   all(list) {
     return this.lists[list];
   }

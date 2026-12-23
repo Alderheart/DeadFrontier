@@ -5,7 +5,7 @@ signal health_changed(health: float, max_health: float)
 signal died
 
 ## What a new run starts out wearing.
-const OUTFIT: Array[Gear] = [preload("res://gear/backpack.tres"), preload("res://gear/jacket.tres"), preload("res://gear/shirt.tres"), preload("res://gear/pants.tres")]
+const OUTFIT: Array[Gear] = [preload("res://gear/backpack.tres"), preload("res://gear/jacket.tres"), preload("res://gear/tshirt.tres"), preload("res://gear/jeans.tres")]
 ## Seconds to get most of the way (63%) to a new speed, and to a stop. Kept short:
 ## enough to give the body some weight without making the controls feel slow.
 const START_TIME := 0.06
@@ -266,10 +266,10 @@ func tap(at: Vector2) -> void:
 	_tap_waiting = true
 
 
-## Takes the backend's stats for every weapon carried, which can arrive mid-run.
+## Takes the backend's stats for every weapon and piece of gear carried, which can arrive mid-run.
 func refresh_gun() -> void:
 	for item in belongings.all():
-		if item is MeleeWeapon:
+		if item is MeleeWeapon or item is Gear:
 			item.use_stats(ServedStats.of(item.id))
 		var carried := item as Gun
 		if carried:
@@ -295,8 +295,10 @@ func _new_item(kind: Item) -> Item:
 	if item is Gun:
 		item.use_stats(ServedStats.of(item.id))
 		item.ammo = item.magazine_size
-	elif item is MeleeWeapon:
+	elif item is MeleeWeapon or item is Gear:
 		item.use_stats(ServedStats.of(item.id))
+	if item is Gear:
+		item.dye_it()
 	return item
 
 
@@ -555,7 +557,7 @@ func _zombie_on_stairs() -> Zombie:
 func take_damage(amount: float) -> void:
 	if health <= 0.0 or AdminMenu.invincible:
 		return
-	health = maxf(health - amount, 0.0)
+	health = maxf(health - amount * (1.0 - belongings.protection() / 100.0), 0.0)
 	health_changed.emit(health, max_health)
 	if health == 0.0:
 		set_physics_process(false)

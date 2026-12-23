@@ -2,7 +2,7 @@
 //
 //   GET /api/stats  -> { lists: [{ id, stats, things }], history } (tuning.js)
 //   PUT /api/stats  <- { id: { stat: value } }, answered like GET
-//   GET /icons/{weapon id}.png
+//   GET /icons/{weapon or gear id}.png
 //   GET /zombies/{type id}.png   frames of it walking (frontend/tools/draw_zombies.gd)
 //
 // It does not ask who you are. It listens on a port of its own that nothing but
@@ -20,7 +20,7 @@ const FILES = {
   '/admin.js': ['admin.js', 'text/javascript; charset=utf-8'],
 };
 // A published build has its own copies (deploy/pack.sh). A checkout has the game's.
-const ICON_FOLDERS = ['admin/icons', '../frontend/guns', '../frontend/items'].map((folder) => path.join(__dirname, folder));
+const ICON_FOLDERS = ['admin/icons', '../frontend/guns', '../frontend/items', '../frontend/gear'].map((folder) => path.join(__dirname, folder));
 const ZOMBIE_FOLDERS = [path.join(__dirname, 'admin/zombies')];
 const HEADERS = {
   'Cache-Control': 'no-cache',

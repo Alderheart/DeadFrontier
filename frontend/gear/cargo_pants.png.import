@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bdh0ddxkt61ko"
-path="res://.godot/imported/shirt.png-c454787f4e48a12d724819f3591d9755.ctex"
+uid="uid://dq4aatpc7hp88"
+path="res://.godot/imported/cargo_pants.png-7f7e9e734fa39a3f7fdb003e57c51db0.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://gear/shirt.png"
-dest_files=["res://.godot/imported/shirt.png-c454787f4e48a12d724819f3591d9755.ctex"]
+source_file="res://gear/cargo_pants.png"
+dest_files=["res://.godot/imported/cargo_pants.png-7f7e9e734fa39a3f7fdb003e57c51db0.ctex"]
 
 [params]
 
