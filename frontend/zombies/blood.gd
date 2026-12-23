@@ -1,35 +1,32 @@
 class_name Blood
 extends MultiMeshInstance3D
-## All the blood there is. Hits, blows and deaths each burst in their own way.
-## Drops fly, land and leave splats that dry and fade.
+## All the blood there is. Hits, blows and deaths each bleed in their own way, and
+## how much follows from the weapon's power.
 ##
 ## Everything is one mesh drawn once, however much blood there is. A piece is
-## written when it is launched and never touched again: blood.gdshader works out
-## where it is. When all places are taken, the newest piece replaces the oldest.
+## written when it appears and never touched again: blood.gdshader moves and draws
+## it. When all places are taken, the newest piece replaces the oldest.
 
-## Drops leave a splat. Streaks are gone before they land. Chunks bounce and stay.
-enum Kind { DROP, STREAK, CHUNK, POOL }
+## Splash: the burst at the wound itself. Mist: a puff of spray. Speck: a thin
+## streak in the air. Stain: the spatter one hit leaves on the ground. Pool: what
+## spreads under a body.
+enum Kind { SPLASH, MIST, SPECK, STAIN, POOL }
 
 const SHADER := preload("res://zombies/blood.gdshader")
-## Pools have places of their own, so that drops never replace one under a body.
+## Pools have places of their own, so that nothing replaces one under a body.
 const POOLS := 24
-const PIECES := 1400
-## Handed to the shader too. Heavier than real, or it would look floaty.
-const GRAVITY := 20.0
-const DRAG := 2.4
-## Seconds until a splat has faded.
-const SPLAT_LIFE := 16.0
+const PIECES := 400
+## Seconds until a stain has faded.
+const STAIN_LIFE := 14.0
 ## As long as a body lies there.
 const POOL_LIFE := Ragdoll.LIFETIME + 1.0
-const POOL_SIZE := 0.85
-## How far around a burst walls are looked for, in meters.
-const WALL_REACH := 5.0
-const WALL_RAYS := 8
+## Seconds before the spray reaches the ground.
+const FALL_TIME := 0.18
 const WALL_MASK := 0b1
 ## Blood nearly stands still while a blow lands, as the swing does, and then bursts on.
 const HELD_SPEED := 0.12
 ## How far a blow's burst has already opened when that begins, in seconds.
-const HEAD_START := 0.035
+const HEAD_START := 0.03
 ## The floor above the player is hidden, and so is the blood on it.
 const ABOVE := 2.7
 ## After a long frame the blood carries on from where it was seen last.
@@ -37,7 +34,7 @@ const LONGEST_FRAME := 0.1
 
 ## The one in the running game, or null. Whatever bleeds calls it.
 static var current: Blood
-static var _shape: ArrayMesh
+static var _shape: QuadMesh
 
 var town: Town
 var player: Node3D
@@ -49,17 +46,13 @@ var _over_at := 0.0
 var _paint := ShaderMaterial.new()
 ## Its own, so that blood never changes what a seed gives.
 var _rng := RandomNumberGenerator.new()
-## The walls around the burst being made: [direction, spot, normal].
-var _walls := []
-var _indoors := false
 
 
 func _init() -> void:
 	if not _shape:
-		_shape = _make_shape()
+		_shape = QuadMesh.new()
+		_shape.size = Vector2(2, 2)
 	_paint.shader = SHADER
-	_paint.set_shader_parameter("gravity", GRAVITY)
-	_paint.set_shader_parameter("drag", DRAG)
 	material_override = _paint
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# The transforms hold other things than places, so they must not be smoothed.
@@ -89,7 +82,7 @@ func _exit_tree() -> void:
 func _ready() -> void:
 	# Drawn too small to see while the game starts, for the same reason as WarmUp.
 	for kind: Kind in Kind.values():
-		_launch(kind, Vector3(0, 0.9, 0), Vector3.ZERO, 0.001, 2.0)
+		_put(kind, Vector3(0, 0.9, 0), Vector3.ZERO, 0.001, 2.0)
 
 
 func _process(delta: float) -> void:
@@ -104,86 +97,52 @@ func _process(delta: float) -> void:
 		set_process(false)
 
 
-## A bullet goes through: a narrow jet out of the back, longer and thicker with the
-## gun's power, and a little spatter towards the shooter.
+## A power from 1 to 10, as guns have, as a share from 0 to 1.
+static func strength(power: float) -> float:
+	return clampf((power - 1.0) / 9.0, 0.0, 1.0)
+
+
+## The power of a gun that throws a body this fast, so that melee and deaths can be
+## measured on the same scale.
+static func power_of(knockback: float) -> float:
+	return knockback / Gun.KNOCKBACK_PER_POWER
+
+
+## A bullet: a small splash where it goes in, and a narrow spray out of the back.
 func shot(at: Vector3, way: Vector3, power: float) -> void:
-	var strength := remap(clampf(power, 1.0, 10.0), 1.0, 10.0, 0.0, 1.0)
-	_look_around(at)
-	var out := at + way * 0.35
-	for i in int(lerpf(20, 38, strength)):
-		var speed := _rng.randf_range(2.5, lerpf(9.0, 14.0, strength))
-		# The fastest fly the straightest, which gives the jet its point.
-		var wide := lerpf(26.0, 9.0, speed / 14.0)
-		_launch(Kind.DROP, out, _fan(way, wide) * speed + Vector3.UP * _rng.randf_range(-0.5, 2.4),
-				_rng.randf_range(0.03, 0.058) * lerpf(1.0, 1.4, strength), SPLAT_LIFE, 0.16)
-	for i in int(lerpf(5, 9, strength)):
-		_launch(Kind.STREAK, out, _fan(way, 24.0) * _rng.randf_range(5, 11) + Vector3.UP * _rng.randf_range(0, 2.5),
-				_rng.randf_range(0.05, 0.08), _rng.randf_range(0.09, 0.17), 0.5)
-	for i in 5:
-		_launch(Kind.DROP, at, _fan(-way, 55.0) * _rng.randf_range(1.0, 3.2) + Vector3.UP * _rng.randf_range(0.5, 2.5),
-				_rng.randf_range(0.03, 0.05), SPLAT_LIFE, 0.12)
+	var much := strength(power)
+	way = _level(way)
+	_put(Kind.SPLASH, at - way * 0.05, -way * 0.4 + Vector3.UP * 0.3, lerpf(0.22, 0.5, much), 0.14)
+	var out := at + way * 0.4
+	_put(Kind.SPLASH, out, way * 2.0, lerpf(0.28, 0.75, much), 0.16)
+	_spray(out, way, 14.0, lerpf(4.0, 9.0, much), int(lerpf(4, 14, much)), int(lerpf(1, 4, much)), much)
+	_stain(out, way, lerpf(0.7, 2.4, much), 0.42, lerpf(0.75, 1.2, much), 0.0)
 
 
-## The body bursts: a crown of blood all the way round and up, leaning the way the
-## body is thrown, with chunks of flesh and bone.
-func death(at: Vector3, thrown: Vector3) -> void:
-	_look_around(at)
-	var lean := Vector3(thrown.x, 0, thrown.z).limit_length(9.0) * 0.3
-	var count := 13
-	for i in count:
-		# Evenly round, so that there is never a gap in the crown.
-		var out := Vector3.FORWARD.rotated(Vector3.UP, TAU * (i + _rng.randf()) / count)
-		_rope(at + out * 0.15, out * _rng.randf_range(3.0, 7.5) + lean + Vector3.UP * _rng.randf_range(2.0, 5.5),
-				_rng.randf_range(0.06, 0.11), _rng.randi_range(4, 7))
-	for i in 14:
-		var out := Vector3.FORWARD.rotated(Vector3.UP, TAU * (i + _rng.randf()) / 14.0)
-		_launch(Kind.STREAK, at, out * _rng.randf_range(5, 9) + lean + Vector3.UP * _rng.randf_range(1, 7),
-				_rng.randf_range(0.08, 0.13), _rng.randf_range(0.12, 0.24), 0.35)
-	for i in 8:
-		_launch(Kind.CHUNK, at, _fan(Vector3.FORWARD, 180.0) * _rng.randf_range(1.0, 3.8) + lean + Vector3.UP * _rng.randf_range(3.0, 6.5),
-				_rng.randf_range(0.055, 0.1), SPLAT_LIFE)
-
-
-## A blow lands. `sweep` is the way the weapon travels, across `away`. Something
-## blunt knocks out thick globs in a star; something sharp throws a thin sheet off
-## the blade, all along its path. Heavier weapons do more of either.
+## A blow. `sweep` is the way the weapon travels, across `away`. Something blunt
+## bursts wide and coarse. Something sharp throws a fine arc off the blade.
 func struck(at: Vector3, away: Vector3, sweep: Vector3, weapon: MeleeWeapon) -> void:
-	var heavy := clampf(weapon.weight / 3.0, 0.0, 1.0)
-	_look_around(at)
-	if weapon.damage_type == "sharp":
-		var count := int(lerpf(34, 48, heavy))
-		for i in count:
-			var along := float(i) / (count - 1)
-			# From where the blade comes in, past straight ahead, to where it leaves.
-			var turn := PI * lerpf(0.2, 0.95, along)
-			var out := (away * sin(turn) - sweep * cos(turn)).normalized()
-			_launch(Kind.DROP, at + out * 0.2, out * _rng.randf_range(5.5, 8.5) + Vector3.UP * _rng.randf_range(0.6, 2.2),
-					_rng.randf_range(0.03, 0.06), SPLAT_LIFE, 0.2, along * 0.07 - HEAD_START)
-			if i % 3 == 0:
-				_launch(Kind.STREAK, at, out * _rng.randf_range(8, 12) + Vector3.UP, 0.05, 0.17, 0.5, along * 0.07 - HEAD_START)
-		return
-	var main := (away + sweep * 0.55).normalized()
-	for i in 12:
-		var out := _fan(main, 180.0)
-		_launch(Kind.STREAK, at, out * _rng.randf_range(4, 8) + Vector3.UP * _rng.randf_range(0.5, 5),
-				_rng.randf_range(0.09, 0.14) * lerpf(0.9, 1.4, heavy), _rng.randf_range(0.11, 0.2), 0.4, -HEAD_START)
-	var ropes := int(lerpf(7, 11, heavy))
-	for i in ropes:
-		var out := main.rotated(Vector3.UP, deg_to_rad(lerpf(-65.0, 65.0, (i + _rng.randf()) / ropes)))
-		_rope(at, out * _rng.randf_range(4.0, 9.5) + Vector3.UP * _rng.randf_range(1.0, 4.0),
-				_rng.randf_range(0.08, 0.13) * lerpf(0.95, 1.2, heavy), _rng.randi_range(5, 8), -HEAD_START)
-	for i in 8:
-		_launch(Kind.DROP, at, _fan(main, 180.0) * _rng.randf_range(1, 5) + Vector3.UP * _rng.randf_range(0.5, 4),
-				_rng.randf_range(0.03, 0.06), SPLAT_LIFE, 0.14, -HEAD_START)
+	var much := strength(power_of(weapon.knockback()))
+	var sharp := weapon.damage_type == "sharp"
+	away = _level(away)
+	var main := _level(away + sweep * (0.9 if sharp else 0.5))
+	_put(Kind.SPLASH, at, main * 1.5, lerpf(0.42, 0.95, much), 0.2, Vector3.ZERO, -HEAD_START)
+	_put(Kind.SPLASH, at, sweep * 2.5 + Vector3.UP, lerpf(0.3, 0.7, much), 0.16, Vector3.ZERO, -HEAD_START)
+	_spray(at, main, 22.0 if sharp else 48.0, lerpf(4.0, 7.0, much), int(lerpf(7, 18, much)), int(lerpf(2, 5, much)), much, -HEAD_START)
+	if sharp:
+		_stain(at, main, lerpf(1.1, 2.2, much), 1.0, 0.65, 1.0)
+	else:
+		_stain(at, main, lerpf(0.85, 1.9, much), 1.15, lerpf(1.0, 1.4, much), 0.0)
 
 
-## A big drop with smaller ones strung out behind it. They land in a line, and that
-## is what makes a burst look like liquid instead of a handful of crumbs.
-func _rope(from: Vector3, velocity: Vector3, size: float, beads: int, delay := 0.0) -> void:
-	for i in beads:
-		var share := 1.0 - 0.75 * i / beads
-		var way := velocity.rotated(Vector3.UP, _rng.randf_range(-0.09, 0.09)) * share * _rng.randf_range(0.9, 1.1)
-		_launch(Kind.DROP, from, way, size * lerpf(0.4, 1.0, share * share) * _rng.randf_range(0.7, 1.15), SPLAT_LIFE, 0.16, delay)
+## A death: spray and spatter all the way round, larger than any hit of the same power.
+func death(at: Vector3, thrown: Vector3) -> void:
+	var much := strength(power_of(thrown.length()))
+	var way := _level(thrown)
+	_put(Kind.SPLASH, at, way + Vector3.UP * 0.6, lerpf(0.6, 1.3, much), 0.24)
+	_put(Kind.SPLASH, at, way * -0.5 + Vector3.UP, lerpf(0.4, 0.9, much), 0.2)
+	_spray(at, way, 180.0, lerpf(2.5, 5.0, much), int(lerpf(9, 24, much)), int(lerpf(3, 7, much)), much)
+	_stain(at, way, lerpf(0.8, 1.9, much), PI, lerpf(0.85, 1.3, much), 0.0)
 
 
 ## Slows all blood down for some seconds, for the moment a blow lands.
@@ -191,39 +150,36 @@ func hold(seconds: float) -> void:
 	_held = seconds
 
 
-## What a falling body loses on its way.
-func drip(at: Vector3, moving: Vector3) -> void:
-	_walls.clear()
-	_indoors = town != null and town.building_at(at, 1.0) >= 0
-	for i in 2:
-		_launch(Kind.DROP, at, moving * 0.4 + _fan(Vector3.FORWARD, 180.0) * _rng.randf_range(0.2, 1.3) + Vector3.UP * _rng.randf_range(0, 2.2),
-				_rng.randf_range(0.045, 0.09), SPLAT_LIFE, 0.1)
-
-
-## Spreads slowly out from under a body.
-func pool(at: Vector3) -> void:
-	_walls.clear()
-	_indoors = town != null and town.building_at(at, 1.0) >= 0
+## Spreads slowly out from under a body. `thrown` is what killed it, as in death().
+func pool(at: Vector3, thrown: Vector3) -> void:
 	at.y = _floor_at(at)
-	# The way it points is the way it is longest.
-	_launch(Kind.POOL, at, _fan(Vector3.FORWARD, 180.0) * 0.02, POOL_SIZE * _rng.randf_range(0.8, 1.15), POOL_LIFE)
+	var much := strength(power_of(thrown.length()))
+	_put(Kind.POOL, at, Vector3.ZERO, lerpf(0.42, 0.75, much) * _rng.randf_range(0.85, 1.15), POOL_LIFE)
 
 
-## `life` is in seconds and starts after `delay`. `stretch` is how much longer than wide a
-## piece is drawn for each meter a second it moves.
-func _launch(kind: Kind, from: Vector3, velocity: Vector3, size: float, life: float, stretch := 0.0, delay := 0.0) -> void:
-	var flight := 0.0
-	var reach := 1.0e3
-	if kind != Kind.POOL:
-		reach = _room(from, velocity)
-		var ground := _floor_at(from)
-		flight = _fall_time(from.y - ground, velocity.y)
-		if _indoors:
-			# It may come down on the stairs instead.
-			var across := Vector3(velocity.x, 0, velocity.z)
-			var gone := minf(across.length() * (1.0 - exp(-DRAG * flight)) / DRAG, reach)
-			ground = _floor_at(from + across.normalized() * gone)
-			flight = _fall_time(from.y - ground, velocity.y)
+## Streaks and puffs up to so many degrees to either side of `way`.
+func _spray(from: Vector3, way: Vector3, degrees: float, speed: float, streaks: int, puffs: int, much: float, delay := 0.0) -> void:
+	for i in streaks:
+		var out := way.rotated(Vector3.UP, deg_to_rad(_rng.randf_range(-degrees, degrees)))
+		_put(Kind.SPECK, from, out * speed * _rng.randf_range(0.5, 1.3) + Vector3.UP * _rng.randf_range(-0.5, 2.5),
+				_rng.randf_range(0.012, 0.024) * lerpf(1.0, 1.5, much), _rng.randf_range(0.14, 0.3), Vector3.ZERO, delay)
+	for i in puffs:
+		var out := way.rotated(Vector3.UP, deg_to_rad(_rng.randf_range(-degrees, degrees)))
+		_put(Kind.MIST, from, out * speed * _rng.randf_range(0.3, 1.0) + Vector3.UP * _rng.randf_range(0.0, 0.8),
+				_rng.randf_range(0.16, 0.26) * lerpf(1.0, 1.6, much), _rng.randf_range(0.22, 0.42), Vector3.ZERO, delay)
+
+
+## Spatter on the ground: `reach` meters far and `half_angle` radians to either side
+## of `way`. A `coarse` one has bigger specks. As an `arc` it lies along its far edge.
+func _stain(from: Vector3, way: Vector3, reach: float, half_angle: float, coarse: float, arc: float) -> void:
+	reach = _room(from, way, reach, half_angle)
+	from.y = _floor_at(from)
+	_put(Kind.STAIN, from, way, reach, STAIN_LIFE, Vector3(half_angle, coarse, arc), FALL_TIME)
+
+
+## `size` is in meters from the middle to the side, and `life` in seconds, starting
+## after `delay`. `spatter` is for stains: half angle, coarseness and arc.
+func _put(kind: Kind, at: Vector3, velocity: Vector3, size: float, life: float, spatter := Vector3.ZERO, delay := 0.0) -> void:
 	var place := 0
 	if kind == Kind.POOL:
 		place = _next_pool
@@ -231,61 +187,31 @@ func _launch(kind: Kind, from: Vector3, velocity: Vector3, size: float, life: fl
 	else:
 		place = POOLS + _next
 		_next = (_next + 1) % PIECES
-	multimesh.set_instance_transform(place, Transform3D(Basis(velocity, Vector3(_clock + delay, flight, size), Vector3(reach, life, stretch)), from))
+	multimesh.set_instance_transform(place, Transform3D(Basis(velocity, Vector3(_clock + delay, life, size), spatter), at))
 	multimesh.set_instance_custom_data(place, Color(kind, _rng.randf(), 0, 0))
 	_over_at = maxf(_over_at, _clock + delay + life)
 	show()
 	set_process(true)
 
 
-## Seconds until something thrown up at `rising` has come down by `height`.
-func _fall_time(height: float, rising: float) -> float:
-	return (rising + sqrt(rising * rising + 2.0 * GRAVITY * maxf(height, 0.0))) / GRAVITY
-
-
+## The floor under a point no higher than a chest.
 func _floor_at(point: Vector3) -> float:
-	# Blood starts at the height of a chest, and the floor meant is the one under that.
-	return town.height_at(point + Vector3.DOWN) if _indoors else 0.0
+	return town.height_at(point + Vector3.DOWN) if town and town.building_at(point) >= 0 else 0.0
 
 
-## Finds the walls near a burst once, for all of its pieces.
-func _look_around(at: Vector3) -> void:
-	_indoors = town != null and town.building_at(at, WALL_REACH) >= 0
-	_walls.clear()
+## How far spatter can go before it would show on the other side of a wall.
+func _room(from: Vector3, way: Vector3, reach: float, half_angle: float) -> float:
 	var space := get_world_3d().direct_space_state
-	for i in WALL_RAYS:
-		var way := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / WALL_RAYS)
-		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at, at + way * WALL_REACH, WALL_MASK))
+	var rays := 8 if half_angle > 3.0 else 3
+	var room := reach
+	for i in rays:
+		var turn := TAU * i / rays if rays == 8 else half_angle * 0.6 * (i - 1)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + way.rotated(Vector3.UP, turn) * reach, WALL_MASK))
 		if hit:
-			_walls.append([way, hit.position, hit.normal])
+			room = minf(room, from.distance_to(hit.position))
+	return maxf(room, 0.3)
 
 
-## How far a piece can fly before a wall stops it. It then falls at the wall's foot.
-func _room(from: Vector3, velocity: Vector3) -> float:
-	var way := Vector3(velocity.x, 0, velocity.z).normalized()
-	var room := 1.0e3
-	for wall: Array in _walls:
-		var facing: float = -way.dot(wall[2])
-		# A wall says nothing about directions far from where it was hit.
-		if facing > 0.05 and way.dot(wall[0]) > 0.7:
-			room = minf(room, maxf((from - wall[1]).dot(wall[2]) / facing - 0.08, 0.0))
-	return room
-
-
-## A level direction up to so many degrees to either side of `way`.
-func _fan(way: Vector3, degrees: float) -> Vector3:
+func _level(way: Vector3) -> Vector3:
 	way.y = 0.0
-	return way.normalized().rotated(Vector3.UP, deg_to_rad(_rng.randf_range(-degrees, degrees)))
-
-
-## Eight flat faces. The shader stretches it in the air and presses it flat on the ground.
-static func _make_shape() -> ArrayMesh:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for x: float in [-1, 1]:
-		for y: float in [-1, 1]:
-			for z: float in [-1, 1]:
-				tool.set_normal(Vector3(x, y, z).normalized())
-				for corner: Vector3 in [Vector3(x, 0, 0), Vector3(0, y, 0), Vector3(0, 0, z)]:
-					tool.add_vertex(corner)
-	return tool.commit()
+	return way.normalized() if way.length() > 0.01 else Vector3.FORWARD

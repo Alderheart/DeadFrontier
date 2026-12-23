@@ -4,9 +4,11 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
-## 2026-12-23: Blood is moved by a shader, not by particle nodes
+## 2026-12-23: Blood is drawn by a shader, not by particle nodes
 
-Godot's particle nodes would have needed one for each burst, and landing on the ground, leaving a splat there and stopping at walls is work they do poorly in a browser. Moving each drop in a script is too slow on a phone. So the script works out once where a drop lands, and the shader does the rest. All blood is one draw call, drops become their own splats, and nothing runs while no blood is about. The cost is that a drop cannot react to anything after it is launched.
+Godot's particle nodes would have needed one for each burst, and leaving spatter on the ground is work they do poorly in a browser. Moving each piece in a script is too slow on a phone. So the script writes a piece once, and the shader does the rest. All blood is one draw call, and nothing runs while no blood is about. The cost is that a piece cannot react to anything after it appears.
+
+The first version threw angular drops that each left a round splat. Mark found it far too much, and the drops strange. Now the spray is pixels and thin streaks, and a hit leaves a single spatter made of many specks.
 
 ## 2026-12-23: The game reports the player's health and hunger, and the backend keeps them
 

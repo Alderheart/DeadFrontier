@@ -233,12 +233,12 @@ func take_damage(amount: float, knockback := Vector3.ZERO, at := global_position
 	if health <= 0.0:
 		remove_from_group("zombies")
 		died.emit()
-		if Blood.current:
-			Blood.current.death(at, knockback)
 		# The body takes the model with it.
 		set_physics_process(false)
 		var floors: Array[Shape3D] = town.solid_floors_at(global_position) if town else []
 		Ragdoll.drop(model, get_parent(), floors, velocity if model.is_walking() else Vector3.ZERO, knockback, at)
 		queue_free()
+		if Blood.current:
+			Blood.current.death(at, knockback)
 	else:
 		alert()
