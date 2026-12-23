@@ -47,13 +47,15 @@ var _darkness := MeshBuilder.new()
 var _wall_body: StaticBody3D
 var _rail_body: StaticBody3D
 var _furniture_body: StaticBody3D
+var _plants: PlantBed
 
 
 ## Gets ready to build a chunk. Call work() until it returns true.
 func start(world: WorldMap, at: Vector2i, materials: Dictionary, nav_maps: Array[RID]) -> void:
 	chunk = at
 	name = "Chunk%d_%d" % [at.x, at.y]
-	_jobs = [_add_land.bind(world, materials), _add_roads.bind(world, materials), _add_trees.bind(world, materials),
+	_plants = world.take_plants(chunk)
+	_jobs = [_add_land.bind(world, materials), _add_roads.bind(world, materials), _add_trees.bind(world, materials), _add_plants.bind(materials),
 			_add_fences.bind(world), _add_street_objects.bind(world, materials), _add_cars.bind(world, materials), _add_crates.bind(world)]
 	for id in world.buildings_in(chunk):
 		if world.owners[id] == chunk:
@@ -69,6 +71,8 @@ func start(world: WorldMap, at: Vector2i, materials: Dictionary, nav_maps: Array
 func work(world: WorldMap, until: int) -> bool:
 	# The navmesh needs the houses of neighbouring chunks that reach in here too.
 	if not world.plan_houses(world.buildings_near(WorldMap.chunk_rect(chunk).grow(NAV_BORDER + AGENT_RADIUS * 2.0 + 1.0)), until):
+		return false
+	if _plants and not _plants.work(world, until):
 		return false
 	while not _jobs.is_empty():
 		_jobs.pop_front().call()
@@ -348,14 +352,17 @@ func _add_land(world: WorldMap, materials: Dictionary) -> void:
 
 
 ## Trees, built from parts (see TreeKit): a trunk to hide behind, and a crown
-## that thins out over the player.
+## that thins out over the player. Bushes are drawn along with the crowns.
 func _add_trees(world: WorldMap, materials: Dictionary) -> void:
 	var trees := world.trees_in(chunk)
-	if trees.is_empty():
-		return
 	var meshes := world.take_tree_meshes(chunk)
 	var trunks: MeshBuilder = meshes[0]
 	var crowns: MeshBuilder = meshes[1]
+	crowns.add_all(_plants.leaves)
+	_add_mesh("Trunks", trunks.commit(), materials.trunk, true)
+	_add_mesh("Crowns", crowns.commit(), materials.crown, true)
+	if trees.is_empty():
+		return
 	var body := StaticBody3D.new()
 	body.name = "Trees"
 	body.collision_layer = WALL_LAYER
@@ -370,8 +377,12 @@ func _add_trees(world: WorldMap, materials: Dictionary) -> void:
 		shape.shape = cylinder
 		shape.position = Vector3(at.x, 1.5, at.y)
 		body.add_child(shape)
-	_add_mesh("Trunks", trunks.commit(), materials.trunk, true)
-	_add_mesh("Crowns", crowns.commit(), materials.crown, true)
+
+
+## Tufts of grass and flowers. Too small for their shadows to be worth drawing.
+func _add_plants(materials: Dictionary) -> void:
+	_add_mesh("Plants", _plants.pictures.commit(), materials.plants, false)
+	_plants = null
 
 
 ## Traffic lights, benches and so on, and crosswalks. Like fences, the objects

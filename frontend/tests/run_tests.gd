@@ -16,7 +16,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_items", "test_magazine", "test_shot_effects", "test_gun_stats", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
-			"test_street_objects", "test_models", "test_zombie_kinds", "test_running_and_dying", "test_holding", "test_melee", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
+			"test_street_objects", "test_models", "test_zombie_kinds", "test_running_and_dying", "test_holding", "test_melee", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -521,6 +521,36 @@ func test_trees() -> void:
 
 
 ## The same tile read by runs that start at different addresses.
+func test_plants() -> void:
+	print("Grass, flowers and bushes grow off the roads and out of the houses")
+	var world := await fixture_world()
+	var kinds := { "tufts": 0, "flowers": 0, "bushes": 0 }
+	var misplaced := 0
+	var blocking_doors := 0
+	var most := 0
+	var chunks := 0
+	for x in range(-3, 4):
+		for y in range(-3, 4):
+			var bed := PlantBed.new(Vector2i(x, y))
+			while not bed.work(world, Time.get_ticks_usec() + 1000):
+				pass
+			chunks += 1
+			most = maxi(most, (bed.pictures.vertices.size() + bed.leaves.vertices.size()) / 3)
+			for kind: String in kinds:
+				var spots: PackedVector2Array = bed.get(kind)
+				kinds[kind] += spots.size()
+				for spot in spots:
+					misplaced += int(world.building_at(spot, 0.3) >= 0 or world._near_road(spot, 0.3) or world.in_water(spot) or world.on_sidewalk(spot))
+			for spot in bed.bushes:
+				blocking_doors += int(world.near_door(spot, 3.5))
+	print("     %s in %d chunks, at most %d triangles in one" % [kinds, chunks, most])
+	check(kinds.tufts > chunks * 60 and kinds.bushes > chunks, "tufts and bushes grow")
+	check(kinds.flowers > chunks and kinds.flowers < kinds.tufts / 5, "flowers do too, sparingly")
+	check(misplaced == 0, "none on roads, sidewalks, water or buildings (%d)" % misplaced)
+	check(blocking_doors == 0, "no bush stands before a door (%d)" % blocking_doors)
+	check(most < 5000, "a chunk's plants stay cheap to draw")
+
+
 func test_same_from_any_start() -> void:
 	print("What is made up depends on the place, not on where the run started")
 	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
@@ -529,6 +559,7 @@ func test_same_from_any_start() -> void:
 	var seen: Array[Dictionary] = []
 	var lengths: Array[float] = []
 	var seen_cars: Array[Dictionary] = []
+	var seen_plants: Array[PackedVector2Array] = []
 	for start: Vector2 in [Vector2(40.7945, -80.1365), Vector2(40.7871, -80.1502), Vector2(40.8302, -80.0903)]:
 		var world := WorldMap.new(start.x, start.y)
 		await world.add_tile(Vector2i(4544, 6155), tile, null, [], { "available": true, "street": rows })
@@ -548,6 +579,28 @@ func test_same_from_any_start() -> void:
 		for car: Dictionary in world.cars_near(Rect2(middle, Vector2.ZERO).grow(900.0)):
 			cars[[car.luck, car.kind, car.color]] = car.at - middle
 		seen_cars.append(cars)
+		var plants := PackedVector2Array()
+		var patch := Rect2(middle, Vector2.ZERO).grow(100.0)
+		for chunk in WorldMap.chunks_in(patch.grow(5.0)):
+			var bed := PlantBed.new(chunk)
+			while not bed.work(world, Time.get_ticks_usec() + 100000):
+				pass
+			for spots: PackedVector2Array in [bed.tufts, bed.flowers, bed.bushes]:
+				for spot in spots:
+					if patch.has_point(spot):
+						plants.append(spot - middle)
+		seen_plants.append(plants)
+	for other in seen_plants.slice(1):
+		var missing := 0
+		for spot in seen_plants[0]:
+			var found := false
+			for twin in other:
+				if twin.distance_squared_to(spot) < 0.04:
+					found = true
+					break
+			missing += int(not found)
+		# The odd one sits right at the edge of the square looked at, or only just fits.
+		check(seen_plants[0].size() > 300 and missing <= seen_plants[0].size() / 50, "the same plants grow (%d of %d differ)" % [missing, seen_plants[0].size()])
 	for other in seen_cars.slice(1):
 		var missing := seen_cars[0].keys().filter(func(car: Array) -> bool: return not other.has(car) or other[car].distance_to(seen_cars[0][car]) > 1.5)
 		check(seen_cars[0].size() > 30 and missing.size() <= 1, "the same cars stand there (%d of %d differ)" % [missing.size(), seen_cars[0].size()])
@@ -760,11 +813,18 @@ func test_outdoors() -> void:
 	busy.sort_custom(func(p: Vector2i, q: Vector2i) -> bool: return world.trees_in(p).size() + world.water_in(p).size() * 20 > world.trees_in(q).size() + world.water_in(q).size() * 20)
 	var worst := 0
 	var worst_meshes := 0
+	var worst_plants := 0
 	for chunk: Vector2i in busy.slice(0, 12):
 		# The game makes tree meshes ahead, in idle frames, one chunk a frame.
 		var ahead := Time.get_ticks_usec()
 		world.prepare_tree_meshes(chunk)
 		worst_meshes = maxi(worst_meshes, Time.get_ticks_usec() - ahead)
+		# Plants are grown ahead too, over several frames.
+		ahead = Time.get_ticks_usec()
+		while world.prepare_plants(chunk, Time.get_ticks_usec() + Town.BUILD_BUDGET_USEC):
+			var slice := Time.get_ticks_usec() - ahead
+			worst_plants = maxi(worst_plants, slice)
+			ahead = Time.get_ticks_usec()
 		var timer := Time.get_ticks_usec()
 		var piece := MapChunk.new()
 		piece.build(world, chunk, town._materials, town.nav_maps)
@@ -773,6 +833,7 @@ func test_outdoors() -> void:
 		piece.free()
 	print("     slowest busy chunk built in %.1f ms, its trees made ahead in %.1f ms" % [worst / 1000.0, worst_meshes / 1000.0])
 	check(worst_meshes < 16000, "a chunk's trees are made within one idle frame")
+	check(worst_plants < 16000, "low plants grow a bit each frame (%.1f ms at most)" % (worst_plants / 1000.0))
 	game.free()
 
 

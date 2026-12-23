@@ -172,6 +172,8 @@ var _canopy := {}
 ## Chunk -> [trunks, crowns] MeshBuilders, made ahead in idle frames and taken
 ## when the chunk is built (see take_tree_meshes).
 var _tree_meshes := {}
+## Chunk -> its PlantBed, grown ahead in idle frames and taken when it is built.
+var _plant_beds := {}
 ## Chunk -> door clues: { "point": Vector2, "entrance": bool }.
 var _chunk_clues := {}
 ## Chunk -> street objects standing in it, and crosswalks (see StreetObjects).
@@ -723,12 +725,34 @@ func take_tree_meshes(chunk: Vector2i) -> Array:
 	return _build_tree_meshes(chunk)
 
 
-## Forgets meshes made ahead for chunks the player has left far behind.
-func drop_tree_meshes_beyond(here: Vector2i, reach: int) -> void:
-	for chunk: Vector2i in _tree_meshes.keys():
-		var away: Vector2i = (chunk - here).abs()
-		if maxi(away.x, away.y) > reach:
-			_tree_meshes.erase(chunk)
+## Grows a chunk's low plants ahead of time, until a time in microseconds. True
+## if it did any work.
+func prepare_plants(chunk: Vector2i, until: int) -> bool:
+	if not _tree_cache.has(chunk):
+		return false
+	if not _plant_beds.has(chunk):
+		_plant_beds[chunk] = PlantBed.new(chunk)
+	var bed: PlantBed = _plant_beds[chunk]
+	if bed.done:
+		return false
+	bed.work(self, until)
+	return true
+
+
+## A chunk's low plants. Not all grown yet, unless that was done ahead.
+func take_plants(chunk: Vector2i) -> PlantBed:
+	var bed: PlantBed = _plant_beds.get(chunk)
+	_plant_beds.erase(chunk)
+	return bed if bed else PlantBed.new(chunk)
+
+
+## Forgets trees and plants made ahead for chunks the player has left far behind.
+func drop_greenery_beyond(here: Vector2i, reach: int) -> void:
+	for made: Dictionary in [_tree_meshes, _plant_beds]:
+		for chunk: Vector2i in made.keys():
+			var away: Vector2i = (chunk - here).abs()
+			if maxi(away.x, away.y) > reach:
+				made.erase(chunk)
 
 
 func _build_tree_meshes(chunk: Vector2i) -> Array:
@@ -970,14 +994,19 @@ func _room_for_tree(spot: Vector2, road_margin: float) -> bool:
 		return false
 	if not crates_near(Rect2(spot, Vector2.ZERO).grow(1.0)).is_empty() or _near_fence(spot, 0.6) or _near_object(spot, 1.2):
 		return false
-	for id in buildings_near(Rect2(spot, Vector2.ZERO).grow(6.0)):
+	return not near_door(spot, 4.0)
+
+
+## True within `reach` of a building's outside door.
+func near_door(spot: Vector2, reach: float) -> bool:
+	for id in buildings_near(Rect2(spot, Vector2.ZERO).grow(reach + 2.0)):
 		# Doors are only placed once all the clues around are in.
 		if _walls[id] == null and not _settled(owners[id]):
 			continue
 		for wall in walls_of(id):
-			if wall.door and wall.door_at.distance_to(spot) < 4.0:
-				return false
-	return true
+			if wall.door and wall.get("door_at", (wall.a + wall.b) / 2.0).distance_to(spot) < reach:
+				return true
+	return false
 
 
 func trees_near(rect: Rect2) -> Array:

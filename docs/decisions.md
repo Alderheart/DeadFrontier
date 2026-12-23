@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: Low plants are leaning pictures, and nothing bumps into them
+
+A tuft or flower is one flat picture of two triangles. It leans back to face the camera, which always looks north and steeply down, so crossing two pictures as many games do would cost twice as much and show little more. If the camera ever turns, this has to change. All of a chunk's are one mesh.
+
+Bushes could have blocked the way as trees do. That would mean colliders, holes in the navmesh and another thing to get stuck on with a thumb stick, for something that is only decoration.
+
 ## 2026-12-23: The camera tilts over walls instead of walls dropping
 
 Inside a building, walls between the player and the camera used to sink almost to the floor. Mark did not like them going up and down, so walls now stay put and the camera swings towards overhead when one hides the player. It works outdoors behind buildings too, which the old way did not.
