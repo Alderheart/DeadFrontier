@@ -255,7 +255,7 @@ func _physics_process(delta: float) -> void:
 	if held is MeleeWeapon:
 		_update_swing(held, firing, delta)
 	_was_firing = firing
-	_update_aim_line(firing)
+	_update_aim_line(firing, delta)
 
 
 ## Shoots once at a spot on the screen, even if the finger is already gone by the
@@ -417,12 +417,12 @@ func _aimed_to(from: Vector3) -> Vector3:
 
 
 ## Shows where the gun points while the aim stick is pushed, but not far enough to fire.
-func _update_aim_line(firing: bool) -> void:
+func _update_aim_line(firing: bool, delta: float) -> void:
 	if firing or not touch_mode or aim_stick == Vector2.ZERO or not holding_gun or not can_fire:
 		_aim_line.hide()
 		return
 	var from := global_position + Vector3.UP * MUZZLE_HEIGHT
-	var to := _aimed_to(from)
+	var to := from + _aim_line.turn_to(_aimed_to(from) - from, delta)
 	var query := PhysicsRayQueryParameters3D.create(from, to, HIT_MASK)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	while hit and hit.collider is Zombie and not hit.collider.visible:

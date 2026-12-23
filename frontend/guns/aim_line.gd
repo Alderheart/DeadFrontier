@@ -1,13 +1,21 @@
 class_name AimLine
 extends MeshInstance3D
-## A thin dashed line from the gun to where a shot would land. It shows while the
+## A thin line from the gun to where a shot would land. It shows while the
 ## aim stick turns the player without firing.
+##
+## The player's aim jumps: from pixel to pixel of a thumb's movement, and onto a
+## zombie with aim assist. The line turns after it smoothly instead, and is there
+## within about a tenth of a second.
 
 const SHADER := preload("res://guns/aim_line.gdshader")
-## In meters: two pixels of the ground's textures.
-const WIDTH := 0.1
+## In meters: about one pixel of the ground's textures.
+const WIDTH := 0.05
+## How quickly it turns to the aim: higher is quicker.
+const TURN := 22.0
 
 static var _shape: PlaneMesh
+
+var _yaw := 0.0
 
 
 func _init() -> void:
@@ -21,6 +29,14 @@ func _init() -> void:
 	mesh = _shape
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	top_level = true
+
+
+## Turns towards the aim and returns the way the line now points. Call it every
+## physics step while aiming, before point().
+func turn_to(way: Vector3, delta: float) -> Vector3:
+	var wanted := atan2(way.x, way.z)
+	_yaw = lerp_angle(_yaw, wanted, 1.0 - exp(-TURN * delta)) if visible else wanted
+	return way.rotated(Vector3.UP, angle_difference(wanted, _yaw))
 
 
 ## Call this every physics step while aiming, and hide() when done.

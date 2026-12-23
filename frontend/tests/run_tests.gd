@@ -2419,6 +2419,20 @@ func test_aim_line() -> void:
 	await frames(2)
 	var way: Vector3 = tip.call() - line.global_position
 	check(line.visible and way.normalized().x > 0.99, "easing off shows it again, the way the stick points")
+	# Turned by hand it follows without a jump, and so it does onto a zombie.
+	var heading := func() -> float: return rad_to_deg((line.global_basis.z * Vector3(1, 0, 1)).angle_to(Vector3.LEFT))
+	for turn: Array in [[Vector2.RIGHT.rotated(-0.35), "turning the stick"], [Vector2.UP.rotated(0.15), "aim assist"]]:
+		player.aim_stick = turn[0] * 0.5
+		var last: float = heading.call()
+		var start := last
+		var biggest := 0.0
+		for i in 15:
+			await physics_frame
+			biggest = maxf(biggest, absf(heading.call() - last))
+			last = heading.call()
+		var off := rad_to_deg((-line.global_basis.z * Vector3(1, 0, 1)).angle_to(-player.global_basis.z))
+		check(biggest < absf(last - start) * 0.4 and off < 1.0, "%s, the line turns smoothly and ends on the aim (%.1f of %.1f degrees at once)" % [turn[1], biggest, absf(last - start)])
+	check(absf(tip.call().z + 3.0) < 0.7, "with the zombie at its end")
 	player.hold(1)
 	await frames(2)
 	check(not line.visible, "an empty hand has no line")
