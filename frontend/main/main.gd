@@ -41,6 +41,7 @@ var populated := {}
 var risen := {}
 var _restarting := false
 var started := false
+var settings: SettingsMenu
 var admin: AdminMenu
 
 signal map_ready
@@ -63,21 +64,19 @@ func _ready() -> void:
 	minimap.player = player
 	hud.add_child(minimap)
 	hud.move_child(minimap, 0)
-	admin = AdminMenu.new()
-	admin.name = "Admin"
-	hud.add_child(admin)
-	admin.open_button.visible = true
+	settings = SettingsMenu.new()
+	settings.name = "Settings"
+	hud.add_child(settings)
+	admin = settings.admin
 	admin.info = _admin_info
 	admin.go_to.connect(_go_to)
 	admin.clear_zombies.connect(_clear_zombies)
 	admin.item_picked.connect(_give_item)
-	admin.touch_style_picked.connect(touch.set_style)
-	admin.opened_changed.connect(_fit_screen.unbind(1))
-	admin.opened_changed.connect(func(open: bool) -> void:
-		if open:
-			hud.inventory.close())
+	settings.touch_style_picked.connect(touch.set_style)
+	settings.resized_sidebars.connect(_fit_screen)
+	settings.opened_changed.connect(_on_settings_toggled)
 	hud.inventory.opened_changed.connect(_on_inventory_toggled)
-	touch.blockers.append(admin.open_button)
+	touch.blockers.append(settings.gear)
 	touch.blockers.append(hud.hotbar)
 	touch.blockers.append(touch.sprint_button)
 	_fit_screen()
@@ -227,12 +226,20 @@ func _on_inventory_toggled(open: bool) -> void:
 	_fit_screen()
 
 
+func _on_settings_toggled(open: bool) -> void:
+	if open:
+		hud.inventory.close()
+	# For the same reason as above. The dead have no sticks to get back.
+	touch.enabled = not open and state != State.DEAD
+	_fit_screen()
+
+
 func _admin_info() -> String:
 	if not started:
 		return "Loading..."
 	var here := Vector2(player.global_position.x, player.global_position.z)
 	var at := world.to_lat_lon(here)
-	return "At %.5f, %.5f    Chunks built %d    Buildings known %d    %d fps" % [
+	return "At %.5f, %.5f\nChunks built %d\nBuildings known %d\n%d fps" % [
 		at.x, at.y, town.chunks.size(), world.buildings.size(), Engine.get_frames_per_second()]
 
 
@@ -253,9 +260,11 @@ func restart() -> void:
 func _fit_screen() -> void:
 	var window := get_window()
 	var upright := player.touch_mode and window.size.y > window.size.x
-	get_tree().paused = upright or (admin != null and admin.is_open()) or hud.inventory.is_open()
+	get_tree().paused = upright or (settings != null and settings.is_open()) or hud.inventory.is_open()
 	hud.turn_phone.visible = upright
-	camera_rig.place_player(touch.player_at())
+	# In the middle of what the sidebars leave free.
+	var free := 1.0 - settings.covered() / touch.size.x if settings else 1.0
+	camera_rig.place_player(touch.player_at() * free)
 	if player.touch_mode:
 		hud.key_help.hide()
 

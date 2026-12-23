@@ -1,5 +1,5 @@
 extends SceneTree
-## Makes the pixel art for the touch controls, hotbar, inventory, minimap and the player's bars in res://ui. Run:
+## Makes the pixel art for the touch controls, gear button, hotbar, inventory, minimap and the player's bars in res://ui. Run:
 ##   tools/godot.sh --script res://tools/make_controls.gd
 ##
 ## The game draws each pixel TouchControls.PIXEL units wide. The plates are
@@ -177,6 +177,15 @@ func _init() -> void:
 	_stamp(sprint, RUNNER, YELLOW)
 	_outline(sprint, [YELLOW])
 	_save("sprint", sprint)
+
+	var gear := _canvas(24)
+	_knob(gear)
+	_paint(gear, ICON, func(at: Vector2) -> bool:
+		# Eight teeth round a ring with a hole in it.
+		var tooth := absf(wrapf(at.angle(), -PI / 8.0, PI / 8.0)) * at.length() < 1.6
+		return at.length() > 2.6 and at.length() < (8.6 if tooth else 6.4))
+	_outline(gear, [ICON])
+	_save("gear", gear)
 
 	for vital: Array in [["health", HEART, RED], ["energy", BOLT, YELLOW], ["thirst", DROP, WATER], ["hunger", MEAT, BROWN]]:
 		var icon := _canvas(11)
