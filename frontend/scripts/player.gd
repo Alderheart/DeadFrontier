@@ -124,7 +124,7 @@ func _physics_process(delta: float) -> void:
 	if town:
 		global_position.y = town.height_at(global_position)
 	model.velocity = velocity
-	model.show_gun(holding_gun)
+	model.hold(held)
 
 	var firing := false
 	if touch_mode:

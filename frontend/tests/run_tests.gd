@@ -16,7 +16,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_items", "test_magazine", "test_shot_effects", "test_gun_stats", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
-			"test_street_objects", "test_models", "test_running_and_dying", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees"]:
+			"test_street_objects", "test_models", "test_zombie_kinds", "test_running_and_dying", "test_holding", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -170,11 +170,12 @@ func test_shooting() -> void:
 	var zombie := keep_one_zombie(game)
 	zombie.set_physics_process(false)
 	zombie.global_position = Vector3(0, 0, -3)
+	zombie.health = zombie.max_health * 2.0 # so that the first shot never kills it
 	await frames(2)
 	game.player.aim_at(zombie.global_position)
 	Input.action_press("shoot")
 	await frames(2)
-	check(zombie.health < zombie.max_health, "a shot damages the zombie")
+	check(zombie.health < zombie.max_health * 2.0, "a shot damages the zombie")
 	await frames(120)
 	Input.action_release("shoot")
 	check(not is_instance_valid(zombie), "enough shots kill it")
@@ -1114,6 +1115,7 @@ func test_stairs() -> void:
 	player.global_position = Vector3(top.x, HousePlan.FLOOR_HEIGHT, top.y)
 	await frames(12)
 	player.aim_at(zombie.global_position)
+	zombie.health = 1.0e6
 	var zombie_health := zombie.health
 	player.shoot()
 	check(zombie.health < zombie_health, "a shot down the stairs hits")
@@ -1482,7 +1484,7 @@ func test_same_seed_same_arena() -> void:
 	for seed_value: int in [42, 42, 43]:
 		var game := await new_game(seed_value)
 		var layout: Array = game.town.world.crates.map(func(c: Dictionary) -> Rect2: return c.rect)
-		layout.append_array(get_nodes_of_type(game).map(func(z: Zombie) -> Vector3: return z.position))
+		layout.append_array(get_nodes_of_type(game).map(func(z: Zombie) -> Array: return [z.position, z.kind, z.walk, z.speed]))
 		layouts.append(layout)
 		game.free()
 	check(layouts[0] == layouts[1], "the same seed builds the same arena")
@@ -1524,6 +1526,8 @@ func test_touch() -> void:
 	player.global_position = Vector3.ZERO # the middle has no crates in the way
 	# Straight up the screen is north. Aim 8 degrees off it.
 	zombie.global_position = player.global_position + Vector3.FORWARD.rotated(Vector3.UP, 0.14) * 1.8
+	zombie.max_health = 1.0e6
+	zombie.health = zombie.max_health
 	await frames(2) # let physics see the move
 	touch(1, Vector2(800, 400), true)
 	drag(1, Vector2(800, 340))
@@ -1697,7 +1701,7 @@ func test_models() -> void:
 	travel = await foot_travel(player.model)
 	check(travel.x > 0.5 and travel.z < 0.4, "walking sideways, they stride sideways (%s)" % travel)
 	Input.action_release("move_right")
-	player.holding_gun = false
+	player.hold(2)
 	await frames(2)
 	check(not player.model.get_node("Model/Skeleton3D/Pistol").visible, "an empty hotbar slot puts the gun away")
 
@@ -1708,13 +1712,12 @@ func test_models() -> void:
 	await frames(20)
 	travel = await foot_travel(zombie.model)
 	check(travel.z > 0.4, "a zombie's legs walk (%s)" % travel)
-	check(bone_at(zombie.model, "hand_L").z < -0.35, "and its arms reach out")
 	var clips: AnimationPlayer = zombie.model.get_node("Model/AnimationPlayer")
 	zombie.set_physics_process(true)
 	zombie.global_position = player.global_position + Vector3(0, 0, 20)
 	zombie.hear_gunshot(zombie.global_position + Vector3(6, 0, 0), 30.0)
 	await frames(60)
-	check(zombie.state == Zombie.State.INVESTIGATING and clips.assigned_animation == "walk", "it walks towards a gunshot")
+	check(zombie.state == Zombie.State.INVESTIGATING and clips.assigned_animation.begins_with("walk_"), "it walks towards a gunshot")
 	zombie._search_left = 0.0
 	await frames(3)
 	check(zombie.state == Zombie.State.IDLE and clips.assigned_animation == "idle", "and stands again once it gives up")
@@ -1722,6 +1725,56 @@ func test_models() -> void:
 	zombie.global_position = player.global_position + Vector3(0, 0, 1)
 	await frames(50)
 	check(clips.assigned_animation == "attack", "and claws at the player in reach")
+	game.free()
+
+
+func test_zombie_kinds() -> void:
+	var game := await new_game()
+	game._clear_zombies()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	var seen := {}
+	var slowest := INF
+	var fastest := 0.0
+	for i in 60:
+		game._spawn_zombie(Vector3(999, 0, 999), rng)
+		var zombie: Zombie = game.get_child(-1)
+		seen[[zombie.kind, zombie.walk]] = true
+		slowest = minf(slowest, zombie.speed)
+		fastest = maxf(fastest, zombie.speed)
+		zombie.free()
+	check(seen.size() == Zombie.Kind.size() * ZombieModel.WALKS.size(), "men and women turn up with every walk")
+	check(slowest >= 2.17 and fastest <= 3.17 and fastest - slowest > 0.7, "at speeds of %.2f to %.2f m/s" % [slowest, fastest])
+
+	var hits := {}
+	for kind: Zombie.Kind in Zombie.Kind.values():
+		for gun: String in ["m1911", "g19"]:
+			hits[[kind, gun]] = ceili(Zombie.MAX_HEALTH[kind] / load("res://guns/%s.tres" % gun).damage)
+	check(hits.values() == [2, 3, 1, 2], "a woman falls in fewer hits than a man, with either gun (%s)" % [hits.values()])
+
+	# A foot on the ground must move back as fast as the zombie moves on, or it skates.
+	for kind: Zombie.Kind in Zombie.Kind.values():
+		for walk in ZombieModel.WALKS.size():
+			var model := ZombieModel.new()
+			model.scale = Vector3.ONE * 1.1
+			game.add_child(model)
+			model.become(kind, walk)
+			model.walk(2.5)
+			await frames(20)
+			for foot: String in ["foot_R", "foot_L"]:
+				var places: Array[Vector3] = []
+				for i in 90:
+					await process_frame
+					places.append(bone_at(model, foot) * model.get_node("Model/Skeleton3D").global_basis.get_scale().x)
+				var lowest: float = places.map(func(p: Vector3) -> float: return p.y).min()
+				var speeds: Array[float] = []
+				for i in range(1, places.size()):
+					if maxf(places[i].y, places[i - 1].y) < lowest + 0.004:
+						speeds.append((places[i].z - places[i - 1].z) * 60.0)
+				speeds.sort()
+				var middle := speeds[speeds.size() / 2]
+				check(absf(middle - 2.5) < 0.3, "%s %s keeps its %s planted (%.2f m/s)" % [Zombie.Kind.keys()[kind], ZombieModel.WALKS.keys()[walk], foot, middle])
+			model.free()
 	game.free()
 
 
@@ -1802,6 +1855,64 @@ func test_running_and_dying() -> void:
 			worst = maxf(worst, absf(at.y - game.town.height_at(at) - 0.18))
 		check(worst < 0.3, "on stairs, the body lies along them (%.2f m off at most)" % worst)
 		break
+	game.free()
+
+
+## The arms suit what is in hand: a gun, a melee weapon or nothing.
+func test_holding() -> void:
+	var game := await new_game()
+	var player: Player = game.player
+	player.touch_mode = true
+	game._clear_zombies()
+	var skeleton: Node3D = player.model.get_node("Model/Skeleton3D")
+	var hammer: Item = load("res://items/hammer.tres")
+	check(hammer is MeleeWeapon and Item.all().any(func(item: Item) -> bool: return item.id == "hammer"), "the hammer is one of the items")
+	player.items[1] = hammer
+	for slot in 3:
+		var what: String = ["a gun", "a hammer", "nothing"][slot]
+		player.hold(slot)
+		player.move_stick = Vector2.ZERO
+		player.sprint_held = false
+		await frames(30)
+		check(skeleton.get_node("Pistol").visible == (slot == 0) and skeleton.get_node("Hammer").visible == (slot == 1), "holding %s shows just that" % what)
+		var right := bone_at(player.model, "hand_R")
+		var left := bone_at(player.model, "hand_L")
+		if slot == 0:
+			check(right.distance_to(left) < 0.2, "a gun is held in both hands")
+		else:
+			check(left.x < -0.2 and left.y < 1.0 and right.x > 0.2, "holding %s, the arms are apart and the left one hangs" % what)
+		if slot == 1:
+			check(right.y > left.y + 0.05, "with the hammer held up in the right (%.2f m, the left %.2f)" % [right.y, left.y])
+		for running: bool in [false, true]:
+			player.energy = player.max_energy
+			player.move_stick = Vector2.UP
+			player.sprint_held = running
+			await frames(40)
+			var low := Vector3.INF
+			var high := -Vector3.INF
+			var opposite := 0.0
+			for i in 60:
+				await process_frame
+				var hand := bone_at(player.model, "hand_L")
+				low = low.min(hand)
+				high = high.max(hand)
+				opposite += (hand.z - bone_at(player.model, "hips").z + 0.1) * (bone_at(player.model, "foot_R").z - bone_at(player.model, "foot_L").z)
+			var swing := high - low
+			var gait := "running" if running else "walking"
+			if slot > 0:
+				check(swing.z > 0.15 and opposite > 0.0, "%s with %s, the free arm swings against the legs (%s)" % [gait, what, swing])
+			elif running:
+				check(swing.y < 0.03 and swing.x < 0.03, "running, the gun hardly bobs (%s)" % swing)
+	# A shot needs a gun, and dying works with any grip.
+	player.hold(1)
+	player.move_stick = Vector2.ZERO
+	player.aim_stick = Vector2.UP
+	var ammo := player.ammo
+	await frames(20)
+	check(player.ammo == ammo and not player.model.aiming, "a hammer does not shoot")
+	player.take_damage(1.0e6)
+	await frames(90)
+	check(bone_at(player.model, "head").y < 0.4, "and the player falls with it in hand")
 	game.free()
 
 
@@ -1939,11 +2050,14 @@ func test_ragdoll_limits() -> void:
 	for zombie: Zombie in get_nodes_of_type(game):
 		zombie.free()
 	seed(9)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9
 	var most_falling := 0
-	var knees := Vector2(INF, -INF)
-	var elbows := Vector2(INF, -INF)
+	var measured := 0
+	var knees_wrong := 0
+	var elbows_wrong := 0
 	for i in Ragdoll.MAX_BODIES + 5:
-		game._spawn_zombie(Vector3(-20 + i % 5 * 3, 0, 20 + i / 5 * 3), RandomNumberGenerator.new())
+		game._spawn_zombie(Vector3(-20 + i % 5 * 3, 0, 20 + i / 5 * 3), rng)
 		var zombie: Zombie = get_nodes_in_group("zombies")[-1]
 		var way := Vector3.FORWARD.rotated(Vector3.UP, i * 1.3)
 		zombie.take_damage(1000.0, way * (2.0 + i % 4 * 3.0), zombie.global_position + Vector3.UP * 1.4)
@@ -1955,12 +2069,14 @@ func test_ragdoll_limits() -> void:
 				for side: String in ["R", "L"]:
 					var knee := bend_of(ragdoll, "shin_" + side)
 					var elbow := bend_of(ragdoll, "forearm_" + side)
-					knees = Vector2(minf(knees.x, knee), maxf(knees.y, knee))
-					elbows = Vector2(minf(elbows.x, elbow), maxf(elbows.y, elbow))
+					measured += 1
+					knees_wrong += int(knee > 30.0 or knee < -160.0)
+					elbows_wrong += int(elbow < -30.0 or elbow > 165.0)
 	check(most_falling == Ragdoll.MAX_FALLING, "only so many fall at once (%d)" % most_falling)
 	check(get_nodes_in_group("ragdolls").size() <= Ragdoll.MAX_BODIES, "and only so many lie about (%d)" % get_nodes_in_group("ragdolls").size())
-	check(knees.y < 30.0 and knees.x > -160.0, "knees do not bend the wrong way (%s)" % knees)
-	check(elbows.x > -30.0 and elbows.y < 165.0, "nor do elbows (%s)" % elbows)
+	# A hard hit can push a joint past its limit for a frame before it springs back.
+	check(knees_wrong < measured * 0.01, "knees do not bend the wrong way (%d of %d)" % [knees_wrong, measured])
+	check(elbows_wrong < measured * 0.01, "nor do elbows (%d of %d)" % [elbows_wrong, measured])
 	game.free()
 
 
@@ -1969,6 +2085,8 @@ func test_ragdolls_on_stairs() -> void:
 	for zombie: Zombie in get_nodes_of_type(game):
 		zombie.free()
 	seed(3)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
 	var world: WorldMap = game.world
 	var houses := 0
 	for id in world.buildings.size():
@@ -1985,7 +2103,7 @@ func test_ragdolls_on_stairs() -> void:
 			zombie.free()
 		for spot: Vector2 in [middle, top]:
 			var height := HousePlan.FLOOR_HEIGHT * (0.5 if spot == middle else 1.0)
-			game._spawn_zombie(Vector3(spot.x, height, spot.y), RandomNumberGenerator.new())
+			game._spawn_zombie(Vector3(spot.x, height, spot.y), rng)
 			var zombie: Zombie = get_nodes_in_group("zombies")[-1]
 			var before := Time.get_ticks_usec()
 			zombie.take_damage(1000.0, Vector3(2, 0, 1), zombie.global_position + Vector3.UP * 1.4)

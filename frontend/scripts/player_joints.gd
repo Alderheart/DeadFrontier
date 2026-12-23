@@ -16,18 +16,23 @@ const NEXT_STEP := 0.7
 const PLANT_SPEED := 12.0
 ## Farther than this from its place, a foot was not left behind: the player was moved.
 const LOST := 0.7
+## The most a gun carried on the run drifts to either side, in radians.
+const DRIFT := 0.07
 const LEGS := [["thigh_R", "shin_R", "foot_R"], ["thigh_L", "shin_L", "foot_L"]]
 
 ## How far the upper body is turned from the hips, in radians.
 var twist := 0.0
 ## How far the body leans to its left, in radians.
 var lean := 0.0
+## From 0 to 1, how much the chest and what it carries drift about on a run.
+var drift := 0.0
 ## True while the player stands still.
 var standing := true
 ## Steps taken to turn on the spot.
 var steps := 0
 
 var _planted := 0.0
+var _time := 0.0
 var _feet: Array[Foot] = [Foot.new(), Foot.new()]
 
 
@@ -46,6 +51,13 @@ func _process_modification_with_delta(delta: float) -> void:
 	var bend := Basis(Vector3.UP, twist / 2.0) * Basis(Vector3.BACK, lean / 2.0)
 	for bone: String in ["spine", "chest"]:
 		_turn(skeleton, skeleton.find_bone(bone), bend)
+	_time += delta
+	if drift > 0.0:
+		# Two slow waves that never line up the same way twice, so no pattern shows.
+		var side := sin(_time * 3.1) * 0.6 + sin(_time * 5.03 + 1.0) * 0.4
+		var up := sin(_time * 2.3 + 2.0) * 0.6 + sin(_time * 4.37) * 0.4
+		var by := Basis(Vector3.UP, side * DRIFT * drift) * Basis(Vector3.RIGHT, up * DRIFT * 0.6 * drift)
+		_turn(skeleton, skeleton.find_bone("chest"), by)
 
 	if standing and _planted == 0.0:
 		for i in 2:
