@@ -51,6 +51,7 @@ func _init() -> void:
 		"Table4": _table.bind(1.5, 1.0, false), "Table6": _table.bind(2.2, 1.1, false), "Table8": _table.bind(3.0, 1.2, true),
 		"ChairSlats": _chair.bind(true), "ChairPanel": _chair.bind(false),
 		"BedDouble": _bed.bind(1.8, true), "BedSingle": _bed.bind(1.15, false),
+		"MattressDouble": _mattress.bind(1.8), "MattressSingle": _mattress.bind(1.15),
 		"CoverDouble": _cover.bind(1.8), "CoverSingle": _cover.bind(1.15),
 		"Nightstand": _nightstand.bind(true), "NightstandPlain": _nightstand.bind(false),
 		"TvSmall": _tv.bind(1.6, 1.25), "TvBig": _tv.bind(2.3, 1.7),
@@ -192,6 +193,11 @@ func _bed(s: Sculptor, width: float, panel: bool) -> void:
 		front.append(Vector3(p.x, p.y, 1.0))
 		back.append(Vector3(p.x, p.y, 1.1))
 	s.loft([[front, NONE], [back, NONE]], boards)
+
+
+## The mattress and pillows, a part of their own so the wood's colour stays off them.
+func _mattress(s: Sculptor, width: float) -> void:
+	var x := width / 2.0
 	_block(s, Vector3(-x, 0.32, -1.06), Vector3(x, 0.56, 1.0), 0.09, 0.05, _cloth(0.6, SHEET))
 	var pillows: Array = [-x / 2.0, x / 2.0] if width > 1.4 else [0.0]
 	for at: float in pillows:

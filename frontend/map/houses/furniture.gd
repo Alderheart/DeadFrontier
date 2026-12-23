@@ -318,7 +318,7 @@ func _furnish_bedroom(room: Dictionary) -> Array:
 				# The two boxes of one group may overlap, so they are tried as one.
 				if not _fits(solids[0]) or not _put(solids):
 					continue
-				var pieces := [_piece("Bed" + size[0], at, ahead, Vector2.ZERO, 0.0, _wood), _piece("Cover" + size[0], at, ahead, Vector2.ZERO, 0.0, tint)]
+				var pieces := [_piece("Bed" + size[0], at, ahead, Vector2.ZERO, 0.0, _wood), _piece("Mattress" + size[0], at, ahead, Vector2.ZERO), _piece("Cover" + size[0], at, ahead, Vector2.ZERO, 0.0, tint)]
 				var lamp := "Nightstand" if _rng.randf() < 0.75 else "NightstandPlain"
 				for side: float in [-1.0, 1.0]:
 					if stands == 2 or (stands == 1 and side == hand):
