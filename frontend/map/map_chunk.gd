@@ -49,9 +49,8 @@ var bushes := PackedVector2Array()
 var _jobs: Array[Callable] = []
 var _walls := MeshBuilder.new()
 var _floors := MeshBuilder.new()
+var _roofs := MeshBuilder.new()
 var _darkness := MeshBuilder.new()
-var _furniture := MeshBuilder.new()
-var _rugs := MeshBuilder.new()
 var _wall_body: StaticBody3D
 var _rail_body: StaticBody3D
 var _furniture_body: StaticBody3D
@@ -64,7 +63,7 @@ func start(world: WorldMap, at: Vector2i, materials: Dictionary, nav_maps: Array
 	name = "Chunk%d_%d" % [at.x, at.y]
 	_plants = world.take_plants(chunk)
 	_jobs = [_add_land.bind(world, materials), _add_roads.bind(world, materials), _add_trees.bind(world, materials), _add_plants.bind(materials),
-			_add_fences.bind(world), _add_street_objects.bind(world, materials), _add_cars.bind(world, materials), _add_crates.bind(world)]
+			_add_fences.bind(world), _add_yards.bind(world, materials), _add_street_objects.bind(world, materials), _add_cars.bind(world, materials), _add_crates.bind(world)]
 	for id in world.buildings_in(chunk):
 		if world.owners[id] == chunk:
 			_jobs.append(_add_building.bind(world, id))
@@ -186,14 +185,10 @@ func _add_building(world: WorldMap, id: int) -> void:
 	_floors.add_flat(outline, 0.02, Vector2(0, id), Vector2.ZERO)
 	# Never one lid above another, or it would be darker there.
 	_darkness.add_sides(outline, WALL_HEIGHT + 0.02, Vector2(0, id))
-	var floors := maxi(world.floors_seen(id), plan.levels.size() if plan else 1)
-	for level in floors:
-		var lid: Array[PackedVector2Array] = [plan.upper_outline if level > 0 and world.has_rooms_on(id, level) else outline]
-		if level + 1 < floors:
-			# Only the parts of the house that do not go up any further.
-			lid = WorldMap._cut_out(lid, plan.upper_outline) if world.has_rooms_on(id, level + 1) else ([] as Array[PackedVector2Array])
-		for part in lid:
-			_darkness.add_flat(part, level * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT + 0.02, Vector2(level, id), Vector2.ZERO)
+	for top: Dictionary in world.tops_of(id):
+		_darkness.add_flat(top.outline, top.level * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT + 0.02, Vector2(top.level, id), Vector2.ZERO)
+	_jobs.push_front(_add_roof.bind(world, id))
+	for level in maxi(world.floors_seen(id), plan.levels.size() if plan else 1):
 		if level > 0 and not world.has_rooms_on(id, level):
 			_jobs.push_front(_add_shell.bind(world, id, level))
 			_floors.add_flat(outline, level * HousePlan.FLOOR_HEIGHT, Vector2(level, id), Vector2.ZERO)
@@ -226,24 +221,20 @@ func _add_shell(world: WorldMap, id: int, level: int) -> void:
 					piece.get("first", false), piece.get("last", false))
 
 
+func _add_roof(world: WorldMap, id: int) -> void:
+	RoofMaker.new(world, id).draw(_roofs, _walls)
+
+
 ## Where a floor's walls start. Upper ones reach a little below the top of the
 ## ones they stand on, or specks of the dark inside show along the joint.
 static func _wall_foot(level: int) -> float:
 	return (level - 1) * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT - 0.1 if level > 0 else 0.0
 
 
-## One floor's furniture: what is bumped into, and what can be seen of it while the
-## building is closed. Town draws it once the player comes in.
+## One floor's furniture, only as what is bumped into. Town draws it once the player
+## comes in, since the roof hides it until then.
 func _add_furniture(world: WorldMap, id: int, level: int) -> void:
 	var furniture := world.furniture_of(id)
-	var floors := maxi(world.floors_seen(id), world.plan_of(id).levels.size())
-	if level + 1 == floors:
-		furniture.add_pieces(_furniture, level, id)
-		furniture.add_rugs(_rugs, level, id)
-	elif world.has_rooms_on(id, level + 1):
-		var under := world.plan_of(id).upper_outline
-		furniture.add_pieces(_furniture, level, id, under)
-		furniture.add_rugs(_rugs, level, id, under)
 	for solid: Dictionary in furniture.levels[level].solids:
 		if _furniture_body == null:
 			# Like street objects, it stops people but not bullets.
@@ -259,15 +250,13 @@ func _add_furniture(world: WorldMap, id: int, level: int) -> void:
 
 func _finish_buildings(materials: Dictionary) -> void:
 	_add_mesh("Walls", _walls.commit(), materials.walls, true)
+	_add_mesh("Roofs", _roofs.commit(), materials.roofs, true)
 	_add_mesh("Floors", _floors.commit(), materials.floors, false)
-	_add_mesh("ClosedFurniture", _furniture.commit(), materials.furniture, false)
-	_add_mesh("ClosedRugs", _rugs.commit(), materials.rugs, false)
 	_add_mesh("Darkness", _darkness.commit(), materials.darkness, false)
 	_walls = null
+	_roofs = null
 	_floors = null
 	_darkness = null
-	_furniture = null
-	_rugs = null
 
 
 func _add_body(body_name: String, layer: int) -> StaticBody3D:
@@ -419,10 +408,37 @@ func _add_driveways(world: WorldMap, materials: Dictionary) -> void:
 				asphalt.add_flat_textured(piece, 0.0, uvs, uvs)
 			else:
 				_add_slabs(concrete, driveway, piece)
+	for yard in _own_yards(world):
+		if not yard.patio.is_empty() and not yard.patio.porch:
+			YardArt.add_slabs(concrete, yard.patio)
 	for mesh: MeshInstance3D in [_add_mesh("AsphaltDriveways", asphalt.commit(), materials.asphalt, false),
 			_add_mesh("ConcreteDriveways", concrete.commit(), materials.driveway, false)]:
 		if mesh:
 			mesh.position.y = 0.005
+
+
+## The backyards whose middle is in this chunk, which draws all of each but its fence.
+func _own_yards(world: WorldMap) -> Array:
+	return world.backyards_in(chunk).filter(func(yard: Dictionary) -> bool: return WorldMap.chunk_of(yard.bounds.get_center()) == chunk)
+
+
+## Fences of backyards, porches and pools. The slabs of patios are drawn along with
+## driveways, tables and garden beds along with street objects, and colliders come
+## with other fences and water.
+func _add_yards(world: WorldMap, materials: Dictionary) -> void:
+	var builder := MeshBuilder.new()
+	for fence: Dictionary in world.fences_of(chunk):
+		if fence.has("made"):
+			YardArt.add_fence(builder, fence)
+	var pools := []
+	for yard in _own_yards(world):
+		if not yard.patio.is_empty() and yard.patio.porch:
+			YardArt.add_boards(builder, yard.patio)
+		if not yard.pool.is_empty():
+			YardArt.add_rim(builder, yard.pool)
+			pools.append(yard.pool)
+	_add_mesh("Yards", builder.commit(), materials.yards, true)
+	_add_mesh("Pools", YardArt.water_of(pools), materials.pools, false)
 
 
 ## A piece of a driveway in square slabs that run with it, one or two side by
@@ -552,7 +568,8 @@ func _add_cars(world: WorldMap, materials: Dictionary) -> void:
 		Cars.add_solids(body, car)
 
 
-const FENCE_COLORS := { "fence": Color("8a6a46"), "wall": Color("8b857b"), "hedge": Color("3f5e2f") }
+const FENCE_COLORS := { "fence": Color("8a6a46"), "wall": Color("8b857b"), "hedge": Color("3f5e2f"),
+	"privacy": Color("8a6a46"), "picket": Color("c4c2b8"), "chain": Color("80878b"), "railing": Color("8a6a46") }
 
 
 ## Fences, walls and hedges: they stop people, but not bullets, like water.
@@ -570,14 +587,15 @@ func _add_fences(world: WorldMap) -> void:
 		var shape_of: Array = WorldMap.FENCE_SHAPES[fence.kind]
 		var height: float = shape_of[0]
 		var thickness: float = shape_of[1]
-		boxes.color = FENCE_COLORS[fence.kind]
+		boxes.color = FENCE_COLORS[fence.kind] # those of backyards are drawn by _add_yards()
 		var points: PackedVector2Array = fence.points
 		for i in range(1, points.size()):
 			var a := points[i - 1]
 			var b := points[i]
 			if a.distance_to(b) < 0.05:
 				continue
-			boxes.add_box(a, b, 0.0, height, thickness, Vector2.ZERO, Vector2.ZERO)
+			if not fence.has("made"):
+				boxes.add_box(a, b, 0.0, height, thickness, Vector2.ZERO, Vector2.ZERO)
 			var shape := CollisionShape3D.new()
 			var box := BoxShape3D.new()
 			box.size = Vector3(a.distance_to(b), height, maxf(thickness, 0.15))
@@ -890,6 +908,12 @@ func _add_minimap(world: WorldMap) -> void:
 		# A round joint at each point, so bends and junctions leave no notch.
 		for point in line:
 			add.call(_circle(point, half_width), color)
+	for yard in _own_yards(world):
+		if not yard.patio.is_empty():
+			add.call(yard.patio.outline, MINIMAP_PATH)
+		if not yard.pool.is_empty():
+			add.call(yard.pool.around, MINIMAP_PATH)
+			add.call(yard.pool.outline, Color(WorldMap.AREA_COLORS.water.lightened(0.08), MINIMAP_WATER))
 	for crate in world.crates_near(WorldMap.chunk_rect(chunk)):
 		if WorldMap.chunk_of(crate.rect.get_center()) == chunk:
 			add.call(WorldMap._rect_polygon(crate.rect), MINIMAP_CRATE)

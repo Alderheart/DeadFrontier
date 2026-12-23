@@ -37,6 +37,8 @@ const RETRY_TIME := 5.0
 const MAX_FAILURES := 3
 const WALLS_SHADER := preload("res://map/houses/building_walls.gdshader")
 const FLOOR_SHADER := preload("res://map/houses/building_floor.gdshader")
+const ROOF_SHADER := preload("res://map/houses/roof.gdshader")
+const ROOF_TILES := preload("res://map/houses/roof_tiles.png")
 const DARKNESS_SHADER := preload("res://map/houses/building_darkness.gdshader")
 ## A chunk was built, or taken down when the player moved away.
 signal chunk_built(chunk: Vector2i)
@@ -59,6 +61,7 @@ const PLANT_SHADER := preload("res://map/plants/plants.gdshader")
 const PLANTS := preload("res://map/plants/plants.png")
 const STREET_OBJECT_SHADER := preload("res://map/street/street_object.gdshader")
 const STREET_OBJECTS := preload("res://map/street/street_objects.png")
+const POOL_SHADER := preload("res://map/yards/pool.gdshader")
 const CAR_SHADER := preload("res://map/street/car.gdshader")
 const CARS := preload("res://map/street/cars.png")
 const FURNITURE_SHADER := preload("res://map/houses/furniture.gdshader")
@@ -82,10 +85,12 @@ var active_building := -1
 var active_level := 0
 var walls_material := ShaderMaterial.new()
 var floors_material := ShaderMaterial.new()
+var roofs_material := ShaderMaterial.new()
 var crown_material := ShaderMaterial.new()
 var darkness_material := ShaderMaterial.new()
 var street_objects_material := ShaderMaterial.new()
 var cars_material := ShaderMaterial.new()
+var yards_material := ShaderMaterial.new()
 ## The zombies' navigation map. Each chunk adds its piece.
 var nav_map := RID()
 ## The same for each floor number, starting with nav_map for the ground.
@@ -95,8 +100,6 @@ var chunks := {}
 ## Tiles that downloaded but failed too often, counted as empty.
 var skipped_tiles := 0
 
-## The furniture and rugs of closed buildings, which each chunk draws.
-var _closed_materials: Array[ShaderMaterial] = []
 var _materials := {}
 var _ground_materials: Array[ShaderMaterial] = []
 var _to_read: Array = []
@@ -116,14 +119,13 @@ var _fade: Tween
 var _reveal := 0.0
 var _hide_timer := 0.0
 var _level_fade: Tween
-## The furniture of the building the player is in, a mesh for each floor. What shows
-## of it in closed ones is in the chunks' own meshes.
+## The furniture of the building the player is in, a mesh for each floor.
 var _furniture: Array[MeshInstance3D] = []
 ## The rugs under it, which have a picture of their own.
 var _rugs: Array[MeshInstance3D] = []
 var _shown_level := 0
 var _level_open := 1.0
-## The walls around the player, for sight_angle(): { "a", "b", "top", "across", "half" }, with a to the west,
+## The walls around the player, for sight_angle(): { "a", "b", "top", "eaves", "across", "half" }, with a to the west,
 ## with the height of their tops.
 var _close_walls: Array[Dictionary] = []
 var _close_walls_at := Vector2.INF
@@ -142,6 +144,8 @@ func _ready() -> void:
 	nav_map = nav_maps[0]
 	walls_material.shader = WALLS_SHADER
 	floors_material.shader = FLOOR_SHADER
+	roofs_material.shader = ROOF_SHADER
+	roofs_material.set_shader_parameter("tiles", ROOF_TILES)
 	darkness_material.shader = DARKNESS_SHADER
 	_set_active(-1)
 	_set_level(0)
@@ -177,23 +181,25 @@ func _ready() -> void:
 	driveway.set_shader_parameter("tint", Color(2.3, 2.2, 2.0))
 	street_objects_material.shader = STREET_OBJECT_SHADER
 	street_objects_material.set_shader_parameter("albedo_texture", STREET_OBJECTS)
+	yards_material.shader = STREET_OBJECT_SHADER
+	yards_material.set_shader_parameter("albedo_texture", YardArt.PICTURE)
+	var pools := ShaderMaterial.new()
+	pools.shader = POOL_SHADER
 	cars_material.shader = CAR_SHADER
 	cars_material.set_shader_parameter("albedo_texture", CARS)
 	for level in HouseRules.MAX_FLOORS:
 		_furniture.append(_add_furnishing("Furniture%d" % level, FURNITURE))
 		_rugs.append(_add_furnishing("Rugs%d" % level, Furniture.RUG_PICTURE))
 		_rugs[level].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_closed_materials = [_furniture_material(FURNITURE), _furniture_material(Furniture.RUG_PICTURE)]
 	var plants := ShaderMaterial.new()
 	plants.shader = PLANT_SHADER
 	plants.set_shader_parameter("albedo_texture", PLANTS)
 	plants.set_shader_parameter("average", _average_light(GRASS))
 	var road_paint := ShaderMaterial.new()
 	road_paint.shader = ROAD_PAINT_SHADER
-	_materials = { "walls": walls_material, "darkness": darkness_material, "floors": floors_material, "asphalt": asphalt, "paving": paving,
+	_materials = { "walls": walls_material, "darkness": darkness_material, "floors": floors_material, "roofs": roofs_material, "asphalt": asphalt, "paving": paving,
 			"land": land, "water": water, "trunk": trunk, "crown": crown_material, "sidewalk": sidewalk, "driveway": driveway,
-			"street_objects": street_objects_material, "cars": cars_material, "road_paint": road_paint, "plants": plants,
-			"furniture": _closed_materials[0], "rugs": _closed_materials[1] }
+			"street_objects": street_objects_material, "cars": cars_material, "road_paint": road_paint, "plants": plants, "yards": yards_material, "pools": pools }
 
 	# The ground goes on forever. It is one big square that follows the player.
 	_ground = MeshInstance3D.new()
@@ -499,6 +505,7 @@ func _physics_process(delta: float) -> void:
 	crown_material.set_shader_parameter("player_pos", player_drawn)
 	street_objects_material.set_shader_parameter("player_pos", player_drawn)
 	cars_material.set_shader_parameter("player_pos", player_drawn)
+	yards_material.set_shader_parameter("player_pos", player_drawn)
 
 	_hide_timer -= delta
 	if _hide_timer <= 0.0:
@@ -543,7 +550,8 @@ func sight_angle(feet: Vector3) -> float:
 		if a.x > width or b.x < -width:
 			continue
 		var above: float = wall.top - feet.y
-		var tall := above > MapChunk.WALL_HEIGHT + 0.01
+		# The low wall round a flat roof does not make it tall.
+		var tall := above > MapChunk.WALL_HEIGHT + RoofMaker.PARAPET + 0.01
 		if above <= 0.0 or not (tall or wall.across):
 			continue
 		# Only the part of the wall south of that width.
@@ -553,7 +561,7 @@ func sight_angle(feet: Vector3) -> float:
 		if south < -wall.half:
 			continue
 		if wall.across:
-			var angle := atan2(above, maxf(south - wall.half - SIGHT_ROOM, 0.0))
+			var angle := atan2(above, maxf(south - wall.half - wall.get("eaves", 0.0) - SIGHT_ROOM, 0.0))
 			steepest = maxf(steepest, minf(angle, CameraRig.MOST_TILT if tall else CameraRig.LOW_WALL_TILT))
 		else:
 			var angle := atan2(above - SHOULDERS, maxf(south - wall.half, 0.0))
@@ -567,6 +575,7 @@ func _find_close_walls(spot: Vector2) -> void:
 	for id in world.buildings_near(area):
 		# The building the player is in shows one floor, and others all of them.
 		var inside := id == active_building
+		var pitched := RoofMaker.is_pitched(world, id)
 		for level in range(active_level, active_level + 1) if inside else range(world.floors_seen(id)):
 			for wall in world.walls_on(id, level) if inside else world.shell_on(id, level):
 				if not area.intersects(Rect2(wall.a, Vector2.ZERO).expand(wall.b), true):
@@ -580,7 +589,10 @@ func _find_close_walls(spot: Vector2) -> void:
 					_close_walls.append({
 						"a": a if a.x <= b.x else b,
 						"b": b if a.x <= b.x else a,
-						"top": level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT,
+						"top": level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT + (0.0 if inside or pitched else RoofMaker.PARAPET),
+						# How far the roof sticks out past it. Slopes behind the eaves are
+						# flatter than the camera looks, so they hide nothing more.
+						"eaves": RoofMaker.OVERHANG if pitched and not inside else 0.0,
 						"across": along.x >= along.y,
 						# Half its thickness, measured straight up the screen.
 						"half": MapChunk.WALL_THICKNESS / 2.0 / maxf(along.x, 0.05),
@@ -759,7 +771,7 @@ func _change_level(level: int) -> void:
 
 func _set_level(level: int) -> void:
 	_shown_level = level
-	for material: ShaderMaterial in [walls_material, floors_material, darkness_material]:
+	for material: ShaderMaterial in [walls_material, floors_material, roofs_material, darkness_material]:
 		material.set_shader_parameter("level", float(level))
 	_show_furniture()
 
@@ -767,16 +779,12 @@ func _set_level(level: int) -> void:
 func _add_furnishing(called: String, picture: Texture2D) -> MeshInstance3D:
 	var drawn := MeshInstance3D.new()
 	drawn.name = called
-	drawn.material_override = _furniture_material(picture)
-	add_child(drawn)
-	return drawn
-
-
-static func _furniture_material(picture: Texture2D) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = FURNITURE_SHADER
 	material.set_shader_parameter("albedo_texture", picture)
-	return material
+	drawn.material_override = material
+	add_child(drawn)
+	return drawn
 
 
 ## Shows the furniture of the floor shown and those below it, which can be seen
@@ -795,13 +803,13 @@ func _show_furniture() -> void:
 
 func _set_level_open(amount: float) -> void:
 	_level_open = amount
-	for material: ShaderMaterial in [walls_material, floors_material, darkness_material]:
+	for material: ShaderMaterial in [walls_material, floors_material, roofs_material, darkness_material]:
 		material.set_shader_parameter("level_open", amount)
 	_show_furniture()
 
 
 func _set_active(building: int) -> void:
-	for material: ShaderMaterial in [floors_material, walls_material, darkness_material] + _closed_materials:
+	for material: ShaderMaterial in [floors_material, walls_material, roofs_material, darkness_material]:
 		material.set_shader_parameter("active_building", float(building))
 	var furniture := world.furniture_of(building) if building >= 0 else null
 	for level in _furniture.size():
@@ -812,7 +820,7 @@ func _set_active(building: int) -> void:
 
 func _set_open(amount: float) -> void:
 	_reveal = amount
-	for material: ShaderMaterial in [walls_material, floors_material, darkness_material]:
+	for material: ShaderMaterial in [walls_material, floors_material, roofs_material, darkness_material]:
 		material.set_shader_parameter("reveal", amount)
 	_show_furniture()
 

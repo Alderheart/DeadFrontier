@@ -15,6 +15,6 @@ damage = 18.0
 attack_interval = 1.5
 stagger = 0.5
 attack_range = 1.45
-notice_range = 7.5
+notice_range = 7.0
 reaction_time = 0.4
 share = 1.0

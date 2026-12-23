@@ -27,7 +27,7 @@
     "attack_interval": 0.9,
     "stagger": 0.25,
     "attack_range": 1.45,
-    "notice_range": 7.5,
+    "notice_range": 8,
     "reaction_time": 0.4,
     "share": 4
   },
@@ -43,7 +43,7 @@
     "attack_interval": 1.9,
     "stagger": 0.65,
     "attack_range": 1.45,
-    "notice_range": 7.5,
+    "notice_range": 6.5,
     "reaction_time": 0.4,
     "share": 1
   },
@@ -59,7 +59,7 @@
     "attack_interval": 1.5,
     "stagger": 0.5,
     "attack_range": 1.45,
-    "notice_range": 7.5,
+    "notice_range": 7,
     "reaction_time": 0.4,
     "share": 1
   },
@@ -75,7 +75,7 @@
     "attack_interval": 1.1,
     "stagger": 0.9,
     "attack_range": 1.45,
-    "notice_range": 7.5,
+    "notice_range": 11,
     "reaction_time": 0.4,
     "share": 0.2
   },
@@ -91,8 +91,24 @@
     "attack_interval": 0.95,
     "stagger": 0.7,
     "attack_range": 1.45,
-    "notice_range": 7.5,
+    "notice_range": 11.5,
     "reaction_time": 0.4,
     "share": 0.2
+  },
+  {
+    "id": "crawler",
+    "name": "Crawler",
+    "health": 12,
+    "speed": 8.2,
+    "speed_variation": 4,
+    "run_chance": 35,
+    "run_speed": 9.8,
+    "damage": 30,
+    "attack_interval": 1,
+    "stagger": 0.4,
+    "attack_range": 1.45,
+    "notice_range": 14,
+    "reaction_time": 0.3,
+    "share": 0.5
   }
 ]

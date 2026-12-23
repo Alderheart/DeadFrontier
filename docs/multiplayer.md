@@ -68,6 +68,7 @@ Finding weapons, ammo with weight and cost, and food are planned but not built. 
 - **Controls:** sticks, tapping, aim assist and the aiming line. The phone sends only the direction aimed in.
 - **Effects:** blood, muzzle flash, trails, animations and ragdolls. The server says who was hit, from where and how hard. Bodies may fall a little differently on each screen, which hurts nothing, as they block nobody.
 - **Screen:** bars, hotbar, inventory, minimap and messages, showing what the server says. Which zombies are on the minimap stays personal.
+- **Interactions,** such as picking a lock. The server gives out the level and seed of a lock, and decides what follows once it is told that it was solved.
 - **Settings,** such as the touch style.
 
 To make cheating harder, the server should send a phone only what is near it, and no zombies in dark buildings the player has not entered.

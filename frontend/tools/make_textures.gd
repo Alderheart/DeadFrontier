@@ -1,5 +1,5 @@
 extends SceneTree
-## Makes the ground, tree, plant and rug textures in res://map. Run:
+## Makes the ground, tree, plant, rug, backyard and roof textures in res://map. Run:
 ##   tools/godot.sh --script res://tools/make_textures.gd
 ##
 ## Each texture is 64 x 64 pixels, drawn as pixel art from a small palette, and
@@ -14,6 +14,8 @@ func _init() -> void:
 	_save_grass([Color("2f4424"), Color("38512a"), Color("415d2f"), Color("4b6a34"), Color("56763b"), Color("638444")])
 	_save_plants()
 	_save_rugs()
+	_save_roof_tiles()
+	_save_yard()
 	_save("ground/asphalt", _asphalt(), [Color("55595d"), Color("5e6266"), Color("676b6e"), Color("707477"), Color("7d8083"), Color("95989a")])
 	_save("ground/concrete", _concrete(), [Color("6e6a62"), Color("7a766d"), Color("858178"), Color("8f8b82"), Color("9a968c")])
 	_save("ground/sidewalk", _sidewalk(), [Color("4a4842"), Color("6e6a62"), Color("7a766d"), Color("858178"), Color("8f8b82"), Color("9a968c"), Color("a5a197")])
@@ -448,6 +450,179 @@ func _striped_rug(at: Vector2i, size: Vector2i) -> Color:
 				return DARK
 			return RUST if diamond < 4.0 else (WOOL if diamond > 9.0 else BLUE)
 	return WOOL
+
+
+# --- Roofs ---
+
+const ROOF_SIZE := 128
+## Each kind of roof tile: the least and most pixels from one row to the next, and
+## across a tile. In the order of RoofMaker.Cover.
+const ROOF_TILES := [[5, 7, 5, 12], [8, 11, 8, 17], [9, 10, 7, 9]]
+
+
+## A square for each kind of roof tile, and one of gravel for flat roofs, side by
+## side. These are not colors: see houses/roof.gdshader for what they hold.
+func _save_roof_tiles() -> void:
+	var picture := Image.create(ROOF_SIZE * (ROOF_TILES.size() + 1), ROOF_SIZE, false, Image.FORMAT_RGB8)
+	for kind in ROOF_TILES.size():
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 90 + kind
+		var number := 0
+		var rows := _roof_cuts(rng, ROOF_TILES[kind][0], ROOF_TILES[kind][1])
+		for row in rows.size() - 1:
+			var cuts := _roof_cuts(rng, ROOF_TILES[kind][2], ROOF_TILES[kind][3])
+			# Each row starts somewhere else, so its joints are not above the last row's.
+			var shift := rng.randi_range(0, ROOF_SIZE - 1)
+			for i in cuts.size() - 1:
+				number += 1
+				# A few hang a pixel lower or higher than the rest of their row.
+				var slip := 1 if kind < 2 and rng.randf() < 0.22 else 0
+				_paint_roof_tile(picture, kind, Rect2i(cuts[i] + shift, rows[row], cuts[i + 1] - cuts[i], rows[row + 1] - rows[row]), number * 37 % 256, slip)
+	for y in ROOF_SIZE:
+		for x in ROOF_SIZE:
+			var light := 0.55 + (_hash(x, y, 95) - 0.5) * 0.22 + (_noise(x / 2.0, y / 2.0, 8, 96) - 0.5) * 0.06
+			picture.set_pixel(ROOF_SIZE * ROOF_TILES.size() + x, y, Color(snappedf(light, 0.06), _hash(x, y, 97), 0.0))
+	_write(picture, "houses/roof_tiles")
+
+
+## Cuts the width of a square into pieces of random size, from `least` to `most`.
+func _roof_cuts(rng: RandomNumberGenerator, least: int, most: int) -> PackedInt32Array:
+	var cuts := PackedInt32Array([0])
+	while ROOF_SIZE - cuts[-1] > most:
+		var next := cuts[-1] + rng.randi_range(least, most)
+		# The rest must still be enough for a whole one.
+		cuts.append(mini(next, ROOF_SIZE - least))
+	cuts.append(ROOF_SIZE)
+	return cuts
+
+
+func _paint_roof_tile(picture: Image, kind: int, box: Rect2i, number: int, slip: int) -> void:
+	for y in box.size.y:
+		for x in box.size.x:
+			var light := 0.62 + (_hash(box.position.x + x, box.position.y + y, 91) - 0.5) * 0.1
+			var from_foot := box.size.y - 1 - y - slip
+			if kind == 2:
+				# Round, so it is lightest left of its middle.
+				var across := (x + 0.5) / box.size.x
+				light = 0.36 + 0.42 * sin(PI * clampf(across * 1.05, 0.0, 1.0)) - across * 0.1
+			if x == 0:
+				light *= 0.62 # the gap to the next one
+			if y == 0:
+				light *= 0.72 # in the shadow of the row above
+			if from_foot == 0:
+				light *= 1.2 # the light catches its lower edge
+			elif from_foot < 0:
+				light *= 0.5
+			var at := box.position + Vector2i(x, y)
+			picture.set_pixel(kind * ROOF_SIZE + at.x % ROOF_SIZE, at.y % ROOF_SIZE, Color(snappedf(clampf(light, 0.0, 1.0), 0.04), number / 255.0, float(at.x >= ROOF_SIZE)))
+
+
+# --- Backyards ---
+
+const WOOD := [Color("5d4531"), Color("7a5d42"), Color("94724f"), Color("a98560"), Color("bd9a73")]
+const PAINT := [Color("9b9a92"), Color("bdbcb3"), Color("d6d5cc"), Color("e8e7df")]
+const STEEL := [Color("565c61"), Color("7b8287"), Color("9aa1a5"), Color("b7bcbe")]
+const STONE := [Color("6f6859"), Color("857d6c"), Color("968e7c"), Color("a59d8a")]
+
+
+## Panels of each kind of fence, the boards of a porch and the stone around pools,
+## in the places that YardArt lists.
+func _save_yard() -> void:
+	var picture := Image.create(YardArt.SHEET.x, YardArt.SHEET.y, false, Image.FORMAT_RGBA8)
+	for part: String in YardArt.PLACES:
+		var place: Rect2i = YardArt.PLACES[part]
+		for y in place.size.y:
+			for x in place.size.x:
+				picture.set_pixel(place.position.x + x, place.position.y + y, call("_%s" % part, x, y, place.size))
+	_write(picture, "yards/yard")
+
+
+func _shade(palette: Array, light: float, x: int, y: int, grain := 0.35) -> Color:
+	return palette[clampi(int((light + (_hash(x, y, 91) - 0.5) * grain) * palette.size()), 0, palette.size() - 1)]
+
+
+## Tall boards side by side. Some are weathered darker, with a knot here and there.
+func _privacy(x: int, y: int, size: Vector2i) -> Color:
+	var board := x / 8
+	if x % 8 == 7:
+		return WOOD[0].darkened(0.25)
+	# The tops are cut off at the corners.
+	if y == 0 and (x % 8 == 0 or x % 8 == 6):
+		return Color(0, 0, 0, 0)
+	var light := 0.45 + _hash(board, 1, 92) * 0.3 + (_hash(x, y / 5, 93) - 0.5) * 0.3
+	if x % 8 == 0:
+		light += 0.15
+	if y > size.y - 5:
+		light -= 0.25 # damp at the foot
+	if _hash(board, y / 3, 94) > 0.965 and x % 8 in [2, 3]:
+		light = 0.1
+	return _shade(WOOD, light, x, y, 0.15)
+
+
+## White pickets with pointed tops, and two rails behind them.
+func _picket(x: int, y: int, size: Vector2i) -> Color:
+	var across := x % 8
+	var tip: int = [2, 1, 0, 1, 2, 99, 99, 99][across]
+	if y >= tip and across < 5:
+		var light := 0.7 + (0.2 if across == 0 else -0.25 if across == 4 else 0.0)
+		if y > size.y - 4 or _hash(x, y / 2, 95) > 0.95:
+			light -= 0.35 # peeling
+		return _shade(PAINT, light, x, y, 0.2)
+	if y in [8, 9, 10, 21, 22, 23]:
+		return _shade(PAINT, 0.25, x, y, 0.2)
+	return Color(0, 0, 0, 0)
+
+
+## Wire in diamonds under a rail.
+func _chain(x: int, y: int, size: Vector2i) -> Color:
+	if y < 2 or y == size.y - 1:
+		return _shade(STEEL, 0.75, x, y)
+	if (x + y) % 6 == 0 or posmod(x - y, 6) == 0:
+		return _shade(STEEL, 0.5, x, y)
+	return Color(0, 0, 0, 0)
+
+
+## A porch's railing: a flat rail on thin posts.
+func _railing(x: int, y: int, size: Vector2i) -> Color:
+	if y < 3 or y in [size.y - 5, size.y - 4]:
+		return _shade(WOOD, 0.75 if y == 0 else 0.55, x, y, 0.2)
+	if x % 8 < 2 and y < size.y - 5:
+		return _shade(WOOD, 0.5 if x % 8 == 0 else 0.3, x, y, 0.2)
+	return Color(0, 0, 0, 0)
+
+
+## Boards running along X, each made of lengths that end at different places.
+func _boards(x: int, y: int, size: Vector2i) -> Color:
+	var board := y / 8
+	if y % 8 == 7:
+		return WOOD[0].darkened(0.35)
+	var joint := int(_hash(board, 2, 96) * size.x)
+	if x == joint:
+		return WOOD[0]
+	var light := 0.42 + _hash(board, int(x > joint), 97) * 0.32 + (_hash(x / 6, y, 98) - 0.5) * 0.25
+	if absi(x - joint) == 3 and y % 8 in [1, 5]:
+		light = 0.05 # nails
+	return _shade(WOOD, light, x, y, 0.12)
+
+
+func _stone(x: int, y: int, size: Vector2i) -> Color:
+	if x % 32 == 31:
+		return STONE[0].darkened(0.3)
+	var light := 0.5 + _hash(x / 32, 3, 99) * 0.2 + (_fbm(x, y, 100) - 0.5) * 0.6
+	return _shade(STONE, light + (0.2 if y == 0 else -0.3 if y == size.y - 1 else 0.0), x, y)
+
+
+## The tops of fences, seen from above.
+func _wood_top(x: int, y: int, _size: Vector2i) -> Color:
+	return WOOD[0].darkened(0.25) if x % 8 == 7 else _shade(WOOD, 0.8, x, y, 0.2)
+
+
+func _picket_top(x: int, y: int, _size: Vector2i) -> Color:
+	return _shade(PAINT, 0.95, x, y, 0.1) if x % 8 < 5 else _shade(PAINT, 0.3, x, y, 0.1) if y > 1 else Color(0, 0, 0, 0)
+
+
+func _steel_top(x: int, y: int, _size: Vector2i) -> Color:
+	return _shade(STEEL, 0.8, x, y, 0.2)
 
 
 func _save(texture_name: String, values: PackedFloat32Array, palette: Array) -> void:

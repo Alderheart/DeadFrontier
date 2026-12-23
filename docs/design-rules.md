@@ -39,7 +39,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 ## Map
 
 - Streets, buildings, parks and water come from real map data.
-- **Never invent fences.** Draw one only where the map data has it. The same goes for traffic lights, stop signs, crosswalks and other street objects.
+- **Never invent fences, except around backyards.** Anywhere else, draw one only where the map data has it. The same goes for traffic lights, stop signs, crosswalks and other street objects, except benches and trash cans in cities.
+- **City streets get a bench now and then, and some intersections a trash can.** Only occasionally: most intersections must have none.
 - Broken-down cars stand about at random: sedans, pickup trucks, SUVs, minivans and sports cars, and crashed sedans, pickups and SUVs. How common each kind and color is follows real roads.
 - Every kind of car also has a clean model that is not broken, to use for vehicles later.
 - **What is made up stays put.** Trees, plants, sidewalks, cars and the like are the same at a place wherever the run started and from whichever way the player comes.
@@ -48,14 +49,18 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Sidewalks are made up where the map lacks them.** They must connect crosswalks, must not overlap a building, and run along roads. Mark asked for more rules like these; all of them are listed in [`sidewalk_maker.gd`](../frontend/map/ground/sidewalk_maker.gd).
 - **Houses have driveways where it makes sense, always joined to a road.** They come from the seed of the place. The rules are listed in [`driveway_maker.gd`](../frontend/map/ground/driveway_maker.gd).
 - **A driveway always leads to a garage.** The garage is a big room of the house with space for one or two cars, or stands apart from it, as many do in Chicago. Small houses get one for a single car. A house without a driveway needs none. Garage doors are open or closed at random.
+- **Houses that stand alone have backyards where it makes sense, not townhouses.** A backyard can have a garden, a fence, a patio or porch, and a pool. The rules are listed in [`backyard_maker.gd`](../frontend/map/yards/backyard_maker.gd).
 - Trees grow on ordinary streets as well as in parks. Use mapped trees where there are any. How many grow follows map data on real tree cover.
 - Houses get rooms from a set of rules drawn from real houses, written so more can be added. Rooms suit the size and use of the building, and every building with more than one floor gets stairs. Stairs are objects the player walks up to reach another floor. The rules are in [houses.md](houses.md).
+- **Apartment buildings look like apartments: units that repeat**, laid out by a set of rules, and with windows. The rules are in [apartments.md](apartments.md).
 - Rooms are furnished by what they are: a table and chairs in a dining room, a bed and nightstand in a bedroom, a couch and a TV on its stand in a living room, a sink and toilet in a half bath, and a shower as well in a full one. A home office has a desk with a computer and an office chair. A kitchen has a full set: counters, an island, a stovetop and a sink. Bookshelves decorate home offices, bedrooms and living rooms.
 - Rugs in bedrooms and living rooms are flat sprites on the ground, not models.
 - Each kind of furniture lists the room types it can stand in, and rooms are laid out procedurally from the seed. Couches come in many variations. Other kinds of room stay empty for now.
-- **The inside of a building is noticeably dim, not black, until the player goes in.** Details such as rooms and furniture can be made out, but zombies in there cannot be seen.
+- **The inside of a building is noticeably dim, not black, until the player goes in.** Zombies in there cannot be seen. Mark asked for this before there were roofs. Now the roof covers the rooms, and the dimness shows only through doors.
 - **Hospitals and medical clinics are the real ones.** They come from outside lists of addresses, kept in the backend and placed on the game's map, not from what the map data calls a building.
-- **Buildings with two or more floors show all of them from outside**, until the player goes in. Only walls for now; roofs come later. The walls are seamless: no gaps at corners, and no line or step between floors.
+- **Buildings with two or more floors show all of them from outside**, until the player goes in. The walls are seamless: no gaps at corners, and no line or step between floors.
+- **Every house has a roof that follows its shape.** Not all may be a plain upside-down V: a roof has at least one turn, unless the house really is that simple. They need not be complicated.
+- **Roofs are covered in tiles that vary in color and size.**
 - OpenFreeMap is the base map, with Overture's details layered on top.
 - For testing, Illinois and North Carolina are loaded ahead of time.
 
@@ -63,7 +68,9 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - They look like decaying humans, not green monsters. There are men and women, each with a model of their own, and women have less health.
 - There are fat zombies too, a man and a woman, each with more health than the standard one.
-- **There are muscular zombies, a man and a woman. They are the strongest and fastest by far.** No other zombie may outrun them, even one that runs.
+- **There are muscular zombies, a man and a woman. They are the strongest by far, and the fastest on two legs.** Only crawlers may outrun them.
+- **Crawlers run on all fours**, faster than muscular zombies. They have little health but do a lot of damage. Some gallop, which is faster still.
+- **The faster a type of zombie, the larger its detection radius.** It can be changed for each type on the admin site.
 - There are about 10% more zombies everywhere than first built, at Mark's request.
 - There are three ways of walking, and each zombie gets one at random.
 - **Some zombies run at the player**, by chance. Every type has a running animation.
@@ -117,6 +124,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - The slots in the inventory are 15% smaller than they first were; those looked too big.
 - Tapping a thing in the inventory turns it.
 - Pistols take 2x2 cells of that room, and the hammer 1x3.
+- **The player starts with a pocket knife as the second weapon.** It comes before the hammer: short reach, little damage, fast.
 - The sprint button is on the right side.
 - Top left: the minimap. It shows a zombie only once the player has encountered it. It marks the doors of buildings, and has N, E, S and W on its borders. It is textured pixel art, to match the touch controls.
 - Right of the minimap: the held gun's icon with its magazine, current / maximum. No card behind it.
@@ -126,6 +134,13 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - The touch controls are pixel art like the rest of the game, see-through but easy to make out, with icons and no text.
 - The admin menu can give the player any item in the game.
 - Touch controls come in styles to experiment with, switched in the settings. In **Two sticks**, the right thumb aims with a stick that has two tiers: pushing it aims without firing, and only a push all the way fires. A thin red band in its art shows where. While it aims without firing, a line shows where the player is aiming: solid, thin and turning smoothly with the stick. Aim assist stays, and the line shows what it picked. It is about a third bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction. Nothing is drawn for the taps: no hint, and no mark under the finger.
+
+## Interactions
+
+- **An interaction menu opens on the screen to do something by hand**, such as picking a lock or turning a car key. More kinds can follow.
+- Every one is played with touch and with mouse and keyboard.
+- **Picking a lock** takes two tools, one for each thumb: a wrench that turns the lock, and a pick that moves in and out. It has levels of difficulty.
+- **Starting a car** is moving the key to its slot and then turning it.
 
 ## Admin site
 
@@ -166,18 +181,27 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - A house with no room for a garage, in it, behind it or at its alley, gets no driveway. Garages that stand apart are made up where the map has none.
 - Half the garage doors are closed. Nobody opens or closes them. A closed one stops people, bullets and zombies' sight, and the way in is through the house or a side door.
 - Cars in garages are never crashed, but as old and rusty as those on the street. The clean models are kept for vehicles that drive. One in four of the garages for one car is empty, and about one in seven of those for two. Sports cars are commoner there than on the street.
+- About one in seven standalone houses with room for a backyard goes without, and semi-detached houses get none. Of the yards, two in three have a fence, four in five a patio or a porch, two in five a garden and one in five a pool, where there is room. A yard with none of these gets a fence.
+- Backyards get a back door in the house, and patios often a table and chairs. Fences are boards, white pickets or chain link, neighbors share the one between them, and each has a gate that stands open, so nobody is shut in.
+- About half the pools have gone green. Pools stop people but not bullets, like water. Nobody can swim, and gardens cannot be harvested.
 - Bushes, tufts and flowers are only for show: people, bullets and zombies' sight pass through them. Bushes are likelier beside houses, never before a door.
 - Trees stop bullets. Fences stop people but not bullets.
 - Cars stop people and bullets, but shots pass over a hood or a truck's bed, and zombies see over them. They stand only on streets and in garages, never on a crosswalk, and cannot be driven, searched or blown up.
 - Ammo is unlimited for now; reloading only costs time. Mark's [weapon plan](weapons.md) replaces this with ammo that has weight and cost. An empty hotbar slot cannot fire.
-- Dead zombies in a closed building are hidden like the living ones, because some of them get up. From outside its top floor shows, since there are no roofs. The dimness takes away half the light.
+- Dead zombies in a closed building are hidden like the living ones, because some of them get up. The dimness takes away half the light.
+- Shops, offices, schools, warehouses and big blocks of flats have flat gravel roofs with a low wall round them. Houses, churches, sheds, garages and small blocks of flats have pitched ones.
+- A house that is one plain rectangle gets a gable across its roof, at the front door if it can. Only the smallest, and sheds and garages, go without.
+- Roofs are of shingles, slates or clay tiles, in muted colors picked by the place. They fade away as the player goes in.
+- No gable faces north, where it would hide a player behind the house. That end slopes back instead.
 - Zombies use stairs, both ways. Bullets pass over stair railings.
 - Inside a building, only the floor the player is on is shown.
 - From outside, no building is taller than the three floors that can be climbed inside, even where the real one is. Parts of a house that have only a ground floor stay low.
 - A female zombie has 18 health and a male 35. She is also drawn 6% shorter.
 - A fat male has 70 health and a fat female 45: four and three hits from the M1911. About one zombie in five is fat. They are as fast as the others.
-- One zombie in 26 is muscular. The man has 140 health and the woman 100: eight and six hits from the M1911. They hit for 42 and 36, so one hit to the head or two to the torso kill, and wind up about as fast as a standard zombie. They always run, at 7.0 and 7.4 m/s, so a player who walks (5.4) is caught and one who sprints (8.6) gets away. They walk at 4.0.
-- 15% of standard zombies run, at about 4.7 m/s, and 8% of fat ones, at about 3.9. Whether one does shows only once it is after the player: to a noise they all walk.
+- One zombie in 27 is muscular. The man has 140 health and the woman 100: eight and six hits from the M1911. They hit for 42 and 36, so one hit to the head or two to the torso kill, and wind up about as fast as a standard zombie. They always run, at 7.0 and 7.4 m/s, so a player who walks (5.4) is caught and one who sprints (8.6) gets away. They walk at 4.0.
+- One zombie in 22 is a crawler. It has 12 health: two hits from the Bobcat, one from anything else. It hits for 30, so one hit to the head or two to the torso kill. It runs at 8.2 m/s, just under the player's sprint, and one in three gallops at 9.8, which nobody outruns. There is only one, neither man nor woman. It runs to noises too.
+- Detection radius, in meters: fat man 6.5, fat woman 7, man 7.5, woman 8, muscular man 11, muscular woman 11.5, crawler 14. It follows how fast the type runs. All are less than the 18 m from which the quietest gun is heard.
+- 15% of standard zombies run, at about 4.7 m/s, and 8% of fat ones, at about 3.9. Whether one does shows only once it is after the player: to a noise they walk.
 - The player starts with the Bobcat. It kills a male zombie in four hits and a female in two. The M1911 takes two and one. The Glock 19 takes three and two, and a full one kills the most before reloading. Ammo type does nothing yet.
 - The Ruger 10/22 does 12 damage to the Bobcat's 9: a male zombie takes three hits instead of four, and a female two with either. It holds 10 rounds, has accuracy 9, and otherwise fires, reloads and sounds like the Bobcat. It comes only from the admin menu.
 - A rifle takes 5x2 cells, so of what can be worn only a backpack has room for one. It is held at the shoulder, and across the chest while sprinting until the player shoots.
@@ -194,6 +218,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - A staggered player is pushed back, loses the swing, and cannot attack, reload or sprint until it is over. For 0.7 seconds after that, more hits hurt but do not stagger, so that a crowd cannot hold the player for good.
 - Damage, attack time and stagger: woman 8, 0.9 s, 0.25 s; man 13, 1.2 s, 0.35 s; fat woman 18, 1.5 s, 0.5 s; fat man 26, 1.9 s, 0.65 s. Slower is only about the attack: they walk as fast as before.
 - A melee weapon's power is on the guns' scale, and also sets how far a zombie that lives is pushed. The hammer's is 3.3, which keeps it as it was.
+- The pocket knife does 7 damage: five hits for a male zombie, three for a female. A swing takes 0.4 seconds to the hammer's 0.9 and under half the energy, but its hits stagger and push much less. It is heard from 6 m and takes one cell.
 - The hammer does 20 damage: two hits for a male zombie, one for a female. Blunt weapons stagger for longer; sharp ones can hit three zombies a swing instead of two.
 - An item given in the admin menu is worn or goes in the hotbar if a slot for it is free, or else in the first room there is. A weapon that gets a slot is taken in hand. When all is full, nothing is given.
 - Protection of what is worn adds up, so a new run starts with 4%. The backpack and vest protect from nothing, and come only from the admin menu. That they hold 5x5 and 4x2 cells, and how much each takes when carried, are our numbers.
@@ -206,10 +231,15 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Picking an empty slot leaves the hands empty. There is no way yet to throw anything away.
 - Changing guns breaks off a reload. An empty gun reloads by itself when taken in hand.
 - Shops, offices, schools, churches and blocks of flats get rooms too, because most buildings downtown are not houses and stood empty. Sheds and garages stay one space.
+- In apartment buildings every floor is the same, wings too. About a third have two-bedroom homes as their standard, and the rest one-bedroom ones. Under 200 m² there is one home on each floor. Hotels and dormitories are laid out the same way for now.
 - A clinic inside a school, church or home does not turn that building into a clinic.
 - Family rooms are furnished like living rooms.
 - Areas you leave are emptied of zombies and filled again when you return.
 - The 10% more zombies covers streets, buildings and the dead ones lying about. The limit on how many are there at once went from 45 to 50.
+- Nothing in the world opens an interaction yet: which doors and cars are locked, and where picks and keys come from, is for Mark to say. Until then they open from Minigames in the admin menu.
+- The game goes on around an open interaction, and the player stands still and can be hurt. A hit does not close it, but dying does.
+- Locks have five levels, from two pins to six. Higher ones also want the wrench and the pins more exactly, and from the third on the pin to lift is not marked until the pick finds it. A pick that slips drops every pin but does not break.
+- The car key has no levels. It is held at START for 0.7 seconds, and springs back to ON when let go sooner.
 - The pick-one-of-three upgrades went when waves did. They could come back in another form.
 - The restart screen appears 1.3 seconds after the player dies, once the body is down. R restarts at once.
 - Turning right round takes about a fifth of a second, and less while shooting. The speed is Mark's, under [Size and speed](#size-and-speed). A shot goes where the player aims at once, even if the body is still turning.

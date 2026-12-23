@@ -13,6 +13,7 @@ extends SceneTree
 ## model.
 const PART_FOLDERS := {
 	"Pistol": "res://guns/models", "Rifle": "res://guns/models", "Hammer": "res://items/models",
+	"Knife": "res://items/models",
 	"Backpack": "res://player/clothes", "Vest": "res://player/clothes", "Jacket": "res://player/clothes",
 	"Pants": "res://player/clothes", "Boots": "res://player/clothes",
 	"Jeans": "res://player/clothes", "Cargo_pants": "res://player/clothes", "Tshirt": "res://player/clothes",
@@ -98,6 +99,8 @@ const SLIPPER := ["7d4a55", "9a616c", "b57d86"]
 const TRACKSUIT := ["3f1618", "571f20", "702a2a", "8a3a37"]
 const LYCRA := ["17181c", "212329", "2d3038"]
 const PIPING := ["a8622a", "c67a38"]
+const CLAMMY := ["3f4344", "5d605c", "7e7d74", "9f9b8d", "bcb6a5"]
+const GOWN := ["4c5a5c", "667678", "829193", "9dabab"]
 const JEANS := ["232a38", "303a4c", "3f4c61", "516078"]
 const BLOOD := ["4a0d10", "6b1417", "8c1f20"]
 const BONE := ["b7ab8c", "d6cbab"]
@@ -115,6 +118,7 @@ func _init() -> void:
 	_player()
 	_zombie_male()
 	_zombie_female()
+	_zombie_crawler()
 	_build = {"shoulders": 0.065, "hips": 0.03, "belly": 0.40, "girth": 0.10}
 	_zombie_fat_male()
 	_zombie_fat_female()
@@ -173,9 +177,11 @@ func _player() -> void:
 	_rifle(rifle)
 	var hammer := Sculptor.new()
 	_hammer(hammer)
+	var knife := Sculptor.new()
+	_knife(knife)
 	var parts := {"Woman": _woman(), "Pants": _pants(), "Jeans": _jeans(), "Cargo_pants": _cargo_pants(), "Boots": _boots(),
 		"Tshirt": _tshirt(), "Jacket": _jacket(), "Vest": _vest(),
-		"Backpack": _backpack(), "Pistol": gun, "Rifle": rifle, "Hammer": hammer}
+		"Backpack": _backpack(), "Pistol": gun, "Rifle": rifle, "Hammer": hammer, "Knife": knife}
 
 	var animations := {}
 	animations["idle-loop"] = _animate(2.8, func(t: float) -> Dictionary: return _player_idle_pose(t))
@@ -602,6 +608,25 @@ func _hammer(s: Sculptor) -> void:
 	s.transform_from(0, Transform3D(Basis(), BONES["hand.R"][1] + Vector3(0, -0.045, 0)))
 
 
+## An open pocket knife, held as the hammer is, with the edge down. Drawn a third
+## larger than life, or nothing of it would show from the camera's height.
+func _knife(s: Sculptor) -> void:
+	var hand := _on("hand.R")
+	var section := func(z: float, bottom: float, top: float, width: float) -> PackedVector3Array:
+		var middle := (top + bottom) / 2.0
+		return PackedVector3Array([Vector3(width * 0.55, bottom, z), Vector3(width, middle, z), Vector3(width * 0.55, top, z),
+			Vector3(-width * 0.55, top, z), Vector3(-width, middle, z), Vector3(-width * 0.55, bottom, z)])
+	var handle := func(p: Vector3, _n: Vector3, noise: float) -> Color:
+		return _shade(STEEL, 0.6, noise) if p.z > 0.045 or p.z < -0.055 else _shade(WALNUT, 0.55, noise)
+	s.loft([[section.call(0.060, -0.010, 0.010, 0.009), hand], [section.call(0.045, -0.015, 0.015, 0.013), hand],
+		[section.call(-0.055, -0.015, 0.015, 0.013), hand], [section.call(-0.070, -0.011, 0.012, 0.010), hand]], handle)
+	var steel := func(p: Vector3, _n: Vector3, noise: float) -> Color:
+		return _shade(STEEL, 0.95 if p.y < -0.003 else 0.75, noise, 0.2)
+	s.loft([[section.call(-0.066, -0.012, 0.012, 0.005), hand], [section.call(-0.140, -0.015, 0.010, 0.005), hand],
+		[section.call(-0.170, -0.009, 0.007, 0.004), hand], [section.call(-0.192, 0.001, 0.004, 0.002), hand]], steel)
+	s.transform_from(0, Transform3D(Basis(), BONES["hand.R"][1] + Vector3(0, -0.045, 0)))
+
+
 # --- The zombies ---
 #
 # Decaying people, not monsters: skin that has lost its colour, bruised and
@@ -773,6 +798,80 @@ func _zombie_female() -> void:
 		_boot(s, side, func(p: Vector3, _n: Vector3, noise: float) -> Color:
 			return _shade(BRUISE, 0.3, noise) if p.y < 0.03 else _flesh(ASHEN, p, 0.5, noise), false)
 	_save("zombie_female", s, _zombie_animations())
+
+
+## A starved thing that goes on all fours: bald, all spine and ribs, with the rags of a
+## hospital gown round its hips. Its back is what the camera sees.
+func _zombie_crawler() -> void:
+	var s := Sculptor.new()
+	var torso := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if p.y < 0.93 + (noise - 0.5) * 0.05:
+			return _shade(BLOOD, 0.4, noise) if _spattered(p, Vector3(0.10, 0.86, 0.10), 0.08, noise) else _shade(GOWN, 0.55, noise)
+		var light := 0.62
+		if n.z > 0.2:
+			# Ribs, slanting down from the spine.
+			if p.y > 1.08 and p.y < 1.40 and absf(p.x) > 0.03 and fposmod(p.y + absf(p.x) * 0.55, 0.062) < 0.022:
+				light = 0.22
+			elif absf(p.x) < 0.030:
+				light = 0.85
+			if Vector2(p.x + 0.085, p.y - 1.20).length() < 0.050 + noise * 0.02:
+				return _shade(BONE, 0.7, noise) if fposmod(p.y, 0.05) < 0.020 else _shade(BLOOD, 0.4, noise)
+		elif p.y < 1.14 and n.z < -0.2:
+			light = 0.35 # an empty belly
+		if _spattered(p, Vector3(0.0, 1.40, -0.10), 0.10, noise):
+			return _shade(BLOOD, 0.6, noise)
+		return _flesh(CLAMMY, p, light, noise)
+	_torso(s, [[0.80, 0.120, 0.085, 0.095], [0.88, 0.150, 0.095, 0.110], [0.96, 0.112, 0.066, 0.086], [1.06, 0.090, 0.050, 0.078],
+		[1.18, 0.140, 0.108, 0.098], [1.30, 0.165, 0.112, 0.108], [1.39, 0.145, 0.080, 0.098], [1.45, 0.080, 0.055, 0.070], [1.50, 0.046, 0.042, 0.048]], torso, 0.05)
+	# The spine stands out in points.
+	for i in 9:
+		var y := 0.98 + i * 0.053
+		var bone := "spine" if y < 1.16 else "chest"
+		var back := 0.074 + 0.032 * smoothstep(1.06, 1.24, y) - 0.012 * smoothstep(1.32, 1.42, y)
+		s.spike(PackedVector3Array([Vector3(-0.022, y, back), Vector3(0.0, y - 0.022, back), Vector3(0.022, y, back), Vector3(0.0, y + 0.022, back)]),
+			Vector3(0, y + 0.012, back + 0.034), _on(bone), func(_p: Vector3, _n: Vector3, noise: float) -> Color: return _shade(CLAMMY, 0.9, noise))
+
+	_head(s, func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if p.y < 1.60 and n.z < -0.2 and absf(p.x) < 0.070:
+			return _shade(BONE, 0.7, noise) if absf(p.y - 1.572) < 0.009 and posmod(int((p.x + 1.0) * 70.0), 2) == 0 else _shade(BLOOD, 0.3, noise)
+		if p.y > 1.70 and Vector2(p.x - 0.05, p.z - 0.03).length() < 0.042:
+			return _shade(BLOOD, 0.5, noise)
+		return _dead_face(CLAMMY, 1.0, p, n, noise), 0.055)
+	var head := _on("head")
+	var hair := func(_p: Vector3, _n: Vector3, noise: float) -> Color: return _shade(ROT_HAIR, 0.5, noise, 0.9)
+	for lock: Array in [
+			[Vector3(-0.070, 1.72, 0.070), 0.022, Vector3(-0.125, 1.55, 0.130)],
+			[Vector3(0.020, 1.74, 0.095), 0.022, Vector3(0.030, 1.53, 0.170)],
+			[Vector3(0.085, 1.68, 0.060), 0.020, Vector3(0.140, 1.54, 0.100)]]:
+		_lock(s, lock, hair)
+
+	for side: String in SIDES:
+		_arm(s, side, func(p: Vector3, _n: Vector3, noise: float) -> Color:
+			if p.y < (1.00 if side == "R" else 0.90) + (noise - 0.5) * 0.08:
+				return _shade(BLOOD, 0.4, noise)
+			return _flesh(CLAMMY, p, 0.35 if absf(p.y - 1.10) < 0.03 else 0.6, noise), 0.78, 0.84)
+		_long_claw(s, side, func(p: Vector3, _n: Vector3, noise: float) -> Color:
+			return _shade(BONE, 0.35, noise) if p.y < 0.70 else _shade(BLOOD, 0.3, noise))
+		_leg(s, side, func(p: Vector3, _n: Vector3, noise: float) -> Color:
+			if p.y > (0.72 if side == "R" else 0.82) + (noise - 0.5) * 0.07:
+				return _shade(GOWN, 0.4, noise)
+			return _flesh(CLAMMY, p, 0.35 if absf(p.y - 0.49) < 0.03 else 0.55, noise), 0.80)
+		_boot(s, side, func(p: Vector3, _n: Vector3, noise: float) -> Color:
+			return _shade(BRUISE, 0.4, noise) if p.z < -0.13 else _flesh(CLAMMY, p, 0.45, noise), false)
+	_save("zombie_crawler", s, _crawler_animations())
+
+
+## Like _claw(), but broad and with fingers spread far enough to run on.
+func _long_claw(s: Sculptor, side: String, paint: Callable) -> void:
+	var x: float = SIDES[side] * (0.21 + _build.shoulders)
+	var inward: float = -SIDES[side]
+	var hand := _on("hand." + side)
+	s.loft([
+		[Sculptor.hexagon(Vector3(x, 0.87, 0), 0.026, 0.034), hand],
+		[Sculptor.hexagon(Vector3(x, 0.770, 0), 0.026, 0.064), hand]], paint)
+	for z: float in [-0.050, -0.016, 0.018, 0.050]:
+		s.spike(Sculptor.hexagon(Vector3(x, 0.78, z), 0.018, 0.018), Vector3(x + inward * 0.045, 0.595, z * 2.3), hand, paint)
+	s.spike(Sculptor.hexagon(Vector3(x, 0.83, -0.045), 0.018, 0.018), Vector3(x + inward * 0.04, 0.740, -0.135), hand, paint)
 
 
 ## A bald man whose belly hangs out from under a work shirt with braces, split
@@ -1089,12 +1188,29 @@ func _zombie_animations() -> Dictionary:
 		# One second each for winding up, striking and recovering, as in melee_swing.
 		"attack": _animate(3.0, _zombie_attack_pose, 48),
 		"hit": _animate(0.6, _zombie_hit_pose, 24),
-		"rise_back": _animate(RISING_SECONDS, _rising_pose.bind(_rise_from_back), RISING_KEYS),
-		"rise_front": _animate(RISING_SECONDS, _rising_pose.bind(_rise_from_front), RISING_KEYS),
-		"rise_side": _animate(RISING_SECONDS, _rising_pose.bind(_rise_from_side), RISING_KEYS),
-		"rise_slumped": _animate(RISING_SECONDS, _rising_pose.bind(_rise_from_slumped), RISING_KEYS),
-		"rise_leaning": _animate(RISING_SECONDS, _rising_pose.bind(_rise_from_leaning), RISING_KEYS),
-	}
+	}.merged(_risings(_standing_up()))
+
+
+## Its two ways of running are named in ZombieModel.
+func _crawler_animations() -> Dictionary:
+	return {
+		"idle-loop": _animate(3.6, _crawler_idle_pose),
+		"scurry-loop": _animate(1.0, _crawler_scurry_pose),
+		"gallop-loop": _animate(1.0, _crawler_gallop_pose),
+		"attack": _animate(3.0, _crawler_attack_pose, 48),
+		"hit": _animate(0.6, _crawler_hit_pose, 24),
+	}.merged(_risings(_crawling_up()))
+
+
+## Getting up from every way of lying. `up` gives the last keys, which are the same for all.
+func _risings(up: Array) -> Dictionary:
+	var clips := {}
+	var from := {"rise_back": _rise_from_back(), "rise_front": _rise_from_front(), "rise_side": _rise_from_side(),
+		"rise_slumped": _rise_from_slumped(), "rise_leaning": _rise_from_leaning()}
+	for clip: String in from:
+		var keys: Array = from[clip] + up
+		clips[clip] = _animate(RISING_SECONDS, func(t: float) -> Dictionary: return _between_poses(t * RISING_SECONDS, keys), RISING_KEYS)
+	return clips
 
 
 # --- Body parts, shared ---
@@ -1614,9 +1730,9 @@ func _zombie_hit_pose(t: float) -> Dictionary:
 	return _between_poses(t, [[0.0, standing, 1.0], [0.14, struck, 0.6], [0.42, reeling, 0.9], [1.0, standing, 1.3], [2.0, standing, 1.0]])
 
 
-## Getting up off the ground. `from` gives the first keys, of which the first is how
-## the body lies while it is dead, and all end the same way: up from a crouch.
-func _rising_pose(t: float, from: Callable) -> Dictionary:
+## How getting up off the ground ends: up from a crouch. The _rise_from_ functions give
+## the keys before that, of which the first is how the body lies while it is dead.
+func _standing_up() -> Array:
 	var up := _zombie_idle_pose(0.0)
 	for side: String in SIDES:
 		# What _solve() would choose. Named here, since the other poses name theirs.
@@ -1634,9 +1750,7 @@ func _rising_pose(t: float, from: Callable) -> Dictionary:
 		"arms": {
 			"R": _hand(Vector3(0.26, 0.62, -0.34), Vector3(0.5, 0, 1), Vector3(0, -1, -0.2), Vector3(0, 0.2, -1)),
 			"L": _hand(Vector3(-0.28, 0.66, -0.30), Vector3(-0.5, 0, 1), Vector3(0, -1, -0.1), Vector3(0, 0.1, -1))}}, true)
-	var keys: Array = from.call()
-	keys.append_array([[1.45, crouching, 0.9], [1.95, heaving, 0.8], [RISING_SECONDS, up, 0.8], [RISING_SECONDS + 1.0, up, 1.0]])
-	return _between_poses(t * RISING_SECONDS, keys)
+	return [[1.45, crouching, 0.9], [1.95, heaving, 0.8], [RISING_SECONDS, up, 0.8], [RISING_SECONDS + 1.0, up, 1.0]]
 
 
 ## On its back, one arm flung out. It sits up with a jerk.
@@ -1810,6 +1924,150 @@ func _zombie_attack_pose(t: float) -> Dictionary:
 			"L": _hand(Vector3(-0.48, 0.98, 0.14), Vector3(-0.6, 0.2, 1), Vector3(-0.3, -0.9, 0.2), Vector3(-0.2, 0, -1))}}, true)
 	return _between_poses(t * 3.0, [[0.0, standing, 1.0], [0.65, reared, 0.6], [1.0, coiled, 1.0],
 		[1.5, landing, 1.4], [2.0, spent, 0.7], [2.35, spent, 1.0], [3.0, standing, 0.8], [4.0, standing, 1.0]])
+
+
+## A pose on hands and feet. `high` is how far the hips are off the ground and `pitch`
+## how far the back leans forward. Give it "arms" and "legs" with _paw() and _hind().
+func _on_all_fours(high: float, back: float, pitch: float) -> Dictionary:
+	return {
+		"hips": Vector3(0, high - 0.92, back), "hips_turn": _turn(-pitch + 8.0), "chest_turn": _turn(-pitch), "head_turn": _turn(-22),
+		"arms": {}, "legs": {},
+	}
+
+
+## A hand on the ground at `x` and `z`, or `lift` above it, bent back by `curl` degrees as it leaves.
+func _paw(side: String, x: float, z: float, lift := 0.0, curl := 0.0) -> Dictionary:
+	var s: float = SIDES[side]
+	var fingers := _turn(-curl) * Vector3(-s * 0.05, -0.28, -1)
+	return _hand(Vector3(s * x, 0.10 + lift + sin(deg_to_rad(maxf(curl, 0.0))) * 0.12, z), Vector3(s * 0.9, 0.5, 0.8), fingers, Vector3(-s, 0, 0))
+
+
+## A foot on its ball, with the knee up and out.
+func _hind(side: String, x: float, z: float, lift := 0.0, pitch := -24.0) -> Dictionary:
+	var s: float = SIDES[side]
+	var foot := _placed_foot(Vector3(s * x, 0, z), lift, _turn(0, -s * 12.0), pitch)
+	foot.knee = Vector3(s * 0.55, 0.5, -1)
+	return foot
+
+
+## Crouched low, swaying, its head going from side to side.
+func _crawler_idle_pose(t: float) -> Dictionary:
+	var sway := sin(t * TAU)
+	var slow := sin(t * TAU + 1.3)
+	var pose := _on_all_fours(0.50 + slow * 0.012, 0.26, 72)
+	pose.hips.x = sway * 0.025
+	pose.chest_turn = _turn(-74 + slow * 2.0, sway * 4.0, sway * 3.0)
+	pose.head_turn = _turn(-20 + slow * 5.0, sway * 22.0, 12 + slow * 9.0)
+	pose.arms = {"R": _paw("R", 0.27, -0.36), "L": _paw("L", 0.24, -0.26)}
+	pose.legs = {"R": _hind("R", 0.21, 0.24), "L": _hind("L", 0.23, 0.34)}
+	return pose
+
+
+## How a four-legged run places one limb: along the way of travel, planted for `duty`.
+func _limb(phase: float, duty: float, span: float, middle: float, height: float) -> Dictionary:
+	var step := _step(fposmod(phase, 1.0), duty, span / 2.0, -span / 2.0, height, 40.0)
+	step.along = middle - step.along
+	return step
+
+
+## A four-legged run: each hand goes with the opposite foot, the back stays level and
+## twists a little, and the head stays on the player.
+func _crawler_scurry_pose(t: float) -> Dictionary:
+	var ahead := cos(t * TAU) # the right hand and left foot
+	var bounce := cos(t * TAU * 2.0 - 1.0)
+	var pose := _on_all_fours(0.50 - bounce * 0.025, 0.24, 74)
+	pose.hips_turn = _turn(-66, ahead * 9.0, ahead * 7.0)
+	pose.chest_turn = _turn(-76 + bounce * 3.0, ahead * 13.0, -ahead * 8.0)
+	pose.head_turn = _turn(-16 - bounce * 4.0, -ahead * 6.0, ahead * 8.0)
+	for side: String in SIDES:
+		var phase := t + (0.0 if side == "R" else 0.5)
+		var hand := _limb(phase, 0.28, 0.72, -0.27, 0.20)
+		pose.arms[side] = _paw(side, 0.21, hand.along, hand.lift, -hand.pitch)
+		var foot := _limb(phase + 0.5, 0.28, 0.72, 0.26, 0.17)
+		pose.legs[side] = _hind(side, 0.17, foot.along, foot.lift, foot.pitch - 12.0)
+	return pose
+
+
+## A gallop: both feet drive it off the ground nearly together, it flies stretched out,
+## lands on its hands one after the other, and folds up as the feet come through.
+func _crawler_gallop_pose(t: float) -> Dictionary:
+	# 1 when stretched out, -1 when folded up.
+	var stretch := cos((t - 0.42) * TAU)
+	var rock := sin((t - 0.42) * TAU)
+	var pose := _on_all_fours(0.56 + stretch * 0.015 - rock * 0.055, 0.22 + stretch * 0.05, 74)
+	pose.hips_turn = _turn(-64 + stretch * -18.0 - rock * 6.0, 0, 0)
+	pose.chest_turn = _turn(-78 + stretch * 12.0 - rock * 12.0, 4, 0)
+	pose.head_turn = _turn(-12 + rock * 8.0, 0, 4)
+	for side: String in SIDES:
+		var late := 0.0 if side == "R" else 0.09
+		var foot := _limb(t - late * 0.6, 0.20, 0.80, 0.24, 0.24)
+		pose.legs[side] = _hind(side, 0.18, foot.along, foot.lift, foot.pitch - 14.0)
+		var hand := _limb(t - 0.50 - late, 0.20, 0.80, -0.26, 0.30)
+		pose.arms[side] = _paw(side, 0.19, hand.along, hand.lift, -hand.pitch)
+	return pose
+
+
+## A leap at the chest. It sinks back on its haunches with both claws drawn up, which
+## is the player's warning, springs up and rakes down with both, and lands on its hands.
+func _crawler_attack_pose(t: float) -> Dictionary:
+	var ready := _crawler_idle_pose(0.0)
+	var reared := ready.duplicate(true)
+	reared.merge({
+		"hips": Vector3(0, -0.50, 0.26), "hips_turn": _turn(-18), "chest_turn": _turn(-14, -6), "head_turn": _turn(-2, 6, 14),
+		"arms": {
+			"R": _hand(Vector3(0.44, 1.08, 0.02), Vector3(1, -0.4, 0.6), Vector3(0.2, 0.8, -0.6), Vector3(-0.7, 0.4, 0.4)),
+			"L": _hand(Vector3(-0.42, 1.02, -0.08), Vector3(-1, -0.4, 0.6), Vector3(-0.2, 0.7, -0.7), Vector3(0.7, 0.4, 0.4))},
+		"legs": {"R": _hind("R", 0.22, 0.20), "L": _hind("L", 0.22, 0.28)}}, true)
+	var coiled := reared.duplicate(true)
+	coiled.hips = Vector3(0, -0.56, 0.32)
+	coiled.chest_turn = _turn(-4, -8)
+	coiled.arms.R = _hand(Vector3(0.46, 1.10, 0.14), Vector3(1, -0.3, 0.5), Vector3(0.2, 0.9, 0.0), Vector3(-0.7, 0.2, 0.6))
+	coiled.arms.L = _hand(Vector3(-0.44, 1.05, 0.06), Vector3(-1, -0.3, 0.5), Vector3(-0.2, 0.9, -0.1), Vector3(0.7, 0.2, 0.6))
+	var landing := ready.duplicate(true)
+	landing.merge({
+		"hips": Vector3(0, -0.22, 0.02), "hips_turn": _turn(-34), "chest_turn": _turn(-42), "head_turn": _turn(4, 0, -6),
+		"arms": {
+			"R": _hand(Vector3(0.13, 1.16, -0.68), Vector3(1, -0.2, 0.2), Vector3(-0.2, -0.2, -1), Vector3(-0.8, 0.5, 0)),
+			"L": _hand(Vector3(-0.15, 1.10, -0.66), Vector3(-1, -0.2, 0.2), Vector3(0.2, -0.2, -1), Vector3(0.8, 0.5, 0))},
+		"legs": {"R": _hind("R", 0.17, 0.34, 0.0, -52), "L": _hind("L", 0.17, 0.44, 0.0, -58)}}, true)
+	var spent := ready.duplicate(true)
+	spent.merge({
+		"hips": Vector3(0, -0.42, 0.14), "hips_turn": _turn(-70), "chest_turn": _turn(-88), "head_turn": _turn(-52, 10, 10),
+		"arms": {"R": _paw("R", 0.24, -0.50), "L": _paw("L", 0.28, -0.42)},
+		"legs": {"R": _hind("R", 0.19, 0.26), "L": _hind("L", 0.21, 0.36)}}, true)
+	return _between_poses(t * 3.0, [[0.0, ready, 1.0], [0.65, reared, 0.6], [1.0, coiled, 1.0],
+		[1.5, landing, 1.3], [2.0, spent, 1.4], [2.4, spent, 1.0], [3.0, ready, 0.8], [4.0, ready, 1.0]])
+
+
+## Struck from its left: thrown half over onto its right side, then scrabbling back.
+func _crawler_hit_pose(t: float) -> Dictionary:
+	var ready := _crawler_idle_pose(0.0)
+	var struck := ready.duplicate(true)
+	struck.merge({
+		"hips": Vector3(0.10, -0.52, 0.30), "hips_turn": _turn(-58, -12, -20), "chest_turn": _turn(-46, -26, -36), "head_turn": _turn(16, -56, -30),
+		"arms": {
+			"R": _paw("R", 0.42, -0.20),
+			"L": _hand(Vector3(-0.30, 0.86, -0.42), Vector3(-1, -0.2, 0.4), Vector3(-0.3, 0.6, -0.8), Vector3(0.4, 0.8, 0))},
+		"legs": {"R": _hind("R", 0.30, 0.20), "L": _hind("L", 0.16, 0.36, 0.06)}}, true)
+	var reeling := ready.duplicate(true)
+	reeling.merge({
+		"hips": Vector3(0.08, -0.56, 0.32), "hips_turn": _turn(-60, -8, -8), "chest_turn": _turn(-78, -18, -10), "head_turn": _turn(-60, -30, 20),
+		"arms": {"R": _paw("R", 0.40, -0.16), "L": _paw("L", 0.16, -0.24)},
+		"legs": {"R": _hind("R", 0.30, 0.26), "L": _hind("L", 0.18, 0.40)}}, true)
+	return _between_poses(t, [[0.0, ready, 1.0], [0.14, struck, 0.6], [0.45, reeling, 0.9], [1.0, ready, 1.3], [2.0, ready, 1.0]])
+
+
+## Like _standing_up(), but it only gets as far as its hands and feet.
+func _crawling_up() -> Array:
+	var up := _crawler_idle_pose(0.0)
+	var low := up.duplicate(true)
+	low.merge({
+		"hips": Vector3(0.02, -0.60, 0.24), "hips_turn": _turn(-48, 8, -6), "chest_turn": _turn(-70, 12, -8), "head_turn": _turn(-64, 8, 14),
+		"arms": {"R": _paw("R", 0.32, -0.28), "L": _paw("L", 0.30, -0.20)}}, true)
+	var bristling := up.duplicate(true)
+	bristling.merge({
+		"hips": Vector3(-0.02, -0.33, 0.20), "hips_turn": _turn(-72, 0, 4), "chest_turn": _turn(-86, -8, 6), "head_turn": _turn(-40, -10, -22)}, true)
+	return [[1.45, low, 0.9], [1.95, bristling, 0.8], [RISING_SECONDS, up, 0.8], [RISING_SECONDS + 1.0, up, 1.0]]
 
 
 ## Where a foot is along the way of travel: planted for `duty` of the loop,

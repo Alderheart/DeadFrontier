@@ -3,7 +3,8 @@ extends SceneTree
 ## house rules does. Rooms only, no game. From frontend/:
 ##   godot --headless --script res://tools/draw_houses.gd -- plans.svg [how many] [kind]
 ## or with the ids of the buildings to draw, as in: plans.svg 12,19,23
-## The kind is "house" or one of HouseRules.KINDS. Without it, any will do.
+## The kind is "house" or one of HouseRules.KINDS. Without it, any will do. The
+## saved map has no flats, so for those every big building is laid out as if it were.
 
 const COLUMNS := 6
 const CELL := Vector2(330, 250)
@@ -28,7 +29,13 @@ func _initialize() -> void:
 		ids = Array(args[1].split_floats(","))
 		most = ids.size()
 	for id: int in ids:
-		if drawn >= most or (not kind.is_empty() and world.kind_of(id) != kind):
+		if drawn >= most:
+			break
+		if kind == "flats":
+			if WorldMap._area(world.buildings[id]) < HouseRules.HOUSE_AREA.y * WorldMap.SCALE * WorldMap.SCALE or not world.has_door(id):
+				continue
+			world._plans[id] = _as_flats(world, id)
+		elif not kind.is_empty() and world.kind_of(id) != kind:
 			continue
 		var plan := world.plan_of(id)
 		if plan == null:
@@ -42,6 +49,13 @@ func _initialize() -> void:
 	file.store_string("<svg xmlns='http://www.w3.org/2000/svg' width='%d' height='%d' font-family='sans-serif' text-anchor='middle'><rect width='100%%' height='100%%' fill='#20242a'/>%s</svg>" % [size.x, size.y, "".join(svg)])
 	print("%d houses, %d floors in %s" % [drawn, slot, out])
 	quit()
+
+
+func _as_flats(world: WorldMap, id: int) -> HousePlan:
+	var plan := HousePlan.new(world.buildings[id], world.walls_of(id), 2, world._place_seed(id), "flats")
+	while not plan.work():
+		pass
+	return null if plan.failed() else plan
 
 
 func _draw_level(world: WorldMap, id: int, plan: HousePlan, level: int, corner: Vector2) -> String:

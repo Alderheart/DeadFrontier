@@ -60,6 +60,13 @@ The tool works for anything held in the hand. Say what it is with `--what`, whic
   --what "claw hammer, with a shiny grey steel head, claw and neck, and only the grip made of brown wood"
 ```
 
+The pocket knife was made with:
+
+```sh
+.venv/bin/python gun_art.py photos/pocket_knife.jpg --name pocket_knife --folder items --length 15 \
+  --what "folding pocket knife, opened out straight, with its slim handle on the left and its short plain blade pointing right. The handle is brown wood with a rounded shiny steel cap at each end, and the blade is bright light grey steel, narrower than the handle. It has no hand guard"
+```
+
 ## Photos
 
 | File | Shows | Real length | From | License |
@@ -69,3 +76,4 @@ The tool works for anything held in the hand. Say what it is with `--what`, whic
 | `bobcat.jpg` | Beretta 21A Bobcat in stainless steel, made smaller | 12.5 cm | [DickClarkMises, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Beretta_21A_Inox.jpg) | CC0 |
 | `ruger1022.jpg` | Ruger 10/22 with a wooden stock, made smaller and without its sling rings | 94 cm | [US Bureau of Alcohol, Tobacco, Firearms and Explosives, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Ruger_10-22.jpg) | Public domain |
 | `hammer.jpg` | Hultafors claw hammer, made smaller | 35 cm, the length it has in the game | [Dmitry G, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Hultafors_HHSH_16.JPG) | Public domain |
+| `pocket_knife.jpg` | Imperial pocket knife. The photo shows it half open: the blade was turned out straight, its bottle opener removed, and the blade and handle recolored, or the AI painted a hunting knife | 15 cm open, by its proportions | [Junkyardsparkle, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Imperial_trick_lock_pocket_knife.jpg) | CC0 |
