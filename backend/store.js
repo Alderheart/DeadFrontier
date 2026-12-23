@@ -5,8 +5,10 @@
 //   tiles           OpenFreeMap vector tiles, gzipped
 //   geocode         address lookups
 //   entrances       doors and single trees from Overpass, per tile
-//   overture_rows   Overture buildings, fences and places, per tile
+//   overture_rows   Overture buildings, fences, places and street objects, per tile
 //   overture_areas  the tile ranges Overture rows cover, once complete
+//   overture_extras kinds of row added since the first areas were stored, and
+//                   which areas have them
 //
 // WAL mode lets the preload tool write while the server reads.
 
@@ -45,6 +47,9 @@ class Store {
       CREATE TABLE IF NOT EXISTS overture_areas (
         name TEXT PRIMARY KEY, release TEXT, x0 INTEGER, y0 INTEGER, x1 INTEGER, y1 INTEGER,
         rows INTEGER, made TEXT);
+      CREATE TABLE IF NOT EXISTS overture_extras (
+        area TEXT, extra TEXT, release TEXT, rows INTEGER, made TEXT,
+        PRIMARY KEY (area, extra)) WITHOUT ROWID;
     `);
     this.statements = {
       tile: this.db.prepare('SELECT data, fetched_at FROM tiles WHERE z = ? AND x = ? AND y = ?'),
@@ -56,10 +61,14 @@ class Store {
       canopy: this.db.prepare('SELECT result FROM canopy WHERE x = ? AND y = ?'),
       putCanopy: this.db.prepare('INSERT OR REPLACE INTO canopy VALUES (?, ?, ?, ?)'),
       overture: this.db.prepare('SELECT kind, data FROM overture_rows WHERE tx = ? AND ty = ?'),
-      area: this.db.prepare('SELECT name, release FROM overture_areas WHERE ? BETWEEN x0 AND x1 AND ? BETWEEN y0 AND y1 ORDER BY (x1 - x0) LIMIT 1'),
+      area: this.db.prepare('SELECT * FROM overture_areas WHERE ? BETWEEN x0 AND x1 AND ? BETWEEN y0 AND y1 ORDER BY (x1 - x0) LIMIT 1'),
       areas: this.db.prepare('SELECT * FROM overture_areas ORDER BY name'),
       addRow: this.db.prepare('INSERT INTO overture_rows VALUES (?, ?, ?, ?)'),
       clearRows: this.db.prepare('DELETE FROM overture_rows WHERE tx BETWEEN ? AND ? AND ty BETWEEN ? AND ?'),
+      clearKind: this.db.prepare('DELETE FROM overture_rows WHERE tx BETWEEN ? AND ? AND ty BETWEEN ? AND ? AND kind = ?'),
+      extra: this.db.prepare('SELECT 1 FROM overture_extras WHERE area = ? AND extra = ?'),
+      putExtra: this.db.prepare('INSERT OR REPLACE INTO overture_extras VALUES (?, ?, ?, ?, ?)'),
+      areasWithout: this.db.prepare('SELECT * FROM overture_areas WHERE name NOT IN (SELECT area FROM overture_extras WHERE extra = ?) ORDER BY name'),
       putArea: this.db.prepare('INSERT OR REPLACE INTO overture_areas VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
     };
   }
@@ -112,6 +121,14 @@ class Store {
     return this.statements.areas.all();
   }
 
+  hasOvertureExtra(area, extra) {
+    return Boolean(this.statements.extra.get(area, extra));
+  }
+
+  overtureAreasWithout(extra) {
+    return this.statements.areasWithout.all(extra);
+  }
+
   // [{ kind, row }] for a tile.
   overtureRows(x, y) {
     return this.statements.overture.all(x, y).map((r) => ({ kind: r.kind, row: JSON.parse(r.data) }));
@@ -119,7 +136,8 @@ class Store {
 
   // Replaces the rows in an area's tile range. `rows` is an async iterable of
   // { tx, ty, kind, data }. The area is listed only once all its rows are in.
-  async replaceOvertureArea(area, rows, batch = 20000) {
+  // `extras` names the later kinds of row that are among them.
+  async replaceOvertureArea(area, rows, extras = [], batch = 20000) {
     const { x0, y0, x1, y1 } = area.tiles;
     this.db.exec('BEGIN');
     this.statements.clearRows.run(x0, x1, y0, y1);
@@ -133,8 +151,28 @@ class Store {
       }
     }
     this.statements.putArea.run(area.name, area.release, x0, y0, x1, y1, count, new Date().toISOString());
+    for (const extra of extras) this.statements.putExtra.run(area.name, extra, area.release, null, new Date().toISOString());
     this.db.exec('COMMIT');
     return count;
+  }
+
+  // Adds rows of one new kind to an area already stored, replacing only that
+  // kind. The rows are gathered first and go in all at once.
+  async addOvertureExtra(area, extra, kind, rows) {
+    const { x0, y0, x1, y1 } = area.tiles;
+    const all = [];
+    for await (const r of rows) all.push(r);
+    this.db.exec('BEGIN');
+    try {
+      this.statements.clearKind.run(x0, x1, y0, y1, kind);
+      for (const r of all) this.statements.addRow.run(r.tx, r.ty, kind, r.data);
+      this.statements.putExtra.run(area.name, extra, area.release, all.length, new Date().toISOString());
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+    return all.length;
   }
 
   // Moves the old file cache (cache/tiles, cache/geocode, cache/entrances) in, once.
