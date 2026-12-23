@@ -97,7 +97,7 @@ stateDiagram-v2
 - Seeing takes distance (`NOTICE_RANGE`) and a clear line past walls and trees. Hearing takes only distance.
 - They move along `Town.find_path()`, worked out about four times a second. Without a path they head straight for the target.
 - Paths are points seen from above, even up stairs. Each floor number has its own navigation map, and `find_path()` joins them at the stairs.
-- `kind` (man or woman) and `walk` are drawn from the chunk's seed when `main.gd` spawns them. `ZombieModel.become()` then puts on the body, so `zombie.tscn` has no model of its own.
+- `kind` (man, woman, or a fat one of either) and `walk` are drawn from the chunk's seed when `main.gd` spawns them. `ZombieModel.become()` then puts on the body, so `zombie.tscn` has no model of its own.
 - `frozen` stops them while the ground under them is not built.
 - `main.gd` spawns them and removes those in chunks left behind, except chasing ones.
 
@@ -113,7 +113,7 @@ Generated files; change the script, not the output:
 
 | Script in `frontend/tools/` | Makes |
 | --- | --- |
-| `make_characters.gd`, with `model_sculptor.gd` | `player/player.glb`, `zombies/zombie.glb` (the man), `zombies/zombie_female.glb`, and their `.png`. Also the textures of what the player holds, in `guns/models/` and `items/models/` |
+| `make_characters.gd`, with `model_sculptor.gd` | `player/player.glb`, `zombies/zombie.glb` (the man), `zombie_female.glb`, `zombie_fat.glb` and `zombie_fat_female.glb` beside it, and their `.png`. Also the textures of what the player holds, in `guns/models/` and `items/models/` |
 | `make_street_objects.gd`, with `model_sculptor.gd` | `map/street/street_objects.glb` and its `.png`: one texture for every kind, so a chunk draws all its objects at once |
 | `make_cars.gd`, with `model_sculptor.gd` | `map/street/cars.glb` and its `.png`. Bodywork is grey with half its alpha, which `car.gdshader` tints with each car's color |
 | `make_furniture.gd`, with `model_sculptor.gd` | `map/houses/furniture.glb` and its `.png`. Cloth is painted pale and tinted in the game |
@@ -122,7 +122,7 @@ Generated files; change the script, not the output:
 
 Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/README.md), which is Python and not part of the game. Its `styles.py` holds the one look and the colors all guns share. The steel and wood colors match the characters' in `make_characters.gd`.
 
-`player_model.gd` and `zombie_model.gd` play the animations. Speed is matched to the feet by `WALK_LENGTH` and `RUN_LENGTH` for the player, and by `WALKS` for zombies. Both zombies share one skeleton and one set of animations, which is what lets `ragdoll.gd` work on either.
+`player_model.gd` and `zombie_model.gd` play the animations. Speed is matched to the feet by `WALK_LENGTH` and `RUN_LENGTH` for the player, and by `WALKS` for zombies. All zombies share the same bones and set of animations, which is what lets `ragdoll.gd` work on any. Fat ones have the shoulders and hips further apart.
 
 - **The player** blends from the walk into the run between walking and sprinting speed, which `player.gd` hands to the model. On the run the gun is held at the chest and comes up to shoot. Its hands are kept steady against the bounce of the hips, and `player_joints.gd` adds a slow drift that does not follow the steps.
 - **What is in hand** picks the arms. `PlayerModel.hold()` takes `Player.held` each physics step: a `Gun`, a `MeleeWeapon`, or anything else, which counts as empty hands. The last two are clips of the arms alone (`arms_melee_*`, `arms_empty_*`), laid over the same legs. A swing (`melee_swing`) is laid over the chest and arms of whatever else plays; `PlayerModel.swing_at()` says how far it is, so its pace follows the weapon. Every gun shows the one pistol model and every melee weapon the hammer, so a new shape needs a mesh in `make_characters.gd` and a choice in `hold()`.

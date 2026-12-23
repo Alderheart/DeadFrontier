@@ -46,6 +46,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 ## Zombies
 
 - They look like decaying humans, not green monsters. There are men and women, each with a model of their own, and women have less health.
+- There are fat zombies too, a man and a woman, each with more health than the standard one.
 - There are three ways of walking, and each zombie gets one at random.
 - The animations zombies have are written down in [zombies.md](zombies.md), so that a new type gets them all. Keep it up to date.
 - They see within one radius, and hear gunshots within another, larger one.
@@ -105,6 +106,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Zombies use stairs, both ways. Bullets pass over stair railings.
 - Only the floor the player is on is shown. From outside, every house still looks one floor tall.
 - A female zombie has 18 health and a male 35. She is also drawn 6% shorter.
+- A fat male has 70 health and a fat female 45: four and three hits from the M1911. One zombie in five is fat. They are as fast as the others.
 - The player starts with the M1911. It kills a male zombie in two hits and a female in one. The G19 takes three and two, but a full G19 kills more before reloading. Ammo type does nothing yet.
 - A swing is started the way a shot is, in both touch styles, and holding on swings again after each recovery. Once the strike starts, the player cannot turn until it is over, and the player walks slowly throughout.
 - Swings use the same energy bar as sprinting, which does not refill during them. A player who runs out must rest before swinging or sprinting again.
