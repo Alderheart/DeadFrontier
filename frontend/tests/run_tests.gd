@@ -3065,7 +3065,10 @@ func test_car_drive() -> void:
 ## A car on a real street, that is unlocked and has the player in it.
 func _new_driver(game: Node3D, kind := "Sedan") -> Vehicle:
 	var vehicles: Vehicles = game.vehicles
-	vehicles.spawn(kind, RandomNumberGenerator.new())
+	# A place left to chance would now and then face something solid across the street.
+	var luck := RandomNumberGenerator.new()
+	luck.seed = 1
+	vehicles.spawn(kind, luck)
 	var car: Vehicle = vehicles.all[-1]
 	car.state.unlock()
 	car.state.enter(Vehicles.ALONE)
@@ -3185,7 +3188,9 @@ func test_driving_together() -> void:
 	var link: GameLink = game.link
 	var vehicles: Vehicles = game.vehicles
 	await wait_until(func() -> bool: return server.guests[0].body != null and server.town.is_built(player.global_position))
-	check(vehicles.spawn("Sedan", RandomNumberGenerator.new()) and vehicles.all.is_empty(), "the phone asks for a car")
+	var luck := RandomNumberGenerator.new()
+	luck.seed = 1 # as in _new_driver()
+	check(vehicles.spawn("Sedan", luck) and vehicles.all.is_empty(), "the phone asks for a car")
 	check(await wait_until(func() -> bool: return vehicles.all.size() == 1) and server.vehicles.cars.size() == 1, "and the server puts it down")
 	var car: Vehicle = vehicles.all[0]
 	var theirs: Vehicle = server.vehicles.cars.values()[0]
