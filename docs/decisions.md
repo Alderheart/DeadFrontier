@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: Cars stand only on the street
+
+Cars could also have been put in driveways, on lawns and against trees. Kept wholly on the street, they cannot shut a door, block a sidewalk or grow a tree through the roof, and none of those need to know about cars. The cost is that a crashed car has never hit anything you can see.
+
+The models are painted in greys and tinted when a chunk is built, rather than made once for each color, so every car in a chunk is drawn at once from one texture.
+
 ## 2026-12-23: Furniture is drawn only in the building the player is in
 
 Every closed building is filled with darkness, so nobody can see the furniture in it. Merging it into each chunk's mesh, as street objects are, would make phones handle a whole neighbourhood of beds and chairs for nothing. `Town` makes the mesh when the player walks in. Colliders and navmesh holes are still made with the chunk, because zombies walk in closed buildings too.

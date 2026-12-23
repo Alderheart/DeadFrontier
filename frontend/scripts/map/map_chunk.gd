@@ -56,7 +56,7 @@ func start(world: WorldMap, at: Vector2i, materials: Dictionary, nav_maps: Array
 	chunk = at
 	name = "Chunk%d_%d" % [at.x, at.y]
 	_jobs = [_add_land.bind(world, materials), _add_roads.bind(world, materials), _add_trees.bind(world, materials),
-			_add_fences.bind(world), _add_street_objects.bind(world, materials), _add_crates.bind(world)]
+			_add_fences.bind(world), _add_street_objects.bind(world, materials), _add_cars.bind(world, materials), _add_crates.bind(world)]
 	for id in world.buildings_in(chunk):
 		if world.owners[id] == chunk:
 			_jobs.append(_add_building.bind(world, id))
@@ -404,6 +404,17 @@ func _add_street_objects(world: WorldMap, materials: Dictionary) -> void:
 		StreetObjects.add_solids(body, object)
 
 
+## Broken-down cars. They stop people and bullets, but zombies see over them.
+func _add_cars(world: WorldMap, materials: Dictionary) -> void:
+	var cars := world.cars_in(chunk)
+	if cars.is_empty():
+		return
+	_add_mesh("Cars", Cars.mesh_of(cars), materials.cars, true)
+	var body := _add_body("CarShapes", 1)
+	for car: Dictionary in cars:
+		Cars.add_solids(body, car)
+
+
 const FENCE_COLORS := { "fence": Color("8a6a46"), "wall": Color("8b857b"), "hedge": Color("3f5e2f") }
 
 
@@ -508,6 +519,8 @@ func _add_navigation(world: WorldMap, nav_map: RID) -> void:
 	for object: Dictionary in world.objects_near(near):
 		for outline in StreetObjects.outlines(object):
 			source.add_obstruction_outline(outline)
+	for car: Dictionary in world.cars_near(near):
+		source.add_obstruction_outline(car.outline)
 	for tree: Dictionary in world.trees_near(near):
 		source.add_obstruction_outline(WorldMap._rect_polygon(Rect2(tree.at, Vector2.ZERO).grow(WorldMap.TRUNK_RADIUS)))
 	var polygon := NavigationPolygon.new()
@@ -598,6 +611,8 @@ const MINIMAP_ROAD := Color(0.36, 0.38, 0.42)
 const MINIMAP_PATH := Color(0.42, 0.40, 0.35)
 const MINIMAP_BUILDING := Color(0.78, 0.77, 0.74)
 const MINIMAP_CRATE := Color(0.55, 0.42, 0.28)
+## Dark, to show on the road without being taken for a zombie.
+const MINIMAP_CAR := Color(0.17, 0.18, 0.21)
 const MINIMAP_TREE := Color(0.20, 0.32, 0.18)
 ## Stands out from every building color. Not orange, which at this size looks
 ## like the red of a chasing zombie.
@@ -646,6 +661,8 @@ func _add_minimap(world: WorldMap) -> void:
 	for crate in world.crates_near(WorldMap.chunk_rect(chunk)):
 		if WorldMap.chunk_of(crate.rect.get_center()) == chunk:
 			add.call(WorldMap._rect_polygon(crate.rect), MINIMAP_CRATE)
+	for car: Dictionary in world.cars_in(chunk):
+		add.call(car.outline, MINIMAP_CAR)
 	for id in world.buildings_in(chunk):
 		if world.owners[id] == chunk:
 			add.call(world.buildings[id], MINIMAP_USES.get(world.use_of(id), MINIMAP_BUILDING))
