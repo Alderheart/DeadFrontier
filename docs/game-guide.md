@@ -11,6 +11,7 @@ flowchart LR
   OFM[OpenFreeMap, Overpass, Overture] --> BE[backend<br/>server.js, overture.js]
   BE <--> DB[(SQLite<br/>store.js)]
   BE -->|/api/guns, /api/melee| P
+  P <-->|/api/players| BE
   BE -->|/api| ML[MapLoader<br/>downloads tiles]
   ML --> T[Town<br/>streams the world]
   T --> WM[WorldMap<br/>what is where]
@@ -80,6 +81,8 @@ The categories planned for weapons, and what the game lacks for them, are in [we
 
 `GunStats` asks the backend for the stats of guns and melee weapons while the map loads, and `Player.refresh_gun()` takes them over. They can arrive after the run has started, so read `player.gun` when you need it and keep no copies. Without a backend the numbers in the `.tres` file count.
 
+**Health, energy, thirst and hunger** (`Player.VITALS`) live in `player.gd`, which changes them. `PlayerRecord` sends them to the backend every five seconds and at death, and on a page load it gives back what was saved before the run starts. If the backend never answered, that run is not saved, so as not to replace values it still has. The game never waits on the backend for them during a run. The maximums and how fast thirst and hunger go come from `backend/vitals.json`. `VitalBars` draws them.
+
 What is seen of a shot is only for show: `MuzzleFlash` on the gun and a `BulletTrail` flying to where the ray hit. Both are sized by the gun's `power`, read at each shot. The hit has already counted when the trail sets off.
 
 **Melee:** a `MeleeWeapon` in hand turns the same press into a swing. `player.gd` runs it through winding up, striking and recovering (`Swing`); partway into the strike, `strike()` hits the zombies in front all at once and everything about the swing pauses for a moment. How long each part takes, the reach, the energy and what it does to a zombie are all worked out in `melee_weapon.gd` from its length, weight and damage type. A hit that does not kill calls `Zombie.stagger()`, which overrides whatever state the zombie is in until it ends. `SwingTrail` draws the streak, only for show.
@@ -133,7 +136,7 @@ Generated files; change the script, not the output:
 | `make_cars.gd`, with `model_sculptor.gd` | `map/street/cars.glb` and its `.png`. Bodywork is grey with half its alpha, which `car.gdshader` tints with each car's color |
 | `make_furniture.gd`, with `model_sculptor.gd` | `map/houses/furniture.glb` and its `.png`. Cloth is painted pale and tinted in the game |
 | `make_textures.gd` | `map/ground/*.png` and `map/trees/*.png` |
-| `make_controls.gd` | `ui/*.png`, the sticks, sprint button, slots, bag, inventory panel and the minimap's frame and marks |
+| `make_controls.gd` | `ui/*.png`, the sticks, sprint button, the icons of the player's bars, slots, bag, inventory panel and the minimap's frame and marks |
 
 Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/README.md), which is Python and not part of the game. Its `styles.py` holds the one look and the colors all guns share. The steel and wood colors match the characters' in `make_characters.gd`.
 
@@ -147,7 +150,7 @@ Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/REA
 
 ### Screen
 
-`ui/hud.tscn` holds the gun panel, hotbar, inventory, touch sticks and messages. The hotbar and inventory draw their slots with `ItemSlot`. The inventory follows fingers itself, because Godot turns only the first one into clicks and the other thumb is often on the stick. The minimap and admin menu are added by `main.gd`. The minimap's compass letters are fixed because neither it nor the camera turns. `MapChunk` makes its flat meshes, with colors whose alpha says what each thing is (road, roof, water); `ui/minimap.gdshader` reads that to pick a texture. Its frame, arrow and zombie marks come from `tools/make_controls.gd`. Add anything new that can be tapped to `touch.blockers`, or a thumb on it also moves or fires. (The gun panel has its own check in `touch_controls.gd`.)
+`ui/hud.tscn` holds the gun panel, the player's bars, hotbar, inventory, touch sticks and messages. The hotbar and inventory draw their slots with `ItemSlot`. The inventory follows fingers itself, because Godot turns only the first one into clicks and the other thumb is often on the stick. The minimap and admin menu are added by `main.gd`. The minimap's compass letters are fixed because neither it nor the camera turns. `MapChunk` makes its flat meshes, with colors whose alpha says what each thing is (road, roof, water); `ui/minimap.gdshader` reads that to pick a texture. Its frame, arrow and zombie marks come from `tools/make_controls.gd`. Add anything new that can be tapped to `touch.blockers`, or a thumb on it also moves or fires. (The gun panel has its own check in `touch_controls.gd`.)
 
 ## Backend
 
@@ -155,6 +158,7 @@ Plain Node with no packages. Routes are listed in [`backend/README.md`](../backe
 
 - `server.js`: the routes, tiles, address lookups, and marked entrances and trees.
 - `guns.json` and `melee.json`: every weapon's stats. `guns.js` and `melee.js` check them, and a mistake stops the backend from starting, so the build fails.
+- `vitals.json`: the maximums and rates of health, energy, thirst and hunger, checked by `vitals.js`. A player's own values are in SQLite, by an id their browser made up.
 - `overture.js`: runs DuckDB to cut an area out of Overture. The first visit to a new area starts this in the background, and the game goes without until it is done.
 - A kind of row added later has a name in `overture_extras`. On start, the server adds it to stored areas that lack it, in the background, and leaves their other rows alone.
 - `canopy.js`: fetches how much of a tile is under trees. Contiguous US only; elsewhere the game uses its base tree density.
@@ -194,6 +198,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | What a tile's extras hold | Both ends: `server.js`, `overture.js` or `canopy.js`, and `MapLoader` with `WorldMap.add_tile()` |
 | A gun's stats | `backend/guns.json` and its `.tres` file must agree (`test_gun_stats`). A new stat goes in `guns.js`, `Gun` and `Gun.use_stats()` |
 | A melee weapon's stats | `backend/melee.json` and its `.tres` file must agree (`test_melee_stats`). A new stat goes in `melee.js`, `MeleeWeapon` and `MeleeWeapon.use_stats()` |
+| Health, energy, thirst or hunger, or a new one | `backend/vitals.json` and the numbers in `player.gd` must agree (`test_vitals`). A new one also goes in `IDS` in `vitals.js`, `Player.VITALS` and `VitalBars.BARS`, with an icon in `make_controls.gd` |
 | The map layers read | `WorldMap.LAYERS`; layers not listed are never decoded |
 | Where the player is drawn, or the camera's angle or height | `_out_of_view()` and `MIN_SPAWN_DISTANCE` in `main.gd`, `zombie_pointer.gd`, `test_tap_to_shoot` and `test_camera_tilt` |
 | An effect that appears mid-game | Add it to `WarmUp` in `main.tscn`, or its first use stutters |
@@ -201,7 +206,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 
 ## Tests
 
-`frontend/tests/run_tests.gd` plays the real game without a screen. Map tests use one saved tile of Zelienople, Pennsylvania, so they need no network. Set `game.world` to test a map you make yourself. There are no backend tests; the build only checks that it starts.
+`frontend/tests/run_tests.gd` plays the real game without a screen. Map tests use one saved tile of Zelienople, Pennsylvania, so they need no network. Set `game.world` to test a map you make yourself. There are no backend tests; the build only checks that it starts and keeps a player's values.
 
 ## Known leftovers
 

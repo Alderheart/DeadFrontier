@@ -90,6 +90,12 @@ func _ready() -> void:
 		add_child(gun_stats)
 		gun_stats.loaded.connect(player.refresh_gun)
 		gun_stats.fetch()
+	var record := PlayerRecord.new()
+	record.name = "PlayerRecord"
+	record.player = player
+	add_child(record)
+	if not offline:
+		record.fetch()
 	if world == null and not offline:
 		world = await _load_world()
 	if world == null:
@@ -108,11 +114,11 @@ func _ready() -> void:
 	hud.set_credit(world.credit)
 	camera_rig.global_position = player.position
 	camera_rig.town = town
+	await record.begin()
 	player.set_physics_process(true)
-	player.health_changed.connect(hud.set_health)
 	player.died.connect(_on_player_died)
 	hud.restart_pressed.connect(restart)
-	hud.set_health(player.health, player.max_health)
+	hud.vital_bars.player = player
 	hud.gun_panel.player = player
 	hud.hotbar.player = player
 	hud.inventory.hotbar = hud.hotbar

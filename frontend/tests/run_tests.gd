@@ -14,7 +14,7 @@ func _run() -> void:
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_real_map",
-			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_landscape", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
 			"test_street_objects", "test_models", "test_zombie_kinds", "test_running_and_dying", "test_holding", "test_melee", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
@@ -116,9 +116,9 @@ func test_sprint() -> void:
 	await frames(20)
 	check(player.velocity.length() > player.speed * 1.5, "sprinting is faster")
 	await frames(2)
-	var bars: Hotbar = game.hud.hotbar
-	check(player.energy < player.max_energy and absf(bars.energy_bar().value - player.energy) < 1.0, "it uses energy, and the bar shows it")
-	check(bars.energy_bar().get_global_rect().end.y <= bars.health_bar().get_global_rect().position.y, "the energy bar is above the health bar")
+	var bars: VitalBars = game.hud.vital_bars
+	await process_frame
+	check(player.energy < player.max_energy and is_equal_approx(bars.filled("energy"), player.energy / player.max_energy), "it uses energy, and the bar shows it")
 	for i in 300:
 		player.global_position = Vector3.ZERO
 		await physics_frame
@@ -158,7 +158,7 @@ func test_sprint() -> void:
 	game.touch._set_touch_mode(true)
 	var screen := game.get_viewport().get_visible_rect()
 	check(screen.encloses(button.get_global_rect()), "the button is on screen")
-	for other: Control in [game.admin.open_button, game.hud.get_node("Minimap"), game.hud.gun_panel, bars]:
+	for other: Control in [game.admin.open_button, game.hud.get_node("Minimap"), game.hud.gun_panel, game.hud.hotbar, bars]:
 		check(not button.get_global_rect().intersects(other.get_global_rect()), "and clear of %s" % other.name)
 	game.touch.enabled = false
 	check(not button.is_visible_in_tree(), "it goes away with the sticks")
@@ -1603,6 +1603,69 @@ func test_items() -> void:
 	game.free()
 
 
+func test_vitals() -> void:
+	var game := await new_game()
+	var player: Player = game.player
+	var bars: VitalBars = game.hud.vital_bars
+	keep_one_zombie(game).set_physics_process(false)
+	var window := root.size
+	# A wide phone, 16:9 and a tablet.
+	for shape: Array in [[Vector2i(1170, 540), 4], [Vector2i(960, 540), 2], [Vector2i(960, 720), 2]]:
+		root.size = shape[0]
+		await process_frame
+		await process_frame
+		var rect := bars.get_global_rect()
+		var screen := game.get_viewport().get_visible_rect()
+		check(screen.encloses(rect) and absf(rect.get_center().x - screen.get_center().x) <= 1.0 and rect.position.y < 30.0, "the bars are at the top middle at %s" % shape[0])
+		check(bars.cell("energy").position.y == 0.0 and (bars.cell("thirst").position.y == 0.0) == (shape[1] == 4), "%d to a row" % shape[1])
+		for other: Control in [game.hud.gun_panel, game.admin.open_button, game.hud.get_node("Minimap")]:
+			check(not rect.intersects(other.get_global_rect()), "clear of %s" % other.name)
+	root.size = window
+
+	player.use_vitals({}, {})
+	player.take_damage(10.0)
+	check(is_equal_approx(bars.filled("health"), 0.9), "the health bar shows a hit")
+	await frames(60 * 6)
+	check(absf(player.max_thirst - player.thirst - player.thirst_loss / 10.0) < 0.02, "thirst runs down with time")
+	check(absf(player.max_hunger - player.hunger - player.hunger_loss / 10.0) < 0.02, "and so does hunger")
+	check(player.thirst < player.hunger and bars.filled("thirst") < 1.0, "thirst faster")
+	player.thirst = 0.001
+	player.hunger = 0.001
+	var health := player.health
+	await frames(60)
+	check(player.thirst == 0.0 and player.hunger == 0.0 and player.health == health, "running out does no harm for now")
+
+	# The backend's file is outside the project, but beside it in the repository.
+	var rules: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../backend/vitals.json")))
+	for id in Player.VITALS:
+		check(rules[id].max == player.get("max_" + id), "the game and the backend agree on the most %s" % id)
+	check(rules.thirst.loss_per_minute == player.thirst_loss and rules.hunger.loss_per_minute == player.hunger_loss, "and on how fast thirst and hunger go")
+
+	var record := PlayerRecord.new()
+	record.player = player
+	game.add_child(record)
+	var kept_rules := PlayerRecord._rules
+	PlayerRecord._has_begun = false
+	rules.hunger.max = 50
+	record.read(JSON.stringify({ "vitals": rules, "saved": { "health": 40, "energy": 30, "thirst": 20, "hunger": 80 } }))
+	await record.begin()
+	check(player.vitals() == { "health": 40.0, "energy": 30.0, "thirst": 20.0, "hunger": 50.0 }, "a page load carries on from what was saved, within the limits")
+	player.died.disconnect(record.save)
+	await record.begin()
+	check(player.health == 100.0 and player.thirst == 100.0 and player.hunger == 50.0, "the next run starts full")
+	player.died.disconnect(record.save)
+	PlayerRecord._has_begun = false
+	record.read(JSON.stringify({ "vitals": rules, "saved": { "health": 0, "energy": 30, "thirst": 20, "hunger": 10 } }))
+	await record.begin()
+	check(player.health == 100.0 and player.thirst == 100.0, "and so does a page load after dying")
+	player.died.disconnect(record.save)
+	record.read("<html>")
+	await record.begin()
+	check(player.health == 100.0, "a broken answer is ignored")
+	PlayerRecord._rules = kept_rules
+	game.free()
+
+
 func test_shot_effects() -> void:
 	var game := await new_game()
 	var player: Player = game.player
@@ -1835,7 +1898,7 @@ func test_zombies_fill_the_map() -> void:
 	check(in_chunk.call() == before, "and filled again on the way back (%d)" % before)
 	game.free()
 
-	# The hotbar: two weapons, four items, the gun in the first, health above.
+	# The hotbar: two weapons, four items, the gun in the first.
 	game = await new_game()
 	var bar: Hotbar = game.hud.hotbar
 	await frames(1)
@@ -1843,11 +1906,8 @@ func test_zombies_fill_the_map() -> void:
 	var places := bar._slots.map(func(s: ItemSlot) -> Vector2: return s.position)
 	check(places[1].x == places[0].x and places[1].y > places[0].y, "the two weapons are one above the other")
 	check(places[2].x > places[0].x and places[2].y == places[0].y and places[3].y == places[2].y and places[4].x == places[2].x and places[5] == Vector2(places[3].x, places[1].y), "with the items two by two on their right")
-	check(bar.health_bar().get_global_rect().end.y <= bar._slots[0].get_global_rect().position.y, "the health bar sits above the slots")
 	var screen := game.get_viewport().get_visible_rect()
 	check(absf(bar.get_global_rect().get_center().x - screen.get_center().x) < 2.0 and screen.end.y - bar.get_global_rect().end.y < 20.0, "at the bottom middle")
-	game.player.take_damage(10.0)
-	check(bar.health_bar().value == game.player.health, "it shows the player's health")
 	var key := InputEventKey.new()
 	key.physical_keycode = KEY_2
 	key.pressed = true
