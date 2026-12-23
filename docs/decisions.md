@@ -4,6 +4,22 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: The body turns after the aim, not with it
+
+Turning the player itself slowly would have smoothed the model, but made shots miss while it came round. Only the model turns over time, and shots stay exact. Steps for turning on the spot are worked out as it plays rather than made as clips, because a turn can be any size and can change halfway.
+
+## 2026-12-23: Gun stats come from the backend, with a copy in the game
+
+Mark wanted a gun object in the backend that serves stats to the game. They are in a file, `backend/guns.json`, not in SQLite: they are part of the game's design, so changes should be reviewed and undone like code, and the live database is not rebuilt by a new version. The game keeps a copy for playing without the backend and for tests, and a test fails when the two differ.
+
+`power` (1 to 10) replaced `knockback` in meters a second, which nobody could judge by eye. Fire rate, reload time and hearing range stay in the game only, because Mark's list does not have them.
+
+## 2026-12-22: Street objects stand at the kerb, not where they are mapped
+
+The data marks lights, stop signs and crosswalks as points on the middle of the road, one for a junction or one for each way in. `StreetObjects` finds the junctions and puts one light at the kerb for each way in, facing the drivers. Hydrants, lamps and mailboxes near a street move into the grass beside it, because our sidewalks are moved too. An object with no room is left out. Traffic is taken to keep right everywhere, so in left-hand countries they stand on the wrong side.
+
+Many real stop signs, street lights and hydrants are not in the data, and we do not fill them in.
+
 ## 2026-12-22: AI prepares gun pictures, code draws the pixels
 
 Mark asked for a tool that mixes AI and code to turn real photos of guns into stylized pixel art. Asking an image model for finished pixel art often gives uneven pixels, stray colors and a different look each time, which is wrong for a set of many guns. So AI only cuts the gun out and, in some styles, repaints it more simply. Code then places every pixel from one fixed set of colors.
@@ -102,6 +118,8 @@ Upper floors did not change this: each floor number has a flat map of its own, a
 ## 2026-12-21: One reused bullet trail, and effects warmed up at the start
 
 Shooting stuttered. The browser was compiling the trail's shader on the first shot, and every shot built a new mesh. Any effect that first appears mid-game must be added to `WarmUp` in `scenes/main.tscn`.
+
+2026-12-23: now a few reused trails, because each one flies and several can be in the air at once. The rest still holds.
 
 ## 2026-12-21: GDScript, not C#
 

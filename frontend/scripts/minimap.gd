@@ -66,7 +66,8 @@ func _draw() -> void:
 			draw_rect(Rect2(at - Vector2(2.5, 2.5), Vector2(5, 5)),
 					ZOMBIE_AWAKE if zombie.state != Zombie.State.IDLE else ZOMBIE_IDLE)
 	# The player, as an arrow pointing where they face.
-	var facing := Vector2(-player.global_basis.z.x, -player.global_basis.z.z).normalized()
+	var way: Vector3 = player.model.facing()
+	var facing := Vector2(way.x, way.z).normalized()
 	if facing == Vector2.ZERO:
 		facing = Vector2.UP
 	var middle := size / 2.0

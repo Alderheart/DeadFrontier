@@ -20,6 +20,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Ground textures tile without showing it.** Tiles blend into each other and are turned all four ways to hide the repeat.
 - **Sidewalks are slabs that follow the sidewalk** and turn with it, not a grid laid over the map.
 - Tree leaves and trunks are textured too.
+- When the player changes direction, the body turns there with moving legs. It never snaps round.
 - **Guns are stylized pixel art made from real photos**, with our own tool that mixes AI and code ([`tools/gun-art/`](../tools/gun-art/README.md)). There will be many, so they must look like one set. Mark picked the look: repainted by AI, at a resolution halfway between the 96 and 56 pixel wide tests (`painted-medium`).
 - The player has walking, running and dying animations, and always holds a gun pose for now.
 - Trees vary in kind, height and size, and are put together from parts that can be mixed and matched.
@@ -28,7 +29,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 ## Map
 
 - Streets, buildings, parks and water come from real map data.
-- **Never invent fences.** Draw one only where the map data has it.
+- **Never invent fences.** Draw one only where the map data has it. The same goes for traffic lights, stop signs, crosswalks and other street objects.
 - Doors go where the map data suggests: a marked entrance, then the end of a driveway or path, then the side facing the street.
 - Sidewalks must not sit right up against the houses.
 - Trees grow on ordinary streets as well as in parks. Use mapped trees where there are any. How many grow follows map data on real tree cover.
@@ -42,6 +43,12 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - They see within one radius, and hear gunshots within another, larger one.
 - They ragdoll when they die, and stop being physics objects once they lie still, to keep the game fast.
 - How hard a body is thrown depends on the weapon (a pistol less than a shotgun) and is adjustable.
+
+## Guns
+
+- The backend holds each gun's stats and serves them to the game: name, type, damage, magazine size, power and ammo type.
+- Power goes from 1 to 10. It is how hard a shot knocks zombies back, and also how big the muzzle flash is and how thick the bullet trail is. The trail varies only slightly: none may look thick.
+- A shot has two parts: a muzzle flash at the gun, and a trail that flies ahead as a short moving line. The trail is not a ray across the screen, and not a physics object.
 
 ## Screen
 
@@ -77,10 +84,12 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Ammo is unlimited; reloading only costs time. An empty hotbar slot cannot fire.
 - Zombies use stairs, both ways. Bullets pass over stair railings.
 - Only the floor the player is on is shown. From outside, every house still looks one floor tall.
+- The pistol has power 3, which throws bodies as hard as before power existed, and takes 9mm. Ammo type does nothing yet.
 - Shops and other big buildings stay one open room for now. Mark asked for houses first.
 - Areas you leave are emptied of zombies and filled again when you return.
 - The pick-one-of-three upgrades went when waves did. They could come back in another form.
 - The restart screen appears 1.3 seconds after the player dies, once the body is down. R restarts at once.
+- Turning right round takes about a quarter of a second, and less while shooting. A shot goes where the player aims at once, even if the body is still turning.
 - Sprinting pulls the gun in to the chest until the player shoots.
 - Bodies stay for 20 seconds and then sink away, with at most 20 lying about.
 - "Clear zombies" in the Admin menu leaves no bodies.

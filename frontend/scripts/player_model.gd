@@ -1,7 +1,11 @@
 class_name PlayerModel
 extends Node3D
-## Animates the player's body: the aim stays ahead while the legs walk or run
-## whichever way the player moves. The parent sets `velocity`.
+## Animates the player's body. The player itself faces its aim at once, so shots
+## are exact; the body here turns after it over time. The hips and the chest turn
+## separately, and the legs walk or run whichever way the player moves.
+##
+## The scene makes this node top level, so it does not turn with the player. It
+## follows the player's place each physics step instead.
 
 ## How far one loop of the walk carries the body, in meters. The feet are
 ## planted for 0.32 of the loop and pass over 0.8 m, drawn 1.1 times life size.
@@ -10,8 +14,24 @@ const WALK_LENGTH := 0.8 / 0.32 * 1.1
 const RUN_LENGTH := 0.96 / 0.25 * 1.1
 ## At and above this speed the walk is played in full; below, it eases into standing.
 const FULL_WALK_SPEED := 2.0
-## How fast the legs follow a change of direction.
-const TURN_SPEED := 14.0
+## How fast the legs follow a change of speed.
+const STRIDE_SPEED := 14.0
+## How quickly the hips and the chest turn: higher is quicker. They speed up and
+## slow down smoothly, and are most of the way round after 4 / this many seconds.
+## The chest leads. Both hurry when the gun has to point somewhere.
+const HIPS_TURN := 13.0
+const CHEST_TURN := 18.0
+const HIPS_TURN_AIMING := 28.0
+const CHEST_TURN_AIMING := 45.0
+## The chest turns at most this far from the hips, in radians.
+const MAX_TWIST := 1.2
+## Standing, the hips and feet stay put until the aim is this far round.
+const PLANTED_TWIST := 0.6
+## Slower than this, in meters a second, the player counts as standing.
+const STANDING_SPEED := 0.4
+## Radians of lean for each radian a second of turning on the move, and the most.
+const LEAN := 0.018
+const MAX_LEAN := 0.16
 ## How fast the gun comes up to shoot while running, and goes back to the chest.
 const RAISE_SPEED := 30.0
 const LOWER_SPEED := 7.0
@@ -28,17 +48,33 @@ var walk_speed := 1.0
 var run_speed := 2.0
 ## True while shooting, which brings the gun up on the run.
 var aiming := false
-var _shown := Vector2.ZERO
+## True when the gun follows a mouse, so the chest must keep up with it.
+var tracking := false
 var _aim := 0.0
 var _dying := -1.0
+var _fall_from := 0.0
 var _fall_turn := 0.0
+## Which way the hips and chest face in the world, in radians, and how fast they
+## turn. They are not wrapped, so that a turn never flips to the other way round.
+var _hips := 0.0
+var _hips_speed := 0.0
+var _chest := 0.0
+var _chest_speed := 0.0
+var _turning := false
+var _moving := Vector3.ZERO
 var _fall_slope := 0.0
 var _tree := AnimationTree.new()
+var _joints := PlayerJoints.new()
 
+@onready var _player: Node3D = get_parent()
 @onready var _gun: MeshInstance3D = $Model/Skeleton3D/Pistol
 
 
 func _ready() -> void:
+	$Model/Skeleton3D.add_child(_joints)
+	_hips = _player.global_rotation.y
+	_chest = _hips
+	_place()
 	var root := AnimationNodeBlendTree.new()
 	for gait: String in ["walk", "run", "run_aim"]:
 		root.add_node(gait, _ways(gait))
@@ -69,15 +105,66 @@ func _ready() -> void:
 	_tree.set("parameters/state/transition_request", "alive")
 
 
+## Runs right after the player's own step, since parents go first.
+func _physics_process(delta: float) -> void:
+	if _dying >= 0.0:
+		return
+	var standing := velocity.length() < STANDING_SPEED
+	var hurry := aiming or tracking
+	# The aim as an angle within half a turn of the hips, so both go the short way.
+	var aim := _hips + wrapf(_player.global_rotation.y - _hips, -PI, PI)
+	if absf(aim - _hips) > PLANTED_TWIST:
+		_turning = true
+	elif absf(aim - _hips) < 0.03:
+		_turning = false
+	var hips_goal := aim if _turning or not standing else _hips
+	var hips := _ease_turn(_hips, _hips_speed, hips_goal, HIPS_TURN_AIMING if hurry else HIPS_TURN, delta)
+	_hips = hips.x
+	_hips_speed = hips.y
+	var chest := _ease_turn(_chest, _chest_speed, aim, CHEST_TURN_AIMING if hurry else CHEST_TURN, delta)
+	_chest = clampf(chest.x, _hips - MAX_TWIST, _hips + MAX_TWIST)
+	_chest_speed = chest.y
+	_joints.twist = _chest - _hips
+	_joints.standing = standing
+	var lean := 0.0 if standing or aiming else clampf(_hips_speed * LEAN, -MAX_LEAN, MAX_LEAN)
+	_joints.lean = lerpf(_joints.lean, lean, 1.0 - exp(-10.0 * delta))
+	_place()
+
+
+## Eases an angle towards `goal` without overshooting: a critically damped
+## spring. Returns the new angle and its speed.
+static func _ease_turn(angle: float, speed: float, goal: float, quickness: float, delta: float) -> Vector2:
+	var off := angle - goal
+	var push := (speed + quickness * off) * delta
+	var fade := exp(-quickness * delta)
+	return Vector2(goal + (off + push) * fade, (speed - quickness * push) * fade)
+
+
+func _place() -> void:
+	var jumped := global_position.distance_to(_player.global_position) > 1.0
+	global_position = _player.global_position
+	rotation = Vector3(0, _hips, 0)
+	if jumped:
+		reset_physics_interpolation()
+
+
+## The way the chest and gun point, level with the ground.
+func facing() -> Vector3:
+	return Vector3.FORWARD.rotated(Vector3.UP, _chest)
+
+
 func _process(delta: float) -> void:
 	if _dying >= 0.0:
 		_topple(delta)
 		return
-	var local := velocity * global_basis.orthonormalized()
-	_shown = _shown.lerp(Vector2(local.x, -local.z), 1.0 - exp(-TURN_SPEED * delta))
+	# Smoothed in the world and then seen from the hips, so that turning swings the
+	# legs from one way of stepping to the next.
+	_moving = _moving.lerp(velocity, 1.0 - exp(-STRIDE_SPEED * delta))
+	var local := _moving.rotated(Vector3.UP, -_hips)
+	var shown := Vector2(local.x, -local.z)
 	_aim = lerpf(_aim, float(aiming), 1.0 - exp(-(RAISE_SPEED if aiming else LOWER_SPEED) * delta))
-	var speed := _shown.length()
-	var way := _shown.normalized() * minf(speed / FULL_WALK_SPEED, 1.0)
+	var speed := shown.length()
+	var way := shown.normalized() * minf(speed / FULL_WALK_SPEED, 1.0)
 	var running := clampf(inverse_lerp(walk_speed, run_speed, speed), 0.0, 1.0)
 	for gait: String in ["walk", "run", "run_aim"]:
 		_tree.set("parameters/%s/blend_position" % gait, way)
@@ -91,10 +178,12 @@ func show_gun(shown: bool) -> void:
 
 
 ## Plays the death. The body ends up face down, `turn` radians round from where
-## it faced, on ground that rises by `slope` radians that way.
+## the hips faced, on ground that rises by `slope` radians that way.
 func die(turn: float, slope: float) -> void:
 	_dying = 0.0
+	_fall_from = _hips
 	_fall_turn = turn
+	_joints.standing = false
 	_fall_slope = slope
 	# From here on it is moved every drawn frame, so physics must not smooth it again.
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -105,7 +194,10 @@ func die(turn: float, slope: float) -> void:
 ## slope as it goes down.
 func _topple(delta: float) -> void:
 	_dying += delta
-	rotation.y = _fall_turn * smoothstep(0.0, TOPPLE_END, _dying)
+	rotation.y = _fall_from + _fall_turn * smoothstep(0.0, TOPPLE_END, _dying)
+	var straighten := 1.0 - exp(-12.0 * delta)
+	_joints.twist = lerpf(_joints.twist, 0.0, straighten)
+	_joints.lean = lerpf(_joints.lean, 0.0, straighten)
 	rotation.x = _fall_slope * smoothstep(TOPPLE_START, TOPPLE_END, _dying)
 	if _dying >= DYING_TIME:
 		set_process(false)

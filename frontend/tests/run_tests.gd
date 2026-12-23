@@ -14,9 +14,9 @@ func _run() -> void:
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
-			"test_streaming", "test_admin_menu", "test_magazine", "test_landscape", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_magazine", "test_shot_effects", "test_gun_stats", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
-			"test_models", "test_running_and_dying", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees"]:
+			"test_street_objects", "test_models", "test_running_and_dying", "test_turning", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -656,6 +656,72 @@ func test_overture() -> void:
 	await game_with_fences_check(world)
 
 
+func test_street_objects() -> void:
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
+	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/zelienople_street_objects.json"))
+	var world := WorldMap.new(40.7925, -80.1364)
+	# One of each kind the real tile lacks, and a lamp marked in the middle of Main Street.
+	var spot := func(x: float, y: float) -> Array:
+		var at := world.to_lat_lon(Vector2(x, y))
+		return [at.y, at.x]
+	rows.append_array([{ "cl": "street_lamp", "c": spot.call(4.0, 20.0) }, { "cl": "fire_hydrant", "c": spot.call(18.0, 60.0) },
+			{ "cl": "post_box", "c": spot.call(20.0, 52.0) }, { "cl": "bus_stop", "sh": 1, "c": spot.call(-14.0, 25.0) }])
+	await world.add_tile(Vector2i(4544, 6155), tile, null, [], { "available": true, "street": rows })
+	world.fixed = true
+	var objects := []
+	var crossings := []
+	for chunk: Vector2i in world._chunk_objects:
+		objects.append_array(world.objects_in(chunk))
+	for chunk: Vector2i in world._chunk_crossings:
+		crossings.append_array(world.crossings_in(chunk))
+	var of := func(kind: String) -> Array: return objects.filter(func(o: Dictionary) -> bool: return o.kind == kind)
+	check(StreetObjects.SOLIDS.keys().all(func(kind: String) -> bool: return not of.call(kind).is_empty()), "every kind of street object is placed")
+	check(crossings.size() >= 10, "crosswalks are painted (%d)" % crossings.size())
+	var streets := []
+	for chunk: Vector2i in world._chunk_roads:
+		streets.append_array(world.roads_in(chunk).filter(func(road: Dictionary) -> bool: return not road.footpath))
+	var on_road := func(at: Vector2) -> bool:
+		return streets.any(func(road: Dictionary) -> bool:
+			for i in range(1, road.points.size()):
+				if at.distance_to(Geometry2D.get_closest_point_to_segment(at, road.points[i - 1], road.points[i])) < road.width / 2.0:
+					return true
+			return false)
+	check(not objects.any(func(o: Dictionary) -> bool: return on_road.call(o.at)), "none stands on a road")
+	check(not objects.any(func(o: Dictionary) -> bool: return world.building_at(o.at, 0.2) >= 0), "or in a wall")
+	check(crossings.all(func(c: Dictionary) -> bool: return on_road.call(c.at)), "crosswalks are all on roads")
+	# The lights where Main Street crosses: one for each way in, facing it.
+	var junction := Vector2(-0.5, -12.5)
+	var lights: Array = of.call("TrafficLight").filter(func(o: Dictionary) -> bool: return o.at.distance_to(junction) < 25.0)
+	check(lights.size() == 4, "a junction with one marked point gets a light for each of its four ways in (%d)" % lights.size())
+	check(lights.all(func(o: Dictionary) -> bool: return Vector2(0, -1).rotated(-o.turn).dot(o.at - junction) > 5.0), "and they face the drivers coming in")
+	var trees := world.trees_near(Rect2(junction, Vector2.ZERO).grow(150.0))
+	check(not trees.any(func(t: Dictionary) -> bool: return world._near_object(t.at, 0.6)), "trees leave room for them")
+	var hidden := objects.filter(func(o: Dictionary) -> bool:
+		return not StreetObjects.LOW.has(o.kind) and world.trees_near(Rect2(o.at, Vector2.ZERO).grow(8.0)).any(func(t: Dictionary) -> bool:
+			return t.at.distance_to(o.at) < t.radius))
+	check(hidden.is_empty(), "and no crown hides a sign or light (%d)" % hidden.size())
+	var bare := await fixture_world()
+	check(bare._chunk_objects.is_empty() and bare._chunk_crossings.is_empty(), "without data, none are made up")
+
+	var game := await new_game(7, world)
+	var light: Dictionary = lights[0]
+	var body: Node = game.town.chunks[WorldMap.chunk_of(light.at)].get_node("StreetObjectShapes")
+	check(body.get_child_count() > 0 and game.town.chunks[WorldMap.chunk_of(light.at)].has_node("StreetObjects"), "chunks draw them and make them solid")
+	var middle := Vector3(light.at.x, 1.0, light.at.y)
+	var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
+	var ray := func(mask: int) -> Dictionary:
+		return space.intersect_ray(PhysicsRayQueryParameters3D.create(middle + Vector3(1.5, 0, 0), middle, mask))
+	check(not ray.call(game.player.collision_mask).is_empty(), "they stop the player")
+	check(ray.call(Player.HIT_MASK).is_empty(), "but not bullets")
+	var path: PackedVector2Array = game.town.find_path(Vector3(light.at.x - 2.0, 0, light.at.y), Vector3(light.at.x + 2.0, 0, light.at.y))
+	var nearest := INF
+	for i in range(1, path.size()):
+		nearest = minf(nearest, light.at.distance_to(Geometry2D.get_closest_point_to_segment(light.at, path[i - 1], path[i])))
+	check(path.size() > 2 and nearest > 0.5, "and zombies walk around them (%.1f m)" % nearest)
+	game.free()
+
+
 func game_with_fences_check(world: WorldMap) -> void:
 	var game := await new_game(7, world)
 	var town: Town = game.town
@@ -1005,6 +1071,42 @@ func test_admin_menu() -> void:
 	game.free()
 
 
+func test_shot_effects() -> void:
+	var game := await new_game()
+	var player: Player = game.player
+	var trail: BulletTrail = player._trails[0]
+	player.gun = player.gun.duplicate()
+	player.gun.power = 1.0
+	# Level and clear of the yard, so that nothing cuts the flight short.
+	player.global_position = Vector3(0, 50, 0)
+	player.set_physics_process(false)
+	player.shoot()
+	var way := -player.global_basis.z
+	var weak_flash := player.muzzle_flash.scale.x
+	var weak_trail := trail.scale.x
+	check(player.muzzle_flash.visible and trail.visible, "a shot flashes and sends off a trail")
+	await process_frame
+	await process_frame
+	var before := trail.global_position
+	await process_frame
+	await process_frame
+	var moved := trail.global_position - before
+	check(moved.dot(way) > 1.0 and moved.length() < 6.0, "the trail flies ahead (%.1f m in two frames)" % moved.dot(way))
+	check(trail.scale.z < BulletTrail.LENGTH + 0.01, "it is a short line, not a ray")
+	await frames(6)
+	await process_frame
+	check(not player.muzzle_flash.visible and trail.visible, "the flash is over before the trail lands")
+	await frames(20)
+	await process_frame
+	check(not trail.visible, "the trail goes away")
+	player.gun.power = 10.0
+	player.shoot()
+	var strong: BulletTrail = player._trails[1]
+	check(player.muzzle_flash.scale.x > weak_flash * 2.0, "more power makes a much bigger flash")
+	check(strong.scale.x > weak_trail and strong.scale.x < weak_trail * 2.0, "and a slightly thicker trail")
+	game.free()
+
+
 func test_magazine() -> void:
 	var game := await new_game()
 	var player: Player = game.player
@@ -1014,10 +1116,7 @@ func test_magazine() -> void:
 	Input.action_press("shoot")
 	await frames(2)
 	Input.action_release("shoot")
-	check(player.tracer.visible, "a shot draws a tracer")
 	await frames(6)
-	await process_frame
-	check(not player.tracer.visible, "the tracer goes away")
 	check(player.ammo == 11 and panel.ammo.text == "11 / 12", "a shot uses one round")
 	Input.action_press("reload")
 	await frames(2)
@@ -1041,6 +1140,46 @@ func test_magazine() -> void:
 	touch(0, Vector2.ZERO, false)
 	await frames(2) # deliver the release here, or the next test's game gets it
 	game.free()
+
+
+func test_gun_stats() -> void:
+	# The backend's own file, so the copies the game falls back on cannot drift from it.
+	var guns: Array = JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../backend/guns.json")))
+	var ids := []
+	for stats: Dictionary in guns:
+		ids.append(stats.id)
+		var path := "res://guns/%s.tres" % stats.id
+		check(ResourceLoader.exists(path), "the backend's %s is in the game" % stats.id)
+		if ResourceLoader.exists(path):
+			var gun: Gun = load(path)
+			for key: String in stats:
+				check(gun.get(key) == stats[key], "its %s is the same in both (%s, %s)" % [key, gun.get(key), stats[key]])
+	for file in ResourceLoader.list_directory("res://guns"):
+		if file.ends_with(".tres"):
+			check(ids.has(file.get_basename()), "the game's %s is in the backend" % file.get_basename())
+
+	var game := await new_game()
+	var player: Player = game.player
+	check(is_equal_approx(player.gun.knockback(), 5.0), "the pistol throws bodies at 5 m/s")
+	var served := GunStats.new()
+	game.add_child(served)
+	served.loaded.connect(player.refresh_gun)
+	served.read("<html>Bad gateway</html>")
+	check(player.gun.damage == 15.0 and player.ammo == 12, "a broken answer changes nothing")
+	served.read('{"guns": [{"id": "pistol", "name": "Test gun", "type": "rifle", "damage": 40, "magazine_size": 20, "power": 6, "ammo_type": ".308"}]}')
+	await process_frame
+	await process_frame # the first one comes before the panel redraws
+	var gun := player.gun
+	check(gun.name == "Test gun" and gun.type == "rifle" and gun.damage == 40.0 and gun.power == 6.0 and gun.ammo_type == ".308", "the backend's stats are used")
+	check(game.hud.gun_panel.ammo.text == "20 / 20", "a full magazine stays full at its new size")
+	player.ammo = 15
+	served.read('{"guns": [{"id": "pistol", "damage": -5, "magazine_size": 10, "power": 99}]}')
+	check(player.ammo == 10 and gun.damage == 40.0 and gun.power == 10.0, "a smaller magazine holds less, and senseless numbers are not used")
+	game.free()
+	game = await new_game()
+	check(game.player.gun.magazine_size == 10 and game.player.ammo == 10, "the next run starts with them")
+	game.free()
+	GunStats._by_id = {}
 
 
 func test_landscape() -> void:
@@ -1444,13 +1583,78 @@ func test_running_and_dying() -> void:
 	game.free()
 
 
+## Degrees between where the player's gun points and `way`.
+func gun_off(player: Player, way: Vector3) -> float:
+	return rad_to_deg(player.model.facing().angle_to(way))
+
+
+func test_turning() -> void:
+	var game := await new_game()
+	var player: Player = game.player
+	game._clear_zombies()
+	player.touch_mode = true
+	player.move_stick = Vector2.UP
+	await frames(60)
+	check(gun_off(player, Vector3.FORWARD) < 3.0, "the body faces the way it walks")
+	# Turn right round, as a thumb flicked across the stick does.
+	player.move_stick = Vector2.DOWN
+	var biggest := 0.0
+	var before := player.model.facing()
+	var took := 0
+	for i in 60:
+		await physics_frame
+		biggest = maxf(biggest, rad_to_deg(before.angle_to(player.model.facing())))
+		before = player.model.facing()
+		if took == 0 and gun_off(player, Vector3.BACK) < 10.0:
+			took = i
+	check(biggest < 30.0, "turning round takes many small turns (%.0f degrees at most)" % biggest)
+	check(took >= 9 and took <= 30, "and about a third of a second (%.2f s)" % (took / 60.0))
+	player.move_stick = Vector2.ZERO
+	await frames(30)
+
+	# Standing still, the feet step round under the body.
+	var joints: PlayerJoints = player.model._joints
+	var steps := joints.steps
+	await frames(30)
+	check(joints.steps == steps, "standing still, the feet stay planted")
+	player.can_fire = false
+	player.aim_stick = Vector2.UP
+	await frames(60)
+	check(joints.steps >= steps + 2, "turning on the spot takes steps (%d)" % (joints.steps - steps))
+	check(gun_off(player, Vector3.FORWARD) < 3.0, "and ends facing the aim")
+	player.can_fire = true
+
+	# Shots go where the player aims at once, and the gun gets there right after.
+	var zombie_at := player.global_position + Vector3(4, 0, 0)
+	game._spawn_zombie(zombie_at, RandomNumberGenerator.new())
+	var zombie: Zombie = get_nodes_in_group("zombies")[-1]
+	zombie.set_physics_process(false)
+	zombie.max_health = 1.0e6
+	zombie.health = 1.0e6
+	for running: bool in [false, true]:
+		player.aim_stick = Vector2.ZERO
+		player.move_stick = Vector2.LEFT if running else Vector2.ZERO
+		player.sprint_held = running
+		await frames(40)
+		var from := player.global_position
+		zombie.global_position = from + Vector3(4, 0, 0)
+		var health := zombie.health
+		player.ammo = 12
+		player.aim_stick = Vector2.RIGHT
+		await frames(2)
+		check(zombie.health < health, "the first shot hits before the body has turned%s" % (", running the other way" if running else ""))
+		await frames(9)
+		check(gun_off(player, Vector3.RIGHT) < 15.0, "and the gun points there soon after (%.0f degrees off)" % gun_off(player, Vector3.RIGHT))
+	game.free()
+
+
 ## Spawns a zombie at a spot and kills it with a shot from the player's gun.
-func shoot_dead(game: Node3D, at: Vector3, knockback: float) -> Ragdoll:
+func shoot_dead(game: Node3D, at: Vector3, power: float) -> Ragdoll:
 	game._spawn_zombie(at, RandomNumberGenerator.new())
 	var zombie: Zombie = get_nodes_in_group("zombies")[-1]
 	await frames(2)
 	zombie.health = 1.0
-	game.player.gun.knockback = knockback
+	game.player.gun.power = power
 	game.player.aim_at(at)
 	game.player.shoot()
 	return get_nodes_in_group("ragdolls")[-1]
@@ -1474,9 +1678,9 @@ func test_ragdolls() -> void:
 		zombie.free()
 	seed(5)
 	var thrown := {}
-	for knockback: float in [5.0, 12.0]:
+	for power: float in [3.0, 7.0]:
 		var from := Vector3(0, 0, -4)
-		var ragdoll := await shoot_dead(game, from, knockback)
+		var ragdoll := await shoot_dead(game, from, power)
 		check(ragdoll.falling and bodies_in(ragdoll) > 10, "a killed zombie becomes a physics body")
 		check(get_nodes_of_type(game).all(func(z: Zombie) -> bool: return z.is_queued_for_deletion()), "and is no longer a zombie")
 		var waited := 0
@@ -1484,19 +1688,19 @@ func test_ragdolls() -> void:
 			await frames(1)
 			waited += 1
 		await frames(2)
-		print("     thrown at %s m/s, it lay still after %.1f s" % [knockback, waited / 60.0])
+		print("     thrown with power %d, it lay still after %.1f s" % [power, waited / 60.0])
 		check(not ragdoll.falling and bodies_in(ragdoll) == 0, "once still, nothing of it is physical")
 		var lies := ragdoll.lies_at()
 		check(lies.y > 0.0 and lies.y < 0.45, "it lies on the ground (%.2f m up)" % lies.y)
-		thrown[knockback] = from.z - lies.z
+		thrown[power] = from.z - lies.z
 		ragdoll.free()
-	check(thrown[12.0] > thrown[5.0] + 1.0, "more knockback throws it further (%.1f m, %.1f m)" % [thrown[5.0], thrown[12.0]])
+	check(thrown[7.0] > thrown[3.0] + 1.0, "more power throws it further (%.1f m, %.1f m)" % [thrown[3.0], thrown[7.0]])
 
 	# Hard against the front wall of the house, which is at z = -8.
 	var town: Town = game.town
 	var wall := Vector3(-6, 0, -7.3)
 	game.player.global_position = wall + Vector3(0, 0, 4)
-	var stopped := await shoot_dead(game, wall, 20.0)
+	var stopped := await shoot_dead(game, wall, 10.0)
 	await frames(120)
 	check(town.building_at(stopped.lies_at()) < 0, "walls stop a body (%s, thrown from %s)" % [stopped.lies_at(), wall])
 

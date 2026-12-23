@@ -5,11 +5,14 @@
 
 [resource]
 script = ExtResource("1")
+id = "pistol"
 name = "Pistol"
-icon = ExtResource("2")
+type = "pistol"
 damage = 15.0
-fire_interval = 0.22
 magazine_size = 12
+power = 3.0
+ammo_type = "9mm"
+icon = ExtResource("2")
+fire_interval = 0.22
 reload_time = 1.2
 hearing_range = 25.0
-knockback = 5.0

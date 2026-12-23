@@ -10,6 +10,7 @@ You are dropped on a real street. The map streams in around you from OpenStreetM
 flowchart LR
   OFM[OpenFreeMap, Overpass, Overture] --> BE[backend<br/>server.js, overture.js]
   BE <--> DB[(SQLite<br/>store.js)]
+  BE -->|/api/guns| P
   BE -->|/api| ML[MapLoader<br/>downloads tiles]
   ML --> T[Town<br/>streams the world]
   T --> WM[WorldMap<br/>what is where]
@@ -39,6 +40,7 @@ Everything random comes from `run_seed`. Each chunk's zombies are seeded by the 
 | `VectorTile` | Decodes a tile |
 | `WorldMap` | Knows what is where: buildings, doors, roads, water, trees, fences. No nodes and no drawing |
 | `HousePlan` | Lays out one house: rooms, inner walls and stairs on each floor. The rules it follows are in `HouseRules` |
+| `StreetObjects` | Turns the map's points for traffic lights, stop signs, crosswalks, benches and so on into objects at the kerb, a tile at a time |
 | `TreeKit` | Builds trees from parts. A kind of tree is a recipe in `SPECIES`, and `MIX` says which kinds grow where |
 | `MapChunk` | Builds one 64 m square of it: meshes, colliders, navmeshes, minimap |
 | `Town` | Decides which chunks exist, reads tiles, darkens buildings, finds paths |
@@ -57,7 +59,11 @@ Everything random comes from `run_seed`. Each chunk's zombies are seeded by the 
 
 ### Player and guns
 
-`player.gd` moves, aims, shoots and reloads. A gun is a `Gun` resource in `frontend/guns/`; add one by adding a `.tres` file. A shot is an instant ray, and then every zombie is told about the noise.
+`player.gd` moves, aims, shoots and reloads. A gun is a `Gun` resource in `frontend/guns/`; add one by adding a `.tres` file and an entry with the same `id` in `backend/guns.json`. A shot is an instant ray, and then every zombie is told about the noise.
+
+`GunStats` asks the backend for the stats while the map loads, and `Player.refresh_gun()` takes them over. They can arrive after the run has started, so read `player.gun` when you need it and keep no copies. Without a backend the numbers in the `.tres` file count.
+
+What is seen of a shot is only for show: `MuzzleFlash` on the gun and a `BulletTrail` flying to where the ray hit. Both are sized by the gun's `power`, read at each shot. The hit has already counted when the trail sets off.
 
 `touch_controls.gd` sets `touch_mode`, the sticks and the taps on the player. It has several styles, listed in `STYLES`; the admin menu shows a button for each, and the choice is kept on the device. A style also says where on screen the player is drawn (`CameraRig.place_player()`) and where the sprint button goes. In touch mode the "shoot" action is ignored, because Godot also turns taps into clicks.
 
@@ -80,7 +86,7 @@ stateDiagram-v2
 ### Dead zombies: `ragdoll.gd`
 
 - `Zombie.take_damage()` hands the zombie's model to a new `Ragdoll`, which gives it jointed physics bodies, throws it, and deletes all the physics once it lies still. What is left is a posed model.
-- How hard it is thrown is `knockback` on each gun, times the slider in the Admin menu (`Ragdoll.force_scale`), which is only for trying values out.
+- How hard it is thrown is the gun's `power` (`Gun.knockback()`), times the slider in the Admin menu (`Ragdoll.force_scale`), which is only for trying values out.
 - The living walk without a floor, at `Town.height_at()`, so floors have no colliders a body could use. Each falling body brings its own: the ground, plus `HousePlan.solid_floors()` in a house.
 
 ### Models and textures
@@ -90,6 +96,7 @@ Generated files; change the script, not the output:
 | Script in `frontend/tools/` | Makes |
 | --- | --- |
 | `make_characters.gd`, with `model_sculptor.gd` | `models/*.glb` and their `.png` |
+| `make_street_objects.gd`, with `model_sculptor.gd` | `models/street_objects.glb` and its `.png`: one texture for every kind, so a chunk draws all its objects at once |
 | `make_textures.gd` | `textures/*.png` |
 | `make_controls.gd` | `ui/*.png`, the sticks, sprint button and tap marks |
 
@@ -98,6 +105,8 @@ Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/REA
 `player_model.gd` and `zombie_model.gd` play the animations. Speed is matched to the feet by `WALK_LENGTH` and `RUN_LENGTH`.
 
 - **The player** blends from the walk into the run between walking and sprinting speed, which `player.gd` hands to the model. On the run the gun is held at the chest and comes up to shoot.
+- **Turning:** the player node faces the aim at once, and shots and aim assist use that. `PlayerModel` is top level, so it does not turn with it; it follows the player's place each physics step and eases the hips and chest round. Use `PlayerModel.facing()` for where the body looks to point, as the minimap arrow does, and the player's own direction for where shots go.
+- **Legs:** on the move, the hips turning swings the legs through the eight walking or running clips. Standing, `player_joints.gd` keeps the feet planted and steps them round, and it twists the chest to the aim. It works on top of the clips, so `get_bone_global_pose()` does not show what it did.
 - **The player's death** is an animation, not a ragdoll. `Player._way_to_fall()` turns the body to where it fits between walls and gives the slope of the stairs it lies on. The restart screen waits for `PlayerModel.DYING_TIME`; the R key does not.
 
 ### Screen
@@ -109,7 +118,9 @@ Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/REA
 Plain Node with no packages. Routes are listed in [`backend/README.md`](../backend/README.md).
 
 - `server.js`: the routes, tiles, address lookups, and marked entrances and trees.
+- `guns.json`: every gun's stats. `guns.js` checks them, and a mistake stops the backend from starting, so the build fails.
 - `overture.js`: runs DuckDB to cut an area out of Overture. The first visit to a new area starts this in the background, and the game goes without until it is done.
+- A kind of row added later has a name in `overture_extras`. On start, the server adds it to stored areas that lack it, in the background, and leaves their other rows alone.
 - `canopy.js`: fetches how much of a tile is under trees. Contiguous US only; elsewhere the game uses its base tree density.
 - `store.js`: the only file that touches the database.
 
@@ -123,7 +134,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | 2 player | 2 | The player | Zombies |
 | 3 zombies | 4 | Zombies | People and bullets |
 | 4 house walls | 8 | Walls and trunks, as well as layer 1 | Zombies' sight |
-| 5 water and fences | 16 | Water, fences and stair railings | People, not bullets |
+| 5 water and fences | 16 | Water, fences, stair railings and street objects | People, not bullets |
 | 6 ragdoll floor | 32 | The ground and floors under a falling body | Only falling bodies |
 
 ## If you change this, check that
@@ -137,8 +148,10 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | Anything placed or measured by height | The player and zombies can be upstairs, so compare heights as well as places on the map |
 | Walls or doors | `wall_pieces()` feeds the mesh, colliders and navmesh. Also `building_walls.gdshader`, `offline_house.txt`, and the door marks in `_add_minimap` (`test_minimap_doors`) |
 | The floors or stairs of a house | `HousePlan.height_at()` for the living and `solid_floors()` for dead bodies |
+| A kind of street object | Its class in `overture.js`, its mesh in `make_street_objects.gd`, and `KINDS`, `SOLIDS`, `REACH`, `KERB_GAP`, `WALL_GAP` and `LOW` in `street_objects.gd` |
 | Bones or the size of the zombie model | `PARTS` in `ragdoll.gd` |
 | What a tile's extras hold | Both ends: `server.js`, `overture.js` or `canopy.js`, and `MapLoader` with `WorldMap.add_tile()` |
+| A gun's stats | `backend/guns.json` and its `.tres` file must agree (`test_gun_stats`). A new stat goes in `guns.js`, `Gun` and `Gun.use_stats()` |
 | The map layers read | `WorldMap.LAYERS`; layers not listed are never decoded |
 | Where the player is drawn, or the camera's angle or height | `_out_of_view()` and `MIN_SPAWN_DISTANCE` in `main.gd`, `zombie_pointer.gd`, and `test_tap_to_shoot` |
 | An effect that appears mid-game | Add it to `WarmUp` in `main.tscn`, or its first use stutters |

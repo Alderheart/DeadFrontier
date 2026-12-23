@@ -1,13 +1,15 @@
-// Dead Frontier backend. For now it serves map data:
+// Dead Frontier backend. It serves map data and the guns' stats:
 //
 //   GET /api/health                  -> { ok: true }
+//   GET /api/guns                    -> { guns: [{ id, name, type, damage, ... }] } (guns.js)
 //   GET /api/tiles/14/{x}/{y}.pbf    -> an OpenStreetMap vector tile (buildings, roads)
 //   GET /api/geocode?q=...           -> { lat, lon, name } for an address
 //   GET /api/entrances/14/{x}/{y}.json -> { available, points: [[lat, lon, kind]] }
 //     (marked doors, plus single trees with kind "tree")
 //       doors marked in OpenStreetMap inside a tile, from Overpass
-//   GET /api/overture/14/{x}/{y}.json -> { available, buildings, fences, places }
-//     building types, heights and floors, fences and businesses from Overture
+//   GET /api/overture/14/{x}/{y}.json -> { available, buildings, fences, places, street }
+//     building types, heights and floors, fences, businesses and street objects
+//     (traffic lights, stop signs, crossings...) from Overture
 //   GET /api/canopy/14/{x}/{y}.json  -> { available, grid, values }
 //     percent tree canopy on a grid over the tile, from USFS NLCD (canopy.js)
 //
@@ -27,6 +29,7 @@ const zlib = require('node:zlib');
 const { Store } = require('./store');
 const { Overture } = require('./overture');
 const { Canopy } = require('./canopy');
+const { guns } = require('./guns');
 
 const PORT = Number(process.env.PORT || 8070);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -236,6 +239,7 @@ const server = http.createServer(async (request, response) => {
     const url = new URL(request.url, 'http://localhost');
     if (request.method !== 'GET' && request.method !== 'HEAD') return sendJson(response, 405, { error: 'GET only' });
     if (url.pathname === '/api/health') return sendJson(response, 200, { ok: true });
+    if (url.pathname === '/api/guns') return sendJson(response, 200, { guns });
 
     const match = url.pathname.match(/^\/api\/tiles\/(\d+)\/(\d+)\/(\d+)\.pbf$/);
     if (match) {
@@ -298,4 +302,7 @@ const server = http.createServer(async (request, response) => {
   }
 });
 
-server.listen(PORT, HOST, () => console.log(`Dead Frontier backend on http://${HOST}:${PORT}`));
+server.listen(PORT, HOST, () => {
+  console.log(`Dead Frontier backend on http://${HOST}:${PORT}`);
+  overture.addMissingStreet();
+});

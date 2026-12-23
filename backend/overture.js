@@ -1,5 +1,6 @@
 // Overture Maps extracts: building types, heights and floor counts, fences
-// and walls, and businesses, on top of the OpenStreetMap tiles.
+// and walls, businesses, and street objects such as traffic lights, on top of
+// the OpenStreetMap tiles.
 //
 // DuckDB reads Overture's files straight from its public bucket, for an area,
 // and the rows go into the SQLite store (store.js), one row per building,
@@ -7,6 +8,9 @@
 // overture-regions.json are fetched ahead of time (tools/overture-preload.js).
 // Anywhere else, the first request for a tile starts a fetch of the 4 x 4
 // tiles around it in the background; until then the game does without.
+//
+// Street objects came later than the rest. Areas stored without them keep
+// working, and get them added in the background, one area at a time.
 //
 // Overture data is (c) Overture Maps Foundation and its contributors. It mixes
 // ODbL (OpenStreetMap) with CDLA-Permissive and public domain sources.
@@ -23,6 +27,10 @@ const DUCKDB = process.env.DUCKDB || path.join(process.env.HOME || '/home/ubuntu
 // Areas fetched on demand: blocks of BLOCK x BLOCK tiles.
 const BLOCK = 4;
 const FENCE_CLASSES = ['fence', 'wall', 'hedge'];
+const STREET_CLASSES = ['traffic_signals', 'stop', 'crossing', 'street_lamp', 'bus_stop', 'fire_hydrant', 'bench', 'post_box'];
+// The name street objects go by in the store's list of what each area has.
+const STREET = 'street';
+const RETRY_MS = 30 * 60 * 1000;
 
 function tileOf(lon, lat) {
   const n = 1 << ZOOM;
@@ -45,11 +53,31 @@ async function latestRelease() {
   return releases[releases.length - 1];
 }
 
-function extractSql(release, area, tiles, outFile, tempDir, memory) {
-  const s3 = `s3://overturemaps-us-west-2/release/${release}`;
-  const box = `bbox.xmin < ${area.east} AND bbox.xmax > ${area.west} AND bbox.ymin < ${area.north} AND bbox.ymax > ${area.south}`;
+const quote = (text) => `'${text.replace(/'/g, "''")}'`;
+const s3Path = (release) => `s3://overturemaps-us-west-2/release/${release}`;
+const inBox = (area) => `bbox.xmin < ${area.east} AND bbox.xmax > ${area.west} AND bbox.ymin < ${area.north} AND bbox.ymax > ${area.south}`;
+
+// Street objects, with the tags that say how each one looks: a crossing's
+// markings, which arms of a junction stop, and what a bus stop has.
+function streetSelect(release, area) {
+  const tag = (name) => `map_extract(source_tags, ${quote(name)})[1]`;
+  return `
+    SELECT tx(ST_X(ST_Centroid(geometry))) AS tx, ty(ST_Y(ST_Centroid(geometry))) AS ty, 's' AS k,
+      [round(ST_X(ST_Centroid(geometry)), 6), round(ST_Y(ST_Centroid(geometry)), 6)] AS c, class AS cl,
+      CASE WHEN class = 'crossing' THEN coalesce(${tag('crossing:markings')}, ${tag('crossing')}) END AS mk,
+      CASE WHEN class = 'stop' THEN ${tag('stop')} END AS stop,
+      CASE WHEN class = 'bus_stop' AND ${tag('shelter')} = 'yes' THEN 1 END AS sh,
+      CASE WHEN class = 'bus_stop' AND ${tag('bench')} = 'yes' THEN 1 END AS bn,
+      CASE WHEN class = 'bench' THEN TRY_CAST(${tag('direction')} AS DOUBLE) END AS dir
+    FROM read_parquet('${s3Path(release)}/theme=base/type=infrastructure/*')
+    WHERE ${inBox(area)} AND class IN (${STREET_CLASSES.map(quote).join(', ')})
+      AND NOT (class = 'crossing' AND (coalesce(${tag('crossing')}, '') = 'unmarked' OR coalesce(${tag('crossing:markings')}, '') = 'no'))`;
+}
+
+function extractSql(release, area, tiles, outFile, tempDir, memory, streetOnly) {
+  const s3 = s3Path(release);
+  const box = inBox(area);
   const inTiles = `tx BETWEEN ${tiles.x0} AND ${tiles.x1} AND ty BETWEEN ${tiles.y0} AND ${tiles.y1}`;
-  const quote = (text) => `'${text.replace(/'/g, "''")}'`;
   return `
 LOAD spatial; LOAD httpfs;
 SET s3_region = 'us-west-2';
@@ -60,7 +88,7 @@ SET temp_directory = ${quote(tempDir)};
 CREATE MACRO tx(lon) AS floor((lon + 180) / 360 * ${1 << ZOOM})::INT;
 CREATE MACRO ty(lat) AS floor((1 - ln(tan(radians(lat)) + 1 / cos(radians(lat))) / pi()) / 2 * ${1 << ZOOM})::INT;
 COPY (
-  SELECT * FROM (
+  SELECT * FROM (${streetOnly ? '' : `
     SELECT tx(ST_X(c)) AS tx, ty(ST_Y(c)) AS ty, 'b' AS k,
       [round(ST_X(c), 6), round(ST_Y(c), 6)] AS c, round(height, 1) AS h, num_floors AS f,
       class AS cl, subtype AS st, osm AS o,
@@ -83,6 +111,7 @@ COPY (
       taxonomy.hierarchy[1] AS st, names."primary" AS n
     FROM read_parquet('${s3}/theme=places/type=place/*')
     WHERE ${box} AND confidence >= 0.5 AND coalesce(operating_status, 'open') = 'open'
+    UNION ALL BY NAME`}${streetSelect(release, area)}
   )
   WHERE ${inTiles}
 ) TO ${quote(outFile)} (FORMAT json);
@@ -119,7 +148,9 @@ async function* rowsOf(rawFile) {
   }
 }
 
-// Fetches an area (west, south, east, north in degrees) from Overture into the store.
+// Fetches an area (west, south, east, north in degrees) from Overture into the
+// store. With `streetOnly`, adds street objects to an area already there and
+// leaves its other rows alone.
 async function importArea(store, cacheDir, name, area, options = {}) {
   const tempDir = path.join(cacheDir, 'overture-tmp');
   fs.mkdirSync(tempDir, { recursive: true });
@@ -127,14 +158,22 @@ async function importArea(store, cacheDir, name, area, options = {}) {
   const [x0, y0] = tileOf(area.west, area.north);
   const [x1, y1] = tileOf(area.east, area.south);
   const tiles = options.tiles || { x0, y0, x1, y1 };
-  const raw = path.join(tempDir, `${name}.raw.ndjson`);
+  const raw = path.join(tempDir, `${name}${options.streetOnly ? '.street' : ''}.raw.ndjson`);
   try {
-    await runDuckdb(extractSql(release, area, tiles, raw, tempDir, options.memory || '600MB'), options.logFile);
-    const rows = await store.replaceOvertureArea({ name, release, tiles }, rowsOf(raw));
+    await runDuckdb(extractSql(release, area, tiles, raw, tempDir, options.memory || '600MB', options.streetOnly), options.logFile);
+    const rows = options.streetOnly
+      ? await store.addOvertureExtra({ name, release, tiles }, STREET, 's', rowsOf(raw))
+      : await store.replaceOvertureArea({ name, release, tiles }, rowsOf(raw), [STREET]);
     return { name, release, tiles, rows };
   } finally {
     fs.rmSync(raw, { force: true });
   }
+}
+
+function areaOf(tiles) {
+  const nw = tileBounds(tiles.x0, tiles.y0);
+  const se = tileBounds(tiles.x1, tiles.y1);
+  return { west: nw.west, north: nw.north, east: se.east, south: se.south };
 }
 
 // Serves Overture rows per tile, and fetches areas nobody has visited yet.
@@ -149,16 +188,17 @@ class Overture {
     this.failedUntil = new Map();
   }
 
-  // { available, buildings, fences, places } for a tile. Not available while
-  // its area is still being fetched.
+  // { available, buildings, fences, places, street } for a tile. Not available
+  // while its area is still being fetched.
   tile(x, y) {
     const area = this.store.overtureArea(x, y);
     if (!area) {
       this.fetchBlock(x, y);
-      return { available: false, buildings: [], fences: [], places: [] };
+      return { available: false, buildings: [], fences: [], places: [], street: [] };
     }
-    const result = { available: true, release: area.release, buildings: [], fences: [], places: [] };
-    const lists = { b: result.buildings, f: result.fences, p: result.places };
+    if (!this.store.hasOvertureExtra(area.name, STREET)) this.fetchStreet(area, true);
+    const result = { available: true, release: area.release, buildings: [], fences: [], places: [], street: [] };
+    const lists = { b: result.buildings, f: result.fences, p: result.places, s: result.street };
     for (const { kind, row } of this.store.overtureRows(x, y)) lists[kind]?.push(row);
     return result;
   }
@@ -167,13 +207,35 @@ class Overture {
   fetchBlock(x, y) {
     const bx = Math.floor(x / BLOCK) * BLOCK;
     const by = Math.floor(y / BLOCK) * BLOCK;
-    const name = `block_${ZOOM}_${bx}_${by}`;
-    if (this.jobs.has(name) || (this.failedUntil.get(name) || 0) > Date.now()) return;
     const tiles = { x0: bx, y0: by, x1: bx + BLOCK - 1, y1: by + BLOCK - 1 };
-    const nw = tileBounds(tiles.x0, tiles.y0);
-    const se = tileBounds(tiles.x1, tiles.y1);
-    this.jobs.set(name, { area: { west: nw.west, north: nw.north, east: se.east, south: se.south }, tiles });
-    this.queue.push(name);
+    // Before any street objects waiting, since a player has nothing here yet.
+    this.add(`block_${ZOOM}_${bx}_${by}`, { tiles }, true);
+  }
+
+  // Adds street objects to a stored area that lacks them. Areas someone is
+  // playing in go first.
+  fetchStreet(area, first = false) {
+    const { x0, y0, x1, y1 } = area;
+    this.add(`${area.name}+${STREET}`, { area: area.name, tiles: { x0, y0, x1, y1 }, streetOnly: true }, first);
+  }
+
+  // Queues every stored area still without street objects.
+  addMissingStreet() {
+    const missing = this.store.overtureAreasWithout(STREET);
+    if (missing.length) this.log.log(`Overture: adding street objects to ${missing.length} stored areas`);
+    for (const area of missing) this.fetchStreet(area);
+  }
+
+  add(name, job, first) {
+    if ((this.failedUntil.get(name) || 0) > Date.now()) return;
+    if (this.jobs.has(name)) {
+      const at = this.queue.indexOf(name);
+      if (!first || at < 0) return;
+      this.queue.splice(at, 1);
+    }
+    this.jobs.set(name, job);
+    if (first) this.queue.unshift(name);
+    else this.queue.push(name);
     this.next();
   }
 
@@ -184,11 +246,13 @@ class Overture {
     const job = this.jobs.get(name);
     const started = Date.now();
     try {
-      const done = await importArea(this.store, this.cacheDir, name, job.area, { tiles: job.tiles, memory: '500MB' });
+      const done = await importArea(this.store, this.cacheDir, job.area || name, areaOf(job.tiles), { tiles: job.tiles, memory: '500MB', streetOnly: job.streetOnly });
       this.log.log(`Overture ${name}: ${done.rows} rows in ${Math.round((Date.now() - started) / 1000)} s`);
     } catch (error) {
       this.log.warn(`Overture ${name} failed:`, error.message);
-      this.failedUntil.set(name, Date.now() + 30 * 60 * 1000);
+      this.failedUntil.set(name, Date.now() + RETRY_MS);
+      // Missing blocks are asked for again by players. Stored areas may not be.
+      if (job.streetOnly) setTimeout(() => this.add(name, job, false), RETRY_MS + 1000).unref();
     }
     this.jobs.delete(name);
     this.running = false;

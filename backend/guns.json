@@ -1,0 +1,11 @@
+[
+  {
+    "id": "pistol",
+    "name": "Pistol",
+    "type": "pistol",
+    "damage": 15,
+    "magazine_size": 12,
+    "power": 3,
+    "ammo_type": "9mm"
+  }
+]
