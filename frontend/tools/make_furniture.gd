@@ -1,12 +1,13 @@
 extends SceneTree
 ## Makes the furniture in res://map/houses/furniture.glb: dining tables and chairs,
-## beds, nightstands, the parts couches are put together from, and TV stands. Run:
+## beds, nightstands, the parts couches are put together from, TV stands, and
+## what is in a bathroom. Run:
 ##   tools/godot.sh --script res://tools/make_furniture.gd
 ##   tools/godot.sh --import
 ##
 ## The .glb holds one flat-faced mesh per piece and opens in Blender. They all
-## share one pixel-art texture, furniture.png. Sizes are world units, to match
-## the 2 m tall player.
+## share one pixel-art texture, furniture.png. The game draws them a
+## little bigger than made here (Furniture.SIZE).
 ##
 ## Each piece stands on the origin and faces -Z, away from the wall it stands
 ## at: people sit down, get out of bed and watch TV on that side. Cloth is
@@ -26,6 +27,11 @@ const PLASTIC := ["101215", "1a1d21", "272b30"]
 const SHADE := ["c2a874", "dcc592", "f0dfb4"]
 const PAPER := ["8b2f2b", "b8493d", "cf6a55"]
 
+const CERAMIC := ["a9b0b0", "c5cbca", "dde1df", "f0f2f0", "fafbfa"]
+const WATER := ["5f8f9f", "7eaebb", "a3cad2"]
+const MIRROR := ["6f8790", "8fa8b0", "b3c8cd", "dbe8ea"]
+const TILE := ["6f9299", "88aab0", "a2c0c4", "bad3d5"]
+
 const NONE := {}
 const SEAT_WIDTH := 0.78
 const COUCH_DEPTH := 0.95
@@ -38,15 +44,18 @@ func _init() -> void:
 	_noise.frequency = 0.25
 	var s := Sculptor.new()
 	s.atlas_width = 512
+	s.see_through = true
 	var names: Array[String] = []
 	var starts: Array[int] = []
 	var pieces := {
 		"Table4": _table.bind(1.5, 1.0, false), "Table6": _table.bind(2.2, 1.1, false), "Table8": _table.bind(3.0, 1.2, true),
 		"ChairSlats": _chair.bind(true), "ChairPanel": _chair.bind(false),
 		"BedDouble": _bed.bind(1.8, true), "BedSingle": _bed.bind(1.15, false),
+		"MattressDouble": _mattress.bind(1.8), "MattressSingle": _mattress.bind(1.15),
 		"CoverDouble": _cover.bind(1.8), "CoverSingle": _cover.bind(1.15),
 		"Nightstand": _nightstand.bind(true), "NightstandPlain": _nightstand.bind(false),
 		"TvSmall": _tv.bind(1.6, 1.25), "TvBig": _tv.bind(2.3, 1.7),
+		"Toilet": _toilet, "SinkPedestal": _sink_pedestal, "SinkCabinet": _sink_cabinet, "Shower": _shower,
 	}
 	for style in 3:
 		pieces["CouchArm%d" % style] = _couch_arm.bind(style)
@@ -184,6 +193,11 @@ func _bed(s: Sculptor, width: float, panel: bool) -> void:
 		front.append(Vector3(p.x, p.y, 1.0))
 		back.append(Vector3(p.x, p.y, 1.1))
 	s.loft([[front, NONE], [back, NONE]], boards)
+
+
+## The mattress and pillows, a part of their own so the wood's colour stays off them.
+func _mattress(s: Sculptor, width: float) -> void:
+	var x := width / 2.0
 	_block(s, Vector3(-x, 0.32, -1.06), Vector3(x, 0.56, 1.0), 0.09, 0.05, _cloth(0.6, SHEET))
 	var pillows: Array = [-x / 2.0, x / 2.0] if width > 1.4 else [0.0]
 	for at: float in pillows:
@@ -320,12 +334,128 @@ func _tv(s: Sculptor, width: float, screen: float) -> void:
 	_block(s, Vector3(-half, 0.6, -0.03), Vector3(half, 0.6 + high, 0.05), 0.015, 0.015, glass)
 
 
+# --- Bathroom ---
+
+## An eight-sided ring around (0, y, middle), for bowls and basins.
+static func _ring(y: float, half_width: float, half_depth: float, middle: float) -> PackedVector3Array:
+	return _moved(Sculptor.octagon(y, half_width, half_depth, half_depth), Vector3(0, 0, middle))
+
+
+func _toilet(s: Sculptor) -> void:
+	var white := _plain(CERAMIC, 0.62, 0.16)
+	var bowl := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.y > 0.9:
+			var off := Vector2(p.x / 0.13, (p.z + 0.1) / 0.17).abs()
+			var far := maxf(maxf(off.x, off.y), (off.x + off.y) * 0.72)
+			if far < 0.72:
+				return _shade(WATER, 0.5, noise)
+			if far < 1.0:
+				return _shade(CERAMIC, 0.25, noise, 0.1)
+		return white.call(p, n, noise)
+	s.loft([[_ring(0.0, 0.13, 0.2, 0.02), NONE], [_ring(0.16, 0.11, 0.17, 0.0), NONE], [_ring(0.36, 0.2, 0.27, -0.08), NONE], [_ring(0.42, 0.21, 0.28, -0.08), NONE], [_ring(0.45, 0.19, 0.26, -0.08), NONE]], bowl, false)
+	_block(s, Vector3(-0.23, 0.38, 0.15), Vector3(0.23, 0.78, 0.36), 0.05, 0.0, white)
+	_block(s, Vector3(-0.25, 0.78, 0.13), Vector3(0.25, 0.84, 0.37), 0.05, 0.02, _plain(CERAMIC, 0.75, 0.16))
+	_block(s, Vector3(-0.19, 0.68, 0.11), Vector3(-0.09, 0.71, 0.15), 0.01, 0.0, _plain(METAL, 0.8))
+	# The lid, leaning on the tank.
+	_block(s, Vector3(-0.19, 0.45, 0.08), Vector3(0.19, 0.86, 0.12), 0.01, 0.05, _plain(CERAMIC, 0.5, 0.16), Vector3(0, 0, 0.02))
+
+
+func _basin(half: Vector2, middle: float) -> Callable:
+	return func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.y > 0.9:
+			var off := Vector2(p.x / half.x, (p.z - middle) / half.y).abs()
+			var far := maxf(maxf(off.x, off.y), (off.x + off.y) * 0.72)
+			if absf(p.x) < 0.02 and absf(p.z - middle) < 0.02:
+				return Color(METAL[0])
+			if far < 1.0:
+				return _shade(CERAMIC, 0.12 if p.z > middle + half.y * 0.45 or far > 0.85 else 0.36, noise, 0.1)
+		return _shade(CERAMIC, 0.62 + n.y * 0.2, noise, 0.16)
+
+
+## The tap over a basin and the mirror on the wall behind it.
+func _tap_and_mirror(s: Sculptor, back: float, height: float, wide: float) -> void:
+	var steel := _plain(METAL, 0.75)
+	_leg(s, Vector3(0, height, back - 0.07), Vector3(0, height + 0.17, back - 0.07), 0.05, steel, 1.0)
+	_block(s, Vector3(-0.022, height + 0.13, back - 0.2), Vector3(0.022, height + 0.17, back - 0.06), 0.008, 0.0, steel)
+	var x := wide / 2.0
+	var glass := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.z > -0.8 or absf(p.x) > x - 0.035 or p.y < 1.185 or p.y > 1.765:
+			return _shade(METAL, 0.8, noise)
+		var glint := fposmod(p.x + p.y, 0.55)
+		return _shade(MIRROR, 0.95 if glint < 0.07 or (glint > 0.11 and glint < 0.14) else 0.45, noise, 0.12)
+	# Only a front, so it does not hide the sink when the wall behind it is cut away.
+	var z := back - 0.02
+	s.face(PackedVector3Array([Vector3(-x, 1.15, z), Vector3(x, 1.15, z), Vector3(x, 1.8, z), Vector3(-x, 1.8, z)]), Vector3(0, 1.5, back), glass)
+
+
+func _sink_pedestal(s: Sculptor) -> void:
+	var white := _plain(CERAMIC, 0.55, 0.16)
+	s.loft([[_ring(0.0, 0.14, 0.12, 0.08), NONE], [_ring(0.1, 0.09, 0.08, 0.08), NONE], [_ring(0.7, 0.1, 0.09, 0.08), NONE]], white, false)
+	_block(s, Vector3(-0.2, 0.68, -0.13), Vector3(0.2, 0.78, 0.2), 0.08, 0.0, white)
+	_block(s, Vector3(-0.29, 0.76, -0.22), Vector3(0.29, 0.88, 0.23), 0.09, 0.02, _basin(Vector2(0.21, 0.14), -0.04))
+	_tap_and_mirror(s, 0.23, 0.88, 0.5)
+
+
+func _sink_cabinet(s: Sculptor) -> void:
+	var doors := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.z < -0.8:
+			if absf(p.x) < 0.013 or absf(p.x) > 0.4 or p.y < 0.14 or p.y > 0.72:
+				return Color(WOOD[0])
+			if absf(absf(p.x) - 0.06) < 0.014 and absf(p.y - 0.5) < 0.05:
+				return Color(METAL[3])
+		return _wood(1, 0.5).call(p, n, noise)
+	_block(s, Vector3(-0.43, 0.08, -0.22), Vector3(0.43, 0.77, 0.25), 0.03, 0.0, doors)
+	_block(s, Vector3(-0.46, 0.77, -0.25), Vector3(0.46, 0.85, 0.26), 0.05, 0.015, _basin(Vector2(0.26, 0.15), -0.04))
+	_tap_and_mirror(s, 0.26, 0.85, 0.8)
+
+
+## A tray with glass on three sides, open at the front, and a tiled back.
+func _shower(s: Sculptor) -> void:
+	const HALF := 0.49
+	const TOP := 1.95
+	var steel := _plain(METAL, 0.7)
+	var tray := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.y > 0.9:
+			if maxf(absf(p.x), absf(p.z)) < 0.045:
+				return Color(METAL[0]) if fposmod(p.x, 0.05) < 0.025 else Color(METAL[2])
+			if maxf(absf(p.x), absf(p.z)) < HALF - 0.09:
+				return _shade(TILE, 0.7, noise, 0.15)
+		return _shade(CERAMIC, 0.6 + n.y * 0.2, noise, 0.16)
+	_block(s, Vector3(-HALF, 0.0, -HALF), Vector3(HALF, 0.12, HALF), 0.05, 0.02, tray)
+	var tiles := func(p: Vector3, _n: Vector3, noise: float) -> Color:
+		var row := floori(p.y / 0.15)
+		if fposmod(p.y, 0.15) < 0.024 or fposmod(p.x + (0.15 if row % 2 else 0.0), 0.3) < 0.024:
+			return Color(CERAMIC[3])
+		return _shade(TILE, 0.55 + 0.12 * sin(row * 5.0 + floorf(p.x / 0.3) * 3.0), noise, 0.2)
+	_block(s, Vector3(-HALF, 0.1, HALF - 0.05), Vector3(HALF, TOP, HALF), 0.01, 0.0, tiles)
+	# Glass is mostly holes, with every fourth pixel and a few streaks left in.
+	var glass := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		var along := p.x if absf(n.z) > 0.8 else p.z
+		var x := floori(along * Sculptor.PIXELS_PER_METER)
+		var y := floori(p.y * Sculptor.PIXELS_PER_METER)
+		if posmod(x + y, 26) < 3:
+			return _shade(MIRROR, 0.95, noise, 0.1)
+		return _shade(MIRROR, 0.7, noise, 0.1) if posmod(x, 2) == 0 and posmod(y, 2) == 0 else Color.TRANSPARENT
+	for side: float in [-1.0, 1.0]:
+		var x := side * (HALF - 0.02)
+		_block(s, Vector3(x - 0.01, 0.1, -HALF + 0.03), Vector3(x + 0.01, TOP - 0.03, HALF - 0.05), 0.0, 0.0, glass)
+		_leg(s, Vector3(x, 0.1, -HALF + 0.03), Vector3(x, TOP, -HALF + 0.03), 0.05, steel, 1.0)
+		_block(s, Vector3(x - 0.02, TOP - 0.04, -HALF + 0.02), Vector3(x + 0.02, TOP, HALF - 0.05), 0.0, 0.0, steel)
+	_block(s, Vector3(-HALF + 0.02, TOP - 0.04, -HALF + 0.01), Vector3(HALF - 0.02, TOP, -HALF + 0.05), 0.0, 0.0, steel)
+	# The pipe, the head and the handle.
+	_leg(s, Vector3(0, 0.95, HALF - 0.08), Vector3(0, 1.8, HALF - 0.08), 0.04, steel, 1.0)
+	_block(s, Vector3(-0.02, 1.77, HALF - 0.3), Vector3(0.02, 1.81, HALF - 0.06), 0.005, 0.0, steel)
+	s.loft([[_ring(1.7, 0.1, 0.1, HALF - 0.3), NONE], [_ring(1.78, 0.04, 0.04, HALF - 0.3), NONE]], steel)
+	_block(s, Vector3(-0.07, 0.95, HALF - 0.12), Vector3(0.07, 1.01, HALF - 0.05), 0.02, 0.01, _plain(METAL, 0.95))
+
+
 func _save(names: Array[String], meshes: Array[ArrayMesh], image: Image) -> void:
 	image.save_png("res://map/houses/furniture.png")
 	var material := StandardMaterial3D.new()
 	material.resource_name = "furniture"
 	material.albedo_texture = ImageTexture.create_from_image(image)
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	material.roughness = 0.95
 	var scene := Node3D.new()
 	scene.name = "Furniture"

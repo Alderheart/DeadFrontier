@@ -16,9 +16,11 @@ Every house gets rooms, and stairs if it has more than one floor. The rules come
 
 | Floor | Always | Then, as it gets bigger |
 | --- | --- | --- |
-| Only floor | living, kitchen, bath, main bedroom | bedroom, dining, bedroom, laundry, ensuite, office, bedroom, family, closet |
-| Ground floor | living, kitchen | dining, bath, laundry, family, office, storage |
+| Only floor | living, kitchen, bath, main bedroom | bedroom, dining, bedroom, laundry, ensuite, half bath, office, bedroom, family, closet |
+| Ground floor | living, kitchen | half bath, dining, laundry, family, office, storage |
 | Upstairs | main bedroom, bath | bedroom, bedroom, closet, ensuite, bedroom, office, bedroom |
+
+**Bathrooms** come in two kinds. A half bath has a sink and a toilet, for floors where nobody sleeps and for shops, offices and schools. A full one (`bath`, or `ensuite` when it belongs to a bedroom) has a shower too.
 
 **Where rooms go.** Living rooms and offices like the street side; kitchens, laundries and family rooms like the back. In a one-floor house, the bedrooms gather on one side of the hall. Upstairs bathrooms like to be over a kitchen, bathroom or laundry.
 
@@ -46,11 +48,14 @@ Wide buildings get more halls, about one every 15 m. Very big ones get bigger ro
 
 ## Furniture
 
-Living and family rooms, dining rooms and bedrooms are furnished; other rooms stay empty for now.
+Living and family rooms, dining rooms, bedrooms and bathrooms are furnished; other rooms stay empty for now.
 
 - **Living room:** a TV stand against a wall and a couch facing it, against the wall across or out in the room when that is too far. Couches have two to four seats, in three styles and many colours. Some turn a corner or have an armchair beside them.
 - **Dining room:** a table in the middle for as many people as fit, with chairs around it.
 - **Bedroom:** a double bed in the middle of a wall with nightstands, or a single bed in the corner of a small room.
+- **Bathroom:** a toilet, a sink with a mirror (on a cabinet, or on a foot where space is tight), and in full ones a shower in a corner. Each has room to stand in front of it.
+
+All furniture is drawn 10% bigger than it was modelled. `SIZE` in `furniture.gd` changes all of it at once.
 
 Doorways stay clear, and nothing is placed that would cut off a part of the room. If the best arrangement does not fit, smaller ones are tried. The arrangements are in `map/houses/furniture.gd`.
 
