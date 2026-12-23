@@ -18,7 +18,7 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 | --- | --- |
 | `main/` | Starting and running a run: the main scene, camera, effect warm-up, the backend's address |
 | `player/` | The player: scene, movement, animation, model, and what the backend keeps about them |
-| `zombies/` | Zombies: scene, behaviour, animation, models, ragdolls |
+| `zombies/` | Zombies: scene, behaviour, animation, models, ragdolls, blood |
 | `guns/` | One `.tres` file and icon for each gun, the code they share, the flash and the bullet trail |
 | `guns/models/` | Guns as held in the hand |
 | `items/` | What all items share, and items that are not guns |

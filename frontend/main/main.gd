@@ -45,6 +45,7 @@ signal map_ready
 
 @onready var town: Town = $Town
 @onready var player: Player = $Player
+@onready var blood: Blood = $Blood
 @onready var hud: Hud = $Hud
 @onready var touch: TouchControls = $Hud/Touch
 @onready var camera_rig: CameraRig = $CameraRig
@@ -106,6 +107,8 @@ func _ready() -> void:
 	await town.build_around(start)
 	town.player = player
 	player.town = town
+	blood.town = town
+	blood.player = player
 	player.position = Vector3(start.x, 0, start.y)
 	player.reset_physics_interpolation()
 	hud.set_credit(world.credit)

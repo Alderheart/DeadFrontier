@@ -22,6 +22,9 @@ const STILL_SPEED := 0.35
 const STILL_TIME := 0.25
 ## A body still twitching after this long is stopped anyway.
 const MAX_FALL_TIME := 4.0
+## A falling body bleeds for this long, this often, in seconds.
+const BLEED_TIME := 0.6
+const BLEED_INTERVAL := 0.05
 const SINK_TIME := 2.0
 const SINK_DEPTH := 0.6
 ## Bodies fall this much faster than real ones, which looks less floaty from high up.
@@ -62,6 +65,7 @@ var _physics := Node3D.new()
 var _bodies := {}
 var _age := 0.0
 var _still := 0.0
+var _next_drip := 0.0
 
 
 ## Turns a zombie's model into a body lying in `parent`. `floors` is what it can
@@ -204,6 +208,9 @@ func _physics_process(delta: float) -> void:
 		if _age > LIFETIME:
 			_sink()
 		return
+	if Blood.current and _age < BLEED_TIME and _age >= _next_drip:
+		_next_drip = _age + BLEED_INTERVAL
+		Blood.current.drip(_bodies.chest.global_position, _bodies.chest.linear_velocity)
 	var fastest := 0.0
 	for body: RigidBody3D in _bodies.values():
 		fastest = maxf(fastest, body.linear_velocity.length())
@@ -242,6 +249,8 @@ func _settle() -> void:
 	if not falling:
 		return
 	_pose()
+	if Blood.current:
+		Blood.current.pool(_bodies.chest.global_position)
 	falling = false
 	_bodies.clear()
 	_physics.queue_free()

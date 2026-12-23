@@ -10,6 +10,10 @@ A tuft or flower is one flat picture of two triangles. It leans back to face the
 
 Bushes could have blocked the way as trees do. That would mean colliders, holes in the navmesh and another thing to get stuck on with a thumb stick, for something that is only decoration.
 
+## 2026-12-23: Blood is moved by a shader, not by particle nodes
+
+Godot's particle nodes would have needed one for each burst, and landing on the ground, leaving a splat there and stopping at walls is work they do poorly in a browser. Moving each drop in a script is too slow on a phone. So the script works out once where a drop lands, and the shader does the rest. All blood is one draw call, drops become their own splats, and nothing runs while no blood is about. The cost is that a drop cannot react to anything after it is launched.
+
 ## 2026-12-23: The game reports the player's health and hunger, and the backend keeps them
 
 Mark wanted health, energy, thirst and hunger tracked in the backend. The backend could have worked them out itself, but then every hit, sprint and swing would have to go through it, and the game would stop when the connection does. So the game changes them and reports them every five seconds. The cost is that a player who knows how could send false numbers, which matters only once players share a world.
