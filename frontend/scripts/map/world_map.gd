@@ -172,6 +172,10 @@ var _chunk_clues := {}
 ## Chunk -> street objects standing in it, and crosswalks (see StreetObjects).
 var _chunk_objects := {}
 var _chunk_crossings := {}
+## Chunk -> cars that may stand in it, and those that do, kept once every tile
+## they depend on is read (see Cars).
+var _chunk_car_places := {}
+var _car_cache := {}
 ## Tiles read so far.
 var _tiles := {}
 
@@ -308,7 +312,8 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 						points.append(_tile_point(at, point / extent))
 					var into := lanes if kind == "service" else streets
 					into.append({ "points": points, "bounds": _bounds_of(points).grow(SIDEWALK_REACH * SCALE), "half": ROAD_WIDTHS[kind] * SCALE / 2.0,
-							"kind": kind, "level": str(feature.props.get("brunnel", "")), "key": PlaceSeed.name_line(at, line) })
+							"kind": kind, "level": str(feature.props.get("brunnel", "")), "key": PlaceSeed.name_line(at, line),
+							"oneway": int(feature.props.get("oneway", 0)) })
 		for feature: Dictionary in layer.features:
 			var kind: String = str(feature.props.get("class", ""))
 			if feature.shape != VectorTile.Shape.LINE or not ROAD_WIDTHS.has(kind):
@@ -392,6 +397,8 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 		for line in maker.joins:
 			_add_road(line, SidewalkMaker.WIDTH, true, true, "join")
 	_find_street_tree_places(streets, tile_rect)
+	for place in Cars.places(streets, tile_rect):
+		_chunk_car_places.get_or_add(chunk_of(place.at), []).append(place)
 	# Only now, so nothing builds on a half-read tile.
 	_tiles[at] = true
 
@@ -578,6 +585,38 @@ func _near_object(spot: Vector2, margin: float) -> bool:
 		return object.at.distance_to(spot) < object.reach + margin)
 
 
+## Broken-down cars in a chunk: { "kind", "at", "turn", "color", "outline", "bounds" }.
+func cars_in(chunk: Vector2i) -> Array:
+	if _car_cache.has(chunk):
+		return _car_cache[chunk]
+	var cars: Array = _chunk_car_places.get(chunk, []).filter(func(car: Dictionary) -> bool: return Cars.has_room(self, car))
+	if _settled(chunk):
+		_car_cache[chunk] = cars
+	return cars
+
+
+## Cars that may stand near a spot, whether or not they turn out to have room.
+func car_places_near(spot: Vector2, reach: float) -> Array:
+	var found := []
+	for chunk in chunks_in(Rect2(spot, Vector2.ZERO).grow(reach)):
+		found.append_array(_chunk_car_places.get(chunk, []).filter(func(car: Dictionary) -> bool: return car.at.distance_to(spot) < reach))
+	return found
+
+
+func cars_near(rect: Rect2) -> Array:
+	var found := []
+	for chunk in chunks_in(rect.grow(5.0)):
+		for car: Dictionary in cars_in(chunk):
+			if car.bounds.intersects(rect):
+				found.append(car)
+	return found
+
+
+func _near_car(spot: Vector2, margin: float) -> bool:
+	return cars_near(Rect2(spot, Vector2.ZERO).grow(margin + 0.01)).any(func(car: Dictionary) -> bool:
+		return Geometry2D.is_point_in_polygon(spot, car.outline) or _distance_to_outline(spot, car.outline) < margin)
+
+
 ## What Overture says about a building: { "height", "floors", "class",
 ## "subtype", "business", "group", "name" }. Empty values when nothing is known.
 func facts_of(id: int) -> Dictionary:
@@ -631,6 +670,7 @@ func prepare(chunk: Vector2i) -> bool:
 	if not _tree_cache.has(chunk):
 		water_in(chunk)
 		trees_in(chunk)
+		cars_in(chunk)
 		return true
 	if _planned.has(chunk):
 		return false
@@ -954,6 +994,19 @@ func _near_road(spot: Vector2, margin: float) -> bool:
 	return false
 
 
+## True on a road that cars use.
+func on_street(spot: Vector2) -> bool:
+	for chunk in chunks_in(Rect2(spot, Vector2.ZERO).grow(20.0)):
+		for road: Dictionary in roads_in(chunk):
+			if road.footpath:
+				continue
+			var points: PackedVector2Array = road.points
+			for i in range(1, points.size()):
+				if spot.distance_to(Geometry2D.get_closest_point_to_segment(spot, points[i - 1], points[i])) < road.width / 2.0:
+					return true
+	return false
+
+
 func _add_clue(point: Vector2, entrance: bool) -> void:
 	var chunk := chunk_of(point)
 	if not _chunk_clues.has(chunk):
@@ -1065,7 +1118,7 @@ func is_open(spot: Vector2, margin: float) -> bool:
 	for id in buildings_near(around):
 		if contains(id, spot, margin):
 			return false
-	if not crates_near(around).is_empty() or in_water(spot, margin) or _near_fence(spot, margin) or _near_object(spot, margin):
+	if not crates_near(around).is_empty() or in_water(spot, margin) or _near_fence(spot, margin) or _near_object(spot, margin) or _near_car(spot, margin):
 		return false
 	return trees_near(around.grow(TRUNK_RADIUS)).all(func(tree: Dictionary) -> bool: return tree.at.distance_to(spot) > margin + TRUNK_RADIUS)
 

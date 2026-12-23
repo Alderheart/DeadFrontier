@@ -461,14 +461,19 @@ static func outlines(object: Dictionary) -> Array[PackedVector2Array]:
 
 
 static func add_solids(body: StaticBody3D, object: Dictionary) -> void:
-	for solid: Array in SOLIDS[object.kind]:
+	add_boxes(body, SOLIDS[object.kind], object.at, object.turn)
+
+
+## Adds colliders for solid parts given as in SOLIDS, of something at a place.
+static func add_boxes(body: StaticBody3D, solids: Array, at: Vector2, turn: float) -> void:
+	for solid: Array in solids:
 		var shape := CollisionShape3D.new()
 		var box := BoxShape3D.new()
 		box.size = Vector3(solid[1].x * 2.0, solid[2], solid[1].y * 2.0)
 		shape.shape = box
-		var middle: Vector2 = object.at + solid[0].rotated(-object.turn)
+		var middle: Vector2 = at + solid[0].rotated(-turn)
 		shape.position = Vector3(middle.x, solid[2] / 2.0, middle.y)
-		shape.rotation.y = object.turn
+		shape.rotation.y = turn
 		body.add_child(shape)
 
 
@@ -498,17 +503,24 @@ static func mesh_of(some: Array) -> ArrayMesh:
 ## [vertices, normals, uvs] of one kind, three to a triangle.
 static func _part(kind: String) -> Array:
 	if _parts.is_empty():
-		var scene: Node = load("res://models/street_objects.glb").instantiate()
-		for child: MeshInstance3D in scene.get_children():
-			var arrays := child.mesh.surface_get_arrays(0)
-			var part := [PackedVector3Array(), PackedVector3Array(), PackedVector2Array()]
-			for index: int in arrays[Mesh.ARRAY_INDEX]:
-				part[0].append(arrays[Mesh.ARRAY_VERTEX][index])
-				part[1].append(arrays[Mesh.ARRAY_NORMAL][index])
-				part[2].append(arrays[Mesh.ARRAY_TEX_UV][index])
-			_parts[String(child.name)] = part
-		scene.free()
+		_parts = read_parts("res://models/street_objects.glb")
 	return _parts[kind]
+
+
+## Every model in a .glb by name, as [vertices, normals, uvs], three to a triangle.
+static func read_parts(path: String) -> Dictionary:
+	var parts := {}
+	var scene: Node = load(path).instantiate()
+	for child: MeshInstance3D in scene.get_children():
+		var arrays := child.mesh.surface_get_arrays(0)
+		var part := [PackedVector3Array(), PackedVector3Array(), PackedVector2Array()]
+		for index: int in arrays[Mesh.ARRAY_INDEX]:
+			part[0].append(arrays[Mesh.ARRAY_VERTEX][index])
+			part[1].append(arrays[Mesh.ARRAY_NORMAL][index])
+			part[2].append(arrays[Mesh.ARRAY_TEX_UV][index])
+		parts[String(child.name)] = part
+	scene.free()
+	return parts
 
 
 ## Paints a crosswalk: bars that point the way cars go, or two lines across.

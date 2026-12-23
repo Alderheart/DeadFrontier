@@ -14,6 +14,18 @@ They are worked out for a whole map tile at once, so they do not depend on where
 
 Trees were seeded by meters from the starting place. They stayed put during a run, but the same street grew other trees when a run started at another address. `PlaceSeed` names places by their map tile instead. Moving the world's origin to a fixed point would also have worked, but far from it positions get too coarse to draw. Rounding can still tip about one tree in two thousand.
 
+## 2026-12-23: Cars stand only on the street
+
+Cars could also have been put in driveways, on lawns and against trees. Kept wholly on the street, they cannot shut a door, block a sidewalk or grow a tree through the roof, and none of those need to know about cars. The cost is that a crashed car has never hit anything you can see.
+
+The models are painted in greys and tinted when a chunk is built, rather than made once for each color, so every car in a chunk is drawn at once from one texture.
+
+## 2026-12-23: Folders are by subject, not by file type
+
+Mark wants files grouped where they make sense together. Folders by type (`scripts/`, `shaders/`, `models/`) left 22 unrelated scripts in one folder and spread guns over three. By subject, everything about zombies is in one place, and a new subject gets a folder instead of adding to a pile. Generated files live with what uses them too, so a tool may write to several folders. The layout is in [folders.md](folders.md).
+
+Tools stay in two places: those in `frontend/tools/` run inside Godot, which only sees files in its own project, and those in `tools/` do not need it.
+
 ## 2026-12-23: The body turns after the aim, not with it
 
 Turning the player itself slowly would have smoothed the model, but made shots miss while it came round. Only the model turns over time, and shots stay exact. Steps for turning on the spot are worked out as it plays rather than made as clips, because a turn can be any size and can change halfway.

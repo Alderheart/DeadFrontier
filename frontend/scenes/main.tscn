@@ -12,6 +12,8 @@
 [ext_resource type="Shader" path="res://shaders/street_object.gdshader" id="street_object"]
 [ext_resource type="Shader" path="res://shaders/road_paint.gdshader" id="road_paint"]
 [ext_resource type="Texture2D" path="res://models/street_objects.png" id="street_objects"]
+[ext_resource type="Shader" path="res://map/street/car.gdshader" id="car"]
+[ext_resource type="Texture2D" path="res://map/street/cars.png" id="cars"]
 
 [sub_resource type="Environment" id="env"]
 background_mode = 1
@@ -26,6 +28,13 @@ shader_parameter/albedo_texture = ExtResource("street_objects")
 
 [sub_resource type="BoxMesh" id="street_object_box"]
 material = SubResource("street_object")
+
+[sub_resource type="ShaderMaterial" id="car"]
+shader = ExtResource("car")
+shader_parameter/albedo_texture = ExtResource("cars")
+
+[sub_resource type="BoxMesh" id="car_box"]
+material = SubResource("car")
 
 [sub_resource type="ShaderMaterial" id="road_paint"]
 shader = ExtResource("road_paint")
@@ -88,6 +97,11 @@ text = "!"
 position = Vector3(0, 0.9, 0)
 scale = Vector3(0.02, 0.02, 0.02)
 mesh = SubResource("street_object_box")
+
+[node name="Car" type="MeshInstance3D" parent="WarmUp"]
+position = Vector3(0, 0.9, 0)
+scale = Vector3(0.02, 0.02, 0.02)
+mesh = SubResource("car_box")
 
 [node name="RoadPaint" type="MeshInstance3D" parent="WarmUp"]
 position = Vector3(0, 0.9, 0)

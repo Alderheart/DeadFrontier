@@ -30,10 +30,11 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - Streets, buildings, parks and water come from real map data.
 - **Never invent fences.** Draw one only where the map data has it. The same goes for traffic lights, stop signs, crosswalks and other street objects.
+- Broken-down cars stand about at random: a sedan, a pickup truck and a crashed one of each. Their colors are random, from what is common on real roads. There can be more kinds later.
+- **What is made up stays put.** Trees, sidewalks, cars and the like are the same at a place wherever the run started and from whichever way the player comes.
 - Doors go where the map data suggests: a marked entrance, then the end of a driveway or path, then the side facing the street.
 - Sidewalks must not sit right up against the houses.
 - **Sidewalks are made up where the map lacks them.** They must connect crosswalks, must not overlap a building, and run along roads. Mark asked for more rules like these; all of them are listed in [`sidewalk_maker.gd`](../frontend/map/ground/sidewalk_maker.gd).
-- **What is made up stays put.** Trees, made-up sidewalks and cars are the same at a place on every visit, wherever on the map the run started.
 - Trees grow on ordinary streets as well as in parks. Use mapped trees where there are any. How many grow follows map data on real tree cover.
 - Houses get rooms from a set of rules drawn from real houses, written so more can be added. Stairs are objects the player walks up to reach another floor. The rules are in [`frontend/HOUSES.md`](../frontend/HOUSES.md).
 - The inside of a building stays dark until the player goes in.
@@ -50,6 +51,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - Weapons come in seven categories, each filling a niche: pistols, melee, shotguns, rifles, SMGs, snipers and machine guns. SMGs, snipers and machine guns start mid-game. The plan, and what is not built yet, is in [weapons.md](weapons.md).
 - The backend holds each gun's stats and serves them to the game: name, type, damage, magazine size, power and ammo type.
+- The guns so far are the M1911 (.45, power 3) and the G19 (9mm, power 2). Magazines are the size of the real ones. The names are for now, and Mark will come back to damage.
 - Power goes from 1 to 10. It is how hard a shot knocks zombies back, and also how big the muzzle flash is and how thick the bullet trail is. The trail varies only slightly: none may look thick.
 - A shot has two parts: a muzzle flash at the gun, and a trail that flies ahead as a short moving line. The trail is not a ray across the screen, and not a physics object.
 
@@ -60,6 +62,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Top left: the held gun's icon with its magazine, current / maximum. No card behind it.
 - Top right: the minimap, with the Admin button under it. It marks the doors of buildings, and has N, E, S and W on its borders.
 - The touch controls are pixel art like the rest of the game, see-through but easy to make out, with icons and no text.
+- The admin menu can give the player any item in the game.
 - Touch controls come in styles to experiment with, switched in the admin menu. In **Two sticks**, the right thumb aims with a stick. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction.
 
 ## Size and speed
@@ -74,6 +77,7 @@ Mark tuned these by eye. Do not change them as a side effect.
 
 - Changes start in the repo and go through a pull request. Merging one builds the game and puts it live.
 - The game and the backend live in one repo, in `frontend/` and `backend/`.
+- Files are grouped by what they are about, and the docs say where each kind goes ([folders.md](folders.md)).
 - SQLite is the backend's storage for now.
 
 ## Our own choices
@@ -84,10 +88,13 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Once a zombie is chasing, it never gives up.
 - Water blocks walking, but bullets fly over it. Streams can be waded. Roads and paths cross water as bridges.
 - Trees stop bullets. Fences stop people but not bullets.
+- Cars stop people and bullets, but shots pass over a hood or a truck's bed, and zombies see over them. They stand only on streets, never on a crosswalk, and cannot be driven, searched or blown up.
 - Ammo is unlimited for now; reloading only costs time. Mark's [weapon plan](weapons.md) replaces this with ammo that has weight and cost. An empty hotbar slot cannot fire.
 - Zombies use stairs, both ways. Bullets pass over stair railings.
 - Only the floor the player is on is shown. From outside, every house still looks one floor tall.
-- The pistol has power 3, which throws bodies as hard as before power existed, and takes 9mm. Ammo type does nothing yet.
+- The player starts with the M1911. It kills a zombie in two hits and the G19 in three, but a full G19 kills more before reloading. Ammo type does nothing yet.
+- An item given in the admin menu goes in the first empty slot, or replaces the one in hand when all six are full.
+- Changing guns breaks off a reload. An empty gun reloads by itself when taken in hand.
 - Shops and other big buildings stay one open room for now. Mark asked for houses first.
 - Areas you leave are emptied of zombies and filled again when you return.
 - The pick-one-of-three upgrades went when waves did. They could come back in another form.

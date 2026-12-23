@@ -1,19 +1,16 @@
 class_name Gun
-extends Resource
+extends Item
 ## One kind of gun. To add another, make a new .tres file in guns/ and an entry
 ## with the same id in backend/guns.json.
 ##
 ## The backend's numbers win. The ones in the .tres file are for playing without
-## it, and a test checks that the two agree.
+## it, and a test checks that the two agree. The backend has the id and name too.
 
 ## A gun of power 1 throws a killed zombie this fast, in meters a second, and one
-## of power 10 ten times that. It puts the pistol, at 3, at 5 m/s.
+## of power 10 ten times that. It puts the M1911, at 3, at 5 m/s.
 const KNOCKBACK_PER_POWER := 5.0 / 3.0
 
 @export_group("Also in the backend")
-## Matches the gun to its stats in the backend.
-@export var id := ""
-@export var name := ""
 @export var type := ""
 @export var damage := 15.0
 @export var magazine_size := 12
@@ -23,11 +20,14 @@ const KNOCKBACK_PER_POWER := 5.0 / 3.0
 @export var ammo_type := ""
 
 @export_group("Only here")
-@export var icon: Texture2D
 @export var fire_interval := 0.22
 @export var reload_time := 1.2
 ## Zombies this close, in meters, hear it fire.
 @export var hearing_range := 25.0
+
+## Rounds left in the magazine. Each gun the player carries is its own copy, so
+## it keeps its rounds while another is in hand.
+var ammo := 0
 
 
 ## How fast a kill throws the body back, in meters a second.

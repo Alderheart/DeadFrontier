@@ -43,6 +43,8 @@ const FALL_MASK := 0b10001
 @export var recovery_delay := 0.6
 ## Having run out, the player cannot sprint again until this much is back.
 @export var tired_until := 25.0
+## The gun a run starts with, and then the one in hand. With an empty slot
+## or something else in hand, it stays the last one held.
 @export var gun: Gun
 
 ## Tests turn this off and call aim_at() themselves.
@@ -51,7 +53,7 @@ var mouse_aim := true
 var touch_mode := false
 ## Off while a menu is open, so clicking a button does not waste a round.
 var can_fire := true
-## False while the hotbar has an empty slot in hand.
+## False while the hotbar has an empty slot or something other than a gun in hand.
 var holding_gun := true
 var move_stick := Vector2.ZERO
 var aim_stick := Vector2.ZERO
@@ -60,7 +62,16 @@ var held_tap := Vector2.INF
 ## Says how high the player stands indoors, on stairs and upper floors.
 var town: Town
 var health := 0.0
-var ammo := 0
+## What is in each hotbar slot, or null. Change it with put_item().
+var items: Array[Item] = []
+## What is in hand, or null. Change it with hold().
+var held: Item
+## Rounds in the magazine of the gun in hand.
+var ammo: int:
+	get:
+		return gun.ammo
+	set(value):
+		gun.ammo = value
 ## Set by SprintButton.
 var sprint_held := false
 var sprinting := false
@@ -82,15 +93,14 @@ var _tap_waiting := false
 func _ready() -> void:
 	health = max_health
 	energy = max_energy
-	# A copy, so upgrades last for this run only.
-	gun = gun.duplicate()
-	gun.use_stats(GunStats.of(gun))
+	items.resize(Hotbar.SLOTS)
+	put_item(0, gun)
+	hold(0)
 	for i in TRAIL_COUNT:
 		var trail := BulletTrail.new()
 		trail.hide()
 		_trails.append(trail)
 		add_child(trail)
-	ammo = gun.magazine_size
 	model.walk_speed = speed
 	model.run_speed = speed * sprint_boost
 
@@ -168,15 +178,41 @@ func tap(at: Vector2) -> void:
 	_tap_waiting = true
 
 
-## Takes the backend's stats for the gun in hand, which can arrive mid-run.
+## Takes the backend's stats for every gun carried, which can arrive mid-run.
 func refresh_gun() -> void:
-	var was_full := ammo == gun.magazine_size
-	gun.use_stats(GunStats.of(gun))
-	ammo = gun.magazine_size if was_full else mini(ammo, gun.magazine_size)
+	for item in items:
+		var carried := item as Gun
+		if carried:
+			var was_full := carried.ammo == carried.magazine_size
+			carried.use_stats(GunStats.of(carried))
+			carried.ammo = carried.magazine_size if was_full else mini(carried.ammo, carried.magazine_size)
+
+
+## Puts a new item of this kind in a slot, in place of what was there. Guns come loaded.
+func put_item(slot: int, kind: Item) -> void:
+	# A copy, so upgrades last for this run only and two of a kind stay apart.
+	var item: Item = kind.duplicate()
+	if item is Gun:
+		item.use_stats(GunStats.of(item))
+		item.ammo = item.magazine_size
+	items[slot] = item
+
+
+## Takes what is in a slot in hand. Changing guns breaks off a reload, so the
+## magazine of the one put away stays as it was.
+func hold(slot: int) -> void:
+	held = items[slot]
+	holding_gun = held is Gun
+	if held != gun:
+		_reload_left = 0.0
+	if holding_gun:
+		gun = held
+		if ammo == 0:
+			reload()
 
 
 func reload() -> void:
-	if not is_reloading() and ammo < gun.magazine_size:
+	if holding_gun and not is_reloading() and ammo < gun.magazine_size:
 		_reload_left = gun.reload_time
 
 
