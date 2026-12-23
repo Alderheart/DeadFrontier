@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: Furniture follows the run's seed, and rooms follow the place
+
+Mark asked for rooms to be decorated from the seed. Rooms and stairs still depend only on the place, so a street someone knows keeps its houses, but what stands in them is new every run. Seeding furniture by place too, as it was, made every run at one address look the same inside.
+
+Each kind of furniture names the rooms it may stand in, instead of each room naming one fixed arrangement. So a new piece turns up in every fitting room with one line, and two rooms of a kind differ in more than where the couch is. What makes a room what it is (a bed, a stove) is never left to chance.
+
 ## 2026-12-23: Stats changed on the admin site live in the database
 
 This partly replaces "Gun stats come from the backend, with a copy in the game" below. Mark wanted a website with sliders for balancing. It could have written to `guns.json` through a pull request, which keeps every change reviewed, but then each try takes a build and several minutes. So a change goes in SQLite and counts from the next run. The `.json` files still hold what everything starts out with, and the site can go back to it. What Git would have given, a history and a way to undo, the site has itself.
