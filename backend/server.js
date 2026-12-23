@@ -16,6 +16,9 @@
 //   GET /api/overture/14/{x}/{y}.json -> { available, buildings, fences, places, street }
 //     building types, heights and floors, fences, businesses and street objects
 //     (traffic lights, stop signs, crossings...) from Overture
+//   GET /api/medical/14/{x}/{y}.json -> { available, places: [{ c: [lon, lat], kind, type, n }] }
+//     buildings that are hospitals or clinics (medical.js)
+//   GET /api/medical?state=IL&city=...&kind=hospital -> { places: [{ name, kind, type, address, ... }] }
 //   GET /api/canopy/14/{x}/{y}.json  -> { available, grid, values }
 //     percent tree canopy on a grid over the tile, from USFS NLCD (canopy.js)
 //
@@ -35,6 +38,7 @@ const zlib = require('node:zlib');
 const { Store } = require('./store');
 const { Overture } = require('./overture');
 const { Canopy } = require('./canopy');
+const { medicalTile, medicalPlaces } = require('./medical');
 const { Tuning } = require('./tuning');
 const { createAdmin } = require('./admin');
 const { vitals, readValues } = require('./vitals');
@@ -251,6 +255,18 @@ function sendJson(response, status, value) {
   send(response, status, JSON.stringify(value), { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' });
 }
 
+// The same for long answers.
+function sendZipped(request, response, value) {
+  const body = zlib.gzipSync(JSON.stringify(value));
+  const gzip = /\bgzip\b/.test(request.headers['accept-encoding'] || '');
+  send(response, 200, gzip ? body : zlib.gunzipSync(body), {
+    'Content-Type': 'application/json',
+    ...(gzip ? { 'Content-Encoding': 'gzip' } : {}),
+    'Cache-Control': 'no-cache',
+    Vary: 'Accept-Encoding',
+  });
+}
+
 // The JSON sent with a request. Null when it is too long or not JSON.
 async function readJson(request) {
   const parts = [];
@@ -325,14 +341,19 @@ const server = http.createServer(async (request, response) => {
       const [z, x, y] = extra.slice(1).map(Number);
       const size = 1 << ZOOM;
       if (z !== ZOOM || x >= size || y >= size) return sendJson(response, 404, { error: `only zoom ${ZOOM} tiles` });
-      const body = zlib.gzipSync(JSON.stringify(overture.tile(x, y)));
-      const gzip = /\bgzip\b/.test(request.headers['accept-encoding'] || '');
-      return send(response, 200, gzip ? body : zlib.gunzipSync(body), {
-        'Content-Type': 'application/json',
-        ...(gzip ? { 'Content-Encoding': 'gzip' } : {}),
-        'Cache-Control': 'no-cache',
-        Vary: 'Accept-Encoding',
-      });
+      return sendZipped(request, response, overture.tile(x, y));
+    }
+
+    const medical = url.pathname.match(/^\/api\/medical\/(\d+)\/(\d+)\/(\d+)\.json$/);
+    if (medical) {
+      const [z, x, y] = medical.slice(1).map(Number);
+      const size = 1 << ZOOM;
+      if (z !== ZOOM || x >= size || y >= size) return sendJson(response, 404, { error: `only zoom ${ZOOM} tiles` });
+      return sendJson(response, 200, medicalTile(x, y));
+    }
+    if (url.pathname === '/api/medical') {
+      const { state, city, kind } = Object.fromEntries(url.searchParams);
+      return sendZipped(request, response, { places: medicalPlaces({ state, city, kind }) });
     }
 
     if (url.pathname === '/api/geocode') {

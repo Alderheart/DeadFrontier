@@ -15,7 +15,7 @@ func _run() -> void:
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
-			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_outdoors", "test_overture",
+			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_outdoors", "test_overture", "test_medical",
 			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
@@ -1078,6 +1078,32 @@ func test_overture() -> void:
 	check(data_fences.size() == 1, "fences from the map are kept")
 	check(not world.is_open(fence_at + Vector2(5, 0), 0.5), "a fence is not open ground")
 	await game_with_fences_check(world)
+
+
+func test_medical() -> void:
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
+	var plain := WorldMap.new(40.7945, -80.1365)
+	await plain.add_tile(Vector2i(4544, 6155), tile)
+	var homes: Array = range(plain.buildings.size()).filter(func(id: int) -> bool:
+		return plain.is_house(id) and Geometry2D.is_point_in_polygon(WorldMap._middle(plain.buildings[id]), plain.buildings[id])).slice(0, 4)
+	var spot := func(id: int) -> Array:
+		var at := plain.to_lat_lon(WorldMap._middle(plain.buildings[id]))
+		return [at.y, at.x]
+	# The first has both, the second a clinic, the third is a hospital only the map knows.
+	var world := WorldMap.new(40.7945, -80.1365)
+	await world.add_tile(Vector2i(4544, 6155), tile, null, [], { "available": true, "buildings": [{ "c": spot.call(homes[2]), "cl": "hospital", "st": "medical", "o": true }] }, {},
+			{ "available": true, "places": [
+		{ "c": spot.call(homes[0]), "kind": "hospital", "type": "general", "n": "Test Hospital" },
+		{ "c": spot.call(homes[0]), "kind": "clinic", "type": "clinic", "n": "Ward Clinic" },
+		{ "c": spot.call(homes[1]), "kind": "clinic", "type": "urgent care", "n": "Test Clinic" },
+	] })
+	world.fixed = true
+	var first := world.facts_of(homes[0])
+	check(first.medical == "hospital" and first.name == "Test Hospital", "a building on the list is a hospital, even with a clinic in it")
+	check(world.facts_of(homes[1]).medical == "clinic" and world.facts_of(homes[2]).medical == "hospital", "clinics and hospitals the map knows count too")
+	check(homes.slice(0, 3).all(func(id: int) -> bool: return world.use_of(id) == "medical" and world.kind_of(id) == HouseRules.KIND_OF_USE.medical), "they are laid out as medical buildings, not houses")
+	check(world.is_house(homes[3]) and world.facts_of(homes[3]).medical.is_empty(), "the house beside them stays a house")
 
 
 func test_street_objects() -> void:
