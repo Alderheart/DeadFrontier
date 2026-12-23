@@ -1607,6 +1607,18 @@ func test_tap_to_shoot() -> void:
 		await frames(3)
 		check(zombie.health == zombie.max_health - player.gun.damage, "a quick tap on it hits, once")
 	zombie.global_position = Vector3(0, 0, 40)
+	# On bare ground there is no zombie to snap to, so this shows where shots are aimed from.
+	var worst := 0.0
+	for turn in 8:
+		var way := Vector3.FORWARD.rotated(Vector3.UP, turn * TAU / 8.0)
+		player.ammo = 12
+		await frames(20)
+		var spot := camera.unproject_position(player.global_position + way * 2.5 + Vector3.UP * Player.MUZZLE_HEIGHT)
+		touch(1, spot, true)
+		touch(1, spot, false)
+		await frames(3)
+		worst = maxf(worst, rad_to_deg((-player.global_basis.z).angle_to(way)))
+	check(worst < 3.0, "taps on bare ground all around the player shoot that way (at most %.1f degrees off)" % worst)
 	await frames(30)
 	var ammo := player.ammo
 	touch(0, Vector2(100, 400), true)
