@@ -256,7 +256,7 @@ Canopy only raises the base chances and never lowers them, because density felt 
 
 To draw the player on the right half, the camera could move aside instead. Then walking north would drift sideways on screen, and tree crowns and walls would hide different things. So the camera stays above the player and only the projection is off-centre. The cost is that tall things at the far left edge lean more.
 
-Taps on the minimap still shoot in this style, because it covers ground close to the player. (Since 2026-12-23 the minimap is in the top left, so a first finger there starts the moving stick, as anywhere on the left half.)
+Taps on the minimap still shoot in this style, because it covers ground close to the player. (Since 2026-12-23 the minimap is in the top left, far from the player. Taps on it still shoot, as anywhere outside the stick's corner.)
 
 ## 2026-12-22: No code graph for now
 
