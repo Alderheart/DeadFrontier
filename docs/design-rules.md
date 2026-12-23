@@ -72,12 +72,13 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 ## Guns
 
-- Weapons come in seven categories, each filling a niche: pistols, melee, shotguns, rifles, SMGs, snipers and machine guns. SMGs, snipers and machine guns start mid-game. The plan, and what is not built yet, is in [weapons.md](weapons.md).
+- Weapons come in seven categories, each filling a niche: pistols, melee, shotguns, rifles, SMGs, snipers and machine guns. Melee is there from the start, shotguns and rifles come in the early game, and SMGs, snipers and machine guns mid-game. The plan, and what is not built yet, is in [weapons.md](weapons.md).
 - The backend holds each gun's stats and serves them to the game: name, type, damage, magazine size, power, accuracy and ammo type. How fast it fires and reloads and how far it is heard are there too, since the admin site.
 - The guns so far are the Beretta 21A Bobcat (.22 LR, power 1), the M1911 (.45, power 3) and the Glock 19 (9mm, power 2). Magazines are the size of the real ones. Mark will come back to damage.
 - **The Bobcat is the first pistol on the tier list**, the cheap and common one. The list is in [weapons.md](weapons.md#pistol-tiers).
 - Power goes from 1 to 10. It is how hard a shot knocks zombies back, and also how big the muzzle flash is and how thick the bullet trail is. The trail varies only slightly: none may look thick.
 - A shot has two parts: a muzzle flash at the gun, and a trail that flies ahead as a short moving line. The trail is not a ray across the screen, and not a physics object.
+- Weapons and ammo can be found, and also bought with a currency. Neither is built, and Mark has yet to design the progression system.
 
 ## Melee
 
