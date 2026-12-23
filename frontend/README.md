@@ -4,9 +4,9 @@ A top-down 3D zombie roguelike on real streets, made with Godot 4.8 and GDScript
 
 Explore while zombies stand idle, outdoors and in dark buildings, until they see you or hear your gun. Start over when you die. For how the code fits together, see the [game guide](../docs/game-guide.md).
 
-**Phone controls:** left thumb moves, right thumb aims, and fires when its stick is pushed all the way. Hold the sprint button to run while energy lasts. Tap the gun panel to reload, and the bag beside the hotbar to open the inventory. Landscape only. The settings (the gear under the minimap) can switch to **Tap to shoot**: the player is drawn on the right half of the screen, the left thumb still moves, from the bottom left corner, and tapping anywhere else shoots that way. Hold to keep firing. Each phone remembers its choice. Styles are listed in `touch_controls.gd`.
+**Phone controls:** left thumb moves, right thumb aims, and fires when its stick is pushed all the way. Hold the sprint button to run while energy lasts. Tap the gun panel to reload, and the bag beside the hotbar to open the inventory. Landscape only. The settings (the gear under the minimap) can switch to **Tap to shoot**: the player is drawn on the right half of the screen, the left thumb still moves, from the bottom left corner, and tapping anywhere else shoots that way. Hold to keep firing. Each phone remembers its choice. Styles are listed in `touch_controls.gd`. The settings also have **First person**: the right thumb then looks around, and a button fires.
 
-**Computer controls:** WASD or arrows to move, Shift to sprint, mouse to aim, left click or Space to shoot, R to reload, or to restart after dying, 1 to 4 or the wheel to pick a slot, I for the inventory.
+**Computer controls:** WASD or arrows to move, Shift to sprint, mouse to aim, left click or Space to shoot, R to reload, or to restart after dying, 1 to 4 or the wheel to pick a slot, I for the inventory, V for first person, where a click catches the mouse and Escape lets it go.
 
 - `tools/test.sh` runs the headless gameplay tests.
 - `tools/export_web.sh` builds the browser version into `build/web`. Merging into `main` does this on GitHub and puts the result live.

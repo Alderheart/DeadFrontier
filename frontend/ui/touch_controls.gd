@@ -41,6 +41,10 @@ const AIM_KNOB := preload("res://ui/stick_aim.png")
 const AIM_KNOB_FIRING := preload("res://ui/stick_aim_firing.png")
 ## How wide one pixel of that art is drawn.
 const PIXEL := 2.0
+## The middle of the fire button, from the bottom right corner, and how close to it a
+## finger has to land.
+const FIRE_AT := Vector2(-110, -120)
+const FIRE_RADIUS := 56.0
 ## How solid a control looks while no thumb is on it.
 const RESTING := 0.75
 
@@ -61,7 +65,15 @@ var enabled := true:
 			reload_button.visible = value
 		_release_all()
 
-# Finger index -> { "left": bool, "origin": Vector2, "now": Vector2 }
+## Seen through the player's eyes, a finger on the right turns the head, and a button
+## fires instead of the aim stick, whichever style is picked. See FirstPerson.
+var first_person := false:
+	set(value):
+		first_person = value
+		_place_buttons()
+		_release_all()
+
+# Finger index -> { "left": bool, "origin": Vector2, "now": Vector2, "fires": bool }
 var _fingers := {}
 ## Buttons on screen. Touches on them are left for the button.
 var blockers: Array[Control] = []
@@ -90,13 +102,23 @@ func _input(event: InputEvent) -> void:
 			_add_finger(event.index, event.position)
 		_update_sticks()
 	elif event is InputEventScreenDrag and _fingers.has(event.index):
-		_fingers[event.index].now = event.position
+		var finger: Dictionary = _fingers[event.index]
+		if first_person and not finger.left:
+			var by: Vector2 = event.position - finger.now
+			player.turn_head(by * Vector2(1.0, FirstPerson.THUMB_TILT) * FirstPerson.THUMB_TURN)
+		finger.now = event.position
 		_update_sticks()
 	elif event is InputEventKey or (event is InputEventMouse and not _is_fake_mouse(event)):
 		_set_touch_mode(false)
 
 
 func _add_finger(index: int, at: Vector2) -> void:
+	if first_person:
+		var on_left := at.x < size.x / 2.0
+		# Any number of fingers may look, so that one can fire while another turns.
+		if not (on_left and _fingers.values().any(func(f: Dictionary) -> bool: return f.left)):
+			_fingers[index] = { "left": on_left, "origin": at, "now": at, "fires": at.distance_to(size + FIRE_AT) < FIRE_RADIUS }
+		return
 	var taps: bool = STYLES[style].taps
 	var left := _starts_moving(at)
 	var taken := _fingers.values().any(func(f: Dictionary) -> bool: return f.left == left)
@@ -135,8 +157,14 @@ func set_style(id: String) -> void:
 
 
 func _place_buttons() -> void:
-	sprint_button.center_offset = STYLES[style].sprint_at
-	reload_button.center_offset = STYLES[style].reload_at
+	sprint_button.center_offset = layout(first_person).sprint_at
+	reload_button.center_offset = layout(first_person).reload_at
+
+
+## The one of STYLES that says where buttons go. In first person they are where the style
+## with sticks has them, around the fire button.
+static func layout(in_first_person: bool) -> Dictionary:
+	return STYLES[DEFAULT_STYLE if in_first_person else style]
 
 
 static func _saved_style() -> String:
@@ -148,7 +176,7 @@ static func _saved_style() -> String:
 
 ## Where the player should be drawn across the screen, from 0 to 1.
 func player_at() -> float:
-	return STYLES[style].player_at if player.touch_mode else 0.5
+	return STYLES[style].player_at if player.touch_mode and not first_person else 0.5
 
 
 ## Godot mimics a mouse from touches. In browsers some of those events are not
@@ -195,12 +223,15 @@ func _update_sticks() -> void:
 	var move := Vector2.ZERO
 	var aim := Vector2.ZERO
 	player.held_tap = Vector2.INF
+	player.fire_held = false
 	for finger: Dictionary in _fingers.values():
 		var stick: Vector2 = ((finger.now - finger.origin) / (REACH if finger.left else AIM_REACH)).limit_length()
 		if stick.length() < DEAD_ZONE:
 			stick = Vector2.ZERO
 		if finger.left:
 			move = stick
+		elif first_person:
+			player.fire_held = player.fire_held or finger.fires
 		elif STYLES[style].taps:
 			player.held_tap = finger.now
 		else:
@@ -214,7 +245,9 @@ func _draw() -> void:
 	if not enabled:
 		return
 	_draw_stick(true, BASE, MOVE_KNOB, REACH)
-	if not STYLES[style].taps:
+	if first_person:
+		_draw_art(AIM_KNOB_FIRING if player.fire_held else AIM_KNOB, size + FIRE_AT, 1.0 if player.fire_held else RESTING)
+	elif not STYLES[style].taps:
 		if player.stick_firing:
 			_draw_stick(false, AIM_BASE_FIRING, AIM_KNOB_FIRING, AIM_REACH)
 		else:

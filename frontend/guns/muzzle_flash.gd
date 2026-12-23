@@ -37,8 +37,8 @@ static func size_for(power: float) -> float:
 	return remap(clampf(power, 1.0, 10.0), 1.0, 10.0, SMALLEST, BIGGEST)
 
 
-func flash(at: Vector3, way: Vector3, power: float) -> void:
-	_size = size_for(power)
+func flash(at: Vector3, way: Vector3, power: float, times := 1.0) -> void:
+	_size = size_for(power) * times
 	_left = TIME
 	look_at_from_position(at, at + way)
 	# Rolled at random, so that no two shots in a row look the same.

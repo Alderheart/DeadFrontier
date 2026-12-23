@@ -38,7 +38,7 @@ func _ready() -> void:
 ## Shows what can be done now. Call it as often as you like.
 func offer(actions: Array[String]) -> void:
 	var with_keys := not player.touch_mode
-	var sprint_at: Vector2 = TouchControls.STYLES[TouchControls.style].sprint_at
+	var sprint_at: Vector2 = TouchControls.layout(player.first_person).sprint_at
 	if actions == offered and with_keys == _with_keys and sprint_at == _sprint_at:
 		return
 	offered = actions

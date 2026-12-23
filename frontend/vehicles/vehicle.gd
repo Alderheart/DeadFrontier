@@ -64,8 +64,9 @@ func distance_to(spot: Vector2) -> float:
 	return least
 
 
-## The shader thins the car out where it would hide the player.
-func show_player_at(at: Vector3) -> void:
+## The shader thins the car out where it would hide the player. In first person it does not.
+func show_player_at(at: Vector3, first_person := false) -> void:
+	_material.set_shader_parameter("clear_radius", 0.001 if first_person else Town.CLEAR_RADIUS)
 	_material.set_shader_parameter("player_pos", at)
 
 
