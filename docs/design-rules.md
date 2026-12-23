@@ -36,7 +36,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Doors go where the map data suggests: a marked entrance, then the end of a driveway or path, then the side facing the street.
 - Sidewalks must not sit right up against the houses.
 - Trees grow on ordinary streets as well as in parks. Use mapped trees where there are any. How many grow follows map data on real tree cover.
-- Houses get rooms from a set of rules drawn from real houses, written so more can be added. Stairs are objects the player walks up to reach another floor. The rules are in [`frontend/HOUSES.md`](../frontend/HOUSES.md).
+- Houses get rooms from a set of rules drawn from real houses, written so more can be added. Rooms suit the size and use of the building, and every building with more than one floor gets stairs. Stairs are objects the player walks up to reach another floor. The rules are in [`frontend/HOUSES.md`](../frontend/HOUSES.md).
+- Rooms are furnished by what they are: a table and chairs in a dining room, a bed and nightstand in a bedroom, a couch and a TV on its stand in a living room. Couches come in many variations. Other kinds of room stay empty for now.
 - The inside of a building stays dark until the player goes in.
 - OpenFreeMap is the base map, with Overture's details layered on top.
 - For testing, Illinois and North Carolina are loaded ahead of time.
@@ -98,7 +99,8 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - The player starts with the M1911. It kills a male zombie in two hits and a female in one. The G19 takes three and two, but a full G19 kills more before reloading. Ammo type does nothing yet.
 - An item given in the admin menu goes in the first empty slot, or replaces the one in hand when all six are full.
 - Changing guns breaks off a reload. An empty gun reloads by itself when taken in hand.
-- Shops and other big buildings stay one open room for now. Mark asked for houses first.
+- Shops, offices, schools, churches and blocks of flats get rooms too, because most buildings downtown are not houses and stood empty. Sheds and garages stay one space.
+- Family rooms are furnished like living rooms.
 - Areas you leave are emptied of zombies and filled again when you return.
 - The pick-one-of-three upgrades went when waves did. They could come back in another form.
 - The restart screen appears 1.3 seconds after the player dies, once the body is down. R restarts at once.

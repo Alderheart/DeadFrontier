@@ -234,7 +234,12 @@ func aim_at(point: Vector3) -> void:
 ## The point under a spot on the screen, at the height shots fly. Null when none is.
 func _under_screen(at: Vector2, camera: Camera3D) -> Variant:
 	var plane := Plane(Vector3.UP, global_position.y + MUZZLE_HEIGHT)
-	return plane.intersects_ray(camera.project_ray_origin(at), camera.project_ray_normal(at))
+	# Camera3D.project_ray_normal() forgets that CameraRig slides the picture
+	# sideways, and would aim from the middle of the screen. The projection knows.
+	var across := at / camera.get_viewport().get_visible_rect().size * 2.0 - Vector2.ONE
+	var ahead := camera.get_camera_projection().inverse() * Vector4(across.x, -across.y, 0.0, 1.0)
+	var way := camera.global_basis * (Vector3(ahead.x, ahead.y, ahead.z) / ahead.w)
+	return plane.intersects_ray(camera.global_position, way.normalized())
 
 
 ## Aims at the zombie under a finger, or else the way the finger is.
