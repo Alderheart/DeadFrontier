@@ -81,6 +81,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Top middle: four narrow bars, for health, energy, thirst and hunger.** The backend keeps track of all four.
 - Bottom middle: the hotbar. Two weapon slots, one above the other; to their right four slots, 2x2, for things that are **not** weapons; to the right of those a bag, drawn without a background, that opens the inventory.
 - The inventory is a panel in the middle of the screen: a 6x6 bag, for now, where things are dragged and dropped. On its left are the two weapon slots, and below them the 2x2, called quick access.
+- **Pistols take 2x2 cells of the bag**, not one.
 - The sprint button is on the right side.
 - Top left: the minimap. It marks the doors of buildings, and has N, E, S and W on its borders. It is textured pixel art, to match the touch controls.
 - Right of the minimap: the held gun's icon with its magazine, current / maximum. No card behind it.
@@ -138,7 +139,8 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - The hammer does 20 damage: two hits for a male zombie, one for a female. Blunt weapons stagger for longer; sharp ones can hit three zombies a swing instead of two.
 - An item given in the admin menu goes in the first empty hotbar slot of its sort, or else in the bag. A weapon that gets a slot is taken in hand. When all is full, nothing is given.
 - The inventory's weapon slots and quick access are the hotbar's own slots, not copies. The bag holds weapons too.
-- The inventory pauses the game. A thing can also be tapped and then its new slot, instead of dragged. Dropping one on another swaps them.
+- The inventory pauses the game. A thing can also be tapped and then its new slot, instead of dragged. Dropping one on another swaps them, and if the other is too big for the place left in the bag, it goes where there is room. A thing cannot be dropped on two others at once.
+- A weapon in the hotbar takes one slot whatever its size. Everything but pistols takes one cell of the bag for now, the hammer too. Things cannot be turned.
 - Picking an empty slot leaves the hands empty. There is no way yet to throw anything away.
 - Changing guns breaks off a reload. An empty gun reloads by itself when taken in hand.
 - Shops, offices, schools, churches and blocks of flats get rooms too, because most buildings downtown are not houses and stood empty. Sheds and garages stay one space.
