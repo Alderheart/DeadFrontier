@@ -1,11 +1,13 @@
 shader_type spatial;
 render_mode cull_disabled;
-// Broken-down cars. Bodywork is grey in the texture with half its alpha, and
-// takes its color from the vertices; glass, rust, tires and the rest keep their
-// own. As with street objects, whatever is between the camera and the player
-// thins out in a dither pattern so the player stays in view.
+// Cars. Bodywork is grey in the texture with half its alpha, and takes its color
+// from the vertices, or from `paint` for a car drawn on its own. Glass, rust,
+// tires and the rest keep their own. As with street objects, whatever is between
+// the camera and the player thins out in a dither pattern so the player stays in
+// view.
 
 uniform sampler2D albedo_texture : source_color, filter_nearest;
+uniform vec3 paint : source_color = vec3(1.0);
 uniform vec3 player_pos;
 uniform float clear_radius = 1.7;
 
@@ -29,6 +31,6 @@ void fragment() {
 		discard;
 	}
 	vec4 colour = texture(albedo_texture, UV);
-	ALBEDO = colour.a < 0.75 ? colour.rgb * COLOR.rgb : colour.rgb;
+	ALBEDO = colour.a < 0.75 ? colour.rgb * COLOR.rgb * paint : colour.rgb;
 	ROUGHNESS = 0.9;
 }

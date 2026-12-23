@@ -44,7 +44,7 @@ Weakest first. Mark placed only the first; the other two are not placed yet.
 | Range | `accuracy` makes far shots miss more, but a hit does the same damage at any distance, and every gun reaches 30 m |
 | Bullets that go through bodies | A shot stops at the first thing it hits |
 | Several pellets a shot, for shotguns | One ray a shot |
-| Stopping power | `power` throws the body of a killed zombie. It does nothing to a living one, which only melee staggers |
+| Stopping power | `power` throws the body of a killed zombie. It does nothing to a living one: a shot of any power only breaks off an attack |
 | More melee weapons | Only the hammer. A new one needs its length, weight, damage and damage type; timing, reach, cost and stagger follow from those (`melee_weapon.gd`) |
 | Large guns being awkward indoors | Every gun handles the same everywhere |
 | Zooming out, and not firing on the move, for snipers | Neither. Zooming out also changes where zombies may spawn unseen: see "Where the player is drawn" in the [game guide](game-guide.md#if-you-change-this-check-that) |

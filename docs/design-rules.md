@@ -35,7 +35,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - Streets, buildings, parks and water come from real map data.
 - **Never invent fences.** Draw one only where the map data has it. The same goes for traffic lights, stop signs, crosswalks and other street objects.
-- Broken-down cars stand about at random: a sedan, a pickup truck and a crashed one of each. Their colors are random, from what is common on real roads. There can be more kinds later.
+- Broken-down cars stand about at random: sedans, pickup trucks, SUVs, minivans and sports cars, and crashed sedans, pickups and SUVs. How common each kind and color is follows real roads.
+- Every kind of car also has a clean model that is not broken, to use for vehicles later.
 - **What is made up stays put.** Trees, plants, sidewalks, cars and the like are the same at a place wherever the run started and from whichever way the player comes.
 - Doors go where the map data suggests: a marked entrance, then the end of a driveway or path, then the side facing the street.
 - Sidewalks must not sit right up against the houses.
@@ -43,8 +44,10 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Trees grow on ordinary streets as well as in parks. Use mapped trees where there are any. How many grow follows map data on real tree cover.
 - Houses get rooms from a set of rules drawn from real houses, written so more can be added. Rooms suit the size and use of the building, and every building with more than one floor gets stairs. Stairs are objects the player walks up to reach another floor. The rules are in [houses.md](houses.md).
 - Rooms are furnished by what they are: a table and chairs in a dining room, a bed and nightstand in a bedroom, a couch and a TV on its stand in a living room, a sink and toilet in a half bath, and a shower as well in a full one. A home office has a desk with a computer and an office chair. A kitchen has a full set: counters, an island, a stovetop and a sink. Bookshelves decorate home offices, bedrooms and living rooms.
+- Rugs in bedrooms and living rooms are flat sprites on the ground, not models.
 - Each kind of furniture lists the room types it can stand in, and rooms are laid out procedurally from the seed. Couches come in many variations. Other kinds of room stay empty for now.
 - The inside of a building stays dark until the player goes in.
+- **Buildings with two or more floors show all of them from outside**, until the player goes in. Only walls for now; roofs come later.
 - OpenFreeMap is the base map, with Overture's details layered on top.
 - For testing, Illinois and North Carolina are loaded ahead of time.
 
@@ -54,11 +57,16 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - There are fat zombies too, a man and a woman, each with more health than the standard one.
 - There are three ways of walking, and each zombie gets one at random.
 - The animations zombies have are written down in [zombies.md](zombies.md), so that a new type gets them all. Keep it up to date.
+- **Dead zombies lie about as decoration**, placed from the run's seed: three ways of lying, and two of sitting against a wall. A few of them get up, by chance, with an animation. Until then nothing gives them away, least of all the minimap.
 - The backend holds each type's stats, as it does the guns'.
 - They see within one radius, and hear gunshots within another, larger one.
 - They ragdoll when they die, and stop being physics objects once they lie still, to keep the game fast.
 - **A zombie hit with a melee weapon staggers**, with an animation of its own.
+- **Zombies attack as the player swings**: they wind up, strike and recover. Being close to one does not hurt by itself. If the player hits a zombie in the middle of its attack, the attack is cancelled.
+- Each type has its own attack speed, and its own stagger, which is how hard its hit throws the player off balance. For now, fat zombies attack slower and harder than the others, and men slower and harder than women.
 - **Blood must be satisfying**, melee most of all. There are three kinds that look different: a zombie being shot, one hit with a melee weapon, and one dying.
+- **Blood is realistic, and there is little of it.** How much grows with the weapon's power. Every hit has a splatter at the point of impact. No flying droplets that look like objects: Mark found them weird, and the first version far too much.
+- A dead zombie always falls over. It never stays on its feet.
 - How hard a body is thrown depends on the weapon (a pistol less than a shotgun) and is adjustable.
 
 ## Guns
@@ -80,18 +88,21 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Top middle: four narrow bars, for health, energy, thirst and hunger.** The backend keeps track of all four.
 - Bottom middle: the hotbar. Two weapon slots, one above the other; to their right four slots, 2x2, for things that are **not** weapons; to the right of those a bag, drawn without a background, that opens the inventory.
 - The inventory is a panel in the middle of the screen: a 6x6 bag, for now, where things are dragged and dropped. On its left are the two weapon slots, and below them the 2x2, called quick access.
+- **Pistols take 2x2 cells of the bag**, not one.
 - The sprint button is on the right side.
-- Top left: the minimap. It marks the doors of buildings, and has N, E, S and W on its borders. It is textured pixel art, to match the touch controls.
+- Top left: the minimap. It shows a zombie only once the player has encountered it. It marks the doors of buildings, and has N, E, S and W on its borders. It is textured pixel art, to match the touch controls.
 - Right of the minimap: the held gun's icon with its magazine, current / maximum. No card behind it.
 - Top right: the Admin button.
 - The touch controls are pixel art like the rest of the game, see-through but easy to make out, with icons and no text.
 - The admin menu can give the player any item in the game.
-- Touch controls come in styles to experiment with, switched in the admin menu. In **Two sticks**, the right thumb aims with a stick that has two tiers: pushing it aims without firing, and only a push all the way fires. A thin red band in its art shows where. It is about a third bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction. Nothing is drawn for the taps: no hint, and no mark under the finger.
+- Touch controls come in styles to experiment with, switched in the admin menu. In **Two sticks**, the right thumb aims with a stick that has two tiers: pushing it aims without firing, and only a push all the way fires. A thin red band in its art shows where. While it aims without firing, a line shows where the player is aiming. It is about a third bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction. Nothing is drawn for the taps: no hint, and no mark under the finger.
 
 ## Admin site
 
 - A website of its own, at zombies-admin.foxxed.dev, for changing the game's attributes. It is not the Admin menu inside the game.
 - It has sliders for all aspects of every weapon, and a place for the stats of every type of zombie. More areas can follow.
+- Weapons are split up by type, and zombies show their model.
+- Every card starts collapsed, showing only bars with its stats.
 
 ## Size and speed
 
@@ -116,13 +127,17 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Changes on the admin site count once they are saved, and for each player from their next run. Only Mark can sign in.
 - Zombies that hear a shot walk to where it was fired, and chase only once they see the player. Sound goes through walls.
 - Once a zombie is chasing, it never gives up.
+- A zombie counts as encountered once it has been on screen in the open or in the player's building, or has come after the player. It stays on the minimap from then on.
+- Three in ten dead zombies can get up. They stir when the player is within 3 to 6.5 m and in plain view, up to 1.5 seconds later, and take 2.4 seconds to stand. Shots do not wake them, and lying bodies cannot be hit. One that is getting up can be, but does not stagger.
+- Dead zombies lie outdoors and in buildings of every kind. None sit on the north side of a wall, where the camera could not see them.
 - Water blocks walking, but bullets fly over it. Streams can be waded. Roads and paths cross water as bridges.
 - Bushes, tufts and flowers are only for show: people, bullets and zombies' sight pass through them. Bushes are likelier beside houses, never before a door.
 - Trees stop bullets. Fences stop people but not bullets.
 - Cars stop people and bullets, but shots pass over a hood or a truck's bed, and zombies see over them. They stand only on streets, never on a crosswalk, and cannot be driven, searched or blown up.
 - Ammo is unlimited for now; reloading only costs time. Mark's [weapon plan](weapons.md) replaces this with ammo that has weight and cost. An empty hotbar slot cannot fire.
 - Zombies use stairs, both ways. Bullets pass over stair railings.
-- Only the floor the player is on is shown. From outside, every house still looks one floor tall.
+- Inside a building, only the floor the player is on is shown.
+- From outside, no building is taller than the three floors that can be climbed inside, even where the real one is. Parts of a house that have only a ground floor stay low. A thin dark line marks where floors meet.
 - A female zombie has 18 health and a male 35. She is also drawn 6% shorter.
 - A fat male has 70 health and a fat female 45: four and three hits from the M1911. One zombie in five is fat. They are as fast as the others.
 - The player starts with the Bobcat. It kills a male zombie in four hits and a female in two. The M1911 takes two and one. The Glock 19 takes three and two, and a full one kills the most before reloading. Ammo type does nothing yet.
@@ -133,11 +148,15 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Thirst and hunger run down with time, a full bar in 25 and 40 minutes. For now nothing happens when they are empty, and there is nothing to eat or drink.
 - Reloading the page carries on with the same health, energy, thirst and hunger. A new run after dying, or going to another place, starts with all four full.
 - The four bars stand in one row on phones, and in two rows of two on screens that are less wide, where the gun panel is in the way.
-- Melee makes no noise that zombies hear, and guns do not stagger them.
+- Melee makes no noise that zombies hear, and guns stagger zombies only to break off an attack, for a moment.
+- Any hit breaks off a zombie's attack until its claws land: a shot as well as a blow. Its strike misses a player who has stepped back or aside, or is behind a wall.
+- A staggered player is pushed back, loses the swing, and cannot attack, reload or sprint until it is over. For 0.7 seconds after that, more hits hurt but do not stagger, so that a crowd cannot hold the player for good.
+- Damage, attack time and stagger: woman 8, 0.9 s, 0.25 s; man 13, 1.2 s, 0.35 s; fat woman 18, 1.5 s, 0.5 s; fat man 26, 1.9 s, 0.65 s. Slower is only about the attack: they all walk as fast as before.
 - The hammer does 20 damage: two hits for a male zombie, one for a female. Blunt weapons stagger for longer; sharp ones can hit three zombies a swing instead of two.
 - An item given in the admin menu goes in the first empty hotbar slot of its sort, or else in the bag. A weapon that gets a slot is taken in hand. When all is full, nothing is given.
 - The inventory's weapon slots and quick access are the hotbar's own slots, not copies. The bag holds weapons too.
-- The inventory pauses the game. A thing can also be tapped and then its new slot, instead of dragged. Dropping one on another swaps them.
+- The inventory pauses the game. A thing can also be tapped and then its new slot, instead of dragged. Dropping one on another swaps them, and if the other is too big for the place left in the bag, it goes where there is room. A thing cannot be dropped on two others at once.
+- A weapon in the hotbar takes one slot whatever its size. Everything but pistols takes one cell of the bag for now, the hammer too. Things cannot be turned.
 - Picking an empty slot leaves the hands empty. There is no way yet to throw anything away.
 - Changing guns breaks off a reload. An empty gun reloads by itself when taken in hand.
 - Shops, offices, schools, churches and blocks of flats get rooms too, because most buildings downtown are not houses and stood empty. Sheds and garages stay one space.
@@ -149,5 +168,6 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Sprinting pulls the gun in to the chest until the player shoots.
 - Bodies stay for 20 seconds and then sink away, with at most 20 lying about.
 - "Clear zombies" in the Admin menu leaves no bodies.
-- Blood is red, and stays on the ground for 16 seconds. The pool under a body stays as long as the body. A shot sprays out of the zombie's back, more with a stronger gun. A blunt blow bursts in a star with thick ropes of blood, and a sharp one throws a thin sheet along the swing. A death adds a crown all the way round, chunks, a trail from the falling body and the pool.
+- Blood is red, and stays on the ground for 14 seconds. The pool under a body stays as long as the body. A shot sprays out of the zombie's back. A blunt blow bursts wide and coarse, and a sharp one throws a fine arc along the swing. A death spatters all the way round.
+- Melee has no power of its own, so its blood goes by how hard the weapon throws a body.
 - Blood nearly stands still for the moment a melee blow lands, along with the swing. The player does not bleed.

@@ -23,6 +23,9 @@ const WALKS := {
 	"walk_limp": 0.50 / 0.40,
 }
 const BLEND_TIME := 0.2
+const ATTACK_BLEND := 0.1
+## How much bigger people are drawn than they are modelled, as in zombie.tscn.
+const SCALE := 1.1
 
 ## How thick its parts are where that differs from Ragdoll.PARTS, by bone.
 var thickness := {}
@@ -33,18 +36,30 @@ var _walk_length: float
 
 ## Puts on a body, and the way it walks: an index into WALKS.
 func become(kind: Zombie.Kind, walk_index: int) -> void:
+	_put_on(kind)
+	_walk = WALKS.keys()[walk_index]
+	_walk_length = WALKS[_walk] * HEIGHTS[kind] * scale.x
+	_player.play("idle")
+	# So that a crowd does not sway in step.
+	_player.seek(randf() * _player.current_animation_length)
+
+
+## Lies there as a corpse does, for good: with no animation left it costs next to nothing.
+func lie_dead(kind: Zombie.Kind, clip: String) -> void:
+	_put_on(kind)
+	_player.play(clip)
+	_player.seek(0.0, true)
+	_player.free()
+
+
+func _put_on(kind: Zombie.Kind) -> void:
 	var body: Node3D = BODIES[kind].instantiate()
 	body.name = "Model"
 	body.scale = Vector3.ONE * HEIGHTS[kind]
 	add_child(body)
 	if kind in [Zombie.Kind.FAT_MALE, Zombie.Kind.FAT_FEMALE]:
 		thickness = FAT
-	_walk = WALKS.keys()[walk_index]
-	_walk_length = WALKS[_walk] * HEIGHTS[kind] * scale.x
 	_player = body.get_node("AnimationPlayer")
-	_player.play("idle")
-	# So that a crowd does not sway in step.
-	_player.seek(randf() * _player.current_animation_length)
 
 
 func idle() -> void:
@@ -59,9 +74,17 @@ func is_walking() -> bool:
 	return _player.assigned_animation == _walk
 
 
-## Claws once every `interval` seconds.
-func attack(interval: float) -> void:
-	_play("attack", _player.get_animation("attack").length / interval)
+## Shows one part of an attack, stretched to last some seconds: 0 winding up,
+## 1 striking and 2 recovering. The clip has one second for each.
+func attack(part: int, seconds: float) -> void:
+	if part == 0:
+		_player.stop(true)
+		_player.play("attack", ATTACK_BLEND)
+	elif _player.assigned_animation != "attack":
+		return
+	# Off screen the clip stands still, so it may have to catch up.
+	_player.seek(part)
+	_player.speed_scale = 1.0 / seconds
 
 
 ## Plays the reaction to a hit, stretched to last some seconds. A new hit starts it over.
@@ -69,6 +92,16 @@ func stagger(seconds: float) -> void:
 	_player.stop(true)
 	_player.play("hit", 0.05)
 	_player.speed_scale = _player.current_animation_length / seconds
+
+
+## Gets up off the ground, from where lie_dead() has it. Returns how long that takes.
+func rise(clip: String) -> float:
+	_player.stop(true)
+	_player.play(clip)
+	_player.speed_scale = 1.0
+	# At once, or it would stand there for a frame.
+	_player.seek(0.0, true)
+	return _player.current_animation_length
 
 
 func _play(clip: String, pace: float) -> void:

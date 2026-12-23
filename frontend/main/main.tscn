@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://zombies/zombie.glb" id="7"]
 [ext_resource type="Script" path="res://guns/muzzle_flash.gd" id="8"]
 [ext_resource type="Script" path="res://guns/bullet_trail.gd" id="9"]
+[ext_resource type="Script" path="res://guns/aim_line.gd" id="aim_line"]
 [ext_resource type="Script" path="res://zombies/blood.gd" id="blood"]
 [ext_resource type="Shader" path="res://map/street/street_object.gdshader" id="street_object"]
 [ext_resource type="Shader" path="res://map/ground/road_paint.gdshader" id="road_paint"]
@@ -96,6 +97,11 @@ script = ExtResource("8")
 position = Vector3(0, 0.9, 0)
 scale = Vector3(0.05, 0.05, 0.05)
 script = ExtResource("9")
+
+[node name="AimLine" type="MeshInstance3D" parent="WarmUp"]
+position = Vector3(0, 0.9, 0)
+scale = Vector3(0.05, 0.05, 0.05)
+script = ExtResource("aim_line")
 
 [node name="Alert" type="Label3D" parent="WarmUp"]
 position = Vector3(0, 0.9, 0)

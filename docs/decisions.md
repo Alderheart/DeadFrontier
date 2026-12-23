@@ -4,6 +4,16 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: One number sets the pace of a zombie's attack
+
+A type could have had separate times for winding up, striking and recovering. Mark asked for one field for speed, so the three are fixed shares of it. A slower type then gives more warning as well as attacking less often, which is what makes its harder hit fair. The game deals damage at one moment of the strike and not where the drawn claws pass, as with the player's swing.
+
+## 2026-12-23: A corpse is swapped for a zombie when it gets up
+
+A body that can get up could have been a zombie all along, in a state of its own. Then everything that looks at zombies would have to leave it out: the minimap, aim assist, tapping, swings, gunshots. Forgetting one would tell the player which bodies are alive. So all bodies are the same plain `Corpse`, which also costs a phone almost nothing, and a zombie takes its place in the same pose the moment it stirs. The cost is that bodies on the ground cannot be hit.
+
+They follow the run's seed, like furniture and unlike cars, so a street someone knows holds new surprises.
+
 ## 2026-12-23: Furniture follows the run's seed, and rooms follow the place
 
 Mark asked for rooms to be decorated from the seed. Rooms and stairs still depend only on the place, so a street someone knows keeps its houses, but what stands in them is new every run. Seeding furniture by place too, as it was, made every run at one address look the same inside.
@@ -24,9 +34,11 @@ A tuft or flower is one flat picture of two triangles. It leans back to face the
 
 Bushes could have blocked the way as trees do. That would mean colliders, holes in the navmesh and another thing to get stuck on with a thumb stick, for something that is only decoration.
 
-## 2026-12-23: Blood is moved by a shader, not by particle nodes
+## 2026-12-23: Blood is drawn by a shader, not by particle nodes
 
-Godot's particle nodes would have needed one for each burst, and landing on the ground, leaving a splat there and stopping at walls is work they do poorly in a browser. Moving each drop in a script is too slow on a phone. So the script works out once where a drop lands, and the shader does the rest. All blood is one draw call, drops become their own splats, and nothing runs while no blood is about. The cost is that a drop cannot react to anything after it is launched.
+Godot's particle nodes would have needed one for each burst, and leaving spatter on the ground is work they do poorly in a browser. Moving each piece in a script is too slow on a phone. So the script writes a piece once, and the shader does the rest. All blood is one draw call, and nothing runs while no blood is about. The cost is that a piece cannot react to anything after it appears.
+
+The first version threw angular drops that each left a round splat. Mark found it far too much, and the drops strange. Now the spray is pixels and thin streaks, and a hit leaves a single spatter made of many specks.
 
 ## 2026-12-23: The game reports the player's health and hunger, and the backend keeps them
 
@@ -154,6 +166,10 @@ Overture has few fences, so houses without one were first given a backyard fence
 ## 2026-12-22: Houses get floors you can climb
 
 The other option was taller buildings that only look taller, which is far less work. Mark asked for stairs to other floors, starting with houses. Heights and floor counts were already stored from Overture. Upper floors cover only the main block of a house, and are not visible from outside yet.
+
+## 2026-12-23: Tall buildings stop at three floors outside too
+
+Mark asked for buildings to show their full height from outside. Real heights were the other option, but the camera is only about 21 m up and floors are 3.6 m, so a five-floor building would reach into its view, and pulling the camera back would make everything smaller. Three is also as far as the player can climb, so a building looks the same outside as in. To follow Mark's rule that walls never move, the camera tilts further behind a tall building instead.
 
 ## 2026-12-22: SQLite, behind one file
 

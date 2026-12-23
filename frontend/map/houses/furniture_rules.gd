@@ -38,6 +38,8 @@ const ITEMS := {
 			"kinds": [{ "size": Vector2(1.0, 0.36), "pieces": [["Bookshelf", "wood"], ["BooksA", ""]] }, { "size": Vector2(1.0, 0.36), "pieces": [["Bookshelf", "wood"], ["BooksB", ""]] },
 					{ "size": Vector2(1.2, 0.36), "pieces": [["BookshelfLow", "wood"], ["BooksLow", ""]] }] },
 	"armchair": { "place": "armchair", "rooms": { "office": [0.35, 1], "living": [0.3, 1], "family": [0.3, 1], "main_bedroom": [0.35, 1] } },
+	# Flat on the floor, so it takes no room and always goes in last.
+	"rug": { "place": "rug", "flat": true, "rooms": { "living": [0.8, 1], "family": [0.6, 1], "main_bedroom": [0.8, 1], "bedroom": [0.6, 1] } },
 }
 ## No more is added once this much of a room is taken.
 const FULL := 0.34
@@ -47,6 +49,11 @@ const CLOTH := ["8c3b32", "3f5f7d", "56704a", "b08a4a", "6b4c70", "7d7468", "a9a
 const WOODS := ["ffffff", "d8b48c", "b58a68", "8a6a55", "f0d9b8"]
 const CABINETS := ["ffffff", "ece3d0", "a3b39c", "7389a3", "c99c6c", "8a5f45", "68747e"]
 const WORKTOPS := ["ffffff", "6d7074", "c9a27c", "b9b2a6"]
+
+## Each rug's place in rugs.png, in pixels. They are as many meters as furniture is,
+## so 40 pixels to a unit. tools/make_textures.gd draws them.
+const RUGS := { "persian": Rect2(0, 0, 136, 92), "round": Rect2(0, 94, 96, 96), "striped": Rect2(0, 192, 112, 76) }
+const RUG_PIXELS := 40.0
 
 ## [piece, length, width, chairs on each long side, chairs at the ends]
 const TABLES := [["Table8", 3.0, 1.2, 3, 1], ["Table6", 2.2, 1.1, 2, 1], ["Table4", 1.5, 1.0, 1, 1], ["Table4", 1.5, 1.0, 1, 0]]
