@@ -4,6 +4,7 @@
 //   GET /api/health                  -> { ok: true }
 //   GET /api/guns                    -> { guns: [{ id, name, type, damage, ... }] } (guns.js, tuning.js)
 //   GET /api/melee                   -> { melee: [{ id, name, type, damage, ... }] } (melee.js, tuning.js)
+//   GET /api/gear                    -> { gear: [{ id, name, type, protection }] } (gear.js, tuning.js)
 //   GET /api/zombies                 -> { zombies: [{ id, name, health, speed, ... }] } (zombies.js, tuning.js)
 //   GET /api/players/{id}            -> { vitals: { health: { max }, ... }, saved: { health, energy, thirst, hunger } or null }
 //   PUT /api/players/{id}            <- { health, energy, thirst, hunger } (vitals.js)
@@ -284,6 +285,7 @@ const server = http.createServer(async (request, response) => {
     if (url.pathname === '/api/health') return sendJson(response, 200, { ok: true });
     if (url.pathname === '/api/guns') return sendJson(response, 200, { guns: tuning.all('guns') });
     if (url.pathname === '/api/melee') return sendJson(response, 200, { melee: tuning.all('melee') });
+    if (url.pathname === '/api/gear') return sendJson(response, 200, { gear: tuning.all('gear') });
     if (url.pathname === '/api/zombies') return sendJson(response, 200, { zombies: tuning.all('zombies') });
 
     const match = url.pathname.match(/^\/api\/tiles\/(\d+)\/(\d+)\/(\d+)\.pbf$/);

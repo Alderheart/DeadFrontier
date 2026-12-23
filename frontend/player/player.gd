@@ -5,7 +5,7 @@ signal health_changed(health: float, max_health: float)
 signal died
 
 ## What a new run starts out wearing.
-const OUTFIT: Array[Gear] = [preload("res://gear/backpack.tres"), preload("res://gear/jacket.tres"), preload("res://gear/shirt.tres"), preload("res://gear/pants.tres")]
+const OUTFIT: Array[Gear] = [preload("res://gear/backpack.tres"), preload("res://gear/jacket.tres"), preload("res://gear/tshirt.tres"), preload("res://gear/jeans.tres")]
 ## Seconds to get most of the way (63%) to a new speed, and to a stop. Kept short:
 ## enough to give the body some weight without making the controls feel slow.
 const START_TIME := 0.06
@@ -256,7 +256,7 @@ func _physics_process(delta: float) -> void:
 	if held is MeleeWeapon:
 		_update_swing(held, firing, delta)
 	_was_firing = firing
-	_update_aim_line(firing)
+	_update_aim_line(firing, delta)
 
 
 ## Shoots once at a spot on the screen, even if the finger is already gone by the
@@ -267,10 +267,10 @@ func tap(at: Vector2) -> void:
 	_tap_waiting = true
 
 
-## Takes the backend's stats for every weapon carried, which can arrive mid-run.
+## Takes the backend's stats for every weapon and piece of gear carried, which can arrive mid-run.
 func refresh_gun() -> void:
 	for item in belongings.all():
-		if item is MeleeWeapon:
+		if item is MeleeWeapon or item is Gear:
 			item.use_stats(ServedStats.of(item.id))
 		var carried := item as Gun
 		if carried:
@@ -296,8 +296,10 @@ func _new_item(kind: Item) -> Item:
 	if item is Gun:
 		item.use_stats(ServedStats.of(item.id))
 		item.ammo = item.magazine_size
-	elif item is MeleeWeapon:
+	elif item is MeleeWeapon or item is Gear:
 		item.use_stats(ServedStats.of(item.id))
+	if item is Gear:
+		item.dye_it()
 	return item
 
 
@@ -418,12 +420,12 @@ func _aimed_to(from: Vector3) -> Vector3:
 
 
 ## Shows where the gun points while the aim stick is pushed, but not far enough to fire.
-func _update_aim_line(firing: bool) -> void:
+func _update_aim_line(firing: bool, delta: float) -> void:
 	if firing or not touch_mode or aim_stick == Vector2.ZERO or not holding_gun or not can_fire:
 		_aim_line.hide()
 		return
 	var from := global_position + Vector3.UP * MUZZLE_HEIGHT
-	var to := _aimed_to(from)
+	var to := from + _aim_line.turn_to(_aimed_to(from) - from, delta)
 	var query := PhysicsRayQueryParameters3D.create(from, to, HIT_MASK)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	while hit and hit.collider is Zombie and not hit.collider.visible:
@@ -556,7 +558,7 @@ func _zombie_on_stairs() -> Zombie:
 func take_damage(amount: float) -> void:
 	if health <= 0.0 or AdminMenu.invincible:
 		return
-	health = maxf(health - amount, 0.0)
+	health = maxf(health - amount * (1.0 - belongings.protection() / 100.0), 0.0)
 	health_changed.emit(health, max_health)
 	if health == 0.0:
 		set_physics_process(false)

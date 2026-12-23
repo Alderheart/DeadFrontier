@@ -1,13 +1,13 @@
 class_name ServedStats
 extends Node
-## Gets the stats of guns, melee weapons and types of zombie from the backend.
+## Gets the stats of guns, melee weapons, gear and types of zombie from the backend.
 ## Without one, or if it does not answer, they keep the stats in their own files.
 
 signal loaded
 
 const TIMEOUT := 10.0
 ## What to ask for, each at /api/ and its name. The answer has a list by that name.
-const LISTS := ["guns", "melee", "zombies"]
+const LISTS := ["guns", "melee", "gear", "zombies"]
 
 ## Stats by id. Kept between runs, so that only a page's first run can start
 ## before they are in.
