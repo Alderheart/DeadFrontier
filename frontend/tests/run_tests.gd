@@ -5611,6 +5611,19 @@ func test_served_zombies() -> void:
 	check(await wait_until(func() -> bool: return player.health < player.max_health, 2400), "and hurts the player")
 	check(shown.global_position.distance_to(zombie.global_position) < 0.8, "from where it is seen")
 
+	# Someone in the way of the one it is after.
+	var blocker := StandIn.new()
+	server.add_child(blocker)
+	server.combat.horde.survivors.append(blocker)
+	var hits := [0]
+	blocker.hurt.connect(func(_damage: float) -> void: hits[0] += 1)
+	blocker.global_position = zombie.global_position + Vector3(0, 0, 1.0)
+	server.guests[0].body.global_position = zombie.global_position + Vector3(0, 0, 4.0)
+	player.global_position = server.guests[0].body.global_position
+	check(await wait_until(func() -> bool: return hits[0] > 0, 900), "it hits whoever stands in its way")
+	server.combat.horde.survivors.erase(blocker)
+	blocker.free()
+
 	# What cannot be.
 	var guest: GameServer.Guest = server.guests[0]
 	var id: int = shown.remote.id
