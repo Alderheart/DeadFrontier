@@ -1,6 +1,6 @@
 # Weapons
 
-Mark's plan for weapon categories and progression, from 2026-12-23. **Most of it is not built yet:** the game has one pistol, with unlimited ammo. Each category fills a niche, so a new weapon should keep both the strengths and the downsides of its own.
+Mark's plan for weapon categories and progression, from 2026-12-23. **Most of it is not built yet:** the game has two pistols, the M1911 and the G19, with unlimited ammo. Each category fills a niche, so a new weapon should keep both the strengths and the downsides of its own.
 
 ## Categories
 
@@ -38,7 +38,7 @@ SMGs, snipers and machine guns start to appear mid-game. Pistols are the mainsta
 | Melee attacks and stamina | Neither. There is an energy bar, used only for sprinting |
 | Large guns being awkward indoors | Every gun handles the same everywhere |
 | Zooming out, and not firing on the move, for snipers | Neither. Zooming out also changes where zombies may spawn unseen: see "Where the player is drawn" in the [game guide](game-guide.md#if-you-change-this-check-that) |
-| Getting better weapons as a run goes on | The player starts with the pistol and finds nothing |
+| Getting better weapons as a run goes on | The player starts with the M1911 and finds nothing |
 
 ## Not decided
 

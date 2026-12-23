@@ -1111,19 +1111,19 @@ func test_magazine() -> void:
 	var game := await new_game()
 	var player: Player = game.player
 	var panel: GunPanel = game.hud.gun_panel
-	check(panel.icon.texture != null and panel.gun_name.text == "Pistol", "the panel shows the gun")
-	check(panel.ammo.text == "12 / 12", "and a full magazine")
+	check(panel.icon.texture != null and panel.gun_name.text == "M1911", "the panel shows the gun")
+	check(panel.ammo.text == "7 / 7", "and a full magazine")
 	Input.action_press("shoot")
 	await frames(2)
 	Input.action_release("shoot")
 	await frames(6)
-	check(player.ammo == 11 and panel.ammo.text == "11 / 12", "a shot uses one round")
+	check(player.ammo == 6 and panel.ammo.text == "6 / 7", "a shot uses one round")
 	Input.action_press("reload")
 	await frames(2)
 	Input.action_release("reload")
 	check(player.is_reloading(), "R reloads early")
 	await frames(80)
-	check(player.ammo == 12 and not player.is_reloading(), "reloading fills the magazine")
+	check(player.ammo == 7 and not player.is_reloading(), "reloading fills the magazine")
 	Input.action_press("shoot")
 	while not player.is_reloading():
 		await physics_frame
@@ -1132,7 +1132,7 @@ func test_magazine() -> void:
 	check(player.ammo == 0, "and cannot fire while reloading")
 	Input.action_release("shoot")
 	await frames(60)
-	check(player.ammo == 12, "then it is full again")
+	check(player.ammo == 7, "then it is full again")
 	player.ammo = 3
 	touch(0, panel.get_global_rect().get_center(), true)
 	await frames(2)
@@ -1160,20 +1160,20 @@ func test_gun_stats() -> void:
 
 	var game := await new_game()
 	var player: Player = game.player
-	check(is_equal_approx(player.gun.knockback(), 5.0), "the pistol throws bodies at 5 m/s")
+	check(is_equal_approx(player.gun.knockback(), 5.0), "the M1911 throws bodies at 5 m/s")
 	var served := GunStats.new()
 	game.add_child(served)
 	served.loaded.connect(player.refresh_gun)
 	served.read("<html>Bad gateway</html>")
-	check(player.gun.damage == 15.0 and player.ammo == 12, "a broken answer changes nothing")
-	served.read('{"guns": [{"id": "pistol", "name": "Test gun", "type": "rifle", "damage": 40, "magazine_size": 20, "power": 6, "ammo_type": ".308"}]}')
+	check(player.gun.damage == 18.0 and player.ammo == 7, "a broken answer changes nothing")
+	served.read('{"guns": [{"id": "m1911", "name": "Test gun", "type": "rifle", "damage": 40, "magazine_size": 20, "power": 6, "ammo_type": ".308"}]}')
 	await process_frame
 	await process_frame # the first one comes before the panel redraws
 	var gun := player.gun
 	check(gun.name == "Test gun" and gun.type == "rifle" and gun.damage == 40.0 and gun.power == 6.0 and gun.ammo_type == ".308", "the backend's stats are used")
 	check(game.hud.gun_panel.ammo.text == "20 / 20", "a full magazine stays full at its new size")
 	player.ammo = 15
-	served.read('{"guns": [{"id": "pistol", "damage": -5, "magazine_size": 10, "power": 99}]}')
+	served.read('{"guns": [{"id": "m1911", "damage": -5, "magazine_size": 10, "power": 99}]}')
 	check(player.ammo == 10 and gun.damage == 40.0 and gun.power == 10.0, "a smaller magazine holds less, and senseless numbers are not used")
 	game.free()
 	game = await new_game()
