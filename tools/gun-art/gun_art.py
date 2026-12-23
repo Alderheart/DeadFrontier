@@ -16,7 +16,7 @@ from pixelate import crop, pixelate
 from styles import STYLES
 
 HERE = Path(__file__).resolve().parent
-GUNS = HERE.parents[1] / "frontend/guns"
+GAME = HERE.parents[1] / "frontend"
 # The AI's steps are kept here, so trying another style takes a moment.
 WORK = HERE / "work"
 DEFAULT_STYLE = "painted-medium"
@@ -55,18 +55,19 @@ def set_of(mask: Image.Image) -> set[int]:
     return {i for i, value in enumerate(mask.tobytes()) if value > 127}
 
 
-def redraw_of(cutout: Image.Image, name: str, seed: int, again: bool) -> Image.Image:
-    # Another photo, or the same one turned differently, needs its own redraw.
-    source = hashlib.sha256(cutout.tobytes()).hexdigest()[:8]
+def redraw_of(cutout: Image.Image, name: str, what: str, seed: int, again: bool) -> Image.Image:
+    # Another photo, the same one turned differently, or another description
+    # needs its own redraw.
+    source = hashlib.sha256(cutout.tobytes() + what.encode()).hexdigest()[:8]
     path = WORK / f"{name}-redraw-{source}-{seed}.png"
     if again or not path.exists():
         print("Painting a simplified gun. This takes about ten minutes without a graphics card...", flush=True)
-        ai.cut_out(ai.redraw(cutout, seed)).save(path)
+        ai.redraw(cutout, what, seed).save(path)
     painted = crop(Image.open(path))
     match = overlap(cutout, painted)
     print(f"The painted outline matches the photo's by {match:.0%}.")
     if match < MIN_OVERLAP:
-        print("That is low: the AI changed the gun's shape. Try another --seed.")
+        print("That is low. Compare the two in work/: if the AI changed the shape, try another --seed.")
     return painted
 
 
@@ -99,6 +100,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("photo", type=Path, help="a side view of the whole gun")
     parser.add_argument("--name", required=True, help="the file name of the finished art, such as m1911")
+    parser.add_argument("--what", default="gun", help="what the AI is told it repaints, such as \"claw hammer\"")
+    parser.add_argument("--folder", default="guns", help="the folder in frontend/ for the finished art")
     parser.add_argument("--style", choices=STYLES, default=DEFAULT_STYLE)
     parser.add_argument("--compare", action="store_true", help="draw every style side by side in work/ instead")
     parser.add_argument("--flip", action="store_true", help="mirror the photo, if the gun points left")
@@ -112,14 +115,15 @@ def main() -> None:
     chosen = STYLES if args.compare else {args.style: STYLES[args.style]}
     painted = None
     if any(style.redraw for style in chosen.values()):
-        painted = redraw_of(cutout, args.name, args.seed, args.again)
+        painted = redraw_of(cutout, args.name, args.what, args.seed, args.again)
     arts = {name: pixelate(painted if style.redraw else cutout, style) for name, style in chosen.items()}
     if args.compare:
         for name, art in arts.items():
             art.save(WORK / f"{args.name}-{name}.png")
         compare(arts, WORK / f"{args.name}-styles.png")
     else:
-        path = GUNS / f"{args.name}.png"
+        path = GAME / args.folder / f"{args.name}.png"
+        path.parent.mkdir(exist_ok=True)
         arts[args.style].save(path)
         print(f"Wrote {path}")
 

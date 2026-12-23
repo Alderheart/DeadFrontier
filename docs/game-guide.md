@@ -53,6 +53,7 @@ Everything random comes from `run_seed`. Each chunk's zombies are seeded by the 
 
 - **Coordinates:** meters from the starting place, X east and Z south. On the ground, `Vector2(x, y)` means world `(x, z)`. Real places are multiplied by `WorldMap.SCALE`.
 - **Order matters:** a chunk is built only when every tile within `CHUNK_MARGIN` of it has been read, because doors depend on nearby roads and paths. Results that depend on neighbours are kept only once those tiles are in (`_settled`).
+- **Seams:** neighbouring chunks' navmeshes join only where their edges match exactly, so points on a shared edge go through `WorldMap.seam_point()`. A mismatch in a hall cuts a house in two for zombies.
 - **Owners:** a building can cross chunks. The chunk holding its middle builds it (`owners`).
 - **Building ids:** a building's id is its index in `WorldMap.buildings`. It is also written into the mesh (`UV.y`), which is how the shaders know which building to open up.
 - **Houses:** `WorldMap.plan_of(id)` gives a building's plan, or null when it is one open space, and `kind_of(id)` says which layout it gets. `walls_of()` gives only the outer walls; `walls_on(id, level)` gives all of a floor's. Planning is slow, so it is done ahead of the player, a bit each frame. See [`frontend/HOUSES.md`](../frontend/HOUSES.md).
@@ -113,7 +114,7 @@ Generated files; change the script, not the output:
 | `make_cars.gd`, with `model_sculptor.gd` | `map/street/cars.glb` and its `.png`. Bodywork is grey with half its alpha, which `car.gdshader` tints with each car's color |
 | `make_furniture.gd`, with `model_sculptor.gd` | `map/houses/furniture.glb` and its `.png`. Cloth is painted pale and tinted in the game |
 | `make_textures.gd` | `textures/*.png` |
-| `make_controls.gd` | `ui/*.png`, the sticks, sprint button, tap marks and the minimap's frame and marks |
+| `make_controls.gd` | `ui/*.png`, the sticks, sprint button and the minimap's frame and marks |
 
 Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/README.md), which is Python and not part of the game. Its `styles.py` holds the one look and the colors all guns share. The steel and wood colors match the characters' in `make_characters.gd`.
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c8rpf0qmeu624"
-path="res://.godot/imported/tap_hint.png-1682ad0d2ff7ac4e33b997484bd67b16.ctex"
+uid="uid://c04ntonf3tyat"
+path="res://.godot/imported/hammer.png-b4485462e784a1d4f827ce89f34051ec.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://ui/tap_hint.png"
-dest_files=["res://.godot/imported/tap_hint.png-1682ad0d2ff7ac4e33b997484bd67b16.ctex"]
+source_file="res://items/hammer.png"
+dest_files=["res://.godot/imported/hammer.png-b4485462e784a1d4f827ce89f34051ec.ctex"]
 
 [params]
 

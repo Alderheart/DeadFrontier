@@ -21,7 +21,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Sidewalks are slabs that follow the sidewalk** and turn with it, not a grid laid over the map.
 - Tree leaves and trunks are textured too.
 - When the player changes direction, the body turns there with moving legs. It never snaps round.
-- **Guns are stylized pixel art made from real photos**, with our own tool that mixes AI and code ([`tools/gun-art/`](../tools/gun-art/README.md)). There will be many, so they must look like one set. Mark picked the look: repainted by AI, at a resolution halfway between the 96 and 56 pixel wide tests (`painted-medium`).
+- **Guns are stylized pixel art made from real photos**, with our own tool that mixes AI and code ([`tools/gun-art/`](../tools/gun-art/README.md)). There will be many, so they must look like one set. Mark picked the look: repainted by AI, at a resolution halfway between the 96 and 56 pixel wide tests (`painted-medium`). The hammer gets the same look, with its handle on the left, its head on the right and the striking face down.
 - The player has walking, running and dying animations, and holds its arms to suit what is in hand: a gun in both hands, a one-handed melee weapon, or nothing.
 - A gun must not bob quickly or in an obvious loop while running.
 - Trees vary in kind, height and size, and are put together from parts that can be mixed and matched.
@@ -68,7 +68,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Top right: the Admin button.
 - The touch controls are pixel art like the rest of the game, see-through but easy to make out, with icons and no text.
 - The admin menu can give the player any item in the game.
-- Touch controls come in styles to experiment with, switched in the admin menu. In **Two sticks**, the right thumb aims with a stick that has two tiers: a small push aims without firing, and all the way fires. Its art shows both. It is 15% bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction.
+- Touch controls come in styles to experiment with, switched in the admin menu. In **Two sticks**, the right thumb aims with a stick that has two tiers: a small push aims without firing, and all the way fires. Its art shows both. It is 15% bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction. Nothing is drawn for the taps: no hint, and no mark under the finger.
 
 ## Size and speed
 

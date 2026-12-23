@@ -124,6 +124,8 @@ var _drafts := {}
 ## Finished Furniture of each building, or null, and what is not finished yet.
 var _furniture := {}
 var _furnishing := {}
+## The navmesh points on the edges between chunks: (axis, line) -> places along it.
+var _seams := {}
 ## Chunks whose houses are all planned.
 var _planned := {}
 ## Ids of buildings whose inner walls come from a drawn floor plan.
@@ -1259,6 +1261,21 @@ func _furnish(id: int) -> Furniture:
 			walls.append(walls_on(id, level))
 		_furnishing[id] = Furniture.new(plan, walls, hash([_place_seed(id), "furniture"]))
 	return _furnishing[id]
+
+
+## Where on the edge between two chunks a navmesh point goes: at the point one of
+## them already has within `reach`, or else right where it is. The edge runs along
+## `line` on `axis`.
+func seam_point(axis: int, line: float, along: float, reach: float) -> float:
+	var points: Array = _seams.get_or_add(Vector2(axis, line), [])
+	var best := INF
+	for point: float in points:
+		if absf(point - along) < absf(best - along):
+			best = point
+	if absf(best - along) < reach:
+		return best
+	points.append(along)
+	return along
 
 
 ## The unfinished plan for a building, or null if it gets none.
