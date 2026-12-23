@@ -9,6 +9,15 @@ extends Node3D
 const FADE_TIME := 0.25
 ## Stops flickering when the player stands in a doorway.
 const EXIT_MARGIN := 0.5
+## How much ground in front of the player's middle sight_angle() keeps in view.
+const SIGHT_ROOM := 0.4
+## Half the width of the player that it keeps in view. Less than the gap between
+## the player's middle and a wall beside them, which hides nothing.
+const SIGHT_WIDTH := 0.35
+## How far around the player the walls are kept, and how far the player may walk
+## before they are looked up again.
+const CLOSE_WALLS := 6.0
+const CLOSE_WALLS_STEP := 3.0
 ## Chunks this many steps from the player's chunk are built...
 const LOAD_RING := 1
 ## ...and kept until the player is this many steps away.
@@ -84,7 +93,6 @@ var _plan_timer := 0.0
 var _planned_from := Vector2i(1 << 30, 0)
 var _ground: MeshInstance3D
 var _fade: Tween
-var _cut := 0.0
 var _reveal := 0.0
 var _hide_timer := 0.0
 var _level_fade: Tween
@@ -93,6 +101,10 @@ var _level_fade: Tween
 var _furniture: Array[MeshInstance3D] = []
 var _shown_level := 0
 var _level_open := 1.0
+## The walls around the player, for sight_angle(): { "a", "b", "building" }.
+var _close_walls: Array[Dictionary] = []
+var _close_walls_at := Vector2.INF
+var _close_walls_in := Vector2i(-1, -1)
 
 
 func _ready() -> void:
@@ -107,8 +119,6 @@ func _ready() -> void:
 	nav_map = nav_maps[0]
 	walls_material.shader = WALLS_SHADER
 	floors_material.shader = FLOOR_SHADER
-	for material: ShaderMaterial in [walls_material, floors_material]:
-		material.set_shader_parameter("floor_height", HousePlan.FLOOR_HEIGHT)
 	darkness_material.shader = DARKNESS_SHADER
 	_set_active(-1)
 	_set_level(0)
@@ -411,14 +421,10 @@ func _physics_process(delta: float) -> void:
 	var level := plan.level_at(player.global_position.y) if plan else 0
 	if level != active_level:
 		_change_level(level)
-	walls_material.set_shader_parameter("player_xz", _player_spot())
 	var player_drawn := player.get_global_transform_interpolated().origin
 	crown_material.set_shader_parameter("player_pos", player_drawn)
 	street_objects_material.set_shader_parameter("player_pos", player_drawn)
 	cars_material.set_shader_parameter("player_pos", player_drawn)
-	var camera := get_viewport().get_camera_3d()
-	if camera:
-		walls_material.set_shader_parameter("to_camera", Vector2(camera.global_basis.z.x, camera.global_basis.z.z).normalized())
 
 	_hide_timer -= delta
 	if _hide_timer <= 0.0:
@@ -430,6 +436,48 @@ func _physics_process(delta: float) -> void:
 			zombie.frozen = not is_built(zombie.global_position)
 		for ragdoll: Ragdoll in get_tree().get_nodes_in_group("ragdolls"):
 			ragdoll.visible = _shows(ragdoll.lies_at())
+
+
+## How steeply the camera, due south, must look down to see the player over the
+## walls: an angle in radians, or 0 when none is in the way. The space above a
+## doorway counts as wall, which also keeps the camera still past a row of them.
+func sight_angle(feet: Vector3) -> float:
+	var spot := Vector2(feet.x, feet.z)
+	var inside := Vector2i(active_building, active_level)
+	if inside != _close_walls_in or spot.distance_to(_close_walls_at) > CLOSE_WALLS_STEP:
+		_close_walls_in = inside
+		_close_walls_at = spot
+		_find_close_walls(spot)
+	var steepest := 0.0
+	for wall in _close_walls:
+		var a: Vector2 = wall.a - spot
+		var b: Vector2 = wall.b - spot
+		if a.x > b.x:
+			var swap := a
+			a = b
+			b = swap
+		if a.x > SIGHT_WIDTH or b.x < -SIGHT_WIDTH:
+			continue
+		# Only the part of the wall south of the player's width.
+		var length := maxf(b.x - a.x, 0.001)
+		var south := minf(lerpf(a.y, b.y, clampf((-SIGHT_WIDTH - a.x) / length, 0.0, 1.0)),
+				lerpf(a.y, b.y, clampf((SIGHT_WIDTH - a.x) / length, 0.0, 1.0)))
+		if south < -MapChunk.WALL_THICKNESS / 2.0:
+			continue
+		var level := active_level if wall.building == active_building else 0
+		var above := level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT - feet.y
+		if above > 0.0:
+			steepest = maxf(steepest, atan2(above, maxf(south - MapChunk.WALL_THICKNESS / 2.0 - SIGHT_ROOM, 0.0)))
+	return steepest
+
+
+func _find_close_walls(spot: Vector2) -> void:
+	_close_walls.clear()
+	var area := Rect2(spot, Vector2.ZERO).grow(CLOSE_WALLS)
+	for id in world.buildings_near(area):
+		for wall in world.walls_on(id, active_level if id == active_building else 0):
+			if area.intersects(Rect2(wall.a, Vector2.ZERO).expand(wall.b), true):
+				_close_walls.append({ "a": wall.a, "b": wall.b, "building": id })
 
 
 ## True outdoors, and on the player's floor of the building they are in.
@@ -578,8 +626,8 @@ func _enter(building: int) -> void:
 	active_building = building
 
 
-## Shows another floor of the house. A higher one rises over the one below, and
-## goes away again on the way down.
+## Shows another floor of the house. A higher one fades in over the one below, and
+## fades out again on the way down.
 func _change_level(level: int) -> void:
 	if _level_fade:
 		_level_fade.kill()
@@ -629,8 +677,6 @@ func _set_active(building: int) -> void:
 
 func _set_open(amount: float) -> void:
 	_reveal = amount
-	_cut = amount
-	walls_material.set_shader_parameter("cut", amount)
 	darkness_material.set_shader_parameter("reveal", amount)
 
 

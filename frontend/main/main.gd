@@ -100,6 +100,7 @@ func _ready() -> void:
 	player.reset_physics_interpolation()
 	hud.set_credit(world.credit)
 	camera_rig.global_position = player.position
+	camera_rig.town = town
 	player.set_physics_process(true)
 	player.health_changed.connect(hud.set_health)
 	player.died.connect(_on_player_died)

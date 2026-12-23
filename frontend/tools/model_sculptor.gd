@@ -65,6 +65,14 @@ func spike(outline: PackedVector3Array, tip: Vector3, bones: Dictionary, paint: 
 	_add_face(Array(outline), weights, tip, paint)
 
 
+## One flat face with nothing behind it, seen only from the side away from `inside`.
+func face(outline: PackedVector3Array, inside: Vector3, paint: Callable) -> void:
+	var weights := []
+	weights.resize(outline.size())
+	weights.fill({})
+	_add_face(Array(outline), weights, inside, paint)
+
+
 ## Moves everything added since `from` (see `mark`), for parts drawn in their own space.
 ## Parts already moved are moved again, so a whole model can be tilted.
 func transform_from(from: int, by: Transform3D) -> void:
