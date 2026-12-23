@@ -25,6 +25,8 @@ func _init() -> void:
 		_shape = _make_shape()
 	mesh = _shape
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# For the same reason as BulletTrail.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 
 
 func _ready() -> void:
