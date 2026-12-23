@@ -103,6 +103,8 @@ var lon := 0.0
 var credit := CREDIT
 ## True when no more tiles will come, so missing ones count as empty.
 var fixed := false
+## Furniture is laid out from this, so it is different every run. See begin_run().
+var run_seed := 0
 ## Nobody leaves this area. Unlimited on a real map.
 var limits := Rect2(-1.0e7, -1.0e7, 2.0e7, 2.0e7)
 
@@ -684,6 +686,17 @@ func prepare(chunk: Vector2i) -> bool:
 	if plan_houses(buildings_in(chunk), Time.get_ticks_usec() + PLAN_BUDGET_USEC):
 		_planned[chunk] = true
 	return true
+
+
+## Starts another run on this map. The buildings stay, with other furniture in them.
+func begin_run(with_seed: int) -> void:
+	if with_seed == run_seed:
+		return
+	run_seed = with_seed
+	_furniture.clear()
+	_furnishing.clear()
+	_planned.clear()
+	_seams.clear()
 
 
 ## Works on the plans of some buildings until a time in microseconds. True once
@@ -1288,7 +1301,7 @@ func _furnish(id: int) -> Furniture:
 		var walls := []
 		for level in plan.levels.size():
 			walls.append(walls_on(id, level))
-		_furnishing[id] = Furniture.new(plan, walls, hash([_place_seed(id), "furniture"]))
+		_furnishing[id] = Furniture.new(plan, walls, hash([_place_seed(id), "furniture", run_seed]))
 	return _furnishing[id]
 
 
