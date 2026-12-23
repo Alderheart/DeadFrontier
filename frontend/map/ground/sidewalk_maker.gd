@@ -528,11 +528,11 @@ func _pave_way(kerb: Vector2, out: Vector2, to: Vector2) -> void:
 		_join(kerb, turn)
 
 
-## Adds a short way from a to the sidewalk at b, stopping at its side.
+## Adds a short way from a to the middle of the sidewalk at b. It lies under the
+## sidewalk there (see MapChunk._add_roads), so nothing shows twice.
 func _join(a: Vector2, b: Vector2) -> void:
-	var length := a.distance_to(b)
-	if length > WIDTH / 2.0:
-		joins.append(PackedVector2Array([a, b.move_toward(a, WIDTH / 2.0 - 0.3)]))
+	if a.distance_to(b) > WIDTH / 2.0:
+		joins.append(PackedVector2Array([a, b]))
 
 
 func _node(spot: Vector2) -> int:

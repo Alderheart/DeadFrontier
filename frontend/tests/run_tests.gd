@@ -517,6 +517,14 @@ func test_made_sidewalks() -> void:
 				joined += int(world.on_sidewalk(kerb, 1.0))
 	check(ends > 20 and joined >= ends * 0.9, "crosswalks lead to a sidewalk (%d of %d ends)" % [joined, ends])
 	var made := made_sidewalks(world)
+	# Ways from the kerb have to reach onto a sidewalk, not stop short.
+	var short := 0
+	for join: Dictionary in made.filter(func(road: Dictionary) -> bool: return road.made == "join"):
+		var end: Vector2 = join.points[-1]
+		var inside_chunk := WorldMap.chunk_rect(WorldMap.chunk_of(end)).grow(-0.1).has_point(end)
+		if inside_chunk and not made.any(func(road: Dictionary) -> bool: return road.made == "walk" and WorldMap._distance_to_line(end, road.points) <= road.width / 2.0 + 0.05):
+			short += 1
+	check(short == 0, "and the way there has no gap (%d)" % short)
 	var spots := 0
 	var in_walls := 0
 	var on_streets := 0
