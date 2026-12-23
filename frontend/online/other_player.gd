@@ -49,7 +49,7 @@ static func clean_look(sent: Variant) -> Dictionary:
 		return look
 	if sent.get("body") is String and PlayerModel.BODIES.has(sent.body):
 		look.body = sent.body
-	if sent.get("hand") is String and sent.hand in ["gun", "melee"]:
+	if sent.get("hand") is String and sent.hand in ["gun", "rifle", "melee"]:
 		look.hand = sent.hand
 	if sent.get("size") is float:
 		look.size = clampf(sent.size, 0.5, 2.0)

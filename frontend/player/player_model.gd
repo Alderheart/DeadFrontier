@@ -37,14 +37,18 @@ const RAISE_SPEED := 30.0
 const LOWER_SPEED := 7.0
 ## Seconds to pass from holding one kind of thing to another.
 const GRIP_TIME := 0.15
-## What a swing with a melee weapon moves. The legs go on walking or standing.
-const SWING_BONES := ["spine", "chest", "head"]
+## What a rifle and a swing with a melee weapon move besides the arms. The legs go on
+## walking or standing.
+const UPPER_BONES := ["spine", "chest", "head"]
 ## How much of the wind-up it takes to leave the pose before it, and from where
 ## in the recovery it goes back.
 const SWING_IN := 0.45
 const SWING_OUT := 0.4
 ## The middle of the hammer's head from the right wrist, as make_characters.gd draws it.
 const TIP := Vector3(0, -0.045, -0.265)
+## The clips that move the whole body hold a pistol. Those that start with "rifle_"
+## are the upper body alone, for each of the same ways of moving.
+const HOLDS := ["", "rifle_"]
 ## The pistol model is drawn at the size of an M1911, in meters.
 const PISTOL_LENGTH := 0.216
 const ARM_BONES := ["upper_arm_R", "forearm_R", "hand_R", "upper_arm_L", "forearm_L", "hand_L"]
@@ -90,11 +94,11 @@ var aiming := false
 ## True when the gun follows a mouse, so the chest must keep up with it.
 var tracking := false
 var _aim := 0.0
-## What the arms are doing: "gun", "melee" or "empty", and how far each of the
-## last two is blended in.
+## What the arms are doing: "gun", "rifle", "melee" or "empty", and how far each of
+## the others is blended in over the first.
 var _grip := "gun"
 var _pistol_size := 1.0
-var _grips := {"melee": 0.0, "empty": 0.0}
+var _grips := {"rifle": 0.0, "melee": 0.0, "empty": 0.0}
 ## How far a swing is: the wind-up from 0 to 1, the strike from 1 to 2 and the
 ## recovery from 2 to 3. Below 0 there is none. It is set in physics steps and
 ## drawn between the last two.
@@ -128,6 +132,7 @@ var _trail := SwingTrail.new()
 
 @onready var _player: Node3D = get_parent()
 @onready var _pistol: MeshInstance3D = $Model/Skeleton3D/Pistol
+@onready var _rifle: MeshInstance3D = $Model/Skeleton3D/Rifle
 @onready var _pistol_skin := _pistol.skin
 @onready var _hammer: MeshInstance3D = $Model/Skeleton3D/Hammer
 
@@ -146,21 +151,29 @@ func _ready() -> void:
 	_chest = _hips
 	_place()
 	var root := AnimationNodeBlendTree.new()
-	for gait: String in ["walk", "run", "run_aim"]:
-		root.add_node(gait, _ways(gait))
-	for mix: String in ["aiming", "running"]:
-		var blend := AnimationNodeBlend2.new()
-		blend.sync = true # so the feet keep step while one turns into the other
-		root.add_node(mix, blend)
-	# The arms for other things than guns are laid over the body, one after the other.
+	for hold: String in HOLDS:
+		for gait: String in ["walk", "run", "run_aim"]:
+			root.add_node(hold + gait, _ways(hold, gait))
+		for mix: String in ["aiming", "running"]:
+			var blend := AnimationNodeBlend2.new()
+			blend.sync = true # so the feet keep step while one turns into the other
+			root.add_node(hold + mix, blend)
+		root.connect_node(hold + "aiming", 0, hold + "run")
+		root.connect_node(hold + "aiming", 1, hold + "run_aim")
+		root.connect_node(hold + "running", 0, hold + "walk")
+		root.connect_node(hold + "running", 1, hold + "aiming")
+	# What else can be held is laid over the body, one after the other.
 	for grip: String in _grips:
-		root.add_node("arms_" + grip, _arms(grip))
 		var laid := AnimationNodeBlend2.new()
 		laid.sync = true
 		laid.filter_enabled = true
-		for bone: String in ARM_BONES:
+		for bone: String in ARM_BONES + (UPPER_BONES if grip == "rifle" else []):
 			laid.set_filter_path(NodePath("Skeleton3D:" + bone), true)
 		root.add_node(grip, laid)
+		if grip == "rifle":
+			root.connect_node(grip, 1, "rifle_running")
+			continue
+		root.add_node("arms_" + grip, _arms(grip))
 		root.connect_node(grip, 1, "arms_" + grip)
 	root.add_node("pace", AnimationNodeTimeScale.new())
 	# Laid over everything else. Where the swing is, is set anew for each frame.
@@ -168,7 +181,7 @@ func _ready() -> void:
 	root.add_node("swing_seek", AnimationNodeTimeSeek.new())
 	var swing := AnimationNodeBlend2.new()
 	swing.filter_enabled = true
-	for bone: String in ARM_BONES + SWING_BONES:
+	for bone: String in ARM_BONES + UPPER_BONES:
 		swing.set_filter_path(NodePath("Skeleton3D:" + bone), true)
 	root.add_node("swing", swing)
 	root.add_node("die", _clip("die"))
@@ -177,11 +190,8 @@ func _ready() -> void:
 	state.add_input("dying")
 	state.xfade_time = 0.1
 	root.add_node("state", state)
-	root.connect_node("aiming", 0, "run")
-	root.connect_node("aiming", 1, "run_aim")
-	root.connect_node("running", 0, "walk")
-	root.connect_node("running", 1, "aiming")
-	root.connect_node("melee", 0, "running")
+	root.connect_node("rifle", 0, "running")
+	root.connect_node("melee", 0, "rifle")
 	root.connect_node("empty", 0, "melee")
 	root.connect_node("pace", 0, "empty")
 	root.connect_node("swing_seek", 0, "swing_clip")
@@ -259,16 +269,18 @@ func _process(delta: float) -> void:
 	var speed := shown.length()
 	var way := shown.normalized() * minf(speed / FULL_WALK_SPEED, 1.0)
 	var running := clampf(inverse_lerp(walk_speed, run_speed, speed), 0.0, 1.0)
-	for gait: String in ["walk", "run", "run_aim"]:
-		_tree.set("parameters/%s/blend_position" % gait, way)
-	_tree.set("parameters/aiming/blend_amount", _aim)
-	_tree.set("parameters/running/blend_amount", running)
+	for hold: String in HOLDS:
+		for gait: String in ["walk", "run", "run_aim"]:
+			_tree.set("parameters/%s/blend_position" % (hold + gait), way)
+		_tree.set("parameters/%saiming/blend_amount" % hold, _aim)
+		_tree.set("parameters/%srunning/blend_amount" % hold, running)
 	for grip: String in _grips:
 		_grips[grip] = move_toward(_grips[grip], float(grip == _grip), delta / GRIP_TIME)
 		_tree.set("parameters/%s/blend_amount" % grip, _grips[grip])
-		_tree.set("parameters/arms_%s/blend_position" % grip, way.length() + running)
+		if grip != "rifle":
+			_tree.set("parameters/arms_%s/blend_position" % grip, way.length() + running)
 	# A gun carried at the chest drifts about slowly, out of step with the legs.
-	_joints.drift = running * (1.0 - _aim) * float(_grip == "gun")
+	_joints.drift = running * (1.0 - _aim) * float(_grip in ["gun", "rifle"])
 	_show_stagger(delta)
 	_show_swing()
 	_tree.set("parameters/pace/scale", maxf(speed / lerpf(WALK_LENGTH, RUN_LENGTH, running), 0.5))
@@ -315,7 +327,9 @@ func hold(item: Item) -> void:
 
 
 static func kind_of(item: Item) -> String:
-	return "gun" if item is Gun else "melee" if item is MeleeWeapon else "empty"
+	if item is Gun:
+		return "rifle" if item.type == "rifle" else "gun"
+	return "melee" if item is MeleeWeapon else "empty"
 
 
 ## How many times as large as the model a pistol is drawn.
@@ -323,10 +337,11 @@ static func size_of(item: Item) -> float:
 	return item.real_length() / PISTOL_LENGTH if item is Gun and item.type == "pistol" else 1.0
 
 
-## The same by what kind of thing it is, "gun", "melee" or "empty", and its size.
+## The same by what kind of thing it is, "gun", "rifle", "melee" or "empty", and its size.
 func hold_kind(kind: String, size := 1.0) -> void:
 	_grip = kind
 	_pistol.visible = _grip == "gun"
+	_rifle.visible = _grip == "rifle"
 	_hammer.visible = _grip == "melee"
 	if kind == "gun":
 		_size_pistol(size)
@@ -432,13 +447,13 @@ func _topple(delta: float) -> void:
 
 
 ## Standing in the middle, and one clip for each way around it.
-func _ways(gait: String) -> AnimationNodeBlendSpace2D:
+func _ways(hold: String, gait: String) -> AnimationNodeBlendSpace2D:
 	var ways := AnimationNodeBlendSpace2D.new()
 	ways.sync = true
-	ways.add_blend_point(_clip("idle"), Vector2.ZERO, -1, "idle")
+	ways.add_blend_point(_clip(hold + "idle"), Vector2.ZERO, -1, "idle")
 	for i in 8:
 		var way := deg_to_rad(i * 45.0)
-		var clip := "%s_%d" % [gait, i * 45]
+		var clip := "%s%s_%d" % [hold, gait, i * 45]
 		ways.add_blend_point(_clip(clip), Vector2(sin(way), cos(way)), -1, clip)
 	return ways
 

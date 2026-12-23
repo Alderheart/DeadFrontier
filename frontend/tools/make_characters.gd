@@ -12,7 +12,7 @@ extends SceneTree
 ## The folder for the texture of what a character holds or wears, by its name in the
 ## model.
 const PART_FOLDERS := {
-	"Pistol": "res://guns/models", "Hammer": "res://items/models",
+	"Pistol": "res://guns/models", "Rifle": "res://guns/models", "Hammer": "res://items/models",
 	"Backpack": "res://player/clothes", "Vest": "res://player/clothes", "Jacket": "res://player/clothes",
 	"Pants": "res://player/clothes", "Boots": "res://player/clothes",
 	"Jeans": "res://player/clothes", "Cargo_pants": "res://player/clothes", "Tshirt": "res://player/clothes",
@@ -41,6 +41,7 @@ const BONES := {
 	"foot.L": ["shin.L", Vector3(-0.095, 0.09, 0)],
 }
 const ARM_BONES := ["upper_arm.R", "forearm.R", "hand.R", "upper_arm.L", "forearm.L", "hand.L"]
+const UPPER_BONES := ["spine", "chest", "head"] + ARM_BONES
 const SIDES := {"R": 1.0, "L": -1.0}
 ## The ball of the foot, which it rolls over, from the ankle.
 const BALL := Vector3(0, -0.09, -0.12)
@@ -74,6 +75,7 @@ const RUBBER := ["8f8a7e", "aaa598"]
 const RUBBER_GRIP := ["5e1716", "7d201d", "9c2b25"]
 const STEEL := ["4b515b", "69717d", "8b939e", "b0b7bf", "d2d7db"]
 const METAL := ["1d1f24", "2b2e35", "3d424b", "5a606b"]
+const WALNUT := ["3d2214", "57331d", "724628", "8c5c37"]
 # Dead skin, his and hers.
 const UNDERWEAR := ["34383f", "444951", "565c65", "69707a"]
 const WAISTBAND := ["a3a6a8", "bcbfc0"]
@@ -167,11 +169,13 @@ func _between(a: String, b: String) -> Dictionary:
 func _player() -> void:
 	var gun := Sculptor.new()
 	_pistol(gun)
+	var rifle := Sculptor.new()
+	_rifle(rifle)
 	var hammer := Sculptor.new()
 	_hammer(hammer)
 	var parts := {"Woman": _woman(), "Pants": _pants(), "Jeans": _jeans(), "Cargo_pants": _cargo_pants(), "Boots": _boots(),
 		"Tshirt": _tshirt(), "Jacket": _jacket(), "Vest": _vest(),
-		"Backpack": _backpack(), "Pistol": gun, "Hammer": hammer}
+		"Backpack": _backpack(), "Pistol": gun, "Rifle": rifle, "Hammer": hammer}
 
 	var animations := {}
 	animations["idle-loop"] = _animate(2.8, func(t: float) -> Dictionary: return _player_idle_pose(t))
@@ -182,6 +186,13 @@ func _player() -> void:
 		animations["walk_%d-loop" % (i * 45)] = _animate(1.0, _player_walk_pose.bind(way))
 		animations["run_%d-loop" % (i * 45)] = _animate(1.0, _player_run_pose.bind(way, false))
 		animations["run_aim_%d-loop" % (i * 45)] = _animate(1.0, _player_run_pose.bind(way, true))
+	# The same with a rifle at the shoulder, for the upper body alone.
+	animations["rifle_idle-loop"] = _animate(2.8, _with_rifle.bind(_player_idle_pose, true), KEYS_PER_LOOP, UPPER_BONES)
+	for i in 8:
+		var way := deg_to_rad(i * 45.0)
+		animations["rifle_walk_%d-loop" % (i * 45)] = _animate(1.0, _with_rifle.bind(_player_walk_pose.bind(way), true), KEYS_PER_LOOP, UPPER_BONES)
+		animations["rifle_run_%d-loop" % (i * 45)] = _animate(1.0, _with_rifle.bind(_player_run_pose.bind(way, false), false), KEYS_PER_LOOP, UPPER_BONES)
+		animations["rifle_run_aim_%d-loop" % (i * 45)] = _animate(1.0, _with_rifle.bind(_player_run_pose.bind(way, true), true), KEYS_PER_LOOP, UPPER_BONES)
 	# The clips above hold a gun. These are the arms alone, laid over them for
 	# everything else. They keep step with the legs.
 	for grip: String in ["melee", "empty"]:
@@ -190,7 +201,7 @@ func _player() -> void:
 			animations["arms_%s_%s-loop" % [grip, gait]] = _animate(1.0, _player_arms_pose.bind(grip, gait), KEYS_PER_LOOP, ARM_BONES)
 	# One second for each part of a swing: winding up, striking and recovering.
 	# PlayerModel plays each at the pace of the weapon in hand.
-	animations["melee_swing"] = _animate(3.0, _player_swing_pose, 60, ["spine", "chest", "head"] + ARM_BONES)
+	animations["melee_swing"] = _animate(3.0, _player_swing_pose, 60, UPPER_BONES)
 	animations["die"] = _animate(DYING_SECONDS, _player_dying_pose, 40)
 	_save("player", _man(), animations, parts, "res://player")
 
@@ -528,6 +539,32 @@ func _pistol(s: Sculptor) -> void:
 		[Sculptor.hexagon(Vector3(0, 0.040, -0.095), 0.022, 0.032), hand]], grip)
 	var wrist := Transform3D(Basis(), BONES["hand.R"][1])
 	s.transform_from(0, wrist * Transform3D(_pointing_hand().inverse(), Vector3.ZERO))
+
+
+## A small rifle with a wooden stock, 94 cm long. Drawn as the pistol is: forward
+## from the right wrist, which is behind the trigger.
+func _rifle(s: Sculptor) -> void:
+	var hand := _on("hand.R")
+	var section := func(z: float, bottom: float, top: float, width: float) -> PackedVector3Array:
+		var middle := (top + bottom) / 2.0
+		return PackedVector3Array([Vector3(width * 0.55, bottom, z), Vector3(width, middle, z), Vector3(width * 0.55, top, z),
+			Vector3(-width * 0.55, top, z), Vector3(-width, middle, z), Vector3(-width * 0.55, bottom, z)])
+	var wood := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if p.z > 0.225:
+			return _shade(METAL, 0.3, noise) # the butt plate
+		return _shade(WALNUT, 0.55 + n.y * 0.2 + sin(p.z * 45.0 + p.y * 60.0) * 0.08, noise, 0.35)
+	s.loft([[section.call(0.240, -0.075, 0.040, 0.020), hand], [section.call(0.225, -0.077, 0.042, 0.021), hand],
+		[section.call(0.080, -0.045, 0.040, 0.021), hand], [section.call(-0.010, -0.010, 0.035, 0.018), hand],
+		[section.call(-0.075, 0.004, 0.056, 0.024), hand], [section.call(-0.250, 0.004, 0.058, 0.026), hand],
+		[section.call(-0.420, 0.018, 0.060, 0.022), hand], [section.call(-0.435, 0.028, 0.056, 0.014), hand]], wood)
+	var metal := func(_p: Vector3, n: Vector3, noise: float) -> Color: return _shade(METAL, 0.6 + n.y * 0.25, noise, 0.3)
+	s.loft([[section.call(-0.050, 0.050, 0.078, 0.013), hand], [section.call(-0.070, 0.048, 0.094, 0.021), hand],
+		[section.call(-0.235, 0.048, 0.094, 0.021), hand], [section.call(-0.250, 0.052, 0.088, 0.015), hand]], metal)
+	s.loft([[section.call(-0.245, 0.057, 0.085, 0.014), hand], [section.call(-0.700, 0.060, 0.083, 0.012), hand]], metal)
+	# The front sight.
+	s.loft([[section.call(-0.665, 0.080, 0.086, 0.005), hand], [section.call(-0.680, 0.080, 0.102, 0.005), hand],
+		[section.call(-0.692, 0.080, 0.102, 0.005), hand]], metal)
+	s.transform_from(0, Transform3D(Basis(), BONES["hand.R"][1]) * Transform3D(_pointing_hand().inverse(), Vector3.ZERO))
 
 
 ## A claw hammer, drawn in the hanging right hand: the handle points forward out
@@ -1216,6 +1253,27 @@ func _player_arms(bob: Vector3) -> Dictionary:
 		"R": {"at": Vector3(0.035, 1.27, -0.43) + bob, "pole": Vector3(0.55, -1, 0.2), "turn": _turn(0, 4) * _pointing_hand()},
 		"L": {"at": Vector3(-0.055, 1.255, -0.43) + bob, "pole": Vector3(-0.55, -1, 0.2), "turn": _turn(0, -24) * _pointing_hand()},
 	}
+
+
+## A pose of the player's with a rifle in place of the pistol. Raised, its butt is at
+## the right shoulder and the chest is turned, so that the left hand reaches far
+## enough ahead. Otherwise it is carried across the chest, with the muzzle up.
+func _with_rifle(t: float, pose_at: Callable, raised: bool) -> Dictionary:
+	var pose: Dictionary = pose_at.call(t)
+	# How far the pose's own hands move about keeps the rifle in step with it.
+	var still: Vector3 = _player_arms(Vector3.ZERO).R.at if raised else Vector3(0.055, 1.13, -0.27)
+	var moved: Vector3 = pose.arms.R.at - still
+	var gun := _turn(0, 5) if raised else _turn(28, 48)
+	var wrist := (Vector3(0.125, 1.285, -0.25) if raised else Vector3(0.17, 1.06, -0.20)) + moved
+	pose.chest_turn = pose.chest_turn * _turn(0, -26 if raised else -8)
+	# The left hand lies under the fore-end with the palm up.
+	var fingers := gun * Vector3(0.6, 0.1, -0.8).normalized()
+	var under := wrist + gun * Vector3(0, -0.032, -0.27)
+	pose.arms = {
+		"R": {"at": wrist, "pole": Vector3(0.9, -1, 0.3), "turn": gun * _pointing_hand()},
+		"L": _hand(under - fingers * 0.075, Vector3(-0.5, -1, 0.1), fingers, (gun * Vector3.UP).cross(fingers)),
+	}
+	return pose
 
 
 func _standing(side: String, x: float, z: float, yaw := 0.0) -> Dictionary:

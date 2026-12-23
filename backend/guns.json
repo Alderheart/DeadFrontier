@@ -37,5 +37,18 @@
     "fire_interval": 0.22,
     "reload_time": 1.2,
     "hearing_range": 25
+  },
+  {
+    "id": "ruger1022",
+    "name": "Ruger 10/22",
+    "type": "rifle",
+    "damage": 12,
+    "magazine_size": 10,
+    "power": 1,
+    "accuracy": 9,
+    "ammo_type": ".22 LR",
+    "fire_interval": 0.22,
+    "reload_time": 1.2,
+    "hearing_range": 18
   }
 ]

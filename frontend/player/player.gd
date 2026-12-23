@@ -11,9 +11,8 @@ const OUTFIT: Array[Gear] = [preload("res://gear/tshirt.tres"), preload("res://g
 const START_TIME := 0.06
 const STOP_TIME := 0.045
 const RANGE := 30.0
-## Where the model holds the gun, and how far ahead of the body its barrel ends.
+## How high the model holds the gun.
 const MUZZLE_HEIGHT := 1.6
-const MUZZLE_REACH := 0.88
 const HIT_MASK := 0b101 # world and zombies
 const AIM_ASSIST_DEGREES := 12.0
 ## Enough that a new shot never cuts short a trail still in the air.
@@ -414,7 +413,7 @@ func shoot() -> void:
 			if Blood.current:
 				Blood.current.shot(to, way, gun.power)
 	# The shot is tested from the body, so it cannot start inside a wall, but drawn from the barrel.
-	var muzzle := from.move_toward(to, MUZZLE_REACH)
+	var muzzle := from.move_toward(to, gun.muzzle_reach())
 	muzzle_flash.flash(muzzle, from.direction_to(to), gun.power)
 	_trails[_next_trail].fly(muzzle, to, gun.power)
 	_next_trail = (_next_trail + 1) % TRAIL_COUNT
@@ -450,7 +449,7 @@ func _update_aim_line(firing: bool, delta: float) -> void:
 		hit = get_world_3d().direct_space_state.intersect_ray(query)
 	if hit:
 		to = hit.position
-	_aim_line.point(from.move_toward(to, MUZZLE_REACH), to)
+	_aim_line.point(from.move_toward(to, gun.muzzle_reach()), to)
 
 
 ## Winds up, strikes and recovers, one swing at a time. Holding the button down

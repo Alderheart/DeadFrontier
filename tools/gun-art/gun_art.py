@@ -108,6 +108,7 @@ def main() -> None:
     parser.add_argument("--flip", action="store_true", help="mirror the photo, if the gun points left")
     parser.add_argument("--turn", type=float, default=0.0, help="degrees to turn the gun, counterclockwise, to level it")
     parser.add_argument("--no-wood", action="store_true", help="draw everything as metal, for guns with no wood on them")
+    parser.add_argument("--stock", action="store_true", help="for guns with a wooden stock, such as rifles")
     parser.add_argument("--seed", type=int, default=1, help="another number paints another version")
     parser.add_argument("--again", action="store_true", help="paint again, even if this seed was painted before")
     args = parser.parse_args()
@@ -117,7 +118,7 @@ def main() -> None:
     painted = None
     if any(style.redraw for style in chosen.values()):
         painted = redraw_of(cutout, args.name, args.what, args.seed, args.again)
-    arts = {name: pixelate(painted if style.redraw else cutout, style, args.length, cutout) for name, style in chosen.items()}
+    arts = {name: pixelate(painted if style.redraw else cutout, style, args.length, cutout, args.stock) for name, style in chosen.items()}
     if args.compare:
         for name, art in arts.items():
             art.save(WORK / f"{args.name}-{name}.png")

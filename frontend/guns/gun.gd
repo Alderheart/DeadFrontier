@@ -16,7 +16,10 @@ const STRAY_PER_POINT := 0.825
 
 ## The cells each type of gun takes in worn gear, across and down. A type that is
 ## not listed goes by its `cells`.
-const BAG_SIZES := {"pistol": Vector2i(2, 2)}
+const BAG_SIZES := {"pistol": Vector2i(2, 2), "rifle": Vector2i(5, 2)}
+## How far ahead of the player's middle the barrel ends for each type, in meters, as
+## the model holds it. A type that is not listed counts as a pistol.
+const MUZZLE_REACHES := {"pistol": 0.88, "rifle": 1.15}
 
 @export_group("Also in the backend")
 @export var type := ""
@@ -47,6 +50,10 @@ func is_weapon() -> bool:
 
 func bag_size() -> Vector2i:
 	return BAG_SIZES.get(type, cells)
+
+
+func muzzle_reach() -> float:
+	return MUZZLE_REACHES.get(type, MUZZLE_REACHES.pistol)
 
 
 ## How fast a kill throws the body back, in meters a second.
