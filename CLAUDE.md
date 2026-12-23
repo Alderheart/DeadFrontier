@@ -12,6 +12,8 @@ Adding a file? [`docs/folders.md`](docs/folders.md) says where it goes.
 
 Working on weapons, ammo or progression? Read [`docs/weapons.md`](docs/weapons.md) too: Mark's plan, and what is still undecided.
 
+Adding a type of zombie, or an animation for them? [`docs/zombies.md`](docs/zombies.md) lists every animation a type needs.
+
 ## Keep the docs true
 
 Update them in the same pull request as the change:

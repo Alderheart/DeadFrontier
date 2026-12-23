@@ -47,6 +47,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - They look like decaying humans, not green monsters. There are men and women, each with a model of their own, and women have less health.
 - There are three ways of walking, and each zombie gets one at random.
+- The animations zombies have are written down in [zombies.md](zombies.md), so that a new type gets them all. Keep it up to date.
 - They see within one radius, and hear gunshots within another, larger one.
 - They ragdoll when they die, and stop being physics objects once they lie still, to keep the game fast.
 - How hard a body is thrown depends on the weapon (a pistol less than a shotgun) and is adjustable.
