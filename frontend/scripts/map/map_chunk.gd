@@ -36,6 +36,9 @@ var nav_polygon: NavigationPolygon
 var upper_regions: Array[RID] = []
 ## The chunk drawn flat for the minimap, in world meters (x, z).
 var minimap_mesh: ArrayMesh
+## The outside doors of its buildings, apart from the rest so the minimap can
+## draw them over the ground of neighbouring chunks.
+var minimap_doors: ArrayMesh
 
 
 var _jobs: Array[Callable] = []
@@ -529,6 +532,12 @@ const MINIMAP_PATH := Color(0.42, 0.40, 0.35)
 const MINIMAP_BUILDING := Color(0.78, 0.77, 0.74)
 const MINIMAP_CRATE := Color(0.55, 0.42, 0.28)
 const MINIMAP_TREE := Color(0.20, 0.32, 0.18)
+## Stands out from every building color. Not orange, which at this size looks
+## like the red of a chasing zombie.
+const MINIMAP_DOOR := Color(0.58, 0.16, 0.95)
+## Drawn bigger than life, or a door would be two pixels wide on a phone.
+const MINIMAP_DOOR_LENGTH := 4.5
+const MINIMAP_DOOR_THICKNESS := 3.0
 ## Buildings on the minimap are tinted by use, where Overture knows it.
 const MINIMAP_USES := {
 	"house": Color(0.82, 0.78, 0.70), "residential": Color(0.82, 0.78, 0.70),
@@ -578,14 +587,39 @@ func _add_minimap(world: WorldMap) -> void:
 		for i in range(1, line.size()):
 			if line[i - 1].distance_to(line[i]) > 0.05:
 				add.call(_box_outline(line[i - 1], line[i], 0.6), FENCE_COLORS[fence.kind])
+	minimap_mesh = _flat_mesh(points, colors)
+	points.clear()
+	colors.clear()
+	for id in world.buildings_in(chunk):
+		if world.owners[id] != chunk:
+			continue
+		for wall: Dictionary in world.walls_of(id):
+			# The drawn floor plan of the offline house lists inner doors too.
+			if wall.door and _on_outline(world.buildings[id], (wall.a + wall.b) / 2.0):
+				var at: Vector2 = wall.get("door_at", (wall.a + wall.b) / 2.0)
+				var half: Vector2 = (wall.b - wall.a).normalized() * maxf(MINIMAP_DOOR_LENGTH, wall.get("door_width", 0.0)) / 2.0
+				add.call(_box_outline(at - half, at + half, MINIMAP_DOOR_THICKNESS), MINIMAP_DOOR)
+	minimap_doors = _flat_mesh(points, colors)
+
+
+static func _on_outline(outline: PackedVector2Array, spot: Vector2) -> bool:
+	for i in outline.size():
+		if Geometry2D.get_closest_point_to_segment(spot, outline[i - 1], outline[i]).distance_to(spot) < 0.1:
+			return true
+	return false
+
+
+## Colored triangles for the minimap, or null when there are none.
+static func _flat_mesh(points: PackedVector2Array, colors: PackedColorArray) -> ArrayMesh:
 	if points.is_empty():
-		return
+		return null
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = points
 	arrays[Mesh.ARRAY_COLOR] = colors
-	minimap_mesh = ArrayMesh.new()
-	minimap_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
 static func _box_outline(a: Vector2, b: Vector2, thickness: float) -> PackedVector2Array:

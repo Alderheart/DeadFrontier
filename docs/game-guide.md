@@ -96,7 +96,7 @@ Generated files; change the script, not the output:
 
 ### Screen
 
-`scenes/hud.tscn` holds the gun panel, hotbar, touch sticks and messages. The minimap and admin menu are added by `main.gd`. Add anything new that can be tapped to `touch.blockers`, or a thumb on it also moves or fires. (The gun panel has its own check in `touch_controls.gd`.)
+`scenes/hud.tscn` holds the gun panel, hotbar, touch sticks and messages. The minimap and admin menu are added by `main.gd`. The minimap's compass letters are fixed because neither it nor the camera turns. Add anything new that can be tapped to `touch.blockers`, or a thumb on it also moves or fires. (The gun panel has its own check in `touch_controls.gd`.)
 
 ## Backend
 
@@ -129,7 +129,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | The size of the player or zombies | Scenes, `MapChunk.AGENT_RADIUS`, `DOOR_WIDTH`, `MUZZLE_HEIGHT`, `WALK_LENGTH` |
 | How houses are laid out | [`frontend/HOUSES.md`](../frontend/HOUSES.md), and `test_house_plans`. `tools/draw_houses.gd` draws plans of real houses to look at |
 | Anything placed or measured by height | The player and zombies can be upstairs, so compare heights as well as places on the map |
-| Walls or doors | `wall_pieces()` feeds the mesh, colliders and navmesh. Also `building_walls.gdshader` and `offline_house.txt` |
+| Walls or doors | `wall_pieces()` feeds the mesh, colliders and navmesh. Also `building_walls.gdshader`, `offline_house.txt`, and the door marks in `_add_minimap` (`test_minimap_doors`) |
 | The floors or stairs of a house | `HousePlan.height_at()` for the living and `solid_floors()` for dead bodies |
 | Bones or the size of the zombie model | `PARTS` in `ragdoll.gd` |
 | What a tile's extras hold | Both ends: `server.js`, `overture.js` or `canopy.js`, and `MapLoader` with `WorldMap.add_tile()` |
