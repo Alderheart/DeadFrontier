@@ -4,13 +4,8 @@ extends CharacterBody3D
 signal health_changed(health: float, max_health: float)
 signal died
 
-## What the player can carry. In `items`, the hotbar's weapons come first, then its
-## other items, then the bag.
-const WEAPON_SLOTS := 2
-const HOTBAR_SLOTS := WEAPON_SLOTS + 4
-const BAG_COLUMNS := 6
-const BAG_SLOTS := BAG_COLUMNS * 6
-const SLOTS := HOTBAR_SLOTS + BAG_SLOTS
+## What a new run starts out wearing.
+const OUTFIT: Array[Gear] = [preload("res://gear/backpack.tres"), preload("res://gear/jacket.tres"), preload("res://gear/shirt.tres"), preload("res://gear/pants.tres")]
 ## Seconds to get most of the way (63%) to a new speed, and to a stop. Kept short:
 ## enough to give the body some weight without making the controls feel slow.
 const START_TIME := 0.06
@@ -115,10 +110,11 @@ var held_tap := Vector2.INF
 ## Says how high the player stands indoors, on stairs and upper floors.
 var town: Town
 var health := 0.0
-## What is in each slot of the hotbar and the bag, or null. Change it with
-## put_item() and move_item(). A thing that takes several cells of the bag is in the
-## top left one; the others hold null, so ask room_for() what is free.
-var items: Array[Item] = []
+var belongings := Belongings.new()
+## What is in each slot, or null: weapons, hands and then what is worn.
+var items: Array[Item]:
+	get:
+		return belongings.slots
 ## What is in hand, or null. Change it with hold().
 var held: Item
 ## Rounds in the magazine of the gun in hand.
@@ -161,8 +157,9 @@ var _pushed := Vector3.ZERO
 
 func _ready() -> void:
 	use_vitals({}, {})
-	items.resize(SLOTS)
 	put_item(0, gun)
+	for gear in OUTFIT:
+		belongings.add(_new_item(gear))
 	hold(0)
 	for i in TRAIL_COUNT:
 		var trail := BulletTrail.new()
@@ -271,7 +268,7 @@ func tap(at: Vector2) -> void:
 
 ## Takes the backend's stats for every weapon carried, which can arrive mid-run.
 func refresh_gun() -> void:
-	for item in items:
+	for item in belongings.all():
 		if item is MeleeWeapon:
 			item.use_stats(ServedStats.of(item.id))
 		var carried := item as Gun
@@ -283,6 +280,16 @@ func refresh_gun() -> void:
 
 ## Puts a new item of this kind in a slot, in place of what was there. Guns come loaded.
 func put_item(slot: int, kind: Item) -> void:
+	items[slot] = _new_item(kind)
+
+
+## Gives the player a new item of this kind. Returns its place, see Belongings, or
+## Belongings.NOWHERE when there is no room.
+func take_item(kind: Item) -> Vector3i:
+	return belongings.add(_new_item(kind))
+
+
+func _new_item(kind: Item) -> Item:
 	# A copy, so upgrades last for this run only and two of a kind stay apart.
 	var item: Item = kind.duplicate()
 	if item is Gun:
@@ -290,95 +297,7 @@ func put_item(slot: int, kind: Item) -> void:
 		item.ammo = item.magazine_size
 	elif item is MeleeWeapon:
 		item.use_stats(ServedStats.of(item.id))
-	items[slot] = item
-
-
-## The slots an item takes up when put in this one, which is then its top left.
-## Empty when it would stick out of the bag.
-func cells(slot: int, item: Item) -> Array[int]:
-	if slot < HOTBAR_SLOTS:
-		return [slot]
-	var extent := item.bag_size()
-	var corner := Vector2i((slot - HOTBAR_SLOTS) % BAG_COLUMNS, (slot - HOTBAR_SLOTS) / BAG_COLUMNS)
-	var covered: Array[int] = []
-	if corner.x + extent.x <= BAG_COLUMNS and corner.y + extent.y <= BAG_SLOTS / BAG_COLUMNS:
-		for y in extent.y:
-			for x in extent.x:
-				covered.append(slot + y * BAG_COLUMNS + x)
-	return covered
-
-
-## The hotbar has slots for weapons and slots for everything else. The bag takes
-## both, where they do not stick out of it.
-func fits(slot: int, item: Item) -> bool:
-	if slot < HOTBAR_SLOTS:
-		return item.is_weapon() == (slot < WEAPON_SLOTS)
-	return not cells(slot, item).is_empty()
-
-
-## The first place with room for an item of this kind, in the hotbar if there is one
-## and else in the bag. -1 when there is none.
-func room_for(kind: Item) -> int:
-	return _find_room(items, kind, 0)
-
-
-func _find_room(among: Array[Item], item: Item, first: int) -> int:
-	for slot in range(first, SLOTS):
-		if fits(slot, item) and _in_the_way(among, slot, item).is_empty():
-			return slot
-	return -1
-
-
-## The slots of the things that an item put here would lie on.
-func _in_the_way(among: Array[Item], slot: int, item: Item) -> Array[int]:
-	var wanted := cells(slot, item)
-	var found: Array[int] = []
-	for i in SLOTS:
-		if among[i] and cells(i, among[i]).any(func(cell: int) -> bool: return cell in wanted):
-			found.append(i)
-	return found
-
-
-## What would be where after moving a thing, or nothing at all if it cannot go
-## there. One thing in the way trades places with it. If that one is too big for
-## the place left in the bag, it goes where the bag has room.
-func _moved(from: int, to: int) -> Array[Item]:
-	var item := items[from]
-	var after := items.duplicate()
-	after[from] = null
-	if item == null or not fits(to, item):
-		return []
-	var others := _in_the_way(after, to, item)
-	if others.size() > 1:
-		return []
-	var other: Item = null
-	if others.size() == 1:
-		other = after[others[0]]
-		after[others[0]] = null
-	after[to] = item
-	if other:
-		var place := from
-		if not fits(from, other) or not _in_the_way(after, from, other).is_empty():
-			place = _find_room(after, other, HOTBAR_SLOTS) if from >= HOTBAR_SLOTS else -1
-		if place == -1:
-			return []
-		after[place] = other
-	return after
-
-
-## True when the thing in one slot can go in another. In the bag, a slot stands
-## for the top left of the thing.
-func can_move(from: int, to: int) -> bool:
-	return not _moved(from, to).is_empty()
-
-
-## Moves a thing, which can swap it with another. Call hold() afterwards.
-func move_item(from: int, to: int) -> bool:
-	var after := _moved(from, to)
-	if after.is_empty():
-		return false
-	items = after
-	return true
+	return item
 
 
 ## Takes what is in a hotbar slot in hand. Changing guns breaks off a reload, so the

@@ -4,6 +4,10 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: Gear keeps its contents when taken off
+
+Mark asked for room to come from what is worn, and left open what happens to things in gear that is taken off. The other options were to refuse taking off anything that is not empty, which makes changing a backpack a chore on a phone, or to spill the things, but nothing can lie on the ground yet. So each piece of gear holds its own things.
+
 ## 2026-12-23: One number sets the pace of a zombie's attack
 
 A type could have had separate times for winding up, striking and recovering. Mark asked for one field for speed, so the three are fixed shares of it. A slower type then gives more warning as well as attacking less often, which is what makes its harder hit fair. The game deals damage at one moment of the strike and not where the drawn claws pass, as with the player's swing.

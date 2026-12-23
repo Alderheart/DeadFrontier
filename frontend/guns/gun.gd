@@ -14,8 +14,8 @@ const KNOCKBACK_PER_POWER := 5.0 / 3.0
 ## about 10 m, and about half the time from 25 m.
 const STRAY_PER_POINT := 0.75
 
-## The cells each type of gun takes in the bag, across and down. A type that is
-## not listed takes one.
+## The cells each type of gun takes in worn gear, across and down. A type that is
+## not listed goes by its `cells`.
 const BAG_SIZES := {"pistol": Vector2i(2, 2)}
 
 @export_group("Also in the backend")
@@ -46,7 +46,7 @@ func is_weapon() -> bool:
 
 
 func bag_size() -> Vector2i:
-	return BAG_SIZES.get(type, Vector2i.ONE)
+	return BAG_SIZES.get(type, cells)
 
 
 ## How fast a kill throws the body back, in meters a second.
