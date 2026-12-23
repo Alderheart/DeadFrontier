@@ -6,6 +6,8 @@
 [ext_resource type="Script" path="res://ui/gun_panel.gd" id="4"]
 [ext_resource type="Script" path="res://ui/hotbar.gd" id="5"]
 [ext_resource type="Script" path="res://ui/sprint_button.gd" id="6"]
+[ext_resource type="Script" path="res://ui/inventory.gd" id="7"]
+[ext_resource type="Script" path="res://ui/vital_bars.gd" id="8"]
 
 [sub_resource type="StyleBoxEmpty" id="panel"]
 content_margin_left = 12.0
@@ -79,6 +81,9 @@ anchor_bottom = 1.0
 mouse_filter = 2
 color = Color(1, 0.88, 0.54, 1)
 
+[node name="VitalBars" type="Control" parent="."]
+script = ExtResource("8")
+
 [node name="Hotbar" type="Control" parent="."]
 script = ExtResource("5")
 
@@ -115,12 +120,15 @@ anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -116.0
-offset_bottom = -88.0
+offset_top = -141.0
+offset_bottom = -113.0
 theme_override_constants/outline_size = 6
 theme_override_colors/font_outline_color = Color(0, 0, 0, 0.6)
-text = "WASD to move     Shift to sprint     Mouse to aim     Left click to shoot     R to reload     1-6 or wheel for items"
+text = "WASD to move     Shift to sprint     Mouse to aim     Left click to shoot     R to reload     1-6 or wheel for items     I for inventory"
 horizontal_alignment = 1
+
+[node name="Inventory" type="Control" parent="."]
+script = ExtResource("7")
 
 [node name="Center" type="CenterContainer" parent="."]
 visible = false

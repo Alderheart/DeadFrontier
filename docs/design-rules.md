@@ -72,7 +72,9 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 ## Screen
 
-- Bottom middle: six item slots with the health bar above them, laid out like Minecraft's. The energy bar for sprinting sits above the health bar.
+- **Top middle: four narrow bars, for health, energy, thirst and hunger.** The backend keeps track of all four.
+- Bottom middle: the hotbar. Two weapon slots, one above the other; to their right four slots, 2x2, for things that are **not** weapons; to the right of those a bag, drawn without a background, that opens the inventory.
+- The inventory is a panel in the middle of the screen: a 6x6 bag, for now, where things are dragged and dropped. On its left are the two weapon slots, and below them the 2x2, called quick access.
 - The sprint button is on the right side.
 - Top left: the minimap. It marks the doors of buildings, and has N, E, S and W on its borders. It is textured pixel art, to match the touch controls.
 - Right of the minimap: the held gun's icon with its magazine, current / maximum. No card behind it.
@@ -115,9 +117,15 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - The player starts with the M1911. It kills a male zombie in two hits and a female in one. The G19 takes three and two, but a full G19 kills more before reloading. Ammo type does nothing yet.
 - A swing is started the way a shot is, in both touch styles, and holding on swings again after each recovery. Once the strike starts, the player cannot turn until it is over, and the player walks slowly throughout.
 - Swings use the same energy bar as sprinting, which does not refill during them. A player who runs out must rest before swinging or sprinting again.
+- Thirst and hunger run down with time, a full bar in 25 and 40 minutes. For now nothing happens when they are empty, and there is nothing to eat or drink.
+- Reloading the page carries on with the same health, energy, thirst and hunger. A new run after dying, or going to another place, starts with all four full.
+- The four bars stand in one row on phones, and in two rows of two on screens that are less wide, where the gun panel is in the way.
 - Melee makes no noise that zombies hear, and guns do not stagger them.
 - The hammer does 20 damage: two hits for a male zombie, one for a female. Blunt weapons stagger for longer; sharp ones can hit three zombies a swing instead of two.
-- An item given in the admin menu goes in the first empty slot, or replaces the one in hand when all six are full.
+- An item given in the admin menu goes in the first empty hotbar slot of its sort, or else in the bag. A weapon that gets a slot is taken in hand. When all is full, nothing is given.
+- The inventory's weapon slots and quick access are the hotbar's own slots, not copies. The bag holds weapons too.
+- The inventory pauses the game. A thing can also be tapped and then its new slot, instead of dragged. Dropping one on another swaps them.
+- Picking an empty slot leaves the hands empty. There is no way yet to throw anything away.
 - Changing guns breaks off a reload. An empty gun reloads by itself when taken in hand.
 - Shops, offices, schools, churches and blocks of flats get rooms too, because most buildings downtown are not houses and stood empty. Sheds and garages stay one space.
 - Family rooms are furnished like living rooms.

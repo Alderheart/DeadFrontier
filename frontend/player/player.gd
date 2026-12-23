@@ -4,6 +4,12 @@ extends CharacterBody3D
 signal health_changed(health: float, max_health: float)
 signal died
 
+## What the player can carry. In `items`, the hotbar's weapons come first, then its
+## other items, then the bag.
+const WEAPON_SLOTS := 2
+const HOTBAR_SLOTS := WEAPON_SLOTS + 4
+const BAG_SLOTS := 36
+const SLOTS := HOTBAR_SLOTS + BAG_SLOTS
 ## Seconds to get most of the way (63%) to a new speed, and to a stop. Kept short:
 ## enough to give the body some weight without making the controls feel slow.
 const START_TIME := 0.06
@@ -54,6 +60,9 @@ const SWING_BUFFER := 0.3
 ## A zombie this much higher or lower, on stairs, is out of a swing's reach.
 const SWING_CLIMB := 1.2
 const WALL_MASK := 0b1
+## What keeps the player going. Each has a value and a maximum by these names, and
+## all are best when full: at 0 thirst the player is parched.
+const VITALS: Array[String] = ["health", "energy", "thirst", "hunger"]
 
 @export var max_health := 100.0
 @export var speed := 5.4
@@ -67,6 +76,13 @@ const WALL_MASK := 0b1
 @export var recovery_delay := 0.6
 ## Having run out, the player cannot sprint or swing a weapon again until this much is back.
 @export var tired_until := 25.0
+## How much thirst and hunger go down in a minute. For now nothing happens when they
+## run out, and nothing fills them. With a backend, backend/vitals.json sets these
+## and the four maximums.
+@export var max_thirst := 100.0
+@export var thirst_loss := 4.0
+@export var max_hunger := 100.0
+@export var hunger_loss := 2.5
 ## The gun a run starts with, and then the one in hand. With an empty slot
 ## or something else in hand, it stays the last one held.
 @export var gun: Gun
@@ -91,7 +107,8 @@ var held_tap := Vector2.INF
 ## Says how high the player stands indoors, on stairs and upper floors.
 var town: Town
 var health := 0.0
-## What is in each hotbar slot, or null. Change it with put_item().
+## What is in each slot of the hotbar and the bag, or null. Change it with
+## put_item() and move_item().
 var items: Array[Item] = []
 ## What is in hand, or null. Change it with hold().
 var held: Item
@@ -105,6 +122,8 @@ var ammo: int:
 var sprint_held := false
 var sprinting := false
 var energy := 0.0
+var thirst := 0.0
+var hunger := 0.0
 var _tired := false
 var _recovery_wait := 0.0
 var _cooldown := 0.0
@@ -128,9 +147,8 @@ var _was_firing := false
 
 
 func _ready() -> void:
-	health = max_health
-	energy = max_energy
-	items.resize(Hotbar.SLOTS)
+	use_vitals({}, {})
+	items.resize(SLOTS)
 	put_item(0, gun)
 	hold(0)
 	for i in TRAIL_COUNT:
@@ -150,6 +168,8 @@ func _physics_process(delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var yaw := camera.global_rotation.y if camera else 0.0
 	_update_sprint(input != Vector2.ZERO, delta)
+	thirst = maxf(thirst - thirst_loss * delta / 60.0, 0.0)
+	hunger = maxf(hunger - hunger_loss * delta / 60.0, 0.0)
 	var wanted := Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw) * speed
 	if sprinting:
 		wanted *= sprint_boost
@@ -252,7 +272,36 @@ func put_item(slot: int, kind: Item) -> void:
 	items[slot] = item
 
 
-## Takes what is in a slot in hand. Changing guns breaks off a reload, so the
+## The hotbar has slots for weapons and slots for everything else. The bag takes both.
+func fits(slot: int, item: Item) -> bool:
+	return item == null or slot >= HOTBAR_SLOTS or item.is_weapon() == (slot < WEAPON_SLOTS)
+
+
+## The first empty slot for an item of this kind, in the hotbar if there is one and
+## else in the bag. -1 when there is no room.
+func room_for(kind: Item) -> int:
+	for slot in SLOTS:
+		if items[slot] == null and fits(slot, kind):
+			return slot
+	return -1
+
+
+## True when what is in one slot can trade places with what is in the other.
+func can_move(from: int, to: int) -> bool:
+	return fits(to, items[from]) and fits(from, items[to])
+
+
+## Trades what is in two slots, either of which may be empty. Call hold() afterwards.
+func move_item(from: int, to: int) -> bool:
+	if not can_move(from, to):
+		return false
+	var item := items[from]
+	items[from] = items[to]
+	items[to] = item
+	return true
+
+
+## Takes what is in a hotbar slot in hand. Changing guns breaks off a reload, so the
 ## magazine of the one put away stays as it was.
 func hold(slot: int) -> void:
 	if items[slot] != held:
@@ -528,6 +577,28 @@ func _ground_along(way: Vector3, reach: float) -> Vector3:
 		if town:
 			at.y = town.height_at(at)
 	return at
+
+
+## Takes the backend's maximums and rates, and then the values saved there. Whatever
+## is missing stays as it is or starts full, and so does everything after a death.
+func use_vitals(rules: Dictionary, saved: Dictionary) -> void:
+	var alive: bool = saved.get("health", 0.0) > 0.0
+	for id in VITALS:
+		var rule: Dictionary = rules.get(id, {})
+		set("max_" + id, rule.get("max", get("max_" + id)))
+		if rule.has("loss_per_minute"):
+			set(id + "_loss", rule.loss_per_minute)
+		var most: float = get("max_" + id)
+		set(id, clampf(saved.get(id, most), 0.0, most) if alive else most)
+	_tired = energy == 0.0
+
+
+## The current values, as the backend keeps them.
+func vitals() -> Dictionary:
+	var values := {}
+	for id in VITALS:
+		values[id] = get(id)
+	return values
 
 
 func heal(amount: float) -> void:

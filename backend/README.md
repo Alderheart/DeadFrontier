@@ -1,6 +1,6 @@
 # Dead Frontier backend
 
-Serves map data and the weapons' stats for the game. Needs Node 22 or newer, and no packages.
+Serves map data and the weapons' stats for the game, and keeps how each player is doing. Needs Node 22 or newer, and no packages.
 
 ```
 node server.js            # listens on 127.0.0.1:8070
@@ -11,6 +11,8 @@ node server.js            # listens on 127.0.0.1:8070
 | `GET /api/health` | `{ "ok": true }` |
 | `GET /api/guns` | `{ "guns": [...] }`, each with `id`, `name`, `type`, `damage`, `magazine_size`, `power` (1 to 10) and `ammo_type` |
 | `GET /api/melee` | `{ "melee": [...] }`, each with `id`, `name`, `type`, `damage`, `length` (meters), `weight` (kilograms) and `damage_type` (`blunt` or `sharp`) |
+| `GET /api/players/{id}` | `{ "vitals", "saved" }`: the maximum of `health`, `energy`, `thirst` and `hunger` and how fast the last two run down, then the player's own values, or null for a new player |
+| `PUT /api/players/{id}` | Saves `{ "health", "energy", "thirst", "hunger" }` |
 | `GET /api/tiles/14/{x}/{y}.pbf` | An OpenStreetMap vector tile with buildings and roads (zoom 14 only), gzipped |
 | `GET /api/geocode?q=...` | `{ "lat", "lon", "name" }` for an address, or 404 |
 | `GET /api/entrances/14/{x}/{y}.json` | Doors and single trees marked in OpenStreetMap, from Overpass |
@@ -28,6 +30,12 @@ Tree canopy comes from the USDA Forest Service's [NLCD Tree Canopy Cover](https:
 ## Melee weapons
 
 `melee.json` and `melee.js` do the same for melee weapons, whose copies are in `../frontend/items/`.
+
+## Players
+
+`vitals.json` holds the maximum of each bar and how much thirst and hunger are lost a minute; `vitals.js` checks it. The game keeps a copy in `../frontend/player/player.gd`, and a test fails if the two differ.
+
+There are no accounts. The game makes up a random id of 32 hex digits and keeps it in the browser, so another browser or cleared site data is a new player. The game reports its own values and the backend only checks that they are in range, so a player could cheat. Players not seen for 90 days are forgotten when the server starts.
 
 ## Overture Maps
 

@@ -7,6 +7,8 @@ const TAP_DELAY := 0.5
 
 @onready var gun_panel: GunPanel = $GunPanel
 @onready var hotbar: Hotbar = $Hotbar
+@onready var vital_bars: VitalBars = $VitalBars
+@onready var inventory: Inventory = $Inventory
 @onready var panel: Control = $Center
 @onready var title: Label = $Center/Panel/Box/Title
 @onready var choices: HBoxContainer = $Center/Panel/Box/Choices
@@ -29,10 +31,6 @@ func show_message(text: String, seconds := 0.0) -> void:
 ## Map data must be credited on screen.
 func set_credit(text: String) -> void:
 	credit.text = text
-
-
-func set_health(health: float, max_health: float) -> void:
-	hotbar.set_health(health, max_health)
 
 
 func show_game_over(run_seed: int) -> void:
