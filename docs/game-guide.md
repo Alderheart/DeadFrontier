@@ -89,7 +89,7 @@ The categories planned for weapons, and what the game lacks for them, are in [we
 
 What is seen of a shot is only for show: `MuzzleFlash` on the gun and a `BulletTrail` flying to where the ray hit. Both are sized by the gun's `power`, read at each shot. The hit has already counted when the trail sets off. `AimLine` shows where a shot would land while the aim stick is short of firing; it and `shoot()` share `_aimed_to()`, so they agree.
 
-**Melee:** a `MeleeWeapon` in hand turns the same press into a swing. `player.gd` runs it through winding up, striking and recovering (`Swing`); partway into the strike, `strike()` hits the zombies in front all at once and everything about the swing pauses for a moment. How long each part takes, the reach, the energy and what it does to a zombie are all worked out in `melee_weapon.gd` from its length, weight and damage type. A hit that does not kill calls `Zombie.stagger()`, which overrides whatever state the zombie is in until it ends. `SwingTrail` draws the streak, only for show.
+**Melee:** a `MeleeWeapon` in hand turns the same press into a swing. `player.gd` runs it through winding up, striking and recovering (`Swing`); partway into the strike, `strike()` hits the zombies in front all at once and everything about the swing pauses for a moment. How long each part takes, the reach, the energy and what it does to a zombie are all worked out in `melee_weapon.gd` from its power, length, weight and damage type. A hit that does not kill calls `Zombie.stagger()`, which overrides whatever state the zombie is in until it ends. `SwingTrail` draws the streak, only for show.
 
 `touch_controls.gd` sets `touch_mode`, the sticks and the taps on the player. It has several styles, listed in `STYLES`; the admin menu shows a button for each, and the choice is kept on the device. A style also says where on screen the player is drawn (`CameraRig.place_player()`; `Camera3D.project_ray_normal()` ignores this, so use `Player._under_screen()` to find what is under a finger) and where the sprint button goes. In touch mode the "shoot" action is ignored, because Godot also turns taps into clicks.
 
@@ -131,7 +131,7 @@ Dead zombies that were there before the player came. Those the player kills are 
 
 - `Zombie.take_damage()` hands the zombie's model to a new `Ragdoll`, which gives it jointed physics bodies, throws it, and deletes all the physics once it lies still. What is left is a posed model.
 - A wall, a fence or a tight gap can hold a body up. One still on its feet after a second is pushed over (`_topple()`), and the last push lets it through whatever holds it.
-- How hard it is thrown is the gun's `power` (`Gun.knockback()`), times the slider in the Admin menu (`Ragdoll.force_scale`), which is only for trying values out.
+- How hard it is thrown is the weapon's `power` (`knockback()` in `Gun` and `MeleeWeapon`), times the slider in the Admin menu (`Ragdoll.force_scale`), which is only for trying values out.
 - The living walk without a floor, at `Town.height_at()`, so floors have no colliders a body could use. Each falling body brings its own: the ground, plus `HousePlan.solid_floors()` in a house.
 
 ### Blood: `blood.gd`
@@ -140,7 +140,7 @@ Dead zombies that were there before the player came. Those the player kills are 
 
 - Every piece is a flat square in one `MultiMesh`, written once when it appears. `blood.gdshader` moves it and draws its pixels: the splash at the wound, puffs and streaks of spray, and the spatter on the ground, which is one square for a whole hit.
 - The transform of a piece is not a transform. It holds the speed, times and sizes; `_put()` is the only place that fills it.
-- How much there is comes from `strength()`, on the scale of a gun's `power`. `power_of()` turns a throwing speed into the same scale, for melee and deaths.
+- How much there is comes from `strength()`, from the weapon's `power`. `power_of()` works that out from a throwing speed, for deaths and pools.
 - Its clock is its own, which is how `hold()` slows it for a melee hit.
 
 ### Models and textures

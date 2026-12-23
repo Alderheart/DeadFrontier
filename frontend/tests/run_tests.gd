@@ -3083,11 +3083,15 @@ func test_melee_stats() -> void:
 
 	var hammer: MeleeWeapon = load("res://items/hammer.tres").duplicate()
 	var sledge: MeleeWeapon = hammer.duplicate()
-	sledge.use_stats({"length": 0.9, "weight": 4.5, "damage_type": "spongy", "damage": -1.0})
+	sledge.use_stats({"power": 99.0, "length": 0.9, "weight": 4.5, "damage_type": "spongy", "damage": -1.0})
 	check(sledge.damage == hammer.damage and sledge.damage_type == "blunt", "senseless stats are not used")
 	check(sledge.reach() > hammer.reach(), "longer reaches further")
 	check(sledge.windup_time() > hammer.windup_time() and sledge.recovery_time() > hammer.recovery_time() and sledge.energy_cost() > hammer.energy_cost(), "heavier is slower and more tiring")
-	check(sledge.stagger_time() > hammer.stagger_time() and sledge.knockback() > hammer.knockback(), "and hits harder")
+	check(sledge.stagger_time() > hammer.stagger_time(), "and staggers for longer")
+	check(sledge.power == 10.0 and sledge.push() > hammer.push() and sledge.knockback() > hammer.knockback(), "more power knocks back harder, up to 10")
+	var gun: Gun = load("res://guns/m1911.tres").duplicate()
+	gun.power = hammer.power
+	check(is_equal_approx(hammer.knockback(), gun.knockback()), "and throws a body as a gun of the same power does")
 	var blade: MeleeWeapon = hammer.duplicate()
 	blade.use_stats({"damage_type": "sharp"})
 	check(blade.stagger_time() < hammer.stagger_time() and blade.targets() > hammer.targets(), "sharp staggers less but cuts through more")
@@ -3098,8 +3102,8 @@ func test_melee_stats() -> void:
 	var served := ServedStats.new()
 	game.add_child(served)
 	served.loaded.connect(player.refresh_gun)
-	served.read('{"melee": [{"id": "hammer", "damage": 33, "weight": 2}]}')
-	check(player.items[1].damage == 33.0 and player.items[1].weight == 2.0, "the backend's stats reach a weapon already carried")
+	served.read('{"melee": [{"id": "hammer", "damage": 33, "power": 7, "weight": 2}]}')
+	check(player.items[1].damage == 33.0 and player.items[1].power == 7.0 and player.items[1].weight == 2.0, "the backend's stats reach a weapon already carried")
 	ServedStats._by_id = {}
 	game.free()
 

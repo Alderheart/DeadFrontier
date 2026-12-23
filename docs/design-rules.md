@@ -81,7 +81,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 ## Melee
 
 - **A swing has weight, as in Dark Souls**: a brief wind-up, the swing, and a finishing movement. Never one hitting animation on repeat.
-- The backend holds each melee weapon's stats too, among them length, weight and damage type (blunt or sharp).
+- The backend holds each melee weapon's stats too, among them power, length, weight and damage type (blunt or sharp).
 
 ## Screen
 
@@ -153,6 +153,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Any hit breaks off a zombie's attack until its claws land: a shot as well as a blow. Its strike misses a player who has stepped back or aside, or is behind a wall.
 - A staggered player is pushed back, loses the swing, and cannot attack, reload or sprint until it is over. For 0.7 seconds after that, more hits hurt but do not stagger, so that a crowd cannot hold the player for good.
 - Damage, attack time and stagger: woman 8, 0.9 s, 0.25 s; man 13, 1.2 s, 0.35 s; fat woman 18, 1.5 s, 0.5 s; fat man 26, 1.9 s, 0.65 s. Slower is only about the attack: they all walk as fast as before.
+- A melee weapon's power is on the guns' scale, and also sets how far a zombie that lives is pushed. The hammer's is 3.3, which keeps it as it was.
 - The hammer does 20 damage: two hits for a male zombie, one for a female. Blunt weapons stagger for longer; sharp ones can hit three zombies a swing instead of two.
 - An item given in the admin menu goes in the first empty hotbar slot of its sort, or else in the bag. A weapon that gets a slot is taken in hand. When all is full, nothing is given.
 - The inventory's weapon slots and quick access are the hotbar's own slots, not copies. The bag holds weapons too.
@@ -170,5 +171,4 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Bodies stay for 20 seconds and then sink away, with at most 20 lying about.
 - "Clear zombies" in the Admin menu leaves no bodies.
 - Blood is red, and stays on the ground for 14 seconds. The pool under a body stays as long as the body. A shot sprays out of the zombie's back. A blunt blow bursts wide and coarse, and a sharp one throws a fine arc along the swing. A death spatters all the way round.
-- Melee has no power of its own, so its blood goes by how hard the weapon throws a body.
 - Blood nearly stands still for the moment a melee blow lands, along with the swing. The player does not bleed.

@@ -74,6 +74,8 @@ Trees were seeded by meters from the starting place. They stayed put during a ru
 
 Each weapon could have had its own wind-up time, reach, energy cost and stagger. Mark asked for length, weight and blunt or sharp, and everything else is worked out from those, so a new weapon behaves as it looks and there is little to tune. One that needs to break the pattern would need a stat of its own.
 
+Later that day Mark asked for power as well, as guns have. It took over how hard zombies are pushed and thrown, which had followed from weight and damage type, and is the same number a gun would need to throw a body as far. Weight kept the swing's pace, its cost and the stagger.
+
 A swing hits at one moment, everyone in front at once, rather than wherever the drawn weapon passes. That is the same on a slow phone as on a fast computer, and the zombie aimed at always counts first.
 
 ## 2026-12-23: Cars stand only on the street

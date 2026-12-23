@@ -5,25 +5,27 @@ extends Item
 ##
 ## A swing has three parts: winding up, the strike and recovering. How long each
 ## takes, what it costs and what it does to a zombie all follow from the weapon's
-## length, weight and damage type, so a new weapon needs no numbers but those.
+## power, length, weight and damage type, so a new weapon needs no other numbers.
 ##
 ## As with guns, the backend's numbers win, and a test checks that the two agree.
 
-## Blunt weapons stagger for longer and throw harder. Sharp ones carry on through
-## the first body, so they can hit one more.
+## Blunt weapons stagger for longer. Sharp ones carry on through the first body, so
+## they can hit one more.
 const DAMAGE_TYPES := ["blunt", "sharp"]
 const TARGETS := {"blunt": 2, "sharp": 3}
-const IMPACT := {"blunt": 1.0, "sharp": 0.6}
+const STAGGER := {"blunt": 1.0, "sharp": 0.8}
 ## From the middle of the player to the far end of the arm, in meters.
 const ARM_REACH := 1.05
 
 @export_group("Also in the backend")
 @export var type := "melee"
 @export var damage := 20.0
+## How hard it hits: how far zombies are knocked back, and how much they bleed. On
+## the same scale as a gun's.
+@export_range(1.0, 10.0) var power := 3.0
 ## In meters. Longer reaches further.
 @export var length := 0.35
-## In kilograms. Heavier swings slower, tires more, and hits harder in every way
-## but damage, which is its own number.
+## In kilograms. Heavier swings slower and tires more, but staggers for longer.
 @export var weight := 0.6
 @export_enum("blunt", "sharp") var damage_type := "blunt"
 
@@ -63,17 +65,17 @@ func targets() -> int:
 
 ## Seconds a zombie that is hit reels for.
 func stagger_time() -> float:
-	return (0.52 + 0.12 * weight) * lerpf(1.0, IMPACT[damage_type], 0.5)
+	return (0.52 + 0.12 * weight) * STAGGER[damage_type]
 
 
 ## How fast a zombie that is hit is pushed back at first, in meters a second.
 func push() -> float:
-	return (3.2 + 0.7 * weight) * IMPACT[damage_type]
+	return 1.3 + 0.7 * power
 
 
-## How fast a kill throws the body, in meters a second.
+## How fast a kill throws the body, in meters a second. The same as a gun of this power.
 func knockback() -> float:
-	return (5.0 + 0.9 * weight) * IMPACT[damage_type]
+	return power * Gun.KNOCKBACK_PER_POWER
 
 
 ## Takes over the backend's stats. Anything missing or senseless is left as it is.
@@ -84,5 +86,7 @@ func use_stats(stats: Dictionary) -> void:
 	for key: String in ["damage", "length", "weight"]:
 		if stats.get(key) is float and stats[key] > 0.0:
 			set(key, stats[key])
+	if stats.get("power") is float:
+		power = clampf(stats.power, 1.0, 10.0)
 	if stats.get("damage_type") in DAMAGE_TYPES:
 		damage_type = stats.damage_type
