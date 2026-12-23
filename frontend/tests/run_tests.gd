@@ -995,6 +995,7 @@ func test_furnished_house() -> void:
 	for level: int in [0, 1]:
 		var solid: Dictionary = furniture.levels[level].solids[0]
 		var rng := RandomNumberGenerator.new()
+		rng.seed = 11 + level
 		var from := town.point_inside(rng, id, level)
 		player.global_position = from
 		await frames(40)
@@ -1027,8 +1028,36 @@ func test_furnished_house() -> void:
 			for n in range(1, path.size()):
 				for step in 8:
 					through += int(furniture.blocks(path[n - 1].lerp(path[n], step / 8.0), level, 0.3))
-		check(spots > 30 and missed <= 1 and through == 0, "zombies can get anywhere on it, around the furniture (%d of %d missed, %d through)" % [missed, spots, through])
+		check(spots > 30 and missed == 0 and through == 0, "zombies can get anywhere on it, around the furniture (%d of %d missed, %d through)" % [missed, spots, through])
+	# Halls and rooms cross from one chunk into the next, so their navmeshes must
+	# share every edge, or a house is cut in two.
+	var edges := 0
+	var unmatched := 0
+	for at: Vector2i in town.chunks:
+		for axis in 2:
+			var other := at + (Vector2i.RIGHT if axis == 0 else Vector2i.DOWN)
+			if town.chunks.has(other):
+				var line := WorldMap.chunk_rect(other).position[axis]
+				var here := _seam_edges(town.chunks[at], axis, line)
+				var there := _seam_edges(town.chunks[other], axis, line)
+				edges += here.size()
+				unmatched += here.filter(func(edge: Vector2) -> bool: return not there.has(edge)).size()
+	check(edges > 50 and unmatched == 0, "navmeshes of neighbouring chunks join everywhere (%d of %d edges do not)" % [unmatched, edges])
 	game.free()
+
+
+## The navmesh edges of a chunk that lie on one of its sides, as (from, to).
+static func _seam_edges(chunk: MapChunk, axis: int, line: float) -> Array:
+	var found := []
+	var vertices := chunk.nav_polygon.get_vertices()
+	for i in chunk.nav_polygon.get_polygon_count():
+		var corners := chunk.nav_polygon.get_polygon(i)
+		for k in corners.size():
+			var a := vertices[corners[k - 1]]
+			var b := vertices[corners[k]]
+			if a[axis] == line and b[axis] == line:
+				found.append(Vector2(minf(a[1 - axis], b[1 - axis]), maxf(a[1 - axis], b[1 - axis])))
+	return found
 
 
 func test_stairs() -> void:

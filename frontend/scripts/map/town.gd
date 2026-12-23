@@ -544,8 +544,15 @@ func point_inside(rng: RandomNumberGenerator, building: int, level := 0) -> Vect
 ## True close to a wall or on the stairs.
 func near_wall(building: int, spot: Vector2, margin: float, level := 0) -> bool:
 	var plan := world.plan_of(building)
-	if plan and plan.stairs.any(func(flight: Dictionary) -> bool: return HousePlan.climb(flight, spot) >= 0.0):
-		return true
+	if plan:
+		for flight in plan.stairs:
+			var outline := HousePlan.stairs_outline(flight)
+			if Geometry2D.is_point_in_polygon(spot, outline):
+				return true
+			# The navmesh keeps a little further from the stairs (see MapChunk._stairs_obstacle).
+			for i in outline.size():
+				if spot.distance_to(Geometry2D.get_closest_point_to_segment(spot, outline[i - 1], outline[i])) < margin + 0.2:
+					return true
 	for wall in world.walls_on(building, level):
 		if spot.distance_to(Geometry2D.get_closest_point_to_segment(spot, wall.a, wall.b)) < margin:
 			return true

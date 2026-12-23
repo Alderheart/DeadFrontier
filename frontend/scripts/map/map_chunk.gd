@@ -17,7 +17,8 @@ const AGENT_RADIUS := 0.6
 const NAV_BORDER := 1.0
 const NAV_CELL := 0.05
 const EDGE_SNAP := 0.03
-const EDGE_GRID := 0.2
+## Points on a chunk's edge this close together are the same point.
+const EDGE_REACH := 0.2
 ## Walls in houses are drawn in pieces this long at most, so only the part
 ## between the player and the camera drops out of the way.
 const WALL_PIECE := 3.0
@@ -516,7 +517,7 @@ func _add_navigation(world: WorldMap, nav_map: RID) -> void:
 	polygon.baking_rect = bake_rect
 	polygon.border_size = NAV_BORDER
 	NavigationServer2D.bake_from_source_geometry_data(polygon, source)
-	_line_up_edges(polygon, rect)
+	_line_up_edges(polygon, rect, world)
 	nav_polygon = polygon
 	nav_region = NavigationServer2D.region_create()
 	NavigationServer2D.region_set_navigation_polygon(nav_region, polygon)
@@ -572,11 +573,12 @@ func _add_floor_navigation(world: WorldMap, id: int, level: int, nav_map: RID) -
 	upper_regions.append(region)
 
 
-## Neighbouring chunks bake the points along their shared edge a few
-## millimeters apart. Snapping them to a grid makes the edges match exactly, so
-## the navigation server joins the chunks without searching every edge, which
-## is slow.
-static func _line_up_edges(polygon: NavigationPolygon, rect: Rect2) -> void:
+## Neighbouring chunks bake the points along their shared edge up to
+## about 10 cm apart, most where a wall crosses it at a slant. Moving each to the place its neighbour already uses makes
+## the edges match exactly, so the navigation server joins the chunks without
+## searching every edge, which is slow. Rounding would not do: two points a hair
+## apart can round to different places, and then nobody can cross there.
+static func _line_up_edges(polygon: NavigationPolygon, rect: Rect2, world: WorldMap) -> void:
 	var vertices := polygon.get_vertices()
 	for i in vertices.size():
 		var v := vertices[i]
@@ -584,12 +586,12 @@ static func _line_up_edges(polygon: NavigationPolygon, rect: Rect2) -> void:
 		var on_top := absf(v.y - rect.position.y) < EDGE_SNAP or absf(v.y - rect.end.y) < EDGE_SNAP
 		if on_side:
 			v.x = rect.position.x if absf(v.x - rect.position.x) < EDGE_SNAP else rect.end.x
-			if not on_top:
-				v.y = snappedf(v.y, EDGE_GRID)
 		if on_top:
 			v.y = rect.position.y if absf(v.y - rect.position.y) < EDGE_SNAP else rect.end.y
-			if not on_side:
-				v.x = snappedf(v.x, EDGE_GRID)
+		if on_side and not on_top:
+			v.y = world.seam_point(Vector2.AXIS_X, v.x, v.y, EDGE_REACH)
+		elif on_top and not on_side:
+			v.x = world.seam_point(Vector2.AXIS_Y, v.y, v.x, EDGE_REACH)
 		vertices[i] = v
 	polygon.vertices = vertices
 
