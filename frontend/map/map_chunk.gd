@@ -722,6 +722,20 @@ func _add_navigation(world: WorldMap, nav_map: RID) -> void:
 	NavigationServer2D.region_set_map(nav_region, nav_map)
 
 
+## Makes the ground's navmesh again, once something new stands in the way. The sides
+## must then be joined to the neighbours' again: see Town.park().
+func bake_again(world: WorldMap, nav_map: RID) -> void:
+	if nav_region.is_valid():
+		NavigationServer2D.free_rid(nav_region)
+		nav_region = RID()
+	_add_navigation(world, nav_map)
+
+
+## How far outside a chunk something can stand and still be in the way of its navmesh.
+static func nav_reach() -> float:
+	return NAV_BORDER + AGENT_RADIUS * 2.0 + 1.0
+
+
 ## Godot now and then fails to cut the open ground into polygons, mostly where two
 ## outlines just touch, and then leaves the navmesh empty. Zombies would find no way
 ## anywhere on it. Keeping a hair further from everything moves the outlines apart,

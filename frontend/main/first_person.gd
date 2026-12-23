@@ -32,7 +32,8 @@ var player: Player
 var rig: CameraRig
 var touch: TouchControls
 var environment: Environment
-## Whether it is shown now. Someone dead who watches a friend sees them from above.
+## Whether it is shown now. Friends watched after dying,
+## and a car the player sits in, are seen from above.
 var on := false
 ## True from the click that catches the mouse until the button is let go, so that
 ## the click does not fire.
@@ -76,7 +77,7 @@ static func _saved() -> bool:
 
 ## Call this when something it depends on has changed.
 func refresh() -> void:
-	var now := wanted and rig.target == player
+	var now := wanted and rig.target == player and not player.seated
 	if now == on:
 		return
 	on = now

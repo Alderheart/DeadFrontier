@@ -142,9 +142,14 @@ func set_style(id: String) -> void:
 	style_changed.emit()
 
 
-## In first person they go where the style with sticks has them, around the fire button.
 func _place_buttons() -> void:
-	sprint_button.center_offset = STYLES[DEFAULT_STYLE if first_person else style].sprint_at
+	sprint_button.center_offset = layout(first_person).sprint_at
+
+
+## The one of STYLES that says where buttons go. In first person they are where the style
+## with sticks has them, around the fire button.
+static func layout(in_first_person: bool) -> Dictionary:
+	return STYLES[DEFAULT_STYLE if in_first_person else style]
 
 
 static func _saved_style() -> String:

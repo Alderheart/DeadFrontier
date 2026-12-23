@@ -14,7 +14,7 @@ func _run() -> void:
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_roofs", "test_real_map", "test_no_empty_navmesh",
-			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
@@ -2167,6 +2167,39 @@ static func _solid_near(solid: Dictionary, spot: Vector2) -> bool:
 	return ((spot - solid.at).rotated(solid.turn).abs() - solid.half).max(Vector2.ZERO).length() < MapChunk.AGENT_RADIUS
 
 
+## Looks at places along a building's outer walls where the roof is well above them,
+## as it is over a gable: how many have no wall under the roof, and how many there are.
+func _gables(world: WorldMap, id: int, roofs: MeshBuilder, walls: MeshBuilder) -> Vector2i:
+	var found := Vector2i.ZERO
+	for top in world.tops_of(id):
+		if not top.above.is_empty():
+			continue
+		var wall_top: float = top.level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT
+		var outline: PackedVector2Array = top.outline
+		for i in outline.size():
+			var length := outline[i - 1].distance_to(outline[i])
+			var out := (outline[i] - outline[i - 1]).orthogonal().normalized() * 0.6
+			for k in int(length):
+				var at := outline[i - 1].lerp(outline[i], (k + 0.5) / length)
+				var roof := wall_top
+				for t in range(0, roofs.vertices.size(), 3):
+					var hit: Variant = Geometry3D.ray_intersects_triangle(Vector3(at.x, 50.0, at.y), Vector3.DOWN, roofs.vertices[t], roofs.vertices[t + 1], roofs.vertices[t + 2])
+					if hit:
+						roof = maxf(roof, hit.y)
+				if roof < wall_top + 0.7:
+					continue
+				found.y += 1
+				var spot := Vector3(at.x, lerpf(wall_top, roof, 0.6), at.y)
+				var across := Vector3(out.x, 0.0, out.y)
+				var closed := false
+				for t in range(0, walls.vertices.size(), 3):
+					if Geometry3D.segment_intersects_triangle(spot - across, spot + across, walls.vertices[t], walls.vertices[t + 1], walls.vertices[t + 2]):
+						closed = true
+						break
+				found.x += int(not closed)
+	return found
+
+
 ## Roofs cover every building, follow its shape and get out of the way inside.
 func test_roofs() -> void:
 	var world := await fixture_world()
@@ -2177,10 +2210,15 @@ func test_roofs() -> void:
 	var highest := 0.0
 	var facing_down := 0
 	var north := 0
-	for id in range(0, world.buildings.size(), 9):
+	var gables := Vector2i.ZERO
+	# Every ninth, and one whose walls are crooked.
+	for id: int in range(0, world.buildings.size(), 9) + [26]:
 		var maker := RoofMaker.new(world, id)
 		var roofs := MeshBuilder.new()
-		maker.draw(roofs, MeshBuilder.new())
+		var walls := MeshBuilder.new()
+		maker.draw(roofs, walls)
+		if maker.cover != RoofMaker.Cover.GRAVEL:
+			gables += _gables(world, id, roofs, walls)
 		var outline := world.buildings[id]
 		var spots := PackedVector2Array()
 		for v in roofs.vertices:
@@ -2215,6 +2253,7 @@ func test_roofs() -> void:
 			plain += int(maker.blocks.size() < 2)
 	check(houses > 80 and plain < houses * 0.1, "nearly every house's roof has a turn (%d of %d have none)" % [plain, houses])
 	check(bare == 0, "no roof has a hole (%d)" % bare)
+	check(gables.y > 500 and gables.x < gables.y * 0.01, "walls close every gable (%d of %d places are open)" % [gables.x, gables.y])
 	check(outside == 0, "none sticks out far past its walls (%d corners)" % outside)
 	check(highest < RoofMaker.HIGHEST + 0.2, "they stay well below the camera (%.1f m)" % highest)
 	check(facing_down == 0, "the moon lights them (%d triangles face down)" % facing_down)
@@ -2577,7 +2616,7 @@ func test_admin_menu() -> void:
 	check(asked == [Vector2(41.5, -80.25)], "Go sends the player there")
 	settings.close()
 	check(not admin.is_visible_in_tree() and not paused, "closing it unpauses")
-	check(admin.category_buttons.size() == 5, "it has its categories")
+	check(admin.category_buttons.size() == 6, "it has its categories")
 	for title: String in admin.category_buttons:
 		admin.category_buttons[title].pressed.emit()
 		check(admin._pages.keys().all(func(p: String) -> bool: return admin._pages[p].visible == (p == title)), "%s shows its own rows only" % title)
@@ -2853,6 +2892,131 @@ func test_car_key() -> void:
 	press_key(KEY_D, false)
 	await frames(2)
 	check(ends == [["car", true]], "and D held starts the car")
+	game.free()
+
+
+## What a car allows, without a screen.
+func test_vehicle_state() -> void:
+	var car := VehicleState.new(2, 7)
+	check(car.locked and not car.enter("a") and not car.start("a"), "a locked car lets nobody in and does not start")
+	car.unlock()
+	check(car.enter("a") and not car.enter("b"), "once picked it has room for one")
+	check(not car.start("b") and car.start("a") and car.running and not car.start("a"), "whom alone can start it, once")
+	car.leave("b")
+	check(car.driver == "a", "nobody else can leave for them")
+	car.leave("a")
+	check(car.driver == null and car.running and car.enter("b"), "it runs on, and the next can get in")
+
+
+## A locked car from the admin menu, up to starting it, with a thumb and with keys.
+func test_vehicles() -> void:
+	var game := await new_game(7, await fixture_world())
+	game._clear_zombies()
+	await frames(2)
+	var player: Player = game.player
+	var town: Town = game.town
+	var vehicles: Vehicles = game.vehicles
+	var buttons: ActionButtons = game.hud.actions
+	var press := func(what: String) -> void:
+		var at := buttons.global_position + buttons.rect_of(what).get_center()
+		touch(2, at, true)
+		await frames(1)
+		touch(2, at, false)
+		await frames(2)
+	game.touch._set_touch_mode(true)
+	await tap(game.settings.open_button)
+	await tap(game.settings.admin_tab)
+	game.admin.show_category("Cars")
+	await frames(2)
+	await tap(game.admin.vehicle_buttons["Sedan"])
+	check(vehicles.all.size() == 1 and game.admin._status.text.contains("sedan"), "the admin menu puts a car down")
+	game.settings.close()
+	var car: Vehicle = vehicles.all[0]
+	var outline: PackedVector2Array = car.place.outline
+	check(Array(outline).all(func(at: Vector2) -> bool: return town.world.on_street(at)), "on the street")
+	check(car.distance_to(vehicles._player_spot()) > 1.0 and car.distance_to(vehicles._player_spot()) < Vehicles.FURTHEST, "near the player, but not on top")
+	await frames(3)
+	var ahead := Vector3(-sin(car.rotation.y), 0, -cos(car.rotation.y)) * 5.0
+	var path := town.find_path(car.position - ahead, car.position + ahead)
+	check(reachable(town, car.position - ahead, car.position + ahead) and range(1, path.size()).all(func(i: int) -> bool:
+		return Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([path[i - 1], path[i]]), outline).is_empty()), "zombies find a way round it")
+	for kind: String in Vehicle.KINDS:
+		check(vehicles.spawn(kind, RandomNumberGenerator.new()) != null, "there is room for a %s too" % kind)
+	for i in vehicles.all.size():
+		for other: Vehicle in vehicles.all.slice(i + 1):
+			if not Geometry2D.intersect_polygons(vehicles.all[i].place.outline, other.place.outline).is_empty():
+				check(false, "no two cars overlap")
+	for other: Vehicle in vehicles.all.slice(1):
+		other.free()
+	vehicles.all.resize(1)
+
+	await frames(2)
+	if vehicles.nearest() == null:
+		check(not buttons.visible, "away from the car there is no button")
+	var beside := car.global_transform * Vector3(2.0, 0, 0)
+	player.global_position = Vector3(beside.x, 0, beside.z)
+	await frames(2)
+	check(buttons.is_visible_in_tree() and buttons.offered == (["pick"] as Array[String]), "beside it there is one, for the lock")
+	var area := buttons.get_global_rect()
+	check(root.get_visible_rect().encloses(area) and not area.intersects(game.touch.sprint_button.get_global_rect()) and not area.intersects(game.hud.hotbar.get_global_rect()), "on the screen and clear of the others")
+	await press.call("pick")
+	check(not game.interactions.is_open() and game.hud.message.text.contains("lock pick"), "without a lock pick it only says what is missing")
+	check(player.aim_stick == Vector2.ZERO and player.ammo == player.gun.magazine_size, "and pressing it does not aim or fire")
+	var pick: Item = load("res://items/lock_pick.tres")
+	check(game.admin.item_buttons.has("lock_pick"), "the admin menu has a lock pick")
+	var where: Vector3i = game.hud.hotbar.give(pick)
+	check(where.x >= Belongings.WEAPON_SLOTS and player.belongings.has("lock_pick"), "it goes in the hands, not in a weapon slot")
+	player.belongings.move(where, Belongings.cell(Belongings.slot_for("pants"), Vector2i.ZERO))
+	check(player.belongings.has("lock_pick"), "and also counts in a pocket")
+	await press.call("pick")
+	var lock := game.interactions.current as LockPicking
+	check(lock != null and lock.puzzle.needs == LockPuzzle.new(car.state.lock_level, car.state.lock_seed).needs, "with one, the car's own lock opens")
+	check(not buttons.visible, "the buttons go away meanwhile")
+	game.interactions.close()
+	await frames(2)
+	check(car.state.locked, "leaving it leaves the car locked")
+	await press.call("pick")
+	game.interactions.current.solved.emit()
+	await frames(60)
+	check(not car.state.locked and buttons.offered == (["enter"] as Array[String]), "solving it unlocks the car")
+
+	var stood := player.global_position
+	await press.call("enter")
+	check(player.seated and not player.model.visible and vehicles.driven == car and not game.touch.enabled, "then the player can get in")
+	check(buttons.offered == (["start", "leave"] as Array[String]) and buttons.is_visible_in_tree(), "and start it or get out")
+	Input.action_press("move_up")
+	Input.action_press("shoot")
+	player.move_stick = Vector2.UP
+	player.stick_firing = true
+	player.stagger(0.4, Vector3(6, 0, 0))
+	await frames(30)
+	check(player.global_position.distance_to(stood) < 0.05 and player.ammo == player.gun.magazine_size, "seated, they do not walk, shoot or get pushed away")
+	player.move_stick = Vector2.ZERO
+	player.stick_firing = false
+	Input.action_release("move_up")
+	Input.action_release("shoot")
+	await press.call("start")
+	check(game.interactions.current is CarKey, "the key opens the ignition")
+	game.interactions.current.solved.emit()
+	await frames(80)
+	check(car.state.running and car._puffs.any(func(p: MeshInstance3D) -> bool: return p.visible), "turning it starts the car, which smokes")
+	check(player.seated and not game.touch.enabled and buttons.offered == (["leave"] as Array[String]), "the player still sits in it")
+	await press.call("leave")
+	check(not player.seated and player.model.visible and game.touch.enabled and player.global_position.distance_to(stood) < 0.05, "getting out puts them back beside it")
+
+	# The same with keys.
+	TouchControls.last_touch_msec = -2000
+	press_key(KEY_E, true)
+	press_key(KEY_E, false)
+	await frames(3)
+	check(player.seated and not player.touch_mode, "E gets in")
+	press_key(KEY_F, true)
+	press_key(KEY_F, false)
+	await frames(3)
+	check(not player.seated, "and F gets out")
+	vehicles.use("enter")
+	player.take_damage(1.0e6, "head")
+	check(not player.seated and player.model.visible and vehicles.driven == null and not game.touch.enabled, "who dies in it is seen beside it")
 	game.free()
 
 
