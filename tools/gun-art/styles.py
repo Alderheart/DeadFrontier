@@ -11,12 +11,20 @@ from dataclasses import dataclass, replace
 # frontend/tools/make_characters.gd.
 STEEL = ["14161b", "1d1f24", "2b2e35", "3d424b", "5a606b", "7d8590", "a9b0b8", "d6dadd"]
 WOOD = ["20140f", "2e2018", "412d21", "573d2c", "75492f", "965f38", "b67c4a", "d29d66"]
+# For guns of bright steel with black parts. Most of STAINLESS is lighter than all of
+# RUBBER, so the two stay apart.
+STAINLESS = ["1d1f24", "3d424b", "5a606b", "7d8590", "a9b0b8", "d6dadd"]
+RUBBER = ["14161b", "1d1f24", "23262c", "2b2e35", "343840", "3d424b"]
 OUTLINE = "0b0c0f"
+
+# An M1911, in centimeters.
+SCALE_LENGTH = 21.6
 
 
 @dataclass(frozen=True)
 class Style:
-    # Pixels from one end of the gun to the other.
+    # How wide something SCALE_LENGTH long is, in pixels. The rest follow from their
+    # real length, so a pixel is equally large on all of them.
     width: int = 96
     # How many tones each material gets. Fewer is bolder.
     tones: int = 6

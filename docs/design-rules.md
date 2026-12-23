@@ -8,7 +8,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - It is played in a browser and is made for phones first. Computers get WASD and the mouse. The game works out which one it is on.
 - Landscape only.
-- It will be multiplayer. For now it is for one player; what has to change is in [multiplayer.md](multiplayer.md).
+- It will be multiplayer: small groups first, one big world later. It is moved to the backend one whole system at a time; [multiplayer.md](multiplayer.md) says how far it is.
 - Not like Vampire Survivors: zombies do not stream towards you. They stand idle until they notice you.
 - No waves, no zombies-left count and no kill count.
 - Walking takes a brief moment to get up to speed and to stop, short enough not to feel clunky. The player can sprint while energy lasts.
@@ -23,6 +23,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Crosswalks look like real ones:** straight, evenly spaced lines square to the road, nearly from kerb to kerb, with light wear. Nothing on the ground may flicker or poke through something else.
 - Tree leaves and trunks are textured too.
 - When the player changes direction, the body turns there with moving legs. It never snaps round.
+- **Weapons are shown as big as they really are**, next to each other: in the hotbar, the inventory and the gun panel, and pistols in the player's hands too. A small pistol must look small, not be scaled up to the size of the others.
 - **Guns are stylized pixel art made from real photos**, with our own tool that mixes AI and code ([`tools/gun-art/`](../tools/gun-art/README.md)). There will be many, so they must look like one set. Mark picked the look: repainted by AI, at a resolution halfway between the 96 and 56 pixel wide tests (`painted-medium`). The hammer gets the same look, with its handle on the left, its head on the right and the striking face down.
 - The player has walking, running and dying animations, and holds its arms to suit what is in hand: a gun in both hands, a one-handed melee weapon, or nothing.
 - A gun must not bob quickly or in an obvious loop while running.
@@ -30,7 +31,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Small tufts of grass, bushes and a few flowers grow on open ground.** Flowers stay sparing.
 - The grass has many different ground tiles, so that lawns do not all look alike.
 - The camera looks straight up the map, not along a diagonal, from a steep angle close to overhead.
-- **Walls never move or drop to show what is behind them.** When the player is behind a wall, the camera tilts to look more straight down instead.
+- **Walls never move or drop to show what is behind them.** When the player is behind a wall that runs across the screen, the camera tilts to look more straight down instead.
+- **The camera keeps still for walls that run up and down the screen, and for doorways.** Mark found it disorienting there.
 
 ## Map
 
@@ -48,7 +50,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Rooms are furnished by what they are: a table and chairs in a dining room, a bed and nightstand in a bedroom, a couch and a TV on its stand in a living room, a sink and toilet in a half bath, and a shower as well in a full one. A home office has a desk with a computer and an office chair. A kitchen has a full set: counters, an island, a stovetop and a sink. Bookshelves decorate home offices, bedrooms and living rooms.
 - Rugs in bedrooms and living rooms are flat sprites on the ground, not models.
 - Each kind of furniture lists the room types it can stand in, and rooms are laid out procedurally from the seed. Couches come in many variations. Other kinds of room stay empty for now.
-- The inside of a building stays dark until the player goes in.
+- **The inside of a building is noticeably dim, not black, until the player goes in.** Details such as rooms and furniture can be made out, but zombies in there cannot be seen.
 - **Hospitals and medical clinics are the real ones.** They come from outside lists of addresses, kept in the backend and placed on the game's map, not from what the map data calls a building.
 - **Buildings with two or more floors show all of them from outside**, until the player goes in. Only walls for now; roofs come later. The walls are seamless: no gaps at corners, and no line or step between floors.
 - OpenFreeMap is the base map, with Overture's details layered on top.
@@ -58,7 +60,9 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - They look like decaying humans, not green monsters. There are men and women, each with a model of their own, and women have less health.
 - There are fat zombies too, a man and a woman, each with more health than the standard one.
+- **There are muscular zombies, a man and a woman. They are the strongest and fastest by far.** No other zombie may outrun them, even one that runs.
 - There are three ways of walking, and each zombie gets one at random.
+- **Some zombies run at the player**, by chance. Every type has a running animation.
 - The animations zombies have are written down in [zombies.md](zombies.md), so that a new type gets them all. Keep it up to date.
 - **Dead zombies lie about as decoration**, placed from the run's seed: three ways of lying, and two of sitting against a wall. A few of them get up, by chance, with an animation. Until then nothing gives them away, least of all the minimap.
 - The backend holds each type's stats, as it does the guns'.
@@ -99,6 +103,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Jeans come in any shade from light blue through blue to black, cargo pants in dark green, gray and black, and T-shirts in any color.
 - **Health is kept for each part of the body**, each with a bar of its own: head 25, arms 30, torso 50 and legs 35, 140 in all. The two arms count as one part, and so do the legs.
 - **A zombie's hit lands on the head 10% of the time, the arms 35%, the torso 40% and the legs 15%.** When the head or torso has nothing left, the player dies at once.
+- **With nothing left in the legs, the player moves 50% slower and cannot sprint. With nothing left in the arms, melee does 75% less damage, swings are 50% slower, and guns are 50% less accurate.**
 - There are slots to wear a backpack, a vest, a jacket, a shirt and pants. **All room to carry things comes from what is worn**; there is no bag of its own.
 - **Pockets do not connect.** Jeans have two pockets of 2x2, side by side. Cargo pants have four, laid out in a square. Nothing can lie across two of them. **Shirts never have room.**
 - **A new run starts in only a T-shirt and jeans**: no backpack and no jacket.
@@ -122,7 +127,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - A website of its own, at zombies-admin.foxxed.dev, for changing the game's attributes. It is not the Admin menu inside the game.
 - It has sliders for all aspects of every weapon, and a place for the stats of every type of zombie. More areas can follow.
-- Weapons are split up by type, and zombies show their model.
+- Tabs at the top switch between the types of weapon, so only one type shows at a time. Zombies show their model.
 - Every card starts collapsed, showing only bars with its stats.
 
 ## Size and speed
@@ -158,11 +163,14 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Trees stop bullets. Fences stop people but not bullets.
 - Cars stop people and bullets, but shots pass over a hood or a truck's bed, and zombies see over them. They stand only on streets, never on a crosswalk, and cannot be driven, searched or blown up.
 - Ammo is unlimited for now; reloading only costs time. Mark's [weapon plan](weapons.md) replaces this with ammo that has weight and cost. An empty hotbar slot cannot fire.
+- Dead zombies in a closed building are hidden like the living ones, because some of them get up. From outside its top floor shows, since there are no roofs. The dimness takes away half the light.
 - Zombies use stairs, both ways. Bullets pass over stair railings.
 - Inside a building, only the floor the player is on is shown.
 - From outside, no building is taller than the three floors that can be climbed inside, even where the real one is. Parts of a house that have only a ground floor stay low.
 - A female zombie has 18 health and a male 35. She is also drawn 6% shorter.
-- A fat male has 70 health and a fat female 45: four and three hits from the M1911. One zombie in five is fat. They are as fast as the others.
+- A fat male has 70 health and a fat female 45: four and three hits from the M1911. About one zombie in five is fat. They are as fast as the others.
+- One zombie in 26 is muscular. The man has 140 health and the woman 100: eight and six hits from the M1911. They hit for 42 and 36, so one hit to the head or two to the torso kill, and wind up about as fast as a standard zombie. They always run, at 7.0 and 7.4 m/s, so a player who walks (5.4) is caught and one who sprints (8.6) gets away. They walk at 4.0.
+- 15% of standard zombies run, at about 4.7 m/s, and 8% of fat ones, at about 3.9. Whether one does shows only once it is after the player: to a noise they all walk.
 - The player starts with the Bobcat. It kills a male zombie in four hits and a female in two. The M1911 takes two and one. The Glock 19 takes three and two, and a full one kills the most before reloading. Ammo type does nothing yet.
 - The Ruger 10/22 does 12 damage to the Bobcat's 9: a male zombie takes three hits instead of four, and a female two with either. It holds 10 rounds, has accuracy 9, and otherwise fires, reloads and sounds like the Bobcat. It comes only from the admin menu.
 - A rifle takes 5x2 cells, so of what can be worn only a backpack has room for one. It is held at the shoulder, and across the chest while sprinting until the player shoots.
@@ -177,7 +185,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Guns stagger zombies only to break off an attack, for a moment.
 - Any hit breaks off a zombie's attack until its claws land: a shot as well as a blow. Its strike misses a player who has stepped back or aside, or is behind a wall.
 - A staggered player is pushed back, loses the swing, and cannot attack, reload or sprint until it is over. For 0.7 seconds after that, more hits hurt but do not stagger, so that a crowd cannot hold the player for good.
-- Damage, attack time and stagger: woman 8, 0.9 s, 0.25 s; man 13, 1.2 s, 0.35 s; fat woman 18, 1.5 s, 0.5 s; fat man 26, 1.9 s, 0.65 s. Slower is only about the attack: they all walk as fast as before.
+- Damage, attack time and stagger: woman 8, 0.9 s, 0.25 s; man 13, 1.2 s, 0.35 s; fat woman 18, 1.5 s, 0.5 s; fat man 26, 1.9 s, 0.65 s. Slower is only about the attack: they walk as fast as before.
 - A melee weapon's power is on the guns' scale, and also sets how far a zombie that lives is pushed. The hammer's is 3.3, which keeps it as it was.
 - The hammer does 20 damage: two hits for a male zombie, one for a female. Blunt weapons stagger for longer; sharp ones can hit three zombies a swing instead of two.
 - An item given in the admin menu is worn or goes in the hotbar if a slot for it is free, or else in the first room there is. A weapon that gets a slot is taken in hand. When all is full, nothing is given.
@@ -185,7 +193,8 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - **Gear that is taken off keeps what is in it.** Its things cannot be reached until it is worn again. It can be carried in the hands or in other gear, but nothing goes inside itself.
 - The inventory pauses the game, and dims it so that the slots can be read. Dropping one thing on another swaps them, and if the other is too big for the place left, it goes where there is room. A thing cannot be dropped on two others at once.
 - A long thing turns by itself while dragged over a place where it only fits that way. In a slot, size and turning do not matter.
-- Arms and legs with nothing left do no harm yet. They are not hit any more, and the other parts get hit instead, in the same proportions. Damage beyond what a part has left is lost.
+- The penalties come only when a limb has nothing left, not bit by bit. Half the swing speed means a swing takes twice as long, and guns count as having half their accuracy number. The Health tab says so below the empty bar.
+- Arms and legs with nothing left are not hit any more, and the other parts get hit instead, in the same proportions. Damage beyond what a part has left is lost.
 - Each part of the outline goes from pale through yellow to red as it is hurt, and dark when nothing is left. The health bar at the top of the screen shows all parts together, out of 140. It empties at once when the player dies.
 - Picking an empty slot leaves the hands empty. There is no way yet to throw anything away.
 - Changing guns breaks off a reload. An empty gun reloads by itself when taken in hand.

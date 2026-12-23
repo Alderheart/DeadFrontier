@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage
 
-from styles import OUTLINE, STEEL, WOOD, Style
+from styles import OUTLINE, RUBBER, SCALE_LENGTH, STAINLESS, STEEL, WOOD, Style
 
 # A pixel this warm and this colorful is wood or leather, not metal.
 WOOD_WARMTH = 0.022
@@ -19,6 +19,18 @@ MIN_WOOD = 0.02
 MAX_SHINE = 15
 # Metal at least this light in the middle is bright steel, not a black gun.
 BRIGHT = 0.5
+# Black parts, such as rubber grips, are at most this light.
+BLACK = 0.35
+# A gun counts as steel with black parts when at least these shares of it are.
+MIN_STEEL = 0.3
+MIN_BLACK = 0.15
+# Pieces of either smaller than this share of the gun are only details.
+MIN_PART = 0.05
+# Openings in the gun smaller than this many pixels may close.
+MIN_HOLE = 4
+# A pixel is drawn for a thin part that covers this much of it.
+MIN_THIN = 0.3
+METAL, WOODEN, BLACKENED = range(3)
 BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16.0 - 0.47
 CROSS = ndimage.generate_binary_structure(2, 1)
 
@@ -84,13 +96,67 @@ def _merge_patches(tone: np.ndarray, material: np.ndarray, inside: np.ndarray, s
     return tone
 
 
-def pixelate(cutout: Image.Image, style: Style) -> Image.Image:
-    """`cutout` is a side view of the gun with a transparent background."""
+def _holes(solid: np.ndarray, least: float) -> int:
+    """How many openings of at least `least` pixels go through it, such as a trigger guard's."""
+    pieces, count = ndimage.label(~np.pad(solid, 1))
+    return int((np.bincount(pieces.ravel())[1:] >= least).sum()) - 1
+
+
+def _mend(cutout: Image.Image, cover: np.ndarray) -> np.ndarray:
+    """Which pixels are part of the gun. On a small one, a trigger guard can be thinner
+    than a pixel and break up. Then the thin parts are drawn a full pixel wide.
+    """
+    inside = cover > 0.5
+    solid = np.asarray(cutout.getchannel("A")) > 127
+    size = solid.shape[1] / cover.shape[1]
+    if _holes(inside, MIN_HOLE) >= _holes(solid, MIN_HOLE * size * size):
+        return inside
+    # What a disk a little wider than a pixel does not fit into is thin.
+    reach = ndimage.distance_transform_edt(np.pad(solid, 1))[1:-1, 1:-1]
+    thick = ndimage.distance_transform_edt(reach < size * 0.75) < size * 0.75
+    thin = Image.fromarray(np.uint8(solid & ~thick) * 255).resize(inside.shape[::-1], Image.Resampling.BOX)
+    return inside | (np.asarray(thin) > MIN_THIN * 255)
+
+
+def _is_steel_and_black(photo: Image.Image, width: int) -> bool:
+    """Whether the photo shows bright steel with large black parts, such as rubber grips."""
+    rgb, cover = _shrink(crop(photo), width)
+    metal = cover > 0.5
+    light = _blur_inside(_oklab(rgb)[..., 0], metal, 0.8)
+    bright = (light[metal] > BRIGHT).mean()
+    black = (light[metal] < BLACK).mean()
+    return bright > MIN_STEEL and black > MIN_BLACK
+
+
+def _black_parts(light: np.ndarray, metal: np.ndarray) -> np.ndarray:
+    """The black parts of a gun known to have both bright steel and black."""
+    smooth = _blur_inside(light, metal, 0.5)
+    # Halfway between the two, wherever the AI's painting put them.
+    split = smooth[metal].mean()
+    for _ in range(10):
+        split = (smooth[metal & (smooth < split)].mean() + smooth[metal & (smooth >= split)].mean()) / 2.0
+    dark = metal & (smooth < split)
+    # Dark lines on the steel are shadows, and light spots on the grip are screws.
+    for color in (True, False):
+        pieces, count = ndimage.label(metal & (dark == color))
+        for piece in range(1, count + 1):
+            if (pieces == piece).sum() < MIN_PART * metal.sum():
+                dark[pieces == piece] = not color
+    return dark
+
+
+def pixelate(cutout: Image.Image, style: Style, length: float = SCALE_LENGTH, photo: Image.Image | None = None) -> Image.Image:
+    """`cutout` is a side view of the gun with a transparent background,
+    and `length` how long the real one is, in centimeters.
+
+    When it was painted by the AI, `photo` is the cutout it was painted from. The
+    AI tends to darken bright steel, and only the photo shows what it was.
+    """
     # The outline goes around the gun, so leave room for it.
     border = 1 if style.outline else 0
-    rgb, cover = _shrink(crop(cutout), style.width - 2 * border)
+    rgb, cover = _shrink(crop(cutout), round(style.width * length / SCALE_LENGTH) - 2 * border)
     rgb = np.pad(rgb, ((1, 1), (1, 1), (0, 0)))
-    inside = np.pad(cover, 1) > 0.5
+    inside = np.pad(_mend(crop(cutout), cover), 1)
     pieces, count = ndimage.label(inside)
     for piece in range(1, count + 1):
         if (pieces == piece).sum() < MIN_PIECE:
@@ -98,28 +164,31 @@ def pixelate(cutout: Image.Image, style: Style) -> Image.Image:
 
     lab = _oklab(rgb)
     warmth = _blur_inside(lab[..., 1] * 0.5 + lab[..., 2], inside, 0.7 * style.width / 96)
-    material = (inside & (warmth > WOOD_WARMTH)).astype(int)
-    pieces, count = ndimage.label(material)
+    material = np.where(inside & (warmth > WOOD_WARMTH), WOODEN, METAL)
+    pieces, count = ndimage.label(material == WOODEN)
     for piece in range(1, count + 1):
         if (pieces == piece).sum() < MIN_WOOD * inside.sum():
-            material[pieces == piece] = 0
+            material[pieces == piece] = METAL
     light = lab[..., 0]
+    steel = _is_steel_and_black(photo or cutout, style.width)
+    if steel:
+        material[_black_parts(light, inside & (material == METAL))] = BLACKENED
     light = light + style.detail * (light - _blur_inside(light, inside, 1.2))
 
     # Level each material on its own, so a dark photo and a bright one agree.
     tone = np.zeros(inside.shape, int)
     height, width = inside.shape
     pattern = np.tile(BAYER, (height // 4 + 1, width // 4 + 1))[:height, :width]
-    for kind in (0, 1):
+    for kind in (METAL, WOODEN, BLACKENED):
         part = inside & (material == kind)
         if not part.any():
             continue
         low, middle, high = np.percentile(light[part], (2, 50, 98))
         level = np.clip((light - low) / max(high - low, 1e-3), 0.0, 1.0)
         center = np.clip((middle - low) / max(high - low, 1e-3), 0.05, 0.95)
-        bright = kind == 0 and middle >= BRIGHT
+        bright = kind == METAL and (steel or middle >= BRIGHT)
         level = level ** (np.log(style.middle + (0.1 if bright else 0.0)) / np.log(center))
-        if kind == 0 and not bright:
+        if kind == METAL and not bright:
             # A broad light side on a dark gun is not a highlight. Keep it a little
             # below the two lightest tones, so small differences do not reach them.
             broad = np.percentile(level[part], 100 - MAX_SHINE)
@@ -133,7 +202,7 @@ def pixelate(cutout: Image.Image, style: Style) -> Image.Image:
     tone = np.clip(tone + style.rim * top - style.rim * bottom, 0, style.tones - 1)
 
     out = np.zeros((*inside.shape, 4), np.uint8)
-    for kind, colors in enumerate((STEEL, WOOD)):
+    for kind, colors in enumerate((STAINLESS if steel else STEEL, WOOD, RUBBER)):
         # Spread the tones over the whole range, however few there are.
         ramp = [colors[round(i * (len(colors) - 1) / (style.tones - 1))] for i in range(style.tones)]
         part = inside & (material == kind)

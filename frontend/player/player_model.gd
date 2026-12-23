@@ -49,6 +49,8 @@ const TIP := Vector3(0, -0.045, -0.265)
 ## The clips that move the whole body hold a pistol. Those that start with "rifle_"
 ## are the upper body alone, for each of the same ways of moving.
 const HOLDS := ["", "rifle_"]
+## The pistol model is drawn at the size of an M1911, in meters.
+const PISTOL_LENGTH := 0.216
 const ARM_BONES := ["upper_arm_R", "forearm_R", "hand_R", "upper_arm_L", "forearm_L", "hand_L"]
 ## The dying animation takes this long. In between these times it falls from the
 ## knees to the ground.
@@ -92,6 +94,7 @@ var _aim := 0.0
 ## What the arms are doing: "gun", "rifle", "melee" or "empty", and how far each of
 ## the others is blended in over the first.
 var _grip := "gun"
+var _pistol_size := 1.0
 var _grips := {"rifle": 0.0, "melee": 0.0, "empty": 0.0}
 ## How far a swing is: the wind-up from 0 to 1, the strike from 1 to 2 and the
 ## recovery from 2 to 3. Below 0 there is none. It is set in physics steps and
@@ -127,6 +130,7 @@ var _trail := SwingTrail.new()
 @onready var _player: Node3D = get_parent()
 @onready var _pistol: MeshInstance3D = $Model/Skeleton3D/Pistol
 @onready var _rifle: MeshInstance3D = $Model/Skeleton3D/Rifle
+@onready var _pistol_skin := _pistol.skin
 @onready var _hammer: MeshInstance3D = $Model/Skeleton3D/Hammer
 
 
@@ -320,6 +324,20 @@ func hold(item: Item) -> void:
 	_pistol.visible = _grip == "gun"
 	_rifle.visible = _grip == "rifle"
 	_hammer.visible = _grip == "melee"
+	if item is Gun and item.type == "pistol":
+		_size_pistol(item.real_length() / PISTOL_LENGTH)
+
+
+## Makes the pistol this many times as large, around the hand that holds it. It moves
+## with the bones, so its own transform does nothing, but the skin's does.
+func _size_pistol(times: float) -> void:
+	if is_equal_approx(times, _pistol_size):
+		return
+	_pistol_size = times
+	var skin: Skin = _pistol_skin.duplicate()
+	for i in skin.get_bind_count():
+		skin.set_bind_pose(i, Transform3D(Basis.from_scale(Vector3.ONE * times)) * skin.get_bind_pose(i))
+	_pistol.skin = skin
 
 
 ## Dresses the body: for each slot with something in it, { "look": which garment (see

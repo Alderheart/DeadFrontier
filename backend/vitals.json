@@ -2,8 +2,8 @@
 	"health": {
 		"head": { "max": 25, "hit_chance": 10 },
 		"torso": { "max": 50, "hit_chance": 40 },
-		"arms": { "max": 30, "hit_chance": 35 },
-		"legs": { "max": 35, "hit_chance": 15 }
+		"arms": { "max": 30, "hit_chance": 35, "loses": { "melee_damage": 75, "swing_speed": 50, "accuracy": 50 } },
+		"legs": { "max": 35, "hit_chance": 15, "loses": { "move_speed": 50, "sprint": 100 } }
 	},
 	"energy": { "max": 100 },
 	"thirst": { "max": 100, "loss_per_minute": 4 },

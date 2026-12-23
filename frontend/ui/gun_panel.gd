@@ -18,6 +18,9 @@ func _process(_delta: float) -> void:
 		return
 	var gun := player.gun
 	icon.texture = gun.icon
+	# At its own size, so a small gun looks small. Only a long one is made to fit.
+	var fits := gun.icon.get_width() <= icon.size.x and gun.icon.get_height() <= icon.size.y
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED if fits else TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	gun_name.text = gun.name
 	ammo.text = "%d / %d" % [player.ammo, gun.magazine_size]
 	var low := player.ammo <= gun.magazine_size * LOW_AMMO

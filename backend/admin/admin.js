@@ -8,11 +8,13 @@ const AREAS = [
   { id: 'gear', label: 'Gear', lists: ['gear'] },
   { id: 'zombies', label: 'Zombies', lists: ['zombies'] },
 ];
-// The sections for weapons, by their `type`. One not named here comes last, under its own name.
+// The tabs for weapons, by their `type`. One not named here comes last, under its own name.
 const WEAPON_TYPES = {
   pistol: 'Pistols', melee: 'Melee', shotgun: 'Shotguns', rifle: 'Rifles', smg: 'SMGs', sniper: 'Snipers', 'machine gun': 'Machine guns',
 };
-const PLAYER_HEALTH = 100;
+// Of the parts whose loss kills, as in the backend's vitals.json.
+const PLAYER_HEAD = 25;
+const PLAYER_TORSO = 50;
 
 // Goes on the address of every picture (VERSION in the backend's admin.js).
 const VERSION = document.documentElement.dataset.version;
@@ -24,9 +26,12 @@ let draft = {};
 let redraws = [];
 // The ids of the cards that are open. All start closed.
 const opened = new Set();
+// The type of weapon last looked at, to come back to from another area.
+let lastType = '';
 
 const area = document.getElementById('area');
 const tabs = document.getElementById('tabs');
+const typeTabs = document.getElementById('type-tabs');
 const bar = document.getElementById('save-bar');
 const barText = document.getElementById('save-text');
 const saveButton = document.getElementById('save');
@@ -82,11 +87,14 @@ function facts(listId, thing) {
   }
   if (listId === 'zombies') {
     const spread = now('speed_variation') / 100;
+    const range = (speed) => `${(speed * (1 - spread)).toFixed(2)} to ${(speed * (1 + spread)).toFixed(2)} m/s`;
     const shares = list('zombies').things.reduce((sum, type) => sum + value(type, 'share'), 0);
     return [
       ...[...list('guns').things, ...list('melee').things].map((weapon) => [`Hits to kill with ${weapon.name}`, hits(now('health'), value(weapon, 'damage'))]),
-      ['Hits to kill the player', hits(PLAYER_HEALTH, now('damage'))],
-      ['Slowest to fastest', `${(now('speed') * (1 - spread)).toFixed(2)} to ${(now('speed') * (1 + spread)).toFixed(2)} m/s`],
+      ['Hits to the head to kill the player', hits(PLAYER_HEAD, now('damage'))],
+      ['Hits to the torso to kill the player', hits(PLAYER_TORSO, now('damage'))],
+      ['Walking, slowest to fastest', range(now('speed'))],
+      ['Running, slowest to fastest', now('run_chance') > 0 ? range(Math.max(now('run_speed'), now('speed'))) : 'none run'],
       ['Of all zombies', shares ? `${Math.round((100 * now('share')) / shares)}%` : '0%'],
     ];
   }
@@ -248,31 +256,44 @@ function historyOf(lists) {
   return entries;
 }
 
-// What is on a page, in sections: [{ name, cards: [[list id, stats, thing]] }].
-function sectionsOf(open, lists) {
-  const all = lists.flatMap(({ id, stats, things }) => things.map((thing) => [id, stats, thing]));
-  if (open.id !== 'weapons') return [{ name: '', cards: all }];
-  const types = [...new Set([...Object.keys(WEAPON_TYPES), ...all.map(([, , thing]) => thing.type)])];
-  return types
-    .map((type) => ({ name: WEAPON_TYPES[type] || type, cards: all.filter(([, , thing]) => thing.type === type) }))
-    .filter(({ cards }) => cards.length);
+// The types of the weapons there are, in the order of their tabs.
+function weaponTypes(lists) {
+  const used = new Set(lists.flatMap(({ things }) => things.map((thing) => thing.type)));
+  return [...new Set([...Object.keys(WEAPON_TYPES), ...used])].filter((type) => used.has(type));
 }
 
-function draw() {
-  const open = AREAS.find((one) => `#${one.id}` === location.hash) || AREAS[0];
-  redraws = [];
-  tabs.replaceChildren(...AREAS.map((one) => {
-    const tab = make('button', { type: 'button', textContent: one.label });
-    if (one === open) tab.setAttribute('aria-current', 'page');
-    tab.addEventListener('click', () => { location.hash = one.id; });
+function fillTabs(nav, choices, isOpen, address) {
+  nav.replaceChildren(...choices.map(({ id, label }) => {
+    const tab = make('button', { type: 'button', textContent: label });
+    if (isOpen(id)) tab.setAttribute('aria-current', 'page');
+    tab.addEventListener('click', () => { location.hash = address(id); });
     return tab;
   }));
-  const lists = open.lists.map(list);
-  const parts = [make('p', { className: 'note', textContent: 'Saved changes reach a player at the start of their next run. Tap a card to change its stats. The small mark on a bar or slider is where that stat started out.' })];
-  for (const { name, cards } of sectionsOf(open, lists)) {
-    if (name) parts.push(make('h2', { textContent: name }));
-    parts.push(make('div', { className: 'cards' }, ...cards.map((one) => card(...one))));
+}
+
+// The address ends in #zombies, or in #weapons/pistol for one type of weapon.
+function draw() {
+  const [areaId, wanted = ''] = location.hash.slice(1).split('/').map(decodeURIComponent);
+  const open = AREAS.find((one) => one.id === areaId) || AREAS[0];
+  redraws = [];
+  fillTabs(tabs, AREAS, (id) => id === open.id, (id) => id);
+
+  let lists = open.lists.map(list);
+  typeTabs.hidden = open.id !== 'weapons';
+  if (!typeTabs.hidden) {
+    const types = weaponTypes(lists);
+    if (types.includes(wanted)) lastType = wanted;
+    const type = types.includes(lastType) ? lastType : types[0];
+    fillTabs(typeTabs, types.map((id) => ({ id, label: WEAPON_TYPES[id] || id })), (id) => id === type, (id) => `weapons/${encodeURIComponent(id)}`);
+    typeTabs.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    lists = lists.map((one) => ({ ...one, things: one.things.filter((thing) => thing.type === type) }));
   }
+
+  const cards = lists.flatMap(({ id, stats, things }) => things.map((thing) => card(id, stats, thing)));
+  const parts = [
+    make('p', { className: 'note', textContent: 'Saved changes reach a player at the start of their next run. Tap a card to change its stats. The small mark on a bar or slider is where that stat started out.' }),
+    make('div', { className: 'cards' }, ...cards),
+  ];
   const entries = historyOf(lists);
   if (entries.length) parts.push(make('h2', { textContent: 'Latest changes' }), make('ul', { className: 'history' }, ...entries));
   area.replaceChildren(...parts);

@@ -13,10 +13,10 @@ func _run() -> void:
 	var only := OS.get_cmdline_user_args()
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
-	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map",
-			"test_streaming", "test_admin_menu", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_zombies_fill_the_map",
+	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map", "test_no_empty_navmesh",
+			"test_streaming", "test_admin_menu", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_outdoors", "test_overture", "test_medical",
-			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
+			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -400,11 +400,38 @@ func test_camera_tilt() -> void:
 				seen += 1
 	check(seen == 0, "and zombies are not placed in view (%d spots)" % seen)
 
-	# The front door, from the inside: the wall over it would hide the player's head.
+	# The front door, straight up from the start, and the wall beside it.
+	await stand.call(Vector3(0, 0, -4))
+	player.touch_mode = true
+	var walk := func(way: Vector2, count: int) -> float:
+		var most := 0.0
+		player.move_stick = way
+		for i in count:
+			await physics_frame
+			most = maxf(most, rig.tilt)
+		player.move_stick = Vector2.ZERO
+		return most
+	var most: float = await walk.call(Vector2.UP, 90)
+	check(player.global_position.z < -9.0 and most < CameraRig.USUAL_TILT + deg_to_rad(0.1), "it keeps still when the player walks in through a door")
 	await stand.call(Vector3(0, 0, -8.9))
-	check(rig.tilt > deg_to_rad(75.0), "it stays up past a doorway")
+	check(rig.tilt < CameraRig.USUAL_TILT + deg_to_rad(0.1), "and when the player stands behind the doorway")
 	await stand.call(Vector3(0, 0, -4))
 	check(rig.tilt < CameraRig.USUAL_TILT + deg_to_rad(0.1), "and comes back down outside")
+
+	# Real walls stand at every angle. Beside one, as close as the player can get,
+	# only those nearer to running across the screen count.
+	var town: Town = game.town
+	var beside := func(degrees: float, floors: int) -> float:
+		var along := Vector2.from_angle(deg_to_rad(degrees))
+		var middle := Vector2(-along.y, along.x) * 0.62
+		town._close_walls.assign([{ "a": middle - along * 9.0, "b": middle + along * 9.0, "across": along.x >= absf(along.y),
+				"top": (floors - 1) * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT, "half": MapChunk.WALL_THICKNESS / 2.0 / maxf(along.x, 0.05) }])
+		town._close_walls_at = Vector2.ZERO
+		town._close_walls_in = Vector2i(town.active_building, town.active_level)
+		return town.sight_angle(Vector3.ZERO)
+	check(beside.call(0.0, 1) > CameraRig.USUAL_TILT and beside.call(40.0, 1) > CameraRig.USUAL_TILT, "a wall running across the screen tilts it")
+	check(beside.call(50.0, 1) == 0.0 and beside.call(80.0, 1) == 0.0 and beside.call(90.0, 1) == 0.0, "one running up and down does not")
+	check(beside.call(90.0, 3) < CameraRig.USUAL_TILT and beside.call(70.0, 3) > CameraRig.USUAL_TILT, "unless it is tall and hides the player completely")
 	root.size = original
 	await process_frame
 	game.free()
@@ -704,6 +731,84 @@ func test_same_from_any_start() -> void:
 		check(seen[0].size() > 300 and missing.size() <= seen[0].size() / 200, "the same trees grow (%d of %d differ)" % [missing.size(), seen[0].size()])
 	check(lengths.all(func(length: float) -> bool: return length > 1000.0 and absf(length - lengths[0]) < lengths[0] * 0.005),
 			"and the same sidewalks are made (%s long)" % ", ".join(lengths.map(func(length: float) -> String: return "%.0f" % length)))
+
+
+func test_same_in_any_order() -> void:
+	print("Two phones in one game build the same world, whichever tile comes first")
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
+	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/zelienople_street_objects.json"))
+	# The same town twice, side by side. A building traced from imagery stands on the
+	# line between them, once for each tile, a little apart, so only one can stay.
+	var at := [Vector2i(4544, 6155), Vector2i(4545, 6155)]
+	var seen: Array[Dictionary] = []
+	for order: Array in [[0, 1], [1, 0]]:
+		var world := WorldMap.new(40.7945, -80.1365)
+		var edge := world.tile_rect_of(at[1]).position.x
+		var middle_y := world.tile_rect_of(at[1]).get_center().y
+		for i: int in order:
+			var traced := []
+			for n in 40:
+				var y := middle_y + (n - 20) * 90.0
+				var x := edge + (6.0 if i == 1 else -6.0)
+				var ring := []
+				for corner: Vector2 in [Vector2(-10, -8), Vector2(10, -8), Vector2(10, 8), Vector2(-10, 8), Vector2(-10, -8)]:
+					ring.append(lon_lat(world, Vector2(x, y) + corner))
+				traced.append({ "c": lon_lat(world, Vector2(x, y)), "g": { "type": "Polygon", "coordinates": [ring] } })
+			await world.add_tile(at[i], tile, null, [], { "available": true, "street": rows, "buildings": traced })
+		world.fixed = true
+		seen.append(what_stands(world, Rect2(Vector2(edge, middle_y), Vector2.ZERO).grow(1300.0)))
+	for kind: String in seen[0]:
+		var here: Dictionary = seen[0][kind]
+		var there: Dictionary = seen[1][kind]
+		var odd := here.keys().filter(func(thing: Variant) -> bool: return not there.has(thing)).size() \
+				+ there.keys().filter(func(thing: Variant) -> bool: return not here.has(thing)).size()
+		check(here.size() > 0 and odd == 0, "the same %s (%d of %d differ)" % [kind, odd, here.size()])
+
+
+func lon_lat(world: WorldMap, spot: Vector2) -> Array:
+	return [world.lon + spot.x / WorldMap.SCALE / (111320.0 * cos(deg_to_rad(world.lat))), world.lat - spot.y / WorldMap.SCALE / 110574.0]
+
+
+## Everything solid in an area, by kind, each exactly where it stands.
+func what_stands(world: WorldMap, area: Rect2) -> Dictionary:
+	var found := { "buildings": {}, "walls": {}, "furniture": {}, "sidewalks": {}, "trees": {}, "cars": {}, "street objects": {} }
+	for id in world.buildings_near(area):
+		found.buildings[world.buildings[id]] = true
+		for wall in world.walls_of(id):
+			found.walls[[wall.a, wall.b, wall.door, wall.get("door_at")]] = true
+		var plan := world.plan_of(id)
+		if plan and area.grow(-1000.0).has_point(world.bounds[id].get_center()):
+			for level in plan.levels.size():
+				for wall in world.walls_on(id, level):
+					found.walls[[level, wall.a, wall.b, wall.door]] = true
+			found.furniture[var_to_str(world.furniture_of(id).levels)] = true
+	for chunk in WorldMap.chunks_in(area):
+		for road: Dictionary in world.roads_in(chunk):
+			if not road.made.is_empty():
+				found.sidewalks[road.points] = true
+	for tree: Dictionary in world.trees_near(area):
+		found.trees[[tree.at, tree.seed]] = true
+	for car: Dictionary in world.cars_near(area):
+		found.cars[[car.at, car.kind, car.turn]] = true
+	for object: Dictionary in world.objects_near(area):
+		found["street objects"][[object.at, object.kind]] = true
+	return found
+
+
+func test_served_game() -> void:
+	print("What the backend says about a game")
+	var game := ServedGame.new()
+	var sent := '{"id":"2x4egf7mq7","seed":982489,"lat":40.79451234567,"lon":-80.13651234567,"same_map":true}'
+	check(game.read(JSON.parse_string(sent)) and game.id == "2x4egf7mq7" and game.run_seed == 982489 and game.same_map, "the game is read")
+	check(game.lat == 40.79451234567 and game.lon == -80.13651234567, "and its place exactly")
+	check(not game.read({}) and not game.read({ "error": "no such game" }), "an error is no game")
+	game.free()
+	var parts := { "tile": PackedByteArray([1]), "entrances": '{"available":true,"points":[[1,2,"yes"],[3]]}'.to_utf8_buffer(),
+			"canopy": '{"available":true,"grid":30}'.to_utf8_buffer() }
+	var extras := MapLoader.read_extras(parts)
+	check(extras.entrances.size() == 1 and extras.canopy.grid == 30.0 and not extras.has("overture") and not extras.has("tile"), "and so are the extras of a tile")
+	check(MapLoader.read_extras({ "tile": PackedByteArray() }).entrances == [], "which can all be missing")
 
 
 func made_sidewalks(world: WorldMap) -> Array:
@@ -1545,13 +1650,24 @@ func test_furnished_house() -> void:
 			id = other
 			break
 	var furniture := world.furniture_of(id)
-	check(town._furniture.all(func(drawn: MeshInstance3D) -> bool: return drawn.mesh == null), "outdoors no furniture is drawn")
+	check(town._furniture.all(func(drawn: MeshInstance3D) -> bool: return drawn.mesh == null), "outdoors only the chunks draw furniture")
 	var zombie := keep_one_zombie(game)
 	zombie.set_physics_process(false)
-	zombie.global_position = Vector3(999, 0, 999)
 	player.max_health = 1.0e6
 	player.health = 1.0e6
 	await town.build_around(world.bounds[id].get_center())
+	var closed := town.chunks[world.owners[id]].get_node_or_null("ClosedFurniture") as MeshInstance3D
+	var homes: PackedVector2Array = closed.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2] if closed else PackedVector2Array()
+	check(homes.has(Vector2(1, id)), "the furniture on its top floor shows from outside")
+	check(world.floors_seen(id) == 2 and town.floors_material.get_shader_parameter("active_building") != float(id), "while it is closed")
+	zombie.global_position = town.point_inside(RandomNumberGenerator.new(), id, 1)
+	await frames(10)
+	check(not zombie.visible, "but a zombie up there does not")
+	game._spawn_zombie(zombie.global_position, RandomNumberGenerator.new())
+	var newcomer: Zombie = get_nodes_in_group("zombies")[-1]
+	check(not newcomer.visible, "not even in the frame it appears")
+	newcomer.free()
+	zombie.global_position = Vector3(999, 0, 999)
 	for level: int in [0, 1]:
 		var solid: Dictionary = furniture.levels[level].solids[0]
 		var rng := RandomNumberGenerator.new()
@@ -1559,7 +1675,8 @@ func test_furnished_house() -> void:
 		var from := town.point_inside(rng, id, level)
 		player.global_position = from
 		await frames(40)
-		check(town._furniture[level].visible and town._furniture[level].mesh != null and not town._furniture[1 - level].visible and not town._rugs[1 - level].visible, "on floor %d its furniture shows, and no other floor's" % (level + 1))
+		check(town._furniture[level].visible and town._furniture[level].mesh != null and (level == 1 or not town._furniture[1].visible and not town._rugs[1].visible), "on floor %d its furniture shows, and nothing from above" % (level + 1))
+		check(closed.material_override.get_shader_parameter("active_building") == float(id), "and is not drawn twice")
 		# Straight at something solid, from right beside it.
 		var ahead := Vector2.ZERO
 		for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
@@ -1619,6 +1736,37 @@ static func _seam_edges(chunk: MapChunk, axis: int, line: float) -> Array:
 			if a[axis] == line and b[axis] == line and a.distance_to(b) > 0.3:
 				found.append(Vector2(minf(a[1 - axis], b[1 - axis]), maxf(a[1 - axis], b[1 - axis])))
 	return found
+
+
+## Godot failed to bake these squares at the first try, which left zombies there
+## without paths.
+func test_no_empty_navmesh() -> void:
+	var world := await fixture_world()
+	world.begin_run(7)
+	var town: Town = load("res://map/town.gd").new()
+	root.add_child(town)
+	for at: Vector2i in [Vector2i(-26, 17), Vector2i(-25, 11), Vector2i(-29, 10), Vector2i(1, 12)]:
+		var piece := MapChunk.new()
+		piece.build(world, at, town._materials, town.nav_maps)
+		check(piece.nav_polygon.get_polygon_count() > 10, "zombies have paths on square %s" % at)
+		var edges := 0
+		var unmatched := 0
+		for way: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var other := MapChunk.new()
+			other.build(world, at + way, town._materials, town.nav_maps)
+			var axis := 0 if way.x else 1
+			var line := WorldMap.chunk_rect(at + way.max(Vector2i.ZERO)).position[axis]
+			MapChunk.join(piece, other, axis, line)
+			var here := _seam_edges(piece, axis, line)
+			var there := _seam_edges(other, axis, line)
+			edges += here.size()
+			unmatched += here.filter(func(edge: Vector2) -> bool: return not there.has(edge)).size()
+			other.release_navigation()
+			other.free()
+		check(edges > 0 and unmatched == 0, "and can walk on to the squares around it (%d of %d edges do not join)" % [unmatched, edges])
+		piece.release_navigation()
+		piece.free()
+	town.free()
 
 
 func test_stairs() -> void:
@@ -2013,6 +2161,62 @@ func test_body_health() -> void:
 		game.free()
 
 
+## Without legs the player is slow, and without arms worse with every weapon.
+func test_lost_limbs() -> void:
+	var game := await new_game()
+	game._clear_zombies()
+	var player: Player = game.player
+	player.touch_mode = true
+	var gun := player.gun
+	var steady := gun.max_stray()
+	check(["move_speed", "melee_damage", "swing_speed", "accuracy"].all(func(a: String) -> bool: return player.body.keeps(a) == 1.0), "unhurt, nothing is worse")
+	player.take_damage(20.0, "legs")
+	player.take_damage(20.0, "arms")
+	check(player.body.keeps("move_speed") == 1.0 and player.body.keeps("accuracy") == 1.0, "nor with limbs that are only hurt")
+
+	var speeds := []
+	for legs: float in [35.0, 0.0]:
+		for sprint: bool in [false, true]:
+			player.body.left.legs = legs
+			player.global_position = Vector3.ZERO
+			player.energy = player.max_energy
+			player.sprint_held = sprint
+			player.move_stick = Vector2.UP
+			await frames(25)
+			speeds.append(player.velocity.length())
+			check(player.sprinting == (sprint and legs > 0.0), "with %d left in the legs, the player %s" % [legs, "sprints when asked" if player.sprinting else "does not sprint"])
+			player.move_stick = Vector2.ZERO
+			await frames(20)
+	check(absf(speeds[2] / speeds[0] - 0.5) < 0.02, "without legs, walking is half as fast (%.1f and %.1f m/s)" % [speeds[0], speeds[2]])
+	check(is_equal_approx(speeds[3], speeds[2]) and player.energy == player.max_energy, "and holding sprint changes nothing, nor uses energy")
+	player.sprint_held = false
+
+	game.hud.hotbar.give(load("res://items/hammer.tres"))
+	var hammer: MeleeWeapon = player.held
+	var times := []
+	for arms: float in [30.0, 0.0]:
+		player.body.left.arms = arms
+		player.energy = player.max_energy
+		player.aim_stick = Vector2.UP
+		await frames(2)
+		player.aim_stick = Vector2.ZERO
+		var took := 0
+		while player.is_swinging() and took < 600:
+			await frames(1)
+			took += 1
+		times.append(took)
+		var zombie := dummy(game, player.global_position - player.global_basis.z * 1.2)
+		var full := zombie.health
+		player.strike(hammer)
+		var share := 1.0 if arms > 0.0 else 0.25
+		check(is_equal_approx(full - zombie.health, hammer.damage * share), "with %d left in the arms, a blow does %d%% of its damage" % [arms, share * 100])
+		zombie.free()
+		await frames(3)
+	check(absf(float(times[1]) / times[0] - 2.0) < 0.1, "without arms a swing takes twice as long (%d and %d frames)" % [times[0], times[1]])
+	check(is_equal_approx(rad_to_deg(gun.max_stray(player.body.keeps("accuracy"))), (10.0 - gun.accuracy / 2.0) * Gun.STRAY_PER_POINT) and gun.max_stray() == steady, "and the gun is half as accurate, but not for good")
+	game.free()
+
+
 func test_vitals() -> void:
 	var game := await new_game()
 	var player: Player = game.player
@@ -2048,7 +2252,7 @@ func test_vitals() -> void:
 	# The backend's file is outside the project, but beside it in the repository.
 	var rules: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../backend/vitals.json")))
 	for part in BodyHealth.PARTS:
-		check(rules.health[part].max == player.body.most[part] and rules.health[part].hit_chance == player.body.hit_chance[part], "the game and the backend agree on the %s" % part)
+		check(rules.health[part].max == player.body.most[part] and rules.health[part].hit_chance == player.body.hit_chance[part] and rules.health[part].get("loses", {}) == player.body.loses.get(part, {}), "the game and the backend agree on the %s" % part)
 	for id in Player.VITALS.slice(1):
 		check(rules[id].max == player.get("max_" + id), "the game and the backend agree on the most %s" % id)
 	check(rules.thirst.loss_per_minute == player.thirst_loss and rules.hunger.loss_per_minute == player.hunger_loss, "and on how fast thirst and hunger go")
@@ -2245,6 +2449,26 @@ func test_magazine() -> void:
 	check(player.is_reloading() and game.touch._fingers.is_empty(), "tapping the panel reloads without moving")
 	touch(0, Vector2.ZERO, false)
 	await frames(2) # deliver the release here, or the next test's game gets it
+	game.free()
+
+
+func test_weapon_sizes() -> void:
+	var bobcat: Gun = load("res://guns/bobcat.tres")
+	var m1911: Gun = load("res://guns/m1911.tres")
+	var hammer: MeleeWeapon = load("res://items/hammer.tres")
+	check(absf(bobcat.real_length() - 0.125) < 0.005 and absf(m1911.real_length() - 0.216) < 0.005, "pistols are drawn at their real length")
+	check(absf(hammer.real_length() - hammer.length) < 0.005, "the hammer's picture is as long as the hammer")
+	var room := ItemSlot.size_of(true, 1.0) - Vector2.ONE * 2.0 * ItemSlot.WEAPON_MARGIN
+	for weapon: Item in [bobcat, m1911, hammer]:
+		var drawn := weapon.icon.get_size() * ItemSlot.WEAPON_SCALE
+		check(drawn.x <= room.x and drawn.y <= room.y, "%s fits a weapon slot at the scale all share" % weapon.name)
+
+	var game := await new_game()
+	var model: PlayerModel = game.player.model
+	var size_in_hand := func(gun: Gun) -> float:
+		model.hold(gun)
+		return model._pistol.skin.get_bind_pose(0).basis.get_scale().x
+	check(is_equal_approx(size_in_hand.call(bobcat) / size_in_hand.call(m1911), bobcat.real_length() / m1911.real_length()), "a smaller pistol is smaller in the hand")
 	game.free()
 
 
@@ -2900,35 +3124,58 @@ func test_zombie_kinds() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1
 	var seen := {}
+	var strong: Array[Zombie.Kind] = [Zombie.Kind.MUSCULAR_MALE, Zombie.Kind.MUSCULAR_FEMALE]
 	var slowest := INF
 	var fastest := 0.0
-	for i in 150:
+	var fastest_runner := 0.0
+	var slowest_strong := INF
+	var runners := 0
+	var others := 0
+	for i in 700:
 		game._spawn_zombie(Vector3(999, 0, 999), rng)
 		var zombie: Zombie = game.get_child(-1)
 		seen[[zombie.kind, zombie.walk]] = true
-		slowest = minf(slowest, zombie.speed)
-		fastest = maxf(fastest, zombie.speed)
+		if zombie.kind in strong:
+			slowest_strong = minf(slowest_strong, zombie.run_speed if zombie.runs else 0.0)
+		else:
+			slowest = minf(slowest, zombie.speed)
+			fastest = maxf(fastest, zombie.speed)
+			fastest_runner = maxf(fastest_runner, zombie.run_speed)
+			runners += int(zombie.runs)
+			others += 1
 		zombie.free()
 	check(seen.size() == Zombie.Kind.size() * ZombieModel.WALKS.size(), "every kind turns up with every walk")
 	check(slowest >= 2.17 and fastest <= 3.17 and fastest - slowest > 0.7, "at speeds of %.2f to %.2f m/s" % [slowest, fastest])
+	check(runners > others * 0.08 and runners < others * 0.20, "some of them run (%d of %d)" % [runners, others])
+	check(700 - others > 10 and 700 - others < 50, "muscular ones are rare (%d of 700)" % (700 - others))
+	check(slowest_strong > fastest_runner + 0.5, "and all of them run, faster than any other can (%.2f and %.2f m/s)" % [slowest_strong, fastest_runner])
+	for kind in strong:
+		var strongest := Zombie.type_of(kind)
+		check(Zombie.TYPES.keys().all(func(other: Zombie.Kind) -> bool:
+			var type := Zombie.type_of(other)
+			return other in strong or (strongest.health > type.health * 1.3 and strongest.damage > type.damage * 1.3 and strongest.speed > type.speed * 1.3)),
+			"a %s is far stronger than the rest, and faster on foot" % strongest.name.to_lower())
 
 	var hits := {}
 	for kind: Zombie.Kind in Zombie.Kind.values():
 		for gun: String in ["bobcat", "m1911", "g19"]:
 			hits[[kind, gun]] = ceili(Zombie.type_of(kind).health / load("res://guns/%s.tres" % gun).damage)
-	check(hits.values() == [4, 2, 3, 2, 1, 2, 8, 4, 6, 5, 3, 4], "women take fewer hits than men, and fat zombies more than others, with any gun (%s)" % [hits.values()])
+	check(hits.values() == [4, 2, 3, 2, 1, 2, 8, 4, 6, 5, 3, 4, 16, 8, 12, 12, 6, 9], "women take fewer hits than men, fat zombies more than others and muscular ones the most, with any gun (%s)" % [hits.values()])
 
 	# A foot on the ground must move back as fast as the zombie moves on, or it skates.
 	for kind: Zombie.Kind in Zombie.Kind.values():
-		for walk in ZombieModel.WALKS.size():
+		# One more than there are walks, for running.
+		for walk in ZombieModel.WALKS.size() + 1:
+			var running := walk == ZombieModel.WALKS.size()
+			var pace := 5.0 if running else 2.5
 			var model := ZombieModel.new()
 			model.scale = Vector3.ONE * 1.1
 			game.add_child(model)
-			model.become(kind, walk)
+			model.become(kind, 0 if running else walk)
 			if walk == 0:
 				var clips: AnimationPlayer = model.get_node("Model/AnimationPlayer")
 				# The list in docs/zombies.md.
-				var missing := (["idle"] + ZombieModel.WALKS.keys()).filter(func(clip: String) -> bool:
+				var missing := (["idle", "run"] + ZombieModel.WALKS.keys()).filter(func(clip: String) -> bool:
 					return not clips.has_animation(clip) or clips.get_animation(clip).loop_mode == Animation.LOOP_NONE)
 				check(missing.is_empty(), "%s has every animation (missing: %s)" % [Zombie.Kind.keys()[kind], missing])
 				check(clips.has_animation("hit") and clips.get_animation("hit").loop_mode == Animation.LOOP_NONE, "and reels once when hit")
@@ -2936,7 +3183,10 @@ func test_zombie_kinds() -> void:
 					return clips.has_animation(clip) and clips.get_animation(clip).loop_mode == Animation.LOOP_NONE)
 				check(gets_up, "and can get up from every way a corpse lies")
 				check(clips.has_animation("attack") and is_equal_approx(clips.get_animation("attack").length, 3.0), "and an attack with a second for each part")
-			model.walk(2.5)
+			if running:
+				model.run(pace)
+			else:
+				model.walk(pace)
 			await frames(20)
 			for foot: String in ["foot_R", "foot_L"]:
 				var places: Array[Vector3] = []
@@ -2950,7 +3200,7 @@ func test_zombie_kinds() -> void:
 						speeds.append((places[i].z - places[i - 1].z) * 60.0)
 				speeds.sort()
 				var middle := speeds[speeds.size() / 2]
-				check(absf(middle - 2.5) < 0.3, "%s %s keeps its %s planted (%.2f m/s)" % [Zombie.Kind.keys()[kind], ZombieModel.WALKS.keys()[walk], foot, middle])
+				check(absf(middle - pace) < pace * 0.12, "%s %s keeps its %s planted (%.2f m/s)" % [Zombie.Kind.keys()[kind], "run" if running else ZombieModel.WALKS.keys()[walk], foot, middle])
 			model.free()
 	game.free()
 
@@ -2977,7 +3227,7 @@ func test_zombie_stats() -> void:
 	var served := ServedStats.new()
 	game.add_child(served)
 	served.loaded.connect(game._use_stats)
-	served.read('{"zombies": [{"id": "man", "health": 100, "speed": 5, "speed_variation": 0, "damage": 3, "attack_interval": 0.4, "stagger": 0, "attack_range": 2, "share": 0}, {"id": "woman", "health": -1, "share": 0}, {"id": "fat_man", "share": 0}]}')
+	served.read('{"zombies": [{"id": "man", "health": 100, "speed": 5, "speed_variation": 0, "damage": 3, "attack_interval": 0.4, "stagger": 0, "attack_range": 2, "share": 0}, {"id": "woman", "health": -1, "share": 0}, {"id": "fat_man", "share": 0}, {"id": "muscular_man", "share": 0}, {"id": "muscular_woman", "share": 0}]}')
 	check(man.max_health == 100.0 and man.health == 95.0 and man.speed == 5.0, "a zombie already there takes the backend's stats, and stays as hurt as it was")
 	check(Zombie.type_of(Zombie.Kind.FEMALE).health == 18.0, "senseless stats are not used")
 	check(Zombie.TYPES[Zombie.Kind.MALE].health == 35.0, "and the game's own copy is left alone")
@@ -2989,6 +3239,35 @@ func test_zombie_stats() -> void:
 	var lost := 1000.0 - player.health
 	check(lost >= 18.0 and lost <= 30.0 and is_zero_approx(fmod(lost, 3.0)), "it hits as hard and as often as they say (%.0f in 4 s)" % lost)
 	ServedStats._by_id = {}
+	game.free()
+
+
+func test_zombies_run() -> void:
+	var game := await new_game()
+	game._clear_zombies()
+	var player: Player = game.player
+	var runner := dummy(game, player.global_position + Vector3(12.0, 0, 0))
+	runner.run_luck = 0.0
+	runner.refresh_type()
+	var walker := dummy(game, player.global_position + Vector3(12.0, 0, 3.0))
+	walker.run_luck = 0.99
+	walker.refresh_type()
+	check(runner.runs and not walker.runs, "luck decides which zombies run")
+	for zombie: Zombie in [runner, walker]:
+		zombie.set_physics_process(true)
+		zombie.model.process_mode = Node.PROCESS_MODE_INHERIT
+		zombie.type.notice_range = 0.0
+		zombie.hear(player.global_position, 30.0)
+	await frames(60)
+	var flat := func(zombie: Zombie) -> float: return Vector2(zombie.velocity.x, zombie.velocity.z).length()
+	check(is_equal_approx(flat.call(runner), runner.speed), "one that runs still walks to a noise (%.2f m/s)" % flat.call(runner))
+	var clips: AnimationPlayer = runner.model.get_node("Model/AnimationPlayer")
+	check(clips.assigned_animation.begins_with("walk"), "with its walk")
+	runner.alert()
+	walker.alert()
+	await frames(45)
+	check(is_equal_approx(flat.call(runner), runner.run_speed) and clips.assigned_animation == "run", "and runs at the player (%.2f m/s)" % flat.call(runner))
+	check(is_equal_approx(flat.call(walker), walker.speed), "while the others walk (%.2f m/s)" % flat.call(walker))
 	game.free()
 
 
@@ -3423,7 +3702,8 @@ func test_zombie_attack() -> void:
 	for kind: Zombie.Kind in Zombie.TYPES:
 		types[kind] = Zombie.type_of(kind)
 	for pair: Array in [[Zombie.Kind.MALE, Zombie.Kind.FEMALE], [Zombie.Kind.FAT_MALE, Zombie.Kind.FAT_FEMALE],
-			[Zombie.Kind.FAT_MALE, Zombie.Kind.MALE], [Zombie.Kind.FAT_FEMALE, Zombie.Kind.FEMALE]]:
+			[Zombie.Kind.FAT_MALE, Zombie.Kind.MALE], [Zombie.Kind.FAT_FEMALE, Zombie.Kind.FEMALE],
+			[Zombie.Kind.MUSCULAR_MALE, Zombie.Kind.MUSCULAR_FEMALE]]:
 		var heavy: ZombieType = types[pair[0]]
 		var light: ZombieType = types[pair[1]]
 		check(heavy.attack_interval > light.attack_interval and heavy.damage > light.damage and heavy.stagger > light.stagger,

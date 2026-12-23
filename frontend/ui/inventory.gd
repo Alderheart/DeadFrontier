@@ -34,6 +34,10 @@ const NUMBERS_WIDTH := 100.0
 const BAR_AT := {"head": Vector2(620, 89), "torso": Vector2(620, 197), "arms": Vector2(120, 197), "legs": Vector2(120, 332)}
 const BAR_SIZE := Vector2(220, 28)
 const POINT_ON := {"head": Vector2(31, 11), "torso": Vector2(33, 47), "arms": Vector2(8, 47), "legs": Vector2(18, 92)}
+## What stands below the bar of a limb with nothing left, by what it makes worse.
+const LOSES := {
+	"move_speed": "%d%% slower movement", "sprint": "No sprinting", "melee_damage": "%d%% less melee damage", "swing_speed": "%d%% slower swings", "accuracy": "%d%% worse gun accuracy",
+}
 const HEALTHY := Color("dfe3e0")
 const HURT := Color("f0b93c")
 const GONE := Color("5a2320")
@@ -167,7 +171,7 @@ func _ready() -> void:
 	_ghost.draw.connect(func() -> void:
 		var item := _picked_item()
 		if item:
-			ItemSlot.draw_icon(_ghost, item.icon, Rect2(Vector2.ZERO, _ghost.size), _lands_turned, item.tint))
+			ItemSlot.draw_item(_ghost, item, Rect2(Vector2.ZERO, _ghost.size), PIXEL, _lands_turned))
 	_inventory.add_child(_ghost)
 
 	_health = Control.new()
@@ -544,6 +548,13 @@ func _draw_health() -> void:
 		inside.size.x *= player.body.left[part] / player.body.most[part]
 		_health.draw_rect(inside, VitalBars.BARS["health"].color)
 		_write(_health, "%d/%d" % [ceili(player.body.left[part]), roundi(player.body.most[part])], bar.position + Vector2(0, 20), 16, bar.size.x)
+		if player.body.left[part] <= 0.0:
+			var at := Vector2(bar.position.x, bar.end.y + 18)
+			var worse: Dictionary = player.body.loses.get(part, {})
+			for ability: String in worse:
+				var words: String = LOSES[ability]
+				_write(_health, words % roundi(worse[ability]) if words.contains("%") else words, at, 14)
+				at.y += 18
 
 
 ## Writes with a dark edge, in the middle of `width` if one is given.

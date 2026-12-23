@@ -18,7 +18,7 @@ const MAX_ZOMBIES := 45
 
 enum State { PLAYING, DEAD }
 
-## 0 picks a random seed.
+## 0 takes the seed of the backend's game, or a random one without a backend.
 @export var run_seed := 0
 ## Latitude and longitude where a run starts. A page address can override it
 ## with ?lat=...&lon=..., and the admin menu can send the player anywhere.
@@ -81,9 +81,6 @@ func _ready() -> void:
 	touch.blockers.append(hud.hotbar)
 	touch.blockers.append(touch.sprint_button)
 	_fit_screen()
-	if run_seed == 0:
-		run_seed = randi_range(1, 999_999)
-	rng.seed = run_seed
 	player.set_physics_process(false)
 	if not offline:
 		# Not waited for: it runs beside the map download, which takes longer.
@@ -100,6 +97,9 @@ func _ready() -> void:
 		record.fetch()
 	if world == null and not offline:
 		world = await _load_world()
+	if run_seed == 0:
+		run_seed = _random_seed()
+	rng.seed = run_seed
 	if world == null:
 		world = WorldMap.offline_yard(rng)
 		world.begin_run(run_seed)
@@ -140,19 +140,32 @@ func _ready() -> void:
 	map_ready.emit()
 
 
-## Downloads the tiles around the starting place. Null when that fails.
+func _random_seed() -> int:
+	return randi_range(1, 999_999)
+
+
+## Starts or joins a game and downloads the tiles around its starting place. Null when that fails.
 func _load_world() -> WorldMap:
 	hud.show_message("Loading the map...")
 	var place := next_place if next_place.is_finite() else _location_from_page()
+	var game := ServedGame.new()
+	game.name = "ServedGame"
+	add_child(game)
+	var served := await game.begin(place)
+	if run_seed == 0:
+		run_seed = game.run_seed if served else _random_seed()
+	# Not from `place`, which is a little off as a Vector2.
+	var lat := game.lat if served else float(place.x)
+	var lon := game.lon if served else float(place.y)
 	var map := _last_world
-	if map == null or map.lat != place.x or map.lon != place.y:
-		map = WorldMap.new(place.x, place.y)
+	if map == null or map.lat != lat or map.lon != lon or (served and not game.same_map):
+		map = WorldMap.new(lat, lon)
 	map.begin_run(run_seed)
 	var loader := MapLoader.new()
 	loader.name = "MapLoader"
 	add_child(loader)
 	town.open(map, loader)
-	var ok: bool = await loader.prepare()
+	var ok: bool = await loader.prepare(game.id)
 	if ok:
 		# Enough for the chunks around wherever the start ends up.
 		ok = await town.read_around(Vector2.ZERO, WorldMap.CHUNK_SIZE * 2.5 + WorldMap.CHUNK_MARGIN)
@@ -328,6 +341,7 @@ func _lay_corpse(place: Dictionary) -> void:
 	corpse.wake_range = fate.randf_range(Corpse.WAKE_RANGE.x, Corpse.WAKE_RANGE.y)
 	corpse.wake_delay = fate.randf_range(Corpse.WAKE_DELAY.x, Corpse.WAKE_DELAY.y)
 	corpse.woke.connect(_raise)
+	corpse.visible = town.shows(corpse.position)
 	add_child(corpse)
 
 
@@ -372,17 +386,21 @@ func _spawn_zombie(at: Vector3, from: RandomNumberGenerator, corpse: Corpse = nu
 	zombie.pace = from.randf_range(-1.0, 1.0)
 	zombie.kind = Zombie.random_kind(from)
 	zombie.walk = from.randi() % ZombieModel.WALKS.size()
+	zombie.run_luck = from.randf()
 	if corpse:
 		zombie.kind = corpse.kind
 		zombie.rises_with = corpse.clip
 		zombie.rises_facing = corpse.rotation.y
 	zombie.position = at
+	# From the first frame, or it would be seen for a moment in a closed building.
+	zombie.visible = town.shows(at)
 	add_child(zombie)
 	zombie.reset_physics_interpolation()
 
 
 func _on_player_died() -> void:
 	state = State.DEAD
+	ServedGame.leave_page()
 	touch.enabled = false
 	# Let the body hit the ground first. R restarts at once, for the impatient.
 	get_tree().create_timer(PlayerModel.DYING_TIME, false).timeout.connect(hud.show_game_over.bind(run_seed))

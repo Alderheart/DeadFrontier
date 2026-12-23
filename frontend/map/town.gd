@@ -3,8 +3,8 @@ extends Node3D
 ## Streams the world around the player. Map tiles are downloaded ahead of the
 ## player and read a little each frame. The world is built in square chunks:
 ## the ones around the player are kept built, a few milliseconds a frame,
-## and chunks left far behind are freed. Building insides stay dark until the
-## player walks in.
+## and chunks left far behind are freed. Building insides stay dim, and their
+## zombies hidden, until the player walks in.
 
 const FADE_TIME := 0.25
 ## Stops flickering when the player stands in a doorway.
@@ -14,6 +14,9 @@ const SIGHT_ROOM := 0.4
 ## Half the width of the player that it keeps in view. Less than the gap between
 ## the player's middle and a wall beside them, which hides nothing.
 const SIGHT_WIDTH := 0.39
+## Seeing the player from this height up will do beside a tall wall that runs up
+## and down the screen.
+const SHOULDERS := 1.6
 ## How far around the player the walls are kept, and how far the player may walk
 ## before they are looked up again.
 const CLOSE_WALLS := 9.0
@@ -84,6 +87,8 @@ var chunks := {}
 ## Tiles that downloaded but failed too often, counted as empty.
 var skipped_tiles := 0
 
+## The furniture and rugs of closed buildings, which each chunk draws.
+var _closed_materials: Array[ShaderMaterial] = []
 var _materials := {}
 var _ground_materials: Array[ShaderMaterial] = []
 var _to_read: Array = []
@@ -103,14 +108,14 @@ var _fade: Tween
 var _reveal := 0.0
 var _hide_timer := 0.0
 var _level_fade: Tween
-## The furniture of the building the player is in, a mesh for each floor. The
-## others are closed, so theirs is not drawn at all.
+## The furniture of the building the player is in, a mesh for each floor. What shows
+## of it in closed ones is in the chunks' own meshes.
 var _furniture: Array[MeshInstance3D] = []
 ## The rugs under it, which have a picture of their own.
 var _rugs: Array[MeshInstance3D] = []
 var _shown_level := 0
 var _level_open := 1.0
-## The walls around the player, for sight_angle(): { "a", "b", "top" },
+## The walls around the player, for sight_angle(): { "a", "b", "top", "across", "half" }, with a to the west,
 ## with the height of their tops.
 var _close_walls: Array[Dictionary] = []
 var _close_walls_at := Vector2.INF
@@ -170,6 +175,7 @@ func _ready() -> void:
 		_furniture.append(_add_furnishing("Furniture%d" % level, FURNITURE))
 		_rugs.append(_add_furnishing("Rugs%d" % level, Furniture.RUG_PICTURE))
 		_rugs[level].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_closed_materials = [_furniture_material(FURNITURE), _furniture_material(Furniture.RUG_PICTURE)]
 	var plants := ShaderMaterial.new()
 	plants.shader = PLANT_SHADER
 	plants.set_shader_parameter("albedo_texture", PLANTS)
@@ -178,7 +184,8 @@ func _ready() -> void:
 	road_paint.shader = ROAD_PAINT_SHADER
 	_materials = { "walls": walls_material, "darkness": darkness_material, "floors": floors_material, "asphalt": asphalt, "paving": paving,
 			"land": land, "water": water, "trunk": trunk, "crown": crown_material, "sidewalk": sidewalk, "driveway": driveway,
-			"street_objects": street_objects_material, "cars": cars_material, "road_paint": road_paint, "plants": plants }
+			"street_objects": street_objects_material, "cars": cars_material, "road_paint": road_paint, "plants": plants,
+			"furniture": _closed_materials[0], "rugs": _closed_materials[1] }
 
 	# The ground goes on forever. It is one big square that follows the player.
 	_ground = MeshInstance3D.new()
@@ -466,16 +473,16 @@ func _physics_process(delta: float) -> void:
 	if _hide_timer <= 0.0:
 		_hide_timer = 0.1
 		for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
-			# Darkness hides zombies already. This also hides their "!" marks.
-			zombie.visible = _shows(zombie.global_position)
+			# The insides of closed buildings can be seen, but not who is in them.
+			zombie.visible = shows(zombie.global_position)
 			if zombie.visible and not zombie.met and _in_view(zombie.global_position):
 				zombie.meet()
 			# Zombies left behind wait where they are until their chunk is back.
 			zombie.frozen = not is_built(zombie.global_position)
 		for ragdoll: Ragdoll in get_tree().get_nodes_in_group("ragdolls"):
-			ragdoll.visible = _shows(ragdoll.lies_at())
+			ragdoll.visible = shows(ragdoll.lies_at())
 		for corpse: Corpse in get_tree().get_nodes_in_group("corpses"):
-			corpse.visible = _shows(corpse.global_position)
+			corpse.visible = shows(corpse.global_position)
 
 
 ## True when someone standing at a point is on screen.
@@ -485,8 +492,9 @@ func _in_view(feet: Vector3) -> bool:
 
 
 ## How steeply the camera, due south, must look down to see the player over the
-## walls: an angle in radians, or 0 when none is in the way. The space above a
-## doorway counts as wall, which also keeps the camera still past a row of them.
+## walls: an angle in radians, or 0 when none is in the way. Doorways are gaps,
+## and walls running up and down the screen count only if they are tall and hide
+## the player's head too, because Mark found any more tilting disorienting.
 func sight_angle(feet: Vector3) -> float:
 	var spot := Vector2(feet.x, feet.z)
 	var inside := Vector2i(active_building, active_level)
@@ -498,22 +506,27 @@ func sight_angle(feet: Vector3) -> float:
 	for wall in _close_walls:
 		var a: Vector2 = wall.a - spot
 		var b: Vector2 = wall.b - spot
-		if a.x > b.x:
-			var swap := a
-			a = b
-			b = swap
-		if a.x > SIGHT_WIDTH or b.x < -SIGHT_WIDTH:
-			continue
-		# Only the part of the wall south of the player's width.
-		var length := maxf(b.x - a.x, 0.001)
-		var south := minf(lerpf(a.y, b.y, clampf((-SIGHT_WIDTH - a.x) / length, 0.0, 1.0)),
-				lerpf(a.y, b.y, clampf((SIGHT_WIDTH - a.x) / length, 0.0, 1.0)))
-		if south < -MapChunk.WALL_THICKNESS / 2.0:
+		# A wall across the screen is in the way of the player's whole width, and
+		# one up and down it only where it crosses straight in front.
+		var width := SIGHT_WIDTH if wall.across else 0.0
+		if a.x > width or b.x < -width:
 			continue
 		var above: float = wall.top - feet.y
-		if above > 0.0:
-			var angle := atan2(above, maxf(south - MapChunk.WALL_THICKNESS / 2.0 - SIGHT_ROOM, 0.0))
-			steepest = maxf(steepest, minf(angle, CameraRig.MOST_TILT if above > MapChunk.WALL_HEIGHT + 0.01 else CameraRig.LOW_WALL_TILT))
+		var tall := above > MapChunk.WALL_HEIGHT + 0.01
+		if above <= 0.0 or not (tall or wall.across):
+			continue
+		# Only the part of the wall south of that width.
+		var length := maxf(b.x - a.x, 0.001)
+		var south := minf(lerpf(a.y, b.y, clampf((-width - a.x) / length, 0.0, 1.0)),
+				lerpf(a.y, b.y, clampf((width - a.x) / length, 0.0, 1.0)))
+		if south < -wall.half:
+			continue
+		if wall.across:
+			var angle := atan2(above, maxf(south - wall.half - SIGHT_ROOM, 0.0))
+			steepest = maxf(steepest, minf(angle, CameraRig.MOST_TILT if tall else CameraRig.LOW_WALL_TILT))
+		else:
+			var angle := atan2(above - SHOULDERS, maxf(south - wall.half, 0.0))
+			steepest = maxf(steepest, minf(angle, CameraRig.LOW_WALL_TILT))
 	return steepest
 
 
@@ -525,12 +538,26 @@ func _find_close_walls(spot: Vector2) -> void:
 		var inside := id == active_building
 		for level in range(active_level, active_level + 1) if inside else range(world.floors_seen(id)):
 			for wall in world.walls_on(id, level) if inside else world.shell_on(id, level):
-				if area.intersects(Rect2(wall.a, Vector2.ZERO).expand(wall.b), true):
-					_close_walls.append({ "a": wall.a, "b": wall.b, "top": level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT })
+				if not area.intersects(Rect2(wall.a, Vector2.ZERO).expand(wall.b), true):
+					continue
+				for piece in MapChunk.wall_pieces(wall):
+					if piece.lintel:
+						continue
+					var a: Vector2 = piece.a
+					var b: Vector2 = piece.b
+					var along := (b - a).normalized().abs()
+					_close_walls.append({
+						"a": a if a.x <= b.x else b,
+						"b": b if a.x <= b.x else a,
+						"top": level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT,
+						"across": along.x >= along.y,
+						# Half its thickness, measured straight up the screen.
+						"half": MapChunk.WALL_THICKNESS / 2.0 / maxf(along.x, 0.05),
+					})
 
 
 ## True outdoors, and on the player's floor of the building they are in.
-func _shows(spot: Vector3) -> bool:
+func shows(spot: Vector3) -> bool:
 	var home := building_at(spot)
 	return home < 0 or (home == active_building and _reveal > 0.5 \
 			and absf(spot.y - player.global_position.y) < HousePlan.FLOOR_HEIGHT * 0.7)
@@ -699,42 +726,50 @@ func _change_level(level: int) -> void:
 
 func _set_level(level: int) -> void:
 	_shown_level = level
-	for material: ShaderMaterial in [walls_material, floors_material]:
+	for material: ShaderMaterial in [walls_material, floors_material, darkness_material]:
 		material.set_shader_parameter("level", float(level))
 	_show_furniture()
 
 
 func _add_furnishing(called: String, picture: Texture2D) -> MeshInstance3D:
-	var material := ShaderMaterial.new()
-	material.shader = FURNITURE_SHADER
-	material.set_shader_parameter("albedo_texture", picture)
 	var drawn := MeshInstance3D.new()
 	drawn.name = called
-	drawn.material_override = material
+	drawn.material_override = _furniture_material(picture)
 	add_child(drawn)
 	return drawn
 
 
-## Shows the furniture of the floor shown, and of the one below while the floor
-## shown is still coming or going.
+static func _furniture_material(picture: Texture2D) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = FURNITURE_SHADER
+	material.set_shader_parameter("albedo_texture", picture)
+	return material
+
+
+## Shows the furniture of the floor shown and those below it, which can be seen
+## where the house does not go up, and of those above while they fade away.
 func _show_furniture() -> void:
 	for level in _furniture.size():
 		for drawn: MeshInstance3D in [_furniture[level], _rugs[level]]:
-			drawn.visible = level == _shown_level or (level == _shown_level - 1 and _level_open < 1.0)
-			drawn.material_override.set_shader_parameter("level_open", _level_open if level == _shown_level and level > 0 else 1.0)
+			var open := 1.0
+			if level > _shown_level:
+				open = 1.0 - _reveal
+			elif level == _shown_level and level > 0:
+				open = _level_open
+			drawn.visible = open > 0.0
+			drawn.material_override.set_shader_parameter("level_open", open)
 
 
 func _set_level_open(amount: float) -> void:
 	_level_open = amount
-	for material: ShaderMaterial in [walls_material, floors_material]:
+	for material: ShaderMaterial in [walls_material, floors_material, darkness_material]:
 		material.set_shader_parameter("level_open", amount)
 	_show_furniture()
 
 
 func _set_active(building: int) -> void:
-	floors_material.set_shader_parameter("active_building", float(building))
-	walls_material.set_shader_parameter("active_building", float(building))
-	darkness_material.set_shader_parameter("active_building", float(building))
+	for material: ShaderMaterial in [floors_material, walls_material, darkness_material] + _closed_materials:
+		material.set_shader_parameter("active_building", float(building))
 	var furniture := world.furniture_of(building) if building >= 0 else null
 	for level in _furniture.size():
 		_furniture[level].mesh = furniture.mesh_of(level) if furniture else null
@@ -744,8 +779,9 @@ func _set_active(building: int) -> void:
 
 func _set_open(amount: float) -> void:
 	_reveal = amount
-	darkness_material.set_shader_parameter("reveal", amount)
-	walls_material.set_shader_parameter("reveal", amount)
+	for material: ShaderMaterial in [walls_material, floors_material, darkness_material]:
+		material.set_shader_parameter("reveal", amount)
+	_show_furniture()
 
 
 ## How open the building the player is in is, from 0 to 1.
