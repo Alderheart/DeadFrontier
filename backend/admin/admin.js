@@ -13,6 +13,9 @@ const WEAPON_TYPES = {
 };
 const PLAYER_HEALTH = 100;
 
+// Goes on the address of every picture (VERSION in the backend's admin.js).
+const VERSION = document.documentElement.dataset.version;
+
 let data = null;
 // Changes not saved yet: { id: { stat: value } }.
 let draft = {};
@@ -176,10 +179,10 @@ function barRow(thing, stat) {
 function picture(listId, thing) {
   if (listId === 'zombies') {
     const walking = make('span', { className: 'zombie' });
-    walking.style.backgroundImage = `url("zombies/${thing.id}.png")`;
+    walking.style.backgroundImage = `url("zombies/${thing.id}.png?v=${VERSION}")`;
     return walking;
   }
-  const icon = make('img', { src: `icons/${thing.id}.png`, alt: '' });
+  const icon = make('img', { src: `icons/${thing.id}.png?v=${VERSION}`, alt: '' });
   icon.addEventListener('error', () => icon.remove());
   return icon;
 }

@@ -13,6 +13,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 
 const FILES = {
   '/': ['index.html', 'text/html; charset=utf-8'],
@@ -22,11 +23,25 @@ const FILES = {
 // A published build has its own copies (deploy/pack.sh). A checkout has the game's.
 const ICON_FOLDERS = ['admin/icons', '../frontend/guns', '../frontend/items'].map((folder) => path.join(__dirname, folder));
 const ZOMBIE_FOLDERS = [path.join(__dirname, 'admin/zombies')];
+// Cloudflare tells browsers to keep scripts, styles and pictures for four hours,
+// whatever we say. So the page, which it leaves alone, asks for them by an address
+// that changes with them: VERSION in index.html stands for this.
+const VERSION = versionOf(path.join(__dirname, 'admin'), ...ICON_FOLDERS);
 const HEADERS = {
   'Cache-Control': 'no-cache',
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff',
 };
+
+function versionOf(...folders) {
+  const hash = crypto.createHash('sha256');
+  for (const folder of folders.filter((one) => fs.existsSync(one))) {
+    for (const file of fs.readdirSync(folder, { recursive: true }).sort()) {
+      if (/\.(js|css|png)$/.test(file)) hash.update(fs.readFileSync(path.join(folder, file)));
+    }
+  }
+  return hash.digest('hex').slice(0, 12);
+}
 
 function send(response, status, body, type) {
   response.writeHead(status, { ...HEADERS, 'Content-Type': type });
@@ -62,7 +77,8 @@ function createAdmin(tuning, readJson) {
       if (pathname === '/api/stats') return sendJson(response, 200, tuning.overview());
       if (Object.hasOwn(FILES, pathname)) {
         const [file, type] = FILES[pathname];
-        return send(response, 200, fs.readFileSync(path.join(__dirname, 'admin', file)), type);
+        const body = fs.readFileSync(path.join(__dirname, 'admin', file));
+        return send(response, 200, pathname === '/' ? body.toString().replaceAll('VERSION', VERSION) : body, type);
       }
       const wanted = pathname.match(/^\/(icons|zombies)\/([a-z0-9_]+\.png)$/);
       const found = wanted && picture(wanted[1] === 'icons' ? ICON_FOLDERS : ZOMBIE_FOLDERS, wanted[2]);
