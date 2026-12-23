@@ -4,6 +4,14 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: Stats changed on the admin site live in the database
+
+This partly replaces "Gun stats come from the backend, with a copy in the game" below. Mark wanted a website with sliders for balancing. It could have written to `guns.json` through a pull request, which keeps every change reviewed, but then each try takes a build and several minutes. So a change goes in SQLite and counts from the next run. The `.json` files still hold what everything starts out with, and the site can go back to it. What Git would have given, a history and a way to undo, the site has itself.
+
+A stat that differs from its file is stored alone, not the whole weapon, so new stats and new numbers in the files still arrive with a build.
+
+The site has no accounts of its own. Cloudflare Access already guards Mark's other sites, and a password of ours would be one more thing to get wrong. It listens on its own port, so that nothing on the game's public address can reach it.
+
 ## 2026-12-23: Low plants are leaning pictures, and nothing bumps into them
 
 A tuft or flower is one flat picture of two triangles. It leans back to face the camera, which always looks north and steeply down, so crossing two pictures as many games do would cost twice as much and show little more. If the camera ever turns, this has to change. All of a chunk's are one mesh.

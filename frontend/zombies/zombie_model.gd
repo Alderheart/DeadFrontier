@@ -59,8 +59,9 @@ func is_walking() -> bool:
 	return _player.assigned_animation == _walk
 
 
-func attack() -> void:
-	_play("attack", 1.0)
+## Claws once every `interval` seconds.
+func attack(interval: float) -> void:
+	_play("attack", _player.get_animation("attack").length / interval)
 
 
 ## Plays the reaction to a hit, stretched to last some seconds. A new hit starts it over.

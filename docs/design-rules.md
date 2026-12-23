@@ -54,6 +54,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - There are fat zombies too, a man and a woman, each with more health than the standard one.
 - There are three ways of walking, and each zombie gets one at random.
 - The animations zombies have are written down in [zombies.md](zombies.md), so that a new type gets them all. Keep it up to date.
+- The backend holds each type's stats, as it does the guns'.
 - They see within one radius, and hear gunshots within another, larger one.
 - They ragdoll when they die, and stop being physics objects once they lie still, to keep the game fast.
 - **A zombie hit with a melee weapon staggers**, with an animation of its own.
@@ -63,7 +64,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 ## Guns
 
 - Weapons come in seven categories, each filling a niche: pistols, melee, shotguns, rifles, SMGs, snipers and machine guns. SMGs, snipers and machine guns start mid-game. The plan, and what is not built yet, is in [weapons.md](weapons.md).
-- The backend holds each gun's stats and serves them to the game: name, type, damage, magazine size, power, accuracy and ammo type.
+- The backend holds each gun's stats and serves them to the game: name, type, damage, magazine size, power, accuracy and ammo type. How fast it fires and reloads and how far it is heard are there too, since the admin site.
 - The guns so far are the M1911 (.45, power 3) and the G19 (9mm, power 2). Magazines are the size of the real ones. The names are for now, and Mark will come back to damage.
 - Power goes from 1 to 10. It is how hard a shot knocks zombies back, and also how big the muzzle flash is and how thick the bullet trail is. The trail varies only slightly: none may look thick.
 - A shot has two parts: a muzzle flash at the gun, and a trail that flies ahead as a short moving line. The trail is not a ray across the screen, and not a physics object.
@@ -86,6 +87,11 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - The admin menu can give the player any item in the game.
 - Touch controls come in styles to experiment with, switched in the admin menu. In **Two sticks**, the right thumb aims with a stick that has two tiers: pushing it aims without firing, and only a push all the way fires. A thin red band in its art shows where. It is about a third bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction. Nothing is drawn for the taps: no hint, and no mark under the finger.
 
+## Admin site
+
+- A website of its own, at zombies-admin.foxxed.dev, for changing the game's attributes. It is not the Admin menu inside the game.
+- It has sliders for all aspects of every weapon, and a place for the stats of every type of zombie. More areas can follow.
+
 ## Size and speed
 
 Mark tuned these by eye. Do not change them as a side effect.
@@ -106,6 +112,7 @@ Mark tuned these by eye. Do not change them as a side effect.
 
 Made while building, and mentioned to Mark, who has not ruled on them:
 
+- Changes on the admin site count once they are saved, and for each player from their next run. Only Mark can sign in.
 - Zombies that hear a shot walk to where it was fired, and chase only once they see the player. Sound goes through walls.
 - Once a zombie is chasing, it never gives up.
 - Water blocks walking, but bullets fly over it. Streams can be waded. Roads and paths cross water as bridges.
