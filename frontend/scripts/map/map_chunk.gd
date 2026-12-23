@@ -11,8 +11,6 @@ const DOOR_TOP := 2.8
 const WALL_LAYER := 9 # world, plus house walls for zombie sight
 ## Water stops the player and zombies, but not bullets.
 const WATER_LAYER := 16
-const TRUNK_COLOR := Color("4a3a2c")
-const CANOPY_COLORS := { "wood": Color("3a5a32"), "park": Color("4a6c38"), "grass": Color("527238"), "yard": Color("4d6e36"), "street": Color("557a3a") }
 const AGENT_RADIUS := 0.6
 ## The navmesh is baked a little past the chunk's edges, then cut back to them,
 ## so neighbouring navmeshes meet edge to edge.
@@ -327,14 +325,15 @@ func _add_land(world: WorldMap, materials: Dictionary) -> void:
 		body.add_child(shape)
 
 
-## Trees: a trunk to hide behind, and a crown that thins out over the player.
+## Trees, built from parts (see TreeKit): a trunk to hide behind, and a crown
+## that thins out over the player.
 func _add_trees(world: WorldMap, materials: Dictionary) -> void:
 	var trees := world.trees_in(chunk)
 	if trees.is_empty():
 		return
-	var trunks := MeshBuilder.new()
-	var crowns := MeshBuilder.new()
-	trunks.color = TRUNK_COLOR
+	var meshes := world.take_tree_meshes(chunk)
+	var trunks: MeshBuilder = meshes[0]
+	var crowns: MeshBuilder = meshes[1]
 	var body := StaticBody3D.new()
 	body.name = "Trees"
 	body.collision_layer = WALL_LAYER
@@ -345,13 +344,6 @@ func _add_trees(world: WorldMap, materials: Dictionary) -> void:
 	cylinder.height = 3.0
 	for tree: Dictionary in trees:
 		var at: Vector2 = tree.at
-		var height: float = tree.height
-		var radius: float = tree.radius
-		trunks.add_box(at - Vector2(WorldMap.TRUNK_RADIUS, 0), at + Vector2(WorldMap.TRUNK_RADIUS, 0), 0.0, height * 0.5, WorldMap.TRUNK_RADIUS * 2.0, Vector2.ZERO, Vector2.ZERO)
-		var rng := RandomNumberGenerator.new()
-		rng.seed = hash(at)
-		crowns.color = CANOPY_COLORS[tree.kind].lightened(rng.randf_range(-0.08, 0.12))
-		_add_crown(crowns, at, radius, height * 0.42, height, rng.randf() * TAU)
 		var shape := CollisionShape3D.new()
 		shape.shape = cylinder
 		shape.position = Vector3(at.x, 1.5, at.y)
@@ -397,24 +389,6 @@ func _add_fences(world: WorldMap) -> void:
 	var material := StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
 	_add_mesh("Fences", boxes.commit(), material, true)
-
-
-## A low-poly crown: two eight-sided cones, joined at the widest ring.
-static func _add_crown(builder: MeshBuilder, at: Vector2, radius: float, bottom: float, top: float, turn: float) -> void:
-	var waist := lerpf(bottom, top, 0.4)
-	var low := Vector3(at.x, bottom, at.y)
-	var high := Vector3(at.x, top, at.y)
-	var ring: Array[Vector3] = []
-	for i in 8:
-		var offset := Vector2.from_angle(turn + TAU * i / 8.0) * radius
-		ring.append(Vector3(at.x + offset.x, waist, at.y + offset.y))
-	for i in 8:
-		var a := ring[i]
-		var b := ring[(i + 1) % 8]
-		var up := (b - a).cross(high - a).normalized()
-		builder.add_triangle(a, b, high, -up if up.y < 0.0 else up, Vector2.ZERO, Vector2.ZERO)
-		var down := (b - a).cross(low - a).normalized()
-		builder.add_triangle(a, low, b, down if down.y < 0.0 else -down, Vector2.ZERO, Vector2.ZERO)
 
 
 static func _add_strip(builder: MeshBuilder, points: PackedVector2Array, half_width: float, height: float) -> void:
