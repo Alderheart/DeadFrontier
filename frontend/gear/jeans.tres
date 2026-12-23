@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="Gear" format=3]
+
+[ext_resource type="Script" path="res://gear/gear.gd" id="1"]
+[ext_resource type="Texture2D" path="res://gear/jeans.png" id="2"]
+
+[resource]
+script = ExtResource("1")
+worn_as = "pants"
+pockets = Array[Rect2i]([Rect2i(0, 0, 2, 2), Rect2i(2, 0, 2, 2)])
+dye = "between"
+colors = Array[Color]([Color(0.6157, 0.7333, 0.8627, 1), Color(0.2471, 0.4, 0.6275, 1), Color(0.1412, 0.2118, 0.3608, 1), Color(0.1412, 0.149, 0.1725, 1)])
+protection = 3.0
+id = "jeans"
+name = "Jeans"
+icon = ExtResource("2")
+cells = Vector2i(2, 3)

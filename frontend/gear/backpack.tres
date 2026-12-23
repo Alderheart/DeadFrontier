@@ -5,9 +5,9 @@
 
 [resource]
 script = ExtResource("1")
+worn_as = "backpack"
+pockets = Array[Rect2i]([Rect2i(0, 0, 5, 5)])
 id = "backpack"
 name = "Backpack"
 icon = ExtResource("2")
 cells = Vector2i(4, 4)
-worn_as = "backpack"
-room = Vector2i(5, 5)

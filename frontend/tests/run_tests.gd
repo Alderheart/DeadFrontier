@@ -16,7 +16,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
-			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_melee", "test_zombie_attack", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
+			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -1769,8 +1769,8 @@ func test_items() -> void:
 		bar.give(thing)
 	var full := player.belongings.all().size()
 	check(bar.give(thing) == Belongings.NOWHERE and bar.give(kind) == Belongings.NOWHERE and player.belongings.all().size() == full, "once everything is full, a gift changes nothing")
-	# Backpack, jacket, shirt and pants, less a pistol; and the four, both hands and two weapons.
-	check(full == 25 + 8 + 2 + 4 - 4 + 1 + 4 + 2 + 2, "every cell got used (%d)" % full)
+	# Backpack, jacket and jeans, less a pistol; and the four, both hands and two weapons.
+	check(full == 25 + 8 + 8 - 4 + 1 + 4 + 2 + 2, "every cell got used (%d)" % full)
 	check(bar.give(load("res://gear/vest.tres")).x == Belongings.slot_for("vest") and player.belongings.worn().size() == 5, "gear is put on when its slot is free")
 	check(Belongings.is_cell(bar.give(thing)), "and brings room")
 	game.free()
@@ -1797,7 +1797,7 @@ func test_vitals() -> void:
 
 	player.use_vitals({}, {})
 	player.take_damage(10.0)
-	check(is_equal_approx(bars.filled("health"), 0.9), "the health bar shows a hit")
+	check(is_equal_approx(bars.filled("health"), 0.904), "the health bar shows a hit, less the 4% that a T-shirt and jeans take off")
 	await frames(60 * 6)
 	check(absf(player.max_thirst - player.thirst - player.thirst_loss / 10.0) < 0.02, "thirst runs down with time")
 	check(absf(player.max_hunger - player.hunger - player.hunger_loss / 10.0) < 0.02, "and so does hunger")
@@ -2174,7 +2174,7 @@ func test_inventory() -> void:
 	touch(1, bar.bag.get_global_rect().get_center(), false)
 	await frames(2)
 	check(bag.is_open() and paused and player.move_stick == Vector2.ZERO, "a second finger on it opens the inventory, pauses and lets go of the stick")
-	check(bag._slots.size() == 4 + 5 + 25 + 8 + 2 + 4, "it has the hotbar, five slots for gear, and the room in what is worn")
+	check(bag._slots.size() == 4 + 5 + 25 + 8 + 8, "it has the hotbar, five slots for gear, and the room in what is worn")
 	carried.add(load("res://gear/vest.tres").duplicate())
 	bag._show_items()
 	await frames(1)
@@ -2212,9 +2212,13 @@ func test_inventory() -> void:
 	await tap.call(middle.call(in_pack.call(2, 4)))
 	check(hammer.turned and carried.find(hammer) == in_pack.call(2, 2), "at the bottom it moves up to have room to stand")
 	var shirt := Belongings.slot_for("shirt")
-	check(not carried.can_move(carried.find(hammer), Vector3i(shirt, 0, 0)), "it does not fit in a shirt")
-	await drop.call(in_pack.call(2, 2), Belongings.cell(Belongings.slot_for("pants"), Vector2i(1, 0)))
-	check(carried.find(hammer).x == Belongings.slot_for("pants") and not hammer.turned, "in the pants, which are one cell high, it lies down by itself")
+	check(not carried.can_move(carried.find(hammer), Vector3i(shirt, 0, 0)), "a T-shirt has no room")
+	var pants := Belongings.slot_for("pants")
+	var jeans := carried.gear_in(pants)
+	check(jeans.cells_of_room().all(func(c: Vector2i) -> bool: return not carried.fits(Belongings.cell(pants, c), hammer, false) and not carried.fits(Belongings.cell(pants, c), hammer, true)), "nor does it fit in jeans, whose pockets are 2x2")
+	check(jeans.cells_of_room().filter(func(c: Vector2i) -> bool: return carried.fits(Belongings.cell(pants, c), pistol)).size() == 2, "a pistol fits in each pocket, but not across the two")
+	await drop.call(in_pack.call(2, 2), Belongings.cell(Belongings.slot_for("jacket"), Vector2i(1, 0)))
+	check(carried.find(hammer).x == Belongings.slot_for("jacket") and not hammer.turned, "in the jacket, which is two cells high, it lies down by itself")
 	await tap.call(middle.call(carried.find(hammer)))
 	check(not hammer.turned and bag._words.text.contains("no room"), "and there is no room to turn it there")
 
@@ -2707,6 +2711,8 @@ func test_zombie_stats() -> void:
 	var player: Player = game.player
 	player.max_health = 1000.0
 	player.health = 1000.0
+	for kind in Belongings.GEAR: # what is worn would take something off
+		player.belongings.slots[Belongings.slot_for(kind)] = null
 	var man := dummy(game, player.global_position + Vector3(3.0, 0, 0))
 	man.take_damage(5.0)
 	var served := ServedStats.new()
@@ -3021,7 +3027,7 @@ func test_zombie_attack() -> void:
 	check(player.health == 1000.0 and man._attack == Zombie.Attack.WINDUP, "being close to it does not hurt yet")
 	player.sprint_held = true
 	await frames(18)
-	check(player.health == 1000.0 - type.damage, "the strike does, once")
+	check(is_equal_approx(player.health, 1000.0 - type.damage * 0.96), "the strike does, once, less the 4% that a T-shirt and jeans take off")
 	check(player.is_staggered() and player.global_position.z > here.z + 0.1, "it staggers the player, and pushes them back (%.2f m)" % (player.global_position.z - here.z))
 	check(player.model._joints.jolt.length() > 0.3, "whose body shows it")
 	var ammo := player.ammo
@@ -3103,6 +3109,52 @@ func test_zombie_attack() -> void:
 		var light: ZombieType = types[pair[1]]
 		check(heavy.attack_interval > light.attack_interval and heavy.damage > light.damage and heavy.stagger > light.stagger,
 			"a %s attacks slower and harder than a %s" % [heavy.name.to_lower(), light.name.to_lower()])
+	game.free()
+
+
+func test_gear_stats() -> void:
+	var listed: Array = JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../backend/gear.json")))
+	var ids := []
+	for stats: Dictionary in listed:
+		ids.append(stats.id)
+		var gear := load("res://gear/%s.tres" % stats.id) as Gear
+		check(gear != null and gear.name == stats.name and gear.worn_as == stats.type and gear.protection == stats.protection, "the backend's %s is the same in the game" % stats.id)
+	for item in Item.all():
+		if item is Gear:
+			check(ids.has(item.id), "the game's %s is in the backend" % item.id)
+
+	# Each pocket is 2x2 and apart from the others, so two never hold one thing.
+	for pair: Array in [["jeans", 2], ["cargo_pants", 4], ["tshirt", 0]]:
+		var gear: Gear = load("res://gear/%s.tres" % pair[0])
+		check(gear.pockets.size() == pair[1] and gear.pockets.all(func(p: Rect2i) -> bool: return p.size == Vector2i(2, 2)), "%s have %d pockets of 2x2" % [gear.name, pair[1]])
+		check(not gear.cells_of_room().any(func(c: Vector2i) -> bool: return gear.encloses(c, Vector2i(3, 1)) or gear.encloses(c, Vector2i(1, 3))), "which do not connect")
+
+	var game := await new_game()
+	var player: Player = game.player
+	check(player.belongings.protection() == 4.0, "a T-shirt and jeans take off 4%")
+	player.belongings.slots[Belongings.slot_for("pants")] = null
+	check(player.belongings.protection() == 1.0, "and the T-shirt alone 1%")
+
+	# Colors.
+	var seen := {}
+	for i in 40:
+		var shirt: Gear = player._new_item(load("res://gear/tshirt.tres"))
+		seen[shirt.tint] = true
+		var jeans: Gear = player._new_item(load("res://gear/jeans.tres"))
+		check(jeans.tint.b >= jeans.tint.g and jeans.tint.g >= jeans.tint.r * 0.99, "jeans are blue to black (%s)" % jeans.tint.to_html(false))
+		var cargo: Gear = player._new_item(load("res://gear/cargo_pants.tres"))
+		check(cargo.tint.s < 0.35 and cargo.tint.v < 0.55, "cargo pants are dark green, gray or black (%s)" % cargo.tint.to_html(false))
+	check(seen.size() > 30, "T-shirts come in many colors")
+	check(load("res://gear/tshirt.tres").tint == Color.WHITE, "and the original stays undyed")
+	var worn: Gear = player.belongings.gear_in(Belongings.slot_for("shirt"))
+	check(player.belongings.outfit()["shirt"] == {"look": "tshirt", "tint": worn.tint}, "the outfit names what is worn, and its color")
+
+	var served := ServedStats.new()
+	game.add_child(served)
+	served.loaded.connect(player.refresh_gun)
+	served.read('{"gear": [{"id": "tshirt", "protection": 5}]}')
+	check(player.belongings.protection() == 5.0, "what is worn takes the backend's stats")
+	ServedStats._by_id = {}
 	game.free()
 
 
