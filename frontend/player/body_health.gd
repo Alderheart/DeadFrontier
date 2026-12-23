@@ -1,7 +1,8 @@
 class_name BodyHealth
 extends RefCounted
 ## The health of each part of the player's body. A hit lands on one part, by chance.
-## Without the head or the torso the player dies; the limbs can run out without harm.
+## Without the head or the torso the player dies; without arms
+## or legs only some things get harder.
 ##
 ## It knows nothing of the screen, so that a server can use it as it is.
 
@@ -14,6 +15,8 @@ const VITAL_PARTS: Array[String] = ["head", "torso"]
 ## a backend, backend/vitals.json sets these.
 var most := {"head": 25.0, "torso": 50.0, "arms": 30.0, "legs": 35.0}
 var hit_chance := {"head": 10.0, "torso": 40.0, "arms": 35.0, "legs": 15.0}
+## What gets worse once a limb has nothing left: ability -> by how many percent.
+var loses := {"arms": {"melee_damage": 75.0, "swing_speed": 50.0, "accuracy": 50.0}, "legs": {"move_speed": 50.0, "sprint": 100.0}}
 var left := most.duplicate()
 ## Decides where hits land. A test or a server can seed it.
 var random := RandomNumberGenerator.new()
@@ -42,12 +45,23 @@ func resize(amount: float) -> void:
 		left[part] = minf(left[part], most[part])
 
 
-## Takes the backend's numbers: { part: { "max", "hit_chance" } }. Anything missing stays.
+## Takes the backend's numbers: { part: { "max", "hit_chance", "loses" } }. Anything missing stays.
 func use_rules(rules: Dictionary) -> void:
 	for part in PARTS:
 		if rules.get(part) is Dictionary:
 			most[part] = rules[part].get("max", most[part])
 			hit_chance[part] = rules[part].get("hit_chance", hit_chance[part])
+			if rules[part].get("loses") is Dictionary:
+				loses[part] = rules[part].loses
+
+
+## How much of an ability is left, as a share: 1 with the limbs it needs, see `loses`.
+func keeps(ability: String) -> float:
+	var share := 1.0
+	for part: String in loses:
+		if left[part] <= 0.0:
+			share *= 1.0 - loses[part].get(ability, 0.0) / 100.0
+	return share
 
 
 ## Starts from what was saved, or in full health without that or after a death.
