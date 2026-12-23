@@ -15,7 +15,7 @@ func _run() -> void:
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
-			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
+			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
 			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_melee", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
@@ -2281,6 +2281,51 @@ func test_touch() -> void:
 	touch(0, button, false)
 	await frames(2)
 	check(pressed[0] == 1, "tapping New run works")
+	game.free()
+
+
+func test_aim_line() -> void:
+	var game := await new_game()
+	var player: Player = game.player
+	player.touch_mode = true
+	var zombie := keep_one_zombie(game)
+	zombie.set_physics_process(false)
+	zombie.max_health = 1.0e6
+	zombie.health = zombie.max_health
+	player.global_position = Vector3.ZERO # the middle has no crates in the way
+	zombie.global_position = Vector3(0, 0, -3)
+	var line: AimLine = player._aim_line
+	var tip := func() -> Vector3: return line.global_transform * Vector3(0, 0, -1)
+	await frames(3)
+	check(not line.visible, "no line without a thumb on the aim stick")
+	player.aim_stick = Vector2.UP * 0.5
+	await frames(2)
+	check(line.visible and player.ammo == player.gun.magazine_size, "aiming shows a line and does not fire")
+	check(absf(tip.call().z + 3.0) < 0.7 and absf(tip.call().x) < 0.1, "it stops at the zombie aimed at (%s)" % tip.call())
+	zombie.hide()
+	game.town._hide_timer = 10.0 # or the town shows it again
+	await frames(2)
+	check(tip.call().z < -4.0, "but not at one that is hidden, which would give it away (%s)" % tip.call())
+	zombie.show()
+	player.aim_stick = Vector2.UP
+	await frames(2)
+	check(not line.visible and player.ammo < player.gun.magazine_size, "firing hides it")
+	player.aim_stick = Vector2.RIGHT * 0.5
+	await frames(2)
+	var way: Vector3 = tip.call() - line.global_position
+	check(line.visible and way.normalized().x > 0.99, "easing off shows it again, the way the stick points")
+	player.hold(1)
+	await frames(2)
+	check(not line.visible, "an empty hand has no line")
+	player.hold(0)
+	await frames(2)
+	player.aim_stick = Vector2.ZERO
+	await frames(2)
+	check(not line.visible, "letting go hides it")
+	player.aim_stick = Vector2.UP * 0.5
+	await frames(2)
+	player.take_damage(1.0e6)
+	check(not line.visible, "and so does dying")
 	game.free()
 
 

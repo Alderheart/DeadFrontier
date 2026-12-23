@@ -130,6 +130,7 @@ var _cooldown := 0.0
 var _reload_left := 0.0
 var _trails: Array[BulletTrail] = []
 var _next_trail := 0
+var _aim_line := AimLine.new()
 var _tap_spot := Vector2.ZERO
 var _tap_left := 0.0
 var _tap_waiting := false
@@ -156,6 +157,8 @@ func _ready() -> void:
 		trail.hide()
 		_trails.append(trail)
 		add_child(trail)
+	_aim_line.hide()
+	add_child(_aim_line)
 	model.walk_speed = speed
 	model.run_speed = speed * sprint_boost
 
@@ -238,6 +241,7 @@ func _physics_process(delta: float) -> void:
 	if held is MeleeWeapon:
 		_update_swing(held, firing, delta)
 	_was_firing = firing
+	_update_aim_line(firing)
 
 
 ## Shoots once at a spot on the screen, even if the finger is already gone by the
@@ -388,10 +392,7 @@ func _aim_along(direction: Vector3) -> void:
 
 func shoot() -> void:
 	var from := global_position + Vector3.UP * MUZZLE_HEIGHT
-	var to := from - global_basis.z * RANGE
-	var uphill := _zombie_on_stairs()
-	if uphill:
-		to = from + (uphill.global_position + Vector3.UP * MUZZLE_HEIGHT - from).normalized() * RANGE
+	var to := _aimed_to(from)
 	# Only sideways: up or down would not show from above.
 	to = from + (to - from).rotated(Vector3.UP, gun.stray())
 	var query := PhysicsRayQueryParameters3D.create(from, to, HIT_MASK)
@@ -410,6 +411,32 @@ func shoot() -> void:
 	_next_trail = (_next_trail + 1) % TRAIL_COUNT
 	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
 		zombie.hear_gunshot(global_position, gun.hearing_range)
+
+
+## Where a shot from there flies to if nothing is in the way and it does not stray.
+func _aimed_to(from: Vector3) -> Vector3:
+	var uphill := _zombie_on_stairs()
+	if uphill:
+		return from + (uphill.global_position + Vector3.UP * MUZZLE_HEIGHT - from).normalized() * RANGE
+	return from - global_basis.z * RANGE
+
+
+## Shows where the gun points while the aim stick is pushed, but not far enough to fire.
+func _update_aim_line(firing: bool) -> void:
+	if firing or not touch_mode or aim_stick == Vector2.ZERO or not holding_gun or not can_fire:
+		_aim_line.hide()
+		return
+	var from := global_position + Vector3.UP * MUZZLE_HEIGHT
+	var to := _aimed_to(from)
+	var query := PhysicsRayQueryParameters3D.create(from, to, HIT_MASK)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	while hit and hit.collider is Zombie and not hit.collider.visible:
+		# Stopping there would give away a zombie hidden in a dark building.
+		query.exclude += [hit.rid]
+		hit = get_world_3d().direct_space_state.intersect_ray(query)
+	if hit:
+		to = hit.position
+	_aim_line.point(from.move_toward(to, MUZZLE_REACH), to)
 
 
 ## Winds up, strikes and recovers, one swing at a time. Holding the button down
@@ -539,6 +566,7 @@ func take_damage(amount: float) -> void:
 		set_physics_process(false)
 		_end_swing()
 		muzzle_flash.hide()
+		_aim_line.hide()
 		var way := _way_to_fall()
 		model.die(way.x, way.y)
 		died.emit()
