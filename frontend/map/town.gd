@@ -37,6 +37,8 @@ const RETRY_TIME := 5.0
 const MAX_FAILURES := 3
 const WALLS_SHADER := preload("res://map/houses/building_walls.gdshader")
 const FLOOR_SHADER := preload("res://map/houses/building_floor.gdshader")
+const ROOF_SHADER := preload("res://map/houses/roof.gdshader")
+const ROOF_TILES := preload("res://map/houses/roof_tiles.png")
 const DARKNESS_SHADER := preload("res://map/houses/building_darkness.gdshader")
 ## A chunk was built, or taken down when the player moved away.
 signal chunk_built(chunk: Vector2i)
@@ -74,6 +76,7 @@ var active_building := -1
 var active_level := 0
 var walls_material := ShaderMaterial.new()
 var floors_material := ShaderMaterial.new()
+var roofs_material := ShaderMaterial.new()
 var crown_material := ShaderMaterial.new()
 var darkness_material := ShaderMaterial.new()
 var street_objects_material := ShaderMaterial.new()
@@ -134,6 +137,8 @@ func _ready() -> void:
 	nav_map = nav_maps[0]
 	walls_material.shader = WALLS_SHADER
 	floors_material.shader = FLOOR_SHADER
+	roofs_material.shader = ROOF_SHADER
+	roofs_material.set_shader_parameter("tiles", ROOF_TILES)
 	darkness_material.shader = DARKNESS_SHADER
 	_set_active(-1)
 	_set_level(0)
@@ -182,7 +187,7 @@ func _ready() -> void:
 	plants.set_shader_parameter("average", _average_light(GRASS))
 	var road_paint := ShaderMaterial.new()
 	road_paint.shader = ROAD_PAINT_SHADER
-	_materials = { "walls": walls_material, "darkness": darkness_material, "floors": floors_material, "asphalt": asphalt, "paving": paving,
+	_materials = { "walls": walls_material, "darkness": darkness_material, "floors": floors_material, "roofs": roofs_material, "asphalt": asphalt, "paving": paving,
 			"land": land, "water": water, "trunk": trunk, "crown": crown_material, "sidewalk": sidewalk, "driveway": driveway,
 			"street_objects": street_objects_material, "cars": cars_material, "road_paint": road_paint, "plants": plants,
 			"furniture": _closed_materials[0], "rugs": _closed_materials[1] }
@@ -726,7 +731,7 @@ func _change_level(level: int) -> void:
 
 func _set_level(level: int) -> void:
 	_shown_level = level
-	for material: ShaderMaterial in [walls_material, floors_material, darkness_material]:
+	for material: ShaderMaterial in [walls_material, floors_material, roofs_material, darkness_material]:
 		material.set_shader_parameter("level", float(level))
 	_show_furniture()
 
@@ -762,13 +767,13 @@ func _show_furniture() -> void:
 
 func _set_level_open(amount: float) -> void:
 	_level_open = amount
-	for material: ShaderMaterial in [walls_material, floors_material, darkness_material]:
+	for material: ShaderMaterial in [walls_material, floors_material, roofs_material, darkness_material]:
 		material.set_shader_parameter("level_open", amount)
 	_show_furniture()
 
 
 func _set_active(building: int) -> void:
-	for material: ShaderMaterial in [floors_material, walls_material, darkness_material] + _closed_materials:
+	for material: ShaderMaterial in [floors_material, walls_material, roofs_material, darkness_material] + _closed_materials:
 		material.set_shader_parameter("active_building", float(building))
 	var furniture := world.furniture_of(building) if building >= 0 else null
 	for level in _furniture.size():
@@ -779,7 +784,7 @@ func _set_active(building: int) -> void:
 
 func _set_open(amount: float) -> void:
 	_reveal = amount
-	for material: ShaderMaterial in [walls_material, floors_material, darkness_material]:
+	for material: ShaderMaterial in [walls_material, floors_material, roofs_material, darkness_material]:
 		material.set_shader_parameter("reveal", amount)
 	_show_furniture()
 
