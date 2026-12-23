@@ -113,7 +113,7 @@ Generated files; change the script, not the output:
 | `make_cars.gd`, with `model_sculptor.gd` | `map/street/cars.glb` and its `.png`. Bodywork is grey with half its alpha, which `car.gdshader` tints with each car's color |
 | `make_furniture.gd`, with `model_sculptor.gd` | `map/houses/furniture.glb` and its `.png`. Cloth is painted pale and tinted in the game |
 | `make_textures.gd` | `textures/*.png` |
-| `make_controls.gd` | `ui/*.png`, the sticks, sprint button and tap marks |
+| `make_controls.gd` | `ui/*.png`, the sticks and sprint button |
 
 Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/README.md), which is Python and not part of the game. Its `styles.py` holds the one look and the colors all guns share. The steel and wood colors match the characters' in `make_characters.gd`.
 

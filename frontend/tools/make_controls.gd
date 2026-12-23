@@ -34,31 +34,6 @@ const RUNNER: Array[String] = [
 	"###........###....",
 	"............##....",
 ]
-## "o" is the dark gap between two fingers, "r" the marks of the tap.
-const HAND: Array[String] = [
-	".....r..........",
-	"r....r....r.....",
-	".r.......r......",
-	"................",
-	"....###.........",
-	"....###.........",
-	"....###.........",
-	"....###.........",
-	"....###.........",
-	"....###oo.......",
-	"....###o##oo....",
-	"....###o##o##oo.",
-	"#...###o##o##o##",
-	"##..###o##o##o##",
-	"###o############",
-	".##o############",
-	".###############",
-	"..##############",
-	"..#############.",
-	"...############.",
-	"....##########..",
-	"....##########..",
-]
 
 
 func _init() -> void:
@@ -101,18 +76,6 @@ func _init() -> void:
 	_stamp(sprint, RUNNER, YELLOW)
 	_outline(sprint, [YELLOW])
 	_save("sprint", sprint)
-
-	var tap := _canvas(36)
-	_paint(tap, ICON, func(at: Vector2) -> bool:
-		var out := _octagon(at)
-		return out > 14.0 and out < 16.0 and minf(absf(at.x), absf(at.y)) > 4.0)
-	_outline(tap, [ICON])
-	_save("tap_mark", tap)
-
-	var hint := _canvas(26)
-	_stamp(hint, HAND, ICON)
-	_outline(hint, [ICON, RED])
-	_save("tap_hint", hint)
 	quit()
 
 
@@ -211,10 +174,8 @@ func _stamp(image: Image, rows: Array[String], color: Color) -> void:
 	var corner := (image.get_size() - Vector2i(rows[0].length(), rows.size())) / 2
 	for y in rows.size():
 		for x in rows[y].length():
-			match rows[y][x]:
-				"#": image.set_pixelv(corner + Vector2i(x, y), color)
-				"o": image.set_pixelv(corner + Vector2i(x, y), OUTLINE)
-				"r": image.set_pixelv(corner + Vector2i(x, y), RED)
+			if rows[y][x] == "#":
+				image.set_pixelv(corner + Vector2i(x, y), color)
 
 
 ## A dark line around everything painted in the given colours.
