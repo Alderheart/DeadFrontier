@@ -7,11 +7,21 @@ class_name Wire
 
 ## From the phone. HELLO is first: { "build", "key", "look" }, where the key says that
 ## a new connection is the same person coming back. MOVED is a Pose, and LOOK changes
-## how the player looks: { "body", "hand", "size", "outfit" }.
-enum FromPhone { HELLO, MOVED, LOOK }
-## From the server. WELCOME: { "id" }. OTHERS: the time and everyone else's Pose.
+## how the player looks: { "body", "hand", "size", "outfit" }. The phone says what its
+## player's attacks hit, as only it knows what they saw, and the server checks that they
+## can have. SHOT: { "gun", "to", "zombie", "at" }, the last two only for a hit. BLOW:
+## { "weapon", "keeps", "hits": [{ "zombie", "at" }] }. CLEAR is the admin menu's.
+enum FromPhone { HELLO, MOVED, LOOK, SHOT, BLOW, CLEAR }
+## From the server. WELCOME: { "id", "risen" }, where bodies that got up had been lying. OTHERS: the time and everyone else's Pose.
 ## LOOKS: { "id", "look" }. LEFT: { "id" }. PUT_BACK: where the player really is.
-enum FromServer { WELCOME, OTHERS, LOOKS, LEFT, PUT_BACK }
+## ZOMBIE: { "id", "at", "kind", "walk", "pace", "luck", "rises", "turn" }, one that comes
+## near. ZOMBIES: the time and the ZombieState of those that did something. GONE: { "id" },
+## no longer near. DIED: { "id", "push", "at" }. RISEN: { "at" }. HURT: { "damage" } and
+## STAGGERED: { "seconds", "push" }, what a zombie did to the player. SHOTS: { "id", "to",
+## "power", "reach", "hit" } and BLOWS: { "id", "weapon", "hits": [{ "at", "away" }] },
+## someone else's attacks. WATCH: { "id" }, who the dead player sees now. OVER: { "next",
+## "same_map" }, all are dead, and this is the game they go on to.
+enum FromServer { WELCOME, OTHERS, LOOKS, LEFT, PUT_BACK, ZOMBIE, ZOMBIES, GONE, DIED, RISEN, HURT, STAGGERED, SHOTS, BLOWS, WATCH, OVER }
 
 ## Times a second that phones and server tell each other who is where.
 const RATE := 20.0
@@ -24,11 +34,13 @@ const CLOSE_NONSENSE := 4004
 const MAX_BYTES := 4096
 const BUILD_FILE := "res://online/build.txt"
 const POSE_BYTES := 16
+const ZOMBIE_BYTES := 17
 
 
 ## Where someone is and what their body is doing.
 class Pose:
-	enum { AIMING = 1, TRACKING = 2, DEAD = 4 }
+	## PAUSED is someone alone in the game with a menu open.
+	enum { AIMING = 1, TRACKING = 2, DEAD = 4, PAUSED = 8 }
 	var at := Vector3.ZERO
 	## Which way they face, in radians.
 	var turn := 0.0
@@ -38,6 +50,20 @@ class Pose:
 
 	func has(flag: int) -> bool:
 		return flags & flag != 0
+
+
+## The same for a zombie.
+class ZombieState:
+	var at := Vector3.ZERO
+	var turn := 0.0
+	var act := Zombie.Act.IDLE
+	## Tells two of the same act in a row apart.
+	var count := 0
+	## How long the act takes, for one with an end.
+	var seconds := 0.0
+	var state := Zombie.State.IDLE
+	## Overhead: see ZombiePuppet.MARKS.
+	var mark := 0
 
 
 ## Says which build of the game this is. Two builds may put walls in different places, so
@@ -94,3 +120,38 @@ static func get_pose(from: StreamPeerBuffer) -> Pose:
 	var swing := from.get_u8()
 	pose.swing = -1.0 if swing == 0 else (swing - 1) / 254.0 * 3.0
 	return pose
+
+
+static func put_zombie(out: StreamPeerBuffer, zombie: Zombie) -> void:
+	put_place(out, zombie.global_position)
+	out.put_16(roundi(wrapf(zombie.global_rotation.y, -PI, PI) / PI * 32767.0))
+	out.put_u8(zombie.act | (zombie.act_count % 16) << 4)
+	out.put_u8(clampi(roundi(zombie.act_time * 50.0), 0, 255))
+	var mark := maxi(ZombiePuppet.MARKS.find(zombie.alert_mark.text), 0) if zombie.alert_mark.visible else 0
+	out.put_u8(zombie.state | mark << 4)
+
+
+static func get_zombie(from: StreamPeerBuffer) -> ZombieState:
+	var found := ZombieState.new()
+	found.at = get_place(from)
+	found.turn = from.get_16() / 32767.0 * PI
+	var doing := from.get_u8()
+	found.act = (doing & 15) as Zombie.Act
+	found.count = doing >> 4
+	found.seconds = from.get_u8() / 50.0
+	var state := from.get_u8()
+	found.state = (state & 15) as Zombie.State
+	found.mark = mini(state >> 4, ZombiePuppet.MARKS.size() - 1)
+	return found
+
+
+## A place as JSON has it.
+static func list(at: Vector3) -> Array:
+	return [snappedf(at.x, 0.001), snappedf(at.y, 0.001), snappedf(at.z, 0.001)]
+
+
+## And back. INF when it is not one.
+static func place(sent: Variant) -> Vector3:
+	if sent is Array and sent.size() == 3 and sent.all(func(n: Variant) -> bool: return n is float and absf(n) < 1e6):
+		return Vector3(sent[0], sent[1], sent[2])
+	return Vector3.INF

@@ -31,6 +31,21 @@ var admin: AdminMenu
 ## The backend's game this is, or empty when the player is on their own.
 var game_id := ""
 
+## The connection to the game server, which runs the zombies, or null for a player on
+## their own.
+var link: GameLink
+## Who the dead player sees, or null.
+var _watched: OtherPlayer
+## True once everyone in the game is dead, or the player was alone in it.
+var _over := false
+
+## How long the start of a run waits for the game server, in seconds. It may have to start,
+## but does so while the map loads.
+const JOINING_TIME := 10.0
+## The dead need not wait for the server's word longer than this, in seconds, if there is
+## nobody to watch.
+const OVER_AFTER := 40.0
+
 signal map_ready
 
 @onready var town: Town = $Town
@@ -100,6 +115,12 @@ func _ready() -> void:
 	elif town.world == null:
 		world.begin_run(run_seed)
 		town.open(world)
+	if not game_id.is_empty():
+		link = GameLink.new()
+		link.name = "GameLink"
+		link.said.connect(hud.show_message)
+		add_child(link)
+		link.open(game_id, player)
 	var start := world.start_near(Vector2.ZERO)
 	await town.build_around(start)
 	town.player = player
@@ -112,6 +133,12 @@ func _ready() -> void:
 	camera_rig.global_position = player.position
 	camera_rig.town = town
 	await record.begin()
+	if link and not link.is_open():
+		hud.show_message("Joining the game...")
+		if await link.join(JOINING_TIME):
+			hud.show_message("")
+		else:
+			_drop_link()
 	player.set_physics_process(true)
 	player.died.connect(_on_player_died)
 	hud.restart_pressed.connect(restart)
@@ -127,18 +154,78 @@ func _ready() -> void:
 	horde.place = self
 	horde.view_shift = camera_rig.view_shift
 	add_child(horde)
+	if link:
+		play_online()
 	horde.begin()
 	if not player.touch_mode:
 		hud.key_help.show()
 		get_tree().create_timer(20.0).timeout.connect(hud.key_help.hide)
 	started = true
-	if not game_id.is_empty():
-		var link := GameLink.new()
-		link.name = "GameLink"
-		link.said.connect(hud.show_message)
-		add_child(link)
-		link.open(game_id, player)
 	map_ready.emit()
+
+
+## From now on the zombies are the game server's.
+func play_online() -> void:
+	horde.only_bodies = true
+	link.others_changed.connect(_on_others_changed)
+	link.held.connect(_on_held)
+	link.gave_up.connect(_go_alone)
+	link.watching.connect(_watch)
+	link.ended.connect(_on_everyone_died)
+	link.start(horde)
+
+
+func _drop_link() -> void:
+	link.close()
+	link.queue_free()
+	link = null
+
+
+## The game server is gone for good, so the zombies are this phone's.
+func _go_alone() -> void:
+	_drop_link()
+	_watch(null)
+	horde.take_over()
+	_fit_screen()
+	if state == State.DEAD:
+		_show_game_over()
+
+
+func _on_held() -> void:
+	if link.holding:
+		hud.show_message("Waiting for the connection...")
+	elif state == State.PLAYING:
+		hud.show_message("")
+	_fit_screen()
+
+
+func _on_others_changed() -> void:
+	if _watched and not link.others.values().has(_watched):
+		_watch(null)
+	_fit_screen()
+
+
+## Shows what someone else sees, or the player's own surroundings again.
+func _watch(other: OtherPlayer) -> void:
+	_watched = other
+	var seen: Node3D = other if other else player
+	town.player = seen
+	blood.player = seen
+	camera_rig.target = seen
+	hud.get_node("Minimap").player = seen
+	if other:
+		hud.show_message("You died. You see what a friend sees until everyone is dead.")
+
+
+## Everyone goes on to the same game. Someone who came once it was over does so at once.
+func _on_everyone_died(next: Dictionary) -> void:
+	ServedGame.go_on_to(next)
+	if state == State.DEAD:
+		_show_game_over()
+	elif not _restarting:
+		_restarting = true
+		get_tree().paused = false
+		get_tree().reload_current_scene.call_deferred()
 
 
 func _random_seed() -> int:
@@ -199,6 +286,7 @@ func _page_has(key: String) -> bool:
 ## Starts a new run at a place picked in the admin menu.
 func _go_to(lat: float, lon: float, _place: String) -> void:
 	next_place = Vector2(lat, lon)
+	ServedGame.go_on_to({})
 	if OS.has_feature("web"):
 		# So a page reload comes back to the same place.
 		JavaScriptBridge.eval("""(() => {
@@ -213,7 +301,10 @@ func _go_to(lat: float, lon: float, _place: String) -> void:
 
 
 func _clear_zombies() -> void:
-	horde.clear()
+	if link:
+		link.clear_zombies()
+	else:
+		horde.clear()
 
 
 func _give_item(item: Item) -> void:
@@ -246,7 +337,7 @@ func _try_interaction(make: Callable) -> void:
 
 ## The game goes on, with the player's hands full.
 func _on_interaction_toggled(open: bool) -> void:
-	player.busy = open
+	_fit_screen()
 	touch.enabled = not open and state != State.DEAD
 	# What the panel covers, or what cannot be used meanwhile.
 	for part: Control in [hud.gun_panel, hud.hotbar, hud.key_help]:
@@ -287,7 +378,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func restart() -> void:
-	if state == State.DEAD and not _restarting:
+	if state == State.DEAD and not _restarting and (link == null or _over):
 		_restarting = true
 		get_tree().reload_current_scene()
 
@@ -298,7 +389,11 @@ func restart() -> void:
 func _fit_screen() -> void:
 	var window := get_window()
 	var upright := player.touch_mode and window.size.y > window.size.x
-	get_tree().paused = upright or (settings != null and settings.is_open()) or hud.inventory.is_open()
+	var in_menu := upright or (settings != null and settings.is_open()) or hud.inventory.is_open()
+	# With others there, the game goes on around someone in a menu.
+	var together := link != null and not link.others.is_empty()
+	get_tree().paused = (in_menu and not together) or (link != null and link.holding)
+	player.busy = in_menu or (interactions != null and interactions.is_open())
 	hud.turn_phone.visible = upright
 	# In the middle of what the sidebars leave free.
 	var free := 1.0 - settings.covered() / touch.size.x if settings else 1.0
@@ -319,5 +414,19 @@ func _on_player_died() -> void:
 	ServedGame.leave_page()
 	interactions.close()
 	touch.enabled = false
+	if link == null:
+		_show_game_over()
+		return
+	# The server says when everyone is dead, or who to watch until then.
+	await get_tree().create_timer(OVER_AFTER, false).timeout
+	if _watched == null:
+		_show_game_over()
+
+
+func _show_game_over() -> void:
+	if _over:
+		return
+	_over = true
+	hud.show_message("")
 	# Let the body hit the ground first. R restarts at once, for the impatient.
 	get_tree().create_timer(PlayerModel.DYING_TIME, false).timeout.connect(hud.show_game_over.bind(run_seed))

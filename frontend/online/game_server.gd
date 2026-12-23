@@ -4,9 +4,10 @@ extends Node3D
 ## a process like this for each game that someone is in (backend/rooms.js), and it ends
 ## itself when everyone has left.
 ##
-## For now it knows where the players are. It builds the same streets as their phones,
-## around all of them, and refuses moves that are too fast or go through a wall.
-## Zombies, items and health still are each phone's own: see docs/multiplayer.md.
+## It knows where the players are, builds the same streets as their phones around all of
+## them, and refuses moves that are too fast or go through a wall. It runs the zombies
+## (ServerCombat), and notices when everyone is dead. Items and health still are each
+## phone's own: see docs/multiplayer.md.
 
 ## Which game to run. The backend's address is in Backend.VARIABLE.
 const GAME_VARIABLE := "DEAD_FRONTIER_GAME"
@@ -17,6 +18,10 @@ const STEPS_PER_SECOND := 30
 const CLOSE_AFTER := 60.0
 ## A phone sends many times a second, so one this quiet is gone or asleep.
 const SILENCE := 20.0
+## The same before the first word of where they are, as a slow phone first builds its streets.
+const LOADING := 90.0
+## The run goes on this long for someone alive whose connection was lost.
+const COMES_BACK := 30.0
 ## Only so that a stranger cannot fill the server. Mark has not said how big a group is.
 const MAX_PLAYERS := 8
 ## Meters a second. Sprinting is 8.6, and hits push a little.
@@ -27,7 +32,8 @@ const MOST_AT_ONCE := 5.0
 ## Corners are cut a little between two messages, so the way may end this far off.
 const SLACK := 0.35
 const MAX_SLIDES := 4
-## What stops a player: walls, water and fences. Zombies are not here yet.
+## What stops a player: walls, water and fences. Zombies do too, but only on the phone,
+## where they are seen a moment later.
 const SOLID := 0b10001
 const MAX_COORDINATE := 1e6
 
@@ -40,12 +46,27 @@ class Guest:
 	var look := {}
 	## Null until they have said where they are.
 	var pose: Wire.Pose
-	var body: CharacterBody3D
+	var body: StandIn
 	## Meters they may still move.
 	var allowance := 0.0
 	var silent := 0.0
 	## Counts how often they were put back. Moves sent before they knew of it are ignored.
 	var put_back := 0
+	## Zombies their phone knows of: number -> [what was last said, when].
+	var zombies := {}
+	## Seconds of attacks they may still make.
+	var attack_time := 0.0
+	## Who they look at, being dead.
+	var watched: Guest
+
+	func is_alive() -> bool:
+		return body != null and body.alive
+
+	## Where what they see is seen from, or INF.
+	func seen_from() -> Vector3:
+		if watched and watched.body:
+			return watched.body.global_position
+		return body.global_position if body else Vector3.INF
 
 	func send(message: PackedByteArray) -> void:
 		if socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
@@ -56,7 +77,14 @@ var guests: Array[Guest] = []
 var port := 0
 ## True once the streets are being built, and so moves can be checked for walls.
 var has_world := false
+var combat: ServerCombat
+## The game everyone goes on to once all are dead: { "next", "same_map" }.
+var ended := {}
 
+var _game: ServedGame
+var _ending := false
+## Seconds left for those who were alive when their connection was lost, by key.
+var _away := {}
 var _listener := TCPServer.new()
 var _next_id := 1
 var _empty_for := 0.0
@@ -65,6 +93,8 @@ var _since_sent := 0.0
 
 func _ready() -> void:
 	add_child(town)
+	combat = ServerCombat.new(self)
+	add_child(combat)
 
 
 ## Lets players in, on a free port of this computer only. Returns false when it cannot.
@@ -76,23 +106,29 @@ func listen() -> bool:
 
 
 ## Starts building streets around the players.
-func use_world(map: WorldMap, loader: MapLoader = null) -> void:
+func use_world(map: WorldMap, run_seed: int, loader: MapLoader = null) -> void:
 	town.open(map, loader)
 	has_world = true
+	combat.begin(run_seed)
 
 
 ## Gets the game from the backend. False when it is gone.
 func load_game(id: String) -> bool:
 	var game := ServedGame.new()
 	add_child(game)
+	var stats := ServedStats.new()
+	add_child(stats)
+	stats.loaded.connect(combat.refresh_stats)
+	stats.fetch()
 	if not await game.join(id):
 		return false
+	_game = game
 	var map := WorldMap.new(game.lat, game.lon)
 	map.begin_run(game.run_seed)
 	var loader := MapLoader.new()
 	add_child(loader)
 	await loader.prepare(id)
-	use_world(map, loader)
+	use_world(map, game.run_seed, loader)
 	return true
 
 
@@ -106,6 +142,12 @@ func _physics_process(delta: float) -> void:
 	if _since_sent >= 1.0 / Wire.RATE - 0.001:
 		_since_sent = 0.0
 		_tell_where_everyone_is()
+		combat.tell(Time.get_ticks_msec())
+		_check_end()
+	for key: String in _away.keys():
+		_away[key] -= delta
+		if _away[key] <= 0.0:
+			_away.erase(key)
 	_empty_for = _empty_for + delta if guests.is_empty() else 0.0
 
 
@@ -129,13 +171,14 @@ func _listen_to(guest: Guest, delta: float) -> void:
 	guest.socket.poll()
 	guest.allowance = minf(guest.allowance + MAX_SPEED * delta, MAX_SPEED * MOST_AT_ONCE)
 	guest.silent += delta
+	guest.attack_time = minf(guest.attack_time + delta, ServerCombat.SAVED_UP)
 	while guest.socket.get_available_packet_count() > 0:
 		var message := guest.socket.get_packet()
 		if not _hear(guest, message):
 			return
 	if guest.socket.get_ready_state() == WebSocketPeer.STATE_CLOSED:
 		_drop(guest)
-	elif guest.silent > SILENCE:
+	elif guest.silent > (SILENCE if guest.pose else LOADING):
 		_drop(guest, 1000)
 
 
@@ -159,7 +202,13 @@ func _hear(guest: Guest, message: PackedByteArray) -> bool:
 				_move(guest, Wire.get_pose(from))
 		Wire.FromPhone.LOOK:
 			guest.look = OtherPlayer.clean_look(Wire.read_json(message))
-			_tell_others(guest, _look_of(guest))
+			tell_others(guest, _look_of(guest))
+		Wire.FromPhone.SHOT:
+			combat.shot(guest, Wire.read_json(message))
+		Wire.FromPhone.BLOW:
+			combat.blow(guest, Wire.read_json(message))
+		Wire.FromPhone.CLEAR:
+			combat.horde.clear()
 		_:
 			return _drop(guest, Wire.CLOSE_NONSENSE)
 	return true
@@ -184,12 +233,15 @@ func _greet(guest: Guest, hello: Dictionary) -> bool:
 		return _drop(guest, Wire.CLOSE_FULL)
 	guest.key = key
 	guest.silent = 0.0
+	_away.erase(key)
 	guest.look = OtherPlayer.clean_look(hello.get("look"))
-	guest.send(Wire.json(Wire.FromServer.WELCOME, { "id": guest.id }))
+	guest.send(Wire.json(Wire.FromServer.WELCOME, { "id": guest.id, "risen": combat.horde.risen_at.map(Wire.list) }))
 	for other in guests:
 		if other != guest and not other.key.is_empty():
 			guest.send(_look_of(other))
-	_tell_others(guest, _look_of(guest))
+	tell_others(guest, _look_of(guest))
+	if not ended.is_empty():
+		guest.send(Wire.json(Wire.FromServer.OVER, ended))
 	return true
 
 
@@ -201,9 +253,13 @@ func _move(guest: Guest, pose: Wire.Pose) -> void:
 		return
 	if guest.pose == null:
 		guest.pose = pose
-		guest.body = _new_body(pose.at)
+		guest.body = _new_body(guest, pose.at)
+		guest.body.alive = not pose.has(Wire.Pose.DEAD)
 		_follow_everyone()
+		combat.welcome(guest.body)
 		return
+	if not guest.body.alive:
+		return # the dead stay dead, and where they are
 	var way := pose.at - guest.pose.at
 	var length := Vector2(way.x, way.z).length()
 	if length > guest.allowance or not _can_walk(guest, pose.at):
@@ -212,6 +268,7 @@ func _move(guest: Guest, pose: Wire.Pose) -> void:
 	guest.allowance -= length
 	guest.pose = pose
 	guest.body.global_position = pose.at
+	guest.body.alive = not pose.has(Wire.Pose.DEAD)
 
 
 ## True when nothing solid is on the way. Streets that are not built yet have no walls.
@@ -244,16 +301,14 @@ func _put_back(guest: Guest) -> void:
 		guest.body.global_position = guest.pose.at
 
 
-## As big as the player, but it stands in nobody's way.
-func _new_body(at: Vector3) -> CharacterBody3D:
-	var body := CharacterBody3D.new()
-	var shape := CollisionShape3D.new()
-	shape.shape = preload("res://player/player_shape.tres")
-	shape.position.y = shape.shape.height / 2.0
-	body.add_child(shape)
-	body.collision_layer = 0
+func _new_body(guest: Guest, at: Vector3) -> StandIn:
+	var body := StandIn.new()
 	body.collision_mask = SOLID
 	body.position = at
+	body.hurt.connect(func(damage: float) -> void:
+		guest.send(Wire.json(Wire.FromServer.HURT, { "damage": damage })))
+	body.staggered.connect(func(seconds: float, push: Vector3) -> void:
+		guest.send(Wire.json(Wire.FromServer.STAGGERED, { "seconds": seconds, "push": Wire.list(push) })))
 	add_child(body)
 	return body
 
@@ -279,11 +334,44 @@ func _tell_where_everyone_is() -> void:
 		guest.send(out.data_array)
 
 
+## Lets the dead watch someone alive, stops the zombies while everyone has a menu open,
+## and ends the run when nobody is left.
+func _check_end() -> void:
+	var players := guests.filter(func(guest: Guest) -> bool: return not guest.key.is_empty())
+	var living := players.filter(func(guest: Guest) -> bool: return guest.is_alive())
+	combat.pause(not living.is_empty() and living.all(func(guest: Guest) -> bool: return guest.pose.has(Wire.Pose.PAUSED)))
+	for guest: Guest in players:
+		if guest.body == null or guest.body.alive or living.is_empty() or living.has(guest.watched):
+			continue
+		guest.watched = living[0]
+		for other: Guest in living:
+			if other.pose.at.distance_to(guest.pose.at) < guest.watched.pose.at.distance_to(guest.pose.at):
+				guest.watched = other
+		guest.send(Wire.json(Wire.FromServer.WATCH, { "id": guest.watched.id }))
+	# Someone whose streets are still being built counts as alive.
+	if not players.is_empty() and _away.is_empty() and players.all(func(guest: Guest) -> bool: return guest.body and not guest.body.alive):
+		_end()
+
+
+func _end() -> void:
+	if _ending:
+		return
+	_ending = true
+	# Everyone goes on to the same next game, whenever they press the button.
+	var next := await _game.make_next() if _game else {}
+	ended = { "next": next.get("id", ""), "same_map": next.get("same_map", false) == true }
+	tell_all(Wire.json(Wire.FromServer.OVER, ended))
+
+
 func _look_of(guest: Guest) -> PackedByteArray:
 	return Wire.json(Wire.FromServer.LOOKS, { "id": guest.id, "look": guest.look })
 
 
-func _tell_others(guest: Guest, message: PackedByteArray) -> void:
+func tell_all(message: PackedByteArray) -> void:
+	tell_others(null, message)
+
+
+func tell_others(guest: Guest, message: PackedByteArray) -> void:
 	for other in guests:
 		if other != guest and not other.key.is_empty():
 			other.send(message)
@@ -295,11 +383,14 @@ func _drop(guest: Guest, code := -1, reason := "") -> bool:
 	if code >= 0:
 		guest.socket.close(code, reason)
 		_finish_closing(guest.socket, get_tree())
+	if guest.is_alive():
+		_away[guest.key] = COMES_BACK
 	if guest.body:
+		combat.horde.survivors.erase(guest.body)
 		guest.body.queue_free()
 		_follow_everyone()
 	if not guest.key.is_empty():
-		_tell_others(guest, Wire.json(Wire.FromServer.LEFT, { "id": guest.id }))
+		tell_others(guest, Wire.json(Wire.FromServer.LEFT, { "id": guest.id }))
 	return false
 
 

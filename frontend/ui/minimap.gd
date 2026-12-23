@@ -131,6 +131,8 @@ func _draw_people() -> void:
 		if reach.has_point(at):
 			_over.draw_texture_rect(art, Rect2(at - extent / 2.0, extent), false)
 	for other: OtherPlayer in get_tree().get_nodes_in_group("other_players"):
+		if other == player:
+			continue # being watched, and so drawn in the middle
 		# One further off waits at the edge, so that friends can find each other.
 		var off := Vector2(other.global_position.x - player.global_position.x, other.global_position.z - player.global_position.z) / METERS * PIXEL
 		var most := _over.size / 2.0 - Vector2.ONE * EDGE * PIXEL

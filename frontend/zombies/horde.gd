@@ -49,7 +49,7 @@ var only_bodies := false
 var populated := {}
 ## Places of dead zombies that got up. They are not found lying there again.
 var risen := {}
-## The same as the game server tells it: only where they lay.
+## The same as phones are told it: only where they lay.
 var risen_at: Array[Vector3] = []
 
 
@@ -78,7 +78,10 @@ func corpses() -> Array[Node]:
 ## Puts zombies in a newly built chunk: a few outdoors, out of the survivors'
 ## sight, and some waiting in dark buildings.
 func populate(chunk: Vector2i) -> void:
-	if populated.has(chunk) or not survivors.any(func(one: Survivor) -> bool: return one.is_alive()):
+	if populated.has(chunk):
+		return
+	# The dead watch the others go on, and those still find bodies.
+	if not only_bodies and not survivors.any(func(one: Survivor) -> bool: return one.is_alive()):
 		return
 	populated[chunk] = true
 	if not only_bodies:
@@ -154,11 +157,23 @@ func _lay_corpse(spot: Dictionary) -> void:
 ## Swaps a corpse for a zombie in the same pose, which gets up.
 func raise(corpse: Corpse) -> void:
 	risen[corpse.place] = true
+	risen_at.append(corpse.position)
 	var fate := PlaceSeed.rng([run_seed, corpse.place], "risen")
 	spawn(corpse.position, fate, corpse)
 	body_rose.emit(corpse.position)
 	corpse.queue_free()
 	corpse.hide()
+
+
+## Without the game server from now on, so it fills the streets itself.
+func take_over() -> void:
+	only_bodies = false
+	for one: Node in zombies() + corpses():
+		one.remove_from_group(zombie_group)
+		one.remove_from_group(corpse_group)
+		one.queue_free()
+	populated.clear()
+	populate_all()
 
 
 ## The game server says that the body lying there got up.

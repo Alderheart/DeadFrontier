@@ -6,17 +6,16 @@ extends Node3D
 const MODEL := preload("res://player/player.glb")
 ## Seconds. Two messages late still goes unnoticed.
 const DELAY := 0.15
-## Someone this far from where they were has not walked there.
-const JUMP := 4.0
-const FRAMES_KEPT := 40
 ## Seconds that a dead player stays lying after leaving.
 const LIES_FOR := 60.0
 
 var id := 0
 var model := PlayerModel.new()
-## What the server said: [seconds on its clock, Wire.Pose], oldest first.
-var _frames: Array[Array] = []
+var _track := Track.new()
 var _dead := false
+var _flash := MuzzleFlash.new()
+var _trails: Array[BulletTrail] = []
+var _next_trail := 0
 
 
 func _init() -> void:
@@ -32,6 +31,13 @@ func _init() -> void:
 
 func _ready() -> void:
 	add_to_group("other_players")
+	_flash.hide()
+	add_child(_flash)
+	for i in Player.TRAIL_COUNT:
+		var trail := BulletTrail.new()
+		trail.hide()
+		_trails.append(trail)
+		add_child(trail)
 
 
 ## How someone looks, for the others: the body, what is in hand and the clothes.
@@ -73,39 +79,36 @@ func use_look(sent: Variant) -> void:
 
 ## Takes in where they were at a time on the server's clock.
 func hear(time: float, pose: Wire.Pose) -> void:
-	if not _frames.is_empty() and time <= _frames[-1][0]:
-		return
-	_frames.append([time, pose])
-	if _frames.size() > FRAMES_KEPT:
-		_frames.pop_front()
+	_track.hear(time, pose)
 
 
 ## Puts them where they were at a time on the server's clock, already less DELAY.
 func show_at(time: float) -> void:
-	if _frames.is_empty() or _dead:
+	if _dead or not _track.seek(time):
 		return
-	while _frames.size() > 2 and _frames[1][0] <= time:
-		_frames.pop_front()
-	var before: Wire.Pose = _frames[0][1]
-	var after: Wire.Pose = _frames[-1 if _frames.size() < 2 else 1][1]
-	var apart: float = _frames[-1 if _frames.size() < 2 else 1][0] - _frames[0][0]
-	var along := clampf((time - _frames[0][0]) / apart, 0.0, 1.0) if apart > 0.0 else 1.0
-	var jumped := before.at.distance_to(after.at) > JUMP
-	var spot := after.at if jumped else before.at.lerp(after.at, along)
-	var far := global_position.distance_to(spot) > JUMP
-	global_position = spot
-	global_rotation.y = lerp_angle(before.turn, after.turn, along)
-	if far:
-		reset_physics_interpolation()
-	# Past the last word from them, they stand still.
-	model.velocity = (after.at - before.at) / apart if apart > 0.0 and along < 1.0 and not jumped else Vector3.ZERO
-	model.velocity.y = 0.0
+	_track.place(self)
+	var before: Wire.Pose = _track.before
+	var after: Wire.Pose = _track.after
+	model.velocity = _track.velocity
 	model.aiming = after.has(Wire.Pose.AIMING)
 	model.tracking = after.has(Wire.Pose.TRACKING)
-	model.swing_at(lerpf(before.swing, after.swing, along) if before.swing >= 0.0 and after.swing > before.swing else after.swing)
-	if before.has(Wire.Pose.DEAD) or (after.has(Wire.Pose.DEAD) and along >= 1.0):
+	model.swing_at(lerpf(before.swing, after.swing, _track.along) if before.swing >= 0.0 and after.swing > before.swing else after.swing)
+	if _track.current().has(Wire.Pose.DEAD):
 		_dead = true
 		model.die(0.0, 0.0)
+
+
+func is_alive() -> bool:
+	return not _dead
+
+
+## Shows a shot of theirs, from the barrel to where it went.
+func show_shot(to: Vector3, power: float, reach: float) -> void:
+	var from := global_position + Vector3.UP * Player.MUZZLE_HEIGHT
+	var muzzle := from.move_toward(to, reach)
+	_flash.flash(muzzle, from.direction_to(to), power)
+	_trails[_next_trail].fly(muzzle, to, power)
+	_next_trail = (_next_trail + 1) % _trails.size()
 
 
 ## They are gone. A body stays for a while.
