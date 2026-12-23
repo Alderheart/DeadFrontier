@@ -15,6 +15,8 @@ WOOD_WARMTH = 0.022
 MIN_PIECE = 6
 # Warm spots smaller than this share of the gun are reflections, not wood.
 MIN_WOOD = 0.02
+# At most about this percentage of the metal gets the two lightest tones.
+MAX_SHINE = 15
 BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16.0 - 0.47
 CROSS = ndimage.generate_binary_structure(2, 1)
 
@@ -114,6 +116,11 @@ def pixelate(cutout: Image.Image, style: Style) -> Image.Image:
         level = np.clip((light - low) / max(high - low, 1e-3), 0.0, 1.0)
         center = np.clip((middle - low) / max(high - low, 1e-3), 0.05, 0.95)
         level = level ** (np.log(style.middle) / np.log(center))
+        if kind == 0:
+            # A broad light side on a dark gun is not a highlight. Keep it a little
+            # below the two lightest tones, so small differences do not reach them.
+            broad = np.percentile(level[part], 100 - MAX_SHINE)
+            level = level * min(1.0, (1.0 - 2.4 / style.tones) / max(broad, 1e-3))
         steps = np.floor(level * style.tones + pattern * style.dither)
         tone = np.where(part, np.clip(steps, 0, style.tones - 1).astype(int), tone)
 
