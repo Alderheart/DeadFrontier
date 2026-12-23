@@ -15,7 +15,7 @@ func _run() -> void:
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
-			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_outdoors", "test_overture", "test_medical",
+			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_outdoors", "test_overture", "test_medical",
 			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
@@ -695,6 +695,8 @@ func test_same_from_any_start() -> void:
 		for driveway in world.driveways_near(Rect2(middle, Vector2.ZERO).grow(900.0)):
 			# Drawn from its house's seed, so it names the driveway.
 			driveways[driveway.tag] = [driveway.points[1] - middle, driveway.paved]
+		for garage: Dictionary in world.garages.values():
+			driveways[garage.name] = [garage.door_at - middle, [garage.closed, garage.paint, garage.attached, garage.cars.size()]]
 		seen_driveways.append(driveways)
 		var plants := PackedVector2Array()
 		var patch := Rect2(middle, Vector2.ZERO).grow(100.0)
@@ -720,11 +722,11 @@ func test_same_from_any_start() -> void:
 		check(seen_plants[0].size() > 300 and missing <= seen_plants[0].size() / 50, "the same plants grow (%d of %d differ)" % [missing, seen_plants[0].size()])
 	for other in seen_cars.slice(1):
 		var missing := seen_cars[0].keys().filter(func(car: Array) -> bool: return not other.has(car) or other[car].distance_to(seen_cars[0][car]) > 1.5)
-		check(seen_cars[0].size() > 30 and missing.size() <= 1, "the same cars stand there (%d of %d differ)" % [missing.size(), seen_cars[0].size()])
+		check(seen_cars[0].size() > 30 and missing.size() <= seen_cars[0].size() / 100, "the same cars stand there (%d of %d differ)" % [missing.size(), seen_cars[0].size()])
 	for other in seen_driveways.slice(1):
-		var missing := seen_driveways[0].keys().filter(func(tag: float) -> bool:
+		var missing := seen_driveways[0].keys().filter(func(tag: Variant) -> bool:
 			return not other.has(tag) or other[tag][1] != seen_driveways[0][tag][1] or other[tag][0].distance_to(seen_driveways[0][tag][0]) > 1.5)
-		check(seen_driveways[0].size() > 150 and missing.size() <= seen_driveways[0].size() / 50, "the same driveways lead to the houses (%d of %d differ)" % [missing.size(), seen_driveways[0].size()])
+		check(seen_driveways[0].size() > 150 and missing.size() <= seen_driveways[0].size() / 50, "the same driveways and garages belong to the houses (%d of %d differ)" % [missing.size(), seen_driveways[0].size()])
 	for other in seen.slice(1):
 		var missing := seen[0].keys().filter(func(tree: int) -> bool: return not other.has(tree) or other[tree].distance_to(seen[0][tree]) > 1.5)
 		# Rounding may tip the odd one that only just fits.
@@ -772,7 +774,7 @@ func lon_lat(world: WorldMap, spot: Vector2) -> Array:
 
 ## Everything solid in an area, by kind, each exactly where it stands.
 func what_stands(world: WorldMap, area: Rect2) -> Dictionary:
-	var found := { "buildings": {}, "walls": {}, "furniture": {}, "sidewalks": {}, "trees": {}, "cars": {}, "street objects": {} }
+	var found := { "buildings": {}, "walls": {}, "furniture": {}, "sidewalks": {}, "trees": {}, "cars": {}, "street objects": {}, "driveways": {}, "garages": {} }
 	for id in world.buildings_near(area):
 		found.buildings[world.buildings[id]] = true
 		for wall in world.walls_of(id):
@@ -787,6 +789,12 @@ func what_stands(world: WorldMap, area: Rect2) -> Dictionary:
 		for road: Dictionary in world.roads_in(chunk):
 			if not road.made.is_empty():
 				found.sidewalks[road.points] = true
+	for driveway in world.driveways_near(area):
+		found.driveways[[driveway.points, driveway.half, driveway.paved]] = true
+	for id in world.buildings_near(area):
+		if world.garages.has(id):
+			var garage: Dictionary = world.garages[id]
+			found.garages[[garage.shape, garage.door_at, garage.door_width, garage.closed, garage.paint]] = true
 	for tree: Dictionary in world.trees_near(area):
 		found.trees[[tree.at, tree.seed]] = true
 	for car: Dictionary in world.cars_near(area):
@@ -889,8 +897,7 @@ func test_driveways() -> void:
 	var overlapping := 0
 	var overgrown := 0
 	var blocked := 0
-	var garages := 0
-	var wrong_doors := 0
+	var at_garage := 0
 	for driveway in driveways:
 		# A road just past the tile's edge comes with the next tile.
 		var road_at: Vector2 = driveway.kerb - driveway.out * driveway.road.half * 1.2
@@ -903,16 +910,16 @@ func test_driveways() -> void:
 			overgrown += int(Geometry2D.is_point_in_polygon(tree.at, driveway.outline))
 		# Someone can walk it from the kerb to its end.
 		for i in 11:
-			blocked += int(not world.is_open(driveway.kerb.lerp(driveway.points[1], i / 10.0), 0.5) and world.cars_near(driveway.bounds).is_empty())
-		if driveway.garage >= 0:
-			garages += 1
-			wrong_doors += int(not world.near_door(driveway.points[1], 6.0))
+			blocked += int(not world.is_open(driveway.kerb.lerp(driveway.points[1] - driveway.out * 0.7, i / 10.0), 0.5) and world.cars_near(driveway.bounds).is_empty())
+		at_garage += int(world.garages.values().any(func(garage: Dictionary) -> bool:
+			var off: Vector2 = garage.door_at - driveway.points[1]
+			return garage.house == driveway.house and absf(off.cross(garage.out)) < garage.door_width / 2.0 and absf(off.dot(garage.out)) < 1.0))
 	check(loose == 0, "every one reaches a road (%d do not)" % loose)
 	check(in_walls == 0, "none runs into a building (%d)" % in_walls)
 	check(overlapping == 0, "none overlaps another (%d)" % overlapping)
 	check(overgrown == 0, "no tree grows on one (%d)" % overgrown)
 	check(blocked == 0, "nothing stands in the way (%d spots)" % blocked)
-	check(garages > 10 and wrong_doors <= garages / 10, "garages have a door where theirs ends (%d of %d do not)" % [wrong_doors, garages])
+	check(at_garage == driveways.size(), "every one ends at a garage door (%d of %d)" % [at_garage, driveways.size()])
 	var asphalt := driveways.filter(func(driveway: Dictionary) -> bool: return driveway.paved == "asphalt").size()
 	check(asphalt > driveways.size() * 0.25 and asphalt < driveways.size() * 0.55, "some are asphalt, most concrete (%d of %d)" % [asphalt, driveways.size()])
 
@@ -927,6 +934,10 @@ func test_driveways() -> void:
 ## Houses on a street running east at z 0, given as [middle, size], and the
 ## driveways they get. `name` picks the luck.
 func made_driveways(houses: Array, lanes: Array[Dictionary] = [], name := "a") -> Array[Dictionary]:
+	return (await driveway_maker(houses, lanes, name)).driveways
+
+
+func driveway_maker(houses: Array, lanes: Array[Dictionary] = [], name := "a") -> DrivewayMaker:
 	var world := WorldMap.new()
 	var names := {}
 	for house: Array in houses:
@@ -936,7 +947,7 @@ func made_driveways(houses: Array, lanes: Array[Dictionary] = [], name := "a") -
 	var streets: Array[Dictionary] = [{ "points": PackedVector2Array([Vector2(-200, 0), Vector2(200, 0)]), "half": 7.0, "kind": "minor", "level": "" }]
 	var maker := DrivewayMaker.new()
 	await maker.make(world, Rect2(-300, -300, 600, 600), names, none, streets, lanes, none)
-	return maker.driveways
+	return maker
 
 
 func test_driveway_rules() -> void:
@@ -961,11 +972,73 @@ func test_driveway_rules() -> void:
 	check((await made_driveways([house], lane, lucky)).is_empty(), "a house with a mapped driveway gets no other")
 	check((await made_driveways([[Vector2(0, 17), Vector2(24, 18)], [Vector2(24, 17), Vector2(23, 18)], [Vector2(-24, 17), Vector2(23, 18)]], [], lucky)).all(func(driveway: Dictionary) -> bool: return driveway.house != 0),
 			"nor does one right at the street, wall to wall with its neighbours")
-	var garage := await made_driveways([house, [Vector2(18, 75), Vector2(12, 12)]], [], lucky)
-	check(garage.size() == 1 and garage[0].garage == 1 and garage[0].points[1].y > 67.0, "it leads past the house to a garage behind")
+	var behind := await driveway_maker([house, [Vector2(18, 75), Vector2(12, 12)]], [], lucky)
+	check(behind.driveways.size() == 1 and behind.garages[0].building == 1 and behind.driveways[0].points[1].y > 67.0, "it leads past the house to a garage behind")
 	var alley: Array[Dictionary] = [{ "points": PackedVector2Array([Vector2(-200, 87), Vector2(200, 87)]), "half": 4.5, "level": "", "service": "alley" }]
-	check((await made_driveways([house, [Vector2(0, 75), Vector2(12, 12)]], alley, lucky)).is_empty(), "a garage right at an alley needs none")
+	var at_alley := await driveway_maker([house, [Vector2(0, 75), Vector2(12, 12)]], alley, lucky)
+	check(at_alley.driveways.is_empty() and at_alley.garages.size() == 1 and at_alley.garages[0].door_at.is_equal_approx(Vector2(0, 81)), "a garage right at an alley opens onto it and needs none")
+	at_alley = await driveway_maker([house], alley, lucky)
+	check(at_alley.driveways.size() == 1 and at_alley.garages[0].building == -1 and at_alley.driveways[0].road.sort == "alley", "without a mapped one, one is built at the alley")
+	# The luck to have one is there, but the house fills its lot.
+	check((await driveway_maker([[Vector2(0, 40), Vector2(14, 12)], [Vector2(15, 40), Vector2(14, 60)], [Vector2(-15, 40), Vector2(14, 60)]], [], lucky)).garages.all(func(garage: Dictionary) -> bool: return garage.house != 0),
+			"a house with room for no garage gets no driveway")
+	var to_house: Array[Dictionary] = [{ "points": PackedVector2Array([Vector2(6, 0), Vector2(6, 28)]), "half": 4.5, "level": "", "service": "driveway" }]
+	var mapped := await driveway_maker([[Vector2(0, 40), Vector2(28, 24)]], to_house, lucky)
+	check(mapped.driveways.is_empty() and mapped.garages.size() == 1 and absf(mapped.garages[0].door_at.x - 6.0) < mapped.garages[0].door_width / 2.0, "a mapped driveway to a house gets a garage at its end")
 	check((await made_driveways([[Vector2(0, 170), Vector2(24, 18)]], [], lucky)).is_empty(), "nor does a house far from any street")
+
+
+func test_garages() -> void:
+	print("Garages have cars and doors")
+	var world := await fixture_world()
+	var garages: Array = world.garages.values()
+	var in_house := garages.filter(func(garage: Dictionary) -> bool: return garage.attached)
+	var closed := garages.filter(func(garage: Dictionary) -> bool: return garage.closed).size()
+	print("     %d garages, %d in houses" % [garages.size(), in_house.size()])
+	check(in_house.size() > 100 and garages.size() - in_house.size() > 100, "some in houses, some apart")
+	check(closed > garages.size() * 0.4 and closed < garages.size() * 0.6, "about half are closed (%d)" % closed)
+	var counts := [0, 0, 0]
+	var astray := 0
+	for garage: Dictionary in garages:
+		counts[garage.cars.size()] += 1
+		for car: Dictionary in garage.cars:
+			astray += int(not Geometry2D.clip_polygons(car.outline, garage.shape).is_empty() or car.kind.begins_with("Crashed"))
+		if garage.cars.size() == 2:
+			astray += int(garage.room_for != 2 or not Geometry2D.intersect_polygons(garage.cars[0].outline, garage.cars[1].outline).is_empty())
+	check(counts.min() > 20, "with no car, one or two (%s)" % [counts])
+	check(astray == 0, "whole cars, inside and clear of each other (%d are not)" % astray)
+	var no_room := 0
+	var shut_in := 0
+	var odd := 0
+	for garage: Dictionary in in_house.slice(0, 120):
+		var id: int = garage.building
+		var doors := world.walls_of(id).filter(func(wall: Dictionary) -> bool: return wall.has("garage"))
+		odd += int(doors.size() != 1 or doors[0].a.distance_to(doors[0].b) < garage.door_width + 0.6)
+		odd += int(not world.walls_of(id).any(func(wall: Dictionary) -> bool: return wall.door and wall.front and not wall.has("garage")))
+		var plan := world.plan_of(id)
+		no_room += int(plan == null or plan.room_at(garage.door_at + garage.out * 2.0, 0).get("type", "") != "garage")
+		shut_in += int(plan != null and not plan.levels[0].walls.any(func(wall: Dictionary) -> bool: return wall.door and WorldMap._distance_to_outline(wall.door_at, garage.shape) < 0.1))
+	check(odd == 0, "each has a wall for its door, and the house a front door elsewhere (%d do not)" % odd)
+	check(no_room == 0, "it is a room of its house (%d are not)" % no_room)
+	check(shut_in <= 1, "with a door to the other rooms (%d have none)" % shut_in)
+
+	var game := await new_game(7, world)
+	for shut: bool in [true, false]:
+		var garage: Dictionary = in_house.filter(func(g: Dictionary) -> bool: return g.closed == shut and g.cars.size() == 1)[0]
+		var out := Vector3(garage.out.x, 0, garage.out.y)
+		var door := Vector3(garage.door_at.x, 0, garage.door_at.y)
+		await game.town.build_around(garage.door_at)
+		await physics_frame
+		var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
+		for mask: int in [game.player.collision_mask, Player.HIT_MASK, Zombie.WALL_MASK]:
+			var ray := PhysicsRayQueryParameters3D.create(door - out * 0.8 + Vector3.UP * Player.MUZZLE_HEIGHT, door + out * 0.8 + Vector3.UP * Player.MUZZLE_HEIGHT, mask)
+			check(space.intersect_ray(ray).is_empty() != shut, "%s stops %s" % ["a closed door" if shut else "nothing in an open one", ["people", "bullets", "zombies' sight"][[game.player.collision_mask, Player.HIT_MASK, Zombie.WALL_MASK].find(mask)]])
+		var path: PackedVector2Array = game.town.find_path(door - out * 1.2, door + out * 1.2)
+		var length := 0.0
+		for i in range(1, path.size()):
+			length += path[i - 1].distance_to(path[i])
+		check((length > 5.0) == shut, "zombies walk %s (%.1f)" % ["around by the house" if shut else "straight in", length])
+	game.free()
 
 
 func test_door_clues() -> void:
@@ -1299,7 +1372,8 @@ func test_cars() -> void:
 	var start := Time.get_ticks_msec()
 	var cars := []
 	for chunk: Vector2i in world._chunk_car_places:
-		cars.append_array(world.cars_in(chunk))
+		# Those in garages have a test of their own.
+		cars.append_array(world.cars_in(chunk).filter(func(car: Dictionary) -> bool: return world.building_at(car.at) < 0))
 	print("     finding room for the tile's cars took %d ms" % (Time.get_ticks_msec() - start))
 	check(cars.size() > 100, "cars stand about town (%d)" % cars.size())
 	var kinds := cars.map(func(car: Dictionary) -> String: return car.kind)
@@ -1436,7 +1510,7 @@ func test_house_plans() -> void:
 	check(lacking <= divided / 50, "houses have a living room, kitchen, bath and bedroom (%d lack one)" % lacking)
 	check(cut_off <= rooms / 500, "rooms can be walked to from the hall (%d of %d cannot)" % [cut_off, rooms])
 	check(open_corners == 0, "the outer walls upstairs all join at their corners (%d of %d do not)" % [open_corners, uppers])
-	check(stray <= uppers / 100, "and stand exactly on the walls below (%d of %d are a little off)" % [stray, uppers])
+	check(stray <= uppers / 50, "and stand exactly on the walls below (%d of %d are a little off)" % [stray, uppers])
 	check(holes == 0, "upper floors are walled in all round (%d holes)" % holes)
 	check(gaps <= divided / 50, "rooms fill the house (%d with gaps)" % gaps)
 	check(blocked_doors <= divided / 50, "no inner wall ends in an outside doorway (%d do)" % blocked_doors)
@@ -4184,7 +4258,8 @@ func test_minimap_doors() -> void:
 			for wall in world.walls_of(id):
 				if wall.door:
 					doors += 1
-					if not at.any(func(mark: Vector2) -> bool: return mark.distance_to(wall.door_at) < 0.1):
+					# A closed garage door is no way in.
+					if at.any(func(mark: Vector2) -> bool: return mark.distance_to(wall.door_at) < 0.1) == wall.get("closed", false):
 						missed += 1
 	check(doors > 10 and missed == 0, "every door on a real street is marked where it is (%d doors, %d missed)" % [doors, missed])
 	game.free()

@@ -76,7 +76,15 @@ The site has no accounts of its own. Cloudflare Access already guards Mark's oth
 
 Mark asked for driveways from the seed. That could have meant the run's seed, as for furniture, but driveways are part of the street, and he wants what is made up outdoors to stay put. So a house has the same one in every run.
 
-They are worked out when a tile is read, like sidewalks, so that everything placed later keeps off them without knowing about them. Working them out with each chunk would have let them use the finished floor plan, and lead to the room that became a garage. But plans depend on doors and doors on roads, and trees in the next chunk would have to wait for it all. Instead the outline decides: a small building behind a bigger one is taken for a garage, and so is a wing that sticks out towards the street. The cost is that the room behind the end of a driveway is not always a garage.
+They are worked out when a tile is read, like sidewalks, so that everything placed later keeps off them without knowing about them. Working them out with each chunk would have let them use the finished floor plan, and lead to the room that became a garage. But plans depend on doors and doors on roads, and trees in the next chunk would have to wait for it all. Instead the outline decides.
+
+## 2026-12-23: The driveway decides where the garage goes, not the floor plan
+
+Mark wanted every driveway to end at a garage. At first the plan of a house picked its rooms, so the room behind a driveway was only sometimes a garage. Planning every house when its tile is read, to know where the garage is, would take far too long. So it is the other way round: `DrivewayMaker` cuts the garage out of the outline with a few checks, and the plan later divides what is left.
+
+Where the map shows no separate garage and the house has no room for one, a small building is made up behind the house or at the alley. Dropping those driveways instead would have left old, narrow streets with few. A house where nothing fits loses its driveway, because a garage without one looks odder than a house without either.
+
+The cost is time: reading a tile takes about half as long again as with driveways alone, spread over many frames.
 
 ## 2026-12-23: Low plants are leaning pictures, and nothing bumps into them
 
