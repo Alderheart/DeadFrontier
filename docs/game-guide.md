@@ -63,6 +63,8 @@ Everything random comes from `run_seed`. Each chunk's zombies are seeded by the 
 
 `GunStats` asks the backend for the stats while the map loads, and `Player.refresh_gun()` takes them over. They can arrive after the run has started, so read `player.gun` when you need it and keep no copies. Without a backend the numbers in the `.tres` file count.
 
+What is seen of a shot is only for show: `MuzzleFlash` on the gun and a `BulletTrail` flying to where the ray hit. Both are sized by the gun's `power`, read at each shot. The hit has already counted when the trail sets off.
+
 `touch_controls.gd` sets `touch_mode`, the sticks and the taps on the player. It has several styles, listed in `STYLES`; the admin menu shows a button for each, and the choice is kept on the device. A style also says where on screen the player is drawn (`CameraRig.place_player()`) and where the sprint button goes. In touch mode the "shoot" action is ignored, because Godot also turns taps into clicks.
 
 ### Zombies: `zombie.gd`

@@ -45,7 +45,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 ## Guns
 
 - The backend holds each gun's stats and serves them to the game: name, type, damage, magazine size, power and ammo type.
-- Power goes from 1 to 10. It is how hard a shot knocks zombies back, and also sets how big the muzzle flash and how thick the bullet trail is.
+- Power goes from 1 to 10. It is how hard a shot knocks zombies back, and also how big the muzzle flash is and how thick the bullet trail is. The trail varies only slightly: none may look thick.
+- A shot has two parts: a muzzle flash at the gun, and a trail that flies ahead as a short moving line. The trail is not a ray across the screen, and not a physics object.
 
 ## Screen
 

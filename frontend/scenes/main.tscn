@@ -7,6 +7,8 @@
 [ext_resource type="PackedScene" path="res://scenes/hud.tscn" id="5"]
 [ext_resource type="Script" path="res://scripts/warm_up.gd" id="6"]
 [ext_resource type="PackedScene" path="res://models/zombie.glb" id="7"]
+[ext_resource type="Script" path="res://scripts/muzzle_flash.gd" id="8"]
+[ext_resource type="Script" path="res://scripts/bullet_trail.gd" id="9"]
 [ext_resource type="Shader" path="res://shaders/street_object.gdshader" id="street_object"]
 [ext_resource type="Shader" path="res://shaders/road_paint.gdshader" id="road_paint"]
 [ext_resource type="Texture2D" path="res://models/street_objects.png" id="street_objects"]
@@ -17,14 +19,6 @@ background_color = Color(0.05, 0.06, 0.08, 1)
 ambient_light_source = 2
 ambient_light_color = Color(0.55, 0.62, 0.8, 1)
 ambient_light_energy = 0.5
-
-[sub_resource type="StandardMaterial3D" id="glow"]
-shading_mode = 0
-albedo_color = Color(1, 0.88, 0.54, 1)
-
-[sub_resource type="BoxMesh" id="tracer"]
-material = SubResource("glow")
-size = Vector3(0.05, 0.05, 1)
 
 [sub_resource type="ShaderMaterial" id="street_object"]
 shader = ExtResource("street_object")
@@ -70,11 +64,15 @@ current = true
 [node name="WarmUp" type="Node3D" parent="."]
 script = ExtResource("6")
 
-[node name="Tracer" type="MeshInstance3D" parent="WarmUp"]
+[node name="MuzzleFlash" type="MeshInstance3D" parent="WarmUp"]
 position = Vector3(0, 0.9, 0)
-scale = Vector3(0.1, 0.1, 0.1)
-cast_shadow = 0
-mesh = SubResource("tracer")
+scale = Vector3(0.05, 0.05, 0.05)
+script = ExtResource("8")
+
+[node name="BulletTrail" type="MeshInstance3D" parent="WarmUp"]
+position = Vector3(0, 0.9, 0)
+scale = Vector3(0.05, 0.05, 0.05)
+script = ExtResource("9")
 
 [node name="Alert" type="Label3D" parent="WarmUp"]
 position = Vector3(0, 0.9, 0)

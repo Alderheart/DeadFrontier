@@ -109,6 +109,8 @@ Upper floors did not change this: each floor number has a flat map of its own, a
 
 Shooting stuttered. The browser was compiling the trail's shader on the first shot, and every shot built a new mesh. Any effect that first appears mid-game must be added to `WarmUp` in `scenes/main.tscn`.
 
+2026-12-23: now a few reused trails, because each one flies and several can be in the air at once. The rest still holds.
+
 ## 2026-12-21: GDScript, not C#
 
 Mark chose it. It also keeps us on the standard version of Godot.
