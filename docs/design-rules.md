@@ -102,6 +102,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Jeans come in any shade from light blue through blue to black, cargo pants in dark green, gray and black, and T-shirts in any color.
 - **Health is kept for each part of the body**, each with a bar of its own: head 25, arms 30, torso 50 and legs 35, 140 in all. The two arms count as one part, and so do the legs.
 - **A zombie's hit lands on the head 10% of the time, the arms 35%, the torso 40% and the legs 15%.** When the head or torso has nothing left, the player dies at once.
+- **With nothing left in the legs, the player moves 50% slower and cannot sprint. With nothing left in the arms, melee does 75% less damage, swings are 50% slower, and guns are 50% less accurate.**
 - There are slots to wear a backpack, a vest, a jacket, a shirt and pants. **All room to carry things comes from what is worn**; there is no bag of its own.
 - **Pockets do not connect.** Jeans have two pockets of 2x2, side by side. Cargo pants have four, laid out in a square. Nothing can lie across two of them. **Shirts never have room.**
 - **A new run starts in only a T-shirt and jeans**: no backpack and no jacket.
@@ -125,7 +126,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - A website of its own, at zombies-admin.foxxed.dev, for changing the game's attributes. It is not the Admin menu inside the game.
 - It has sliders for all aspects of every weapon, and a place for the stats of every type of zombie. More areas can follow.
-- Weapons are split up by type, and zombies show their model.
+- Tabs at the top switch between the types of weapon, so only one type shows at a time. Zombies show their model.
 - Every card starts collapsed, showing only bars with its stats.
 
 ## Size and speed
@@ -188,7 +189,8 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - **Gear that is taken off keeps what is in it.** Its things cannot be reached until it is worn again. It can be carried in the hands or in other gear, but nothing goes inside itself.
 - The inventory pauses the game, and dims it so that the slots can be read. Dropping one thing on another swaps them, and if the other is too big for the place left, it goes where there is room. A thing cannot be dropped on two others at once.
 - A long thing turns by itself while dragged over a place where it only fits that way. In a slot, size and turning do not matter.
-- Arms and legs with nothing left do no harm yet. They are not hit any more, and the other parts get hit instead, in the same proportions. Damage beyond what a part has left is lost.
+- The penalties come only when a limb has nothing left, not bit by bit. Half the swing speed means a swing takes twice as long, and guns count as having half their accuracy number. The Health tab says so below the empty bar.
+- Arms and legs with nothing left are not hit any more, and the other parts get hit instead, in the same proportions. Damage beyond what a part has left is lost.
 - Each part of the outline goes from pale through yellow to red as it is hurt, and dark when nothing is left. The health bar at the top of the screen shows all parts together, out of 140. It empties at once when the player dies.
 - Picking an empty slot leaves the hands empty. There is no way yet to throw anything away.
 - Changing guns breaks off a reload. An empty gun reloads by itself when taken in hand.

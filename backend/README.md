@@ -61,14 +61,14 @@ node tools/medical-list.js IL NC
 A page in `admin/` with a slider for every stat of weapons, gear and zombies, served by `admin.js` on a port of its own. **It has no sign-in**: whoever reaches the port can change the game. See [`../deploy/README.md`](../deploy/README.md) for what guards it.
 
 - What can be changed, how far, and the text beside it come from `STATS` in `guns.js`, `melee.js`, `gear.js` and `zombies.js`. A stat added there appears on the page by itself.
-- Weapons are in sections by their `type`; `WEAPON_TYPES` in `admin/admin.js` gives the sections' names and order.
+- Each `type` of weapon has a tab once there is a weapon of it; `WEAPON_TYPES` in `admin/admin.js` gives the tabs' names and order.
 - The zombies on the cards are pictures, made from the game's models by `../frontend/tools/draw_zombies.gd`. Run it again after changing a model or adding a type.
 - `tuning.js` keeps what differs from the `.json` files in the database, so a new build does not undo it, and a new number in a `.json` file does nothing for a stat that was changed on the site until it is reset there. Every change is kept in `tuning_changes`, and the page lists the last 50.
 - The game's own copies do not follow. They count only when the backend cannot be reached.
 
 ## Players
 
-`vitals.json` holds the health of each body part and the chance that it is hit, the maximum of each bar and how much thirst and hunger are lost a minute; `vitals.js` checks it. The game keeps a copy in `../frontend/player/player.gd` and `body_health.gd`, and a test fails if the two differ.
+`vitals.json` holds the health of each body part and the chance that it is hit, the maximum of each bar and how much thirst and hunger are lost a minute; `vitals.js` checks it. `loses` is what gets worse, in percent, once a limb has no health left. The game keeps a copy in `../frontend/player/player.gd` and `body_health.gd`, and a test fails if the two differ.
 
 There are no accounts. The game makes up a random id of 32 hex digits and keeps it in the browser, so another browser or cleared site data is a new player. The game reports its own values and the backend only checks that they are in range, so a player could cheat. Players not seen for 90 days are forgotten when the server starts.
 

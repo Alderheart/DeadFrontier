@@ -55,14 +55,14 @@ func knockback() -> float:
 
 
 ## How far to either side a shot can go from where the player aims, in radians.
-func max_stray() -> float:
-	return deg_to_rad((10.0 - accuracy) * STRAY_PER_POINT)
+func max_stray(steadiness := 1.0) -> float:
+	return deg_to_rad((10.0 - accuracy * steadiness) * STRAY_PER_POINT)
 
 
 ## How far one shot goes astray, picked at random. Small misses are likelier than
 ## big ones.
-func stray() -> float:
-	return (randf() - randf()) * max_stray()
+func stray(steadiness := 1.0) -> float:
+	return (randf() - randf()) * max_stray(steadiness)
 
 
 ## Takes over the backend's stats. Anything missing or senseless is left as it is,

@@ -11,14 +11,20 @@ const IDS = ['health', 'energy', 'thirst', 'hunger'];
 // These run down by themselves. Health and energy change only by what happens in the game.
 const RUN_DOWN = ['thirst', 'hunger'];
 const PARTS = ['head', 'torso', 'arms', 'legs'];
+// What the player gets worse at, in percent, once a limb has no health left (`loses`).
+const ABILITIES = ['move_speed', 'sprint', 'melee_damage', 'swing_speed', 'accuracy'];
 
 const vitals = require('./vitals.json');
 if (Object.keys(vitals).sort().join() !== [...IDS].sort().join()) throw new Error(`vitals.json must have exactly ${IDS.join(', ')}`);
 if (Object.keys(vitals.health).sort().join() !== [...PARTS].sort().join()) throw new Error(`health must have exactly ${PARTS.join(', ')}`);
 for (const part of PARTS) {
-  const { max, hit_chance, ...rest } = vitals.health[part];
+  const { max, hit_chance, loses = {}, ...rest } = vitals.health[part];
   number(`${part} max`, max, max > 0);
   number(`${part} hit_chance`, hit_chance, hit_chance >= 0);
+  for (const [ability, percent] of Object.entries(loses)) {
+    if (!ABILITIES.includes(ability)) throw new Error(`${part}: unknown ability ${ability}`);
+    number(`${part} ${ability}`, percent, percent >= 0 && percent <= (ability === 'swing_speed' ? 90 : 100)); // a swing must end
+  }
   if (Object.keys(rest).length) throw new Error(`${part}: unknown setting ${Object.keys(rest).join(', ')}`);
 }
 const chances = PARTS.reduce((sum, part) => sum + vitals.health[part].hit_chance, 0);
