@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: The game reports the player's health and hunger, and the backend keeps them
+
+Mark wanted health, energy, thirst and hunger tracked in the backend. The backend could have worked them out itself, but then every hit, sprint and swing would have to go through it, and the game would stop when the connection does. So the game changes them and reports them every five seconds. The cost is that a player who knows how could send false numbers, which matters only once players share a world.
+
+There are no accounts, so a player is a random id kept in the browser. Another browser is another player. Accounts could later take over the same records.
+
 ## 2026-12-23: The minimap is textured by a shader, not from pictures
 
 The map streams in and never ends, so it cannot be drawn ahead of time. Laying the game's own ground textures on it would not work either: one minimap pixel covers 2 m, so they turn to noise. Instead the map is drawn flat at one pixel per 2 m, and a shader gives each pixel its texture, outline and shadow by what is there and what is beside it. It moves in whole pixels, because edges would shimmer otherwise.

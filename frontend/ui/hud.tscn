@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://ui/gun_panel.gd" id="4"]
 [ext_resource type="Script" path="res://ui/hotbar.gd" id="5"]
 [ext_resource type="Script" path="res://ui/sprint_button.gd" id="6"]
+[ext_resource type="Script" path="res://ui/vital_bars.gd" id="7"]
 
 [sub_resource type="StyleBoxEmpty" id="panel"]
 content_margin_left = 12.0
@@ -78,6 +79,9 @@ anchor_right = 0.0
 anchor_bottom = 1.0
 mouse_filter = 2
 color = Color(1, 0.88, 0.54, 1)
+
+[node name="VitalBars" type="Control" parent="."]
+script = ExtResource("7")
 
 [node name="Hotbar" type="Control" parent="."]
 script = ExtResource("5")

@@ -1,5 +1,5 @@
 extends SceneTree
-## Makes the pixel art for the touch controls and the minimap in res://ui. Run:
+## Makes the pixel art for the touch controls, the minimap and the player's bars in res://ui. Run:
 ##   tools/godot.sh --script res://tools/make_controls.gd
 ##
 ## The game draws each pixel TouchControls.PIXEL units wide. The plates are
@@ -35,13 +35,71 @@ const RUNNER: Array[String] = [
 	"............##....",
 ]
 
+## The icons of the bars at the top of the screen.
+const HEART: Array[String] = [
+	".##...##.",
+	"####.####",
+	"#########",
+	"#########",
+	".#######.",
+	"..#####..",
+	"...###...",
+	"....#....",
+]
+const BOLT: Array[String] = [
+	"....####.",
+	"...####..",
+	"..####...",
+	".#######.",
+	"...####..",
+	"...###...",
+	"..##.....",
+	"..#......",
+]
+const DROP: Array[String] = [
+	"....#....",
+	"....#....",
+	"...###...",
+	"..#####..",
+	".#######.",
+	".#######.",
+	".#######.",
+	"..#####..",
+]
+const MEAT: Array[String] = [
+	"...####..",
+	"..######.",
+	"..######.",
+	"..######.",
+	"..#####..",
+	"...###...",
+	".........",
+	".........",
+	".........",
+]
+## The bone sticking out of the meat, stamped in the same place.
+const BONE: Array[String] = [
+	".........",
+	".........",
+	".........",
+	".........",
+	".........",
+	"..#......",
+	".##......",
+	"###......",
+	".##......",
+]
+
 const LETTERS := {
 	"N": ["#...#", "##..#", "#.#.#", "#..##", "#...#"],
 	"E": ["#####", "#....", "####.", "#....", "#####"],
 	"S": [".####", "#....", ".###.", "....#", "####."],
 	"W": ["#...#", "#...#", "#.#.#", "##.##", "#...#"],
 }
+const WATER := Color("4fa8e8") # as the thirst bar
 const BLUE := Color("59b2ff")
+## As the hunger bar.
+const BROWN := Color("c47a45")
 ## The parts of the minimap's arrow furthest from the light.
 const BLUE_SHADE := Color("2f74c4")
 
@@ -86,6 +144,14 @@ func _init() -> void:
 	_stamp(sprint, RUNNER, YELLOW)
 	_outline(sprint, [YELLOW])
 	_save("sprint", sprint)
+
+	for vital: Array in [["health", HEART, RED], ["energy", BOLT, YELLOW], ["thirst", DROP, WATER], ["hunger", MEAT, BROWN]]:
+		var icon := _canvas(11)
+		_stamp(icon, vital[1], vital[2])
+		if vital[0] == "hunger":
+			_stamp(icon, BONE, ICON)
+		_outline(icon, [vital[2], ICON])
+		_save("vital_" + vital[0], icon)
 
 	_save("minimap_frame", _minimap_frame())
 	_save("minimap_player", _minimap_arrows())
