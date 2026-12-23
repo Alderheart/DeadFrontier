@@ -6,7 +6,7 @@
 [resource]
 script = ExtResource("1")
 worn_as = "pants"
-pockets = Array[Rect2i]([Rect2i(0, 0, 2, 2), Rect2i(2, 0, 2, 2), Rect2i(4, 0, 2, 2), Rect2i(6, 0, 2, 2)])
+pockets = Array[Rect2i]([Rect2i(0, 0, 2, 2), Rect2i(2, 0, 2, 2), Rect2i(0, 2, 2, 2), Rect2i(2, 2, 2, 2)])
 dye = "near"
 colors = Array[Color]([Color(0.2392, 0.2902, 0.2039, 1), Color(0.4235, 0.4353, 0.4392, 1), Color(0.1529, 0.1608, 0.1686, 1)])
 protection = 3.0

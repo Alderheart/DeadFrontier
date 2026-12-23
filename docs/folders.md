@@ -7,6 +7,7 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 | Folder | Holds |
 | --- | --- |
 | `frontend/` | The Godot project. Everything the game loads |
+| `backend/medical/` | Lists of real hospitals and clinics, one file for each state, made by `backend/tools/medical-list.js` |
 | `backend/` | The Node server, and the numbers it serves: `guns.json`, `melee.json`, `gear.json`, `zombies.json` and `vitals.json` |
 | `backend/admin/` | The admin site's page |
 | `deploy/` | Packing a build and running it on the server |
@@ -34,7 +35,7 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 | `map/street/` | Things standing on streets: traffic lights, signs, benches, cars |
 | `map/trees/` | Trees |
 | `map/plants/` | Low plants: tufts of grass, flowers and bushes |
-| `ui/` | Everything drawn on the screen: HUD, hotbar, inventory, touch controls, minimap, admin menu and their pictures |
+| `ui/` | Everything drawn on the screen: HUD, hotbar, inventory, touch controls, minimap, settings, admin menu and their pictures |
 | `tests/` | Tests and their saved map data. Not in the published game |
 | `tools/` | Scripts that need Godot: making models and textures, testing, building |
 

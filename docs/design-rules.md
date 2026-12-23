@@ -49,6 +49,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Rugs in bedrooms and living rooms are flat sprites on the ground, not models.
 - Each kind of furniture lists the room types it can stand in, and rooms are laid out procedurally from the seed. Couches come in many variations. Other kinds of room stay empty for now.
 - The inside of a building stays dark until the player goes in.
+- **Hospitals and medical clinics are the real ones.** They come from outside lists of addresses, kept in the backend and placed on the game's map, not from what the map data calls a building.
 - **Buildings with two or more floors show all of them from outside**, until the player goes in. Only walls for now; roofs come later. The walls are seamless: no gaps at corners, and no line or step between floors.
 - OpenFreeMap is the base map, with Overture's details layered on top.
 - For testing, Illinois and North Carolina are loaded ahead of time.
@@ -96,18 +97,23 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The player is a man or a woman, and what is worn shows on the body.** With nothing on, he is in underwear and she in a bra and shorts.
 - Jeans come in any shade from light blue through blue to black, cargo pants in dark green, gray and black, and T-shirts in any color.
 - There are slots to wear a backpack, a vest, a jacket, a shirt and pants. **All room to carry things comes from what is worn**; there is no bag of its own.
-- **Pockets do not connect.** Jeans have two pockets of 2x2 and cargo pants four, and nothing can lie across two of them. T-shirts have no room.
+- **Pockets do not connect.** Jeans have two pockets of 2x2, side by side. Cargo pants have four, laid out in a square. Nothing can lie across two of them. **Shirts never have room.**
+- **A new run starts in only a T-shirt and jeans**: no backpack and no jacket.
+- **Do not add gear Mark has not asked for.** There are a backpack, a vest, a T-shirt, jeans and cargo pants. The jacket slot is empty until he asks for a jacket.
 - **Jeans and cargo pants take 3% off the damage the player gets, and a T-shirt 1%.** The backend holds these numbers.
 - Each piece has a color of its own: jeans from light blue through blue to black, cargo pants a shade of dark green, gray or black, and T-shirts any color.
+- The slots in the inventory are 15% smaller than they first were; those looked too big.
 - Tapping a thing in the inventory turns it.
 - Pistols take 2x2 cells of that room, and the hammer 1x3.
 - The sprint button is on the right side.
 - Top left: the minimap. It shows a zombie only once the player has encountered it. It marks the doors of buildings, and has N, E, S and W on its borders. It is textured pixel art, to match the touch controls.
 - Right of the minimap: the held gun's icon with its magazine, current / maximum. No card behind it.
-- Top right: the Admin button.
+- **Just under the minimap: a gear button that opens the settings.** There is no Admin button.
+- **The settings are a sidebar along the right edge of the screen, not a window in the middle.** It lists settings, some of them placeholders for now, and has an Admin tab. Admin opens a second sidebar to the right of the first, with categories such as Items.
+- Every menu must be easy to close with a thumb.
 - The touch controls are pixel art like the rest of the game, see-through but easy to make out, with icons and no text.
 - The admin menu can give the player any item in the game.
-- Touch controls come in styles to experiment with, switched in the admin menu. In **Two sticks**, the right thumb aims with a stick that has two tiers: pushing it aims without firing, and only a push all the way fires. A thin red band in its art shows where. While it aims without firing, a line shows where the player is aiming: solid, thin and turning smoothly with the stick. Aim assist stays, and the line shows what it picked. It is about a third bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction. Nothing is drawn for the taps: no hint, and no mark under the finger.
+- Touch controls come in styles to experiment with, switched in the settings. In **Two sticks**, the right thumb aims with a stick that has two tiers: pushing it aims without firing, and only a push all the way fires. A thin red band in its art shows where. While it aims without firing, a line shows where the player is aiming: solid, thin and turning smoothly with the stick. Aim assist stays, and the line shows what it picked. It is about a third bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction. Nothing is drawn for the taps: no hint, and no mark under the finger.
 
 ## Admin site
 
@@ -170,15 +176,15 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - A melee weapon's power is on the guns' scale, and also sets how far a zombie that lives is pushed. The hammer's is 3.3, which keeps it as it was.
 - The hammer does 20 damage: two hits for a male zombie, one for a female. Blunt weapons stagger for longer; sharp ones can hit three zombies a swing instead of two.
 - An item given in the admin menu is worn or goes in the hotbar if a slot for it is free, or else in the first room there is. A weapon that gets a slot is taken in hand. When all is full, nothing is given.
-- A new run starts wearing a backpack, jacket, T-shirt and jeans. Protection of what is worn adds up, so that is 4%. Other gear protects from nothing yet. How much room each gives, and how much each takes when carried, are our numbers.
+- Protection of what is worn adds up, so a new run starts with 4%. The backpack and vest protect from nothing, and come only from the admin menu. That they hold 5x5 and 4x2 cells, and how much each takes when carried, are our numbers.
 - **Gear that is taken off keeps what is in it.** Its things cannot be reached until it is worn again. It can be carried in the hands or in other gear, but nothing goes inside itself.
-- The four pockets of cargo pants stand in one row, because two rows do not fit on a phone.
 - The inventory pauses the game, and dims it so that the slots can be read. Dropping one thing on another swaps them, and if the other is too big for the place left, it goes where there is room. A thing cannot be dropped on two others at once.
 - A long thing turns by itself while dragged over a place where it only fits that way. In a slot, size and turning do not matter.
 - The Health tab shows the body, redder the more hurt the player is, and the four bars with numbers. There are no injuries.
 - Picking an empty slot leaves the hands empty. There is no way yet to throw anything away.
 - Changing guns breaks off a reload. An empty gun reloads by itself when taken in hand.
 - Shops, offices, schools, churches and blocks of flats get rooms too, because most buildings downtown are not houses and stood empty. Sheds and garages stay one space.
+- A clinic inside a school, church or home does not turn that building into a clinic.
 - Family rooms are furnished like living rooms.
 - Areas you leave are emptied of zombies and filled again when you return.
 - The pick-one-of-three upgrades went when waves did. They could come back in another form.
@@ -186,6 +192,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Turning right round takes about a fifth of a second, and less while shooting. The speed is Mark's, under [Size and speed](#size-and-speed). A shot goes where the player aims at once, even if the body is still turning.
 - Sprinting pulls the gun in to the chest until the player shoots.
 - Bodies stay for 20 seconds and then sink away, with at most 20 lying about.
+- The settings pause the game, as the inventory does, and the player is drawn in the middle of what the sidebars leave free. A tap on the game closes them.
 - "Clear zombies" in the Admin menu leaves no bodies.
 - Blood is red, and stays on the ground for 14 seconds. The pool under a body stays as long as the body. A shot sprays out of the zombie's back. A blunt blow bursts wide and coarse, and a sharp one throws a fine arc along the swing. A death spatters all the way round.
 - Blood nearly stands still for the moment a melee blow lands, along with the swing. The player does not bleed.

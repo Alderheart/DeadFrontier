@@ -433,7 +433,7 @@ func _read_next() -> void:
 	var budget := FrameBudget.new(get_tree(), _read_ms)
 	var tile: VectorTile = await VectorTile.decode(job[1], PackedStringArray(WorldMap.LAYERS), budget)
 	budget.usec = int(_read_ms * 1000.0)
-	await world.add_tile(job[0], tile, budget, job[2].get("entrances", []), job[2].get("overture", {}), job[2].get("canopy", {}))
+	await world.add_tile(job[0], tile, budget, job[2].get("entrances", []), job[2].get("overture", {}), job[2].get("canopy", {}), job[2].get("medical", {}))
 	_loaded_count += 1
 	_reading = false
 	_reading_tile = Vector2i(1 << 30, 0)
