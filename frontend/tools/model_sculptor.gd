@@ -12,6 +12,8 @@ const PADDING := 1
 var atlas_width := 128
 ## Lets `paint` leave holes, by giving colours with no alpha.
 var see_through := false
+## Makes the texture only as tall as it needs to be, instead of a power of two.
+var any_height := false
 
 var _faces: Array[Dictionary] = []
 
@@ -78,6 +80,15 @@ func face(outline: PackedVector3Array, inside: Vector3, paint: Callable) -> void
 func transform_from(from: int, by: Transform3D) -> void:
 	for face in _faces.slice(from):
 		face.moved = by * face.get("moved", Transform3D())
+
+
+## Leaves out the flat undersides below `height` of everything added since `from`,
+## for things nobody can look under.
+func drop_undersides(from: int, height: float) -> void:
+	var kept := _faces.slice(from).filter(func(face: Dictionary) -> bool:
+		return face.normal.y > -0.95 or face.points.any(func(p: Vector3) -> bool: return p.y > height))
+	_faces.resize(from)
+	_faces.append_array(kept)
 
 
 func mark() -> int:
@@ -191,7 +202,7 @@ func _pack_and_paint(noise_seed: int) -> Image:
 		_faces[i].at = at
 		at.x += size.x
 		row = maxi(row, size.y)
-	var image := Image.create(atlas_width, nearest_po2(at.y + row), false, Image.FORMAT_RGBA8 if see_through else Image.FORMAT_RGB8)
+	var image := Image.create(atlas_width, at.y + row if any_height else nearest_po2(at.y + row), false, Image.FORMAT_RGBA8 if see_through else Image.FORMAT_RGB8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = noise_seed
 	for face in _faces:
