@@ -24,7 +24,7 @@ flowchart LR
 
 ## Frontend
 
-Scripts are in `frontend/scripts/`, and the map's are in `scripts/map/`. They are about to move, and new files already go elsewhere: see [folders.md](folders.md).
+Files are grouped by what they are about: `main/`, `player/`, `zombies/`, `guns/`, `items/`, `map/` and `ui/` in `frontend/`. See [folders.md](folders.md).
 
 ### A run: `main.gd`
 
@@ -56,7 +56,7 @@ Everything random comes from `run_seed`. Each chunk's zombies are seeded by the 
 - **Seams:** neighbouring chunks' navmeshes join only where their edges match exactly, so points on a shared edge go through `WorldMap.seam_point()`. A mismatch in a hall cuts a house in two for zombies.
 - **Owners:** a building can cross chunks. The chunk holding its middle builds it (`owners`).
 - **Building ids:** a building's id is its index in `WorldMap.buildings`. It is also written into the mesh (`UV.y`), which is how the shaders know which building to open up.
-- **Houses:** `WorldMap.plan_of(id)` gives a building's plan, or null when it is one open space, and `kind_of(id)` says which layout it gets. `walls_of()` gives only the outer walls; `walls_on(id, level)` gives all of a floor's. Planning is slow, so it is done ahead of the player, a bit each frame. See [`frontend/HOUSES.md`](../frontend/HOUSES.md).
+- **Houses:** `WorldMap.plan_of(id)` gives a building's plan, or null when it is one open space, and `kind_of(id)` says which layout it gets. `walls_of()` gives only the outer walls; `walls_on(id, level)` gives all of a floor's. Planning is slow, so it is done ahead of the player, a bit each frame. See [houses.md](houses.md).
 - **Furniture:** `WorldMap.furniture_of(id)` gives the pieces and solid parts on each floor. Chunks make the colliders and navmesh holes. `Town` draws the meshes, and only for the building the player is in.
 - **Floors:** `level` 0 is the ground, and each one is `HousePlan.FLOOR_HEIGHT` higher. The floor is written into the mesh too (`UV.x`), and `Town` tells the shaders which one to show. The player and zombies take their height from `Town.height_at()` each step, not from gravity or by standing on colliders. An upper floor's collider is on layer 4 only, so it blocks zombies' sight and nothing else.
 - **Dark insides:** a black solid fills every building (`building_darkness.gdshader`) and fades for the one the player is in. `Town` also hides the zombies in the others.
@@ -111,11 +111,11 @@ Generated files; change the script, not the output:
 
 | Script in `frontend/tools/` | Makes |
 | --- | --- |
-| `make_characters.gd`, with `model_sculptor.gd` | `models/player.glb`, `models/zombie.glb` (the man), `zombies/zombie_female.glb`, and their `.png` |
-| `make_street_objects.gd`, with `model_sculptor.gd` | `models/street_objects.glb` and its `.png`: one texture for every kind, so a chunk draws all its objects at once |
+| `make_characters.gd`, with `model_sculptor.gd` | `player/player.glb`, `zombies/zombie.glb` (the man), `zombies/zombie_female.glb`, and their `.png`. Also the textures of what the player holds, in `guns/models/` and `items/models/` |
+| `make_street_objects.gd`, with `model_sculptor.gd` | `map/street/street_objects.glb` and its `.png`: one texture for every kind, so a chunk draws all its objects at once |
 | `make_cars.gd`, with `model_sculptor.gd` | `map/street/cars.glb` and its `.png`. Bodywork is grey with half its alpha, which `car.gdshader` tints with each car's color |
 | `make_furniture.gd`, with `model_sculptor.gd` | `map/houses/furniture.glb` and its `.png`. Cloth is painted pale and tinted in the game |
-| `make_textures.gd` | `textures/*.png` |
+| `make_textures.gd` | `map/ground/*.png` and `map/trees/*.png` |
 | `make_controls.gd` | `ui/*.png`, the sticks, sprint button and the minimap's frame and marks |
 
 Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/README.md), which is Python and not part of the game. Its `styles.py` holds the one look and the colors all guns share. The steel and wood colors match the characters' in `make_characters.gd`.
@@ -130,7 +130,7 @@ Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/REA
 
 ### Screen
 
-`scenes/hud.tscn` holds the gun panel, hotbar, touch sticks and messages. The minimap and admin menu are added by `main.gd`. The minimap's compass letters are fixed because neither it nor the camera turns. `MapChunk` makes its flat meshes, with colors whose alpha says what each thing is (road, roof, water); `ui/minimap.gdshader` reads that to pick a texture. Its frame, arrow and zombie marks come from `tools/make_controls.gd`. Add anything new that can be tapped to `touch.blockers`, or a thumb on it also moves or fires. (The gun panel has its own check in `touch_controls.gd`.)
+`ui/hud.tscn` holds the gun panel, hotbar, touch sticks and messages. The minimap and admin menu are added by `main.gd`. The minimap's compass letters are fixed because neither it nor the camera turns. `MapChunk` makes its flat meshes, with colors whose alpha says what each thing is (road, roof, water); `ui/minimap.gdshader` reads that to pick a texture. Its frame, arrow and zombie marks come from `tools/make_controls.gd`. Add anything new that can be tapped to `touch.blockers`, or a thumb on it also moves or fires. (The gun panel has its own check in `touch_controls.gd`.)
 
 ## Backend
 
@@ -163,7 +163,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | How zombies move or their states | `_empty()` in `main.gd`, zombie colours in `minimap.gd`, `WALKS` in `zombie_model.gd` (stride), `Town.find_path()`, and `test_zombies_idle_until_close`, `test_hearing`, `test_zombies_fill_the_map`, `test_stairs` |
 | Something solid on the map | Three places: its collider, its hole in the navmesh (`_add_navigation`), and `WorldMap.is_open()`, so nothing spawns in it. Usually `_add_minimap` and `_room_for_tree()` too |
 | The size of the player or zombies | Scenes, `MapChunk.AGENT_RADIUS`, `DOOR_WIDTH`, `MUZZLE_HEIGHT`, `WALK_LENGTH`, `RUN_LENGTH`, `HEIGHTS` in `zombie_model.gd`, and `BODY_AHEAD` and `BODY_BEHIND` in `player.gd` |
-| How houses are laid out | [`frontend/HOUSES.md`](../frontend/HOUSES.md), `test_house_plans` and `test_other_buildings`. `tools/draw_houses.gd` draws plans of real buildings, with their furniture, to look at |
+| How houses are laid out | [houses.md](houses.md), `test_house_plans` and `test_other_buildings`. `tools/draw_houses.gd` draws plans of real buildings, with their furniture, to look at |
 | A piece of furniture | Its mesh in `make_furniture.gd`, its size and arrangement in `furniture.gd`, and `test_furniture` |
 | Anything placed or measured by height | The player and zombies can be upstairs, so compare heights as well as places on the map |
 | Walls or doors | `wall_pieces()` feeds the mesh, colliders and navmesh. Also `building_walls.gdshader`, `offline_house.txt`, and the door marks in `_add_minimap` (`test_minimap_doors`) |

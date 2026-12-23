@@ -31,7 +31,7 @@ func check(ok: bool, what: String) -> void:
 
 ## Starts a run on the offline yard, or in `world` if given.
 func new_game(seed_value := 7, world: WorldMap = null) -> Node3D:
-	var game: Node3D = load("res://scenes/main.tscn").instantiate()
+	var game: Node3D = load("res://main/main.tscn").instantiate()
 	game.run_seed = seed_value
 	game.offline = true
 	game.world = world

@@ -1,0 +1,60 @@
+class_name ZombieModel
+extends Node3D
+## Animates a zombie's body. A VisibleOnScreenEnabler3D in the scene stops this
+## while it is off screen, so a full map of zombies costs a phone little.
+
+const BODIES := {
+	Zombie.Kind.MALE: preload("res://zombies/zombie.glb"),
+	Zombie.Kind.FEMALE: preload("res://zombies/zombie_female.glb"),
+}
+## How tall each is drawn, next to the player.
+const HEIGHTS := {Zombie.Kind.MALE: 1.0, Zombie.Kind.FEMALE: 0.94}
+## Each way of walking, and how far one loop of it carries the body, in the
+## model's own meters: how far a planted foot passes, over the share of the loop
+## it is planted for. The poses are in make_characters.gd.
+const WALKS := {
+	"walk_lurch": 0.70 / 0.52,
+	"walk_stagger": 0.72 / 0.50,
+	"walk_limp": 0.50 / 0.40,
+}
+const BLEND_TIME := 0.2
+
+var _player: AnimationPlayer
+var _walk: String
+var _walk_length: float
+
+
+## Puts on a body, and the way it walks: an index into WALKS.
+func become(kind: Zombie.Kind, walk_index: int) -> void:
+	var body: Node3D = BODIES[kind].instantiate()
+	body.name = "Model"
+	body.scale = Vector3.ONE * HEIGHTS[kind]
+	add_child(body)
+	_walk = WALKS.keys()[walk_index]
+	_walk_length = WALKS[_walk] * HEIGHTS[kind] * scale.x
+	_player = body.get_node("AnimationPlayer")
+	_player.play("idle")
+	# So that a crowd does not sway in step.
+	_player.seek(randf() * _player.current_animation_length)
+
+
+func idle() -> void:
+	_play("idle", 1.0)
+
+
+func walk(speed: float) -> void:
+	_play(_walk, speed / _walk_length)
+
+
+func is_walking() -> bool:
+	return _player.assigned_animation == _walk
+
+
+func attack() -> void:
+	_play("attack", 1.0)
+
+
+func _play(clip: String, pace: float) -> void:
+	if _player.assigned_animation != clip:
+		_player.play(clip, BLEND_TIME)
+	_player.speed_scale = pace
