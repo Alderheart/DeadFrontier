@@ -48,7 +48,7 @@ func fetch() -> void:
 	_answered.emit()
 
 
-## Reads the backend's answer: { "vitals": { "health": { "max": ... } }, "saved": { "health": ... } }.
+## Reads the backend's answer: { "vitals": { "health": { "head": { "max": ... } } }, "saved": { "health": { "head": ... } } }.
 func read(text: String) -> void:
 	var json: Variant = JSON.parse_string(text)
 	if json is Dictionary and json.get("vitals") is Dictionary:
