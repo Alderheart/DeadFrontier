@@ -100,8 +100,10 @@ func _ready() -> void:
 		world = await _load_world()
 	if world == null:
 		world = WorldMap.offline_yard(rng)
+		world.begin_run(run_seed)
 		town.open(world)
 	elif town.world == null:
+		world.begin_run(run_seed)
 		town.open(world)
 	var start := world.start_near(Vector2.ZERO)
 	await town.build_around(start)
@@ -143,6 +145,7 @@ func _load_world() -> WorldMap:
 	var map := _last_world
 	if map == null or map.lat != place.x or map.lon != place.y:
 		map = WorldMap.new(place.x, place.y)
+	map.begin_run(run_seed)
 	var loader := MapLoader.new()
 	loader.name = "MapLoader"
 	add_child(loader)
