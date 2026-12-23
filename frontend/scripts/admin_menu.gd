@@ -7,6 +7,7 @@ extends Control
 
 signal go_to(lat: float, lon: float, place: String)
 signal clear_zombies
+signal item_picked(item: Item)
 signal touch_style_picked(id: String)
 signal opened_changed(open: bool)
 
@@ -18,7 +19,10 @@ var info: Callable
 var open_button: Button
 ## Touch control style -> the button that picks it.
 var style_buttons := {}
+## Item id -> the button that gives it.
+var item_buttons := {}
 
+var _items: Array[Item] = []
 var _panel: Control
 var _field: LineEdit
 var _go: Button
@@ -114,6 +118,8 @@ func _ready() -> void:
 	close.pressed.connect(toggle)
 	buttons.add_child(close)
 
+	_add_items(rows)
+
 	var styles := HBoxContainer.new()
 	styles.add_theme_constant_override("separation", 10)
 	rows.add_child(styles)
@@ -159,6 +165,44 @@ func _ready() -> void:
 	rows.add_child(_info)
 
 
+## A row of buttons that each give the player an item. It scrolls sideways, so the
+## menu still fits on a phone when there are many.
+func _add_items(rows: VBoxContainer) -> void:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 10)
+	rows.add_child(line)
+	var label := Label.new()
+	label.text = "Give yourself:"
+	line.add_child(label)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# So a thumb that wobbles while tapping does not scroll instead.
+	scroll.scroll_deadzone = 12
+	line.add_child(scroll)
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 10)
+	scroll.add_child(buttons)
+	_items = Item.all()
+	for item in _items:
+		var pick := Button.new()
+		pick.name = item.id
+		pick.icon = item.icon
+		pick.expand_icon = true
+		pick.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		pick.custom_minimum_size = Vector2(130, 48)
+		# Lets a drag that starts on a button reach the scrolling row.
+		pick.mouse_filter = Control.MOUSE_FILTER_PASS
+		pick.pressed.connect(item_picked.emit.bind(item))
+		buttons.add_child(pick)
+		item_buttons[item.id] = pick
+
+
+## Shows a line in the menu until it is closed or something else is said.
+func say(text: String) -> void:
+	_status.text = text
+
+
 func _exit_tree() -> void:
 	# The page text box is outside the game, so it outlives the run.
 	if _page_box == 1:
@@ -174,6 +218,9 @@ func toggle() -> void:
 	if _panel.visible:
 		_status.text = ""
 		_update_info()
+		for item in _items:
+			# The backend may have renamed a gun since the menu was made.
+			item_buttons[item.id].text = GunStats.of(item).get("name", item.name) if item is Gun else item.name
 		style_buttons[TouchControls.style].button_pressed = true
 		if _uses_page_box():
 			_place_page_box()

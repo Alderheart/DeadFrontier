@@ -69,6 +69,8 @@ What is seen of a shot is only for show: `MuzzleFlash` on the gun and a `BulletT
 
 `touch_controls.gd` sets `touch_mode`, the sticks and the taps on the player. It has several styles, listed in `STYLES`; the admin menu shows a button for each, and the choice is kept on the device. A style also says where on screen the player is drawn (`CameraRig.place_player()`) and where the sprint button goes. In touch mode the "shoot" action is ignored, because Godot also turns taps into clicks.
 
+Anything that goes in a hotbar slot is an `Item`: a `.tres` file in one of `Item.FOLDERS`. `Gun` extends it. The player carries copies in `Player.items`, one for each slot, and `Hotbar` picks which is in hand (`Player.hold()`). `Player.held` is that item or null, while `Player.gun` stays the last gun held, so check `holding_gun` before firing. Each carried gun keeps its own `ammo`. The admin menu lists every item by looking in the folders, and `Hotbar.give()` hands it over. A new run, or going to another place, starts with only the first gun.
+
 ### Zombies: `zombie.gd`
 
 ```mermaid

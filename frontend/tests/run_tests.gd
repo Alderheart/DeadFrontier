@@ -14,7 +14,7 @@ func _run() -> void:
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
-			"test_streaming", "test_admin_menu", "test_magazine", "test_shot_effects", "test_gun_stats", "test_landscape", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_items", "test_magazine", "test_shot_effects", "test_gun_stats", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
 			"test_street_objects", "test_models", "test_running_and_dying", "test_turning", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees"]:
 		if only.is_empty() or only.has(test):
@@ -1071,6 +1071,60 @@ func test_admin_menu() -> void:
 	game.free()
 
 
+## Giving yourself items in the admin menu, and switching between them.
+func test_items() -> void:
+	var game := await new_game()
+	var player: Player = game.player
+	var bar: Hotbar = game.hud.hotbar
+	var admin: AdminMenu = game.admin
+	var kinds := Item.all()
+	check(not kinds.is_empty() and admin.item_buttons.size() == kinds.size(), "the menu offers every item there is")
+	var first := player.gun
+	player.ammo = 3
+	player.reload()
+	admin.toggle()
+	await process_frame
+	await process_frame # lets the menu lay itself out
+	var kind: Gun = kinds.filter(func(i: Item) -> bool: return i is Gun)[-1]
+	var button: Button = admin.item_buttons[kind.id]
+	check(button.text == kind.name and button.size.y >= 44.0, "each has a button big enough for a thumb")
+	check(game.hud.get_viewport().get_visible_rect().encloses(button.get_global_rect()), "on the screen")
+	touch(0, button.get_global_rect().get_center(), true)
+	await frames(2)
+	touch(0, button.get_global_rect().get_center(), false)
+	await frames(2)
+	var second: Gun = player.items[1]
+	check(second != null and second.id == kind.id and second != kind, "a tap puts a copy in the first empty slot")
+	check(bar.selected == 1 and player.gun == second and player.ammo == second.magazine_size, "in hand and loaded")
+	check(bar._icons[1].texture == kind.icon and admin._status.text.contains("slot 2"), "the slot shows it, and the menu says where it went")
+	admin.toggle()
+	check(first.ammo == 3 and not player.is_reloading(), "changing guns breaks off the reload")
+	await frames(2)
+	check(game.hud.gun_panel.ammo.text == "%d / %d" % [second.ammo, second.magazine_size], "the panel shows the new gun")
+	player.ammo = 0
+	bar.select(0)
+	check(player.gun == first and player.ammo == 3, "each gun keeps its own rounds")
+	bar.select(1)
+	check(player.is_reloading(), "an empty gun reloads when taken in hand")
+	bar.select(2)
+	check(not player.holding_gun and not player.is_reloading(), "an empty slot holds nothing")
+	player.reload()
+	check(not player.is_reloading(), "so there is nothing to reload")
+	for i in 4:
+		bar.give(kind)
+	check(player.items.find(null) == -1 and bar.selected == 5, "gifts fill the bar")
+	bar.select(2)
+	var others := player.items.duplicate()
+	var replaced := player.gun
+	check(bar.give(kind) == 2 and player.gun != replaced, "with the bar full, a gift replaces what is in hand")
+	others[2] = player.gun
+	check(player.items == others, "and nothing else")
+	var thing := Item.new()
+	bar.give(thing)
+	check(player.held is Item and not player.holding_gun, "something that is not a gun can be held, and does not fire")
+	game.free()
+
+
 func test_shot_effects() -> void:
 	var game := await new_game()
 	var player: Player = game.player
@@ -1111,19 +1165,19 @@ func test_magazine() -> void:
 	var game := await new_game()
 	var player: Player = game.player
 	var panel: GunPanel = game.hud.gun_panel
-	check(panel.icon.texture != null and panel.gun_name.text == "Pistol", "the panel shows the gun")
-	check(panel.ammo.text == "12 / 12", "and a full magazine")
+	check(panel.icon.texture != null and panel.gun_name.text == "M1911", "the panel shows the gun")
+	check(panel.ammo.text == "7 / 7", "and a full magazine")
 	Input.action_press("shoot")
 	await frames(2)
 	Input.action_release("shoot")
 	await frames(6)
-	check(player.ammo == 11 and panel.ammo.text == "11 / 12", "a shot uses one round")
+	check(player.ammo == 6 and panel.ammo.text == "6 / 7", "a shot uses one round")
 	Input.action_press("reload")
 	await frames(2)
 	Input.action_release("reload")
 	check(player.is_reloading(), "R reloads early")
 	await frames(80)
-	check(player.ammo == 12 and not player.is_reloading(), "reloading fills the magazine")
+	check(player.ammo == 7 and not player.is_reloading(), "reloading fills the magazine")
 	Input.action_press("shoot")
 	while not player.is_reloading():
 		await physics_frame
@@ -1132,7 +1186,7 @@ func test_magazine() -> void:
 	check(player.ammo == 0, "and cannot fire while reloading")
 	Input.action_release("shoot")
 	await frames(60)
-	check(player.ammo == 12, "then it is full again")
+	check(player.ammo == 7, "then it is full again")
 	player.ammo = 3
 	touch(0, panel.get_global_rect().get_center(), true)
 	await frames(2)
@@ -1160,20 +1214,20 @@ func test_gun_stats() -> void:
 
 	var game := await new_game()
 	var player: Player = game.player
-	check(is_equal_approx(player.gun.knockback(), 5.0), "the pistol throws bodies at 5 m/s")
+	check(is_equal_approx(player.gun.knockback(), 5.0), "the M1911 throws bodies at 5 m/s")
 	var served := GunStats.new()
 	game.add_child(served)
 	served.loaded.connect(player.refresh_gun)
 	served.read("<html>Bad gateway</html>")
-	check(player.gun.damage == 15.0 and player.ammo == 12, "a broken answer changes nothing")
-	served.read('{"guns": [{"id": "pistol", "name": "Test gun", "type": "rifle", "damage": 40, "magazine_size": 20, "power": 6, "ammo_type": ".308"}]}')
+	check(player.gun.damage == 18.0 and player.ammo == 7, "a broken answer changes nothing")
+	served.read('{"guns": [{"id": "m1911", "name": "Test gun", "type": "rifle", "damage": 40, "magazine_size": 20, "power": 6, "ammo_type": ".308"}]}')
 	await process_frame
 	await process_frame # the first one comes before the panel redraws
 	var gun := player.gun
 	check(gun.name == "Test gun" and gun.type == "rifle" and gun.damage == 40.0 and gun.power == 6.0 and gun.ammo_type == ".308", "the backend's stats are used")
 	check(game.hud.gun_panel.ammo.text == "20 / 20", "a full magazine stays full at its new size")
 	player.ammo = 15
-	served.read('{"guns": [{"id": "pistol", "damage": -5, "magazine_size": 10, "power": 99}]}')
+	served.read('{"guns": [{"id": "m1911", "damage": -5, "magazine_size": 10, "power": 99}]}')
 	check(player.ammo == 10 and gun.damage == 40.0 and gun.power == 10.0, "a smaller magazine holds less, and senseless numbers are not used")
 	game.free()
 	game = await new_game()
