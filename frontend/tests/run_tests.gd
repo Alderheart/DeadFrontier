@@ -4090,6 +4090,7 @@ func test_tap_to_shoot() -> void:
 	await frames(3)
 	check(player.ammo == ammo - 1, "taps go through the minimap, which covers ground close to the player")
 	await frames(20)
+	player.ammo = player.gun.magazine_size # or the reload button would reload
 	ammo = player.ammo
 	for control: Control in [game.hud.hotbar._slots[0], controls.sprint_button, controls.reload_button, game.settings.open_button]:
 		touch(1, control.get_global_rect().get_center(), true)
