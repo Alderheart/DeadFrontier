@@ -523,7 +523,7 @@ func _has_room(shape: PackedVector2Array, id: int) -> bool:
 		for tree: Dictionary in _world._chunk_mapped_trees.get(chunk, []):
 			if Geometry2D.is_point_in_polygon(tree.at, around):
 				return false
-	return not _world.objects_near(box).any(func(object: Dictionary) -> bool:
+	return not _world.mapped_objects_near(box).any(func(object: Dictionary) -> bool:
 		return Geometry2D.is_point_in_polygon(object.at, around) or WorldMap._distance_to_outline(object.at, around) < object.reach)
 
 
