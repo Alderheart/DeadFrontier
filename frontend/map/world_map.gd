@@ -23,6 +23,8 @@ const MIN_DOOR_WALL := 3.0
 const SECOND_DOOR_AREA := 250.0
 ## Sheds and kiosks smaller than this are left out.
 const MIN_BUILDING_AREA := 15.0
+## A building this far inside its tile does not reach one traced in the next, in meters.
+const TRACED_REACH := 60.0
 ## Building outlines come rounded to about half a meter. This straightens them.
 const SIMPLIFY := 0.35
 ## How far from a building a door looks for a road to face. Farther ones count
@@ -113,6 +115,8 @@ var buildings: Array[PackedVector2Array] = []
 var bounds: Array[Rect2] = []
 ## The chunk that builds each building: the one holding its middle.
 var owners: Array[Vector2i] = []
+## Buildings traced from imagery, which OpenStreetMap lacks: id -> the tile each came with.
+var _traced := {}
 ## { "rect": Rect2, "height": float, "color": Color }
 var crates: Array[Dictionary] = []
 
@@ -302,6 +306,9 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 					continue
 				outline = _tidy(outline)
 				if outline.size() >= 3 and _area(outline) >= MIN_BUILDING_AREA * SCALE * SCALE:
+					if not tile_rect.grow(-TRACED_REACH).encloses(_bounds_of(outline)):
+						for id in _overlapping(outline).filter(func(other: int) -> bool: return _traced.has(other)):
+							_drop_building(id) # the next tile's, read before this one
 					_add_building(outline)
 			if budget:
 				await budget.check()
@@ -427,6 +434,34 @@ func _add_building(outline: PackedVector2Array) -> int:
 	return id
 
 
+## The buildings that an outline runs into.
+func _overlapping(outline: PackedVector2Array) -> Array[int]:
+	var found: Array[int] = []
+	for id in buildings_near(_bounds_of(outline)):
+		if not Geometry2D.intersect_polygons(outline, buildings[id]).is_empty():
+			found.append(id)
+	return found
+
+
+## True for a building that makes room for one traced in the tile `at`. Of two traced
+## in different tiles, the one in the first tile stays, whichever was read first, so
+## that everyone in a game has the same one.
+func _gives_way(id: int, at: Vector2i) -> bool:
+	return _traced.has(id) and at < _traced[id]
+
+
+## Takes a building out before anything is built of it: no chunk is, until the tiles
+## around it have been read. Its id stays, as the others must keep theirs.
+func _drop_building(id: int) -> void:
+	_traced.erase(id)
+	for chunk in chunks_in(bounds[id]):
+		var kept := PackedInt32Array()
+		for other in _chunk_buildings[chunk]:
+			if other != id:
+				kept.append(other)
+		_chunk_buildings[chunk] = kept
+
+
 ## Cuts made-up sidewalks back from a building that was read after them, as one
 ## traced from imagery just past the edge of their tile.
 func _keep_sidewalks_out(outline: PackedVector2Array, rect: Rect2) -> void:
@@ -539,9 +574,12 @@ func _add_overture(at: Vector2i, data: Dictionary, tile_rect: Rect2) -> void:
 				ring = _tidy(ring)
 				if ring.size() < 3 or _area(ring) < MIN_BUILDING_AREA * SCALE * SCALE or not tile_rect.has_point(_middle(ring)):
 					continue
-				if building_at(_middle(ring)) >= 0 or ring.size() > 0 and Array(ring).any(func(p: Vector2) -> bool: return building_at(p) >= 0):
+				var others := _overlapping(ring)
+				if others.any(func(id: int) -> bool: return not _gives_way(id, at)):
 					continue # already there
-				_add_building(ring)
+				for id in others:
+					_drop_building(id)
+				_traced[_add_building(ring)] = at
 	for row: Dictionary in data.get("places", []):
 		if row.has("c"):
 			var spot := _lon_lat(row.c)
