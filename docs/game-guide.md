@@ -32,7 +32,7 @@ Files are grouped by what they are about: `main/`, `player/`, `zombies/`, `guns/
 
 Starts a run, fills chunks with zombies and handles death. It loads the tiles around the start, picks a spot on the nearest road, and waits for the first chunks. A restart reloads the scene but keeps the world already read (`_last_world`).
 
-Everything random comes from `run_seed`. Each chunk's zombies are seeded by the run and the chunk, so a seed replays the same run on the same map. Trees, made-up sidewalks and doors depend only on the place, so they are the same in every run, even one that starts at another address.
+Everything random comes from `run_seed`. Each chunk's zombies are seeded by the run and the chunk, so a seed replays the same run on the same map. Furniture is seeded by the run and the building, and corpses by the run and their place. Trees, made-up sidewalks, doors and rooms depend only on the place, so they are the same in every run, even one that starts at another address.
 
 ### The map
 
@@ -42,7 +42,7 @@ Everything random comes from `run_seed`. Each chunk's zombies are seeded by the 
 | `VectorTile` | Decodes a tile |
 | `WorldMap` | Knows what is where: buildings, doors, roads, water, trees, fences. No nodes and no drawing |
 | `HousePlan` | Lays out one building: rooms, inner walls and stairs on each floor. The rules it follows are in `HouseRules` |
-| `Furniture` | Furnishes one building's rooms, once it has a plan |
+| `Furniture` | Furnishes one building's rooms, once it has a plan. Which furniture may go in which rooms is in `FurnitureRules` |
 | `StreetObjects` | Turns the map's points for traffic lights, stop signs, crosswalks, benches and so on into objects at the kerb, a tile at a time |
 | `SidewalkMaker` | Makes up sidewalks that join crosswalks where the map has none, a tile at a time. Its rules are at the top of the file |
 | `Cars` | Picks broken-down cars for the streets: which kind, its color and how it stopped, and whether it has room |
@@ -60,8 +60,8 @@ Everything random comes from `run_seed`. Each chunk's zombies are seeded by the 
 - **Owners:** a building can cross chunks. The chunk holding its middle builds it (`owners`).
 - **Building ids:** a building's id is its index in `WorldMap.buildings`. It is also written into the mesh (`UV.y`), which is how the shaders know which building the player is in.
 - **Houses:** `WorldMap.plan_of(id)` gives a building's plan, or null when it is one open space, and `kind_of(id)` says which layout it gets. `walls_of()` gives only the outer walls; `walls_on(id, level)` gives all of a floor's. Planning is slow, so it is done ahead of the player, a bit each frame. See [houses.md](houses.md).
-- **Furniture:** `WorldMap.furniture_of(id)` gives the pieces and solid parts on each floor. Chunks make the colliders and navmesh holes. `Town` draws the meshes, and only for the building the player is in.
-- **Floors:** `level` 0 is the ground, and each one is `HousePlan.FLOOR_HEIGHT` higher. The floor is written into the mesh too (`UV.x`), and `Town` tells the shaders which one to show. The player and zombies take their height from `Town.height_at()` each step, not from gravity or by standing on colliders. An upper floor's collider is on layer 4 only, so it blocks zombies' sight and nothing else.
+- **Furniture:** `WorldMap.furniture_of(id)` gives the pieces and solid parts on each floor. Chunks make the colliders and navmesh holes. `Town` draws the meshes, and only for the building the player is in. `WorldMap.begin_run()` clears it for a new seed, because a restart keeps the map.
+- **Floors:** `level` 0 is the ground, and each one is `HousePlan.FLOOR_HEIGHT` higher. The floor is written into the mesh too (`UV.x`), and `Town` tells the shaders which one to show. The player and zombies take their height from `Town.height_at()` each step, not from gravity or by standing on colliders. From outside, a building shows every floor in `floors_seen()`: `shell_on()` gives the outer walls of each, and `building_walls.gdshader` fades the floors above the player's away on the way in. An upper floor's collider is on layer 4 only, so it blocks zombies' sight and nothing else.
 - **Dark insides:** a black solid fills every building (`building_darkness.gdshader`) and fades for the one the player is in. `Town` also hides the zombies in the others.
 - **Placing made-up things:** meters and chunks are counted from the starting place, so a seed or a rule that uses them gives another result when a run starts elsewhere. Find candidates for a whole tile in `add_tile()` with `PlaceSeed`, then check for room when a chunk asks, once the tiles around are in. `test_same_from_any_start` compares runs from three addresses.
 - **Sidewalks:** made-up ones are roads like mapped ones, marked by `made`. `on_sidewalk()` covers both. They need crosswalks, so there are none without Overture data, and they end at the edge of a tile.
@@ -73,7 +73,7 @@ Everything random comes from `run_seed`. Each chunk's zombies are seeded by the 
 
 ### The camera: `camera_rig.gd`
 
-It follows the player and looks north. Each frame it asks `Town.sight_angle()` how steeply it must look down to see the player over the walls to the south, and eases there, between `USUAL_TILT` and `MOST_TILT`. Doorways count as wall, because the piece above the door hides the player too. Only walls count: tree crowns, cars and street objects thin out in their shaders.
+It follows the player and looks north. Each frame it asks `Town.sight_angle()` how steeply it must look down to see the player over the walls to the south, and eases there, between `USUAL_TILT` and `MOST_TILT` (`LOW_WALL_TILT` for a wall one floor high). Doorways count as wall, because the piece above the door hides the player too. Only walls count: tree crowns, cars and street objects thin out in their shaders.
 
 So the camera's angle can change at any moment. Work from the camera as it is, as `Player._under_screen()` does, and never assume an angle.
 
@@ -105,6 +105,7 @@ stateDiagram-v2
   IDLE --> INVESTIGATING: hears a gunshot
   INVESTIGATING --> CHASING: sees the player, or is shot
   INVESTIGATING --> IDLE: finds nobody
+  RISING --> CHASING: is on its feet
 ```
 
 - A type's stats are a `ZombieType` in `zombies/types/`, with a copy in `backend/zombies.json`. `zombie.type` holds them for one zombie, with the backend's numbers; `Zombie.type_of()` gives them for a kind.
@@ -112,8 +113,17 @@ stateDiagram-v2
 - They move along `Town.find_path()`, worked out about four times a second. Without a path they head straight for the target.
 - Paths are points seen from above, even up stairs. Each floor number has its own navigation map, and `find_path()` joins them at the stairs.
 - `kind` (man, woman, or a fat one of either) and `walk` are drawn from the chunk's seed when `main.gd` spawns them. `ZombieModel.become()` then puts on the body, so `zombie.tscn` has no model of its own.
+- `met` is set by `Town` once a zombie is on screen, and by `alert()`. The minimap and `ZombiePointer` leave out the others.
 - `frozen` stops them while the ground under them is not built.
 - `main.gd` spawns them and removes those in chunks left behind, except chasing ones.
+
+### Corpses: `corpse.gd`
+
+Dead zombies that were there before the player came. Those the player kills are ragdolls, below.
+
+- `CorpsePlaces` picks where they lie in a chunk, from the run's seed, and `main.gd` puts them there along with the chunk's zombies.
+- A `Corpse` is only a posed model, and is not in the "zombies" group. So the minimap, aim assist, swings and gunshots ignore it, and one that can get up looks no different from the rest.
+- When one gets up, `main.gd` swaps it for a zombie of the same kind in the state `RISING`, which starts in the very same pose. Its place goes in `risen`, so that it is not found lying there again.
 
 ### Dead zombies: `ragdoll.gd`
 
@@ -186,16 +196,16 @@ An answer of `available: false` means "not known yet", not "nothing there".
 
 | Change | Also check |
 | --- | --- |
-| How zombies move or their states | `_empty()` in `main.gd`, zombie colours in `minimap.gd`, `WALKS` in `zombie_model.gd` (stride), `Town.find_path()`, and `test_zombies_idle_until_close`, `test_hearing`, `test_zombies_fill_the_map`, `test_stairs` |
+| How zombies move or their states | `_empty()` in `main.gd`, `RISING` in `zombie.gd`, which nothing may interrupt but death, zombie colours in `minimap.gd`, `WALKS` in `zombie_model.gd` (stride), `Town.find_path()`, and `test_zombies_idle_until_close`, `test_hearing`, `test_zombies_fill_the_map`, `test_stairs` |
 | Something solid on the map | Three places: its collider, its hole in the navmesh (`_add_navigation`), and `WorldMap.is_open()`, so nothing spawns in it. Usually `_add_minimap` and `_room_for_tree()` too |
 | The size of the player or zombies | Scenes, `MapChunk.AGENT_RADIUS`, `DOOR_WIDTH`, `MUZZLE_HEIGHT`, `WALK_LENGTH`, `RUN_LENGTH`, `HEIGHTS` in `zombie_model.gd`, and `BODY_AHEAD` and `BODY_BEHIND` in `player.gd` |
 | How houses are laid out | [houses.md](houses.md), `test_house_plans` and `test_other_buildings`. `tools/draw_houses.gd` draws plans of real buildings, with their furniture, to look at |
-| A piece of furniture | Its mesh in `make_furniture.gd`, its size and arrangement in `furniture.gd`, and `test_furniture` |
+| A piece of furniture | Its mesh in `make_furniture.gd`, the rooms it may stand in and its size in `furniture_rules.gd`, its arrangement in `furniture.gd`, and `test_furniture` |
 | Anything placed or measured by height | The player and zombies can be upstairs, so compare heights as well as places on the map |
 | Walls or doors | `wall_pieces()` feeds the mesh, colliders and navmesh. Also `Town.sight_angle()`, `building_walls.gdshader`, `offline_house.txt`, and the door marks in `_add_minimap` (`test_minimap_doors`) |
 | The floors or stairs of a house | `HousePlan.height_at()` for the living and `solid_floors()` for dead bodies |
 | Where streets, mapped sidewalks or crosswalks are drawn | `SidewalkMaker`, which lines up with all three, and `test_made_sidewalks` |
-| Something flat on the ground, or something tall | Flat things lie millimetres apart, at the heights in `MapChunk._add_roads()` and `_add_street_objects()`; give each its own or they flicker. The camera's `near` is 4 m to keep them apart, so nothing may come that close to it |
+| Something flat on the ground, or something tall | Flat things lie millimetres apart, at the heights in `MapChunk._add_roads()` and `_add_street_objects()`; give each its own or they flicker. The camera's `near` is 4 m to keep them apart, so nothing may come that close to it. That also limits how tall buildings can be: a fifth floor would reach it |
 | A kind of street object | Its class in `overture.js`, its mesh in `make_street_objects.gd`, and `KINDS`, `SOLIDS`, `REACH`, `KERB_GAP`, `WALL_GAP` and `LOW` in `street_objects.gd` |
 | A kind of car | Its mesh in `make_cars.gd`, and `KINDS` and `SOLIDS` in `cars.gd` |
 | A type of zombie, or an animation for them | [zombies.md](zombies.md) |

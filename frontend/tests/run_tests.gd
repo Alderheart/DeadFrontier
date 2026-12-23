@@ -13,7 +13,7 @@ func _run() -> void:
 	var only := OS.get_cmdline_user_args()
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
-	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_real_map",
+	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
 			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_melee", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
@@ -83,6 +83,12 @@ func test_movement() -> void:
 	check(is_zero_approx(camera.global_rotation.y), "the camera looks straight along the grid")
 	var zombie := keep_one_zombie(game)
 	zombie.set_physics_process(false)
+	zombie.met = false
+	zombie.global_position = game.player.global_position + Vector3(25, 0, 0)
+	await process_frame
+	await process_frame
+	check(not game.hud.get_node("Pointer")._shown, "the arrow does not give away a zombie the player has not met")
+	zombie.meet()
 	for spot: Vector3 in [Vector3(25, 0, 0), Vector3(-25, 0, 0), Vector3(0, 0, 58)]:
 		zombie.global_position = game.player.global_position + spot
 		await process_frame
@@ -388,6 +394,67 @@ func test_camera_tilt() -> void:
 	game.free()
 
 
+## From outside a building stands at its full height, and the player stays in
+## view behind it.
+func test_tall_buildings() -> void:
+	var world := await fixture_world()
+	# The nearest house with a door and open ground behind it, made three floors tall.
+	var id := -1
+	var behind := Vector2.ZERO
+	for other in world.buildings_near(Rect2(Vector2.ZERO, Vector2.ZERO).grow(150.0)):
+		var middle := world.bounds[other].get_center()
+		if not world.is_house(other) or not world.has_door(other) or (id >= 0 and middle.length() > behind.length()):
+			continue
+		var spot := Vector2(middle.x, world.bounds[other].position.y)
+		while world.building_at(spot) != other and spot.y < middle.y:
+			spot.y += 0.05
+		spot.y -= 0.6
+		if world.is_open(spot, 0.3):
+			id = other
+			behind = spot
+	world.facts_of(id).floors = 3
+	world._plans.erase(id)
+	world._drafts.erase(id)
+	var game := await new_game(7, world)
+	var town: Town = game.town
+	var player: Player = game.player
+	keep_one_zombie(game).set_physics_process(false)
+	check(world.floors_seen(id) == 3, "a house with three floors on the map shows three")
+	player.global_position = Vector3(behind.x, 0, behind.y)
+	player.reset_physics_interpolation()
+	await town.build_around(behind)
+	await frames(150)
+	var full := 2 * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT
+	var chunk: MapChunk = town.chunks[world.owners[id]]
+	for material: Material in [town.walls_material, town.darkness_material]:
+		var drawn: Array = chunk.get_children().filter(func(n: Node) -> bool: return n is MeshInstance3D and n.material_override == material)
+		var arrays: Array = drawn[0].mesh.surface_get_arrays(0)
+		var top := 0.0
+		for i in arrays[Mesh.ARRAY_VERTEX].size():
+			if is_equal_approx(arrays[Mesh.ARRAY_TEX_UV][i].y, id):
+				top = maxf(top, arrays[Mesh.ARRAY_VERTEX][i].y)
+		check(absf(top - full) < 0.05, "its %s reaches the top (%.1f m)" % ["outside" if material == town.walls_material else "darkness", top])
+	check(town.active_building != id and town.reveal_amount() == 0.0, "nothing of it is hidden from outside")
+	var camera: Camera3D = game.camera_rig.camera
+	var ray := camera.global_position - player.global_position
+	var hidden := 0
+	for level in 3:
+		for wall in world.shell_on(id, level):
+			var met: Variant = Geometry2D.segment_intersects_segment(behind, behind + Vector2(ray.x, ray.z), wall.a, wall.b)
+			if met != null:
+				var height := (met as Vector2).distance_to(behind) / Vector2(ray.x, ray.z).length() * ray.y
+				hidden += int(height < level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT)
+	check(hidden == 0 and game.camera_rig.tilt > CameraRig.LOW_WALL_TILT, "the player is seen right behind it (%.0f degrees)" % rad_to_deg(game.camera_rig.tilt))
+	check(camera.global_position.y - full > camera.near, "and the camera stays clear of its top")
+
+	var inside := town.point_inside(RandomNumberGenerator.new(), id)
+	player.global_position = inside
+	player.reset_physics_interpolation()
+	await frames(40)
+	check(town.active_building == id and town.walls_material.get_shader_parameter("reveal") == 1.0, "going in takes the floors above away")
+	game.free()
+
+
 func test_real_map() -> void:
 	var start := Time.get_ticks_msec()
 	var world := await fixture_world()
@@ -561,7 +628,6 @@ func test_same_from_any_start() -> void:
 	var lengths: Array[float] = []
 	var seen_cars: Array[Dictionary] = []
 	var seen_plants: Array[PackedVector2Array] = []
-	var seen_corpses: Array[Dictionary] = []
 	for start: Vector2 in [Vector2(40.7945, -80.1365), Vector2(40.7871, -80.1502), Vector2(40.8302, -80.0903)]:
 		var world := WorldMap.new(start.x, start.y)
 		await world.add_tile(Vector2i(4544, 6155), tile, null, [], { "available": true, "street": rows })
@@ -581,16 +647,6 @@ func test_same_from_any_start() -> void:
 		for car: Dictionary in world.cars_near(Rect2(middle, Vector2.ZERO).grow(900.0)):
 			cars[[car.luck, car.kind, car.color]] = car.at - middle
 		seen_cars.append(cars)
-		var town := Town.new()
-		root.add_child(town)
-		town.open(world)
-		var corpses := {}
-		for chunk in WorldMap.chunks_in(Rect2(middle, Vector2.ZERO).grow(300.0)):
-			for place in CorpsePlaces.in_chunk(town, chunk):
-				if Rect2(middle, Vector2.ZERO).grow(220.0).has_point(place.at):
-					corpses[[place.place, place.clip]] = place.at - middle
-		seen_corpses.append(corpses)
-		town.free()
 		var plants := PackedVector2Array()
 		var patch := Rect2(middle, Vector2.ZERO).grow(100.0)
 		for chunk in WorldMap.chunks_in(patch.grow(5.0)):
@@ -616,9 +672,6 @@ func test_same_from_any_start() -> void:
 	for other in seen_cars.slice(1):
 		var missing := seen_cars[0].keys().filter(func(car: Array) -> bool: return not other.has(car) or other[car].distance_to(seen_cars[0][car]) > 1.5)
 		check(seen_cars[0].size() > 30 and missing.size() <= 1, "the same cars stand there (%d of %d differ)" % [missing.size(), seen_cars[0].size()])
-	for other in seen_corpses.slice(1):
-		var missing := seen_corpses[0].keys().filter(func(corpse: Array) -> bool: return not other.has(corpse) or other[corpse].distance_to(seen_corpses[0][corpse]) > 1.5)
-		check(seen_corpses[0].size() > 20 and missing.size() <= seen_corpses[0].size() / 12, "the same dead zombies lie there (%d of %d differ)" % [missing.size(), seen_corpses[0].size()])
 	for other in seen.slice(1):
 		var missing := seen[0].keys().filter(func(tree: int) -> bool: return not other.has(tree) or other[tree].distance_to(seen[0][tree]) > 1.5)
 		# Rounding may tip the odd one that only just fits.
@@ -1236,6 +1289,7 @@ func test_furniture() -> void:
 	var outside := 0
 	var solids := 0
 	var couches := {}
+	var extras := {}
 	for id in range(0, world.buildings.size(), 11):
 		var plan := world.plan_of(id)
 		if plan == null:
@@ -1249,7 +1303,7 @@ func test_furniture() -> void:
 			solids += here.size()
 			for i in here.size():
 				for corner: Vector2 in outlines[i]:
-					outside += int(not Furniture.ROOMS.has(plan.room_at(corner, level).get("type", "")))
+					outside += int(not FurnitureRules.furnishes(plan.room_at(corner, level).get("type", "")))
 				for wall in walls:
 					for piece in MapChunk.wall_pieces(wall):
 						if not piece.lintel and not Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([piece.a, piece.b]), outlines[i]).is_empty():
@@ -1262,18 +1316,23 @@ func test_furniture() -> void:
 					if not (here[i].at.distance_to(here[j].at) < 1.1 * Furniture.SIZE) and Geometry2D.intersect_polygons(outlines[i], outlines[j]).any(func(p: PackedVector2Array) -> bool: return area_of.call(p) > 0.01):
 						overlaps += 1
 			for room: Dictionary in plan.levels[level].rooms:
-				if not Furniture.ROOMS.has(room.type):
+				if not FurnitureRules.furnishes(room.type):
 					continue
 				wanted[room.type] = wanted.get(room.type, 0) + 1
 				var inside: Array = furniture.levels[level].pieces.filter(func(p: Dictionary) -> bool: return room.parts.any(func(part: PackedVector2Array) -> bool: return Geometry2D.is_point_in_polygon(p.at, part)))
 				var kinds := inside.map(func(p: Dictionary) -> String: return p.kind)
 				var all: String = " ".join(kinds)
 				var whole := false
-				match Furniture.ROOMS[room.type]:
-					"_furnish_living": whole = all.contains("Tv") and all.contains("CouchSeat")
-					"_furnish_dining": whole = all.contains("Table") and all.contains("Chair")
-					"_furnish_bedroom": whole = all.contains("Bed") and all.contains("Cover") and all.contains("Nightstand")
-					"_furnish_bathroom": whole = all.contains("Toilet") and all.contains("Sink") and all.contains("Shower") == (room.type != "half_bath")
+				match room.type:
+					"living", "family": whole = all.contains("Tv") and all.contains("CouchSeat")
+					"dining": whole = all.contains("Table") and all.contains("Chair")
+					"bedroom", "main_bedroom": whole = all.contains("Bed") and all.contains("Cover") and all.contains("Nightstand")
+					"half_bath", "bath", "ensuite": whole = all.contains("Toilet") and all.contains("Sink") and all.contains("Shower") == (room.type != "half_bath")
+					"office": whole = all.contains("Desk") and all.contains("Computer") and all.contains("OfficeChair")
+					"kitchen": whole = all.contains("Fridge") and all.contains("Stove") and all.contains("WorktopSink")
+				for kind in ["Bookshelf", "Island"]:
+					if all.contains(kind):
+						extras[kind + " in " + room.type] = extras.get(kind + " in " + room.type, 0) + 1
 				furnished[room.type] = furnished.get(room.type, 0) + int(whole)
 				if all.contains("Couch"):
 					couches[" ".join(kinds.filter(func(k: String) -> bool: return k.begins_with("Couch")))] = true
@@ -1281,13 +1340,23 @@ func test_furniture() -> void:
 		check(furnished[type] >= wanted[type] * 0.9, "%s: %d of %d have all their furniture" % [type, furnished[type], wanted[type]])
 	check(in_walls == 0 and outside == 0 and overlaps == 0, "furniture stands clear of walls and other furniture (%d in walls, %d outside, %d overlap, of %d)" % [in_walls, outside, overlaps, solids])
 	check(in_doorways == 0, "and of doorways (%d in one)" % in_doorways)
+	check(["Bookshelf in office", "Bookshelf in bedroom", "Bookshelf in living", "Island in kitchen"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "bookshelves and islands turn up where they may (%s)" % extras)
 	check(couches.size() >= 10, "couches come in many shapes (%d)" % couches.size())
 	var again := await fixture_world()
 	var same := true
 	for id in range(0, world.buildings.size(), 97):
 		if world.furniture_of(id):
 			same = same and str(world.furniture_of(id).levels) == str(again.furniture_of(id).levels)
-	check(same, "a house has the same furniture every visit")
+	check(same, "a house has the same furniture every time with one seed")
+	again.begin_run(5)
+	var moved := 0
+	var houses := 0
+	for id in range(0, world.buildings.size(), 97):
+		if world.furniture_of(id):
+			houses += 1
+			moved += int(str(world.furniture_of(id).levels) != str(again.furniture_of(id).levels))
+			same = same and str(world.plan_of(id).levels) == str(again.plan_of(id).levels)
+	check(moved > houses * 0.9 and same, "and other furniture in the same rooms with another (%d of %d)" % [moved, houses])
 
 
 static func _solid_near(solid: Dictionary, spot: Vector2) -> bool:
@@ -2115,6 +2184,7 @@ func test_same_seed_same_arena() -> void:
 		var game := await new_game(seed_value)
 		var layout: Array = game.town.world.crates.map(func(c: Dictionary) -> Rect2: return c.rect)
 		layout.append_array(get_nodes_of_type(game).map(func(z: Zombie) -> Array: return [z.position, z.kind, z.walk, z.speed]))
+		layout.append_array(get_nodes_in_group("corpses").map(func(c: Corpse) -> Array: return [c.position, c.kind, c.clip, c.rises]))
 		layouts.append(layout)
 		game.free()
 	check(layouts[0] == layouts[1], "the same seed builds the same arena")
@@ -3052,6 +3122,12 @@ func test_corpse_places() -> void:
 					bad.append("%s has its legs through a wall at %s" % [place.clip, place.at])
 	check(clips.size() == 5 and sitting > 5, "corpses turn up in every pose (%s)" % clips)
 	check(bad.is_empty(), "each with room for itself, the sitting ones against a wall %s" % [bad])
+	var spots := func() -> Array: return CorpsePlaces.in_chunk(town, Vector2i.ZERO).map(func(place: Dictionary) -> Vector2: return place.at)
+	var first: Array = spots.call()
+	check(first == spots.call(), "a chunk entered again has the same ones")
+	world.run_seed += 1
+	check(first != spots.call(), "and another seed has others")
+	world.run_seed -= 1
 	var corpses := get_nodes_in_group("corpses")
 	var rising := corpses.filter(func(c: Corpse) -> bool: return c.rises)
 	check(not rising.is_empty() and rising.size() < corpses.size(), "some of them can get up (%d of %d)" % [rising.size(), corpses.size()])
@@ -3127,6 +3203,8 @@ func test_corpses_rise() -> void:
 
 ## The minimap keeps quiet about zombies the player has not met.
 func test_minimap_met() -> void:
+	var original := root.size
+	root.size = Vector2i(844, 390)
 	var game := await new_game()
 	var zombie := keep_one_zombie(game)
 	var player: Player = game.player
@@ -3147,6 +3225,7 @@ func test_minimap_met() -> void:
 	zombie.global_position = Vector3(0, 0, -28)
 	await frames(30)
 	check(zombie.met, "and stays met when it is out of sight again")
+	root.size = original
 	game.free()
 
 

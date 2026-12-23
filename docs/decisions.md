@@ -4,6 +4,18 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: A corpse is swapped for a zombie when it gets up
+
+A body that can get up could have been a zombie all along, in a state of its own. Then everything that looks at zombies would have to leave it out: the minimap, aim assist, tapping, swings, gunshots. Forgetting one would tell the player which bodies are alive. So all bodies are the same plain `Corpse`, which also costs a phone almost nothing, and a zombie takes its place in the same pose the moment it stirs. The cost is that bodies on the ground cannot be hit.
+
+They follow the run's seed, like furniture and unlike cars, so a street someone knows holds new surprises.
+
+## 2026-12-23: Furniture follows the run's seed, and rooms follow the place
+
+Mark asked for rooms to be decorated from the seed. Rooms and stairs still depend only on the place, so a street someone knows keeps its houses, but what stands in them is new every run. Seeding furniture by place too, as it was, made every run at one address look the same inside.
+
+Each kind of furniture names the rooms it may stand in, instead of each room naming one fixed arrangement. So a new piece turns up in every fitting room with one line, and two rooms of a kind differ in more than where the couch is. What makes a room what it is (a bed, a stove) is never left to chance.
+
 ## 2026-12-23: Stats changed on the admin site live in the database
 
 This partly replaces "Gun stats come from the backend, with a copy in the game" below. Mark wanted a website with sliders for balancing. It could have written to `guns.json` through a pull request, which keeps every change reviewed, but then each try takes a build and several minutes. So a change goes in SQLite and counts from the next run. The `.json` files still hold what everything starts out with, and the site can go back to it. What Git would have given, a history and a way to undo, the site has itself.
@@ -148,6 +160,10 @@ Overture has few fences, so houses without one were first given a backyard fence
 ## 2026-12-22: Houses get floors you can climb
 
 The other option was taller buildings that only look taller, which is far less work. Mark asked for stairs to other floors, starting with houses. Heights and floor counts were already stored from Overture. Upper floors cover only the main block of a house, and are not visible from outside yet.
+
+## 2026-12-23: Tall buildings stop at three floors outside too
+
+Mark asked for buildings to show their full height from outside. Real heights were the other option, but the camera is only about 21 m up and floors are 3.6 m, so a five-floor building would reach into its view, and pulling the camera back would make everything smaller. Three is also as far as the player can climb, so a building looks the same outside as in. To follow Mark's rule that walls never move, the camera tilts further behind a tall building instead.
 
 ## 2026-12-22: SQLite, behind one file
 

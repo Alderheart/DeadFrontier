@@ -102,8 +102,10 @@ func _ready() -> void:
 		world = await _load_world()
 	if world == null:
 		world = WorldMap.offline_yard(rng)
+		world.begin_run(run_seed)
 		town.open(world)
 	elif town.world == null:
+		world.begin_run(run_seed)
 		town.open(world)
 	var start := world.start_near(Vector2.ZERO)
 	await town.build_around(start)
@@ -145,6 +147,7 @@ func _load_world() -> WorldMap:
 	var map := _last_world
 	if map == null or map.lat != place.x or map.lon != place.y:
 		map = WorldMap.new(place.x, place.y)
+	map.begin_run(run_seed)
 	var loader := MapLoader.new()
 	loader.name = "MapLoader"
 	add_child(loader)
@@ -290,19 +293,18 @@ func _populate(chunk: Vector2i) -> void:
 		_lay_corpse(place)
 
 
-## Puts a dead zombie at one of CorpsePlaces. Where they lie is the same in every
-## run, but the run decides which of them can get up.
+## Puts a dead zombie at one of CorpsePlaces, and decides whether it can get up.
 func _lay_corpse(place: Dictionary) -> void:
 	if risen.has(place.place):
 		return
 	var corpse := Corpse.new()
 	corpse.place = place.place
 	corpse.clip = place.clip
-	corpse.kind = Zombie.random_kind(place.luck)
 	corpse.position = Vector3(place.at.x, place.level * HousePlan.FLOOR_HEIGHT, place.at.y)
 	corpse.rotation.y = place.turn
 	corpse.target = player
-	var fate := PlaceSeed.rng([run_seed, place.place], "rising")
+	var fate: RandomNumberGenerator = place.luck
+	corpse.kind = Zombie.random_kind(fate)
 	# Never right where the run starts, before the player has looked around.
 	corpse.rises = fate.randf() < Corpse.RISE_CHANCE and corpse.position.distance_to(player.global_position) > MIN_INDOOR_DISTANCE
 	corpse.wake_range = fate.randf_range(Corpse.WAKE_RANGE.x, Corpse.WAKE_RANGE.y)

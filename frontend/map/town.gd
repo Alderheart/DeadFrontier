@@ -16,7 +16,7 @@ const SIGHT_ROOM := 0.4
 const SIGHT_WIDTH := 0.35
 ## How far around the player the walls are kept, and how far the player may walk
 ## before they are looked up again.
-const CLOSE_WALLS := 6.0
+const CLOSE_WALLS := 9.0
 const CLOSE_WALLS_STEP := 3.0
 ## Chunks this many steps from the player's chunk are built...
 const LOAD_RING := 1
@@ -108,7 +108,8 @@ var _level_fade: Tween
 var _furniture: Array[MeshInstance3D] = []
 var _shown_level := 0
 var _level_open := 1.0
-## The walls around the player, for sight_angle(): { "a", "b", "building" }.
+## The walls around the player, for sight_angle(): { "a", "b", "top" },
+## with the height of their tops.
 var _close_walls: Array[Dictionary] = []
 var _close_walls_at := Vector2.INF
 var _close_walls_in := Vector2i(-1, -1)
@@ -504,10 +505,10 @@ func sight_angle(feet: Vector3) -> float:
 				lerpf(a.y, b.y, clampf((SIGHT_WIDTH - a.x) / length, 0.0, 1.0)))
 		if south < -MapChunk.WALL_THICKNESS / 2.0:
 			continue
-		var level := active_level if wall.building == active_building else 0
-		var above := level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT - feet.y
+		var above: float = wall.top - feet.y
 		if above > 0.0:
-			steepest = maxf(steepest, atan2(above, maxf(south - MapChunk.WALL_THICKNESS / 2.0 - SIGHT_ROOM, 0.0)))
+			var angle := atan2(above, maxf(south - MapChunk.WALL_THICKNESS / 2.0 - SIGHT_ROOM, 0.0))
+			steepest = maxf(steepest, minf(angle, CameraRig.MOST_TILT if above > MapChunk.WALL_HEIGHT + 0.01 else CameraRig.LOW_WALL_TILT))
 	return steepest
 
 
@@ -515,9 +516,12 @@ func _find_close_walls(spot: Vector2) -> void:
 	_close_walls.clear()
 	var area := Rect2(spot, Vector2.ZERO).grow(CLOSE_WALLS)
 	for id in world.buildings_near(area):
-		for wall in world.walls_on(id, active_level if id == active_building else 0):
-			if area.intersects(Rect2(wall.a, Vector2.ZERO).expand(wall.b), true):
-				_close_walls.append({ "a": wall.a, "b": wall.b, "building": id })
+		# The building the player is in shows one floor, and others all of them.
+		var inside := id == active_building
+		for level in range(active_level, active_level + 1) if inside else range(world.floors_seen(id)):
+			for wall in world.walls_on(id, level) if inside else world.shell_on(id, level):
+				if area.intersects(Rect2(wall.a, Vector2.ZERO).expand(wall.b), true):
+					_close_walls.append({ "a": wall.a, "b": wall.b, "top": level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT })
 
 
 ## True outdoors, and on the player's floor of the building they are in.
@@ -723,6 +727,7 @@ func _set_active(building: int) -> void:
 func _set_open(amount: float) -> void:
 	_reveal = amount
 	darkness_material.set_shader_parameter("reveal", amount)
+	walls_material.set_shader_parameter("reveal", amount)
 
 
 ## How open the building the player is in is, from 0 to 1.

@@ -1,8 +1,9 @@
 class_name CorpsePlaces
 extends RefCounted
 ## Picks where dead zombies lie about outdoors and in buildings, and where they sit
-## against a wall. All of it follows from the place on Earth (see PlaceSeed), so a
-## body is there in every run. Which of them get up is up to the run: see main.gd.
+## against a wall. All of it follows from the run's seed and the place on Earth (see
+## PlaceSeed), so every run has its own, and a chunk that is left and entered again
+## has the same ones.
 ##
 ## A place is { "place", "at", "level", "turn", "clip", "luck" }: where the body
 ## would stand if it got up, the floor, which way it faces, how it lies, and random
@@ -22,6 +23,8 @@ const SITTING_ROOM := 0.4
 ## How far a sitting body's legs reach from the wall's middle line.
 const LEGS := 1.35
 const DOOR_GAP := 2.0
+## About how far a bush reaches from its middle.
+const BUSH := 0.9
 ## A wall must be this long to sit against, and the body this far from its ends.
 const SHORTEST_WALL := 2.4
 const CORNER_GAP := 0.9
@@ -37,13 +40,13 @@ static func in_chunk(town: Town, chunk: Vector2i) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	var rect := WorldMap.chunk_rect(chunk)
 	for square in PlaceSeed.squares(world, rect, SPACING):
-		var spot := _outdoors(world, square)
+		var spot := _outdoors(town, square)
 		if not spot.is_empty() and rect.has_point(spot.at):
 			found.append(spot)
 	for id in world.buildings_in(chunk):
 		if world.owners[id] != chunk:
 			continue
-		var outside := _outside_wall(world, id)
+		var outside := _outside_wall(town, id)
 		if not outside.is_empty():
 			found.append(outside)
 		if not world.has_door(id):
@@ -56,40 +59,22 @@ static func in_chunk(town: Town, chunk: Vector2i) -> Array[Dictionary]:
 	return found
 
 
-## True when a body may lie within `reach` of a spot outdoors, for things that
-## should not cover one.
-static func near(world: WorldMap, spot: Vector2, reach: float) -> bool:
-	reach += LYING_ROOM
-	for square in PlaceSeed.squares(world, Rect2(spot, Vector2.ZERO).grow(reach), SPACING):
-		var lying := _drawn_outdoors(square)
-		if not lying.is_empty() and lying.at.distance_to(spot) < reach:
-			return true
-	for id in world.buildings_near(Rect2(spot, Vector2.ZERO).grow(reach + LEGS)):
-		var sitting := _outside_wall(world, id)
-		if not sitting.is_empty() and sitting.at.distance_to(spot) < reach:
-			return true
-	return false
-
-
-static func _outdoors(world: WorldMap, square: Dictionary) -> Dictionary:
-	var spot := _drawn_outdoors(square)
-	return spot if not spot.is_empty() and world.is_open(spot.at, LYING_ROOM) else {}
-
-
-## Before looking whether there is room.
-static func _drawn_outdoors(square: Dictionary) -> Dictionary:
-	var luck := PlaceSeed.rng(square.place, "corpse")
+static func _outdoors(town: Town, square: Dictionary) -> Dictionary:
+	var place := [square.place, "outdoors"]
+	var luck := _luck(town.world, place)
 	if luck.randf() >= OUTDOOR_CHANCE:
 		return {}
 	var at: Vector2 = square.corner + square.size * Vector2(luck.randf(), luck.randf())
-	return { "place": square.place, "at": at, "level": 0, "turn": luck.randf_range(-PI, PI), "clip": _pick(Corpse.LYING, luck), "luck": luck }
+	if not town.world.is_open(at, LYING_ROOM) or _under_bush(town, at, LYING_ROOM):
+		return {}
+	return { "place": place, "at": at, "level": 0, "turn": luck.randf_range(-PI, PI), "clip": _pick(Corpse.LYING, luck), "luck": luck }
 
 
-static func _outside_wall(world: WorldMap, id: int) -> Dictionary:
-	var place := [world.place_seed(id), "outside"]
-	var luck := PlaceSeed.rng(place, "corpse")
-	# Doors are only placed once all the clues around are in.
-	if luck.randf() >= OUTSIDE_WALL_CHANCE or not world.knows_walls(id):
+static func _outside_wall(town: Town, id: int) -> Dictionary:
+	var world := town.world
+	var place := [world._place_seed(id), "outside"]
+	var luck := _luck(world, place)
+	if luck.randf() >= OUTSIDE_WALL_CHANCE:
 		return {}
 	var walls := world.walls_of(id)
 	for attempt in TRIES:
@@ -99,7 +84,7 @@ static func _outside_wall(world: WorldMap, id: int) -> Dictionary:
 		var out: Vector2 = spot.out
 		if world.contains(id, spot.at) or not world.is_open(spot.at, SITTING_ROOM) or not world.is_open(spot.foot + out * LEGS, SITTING_ROOM):
 			continue
-		if world.near_door(spot.at, DOOR_GAP):
+		if world.near_door(spot.at, DOOR_GAP) or _under_bush(town, spot.at, SITTING_ROOM * 2.0):
 			continue
 		return _sitting(place, spot, 0, luck)
 	return {}
@@ -107,8 +92,8 @@ static func _outside_wall(world: WorldMap, id: int) -> Dictionary:
 
 static func _indoors(town: Town, id: int, level: int) -> Dictionary:
 	var world := town.world
-	var place := [world.place_seed(id), level]
-	var luck := PlaceSeed.rng(place, "corpse")
+	var place := [world._place_seed(id), level]
+	var luck := _luck(world, place)
 	if luck.randf() >= INDOOR_CHANCE:
 		return {}
 	if luck.randf() >= INDOOR_SITTING:
@@ -157,3 +142,18 @@ static func _sitting(place: Variant, spot: Dictionary, level: int, luck: RandomN
 
 static func _pick(clips: Array, luck: RandomNumberGenerator) -> String:
 	return clips[luck.randi() % clips.size()]
+
+
+static func _luck(world: WorldMap, place: Variant) -> RandomNumberGenerator:
+	return PlaceSeed.rng([world.run_seed, place], "corpse")
+
+
+## True where a bush would cover a body that needs this much room.
+static func _under_bush(town: Town, spot: Vector2, room: float) -> bool:
+	var chunk: MapChunk = town.chunks.get(WorldMap.chunk_of(spot))
+	if chunk == null:
+		return false
+	for bush in chunk.bushes:
+		if bush.distance_to(spot) < room + BUSH:
+			return true
+	return false

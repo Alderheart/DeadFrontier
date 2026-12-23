@@ -26,7 +26,7 @@ signal woke(corpse: Corpse)
 ## Set these before adding it to the scene.
 var kind := Zombie.Kind.MALE
 var clip: String = LYING[0]
-## Which place this is, the same in every run. See CorpsePlaces.
+## Which place this is. See CorpsePlaces.
 var place: Variant
 var target: Player
 ## Whether it can get up, and what decides when.

@@ -103,6 +103,8 @@ var lon := 0.0
 var credit := CREDIT
 ## True when no more tiles will come, so missing ones count as empty.
 var fixed := false
+## Furniture is laid out from this, so it is different every run. See begin_run().
+var run_seed := 0
 ## Nobody leaves this area. Unlimited on a real map.
 var limits := Rect2(-1.0e7, -1.0e7, 2.0e7, 2.0e7)
 
@@ -686,6 +688,17 @@ func prepare(chunk: Vector2i) -> bool:
 	return true
 
 
+## Starts another run on this map. The buildings stay, with other furniture in them.
+func begin_run(with_seed: int) -> void:
+	if with_seed == run_seed:
+		return
+	run_seed = with_seed
+	_furniture.clear()
+	_furnishing.clear()
+	_planned.clear()
+	_seams.clear()
+
+
 ## Works on the plans of some buildings until a time in microseconds. True once
 ## all of them are done.
 func plan_houses(ids: PackedInt32Array, until: int) -> bool:
@@ -997,16 +1010,11 @@ func _room_for_tree(spot: Vector2, road_margin: float) -> bool:
 	return not near_door(spot, 4.0)
 
 
-## True once a building's walls and doors can be worked out for good.
-func knows_walls(id: int) -> bool:
-	return _walls[id] != null or _settled(owners[id])
-
-
 ## True within `reach` of a building's outside door.
 func near_door(spot: Vector2, reach: float) -> bool:
 	for id in buildings_near(Rect2(spot, Vector2.ZERO).grow(reach + 2.0)):
 		# Doors are only placed once all the clues around are in.
-		if not knows_walls(id):
+		if _walls[id] == null and not _settled(owners[id]):
 			continue
 		for wall in walls_of(id):
 			if wall.door and wall.get("door_at", (wall.a + wall.b) / 2.0).distance_to(spot) < reach:
@@ -1293,7 +1301,7 @@ func _furnish(id: int) -> Furniture:
 		var walls := []
 		for level in plan.levels.size():
 			walls.append(walls_on(id, level))
-		_furnishing[id] = Furniture.new(plan, walls, hash([place_seed(id), "furniture"]))
+		_furnishing[id] = Furniture.new(plan, walls, hash([_place_seed(id), "furniture", run_seed]))
 	return _furnishing[id]
 
 
@@ -1321,7 +1329,7 @@ func _draft(id: int) -> HousePlan:
 		var kind := kind_of(id)
 		if kind.is_empty():
 			return null
-		_drafts[id] = HousePlan.new(buildings[id], walls_of(id), floors_of(id), place_seed(id), kind)
+		_drafts[id] = HousePlan.new(buildings[id], walls_of(id), floors_of(id), _place_seed(id), kind)
 	return _drafts[id]
 
 
@@ -1367,13 +1375,13 @@ func floors_of(id: int) -> int:
 	if facts.height > 0.0:
 		return 3 if facts.height >= HouseRules.THREE_FLOORS_HEIGHT else 2 if facts.height >= HouseRules.TWO_FLOORS_HEIGHT else 1
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([place_seed(id), "floors"])
+	rng.seed = hash([_place_seed(id), "floors"])
 	var big := clampf(_area(buildings[id]) / (SCALE * SCALE) / HouseRules.BIG_FOOTPRINT, 0.0, 1.0)
 	return 2 if rng.randf() < lerpf(HouseRules.TWO_FLOORS_CHANCE.x, HouseRules.TWO_FLOORS_CHANCE.y, big) else 1
 
 
 ## A number for a building's place on Earth, the same wherever a run starts.
-func place_seed(id: int) -> int:
+func _place_seed(id: int) -> int:
 	# Not to_lat_lon(), whose Vector2 is too coarse for this.
 	var at := _middle(buildings[id]) / SCALE
 	var point_lat := lat - at.y / 110574.0
@@ -1389,6 +1397,31 @@ func walls_on(id: int, level: int) -> Array[Dictionary]:
 		walls.append_array(walls_of(id))
 	if plan and level < plan.levels.size():
 		walls.append_array(plan.levels[level].walls)
+	return walls
+
+
+## How many floors a building shows from outside. It can have fewer inside, when
+## there was no room for stairs or nobody can get in.
+func floors_seen(id: int) -> int:
+	return 1 if fixed_plans.has(id) else floors_of(id)
+
+
+## True when a floor seen from outside has rooms of its own. The others are only
+## the building's outline, raised.
+func has_rooms_on(id: int, level: int) -> bool:
+	var plan := plan_of(id)
+	return plan != null and level < plan.levels.size()
+
+
+## The walls of one floor that are seen from outside.
+func shell_on(id: int, level: int) -> Array[Dictionary]:
+	if level == 0:
+		return walls_of(id)
+	if has_rooms_on(id, level):
+		return plan_of(id).levels[level].walls.filter(func(wall: Dictionary) -> bool: return wall.get("outer", false))
+	var walls: Array[Dictionary] = []
+	for wall in walls_of(id):
+		walls.append({ "a": wall.a, "b": wall.b, "door": false, "level": level })
 	return walls
 
 
