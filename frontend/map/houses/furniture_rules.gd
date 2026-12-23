@@ -17,6 +17,8 @@ class_name FurnitureRules
 ## kinds: for "wall", the models to pick from. pieces: [mesh, what tints it].
 ##     size: width and depth.
 ## corner: likes a corner better than the middle of a wall.
+## tall: would hide a window behind it. What a room always has still goes there when
+##     nothing else fits; an extra is left out.
 ## biggest: tries its kinds from first to last, instead of any.
 const ITEMS := {
 	"dining table": { "place": "table", "rooms": { "dining": [1.0, 1] } },
@@ -32,7 +34,7 @@ const ITEMS := {
 			{ "size": Vector2(0.95, 0.32), "pieces": [["ShoeRackLong", "wood"], ["ShoesLong", ""]] },
 			{ "size": Vector2(0.65, 0.32), "pieces": [["ShoeRackShort", "wood"], ["ShoesShort", ""]] },
 			{ "size": Vector2(0.42, 0.32), "pieces": [["ShoeRackNarrow", "wood"], ["ShoesNarrow", ""]] }] },
-	"shower": { "place": "wall", "corner": true, "rooms": { "bath": [1.0, 1], "ensuite": [1.0, 1] },
+	"shower": { "place": "wall", "corner": true, "tall": true, "rooms": { "bath": [1.0, 1], "ensuite": [1.0, 1] },
 			"kinds": [{ "size": Vector2(1.0, 1.0), "pieces": [["Shower", ""]] }] },
 	"toilet": { "place": "wall", "rooms": { "half_bath": [1.0, 1], "bath": [1.0, 1], "ensuite": [1.0, 1] },
 			"kinds": [{ "size": Vector2(0.62, 0.74), "pieces": [["Toilet", ""]] }] },
@@ -45,7 +47,7 @@ const ITEMS := {
 	"coffee table": { "place": "coffee_table", "rooms": { "living": [0.8, 1], "family": [0.7, 1] } },
 	"stool": { "place": "wall", "corner": true, "rooms": { "main_bedroom": [0.35, 1], "bedroom": [0.3, 1], "living": [0.25, 1], "family": [0.25, 1], "office": [0.2, 1], "foyer": [0.25, 1] },
 			"kinds": [{ "size": Vector2(0.52, 0.52), "pieces": [["StoolLegs", "wood"], ["StoolPad", "cloth"]] }, { "size": Vector2(0.42, 0.42), "pieces": [["StoolWood", "wood"]] }] },
-	"bookshelf": { "place": "wall", "corner": true,
+	"bookshelf": { "place": "wall", "corner": true, "tall": true,
 			"rooms": { "office": [0.95, 4, 13.0], "living": [0.65, 2, 40.0], "family": [0.5, 2, 40.0], "bedroom": [0.4, 1], "main_bedroom": [0.4, 2, 45.0] },
 			"kinds": [{ "size": Vector2(1.0, 0.36), "pieces": [["Bookshelf", "wood"], ["BooksA", ""]] }, { "size": Vector2(1.0, 0.36), "pieces": [["Bookshelf", "wood"], ["BooksB", ""]] },
 					{ "size": Vector2(1.2, 0.36), "pieces": [["BookshelfLow", "wood"], ["BooksLow", ""]] }] },
@@ -95,6 +97,8 @@ const COUNTERS := {
 	"corner": [0.66, [["CounterCorner", "cabinet"], ["WorktopCorner", "worktop"]]],
 }
 const COUNTER_DEPTH := 0.66
+## What hangs on the wall over the counters, and is left out at a window.
+const HANGING := ["WallCabinet", "Hood"]
 
 
 ## The furniture a kind of room may have, as [name, chance, most, area], in order.

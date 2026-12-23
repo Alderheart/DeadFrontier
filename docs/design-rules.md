@@ -57,6 +57,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The inside of a building is noticeably dim, not black, until the player goes in.** Details such as rooms and furniture can be made out, but zombies in there cannot be seen.
 - **Hospitals and medical clinics are the real ones.** They come from outside lists of addresses, kept in the backend and placed on the game's map, not from what the map data calls a building.
 - **Buildings with two or more floors show all of them from outside**, until the player goes in. Only walls for now; roofs come later. The walls are seamless: no gaps at corners, and no line or step between floors.
+- **Buildings have windows.** Houses came first; Mark found them the easiest to design for.
 - OpenFreeMap is the base map, with Overture's details layered on top.
 - For testing, Illinois and North Carolina are loaded ahead of time.
 
@@ -210,6 +211,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - A clinic inside a school, church or home does not turn that building into a clinic.
 - Family rooms are furnished like living rooms. A big house may have one of each, so at most two rooms with a couch and a TV.
 - The most of each kind of room in a house, in `HouseRules.LIMITS`, is Claude's choice, and so is where stools and round tables stand.
+- Windows are only for show: walls stop people, bullets and zombies' sight there too. Most houses have either curtains, blinds or bare glass; about one window in ten is smashed and one in fourteen is boarded up. Which ones is the same in every run.
 - Areas you leave are emptied of zombies and filled again when you return.
 - The 10% more zombies covers streets, buildings and the dead ones lying about. The limit on how many are there at once went from 45 to 50.
 - The pick-one-of-three upgrades went when waves did. They could come back in another form.

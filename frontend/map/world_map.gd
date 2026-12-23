@@ -1534,9 +1534,11 @@ func _furnish(id: int) -> Furniture:
 	if not _furnishing.has(id):
 		var plan := plan_of(id)
 		var walls := []
+		var windows := []
 		for level in plan.levels.size():
 			walls.append(walls_on(id, level))
-		_furnishing[id] = Furniture.new(plan, walls, hash([_place_seed(id), "furniture", run_seed]))
+			windows.append(windows_on(id, level))
+		_furnishing[id] = Furniture.new(plan, walls, windows, hash([_place_seed(id), "furniture", run_seed]))
 	return _furnishing[id]
 
 
@@ -1668,10 +1670,10 @@ func shell_on(id: int, level: int) -> Array[Dictionary]:
 ## Windows). Anything put against an outer wall should keep clear of them.
 func windows_on(id: int, level: int) -> Array:
 	if not _windows.has(id):
-		var floors: Array[Array] = []
+		var floors := []
 		var plan := plan_of(id)
 		if plan and not plan.windows.is_empty():
-			floors = plan.windows
+			floors = plan.windows.map(func(windows: Array) -> Array: return Windows.facing_out(windows, buildings[id]))
 		elif is_house(id) and not fixed_plans.has(id):
 			for i in floors_seen(id):
 				floors.append(Windows.place(self, id, i, shell_on(id, i), floors[0] if i > 0 else []) if i == 0 or has_rooms_on(id, i) else floors[0])

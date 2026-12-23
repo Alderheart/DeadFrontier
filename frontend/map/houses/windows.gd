@@ -3,9 +3,9 @@ class_name Windows
 ## the building and its place, never on the run. They are only for show: the wall
 ## behind each one is whole, so people, bullets and sight stop there as before.
 ##
-## A window is { "a", "b": its two ends on the middle line of an outer wall, "out":
-## the way out of the building, "kind": one of KINDS }. A HousePlan that lists its own
-## in `windows` keeps those; houses get theirs from ROOMS. Read them all with
+## A window is { "a", "b": its two ends on the middle line of an outer wall, "kind":
+## one of KINDS, "out": the way out of the building }. A HousePlan that lists its own
+## in `windows`, without "out", keeps those; houses get theirs from ROOMS. Read them all with
 ## WorldMap.windows_on().
 
 ## How wide a window is, and how far above the floor it starts and ends. World
@@ -54,6 +54,11 @@ const SILL_PAST := 0.08
 static func place(world: WorldMap, id: int, level: int, walls: Array[Dictionary], below: Array) -> Array[Dictionary]:
 	var plan := world.plan_of(id)
 	var found: Array[Dictionary] = []
+	# Each part of each room, with a box around it to look there first.
+	var parts := []
+	for room: Dictionary in plan.levels[level].rooms if plan else []:
+		for part: PackedVector2Array in room.parts:
+			parts.append([WorldMap._bounds_of(part), part, room.type])
 	for wall in walls:
 		var a: Vector2 = wall.a
 		var length := a.distance_to(wall.b)
@@ -63,7 +68,7 @@ static func place(world: WorldMap, id: int, level: int, walls: Array[Dictionary]
 		var out := along.orthogonal()
 		if Geometry2D.is_point_in_polygon((a + wall.b) / 2.0 + out * 0.05, world.buildings[id]):
 			out = -out
-		for stretch: Dictionary in _stretches(plan, level, wall, length, along, out):
+		for stretch: Dictionary in _stretches(parts, wall, length, along, out):
 			var rule: Array = NO_ROOMS if plan == null else ROOMS.get(stretch.type, [])
 			if rule.is_empty():
 				continue
@@ -91,20 +96,36 @@ static func place(world: WorldMap, id: int, level: int, walls: Array[Dictionary]
 	return found
 
 
+## The windows a HousePlan lists itself, each with its way out of the building.
+static func facing_out(windows: Array, outline: PackedVector2Array) -> Array:
+	return windows.map(func(window: Dictionary) -> Dictionary:
+		var out: Vector2 = (window.b - window.a).orthogonal().normalized()
+		if Geometry2D.is_point_in_polygon((window.a + window.b) / 2.0 + out * 0.05, outline):
+			out = -out
+		return window.merged({ "out": out }))
+
+
 ## The stretches of a wall that belong to one room each and are clear of corners
 ## and doorways, as { "type", "from", "to" }, measured from the wall's start.
-static func _stretches(plan: HousePlan, level: int, wall: Dictionary, length: float, along: Vector2, out: Vector2) -> Array[Dictionary]:
+static func _stretches(parts: Array, wall: Dictionary, length: float, along: Vector2, out: Vector2) -> Array[Dictionary]:
 	var stretches: Array[Dictionary] = []
-	var last_room := {}
+	var last := []
 	var steps := maxi(ceili(length / STEP), 1)
 	for i in steps:
 		var from := length * i / steps
 		var to := length * (i + 1) / steps
 		var spot: Vector2 = wall.a + along * (from + to) / 2.0 - out * 0.4
-		var room := plan.room_at(spot, level) if plan else {}
-		if stretches.is_empty() or not is_same(room, last_room):
-			stretches.append({ "type": room.get("type", ""), "from": from + ROOM_GAP, "to": to - ROOM_GAP })
-			last_room = room
+		# Mostly the same one as a step before.
+		var here := last
+		if last.is_empty() or not last[0].has_point(spot) or not Geometry2D.is_point_in_polygon(spot, last[1]):
+			here = []
+			for part: Array in parts:
+				if part[0].has_point(spot) and Geometry2D.is_point_in_polygon(spot, part[1]):
+					here = part
+					break
+		if stretches.is_empty() or not is_same(here, last):
+			stretches.append({ "type": here[2] if not here.is_empty() else "", "from": from + ROOM_GAP, "to": to - ROOM_GAP })
+			last = here
 		else:
 			stretches[-1].to = to - ROOM_GAP
 	stretches[0].from = CORNER_GAP
