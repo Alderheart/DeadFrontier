@@ -1,7 +1,7 @@
 {
-  "_comment": "Areas fetched from Overture ahead of time by tools/overture-preload.js. Boxes in degrees; each includes a little of the states around it. For testing; change freely.",
+  "_comment": "Areas fetched from Overture ahead of time by tools/overture-preload.js. Boxes in degrees; each includes a little of the states around it. For testing; change freely. tools/medical-list.js uses the same boxes for states.",
   "regions": [
-    { "name": "illinois", "west": -91.52, "south": 36.97, "east": -87.49, "north": 42.51 },
-    { "name": "north-carolina", "west": -84.33, "south": 33.84, "east": -75.45, "north": 36.59 }
+    { "name": "illinois", "state": "IL", "west": -91.52, "south": 36.97, "east": -87.49, "north": 42.51 },
+    { "name": "north-carolina", "state": "NC", "west": -84.33, "south": 33.84, "east": -75.45, "north": 36.59 }
   ]
 }

@@ -8,6 +8,7 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 | --- | --- |
 | `frontend/` | The Godot project. Everything the game loads |
 | `backend/` | The Node server, and the numbers it serves: `guns.json`, `melee.json` and `vitals.json` |
+| `backend/medical/` | Lists of real hospitals and clinics, one file for each state, made by `backend/tools/medical-list.js` |
 | `deploy/` | Packing a build and running it on the server |
 | `docs/` | Everything written about the game. A folder's `README.md` only says how to use that folder |
 | `tools/` | Programs that make things for the game but run without Godot, one folder each |

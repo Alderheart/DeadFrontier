@@ -10,6 +10,7 @@ You are dropped on a real street. The map streams in around you from OpenStreetM
 flowchart LR
   OFM[OpenFreeMap, Overpass, Overture] --> BE[backend<br/>server.js, overture.js]
   BE <--> DB[(SQLite<br/>store.js)]
+  US[CMS, HRSA, NPPES] -->|medical-list.js| BE
   BE -->|/api/guns, /api/melee| P
   P <-->|/api/players| BE
   BE -->|/api| ML[MapLoader<br/>downloads tiles]
@@ -59,6 +60,7 @@ Everything random comes from `run_seed`. Each chunk's zombies are seeded by the 
 - **Owners:** a building can cross chunks. The chunk holding its middle builds it (`owners`).
 - **Building ids:** a building's id is its index in `WorldMap.buildings`. It is also written into the mesh (`UV.y`), which is how the shaders know which building the player is in.
 - **Houses:** `WorldMap.plan_of(id)` gives a building's plan, or null when it is one open space, and `kind_of(id)` says which layout it gets. `walls_of()` gives only the outer walls; `walls_on(id, level)` gives all of a floor's. Planning is slow, so it is done ahead of the player, a bit each frame. See [houses.md](houses.md).
+- **Hospitals and clinics:** the backend has real lists of them (`backend/medical/`), with a point inside each building. `WorldMap.facts_of(id).medical` is `"hospital"`, `"clinic"` or empty, and `name` is the real name. The list wins over what the map calls a building. They are laid out like offices for now.
 - **Furniture:** `WorldMap.furniture_of(id)` gives the pieces and solid parts on each floor. Chunks make the colliders and navmesh holes. `Town` draws the meshes, and only for the building the player is in.
 - **Floors:** `level` 0 is the ground, and each one is `HousePlan.FLOOR_HEIGHT` higher. The floor is written into the mesh too (`UV.x`), and `Town` tells the shaders which one to show. The player and zombies take their height from `Town.height_at()` each step, not from gravity or by standing on colliders. An upper floor's collider is on layer 4 only, so it blocks zombies' sight and nothing else.
 - **Dark insides:** a black solid fills every building (`building_darkness.gdshader`) and fades for the one the player is in. `Town` also hides the zombies in the others.

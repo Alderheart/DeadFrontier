@@ -67,6 +67,7 @@ jobs:
           curl -fsS --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:8099/api/health
           curl -fsS http://127.0.0.1:8099/api/guns
           curl -fsS http://127.0.0.1:8099/api/melee
+          curl -fsS "http://127.0.0.1:8099/api/medical?state=IL&city=Springfield&kind=hospital" | grep -F '"building"' > /dev/null
           player=http://127.0.0.1:8099/api/players/00000000000000000000000000000000
           curl -fsS -X PUT -d '{"health":50,"energy":40,"thirst":30,"hunger":20}' "$player"
           curl -fsS "$player" | grep -F '"saved":{"health":50,"energy":40,"thirst":30,"hunger":20}'

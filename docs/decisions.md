@@ -4,6 +4,14 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: Hospitals and clinics come from health registers, matched to buildings ahead of time
+
+The map leaves most buildings in Chicago and Raleigh without a use, so Mark suggested lists of addresses from elsewhere. We use three public domain ones: Medicare's hospitals, the federal health centers, and the national provider register for other clinics. The well-known hospital list with coordinates, HIFLD, was taken offline in 2025.
+
+An address is not a building: its point is often on the street or at the gate. The tool finds the building once and stores a point inside it, instead of the game searching for the nearest one during play. So the result can be read and checked, and is the same wherever a run starts. The lists are files in the repo, like the gun stats, and not rows in SQLite, so a change can be reviewed and undone.
+
+The register names clinics by who is paid, so some names are a company's, and some clinics have closed.
+
 ## 2026-12-23: Low plants are leaning pictures, and nothing bumps into them
 
 A tuft or flower is one flat picture of two triangles. It leans back to face the camera, which always looks north and steeply down, so crossing two pictures as many games do would cost twice as much and show little more. If the camera ever turns, this has to change. All of a chunk's are one mesh.

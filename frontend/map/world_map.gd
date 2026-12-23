@@ -153,6 +153,9 @@ var _ground_tree_cache := {}
 ## { "at", "category", "group", "name" }. Matched to buildings when asked.
 var _chunk_facts := {}
 var _chunk_places := {}
+## Chunk -> hospitals and clinics from the backend's list: { "at", "kind",
+## "name" }. Each point is inside its building.
+var _chunk_medical := {}
 ## Chunk -> fences from Overture that start in it: { "points", "kind", "bounds" }.
 var _chunk_data_fences := {}
 ## Chunk -> every fence that reaches into it.
@@ -274,8 +277,9 @@ func skip_tile(at: Vector2i) -> void:
 
 ## Reads the buildings and roads of one tile into the world.
 ## `entrances` holds doors marked in OpenStreetMap as [lat, lon, kind], if known.
-## `overture` is what the backend's Overture route gave for the tile, if anything.
-func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entrances: Array = [], overture: Dictionary = {}, canopy: Dictionary = {}) -> void:
+## `overture` is what the backend's Overture route gave for the tile, if anything,
+## and `medical` the same for its list of hospitals and clinics.
+func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entrances: Array = [], overture: Dictionary = {}, canopy: Dictionary = {}, medical: Dictionary = {}) -> void:
 	if canopy.get("available", false) and canopy.get("values") is Array and int(canopy.get("grid", 0)) > 0:
 		_canopy[at] = { "grid": int(canopy.grid), "values": canopy.values }
 	if _tiles.has(at):
@@ -403,6 +407,9 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 			_add_road(line, SidewalkMaker.WIDTH, true, true, "walk")
 		for line in maker.joins:
 			_add_road(line, SidewalkMaker.WIDTH, true, true, "join")
+	for row: Dictionary in medical.get("places", []):
+		var spot := _lon_lat(row.c)
+		_chunk_medical.get_or_add(chunk_of(spot), []).append({ "at": spot, "kind": str(row.kind), "name": str(row.n) })
 	_find_street_tree_places(streets, tile_rect)
 	for place in Cars.places(streets, tile_rect):
 		_chunk_car_places.get_or_add(chunk_of(place.at), []).append(place)
@@ -625,11 +632,12 @@ func _near_car(spot: Vector2, margin: float) -> bool:
 
 
 ## What Overture says about a building: { "height", "floors", "class",
-## "subtype", "business", "group", "name" }. Empty values when nothing is known.
+## "subtype", "business", "group", "name" }, and in "medical" whether it is a
+## "hospital" or a "clinic". Empty values when nothing is known.
 func facts_of(id: int) -> Dictionary:
 	if _facts.has(id):
 		return _facts[id]
-	var found := { "height": 0.0, "floors": 0, "class": "", "subtype": "", "business": "", "group": "", "name": "" }
+	var found := { "height": 0.0, "floors": 0, "class": "", "subtype": "", "business": "", "group": "", "name": "", "medical": "" }
 	var box := bounds[id]
 	for chunk in chunks_in(box):
 		for fact: Dictionary in _chunk_facts.get(chunk, []):
@@ -644,16 +652,26 @@ func facts_of(id: int) -> Dictionary:
 				found.business = place.category
 				found.group = place.group
 				found.name = place.name
+	for chunk in chunks_in(box):
+		for place: Dictionary in _chunk_medical.get(chunk, []):
+			if found.medical != "hospital" and box.has_point(place.at) and Geometry2D.is_point_in_polygon(place.at, buildings[id]):
+				found.medical = place.kind
+				found.name = place.name
+	# Hospitals have many buildings, and the list only one address.
+	if found.medical.is_empty() and found.class in ["hospital", "clinic"]:
+		found.medical = found.class
 	if _settled(owners[id]):
 		_facts[id] = found
 	return found
 
 
-## A building's use, from Overture: "house", "residential", "commercial",
-## "industrial", "civic", "education", "religious", "medical", "outbuilding",
+## A building's use, from the list of hospitals and clinics or else Overture:
+## "house", "residential", "commercial", "industrial", "civic", "education", "religious", "medical", "outbuilding",
 ## "agricultural", or "" when unknown.
 func use_of(id: int) -> String:
 	var facts := facts_of(id)
+	if not facts.medical.is_empty():
+		return "medical"
 	if HOUSE_CLASSES.has(facts.class) and facts.class != "residential":
 		return "house"
 	if not facts.subtype.is_empty():
@@ -1335,6 +1353,8 @@ func kind_of(id: int) -> String:
 	if is_house(id):
 		return "house"
 	var facts := facts_of(id)
+	if not facts.medical.is_empty():
+		return HouseRules.KIND_OF_USE.medical
 	if HouseRules.KIND_OF_CLASS.has(facts.class):
 		return HouseRules.KIND_OF_CLASS[facts.class]
 	var use := use_of(id)
