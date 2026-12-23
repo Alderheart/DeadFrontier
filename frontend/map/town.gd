@@ -106,6 +106,8 @@ var _level_fade: Tween
 ## The furniture of the building the player is in, a mesh for each floor. The
 ## others are closed, so theirs is not drawn at all.
 var _furniture: Array[MeshInstance3D] = []
+## The rugs under it, which have a picture of their own.
+var _rugs: Array[MeshInstance3D] = []
 var _shown_level := 0
 var _level_open := 1.0
 ## The walls around the player, for sight_angle(): { "a", "b", "top" },
@@ -162,14 +164,9 @@ func _ready() -> void:
 	cars_material.shader = CAR_SHADER
 	cars_material.set_shader_parameter("albedo_texture", CARS)
 	for level in HouseRules.MAX_FLOORS:
-		var material := ShaderMaterial.new()
-		material.shader = FURNITURE_SHADER
-		material.set_shader_parameter("albedo_texture", FURNITURE)
-		var drawn := MeshInstance3D.new()
-		drawn.name = "Furniture%d" % level
-		drawn.material_override = material
-		add_child(drawn)
-		_furniture.append(drawn)
+		_furniture.append(_add_furnishing("Furniture%d" % level, FURNITURE))
+		_rugs.append(_add_furnishing("Rugs%d" % level, Furniture.RUG_PICTURE))
+		_rugs[level].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var plants := ShaderMaterial.new()
 	plants.shader = PLANT_SHADER
 	plants.set_shader_parameter("albedo_texture", PLANTS)
@@ -684,12 +681,24 @@ func _set_level(level: int) -> void:
 	_show_furniture()
 
 
+func _add_furnishing(called: String, picture: Texture2D) -> MeshInstance3D:
+	var material := ShaderMaterial.new()
+	material.shader = FURNITURE_SHADER
+	material.set_shader_parameter("albedo_texture", picture)
+	var drawn := MeshInstance3D.new()
+	drawn.name = called
+	drawn.material_override = material
+	add_child(drawn)
+	return drawn
+
+
 ## Shows the furniture of the floor shown, and of the one below while the floor
 ## shown is still coming or going.
 func _show_furniture() -> void:
 	for level in _furniture.size():
-		_furniture[level].visible = level == _shown_level or (level == _shown_level - 1 and _level_open < 1.0)
-		_furniture[level].material_override.set_shader_parameter("level_open", _level_open if level == _shown_level and level > 0 else 1.0)
+		for drawn: MeshInstance3D in [_furniture[level], _rugs[level]]:
+			drawn.visible = level == _shown_level or (level == _shown_level - 1 and _level_open < 1.0)
+			drawn.material_override.set_shader_parameter("level_open", _level_open if level == _shown_level and level > 0 else 1.0)
 
 
 func _set_level_open(amount: float) -> void:
@@ -706,6 +715,7 @@ func _set_active(building: int) -> void:
 	var furniture := world.furniture_of(building) if building >= 0 else null
 	for level in _furniture.size():
 		_furniture[level].mesh = furniture.mesh_of(level) if furniture else null
+		_rugs[level].mesh = furniture.rugs_of(level) if furniture else null
 	_show_furniture()
 
 
