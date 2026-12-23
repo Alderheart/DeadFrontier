@@ -8,6 +8,8 @@ Explore while zombies stand idle, outdoors and in dark buildings, until they see
 
 **Computer controls:** WASD or arrows to move, Shift to sprint, mouse to aim, left click or Space to shoot, R to reload, or to restart after dying, 1 to 4 or the wheel to pick a slot, I for the inventory.
 
+**Driving:** W is the gas, S brakes and then reverses, A and D steer, F gets out.
+
 - `tools/test.sh` runs the headless gameplay tests.
 - `tools/export_web.sh` builds the browser version into `build/web`. Merging into `main` does this on GitHub and puts the result live.
 - `../deploy/` explains how builds reach https://zombies.foxxed.dev.
