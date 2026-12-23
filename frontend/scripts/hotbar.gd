@@ -1,8 +1,8 @@
 class_name Hotbar
 extends Control
 ## The bar at the bottom middle of the screen: the energy and health bars,
-## and under them six item slots. The gun sits in the first. Keys 1 to 6, the mouse wheel or a tap
-## picks the slot in hand; only the gun can fire.
+## and under them six item slots, showing Player.items. Keys 1 to 6, the mouse
+## wheel or a tap picks the slot in hand; only a gun can fire.
 
 const SLOTS := 6
 const SLOT_SIZE := 46.0
@@ -58,6 +58,7 @@ func _ready() -> void:
 		add_child(slot)
 		var icon := TextureRect.new()
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
@@ -109,9 +110,15 @@ func energy_bar() -> ProgressBar:
 	return _energy
 
 
-## The things in the slots. Only the gun so far.
-func items() -> Array:
-	return [player.gun if player else null, null, null, null, null, null]
+## Gives the player a new item of this kind and takes it in hand. It goes in the first
+## empty slot, or replaces what is in hand when all are full. Returns the slot.
+func give(kind: Item) -> int:
+	var slot := player.items.find(null)
+	if slot == -1:
+		slot = selected
+	player.put_item(slot, kind)
+	select(slot)
+	return slot
 
 
 func select(index: int) -> void:
@@ -123,7 +130,13 @@ func select(index: int) -> void:
 
 func _hold() -> void:
 	if player:
-		player.holding_gun = selected == 0
+		player.hold(selected)
+	_show_items()
+
+
+func _show_items() -> void:
+	for i in SLOTS:
+		_icons[i].texture = player.items[i].icon if player and player.items[i] else null
 
 
 func _process(_delta: float) -> void:
@@ -131,9 +144,6 @@ func _process(_delta: float) -> void:
 		_energy.max_value = player.max_energy
 		_energy.value = player.energy
 		_energy.modulate.a = TIRED_ALPHA if player.is_tired() else 1.0
-	var things := items()
-	for i in SLOTS:
-		_icons[i].texture = things[i].icon if things[i] is Gun else null
 
 
 ## Any finger can tap a slot, not just the first, which Godot turns into clicks.

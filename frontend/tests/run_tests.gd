@@ -14,7 +14,7 @@ func _run() -> void:
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
-			"test_streaming", "test_admin_menu", "test_magazine", "test_shot_effects", "test_gun_stats", "test_landscape", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_items", "test_magazine", "test_shot_effects", "test_gun_stats", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
 			"test_street_objects", "test_models", "test_running_and_dying", "test_turning", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees"]:
 		if only.is_empty() or only.has(test):
@@ -1068,6 +1068,60 @@ func test_admin_menu() -> void:
 	admin._force.value = 2.0
 	check(Ragdoll.force_scale == 2.0, "the knockback slider changes the force")
 	Ragdoll.force_scale = 1.0
+	game.free()
+
+
+## Giving yourself items in the admin menu, and switching between them.
+func test_items() -> void:
+	var game := await new_game()
+	var player: Player = game.player
+	var bar: Hotbar = game.hud.hotbar
+	var admin: AdminMenu = game.admin
+	var kinds := Item.all()
+	check(not kinds.is_empty() and admin.item_buttons.size() == kinds.size(), "the menu offers every item there is")
+	var first := player.gun
+	player.ammo = 3
+	player.reload()
+	admin.toggle()
+	await process_frame
+	await process_frame # lets the menu lay itself out
+	var kind: Gun = kinds.filter(func(i: Item) -> bool: return i is Gun)[-1]
+	var button: Button = admin.item_buttons[kind.id]
+	check(button.text == kind.name and button.size.y >= 44.0, "each has a button big enough for a thumb")
+	check(game.hud.get_viewport().get_visible_rect().encloses(button.get_global_rect()), "on the screen")
+	touch(0, button.get_global_rect().get_center(), true)
+	await frames(2)
+	touch(0, button.get_global_rect().get_center(), false)
+	await frames(2)
+	var second: Gun = player.items[1]
+	check(second != null and second.id == kind.id and second != kind, "a tap puts a copy in the first empty slot")
+	check(bar.selected == 1 and player.gun == second and player.ammo == second.magazine_size, "in hand and loaded")
+	check(bar._icons[1].texture == kind.icon and admin._status.text.contains("slot 2"), "the slot shows it, and the menu says where it went")
+	admin.toggle()
+	check(first.ammo == 3 and not player.is_reloading(), "changing guns breaks off the reload")
+	await frames(2)
+	check(game.hud.gun_panel.ammo.text == "%d / %d" % [second.ammo, second.magazine_size], "the panel shows the new gun")
+	player.ammo = 0
+	bar.select(0)
+	check(player.gun == first and player.ammo == 3, "each gun keeps its own rounds")
+	bar.select(1)
+	check(player.is_reloading(), "an empty gun reloads when taken in hand")
+	bar.select(2)
+	check(not player.holding_gun and not player.is_reloading(), "an empty slot holds nothing")
+	player.reload()
+	check(not player.is_reloading(), "so there is nothing to reload")
+	for i in 4:
+		bar.give(kind)
+	check(player.items.find(null) == -1 and bar.selected == 5, "gifts fill the bar")
+	bar.select(2)
+	var others := player.items.duplicate()
+	var replaced := player.gun
+	check(bar.give(kind) == 2 and player.gun != replaced, "with the bar full, a gift replaces what is in hand")
+	others[2] = player.gun
+	check(player.items == others, "and nothing else")
+	var thing := Item.new()
+	bar.give(thing)
+	check(player.held is Item and not player.holding_gun, "something that is not a gun can be held, and does not fire")
 	game.free()
 
 
