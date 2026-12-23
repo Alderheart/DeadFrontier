@@ -1968,7 +1968,7 @@ func test_magazine() -> void:
 	var game := await new_game()
 	var player: Player = game.player
 	var panel: GunPanel = game.hud.gun_panel
-	check(panel.icon.texture != null and panel.gun_name.text == "M1911", "the panel shows the gun")
+	check(panel.icon.texture != null and panel.gun_name.text == "Beretta 21A Bobcat", "the panel shows the gun")
 	check(panel.ammo.text == "7 / 7", "and a full magazine")
 	Input.action_press("shoot")
 	await frames(2)
@@ -2017,20 +2017,20 @@ func test_gun_stats() -> void:
 
 	var game := await new_game()
 	var player: Player = game.player
-	check(is_equal_approx(player.gun.knockback(), 5.0), "the M1911 throws bodies at 5 m/s")
+	check(is_equal_approx(load("res://guns/m1911.tres").knockback(), 5.0), "the M1911 throws bodies at 5 m/s")
 	var served := ServedStats.new()
 	game.add_child(served)
 	served.loaded.connect(player.refresh_gun)
 	served.read("<html>Bad gateway</html>")
-	check(player.gun.damage == 18.0 and player.ammo == 7, "a broken answer changes nothing")
-	served.read('{"guns": [{"id": "m1911", "name": "Test gun", "type": "rifle", "damage": 40, "magazine_size": 20, "power": 6, "accuracy": 8, "ammo_type": ".308", "fire_interval": 0.1, "reload_time": 2.5, "hearing_range": 40}]}')
+	check(player.gun.damage == 9.0 and player.ammo == 7, "a broken answer changes nothing")
+	served.read('{"guns": [{"id": "bobcat", "name": "Test gun", "type": "rifle", "damage": 40, "magazine_size": 20, "power": 6, "accuracy": 8, "ammo_type": ".308", "fire_interval": 0.1, "reload_time": 2.5, "hearing_range": 40}]}')
 	await process_frame
 	await process_frame # the first one comes before the panel redraws
 	var gun := player.gun
 	check(gun.name == "Test gun" and gun.type == "rifle" and gun.damage == 40.0 and gun.power == 6.0 and gun.accuracy == 8.0 and gun.ammo_type == ".308" and gun.fire_interval == 0.1 and gun.reload_time == 2.5 and gun.hearing_range == 40.0, "the backend's stats are used")
 	check(game.hud.gun_panel.ammo.text == "20 / 20", "a full magazine stays full at its new size")
 	player.ammo = 15
-	served.read('{"guns": [{"id": "m1911", "damage": -5, "magazine_size": 10, "power": 99, "accuracy": -3, "reload_time": 0}]}')
+	served.read('{"guns": [{"id": "bobcat", "damage": -5, "magazine_size": 10, "power": 99, "accuracy": -3, "reload_time": 0}]}')
 	check(player.ammo == 10 and gun.damage == 40.0 and gun.power == 10.0 and gun.accuracy == 1.0 and gun.reload_time == 2.5, "a smaller magazine holds less, and senseless numbers are not used")
 	game.free()
 	game = await new_game()
@@ -2613,9 +2613,9 @@ func test_zombie_kinds() -> void:
 
 	var hits := {}
 	for kind: Zombie.Kind in Zombie.Kind.values():
-		for gun: String in ["m1911", "g19"]:
+		for gun: String in ["bobcat", "m1911", "g19"]:
 			hits[[kind, gun]] = ceili(Zombie.type_of(kind).health / load("res://guns/%s.tres" % gun).damage)
-	check(hits.values() == [2, 3, 1, 2, 4, 6, 3, 4], "women take fewer hits than men, and fat zombies more than others, with either gun (%s)" % [hits.values()])
+	check(hits.values() == [4, 2, 3, 2, 1, 2, 8, 4, 6, 5, 3, 4], "women take fewer hits than men, and fat zombies more than others, with any gun (%s)" % [hits.values()])
 
 	# A foot on the ground must move back as fast as the zombie moves on, or it skates.
 	for kind: Zombie.Kind in Zombie.Kind.values():

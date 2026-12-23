@@ -25,7 +25,7 @@ const WALKS := {
 const BLEND_TIME := 0.2
 const ATTACK_BLEND := 0.1
 ## How much bigger people are drawn than they are modelled, as in zombie.tscn.
-const SCALE := 1.1
+const SCALE := 1.21
 
 ## How thick its parts are where that differs from Ragdoll.PARTS, by bone.
 var thickness := {}
