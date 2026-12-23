@@ -327,7 +327,7 @@ func _draw_flowers(picture: Image, rng: RandomNumberGenerator, flower: Array) ->
 ## Three rugs, one under the other. Their places are in FurnitureRules.RUGS.
 func _save_rugs() -> void:
 	var places := FurnitureRules.RUGS
-	var picture := Image.create(136, 268, false, Image.FORMAT_RGBA8)
+	var picture := Image.create(136, 316, false, Image.FORMAT_RGBA8)
 	for rug: String in places:
 		var place := Rect2i(places[rug])
 		for y in place.size.y:
@@ -338,6 +338,11 @@ func _save_rugs() -> void:
 					var light := (0.03 if y % 2 else -0.03) + (_hash(x, y, 71) - 0.5) * 0.09
 					color = color.lightened(light) if light > 0.0 else color.darkened(-light)
 				picture.set_pixel(place.position.x + x, place.position.y + y, color)
+	for painting: String in FurnitureRules.PAINTINGS:
+		var place := Rect2i(FurnitureRules.PAINTINGS[painting])
+		for y in place.size.y:
+			for x in place.size.x:
+				picture.set_pixel(place.position.x + x, place.position.y + y, _framed(painting, Vector2i(x, y), place.size))
 	_write(picture, "houses/rugs")
 
 
@@ -531,6 +536,117 @@ func _striped_rug(at: Vector2i, size: Vector2i) -> Color:
 				return DARK
 			return RUST if diamond < 4.0 else (WOOL if diamond > 9.0 else BLUE)
 	return WOOL
+
+
+# --- Paintings, for walls. They share the rugs' picture, so they cost no extra drawing. ---
+
+const FRAMES := { "lake": "8a6428", "flowers": "4a3020", "ship": "6b4a2c" }
+
+
+## A painting with its frame: 3 pixels of wood, lit from above, and a dark line inside it.
+func _framed(painting: String, at: Vector2i, size: Vector2i) -> Color:
+	const FRAME := 4
+	var wood := Color(FRAMES[painting])
+	var edge := mini(mini(at.x, size.x - 1 - at.x), mini(at.y, size.y - 1 - at.y))
+	if edge == FRAME - 1:
+		return wood.darkened(0.65)
+	if edge < FRAME - 1:
+		var lit := edge == at.y or edge == at.x
+		return wood.lightened([0.12, 0.38, 0.2][edge]) if lit else wood.darkened([0.35, 0.05, 0.2][edge])
+	var inside := size - Vector2i.ONE * FRAME * 2
+	var color: Color = call("_paint_" + painting, at - Vector2i.ONE * FRAME, inside)
+	var stroke := (_hash(at.x / 2, at.y, 83) - 0.5) * 0.12
+	return color.lightened(stroke) if stroke > 0.0 else color.darkened(-stroke)
+
+
+## Mountains behind a lake at dusk, with pines on the shore.
+func _paint_lake(at: Vector2i, size: Vector2i) -> Color:
+	var shore := int(size.y * 0.6)
+	var up := at.y
+	var in_water := at.y > shore
+	if in_water:
+		up = shore - (at.y - shore) # the water mirrors what is above it
+	# Pines on both sides, the nearest thing.
+	for pine: Vector2i in [Vector2i(4, 21), Vector2i(10, 15), Vector2i(size.x - 5, 23), Vector2i(size.x - 12, 14), Vector2i(size.x - 17, 9)]:
+		var down := at.y - (shore + 2 - pine.y)
+		if down >= 0 and at.y <= shore + 2 and absi(at.x - pine.x) <= down / 4 + (down % 4) / 2:
+			return Color("1f3a30") if at.x > pine.x else Color("31543f")
+	if at.y >= size.y - 4 + int(_hash(at.x / 3, 0, 84) * 2.0):
+		return Color("3c5a34")
+	var color := Color("e8a765")
+	if up < shore * 0.3:
+		color = Color("5f7fa6")
+	elif up < shore * 0.5:
+		color = Color("a59ab0")
+	elif up < shore * 0.7:
+		color = Color("dfa98c")
+	var far := shore * 0.35 + absf(at.x - size.x * 0.4) * 0.62 + (_hash(at.x / 2, 1, 85) - 0.5) * 2.0
+	if up > far:
+		color = Color("eef0f2") if up < far + 4.0 and far < shore * 0.62 else Color("5c6a8c") if at.x < size.x * 0.4 else Color("465273")
+	var near := shore * 0.66 + absf(at.x - size.x * 0.8) * 0.4
+	if up > near:
+		color = Color("35506b")
+	if in_water:
+		color = color.lerp(Color("2f5672"), 0.45)
+		if (at.y - shore) % 4 == 2 and _hash(at.x / 5, at.y, 86) > 0.5:
+			color = color.lightened(0.25)
+	return color
+
+
+## Red, yellow and white flowers in a blue vase on a table.
+func _paint_flowers(at: Vector2i, size: Vector2i) -> Color:
+	var middle := size.x / 2
+	for flower: Array in [[Vector2i(0, 8), "c23b32"], [Vector2i(-7, 11), "e3b23c"], [Vector2i(7, 10), "ece4d2"], [Vector2i(-4, 17), "ece4d2"], [Vector2i(4, 17), "c23b32"], [Vector2i(9, 18), "e3b23c"], [Vector2i(-9, 19), "b34a78"]]:
+		var from: Vector2 = Vector2(at - Vector2i(middle, 0) - flower[0])
+		var out := from.length()
+		if out < 1.2:
+			return Color("5a3a1c")
+		if out < 3.9 and out < 3.3 + 0.8 * cos(from.angle() * 5.0):
+			return Color(flower[1]).darkened(0.22 if from.y > 1.0 else 0.0)
+	var off := absi(at.x - middle)
+	if at.y >= 25 and at.y < 36 and off <= 4 + int(3.0 * sin((at.y - 25) / 11.0 * PI)):
+		if at.y == 28:
+			return Color("e6e2d4")
+		return Color("7fa3c4") if at.x - middle in [-3, -4] else Color("2e557d")
+	if at.y > 8 and at.y < 25 and off < (at.y - 4) / 2 and _hash(at.x, at.y / 2, 87) > 0.42:
+		return Color("3e6b3a") if _hash(at.x, at.y, 88) > 0.5 else Color("2a4b2c")
+	if at.y >= 33:
+		return Color("8c5a34") if at.y > 33 else Color("5e3a22")
+	return Color("c9ad7c").lerp(Color("7a6448"), clampf(float(at.x + at.y) / (size.x + size.y), 0.0, 1.0))
+
+
+## A sailing ship on a rough green sea.
+func _paint_ship(at: Vector2i, size: Vector2i) -> Color:
+	var sea := int(size.y * 0.66) + roundi(sin(at.x * 0.55) * 1.2)
+	if at.y >= sea:
+		if at.y == sea or (at.y - sea) % 4 == 3 and _hash(at.x / 3, at.y, 89) > 0.55:
+			return Color("c8dcd6")
+		return Color("2f6466") if at.y < sea + 4 else Color("1f4a52")
+	var middle := size.x / 2
+	var x := at.x - middle
+	# The hull, longer at the top.
+	var deck := int(size.y * 0.56)
+	if at.y >= deck and absi(x) <= 11 - (at.y - deck):
+		return Color("c79a4c") if at.y == deck else Color("4a2c1a")
+	for mast: Array in [[-6, 6, 4], [1, 2, 5], [7, 7, 3]]:
+		var from: int = at.x - middle - mast[0]
+		if at.y >= mast[1] and at.y < deck:
+			if at.y < mast[1] + 1:
+				return Color("b03a2e") if from in [0, 1, 2] else _ship_sky(at, size)
+			# Two sails, bulging to the right.
+			var down: int = (at.y - mast[1] - 2) % 7
+			if at.y > mast[1] + 1 and at.y < deck - 1 and down < 6 and from >= -mast[2] + 1 and from <= mast[2] - (1 if down in [0, 5] else 0):
+				return Color("f0e6cc") if from < mast[2] - 2 else Color("cdbb94")
+			if from == 0:
+				return Color("4a2c1a")
+	return _ship_sky(at, size)
+
+
+func _ship_sky(at: Vector2i, size: Vector2i) -> Color:
+	var cloud := _noise(at.x * 1.6, at.y * 3.2, 6, 90)
+	if cloud > 0.62:
+		return Color("e9e0cb")
+	return Color("6f93a8").lerp(Color("c9c3a8"), float(at.y) / size.y)
 
 
 func _save(texture_name: String, values: PackedFloat32Array, palette: Array) -> void:

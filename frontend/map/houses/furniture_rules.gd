@@ -11,6 +11,7 @@ class_name FurnitureRules
 ##     one if the chance allows, and another for each `area` it has, up to `most`.
 ##     Rooms always get what has a chance of 1, and that is placed first. The
 ##     rest follows in an order the seed picks.
+## flat: a picture on the floor or a wall, which nothing has to make way for.
 ## place: how it is laid out. "wall" stands it with its back to a wall. The others
 ##     are arrangements of several pieces, a function each in furniture.gd.
 ## kinds: for "wall", the models to pick from. pieces: [mesh, what tints it].
@@ -23,6 +24,14 @@ const ITEMS := {
 	"bed": { "place": "bed", "rooms": { "main_bedroom": [1.0, 1], "bedroom": [1.0, 1] } },
 	"kitchen counters": { "place": "counters", "rooms": { "kitchen": [1.0, 1] } },
 	"desk": { "place": "desk", "rooms": { "office": [1.0, 4, 65.0], "bedroom": [0.25, 1], "main_bedroom": [0.15, 1] } },
+	"bench": { "place": "wall", "biggest": true, "rooms": { "foyer": [1.0, 1] }, "kinds": [
+			{ "size": Vector2(1.15, 0.38), "pieces": [["BenchLong", "wood"], ["BenchPadLong", "cloth"]] },
+			{ "size": Vector2(0.85, 0.38), "pieces": [["BenchShort", "wood"], ["BenchPadShort", "cloth"]] },
+			{ "size": Vector2(0.6, 0.38), "pieces": [["BenchNarrow", "wood"], ["BenchPadNarrow", "cloth"]] }] },
+	"shoe rack": { "place": "wall", "biggest": true, "rooms": { "foyer": [0.95, 1] }, "kinds": [
+			{ "size": Vector2(0.95, 0.32), "pieces": [["ShoeRackLong", "wood"], ["ShoesLong", ""]] },
+			{ "size": Vector2(0.65, 0.32), "pieces": [["ShoeRackShort", "wood"], ["ShoesShort", ""]] },
+			{ "size": Vector2(0.42, 0.32), "pieces": [["ShoeRackNarrow", "wood"], ["ShoesNarrow", ""]] }] },
 	"shower": { "place": "wall", "corner": true, "rooms": { "bath": [1.0, 1], "ensuite": [1.0, 1] },
 			"kinds": [{ "size": Vector2(1.0, 1.0), "pieces": [["Shower", ""]] }] },
 	"toilet": { "place": "wall", "rooms": { "half_bath": [1.0, 1], "bath": [1.0, 1], "ensuite": [1.0, 1] },
@@ -33,12 +42,17 @@ const ITEMS := {
 			"kinds": [{ "size": Vector2(0.94, 0.52), "pieces": [["SinkCabinet", ""]] }, { "size": Vector2(0.62, 0.46), "pieces": [["SinkPedestal", ""]] }] },
 	"kitchen island": { "place": "island", "rooms": { "kitchen": [0.8, 1] } },
 	"kitchen table": { "place": "table", "rooms": { "kitchen": [0.6, 1] } },
+	"coffee table": { "place": "coffee_table", "rooms": { "living": [0.8, 1], "family": [0.7, 1] } },
+	"stool": { "place": "wall", "corner": true, "rooms": { "main_bedroom": [0.35, 1], "bedroom": [0.3, 1], "living": [0.25, 1], "family": [0.25, 1], "office": [0.2, 1], "foyer": [0.25, 1] },
+			"kinds": [{ "size": Vector2(0.52, 0.52), "pieces": [["StoolLegs", "wood"], ["StoolPad", "cloth"]] }, { "size": Vector2(0.42, 0.42), "pieces": [["StoolWood", "wood"]] }] },
 	"bookshelf": { "place": "wall", "corner": true,
 			"rooms": { "office": [0.95, 4, 13.0], "living": [0.65, 2, 40.0], "family": [0.5, 2, 40.0], "bedroom": [0.4, 1], "main_bedroom": [0.4, 2, 45.0] },
 			"kinds": [{ "size": Vector2(1.0, 0.36), "pieces": [["Bookshelf", "wood"], ["BooksA", ""]] }, { "size": Vector2(1.0, 0.36), "pieces": [["Bookshelf", "wood"], ["BooksB", ""]] },
 					{ "size": Vector2(1.2, 0.36), "pieces": [["BookshelfLow", "wood"], ["BooksLow", ""]] }] },
 	"armchair": { "place": "armchair", "rooms": { "office": [0.35, 1], "living": [0.3, 1], "family": [0.3, 1], "main_bedroom": [0.35, 1] } },
-	# Flat on the floor, so it takes no room and always goes in last.
+	# Flat, so they take no room and always go in last.
+	"painting": { "place": "painting", "flat": true, "rooms": { "living": [0.85, 2, 30.0], "family": [0.7, 2, 30.0], "dining": [0.75, 1], "main_bedroom": [0.6, 1],
+			"bedroom": [0.45, 1], "office": [0.6, 1], "foyer": [0.6, 1] } },
 	"rug": { "place": "rug", "flat": true, "rooms": { "living": [0.8, 1], "family": [0.6, 1], "main_bedroom": [0.8, 1], "bedroom": [0.6, 1] } },
 }
 ## No more is added once this much of a room is taken.
@@ -54,9 +68,20 @@ const WORKTOPS := ["ffffff", "6d7074", "c9a27c", "b9b2a6"]
 ## so 40 pixels to a unit. tools/make_textures.gd draws them.
 const RUGS := { "persian": Rect2(0, 0, 136, 92), "round": Rect2(0, 94, 96, 96), "striped": Rect2(0, 192, 112, 76) }
 const RUG_PIXELS := 40.0
+## The paintings, in the same picture and at the same scale, frames included.
+const PAINTINGS := { "lake": Rect2(0, 270, 56, 42), "flowers": Rect2(58, 270, 34, 46), "ship": Rect2(94, 270, 42, 38) }
+## How high the middle of a painting hangs, and the furniture that reaches so high
+## that none may hang behind it.
+const PAINTING_HEIGHT := 1.72
+const TALL := ["Bookshelf", "BookshelfLow", "TvBig", "TvSmall", "Nightstand", "Computer"]
 
 ## [piece, length, width, chairs on each long side, chairs at the ends]
 const TABLES := [["Table8", 3.0, 1.2, 3, 1], ["Table6", 2.2, 1.1, 2, 1], ["Table4", 1.5, 1.0, 1, 1], ["Table4", 1.5, 1.0, 1, 0]]
+const ROUND_TABLE := ["TableRound", 1.2, 1.2, 1, 1]
+## How many of the tables are round, by room, and how many of those have stools
+## around them instead of chairs.
+const ROUND := { "dining": 0.3, "kitchen": 0.55 }
+const ROUND_WITH_STOOLS := 0.5
 ## [length, stools]
 const ISLANDS := [[2.1, 3], [1.4, 2]]
 ## Each part of a row of kitchen counters: how wide it is, and its pieces.

@@ -8,6 +8,10 @@ A small choice that belongs to one function is better as a comment there.
 
 Benches and trash cans go on city streets, but the map does not say which those are. A street's class does not tell: a main road can run past fields, and a side street downtown is "minor" like one in a suburb. So `StreetFurniture` goes by the buildings: one that is no house close to the kerb, and at least one more nearby. That covers downtowns and small-town main streets, and leaves out houses and most shops behind a big car park.
 
+## 2026-12-23: Paintings only hang where the camera sees them
+
+The camera always looks north, so a painting on a wall that faces north would be drawn and never seen. They go on the other walls only. They are in the rugs' picture and mesh instead of a material of their own, which would have added a draw call for each floor and chunk.
+
 ## 2026-12-23: The game server is this same Godot project, one process for each game
 
 Zombies, paths, houses and combat already exist in GDScript. Rewriting the rules in Node would mean keeping two copies that agree exactly, and letting one player's phone run the game would end it whenever that phone locks. One process for each game means that a crash or a slow moment touches one group. Phones reach it by WebSocket, because browsers have no plain UDP and Cloudflare passes WebSockets through as set up now. The backend starts the processes, so the server needed no new services or ports.
