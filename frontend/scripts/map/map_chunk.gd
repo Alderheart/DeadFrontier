@@ -21,6 +21,7 @@ const EDGE_GRID := 0.2
 ## Walls in houses are drawn in pieces this long at most, so only the part
 ## between the player and the camera drops out of the way.
 const WALL_PIECE := 3.0
+const WALLS_AT_ONCE := 40
 const STEPS := 10
 const RAIL_HEIGHT := 0.8
 const RAIL_THICKNESS := 0.1
@@ -47,6 +48,7 @@ var _floors := MeshBuilder.new()
 var _darkness := MeshBuilder.new()
 var _wall_body: StaticBody3D
 var _rail_body: StaticBody3D
+var _furniture_body: StaticBody3D
 
 
 ## Gets ready to build a chunk. Call work() until it returns true.
@@ -54,7 +56,7 @@ func start(world: WorldMap, at: Vector2i, materials: Dictionary, nav_maps: Array
 	chunk = at
 	name = "Chunk%d_%d" % [at.x, at.y]
 	_jobs = [_add_land.bind(world, materials), _add_roads.bind(world, materials), _add_trees.bind(world, materials),
-			_add_fences.bind(world), _add_street_objects.bind(world, materials), _add_crates.bind(world)]
+			_add_fences.bind(world), _add_street_objects.bind(world, materials), _add_cars.bind(world, materials), _add_crates.bind(world)]
 	for id in world.buildings_in(chunk):
 		if world.owners[id] == chunk:
 			_jobs.append(_add_building.bind(world, id))
@@ -130,9 +132,12 @@ func _add_building(world: WorldMap, id: int) -> void:
 	var plan := world.plan_of(id)
 	if _wall_body == null:
 		_wall_body = _add_body("Walls", WALL_LAYER)
-	for level in plan.levels.size() if plan else 1:
-		for wall in world.walls_on(id, level):
-			_add_wall(wall, id, level, plan != null)
+	# Big buildings take a while, so their walls are jobs of their own.
+	for level in plan.levels.size() if plan else 0:
+		_jobs.push_front(_add_furniture.bind(world.furniture_of(id), level))
+		_jobs.push_front(_add_walls.bind(world, id, level, 0))
+	if plan == null:
+		_add_walls(world, id, 0, 0)
 	var outline := world.buildings[id]
 	_floors.color = FLOOR_COLOR
 	_floors.add_flat(outline, 0.02, Vector2(0, id), Vector2.ZERO)
@@ -146,6 +151,31 @@ func _add_building(world: WorldMap, id: int) -> void:
 		_rail_body = _add_body("Rails", WATER_LAYER)
 	for flight in plan.stairs:
 		_add_stairs(plan, flight, id)
+
+
+## Adds some of a floor's walls, starting with the one numbered `from`, and
+## leaves the rest for the next job.
+func _add_walls(world: WorldMap, id: int, level: int, from: int) -> void:
+	var walls := world.walls_on(id, level)
+	for wall in walls.slice(from, from + WALLS_AT_ONCE):
+		_add_wall(wall, id, level, world.plan_of(id) != null)
+	if from + WALLS_AT_ONCE < walls.size():
+		_jobs.push_front(_add_walls.bind(world, id, level, from + WALLS_AT_ONCE))
+
+
+## What the furniture is bumped into with. Town draws it, once the player comes in.
+func _add_furniture(furniture: Furniture, level: int) -> void:
+	for solid: Dictionary in furniture.levels[level].solids:
+		if _furniture_body == null:
+			# Like street objects, it stops people but not bullets.
+			_furniture_body = _add_body("Furniture", WATER_LAYER)
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(solid.half.x * 2.0, solid.height, solid.half.y * 2.0)
+		shape.shape = box
+		shape.position = Vector3(solid.at.x, level * HousePlan.FLOOR_HEIGHT + solid.height / 2.0, solid.at.y)
+		shape.rotation.y = solid.turn
+		_furniture_body.add_child(shape)
 
 
 func _finish_buildings(materials: Dictionary) -> void:
@@ -374,6 +404,17 @@ func _add_street_objects(world: WorldMap, materials: Dictionary) -> void:
 		StreetObjects.add_solids(body, object)
 
 
+## Broken-down cars. They stop people and bullets, but zombies see over them.
+func _add_cars(world: WorldMap, materials: Dictionary) -> void:
+	var cars := world.cars_in(chunk)
+	if cars.is_empty():
+		return
+	_add_mesh("Cars", Cars.mesh_of(cars), materials.cars, true)
+	var body := _add_body("CarShapes", 1)
+	for car: Dictionary in cars:
+		Cars.add_solids(body, car)
+
+
 const FENCE_COLORS := { "fence": Color("8a6a46"), "wall": Color("8b857b"), "hedge": Color("3f5e2f") }
 
 
@@ -464,6 +505,7 @@ func _add_navigation(world: WorldMap, nav_map: RID) -> void:
 		if plan:
 			for flight in plan.stairs:
 				source.add_obstruction_outline(_stairs_obstacle(flight))
+			_block_furniture(source, world.furniture_of(id), 0)
 	for crate in world.crates_near(near):
 		source.add_obstruction_outline(WorldMap._rect_polygon(crate.rect))
 	for at in WorldMap.chunks_in(near):
@@ -477,6 +519,8 @@ func _add_navigation(world: WorldMap, nav_map: RID) -> void:
 	for object: Dictionary in world.objects_near(near):
 		for outline in StreetObjects.outlines(object):
 			source.add_obstruction_outline(outline)
+	for car: Dictionary in world.cars_near(near):
+		source.add_obstruction_outline(car.outline)
 	for tree: Dictionary in world.trees_near(near):
 		source.add_obstruction_outline(WorldMap._rect_polygon(Rect2(tree.at, Vector2.ZERO).grow(WorldMap.TRUNK_RADIUS)))
 	var polygon := NavigationPolygon.new()
@@ -505,29 +549,40 @@ static func _block_walls(source: NavigationMeshSourceGeometryData2D, walls: Arra
 				source.add_obstruction_outline(_box_outline(piece.a, piece.b, WALL_THICKNESS))
 
 
+static func _block_furniture(source: NavigationMeshSourceGeometryData2D, furniture: Furniture, level: int) -> void:
+	for solid: Dictionary in furniture.levels[level].solids:
+		source.add_obstruction_outline(Furniture.outline(solid))
+
+
 ## Upper floors have navigation maps of their own, one for each floor number.
 ## Town.find_path() joins them up at the stairs.
 func _add_upper_navigation(world: WorldMap, nav_maps: Array[RID]) -> void:
 	for id in world.buildings_in(chunk):
 		var plan := world.plan_of(id) if world.owners[id] == chunk else null
 		for level in range(1, plan.levels.size() if plan else 0):
-			var source := NavigationMeshSourceGeometryData2D.new()
-			for room: Dictionary in plan.levels[level].rooms:
-				for part: PackedVector2Array in room.parts:
-					# Grown a little, so rooms run into each other.
-					for grown in Geometry2D.offset_polygon(part, 0.05):
-						source.add_traversable_outline(grown)
-			_block_walls(source, world.walls_on(id, level))
-			for flight in plan.stairs:
-				source.add_obstruction_outline(_stairs_obstacle(flight))
-			var polygon := NavigationPolygon.new()
-			polygon.agent_radius = AGENT_RADIUS
-			polygon.cell_size = NAV_CELL
-			NavigationServer2D.bake_from_source_geometry_data(polygon, source)
-			var region := NavigationServer2D.region_create()
-			NavigationServer2D.region_set_navigation_polygon(region, polygon)
-			NavigationServer2D.region_set_map(region, nav_maps[level])
-			upper_regions.append(region)
+			_jobs.push_front(_add_floor_navigation.bind(world, id, level, nav_maps[level]))
+
+
+func _add_floor_navigation(world: WorldMap, id: int, level: int, nav_map: RID) -> void:
+	var plan := world.plan_of(id)
+	var source := NavigationMeshSourceGeometryData2D.new()
+	for room: Dictionary in plan.levels[level].rooms:
+		for part: PackedVector2Array in room.parts:
+			# Grown a little, so rooms run into each other.
+			for grown in Geometry2D.offset_polygon(part, 0.05):
+				source.add_traversable_outline(grown)
+	_block_walls(source, world.walls_on(id, level))
+	for flight in plan.stairs:
+		source.add_obstruction_outline(_stairs_obstacle(flight))
+	_block_furniture(source, world.furniture_of(id), level)
+	var polygon := NavigationPolygon.new()
+	polygon.agent_radius = AGENT_RADIUS
+	polygon.cell_size = NAV_CELL
+	NavigationServer2D.bake_from_source_geometry_data(polygon, source)
+	var region := NavigationServer2D.region_create()
+	NavigationServer2D.region_set_navigation_polygon(region, polygon)
+	NavigationServer2D.region_set_map(region, nav_map)
+	upper_regions.append(region)
 
 
 ## Neighbouring chunks bake the points along their shared edge a few
@@ -562,6 +617,8 @@ const MINIMAP_ROAD := Color(0.36, 0.38, 0.42, 0.4)
 const MINIMAP_PATH := Color(0.47, 0.42, 0.33, 0.5)
 const MINIMAP_BUILDING := Color(0.78, 0.77, 0.74)
 const MINIMAP_CRATE := Color(0.55, 0.42, 0.28)
+## Dark, to show on the road without being taken for a zombie.
+const MINIMAP_CAR := Color(0.17, 0.18, 0.21)
 const MINIMAP_TREE := Color(0.27, 0.50, 0.20, 0.6)
 ## Smaller trees are drawn this big, or they would be lone pixels.
 const MINIMAP_TREE_RADIUS := 3.4
@@ -612,6 +669,8 @@ func _add_minimap(world: WorldMap) -> void:
 	for crate in world.crates_near(WorldMap.chunk_rect(chunk)):
 		if WorldMap.chunk_of(crate.rect.get_center()) == chunk:
 			add.call(WorldMap._rect_polygon(crate.rect), MINIMAP_CRATE)
+	for car: Dictionary in world.cars_in(chunk):
+		add.call(car.outline, MINIMAP_CAR)
 	for id in world.buildings_in(chunk):
 		if world.owners[id] == chunk:
 			add.call(world.buildings[id], Color(MINIMAP_USES.get(world.use_of(id), MINIMAP_BUILDING), MINIMAP_ROOF))

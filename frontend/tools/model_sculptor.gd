@@ -66,9 +66,10 @@ func spike(outline: PackedVector3Array, tip: Vector3, bones: Dictionary, paint: 
 
 
 ## Moves everything added since `from` (see `mark`), for parts drawn in their own space.
+## Parts already moved are moved again, so a whole model can be tilted.
 func transform_from(from: int, by: Transform3D) -> void:
 	for face in _faces.slice(from):
-		face.moved = by
+		face.moved = by * face.get("moved", Transform3D())
 
 
 func mark() -> int:

@@ -8,6 +8,24 @@ A small choice that belongs to one function is better as a comment there.
 
 The map streams in and never ends, so it cannot be drawn ahead of time. Laying the game's own ground textures on it would not work either: one minimap pixel covers 2 m, so they turn to noise. Instead the map is drawn flat at one pixel per 2 m, and a shader gives each pixel its texture, outline and shadow by what is there and what is beside it. It moves in whole pixels, because edges would shimmer otherwise.
 
+## 2026-12-23: Cars stand only on the street
+
+Cars could also have been put in driveways, on lawns and against trees. Kept wholly on the street, they cannot shut a door, block a sidewalk or grow a tree through the roof, and none of those need to know about cars. The cost is that a crashed car has never hit anything you can see.
+
+The models are painted in greys and tinted when a chunk is built, rather than made once for each color, so every car in a chunk is drawn at once from one texture.
+
+## 2026-12-23: Furniture is drawn only in the building the player is in
+
+Every closed building is filled with darkness, so nobody can see the furniture in it. Merging it into each chunk's mesh, as street objects are, would make phones handle a whole neighbourhood of beds and chairs for nothing. `Town` makes the mesh when the player walks in. Colliders and navmesh holes are still made with the chunk, because zombies walk in closed buildings too.
+
+Couches are put together from an arm, a seat and a corner in three styles and tinted, instead of being modelled whole. That gives many lengths, shapes and colours from nine small meshes.
+
+## 2026-12-23: Other buildings get their own layouts, in the same planner
+
+Only houses had rooms, so downtown, where nearly every building is something else, looked empty. Real shops, offices and flats are not laid out like houses, so stretching the house rules over them gave odd results. They get two layouts of their own instead: rows of rooms along halls, or one big room with small ones behind it. Everything after the sketch (walls, doorways, stairs, wings) is shared with houses.
+
+In very big buildings the rooms get bigger instead of more, to keep the game quick on phones.
+
 ## 2026-12-23: Folders are by subject, not by file type
 
 Mark wants files grouped where they make sense together. Folders by type (`scripts/`, `shaders/`, `models/`) left 22 unrelated scripts in one folder and spread guns over three. By subject, everything about zombies is in one place, and a new subject gets a folder instead of adding to a pile. Generated files live with what uses them too, so a tool may write to several folders. The layout is in [folders.md](folders.md).

@@ -29,12 +29,17 @@ int kind_of(vec4 pixel) {
 	return int(round(pixel.a * 10.0));
 }
 
+// True when both pixels are solid and at least one is a roof, not a car or fence.
+bool joined(int a, int b) {
+	return min(a, b) >= ROOF && (a == ROOF || b == ROOF);
+}
+
 // True for roofs and doors, and for a gap one pixel wide between two of them.
 // Buildings that touch leave such gaps here and there.
 bool built(sampler2D map, ivec2 at) {
 	if (kind_of(map_at(map, at)) >= ROOF) return true;
-	return (kind_of(map_at(map, at + ivec2(-1, 0))) >= ROOF && kind_of(map_at(map, at + ivec2(1, 0))) >= ROOF)
-			|| (kind_of(map_at(map, at + ivec2(0, -1))) >= ROOF && kind_of(map_at(map, at + ivec2(0, 1))) >= ROOF);
+	return joined(kind_of(map_at(map, at + ivec2(-1, 0))), kind_of(map_at(map, at + ivec2(1, 0))))
+			|| joined(kind_of(map_at(map, at + ivec2(0, -1))), kind_of(map_at(map, at + ivec2(0, 1))));
 }
 
 void fragment() {

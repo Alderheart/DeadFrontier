@@ -14,18 +14,23 @@ signal style_changed
 ## "player_at": where the player is drawn, from 0 at the left edge to 1 at the right.
 ## "sprint_at": the middle of the sprint button, from the bottom right corner.
 const STYLES := {
-	"two_sticks": { "name": "Two sticks", "taps": false, "player_at": 0.5, "sprint_at": Vector2(-75, -236) },
+	"two_sticks": { "name": "Two sticks", "taps": false, "player_at": 0.5, "sprint_at": Vector2(-75, -244) },
 	"tap_to_shoot": { "name": "Tap to shoot", "taps": true, "player_at": 0.75, "sprint_at": Vector2(-75, -85) },
 }
 const DEFAULT_STYLE := "two_sticks"
 const SETTINGS := "user://settings.cfg"
 
 const REACH := 60.0
+## The aim stick is bigger, as it has two tiers: aiming, then firing.
+const AIM_REACH := 69.0
 const DEAD_ZONE := 0.2
 ## Made by tools/make_controls.gd.
 const BASE := preload("res://ui/stick_base.png")
 const MOVE_KNOB := preload("res://ui/stick_move.png")
+const AIM_BASE := preload("res://ui/stick_aim_base.png")
+const AIM_BASE_FIRING := preload("res://ui/stick_aim_base_firing.png")
 const AIM_KNOB := preload("res://ui/stick_aim.png")
+const AIM_KNOB_FIRING := preload("res://ui/stick_aim_firing.png")
 const TAP_MARK := preload("res://ui/tap_mark.png")
 const TAP_HINT := preload("res://ui/tap_hint.png")
 ## How wide one pixel of that art is drawn.
@@ -91,7 +96,13 @@ func _add_finger(index: int, at: Vector2) -> void:
 		left = false # the stick is in use, so this finger is reaching over to shoot
 	elif taken and not taps:
 		return
-	_fingers[index] = { "left": left, "origin": at, "now": at }
+	var origin := at
+	if not left and not taps:
+		# Keep the whole stick on screen, or a thumb that lands near the edge
+		# could not push far enough that way to fire.
+		var room := Vector2.ONE * AIM_REACH
+		origin = at.clamp(room, size - room)
+	_fingers[index] = { "left": left, "origin": origin, "now": at }
 	if taps and not left:
 		_has_tapped = true
 		player.tap(at)
@@ -157,28 +168,33 @@ func _release_all() -> void:
 func _update_sticks() -> void:
 	if not is_node_ready():
 		return
-	player.move_stick = Vector2.ZERO
-	player.aim_stick = Vector2.ZERO
+	var move := Vector2.ZERO
+	var aim := Vector2.ZERO
 	player.held_tap = Vector2.INF
 	for finger: Dictionary in _fingers.values():
-		var stick: Vector2 = ((finger.now - finger.origin) / REACH).limit_length()
+		var stick: Vector2 = ((finger.now - finger.origin) / (REACH if finger.left else AIM_REACH)).limit_length()
 		if stick.length() < DEAD_ZONE:
 			stick = Vector2.ZERO
 		if finger.left:
-			player.move_stick = stick
+			move = stick
 		elif STYLES[style].taps:
 			player.held_tap = finger.now
 		else:
-			player.aim_stick = stick
+			aim = stick
+	player.move_stick = move
+	player.aim_stick = aim
 	queue_redraw()
 
 
 func _draw() -> void:
 	if not enabled:
 		return
-	_draw_stick(true, MOVE_KNOB)
+	_draw_stick(true, BASE, MOVE_KNOB, REACH)
 	if not STYLES[style].taps:
-		_draw_stick(false, AIM_KNOB)
+		if player.stick_firing:
+			_draw_stick(false, AIM_BASE_FIRING, AIM_KNOB_FIRING, AIM_REACH)
+		else:
+			_draw_stick(false, AIM_BASE, AIM_KNOB, AIM_REACH)
 		return
 	for finger: Dictionary in _fingers.values():
 		if not finger.left:
@@ -187,16 +203,16 @@ func _draw() -> void:
 		_draw_art(TAP_HINT, Vector2(size.x * player_at(), size.y - 110.0))
 
 
-func _draw_stick(left: bool, knob_art: Texture2D) -> void:
+func _draw_stick(left: bool, base_art: Texture2D, knob_art: Texture2D, reach: float) -> void:
 	var center := Vector2(110.0 if left else size.x - 110.0, size.y - 110.0)
 	var knob := center
 	var alpha := RESTING
 	for finger: Dictionary in _fingers.values():
 		if finger.left == left:
 			center = finger.origin
-			knob = center + (finger.now - center).limit_length(REACH)
+			knob = center + (finger.now - center).limit_length(reach)
 			alpha = 1.0
-	_draw_art(BASE, center, alpha)
+	_draw_art(base_art, center, alpha)
 	_draw_art(knob_art, knob, alpha)
 
 
