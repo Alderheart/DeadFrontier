@@ -1,6 +1,6 @@
 class_name Item
 extends Resource
-## Something that can sit in a hotbar slot. Each kind of thing extends this and
+## Something that can be carried, in the hotbar or the bag. Each kind of thing extends this and
 ## has a folder with one .tres file for each item. Whatever is in FOLDERS can be
 ## given in the admin menu.
 
@@ -9,6 +9,11 @@ const FOLDERS: Array[String] = ["res://guns/", "res://items/"]
 @export var id := ""
 @export var name := ""
 @export var icon: Texture2D
+
+
+## Weapons have hotbar slots of their own.
+func is_weapon() -> bool:
+	return false
 
 
 ## Every item there is, found by looking, so a new file needs no list to be kept.

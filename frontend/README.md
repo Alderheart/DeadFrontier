@@ -4,9 +4,9 @@ A top-down 3D zombie roguelike on real streets, made with Godot 4.8 and GDScript
 
 Explore while zombies stand idle, outdoors and in dark buildings, until they see you or hear your gun. Start over when you die. For how the code fits together, see the [game guide](../docs/game-guide.md).
 
-**Phone controls:** left thumb moves, right thumb aims, and fires when its stick is pushed all the way. Hold the sprint button to run while energy lasts. Tap the gun panel to reload. Landscape only. The Admin menu can switch to **Tap to shoot**: the player is drawn on the right half of the screen, the left thumb still moves, and tapping anywhere around the player shoots that way. Hold to keep firing. Each phone remembers its choice. Styles are listed in `touch_controls.gd`.
+**Phone controls:** left thumb moves, right thumb aims, and fires when its stick is pushed all the way. Hold the sprint button to run while energy lasts. Tap the gun panel to reload, and the bag beside the hotbar to open the inventory. Landscape only. The Admin menu can switch to **Tap to shoot**: the player is drawn on the right half of the screen, the left thumb still moves, and tapping anywhere around the player shoots that way. Hold to keep firing. Each phone remembers its choice. Styles are listed in `touch_controls.gd`.
 
-**Computer controls:** WASD or arrows to move, Shift to sprint, mouse to aim, left click or Space to shoot, R to reload, or to restart after dying.
+**Computer controls:** WASD or arrows to move, Shift to sprint, mouse to aim, left click or Space to shoot, R to reload, or to restart after dying, 1 to 6 or the wheel to pick a slot, I for the inventory.
 
 - `tools/test.sh` runs the headless gameplay tests.
 - `tools/export_web.sh` builds the browser version into `build/web`. Merging into `main` does this on GitHub and puts the result live.
@@ -15,7 +15,7 @@ Explore while zombies stand idle, outdoors and in dark buildings, until they see
 - `map/` builds the world from real OpenStreetMap buildings and roads, as vector tiles. In a browser they come from the backend; other builds fetch them from OpenFreeMap directly. The world is endless: tiles download ahead of the player and the world is built in 64 m chunks around them (`town.gd`, `map_chunk.gd`, `world_map.gd`). Without a connection, it falls back to a small offline yard whose house is drawn in `offline_house.txt`.
 - [`docs/houses.md`](../docs/houses.md) explains how buildings get their rooms, stairs and furniture, and how to change the rules in `map/houses/house_rules.gd`.
 - `map/houses/furniture.glb` holds the tables, chairs, beds, nightstands, TV stands and parts of couches, made by `tools/make_furniture.gd`. `map/houses/furniture.gd` arranges them.
-- The **Admin** button (top right, or the ` key) takes an address or "lat, lon" and starts a run there. `?lat=...&lon=...` in the page address does the same. **Give yourself** in the same menu puts any item in the hotbar.
+- The **Admin** button (top right, or the ` key) takes an address or "lat, lon" and starts a run there. `?lat=...&lon=...` in the page address does the same. **Give yourself** in the same menu puts any item in the hotbar, or in the bag when the hotbar has no slot for it.
 - `guns/` holds one file per gun. Name, type, damage, magazine, power (1 to 10) and ammo type are copies of `../backend/guns.json`, for playing without the backend, whose numbers win. Icon, fire rate, reload time and how far away zombies hear it (`hearing_range`, in meters) are only here.
 - `items/` holds everything else that can be held. A melee weapon's name, type, damage, length, weight and damage type are copies of `../backend/melee.json`.
 - `player/` holds the player, `zombies/` the zombies, and `guns/models/` the pistol in the player's hand, which every gun uses for now. `tools/make_characters.gd` makes their meshes, pixel-art textures and animations; edit it and run it again to change them. `player_model.gd` and `zombie_model.gd` play the animations.
