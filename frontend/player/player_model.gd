@@ -57,6 +57,23 @@ const JOLT := 0.6
 const JOLT_PER_SECOND := 0.9
 const MAX_JOLT := 1.1
 const JOLT_RISE := 0.07
+## Who the player can be -> their mesh, and what the admin menu calls them.
+const BODIES := {
+	"man": { "mesh": "Body", "name": "Man" },
+	"woman": { "mesh": "Woman", "name": "Woman" },
+}
+## The slots clothes go in -> the garments made for each, by name, and their meshes.
+## The first stands in for one that is not known.
+const LOOKS := {
+	"shirt": { "tshirt": "Tshirt" },
+	"pants": { "pants": "Pants", "jeans": "Jeans", "cargo_pants": "Cargo_pants" },
+	"jacket": { "jacket": "Jacket" },
+	"vest": { "vest": "Vest" },
+	"backpack": { "backpack": "Backpack" },
+}
+
+## Which of BODIES the player is. Kept in the settings, and across runs.
+static var body := _saved_body()
 
 ## In world space.
 var velocity := Vector3.ZERO
@@ -77,6 +94,11 @@ var _grips := {"melee": 0.0, "empty": 0.0}
 ## drawn between the last two.
 var _swing := -1.0
 var _swing_before := -1.0
+## See wear().
+var _outfit := {
+	"shirt": { "look": "tshirt" }, "pants": { "look": "pants" },
+	"jacket": { "look": "jacket" }, "backpack": { "look": "backpack" },
+}
 ## Seconds since the last hit that staggered, how long that lasts, and which way it
 ## throws the upper body, as PlayerJoints.jolt but in the world.
 var _reeling := 0.0
@@ -105,6 +127,7 @@ var _trail := SwingTrail.new()
 
 func _ready() -> void:
 	$Model/Skeleton3D.add_child(_joints)
+	_dress()
 	var hand := BoneAttachment3D.new()
 	hand.bone_name = "hand_R"
 	$Model/Skeleton3D.add_child(hand)
@@ -284,6 +307,53 @@ func hold(item: Item) -> void:
 	_grip = "gun" if item is Gun else "melee" if item is MeleeWeapon else "empty"
 	_pistol.visible = _grip == "gun"
 	_hammer.visible = _grip == "melee"
+
+
+## Dresses the body: for each slot with something in it, { "look": which garment (see
+## LOOKS), "tint": Color }. Slots left out are bare, down to the underwear.
+func wear(outfit: Dictionary) -> void:
+	if outfit == _outfit:
+		return
+	_outfit = outfit.duplicate(true)
+	_dress()
+
+
+func set_body(id: String) -> void:
+	body = id
+	var settings := ConfigFile.new()
+	settings.load(TouchControls.SETTINGS) # keeps whatever else is in it
+	settings.set_value("player", "body", id)
+	settings.save(TouchControls.SETTINGS)
+	_dress()
+
+
+static func _saved_body() -> String:
+	var settings := ConfigFile.new()
+	settings.load(TouchControls.SETTINGS)
+	var id: Variant = settings.get_value("player", "body", "man")
+	return id if id is String and BODIES.has(id) else "man"
+
+
+func _dress() -> void:
+	for id: String in BODIES:
+		_mesh(BODIES[id].mesh).visible = id == body
+	for slot: String in LOOKS:
+		var worn: Dictionary = _outfit.get(slot, {})
+		var look: String = worn.get("look", "")
+		if not worn.is_empty() and not LOOKS[slot].has(look):
+			look = LOOKS[slot].keys()[0]
+		for id: String in LOOKS[slot]:
+			var mesh := _mesh(LOOKS[slot][id])
+			# A jacket hides what is under it, so there is no need to draw both.
+			mesh.visible = id == look and not (slot == "shirt" and _outfit.has("jacket"))
+			if mesh.visible:
+				var cloth: StandardMaterial3D = mesh.get_active_material(0)
+				cloth.albedo_color = worn.get("tint", Color.WHITE)
+	_mesh("Boots").visible = _outfit.has("pants")
+
+
+func _mesh(part: String) -> MeshInstance3D:
+	return $Model/Skeleton3D.get_node(part)
 
 
 ## Plays the death. The body ends up face down, `turn` radians round from where

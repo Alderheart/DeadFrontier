@@ -136,8 +136,10 @@ var fixed_plans := {}
 var _chunk_buildings := {}
 ## Chunk -> road pieces cut to fit it: { "points", "width", "footpath", "slabs",
 ## "made" }, where `made` is "walk" or "join" for sidewalks that are made up (see
-## SidewalkMaker), and else empty.
+## SidewalkMaker), "driveway" for driveways that are, and else empty.
 var _chunk_roads := {}
+## Chunk -> made-up driveways that reach into it, whole (see DrivewayMaker).
+var _chunk_driveways := {}
 ## Chunk -> ids of crates that reach into it.
 var _chunk_crates := {}
 ## Chunk -> outdoor areas cut to fit it: { "kind", "polygon" }.
@@ -179,7 +181,7 @@ var _canopy := {}
 var _tree_meshes := {}
 ## Chunk -> its PlantBed, grown ahead in idle frames and taken when it is built.
 var _plant_beds := {}
-## Chunk -> door clues: { "point": Vector2, "entrance": bool }.
+## Chunk -> door clues: { "point": Vector2, "entrance": bool, "only": id or -1 }.
 var _chunk_clues := {}
 ## Chunk -> street objects standing in it, and crosswalks (see StreetObjects).
 var _chunk_objects := {}
@@ -289,6 +291,7 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 	var tile_rect := tile_rect_of(at)
 	var tile_polygon := _rect_polygon(tile_rect)
 	var edge_buildings: Array[PackedVector2Array] = []
+	var names := {} # of this tile's buildings
 	if tile.layers.has("building"):
 		var layer: Dictionary = tile.layers.building
 		var extent := float(layer.extent)
@@ -306,12 +309,13 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 					continue
 				outline = _tidy(outline)
 				if outline.size() >= 3 and _area(outline) >= MIN_BUILDING_AREA * SCALE * SCALE:
-					_add_building(outline)
+					names[_add_building(outline)] = PlaceSeed.name_line(at, ring)
 			if budget:
 				await budget.check()
 	var streets: Array[Dictionary] = []
 	var lanes: Array[Dictionary] = [] # driveways, alleys and car parks
 	var paved: Array[PackedVector2Array] = []
+	var paths: Array[PackedVector2Array] = []
 	if tile.layers.has("transportation"):
 		var layer: Dictionary = tile.layers.transportation
 		var extent := float(layer.extent)
@@ -326,7 +330,7 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 					var into := lanes if kind == "service" else streets
 					into.append({ "points": points, "bounds": _bounds_of(points).grow(SIDEWALK_REACH * SCALE), "half": ROAD_WIDTHS[kind] * SCALE / 2.0,
 							"kind": kind, "level": str(feature.props.get("brunnel", "")), "key": PlaceSeed.name_line(at, line),
-							"oneway": int(feature.props.get("oneway", 0)) })
+							"oneway": int(feature.props.get("oneway", 0)), "service": str(feature.props.get("service", "")) })
 		for feature: Dictionary in layer.features:
 			var kind: String = str(feature.props.get("class", ""))
 			if feature.shape != VectorTile.Shape.LINE or not ROAD_WIDTHS.has(kind):
@@ -346,6 +350,8 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 				var slabs := kind == "path" and SLAB_PATHS.has(str(feature.props.get("subclass", "")))
 				if slabs:
 					paved.append(points)
+				if FOOTPATHS.has(kind):
+					paths.append(points)
 				# Each tile keeps only its own part of a road, then each chunk its own.
 				for piece in Geometry2D.intersect_polyline_with_polygon(points, tile_polygon):
 					if piece.size() >= 2:
@@ -401,7 +407,7 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 		else:
 			_add_clue(spot, true)
 	if overture.get("available", false):
-		_add_overture(at, overture, tile_rect)
+		_add_overture(at, overture, tile_rect, names)
 		var crossings := await _add_street_objects(at, tile, overture.get("street", []), budget)
 		var maker := SidewalkMaker.new()
 		await maker.make(self, tile_rect, streets + lanes, paved, crossings, edge_buildings, budget)
@@ -409,9 +415,16 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 			_add_road(line, SidewalkMaker.WIDTH, true, true, "walk")
 		for line in maker.joins:
 			_add_road(line, SidewalkMaker.WIDTH, true, true, "join")
+		paths.append_array(maker.walks)
+		paths.append_array(maker.joins)
+	# Before the driveways, which need to know what is a house.
 	for row: Dictionary in medical.get("places", []):
 		var spot := _lon_lat(row.c)
 		_chunk_medical.get_or_add(chunk_of(spot), []).append({ "at": spot, "kind": str(row.kind), "name": str(row.n) })
+	var driveway_maker := DrivewayMaker.new()
+	await driveway_maker.make(self, tile_rect, names, edge_buildings, streets, lanes, paths, budget)
+	for driveway in driveway_maker.driveways:
+		_add_driveway(driveway)
 	_find_street_tree_places(streets, tile_rect)
 	for place in Cars.places(streets, tile_rect):
 		_chunk_car_places.get_or_add(chunk_of(place.at), []).append(place)
@@ -427,6 +440,7 @@ func _add_building(outline: PackedVector2Array) -> int:
 	owners.append(chunk_of(_middle(outline)))
 	_walls.append(null)
 	_keep_sidewalks_out(outline, rect)
+	_keep_driveways_out(outline, rect)
 	for chunk in chunks_in(rect):
 		if not _chunk_buildings.has(chunk):
 			_chunk_buildings[chunk] = PackedInt32Array()
@@ -439,7 +453,7 @@ func _add_building(outline: PackedVector2Array) -> int:
 func _keep_sidewalks_out(outline: PackedVector2Array, rect: Rect2) -> void:
 	for chunk in chunks_in(rect.grow(SidewalkMaker.WIDTH)):
 		var made: Array = roads_in(chunk).filter(func(road: Dictionary) -> bool:
-			return not road.made.is_empty() and _bounds_of(road.points).grow(road.width).intersects(rect))
+			return ["walk", "join"].has(road.made) and _bounds_of(road.points).grow(road.width).intersects(rect))
 		for road: Dictionary in made:
 			_chunk_roads[chunk].erase(road)
 			var lines: Array[PackedVector2Array] = [road.points]
@@ -453,6 +467,50 @@ func _keep_sidewalks_out(outline: PackedVector2Array, rect: Rect2) -> void:
 					var cut := road.duplicate()
 					cut.points = line
 					_chunk_roads[chunk].append(cut)
+
+
+## Takes away made-up driveways that a building read after them stands on. Those
+## of its own tile are made later, so this is one from the next tile.
+func _keep_driveways_out(outline: PackedVector2Array, rect: Rect2) -> void:
+	for driveway in driveways_near(rect):
+		if Geometry2D.intersect_polygons(driveway.outline, outline).is_empty():
+			continue
+		for chunk in chunks_in(driveway.bounds):
+			_chunk_driveways[chunk].erase(driveway)
+			_chunk_roads[chunk] = roads_in(chunk).filter(func(road: Dictionary) -> bool: return road.get("house", -1) != driveway.house)
+
+
+## Adds a made-up driveway, unless a building of a tile read before is in its way.
+func _add_driveway(driveway: Dictionary) -> void:
+	for id in buildings_near(driveway.bounds):
+		if not Geometry2D.intersect_polygons(driveway.outline, buildings[id]).is_empty():
+			return
+	# The way in is wider.
+	var mouth := PackedVector2Array([driveway.points[0], driveway.kerb + driveway.out * DrivewayMaker.FLARE_LENGTH])
+	for chunk in chunks_in(driveway.bounds):
+		_chunk_driveways.get_or_add(chunk, []).append(driveway)
+		for part: Array in [[driveway.points, driveway.width], [mouth, driveway.width + DrivewayMaker.FLARE * 2.0]]:
+			for piece in Geometry2D.intersect_polyline_with_polygon(part[0], _rect_polygon(chunk_rect(chunk))):
+				if piece.size() >= 2:
+					_chunk_roads.get_or_add(chunk, []).append({ "points": piece, "width": part[1], "footpath": false, "slabs": false,
+							"made": "driveway", "house": driveway.house })
+	# A garage's door goes where the driveway ends. The house keeps its own doors.
+	if driveway.garage >= 0:
+		_add_clue(driveway.points[-1], false, driveway.garage)
+
+
+## Made-up driveways that reach into a chunk, as DrivewayMaker makes them.
+func driveways_in(chunk: Vector2i) -> Array:
+	return _chunk_driveways.get(chunk, [])
+
+
+func driveways_near(rect: Rect2) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for chunk in chunks_in(rect):
+		for driveway: Dictionary in driveways_in(chunk):
+			if driveway.bounds.intersects(rect) and not found.any(func(other: Dictionary) -> bool: return other.house == driveway.house):
+				found.append(driveway)
+	return found
 
 
 func _add_road(points: PackedVector2Array, width: float, footpath: bool, slabs := false, made := "") -> void:
@@ -532,7 +590,7 @@ func _geo_lines(geometry: Variant) -> Array[PackedVector2Array]:
 	return lines
 
 
-func _add_overture(at: Vector2i, data: Dictionary, tile_rect: Rect2) -> void:
+func _add_overture(at: Vector2i, data: Dictionary, tile_rect: Rect2, names: Dictionary) -> void:
 	_overture_tiles[at] = true
 	for row: Dictionary in data.get("buildings", []):
 		if not row.has("c"):
@@ -548,7 +606,7 @@ func _add_overture(at: Vector2i, data: Dictionary, tile_rect: Rect2) -> void:
 					continue
 				if building_at(_middle(ring)) >= 0 or ring.size() > 0 and Array(ring).any(func(p: Vector2) -> bool: return building_at(p) >= 0):
 					continue # already there
-				_add_building(ring)
+				names[_add_building(ring)] = [row.c]
 	for row: Dictionary in data.get("places", []):
 		if row.has("c"):
 			var spot := _lon_lat(row.c)
@@ -1064,11 +1122,11 @@ func _near_road(spot: Vector2, margin: float) -> bool:
 	return false
 
 
-## True on a road that cars use.
+## True on a road that cars use. Made-up driveways do not count.
 func on_street(spot: Vector2) -> bool:
 	for chunk in chunks_in(Rect2(spot, Vector2.ZERO).grow(20.0)):
 		for road: Dictionary in roads_in(chunk):
-			if road.footpath:
+			if road.footpath or road.made == "driveway":
 				continue
 			var points: PackedVector2Array = road.points
 			for i in range(1, points.size()):
@@ -1077,11 +1135,12 @@ func on_street(spot: Vector2) -> bool:
 	return false
 
 
-func _add_clue(point: Vector2, entrance: bool) -> void:
+## `only` is the building the clue is for, or -1 for whichever is close.
+func _add_clue(point: Vector2, entrance: bool, only := -1) -> void:
 	var chunk := chunk_of(point)
 	if not _chunk_clues.has(chunk):
 		_chunk_clues[chunk] = []
-	_chunk_clues[chunk].append({ "point": point, "entrance": entrance })
+	_chunk_clues[chunk].append({ "point": point, "entrance": entrance, "only": only })
 
 
 func _clues_near(rect: Rect2) -> Array:
@@ -1206,7 +1265,7 @@ func walls_of(id: int) -> Array[Dictionary]:
 	var outline := buildings[id]
 	var real_area := _area(outline) / (SCALE * SCALE)
 	# Each clue speaks for the one wall it is nearest.
-	var clues := _clues_near(bounds[id].grow(PATH_END_REACH * SCALE))
+	var clues := _clues_near(bounds[id].grow(PATH_END_REACH * SCALE)).filter(func(found: Dictionary) -> bool: return found.only < 0 or found.only == id)
 	for found: Dictionary in clues:
 		var nearest := INF
 		for i in outline.size():
@@ -1499,7 +1558,8 @@ func _distance_to_road(point: Vector2) -> float:
 	var best := ROAD_SEARCH
 	for chunk in chunks_in(Rect2(point, Vector2.ZERO).grow(ROAD_SEARCH)):
 		for road: Dictionary in roads_in(chunk):
-			if road.footpath:
+			# A house does not turn to face its own driveway.
+			if road.footpath or road.made == "driveway":
 				continue
 			var points: PackedVector2Array = road.points
 			for i in range(1, points.size()):
@@ -1514,6 +1574,8 @@ func start_near(near: Vector2) -> Vector2:
 	var start := near
 	for chunk in chunks_in(Rect2(near, Vector2.ZERO).grow(CHUNK_SIZE)):
 		for road: Dictionary in roads_in(chunk):
+			if road.made == "driveway":
+				continue
 			var points: PackedVector2Array = road.points
 			for i in range(1, points.size()):
 				var steps := ceili(points[i - 1].distance_to(points[i]) / 2.0)

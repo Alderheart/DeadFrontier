@@ -10,6 +10,7 @@ signal go_to(lat: float, lon: float, place: String)
 signal clear_zombies
 signal item_picked(item: Item)
 signal touch_style_picked(id: String)
+signal body_picked(id: String)
 signal opened_changed(open: bool)
 
 ## Survives restarts and teleports.
@@ -21,6 +22,8 @@ var open_button: Button
 var close_button: Button
 ## Touch control style -> the button that picks it.
 var style_buttons := {}
+## Who the player can be -> the button that picks them.
+var body_buttons := {}
 ## Item id -> the button that gives it.
 var item_buttons := {}
 
@@ -127,6 +130,21 @@ func _ready() -> void:
 		clear_zombies.emit()
 		toggle())
 	buttons.add_child(clear)
+	var body_label := Label.new()
+	body_label.text = "Play as:"
+	buttons.add_child(body_label)
+	var bodies := ButtonGroup.new()
+	for id: String in PlayerModel.BODIES:
+		var pick := Button.new()
+		pick.name = id
+		pick.text = PlayerModel.BODIES[id].name
+		pick.toggle_mode = true
+		pick.button_group = bodies
+		pick.custom_minimum_size = Vector2(70, 40)
+		pick.button_pressed = id == PlayerModel.body
+		pick.pressed.connect(func() -> void: body_picked.emit(id))
+		buttons.add_child(pick)
+		body_buttons[id] = pick
 
 	_add_items(rows)
 
