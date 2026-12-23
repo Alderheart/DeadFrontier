@@ -96,9 +96,12 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The player is a man or a woman, and what is worn shows on the body.** With nothing on, he is in underwear and she in a bra and shorts.
 - Jeans come in any shade from light blue through blue to black, cargo pants in dark green, gray and black, and T-shirts in any color.
 - There are slots to wear a backpack, a vest, a jacket, a shirt and pants. **All room to carry things comes from what is worn**; there is no bag of its own.
-- **Pockets do not connect.** Jeans have two pockets of 2x2 and cargo pants four, and nothing can lie across two of them. T-shirts have no room.
+- **Pockets do not connect.** Jeans have two pockets of 2x2, side by side. Cargo pants have four, laid out in a square. Nothing can lie across two of them. **Shirts never have room.**
+- **A new run starts in only a T-shirt and jeans**: no backpack and no jacket.
+- **Do not add gear Mark has not asked for.** There are a backpack, a vest, a T-shirt, jeans and cargo pants. The jacket slot is empty until he asks for a jacket.
 - **Jeans and cargo pants take 3% off the damage the player gets, and a T-shirt 1%.** The backend holds these numbers.
 - Each piece has a color of its own: jeans from light blue through blue to black, cargo pants a shade of dark green, gray or black, and T-shirts any color.
+- The slots in the inventory are 15% smaller than they first were; those looked too big.
 - Tapping a thing in the inventory turns it.
 - Pistols take 2x2 cells of that room, and the hammer 1x3.
 - The sprint button is on the right side.
@@ -170,9 +173,8 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - A melee weapon's power is on the guns' scale, and also sets how far a zombie that lives is pushed. The hammer's is 3.3, which keeps it as it was.
 - The hammer does 20 damage: two hits for a male zombie, one for a female. Blunt weapons stagger for longer; sharp ones can hit three zombies a swing instead of two.
 - An item given in the admin menu is worn or goes in the hotbar if a slot for it is free, or else in the first room there is. A weapon that gets a slot is taken in hand. When all is full, nothing is given.
-- A new run starts wearing a backpack, jacket, T-shirt and jeans. Protection of what is worn adds up, so that is 4%. Other gear protects from nothing yet. How much room each gives, and how much each takes when carried, are our numbers.
+- Protection of what is worn adds up, so a new run starts with 4%. The backpack and vest protect from nothing, and come only from the admin menu. That they hold 5x5 and 4x2 cells, and how much each takes when carried, are our numbers.
 - **Gear that is taken off keeps what is in it.** Its things cannot be reached until it is worn again. It can be carried in the hands or in other gear, but nothing goes inside itself.
-- The four pockets of cargo pants stand in one row, because two rows do not fit on a phone.
 - The inventory pauses the game, and dims it so that the slots can be read. Dropping one thing on another swaps them, and if the other is too big for the place left, it goes where there is room. A thing cannot be dropped on two others at once.
 - A long thing turns by itself while dragged over a place where it only fits that way. In a slot, size and turning do not matter.
 - The Health tab shows the body, redder the more hurt the player is, and the four bars with numbers. There are no injuries.

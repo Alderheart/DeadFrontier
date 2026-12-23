@@ -12,22 +12,10 @@
     "protection": 0
   },
   {
-    "id": "jacket",
-    "name": "Jacket",
-    "type": "jacket",
-    "protection": 0
-  },
-  {
     "id": "tshirt",
     "name": "T-shirt",
     "type": "shirt",
     "protection": 1
-  },
-  {
-    "id": "pants",
-    "name": "Pants",
-    "type": "pants",
-    "protection": 0
   },
   {
     "id": "jeans",

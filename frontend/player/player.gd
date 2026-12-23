@@ -5,7 +5,7 @@ signal health_changed(health: float, max_health: float)
 signal died
 
 ## What a new run starts out wearing.
-const OUTFIT: Array[Gear] = [preload("res://gear/backpack.tres"), preload("res://gear/jacket.tres"), preload("res://gear/tshirt.tres"), preload("res://gear/jeans.tres")]
+const OUTFIT: Array[Gear] = [preload("res://gear/tshirt.tres"), preload("res://gear/jeans.tres")]
 ## Seconds to get most of the way (63%) to a new speed, and to a stop. Kept short:
 ## enough to give the body some weight without making the controls feel slow.
 const START_TIME := 0.06
@@ -160,6 +160,7 @@ func _ready() -> void:
 	put_item(0, gun)
 	for gear in OUTFIT:
 		belongings.add(_new_item(gear))
+	model.wear(belongings.outfit())
 	hold(0)
 	for i in TRAIL_COUNT:
 		var trail := BulletTrail.new()
