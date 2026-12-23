@@ -29,7 +29,7 @@ flowchart LR
 
 ## Frontend
 
-Files are grouped by what they are about: `main/`, `player/`, `zombies/`, `guns/`, `items/`, `gear/`, `map/` and `ui/` in `frontend/`. See [folders.md](folders.md).
+Files are grouped by what they are about: `main/`, `player/`, `zombies/`, `guns/`, `items/`, `gear/`, `map/`, `interactions/` and `ui/` in `frontend/`. See [folders.md](folders.md).
 
 ### A run: `main.gd`
 
@@ -191,6 +191,7 @@ Generated files; change the script, not the output:
 | `make_furniture.gd`, with `model_sculptor.gd` | `map/houses/furniture.glb` and its `.png`. Cloth is painted pale and tinted in the game |
 | `make_textures.gd` | `map/ground/*.png`, `map/trees/*.png`, `map/plants/plants.png`, `map/yards/yard.png` and `map/houses/rugs.png` |
 | `make_controls.gd` | `gear/*.png`, and `ui/*.png`: the sticks, sprint button, the icons of the player's bars, slots, bag, body and the minimap's frame and marks |
+| `make_interactions.gd` | `interactions/*.png`: the lock, its tools, the ignition and the car key |
 
 Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/README.md), which is Python and not part of the game. Its `styles.py` holds the one look and the colors all guns share. All weapons are drawn at one scale from their real length, and the game reads that length back from the picture's width (`Item.real_length()`), so do not resize a finished picture. The steel and wood colors match the characters' in `make_characters.gd`.
 
@@ -207,6 +208,15 @@ Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/REA
 ### Screen
 
 `ui/hud.tscn` holds the gun panel, the player's bars, hotbar, inventory, touch sticks and messages. The hotbar and inventory draw their slots with `ItemSlot`. The inventory follows fingers itself, because Godot turns only the first one into clicks and the other thumb is often on the stick. The minimap and settings are added by `main.gd`. `SettingsMenu` is the gear and the sidebar it opens, and it holds the second one, `AdminMenu`; both are a `Sidebar`. A new admin tool goes in one of the categories there, or in a new one from `_add_category()`. `covered()` says how much of the screen they take, and `main.gd` moves the player out from under them. The minimap's compass letters are fixed because neither it nor the camera turns. `MapChunk` makes its flat meshes, with colors whose alpha says what each thing is (road, roof, water); `ui/minimap.gdshader` reads that to pick a texture. Its frame, arrow and zombie marks come from `tools/make_controls.gd`. Add anything new that can be tapped to `touch.blockers`, or a thumb on it also moves or fires. (The gun panel has its own check in `touch_controls.gd`.)
+
+### Interactions: `interactions/`
+
+`InteractionMenu` is a panel over the game that shows one `Interaction`, such as `LockPicking` or `CarKey`. Open one with `main.interactions.open(interaction, subject, by_touch)`. When it ends, `finished` tells once what it was about and whether it was solved. What follows is up to the caller, so that a server can decide it later. So far only the admin menu opens them.
+
+- **It does not pause**, because a shared game cannot. `Player.busy` keeps the player still, and the panel takes all input.
+- **Anything random comes from a seed** given to the interaction. `LockPuzzle` holds the rules of a lock without screen or controls, so a server can run it.
+- **Drawing** is 320 by 190 pixels in a viewport of its own, shown twice as large, so that things that turn stay on the same pixels.
+- **A new one** extends `Interaction`, gets a button in `AdminMenu._add_interactions()`, and has to work with thumbs, with a mouse, and with keys.
 
 ## Backend
 

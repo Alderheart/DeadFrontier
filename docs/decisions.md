@@ -8,6 +8,12 @@ A small choice that belongs to one function is better as a comment there.
 
 The camera looks down so steeply that through a real opening mostly the sill would show. A frame with a picture of the glass reads better, costs few triangles, and leaves the walls' seams alone. It also leaves seeing and shooting through windows for later: that changes how safe a house is, and glass that breaks has to be kept by the game server, so it is Mark's to decide.
 
+## 2026-12-23: Interactions do not pause the game
+
+The inventory and settings still pause, but a shared game cannot, so a new screen that did would have to be changed soon. Picking a lock with zombies about is also more exciting than in a frozen street. The player cannot fight meanwhile, so the panel closes with one tap and leaves the health bar, the minimap and the sides of the street in view.
+
+A lock is picked by lifting pins to a line, as real ones are, and not by finding one secret angle, as in many games. It gives both thumbs a job, and difficulty comes from the number of pins and how exact one has to be.
+
 ## 2026-12-23: What counts as a city street
 
 Benches and trash cans go on city streets, but the map does not say which those are. A street's class does not tell: a main road can run past fields, and a side street downtown is "minor" like one in a suburb. So `StreetFurniture` goes by the buildings: one that is no house close to the kerb, and at least one more nearby. That covers downtowns and small-town main streets, and leaves out houses and most shops behind a big car park.
