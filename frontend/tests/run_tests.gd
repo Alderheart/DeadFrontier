@@ -16,7 +16,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_magazine", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
-			"test_models", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs"]:
+			"test_models", "test_running_and_dying", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -390,6 +390,63 @@ func test_real_map() -> void:
 	game.free()
 
 
+func test_trees() -> void:
+	print("Trees are built from parts, and the map's canopy sets how many grow")
+	var heights := 0.0
+	var count := 0
+	for kind: String in TreeKit.MIX:
+		for i in 40:
+			var rng := RandomNumberGenerator.new()
+			rng.seed = hash([kind, i])
+			var tree := TreeKit.grow(Vector2(i * 7.0, 3.0), kind, rng)
+			heights += tree.height
+			count += 1
+	var mean := heights / count
+	# The old trees stood 4.5 to 6.5 units tall, 5.5 on average.
+	check(mean > 5.5 * 1.2 and mean < 5.5 * 1.45, "trees are about 30%% taller than before (%.1f on average)" % mean)
+	var built_all := true
+	for species: String in TreeKit.SPECIES:
+		var trunks := MeshBuilder.new()
+		var crowns := MeshBuilder.new()
+		TreeKit.build({ "at": Vector2.ZERO, "species": species, "height": 7.0, "radius": 2.5, "seed": 5 }, trunks, crowns)
+		var top := 0.0
+		for v in crowns.vertices:
+			top = maxf(top, v.y)
+		if trunks.vertices.is_empty() or crowns.vertices.is_empty() or top < 5.0 or top > 9.0:
+			built_all = false
+			print("     %s: %d trunk and %d crown points, top at %.1f" % [species, trunks.vertices.size(), crowns.vertices.size(), top])
+	check(built_all, "every kind of tree builds a trunk and a crown of the right height")
+	var a := MeshBuilder.new()
+	var b := MeshBuilder.new()
+	var rng_a := RandomNumberGenerator.new()
+	rng_a.seed = 77
+	var rng_b := RandomNumberGenerator.new()
+	rng_b.seed = 77
+	TreeKit.build(TreeKit.grow(Vector2(4, 4), "park", rng_a), MeshBuilder.new(), a)
+	TreeKit.build(TreeKit.grow(Vector2(4, 4), "park", rng_b), MeshBuilder.new(), b)
+	check(a.vertices == b.vertices, "the same place grows the same tree")
+
+	var world := WorldMap.new(40.7945, -80.1365)
+	var at := Vector2i(WorldMap.tile_position(40.7945, -80.1365).floor())
+	var spot := Vector2.ZERO
+	check(world.canopy_at(spot) == -1.0 and world.tree_density(spot) == 1.0, "with no canopy data, the base density holds")
+	var bare := []
+	bare.resize(900)
+	bare.fill(0)
+	world._canopy[at] = { "grid": 30, "values": bare }
+	check(is_equal_approx(world.tree_density(spot), 1.0), "bare ground keeps the base density (x%.2f)" % world.tree_density(spot))
+	var leafy := []
+	leafy.resize(900)
+	leafy.fill(60)
+	world._canopy[at] = { "grid": 30, "values": leafy }
+	check(is_equal_approx(world.tree_density(spot), WorldMap.CANOPY_HIGHEST), "leafy ground grows more (x%.2f)" % world.tree_density(spot))
+	var unknown := []
+	unknown.resize(900)
+	unknown.fill(-1)
+	world._canopy[at] = { "grid": 30, "values": unknown }
+	check(world.tree_density(spot) == 1.0, "cells with no data count as unknown")
+
+
 func test_door_clues() -> void:
 	# A 10 x 8 m house (real meters) north of an east-west road.
 	var world := WorldMap.new(40.0, -80.0)
@@ -524,14 +581,20 @@ func test_outdoors() -> void:
 	var busy: Array = world._chunk_areas.keys()
 	busy.sort_custom(func(p: Vector2i, q: Vector2i) -> bool: return world.trees_in(p).size() + world.water_in(p).size() * 20 > world.trees_in(q).size() + world.water_in(q).size() * 20)
 	var worst := 0
+	var worst_meshes := 0
 	for chunk: Vector2i in busy.slice(0, 12):
+		# The game makes tree meshes ahead, in idle frames, one chunk a frame.
+		var ahead := Time.get_ticks_usec()
+		world.prepare_tree_meshes(chunk)
+		worst_meshes = maxi(worst_meshes, Time.get_ticks_usec() - ahead)
 		var timer := Time.get_ticks_usec()
 		var piece := MapChunk.new()
 		piece.build(world, chunk, town._materials, town.nav_maps)
 		worst = maxi(worst, Time.get_ticks_usec() - timer)
 		piece.release_navigation()
 		piece.free()
-	print("     slowest busy chunk built in %.1f ms" % (worst / 1000.0))
+	print("     slowest busy chunk built in %.1f ms, its trees made ahead in %.1f ms" % [worst / 1000.0, worst_meshes / 1000.0])
+	check(worst_meshes < 16000, "a chunk's trees are made within one idle frame")
 	game.free()
 
 
@@ -1116,7 +1179,7 @@ func test_touch() -> void:
 	touch(0, Vector2.ZERO, false)
 	await frames(2)
 	player.take_damage(1.0e6)
-	await create_timer(0.7).timeout
+	await create_timer(PlayerModel.DYING_TIME + 0.7).timeout
 	var pressed := [0]
 	game.hud.restart_pressed.disconnect(game.restart)
 	game.hud.restart_pressed.connect(func() -> void: pressed[0] += 1)
@@ -1301,6 +1364,86 @@ func test_models() -> void:
 	game.free()
 
 
+func test_running_and_dying() -> void:
+	var game := await new_game()
+	var player: Player = game.player
+	player.touch_mode = false
+	game._clear_zombies()
+	player.aim_at(player.global_position + Vector3.FORWARD)
+	Input.action_press("move_up")
+	await frames(20)
+	var walk := await foot_travel(player.model)
+	Input.action_press("sprint")
+	await frames(30)
+	var run := await foot_travel(player.model)
+	check(run.z > walk.z + 0.1 and run.y > walk.y + 0.1, "sprinting takes longer, higher strides (%s, walking %s)" % [run, walk])
+	check(bone_at(player.model, "hand_R").z > -0.42, "with the gun pulled in")
+	Input.action_press("shoot")
+	await frames(15)
+	check(bone_at(player.model, "hand_R").z < -0.40, "which comes up to shoot")
+	for action: String in ["shoot", "sprint", "move_up"]:
+		Input.action_release(action)
+	player.energy = player.max_energy
+	await frames(40)
+
+	player.take_damage(1.0e6)
+	await frames(30)
+	check(not game.hud.panel.visible and game.state == game.State.DEAD, "the restart screen waits for the body to fall")
+	await frames(60)
+	check(game.hud.panel.visible, "and then appears")
+	check(bone_at(player.model, "head").y < 0.4 and bone_at(player.model, "hips").y < 0.3, "the body lies flat")
+	game.free()
+
+	# Facing a wall, it turns to where there is room.
+	game = await new_game()
+	player = game.player
+	game._clear_zombies()
+	var wall := StaticBody3D.new()
+	var box := CollisionShape3D.new()
+	box.shape = BoxShape3D.new()
+	box.shape.size = Vector3(6, 3, 0.2)
+	wall.add_child(box)
+	game.add_child(wall)
+	wall.global_position = player.global_position + Vector3(0, 1.5, -0.7)
+	player.aim_at(player.global_position + Vector3.FORWARD)
+	await frames(3)
+	player.take_damage(1.0e6)
+	await frames(90)
+	var head: Vector3 = player.model.to_global(bone_at(player.model, "head"))
+	check(head.z > wall.global_position.z + 0.25, "a body does not fall into a wall (%.2f m from it)" % (head.z - wall.global_position.z))
+	game.free()
+
+	# On stairs, it lies along the slope.
+	var world := await fixture_world()
+	game = await new_game(7, world)
+	player = game.player
+	game._clear_zombies()
+	var here := Vector2(player.global_position.x, player.global_position.z)
+	for id in world.buildings_near(Rect2(here, Vector2.ZERO).grow(90.0)):
+		var plan := world.plan_of(id)
+		if plan == null or plan.levels.size() < 2:
+			continue
+		var flight := plan.flight_from(0)
+		var foot := HousePlan.stairs_end(flight, false)
+		var top := HousePlan.stairs_end(flight, true)
+		var middle := (foot + top) / 2.0
+		player.global_position = Vector3(middle.x, HousePlan.FLOOR_HEIGHT / 2.0, middle.y)
+		await game.town.build_around(middle)
+		await frames(10)
+		# Across the stairs, where there is no room.
+		var side := (top - foot).orthogonal()
+		player.aim_at(player.global_position + Vector3(side.x, 0, side.y))
+		player.take_damage(1.0e6)
+		await frames(90)
+		var worst := 0.0
+		for bone: String in ["head", "hips", "foot_R", "foot_L"]:
+			var at: Vector3 = player.model.to_global(bone_at(player.model, bone))
+			worst = maxf(worst, absf(at.y - game.town.height_at(at) - 0.18))
+		check(worst < 0.3, "on stairs, the body lies along them (%.2f m off at most)" % worst)
+		break
+	game.free()
+
+
 ## Spawns a zombie at a spot and kills it with a shot from the player's gun.
 func shoot_dead(game: Node3D, at: Vector3, knockback: float) -> Ragdoll:
 	game._spawn_zombie(at, RandomNumberGenerator.new())
@@ -1435,3 +1578,44 @@ func test_ragdolls_on_stairs() -> void:
 			ragdoll.free()
 	check(houses == 4, "tried in %d houses" % houses)
 	game.free()
+
+
+func test_minimap_doors() -> void:
+	# The offline house has two doors outside and four between rooms.
+	var game := await new_game()
+	var marks := 0
+	for chunk: MapChunk in game.town.chunks.values():
+		marks += _door_marks(chunk).size()
+	check(marks == 2, "the minimap marks outside doors, not those between rooms (%d)" % marks)
+	game.free()
+
+	game = await new_game(7, await fixture_world())
+	var world: WorldMap = game.town.world
+	var doors := 0
+	var missed := 0
+	for chunk: MapChunk in game.town.chunks.values():
+		var at := _door_marks(chunk)
+		for id in world.buildings_in(chunk.chunk):
+			if world.owners[id] != chunk.chunk or not chunk.minimap_mesh:
+				continue
+			for wall in world.walls_of(id):
+				if wall.door:
+					doors += 1
+					if not at.any(func(mark: Vector2) -> bool: return mark.distance_to(wall.door_at) < 0.1):
+						missed += 1
+	check(doors > 10 and missed == 0, "every door on a real street is marked where it is (%d doors, %d missed)" % [doors, missed])
+	game.free()
+
+
+## The middle of each door drawn on a chunk's part of the minimap.
+func _door_marks(chunk: MapChunk) -> Array[Vector2]:
+	var marks: Array[Vector2] = []
+	if chunk.minimap_doors:
+		var points: PackedVector2Array = chunk.minimap_doors.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		# Two triangles each.
+		for i in range(0, points.size(), 6):
+			var box := Rect2(points[i], Vector2.ZERO)
+			for k in range(1, 6):
+				box = box.expand(points[i + k])
+			marks.append(box.get_center())
+	return marks

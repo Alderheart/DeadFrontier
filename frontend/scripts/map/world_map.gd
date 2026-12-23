@@ -64,12 +64,22 @@ const AREA_COLORS := {
 	"water": Color("35586f"),
 }
 ## Kind -> [grid spacing, chance of a tree in each grid square]. World units.
-const TREE_GRID := { "wood": [9.0, 0.6], "park": [16.0, 0.35], "grass": [16.0, 0.2], "yard": [14.0, 0.22] }
+const TREE_GRID := { "wood": [9.0, 0.66], "park": [16.0, 0.385], "grass": [16.0, 0.22], "yard": [14.0, 0.242] }
 ## Streets that get a row of trees along each side, between kerb and sidewalk.
 const TREE_LINED := ["minor", "tertiary", "secondary"]
 ## Spacing between street trees, and the chance each place has one. World units.
 const STREET_TREE_STEP := 18.0
-const STREET_TREE_CHANCE := 0.65
+const STREET_TREE_CHANCE := 0.715
+## Tree canopy from the map (the share of ground under trees, see canopy_at)
+## only ever adds to those chances: an area up to CANOPY_TYPICAL keeps them, and
+## a leafier one gets more, up to CANOPY_HIGHEST times them at CANOPY_FULL.
+## Without canopy data the chances stay as they are.
+const CANOPY_TYPICAL := 0.1
+const CANOPY_FULL := 0.5
+const CANOPY_HIGHEST := 2.0
+## Canopy is averaged over this many grid steps each way (about 80 m a step).
+const CANOPY_REACH := 1
+const MAX_TREE_CHANCE := 0.95
 ## Fences from Overture: kind -> [height, thickness], world units.
 const FENCE_SHAPES := { "fence": [1.4, 0.1], "wall": [1.7, 0.3], "hedge": [1.5, 0.7] }
 ## Building classes from Overture that count as houses.
@@ -140,6 +150,11 @@ var _overture_tiles := {}
 var _facts := {}
 ## Chunk -> trees mapped one by one in OpenStreetMap, as points.
 var _chunk_mapped_trees := {}
+## Tile -> { "grid", "values" }: percent tree canopy (see the backend's canopy.js).
+var _canopy := {}
+## Chunk -> [trunks, crowns] MeshBuilders, made ahead in idle frames and taken
+## when the chunk is built (see take_tree_meshes).
+var _tree_meshes := {}
 ## Chunk -> door clues: { "point": Vector2, "entrance": bool }.
 var _chunk_clues := {}
 ## Tiles read so far.
@@ -234,7 +249,9 @@ func skip_tile(at: Vector2i) -> void:
 ## Reads the buildings and roads of one tile into the world.
 ## `entrances` holds doors marked in OpenStreetMap as [lat, lon, kind], if known.
 ## `overture` is what the backend's Overture route gave for the tile, if anything.
-func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entrances: Array = [], overture: Dictionary = {}) -> void:
+func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entrances: Array = [], overture: Dictionary = {}, canopy: Dictionary = {}) -> void:
+	if canopy.get("available", false) and canopy.get("values") is Array and int(canopy.get("grid", 0)) > 0:
+		_canopy[at] = { "grid": int(canopy.grid), "values": canopy.values }
 	if _tiles.has(at):
 		return
 	var tile_rect := tile_rect_of(at)
@@ -549,6 +566,40 @@ func plan_houses(ids: PackedInt32Array, until: int) -> bool:
 	return true
 
 
+## Builds a chunk's tree meshes ahead of time, so building the chunk later is
+## quick. True if it did any work.
+func prepare_tree_meshes(chunk: Vector2i) -> bool:
+	if _tree_meshes.has(chunk) or not _tree_cache.has(chunk):
+		return false
+	_tree_meshes[chunk] = _build_tree_meshes(chunk)
+	return true
+
+
+## A chunk's [trunks, crowns] meshes, made now unless made ahead.
+func take_tree_meshes(chunk: Vector2i) -> Array:
+	if _tree_meshes.has(chunk):
+		var made: Array = _tree_meshes[chunk]
+		_tree_meshes.erase(chunk)
+		return made
+	return _build_tree_meshes(chunk)
+
+
+## Forgets meshes made ahead for chunks the player has left far behind.
+func drop_tree_meshes_beyond(here: Vector2i, reach: int) -> void:
+	for chunk: Vector2i in _tree_meshes.keys():
+		var away: Vector2i = (chunk - here).abs()
+		if maxi(away.x, away.y) > reach:
+			_tree_meshes.erase(chunk)
+
+
+func _build_tree_meshes(chunk: Vector2i) -> Array:
+	var trunks := MeshBuilder.new()
+	var crowns := MeshBuilder.new()
+	for tree: Dictionary in trees_in(chunk):
+		TreeKit.build(tree, trunks, crowns)
+	return [trunks, crowns]
+
+
 func fences_near(rect: Rect2) -> Array:
 	var found := []
 	for chunk in chunks_in(rect):
@@ -671,22 +722,21 @@ func trees_in(chunk: Vector2i) -> Array:
 			for y in range(first.y, last.y):
 				var rng := RandomNumberGenerator.new()
 				rng.seed = hash([x, y, kind])
-				if rng.randf() > chance:
-					continue
+				var roll := rng.randf()
 				var spot := (Vector2(x, y) + Vector2(rng.randf_range(0.15, 0.85), rng.randf_range(0.15, 0.85))) * spacing
-				var radius := rng.randf_range(1.8, 2.8) if kind == "wood" else rng.randf_range(2.2, 3.4)
-				var height := rng.randf_range(4.5, 6.5)
+				if roll > minf(chance * tree_density(spot), MAX_TREE_CHANCE):
+					continue
 				if not box.has_point(spot) or not mine.any(func(area: Dictionary) -> bool: return Geometry2D.is_point_in_polygon(spot, area.polygon)):
 					continue
 				if _room_for_tree(spot, 1.2):
-					trees.append({ "at": spot, "radius": radius, "height": height, "kind": kind })
+					trees.append(TreeKit.grow(spot, kind, rng))
 	# Trees mapped one by one are real; generated street trees keep clear of them.
 	var mapped: PackedVector2Array = _chunk_mapped_trees.get(chunk, PackedVector2Array())
 	for spot in mapped:
 		if _room_for_tree(spot, 0.6):
 			var rng := RandomNumberGenerator.new()
 			rng.seed = hash(spot)
-			trees.append({ "at": spot, "radius": rng.randf_range(2.2, 3.2), "height": rng.randf_range(4.5, 6.5), "kind": "street" })
+			trees.append(TreeKit.grow(spot, "street", rng))
 	if mapped.is_empty():
 		_add_street_trees(chunk, trees)
 	if _settled(chunk):
@@ -718,13 +768,49 @@ func _add_street_trees(chunk: Vector2i, trees: Array) -> void:
 					var spot := a + along * d + along.orthogonal() * side * offset
 					var rng := RandomNumberGenerator.new()
 					rng.seed = hash([snappedf(spot.x, 1.0), snappedf(spot.y, 1.0), "street"])
-					if rng.randf() > STREET_TREE_CHANCE or not chunk_rect(chunk).has_point(spot):
+					# Canopy maps miss many street trees, so they count for half here.
+					var chance := minf(STREET_TREE_CHANCE * sqrt(tree_density(spot)), MAX_TREE_CHANCE)
+					if rng.randf() > chance or not chunk_rect(chunk).has_point(spot):
 						continue
 					if trees.any(func(tree: Dictionary) -> bool: return tree.at.distance_to(spot) < 6.0):
 						continue
 					if _room_for_tree(spot, 0.8):
-						trees.append({ "at": spot, "radius": rng.randf_range(2.0, 3.0), "height": rng.randf_range(4.8, 6.5), "kind": "street" })
+						trees.append(TreeKit.grow(spot, "street", rng))
 				d += STREET_TREE_STEP
+
+
+## The share of ground under trees around a spot, from 0 to 1, or -1 where the
+## map has no canopy data.
+func canopy_at(spot: Vector2) -> float:
+	var place := _tile_position_of(spot)
+	var at := Vector2i(place.floor())
+	if not _canopy.has(at):
+		return -1.0
+	var data: Dictionary = _canopy[at]
+	var grid: int = data.grid
+	var values: Array = data.values
+	var cell := Vector2i(((place - Vector2(at)) * grid).floor())
+	var total := 0.0
+	var count := 0
+	for dy in range(-CANOPY_REACH, CANOPY_REACH + 1):
+		for dx in range(-CANOPY_REACH, CANOPY_REACH + 1):
+			var c := cell + Vector2i(dx, dy)
+			if c.x < 0 or c.y < 0 or c.x >= grid or c.y >= grid:
+				continue
+			var value := float(values[c.y * grid + c.x])
+			if value >= 0.0:
+				total += value
+				count += 1
+	return total / count / 100.0 if count > 0 else -1.0
+
+
+## How many times the base chances of a tree apply around a spot, from its
+## canopy. Never below 1, and 1 where nothing is known.
+func tree_density(spot: Vector2) -> float:
+	var canopy := canopy_at(spot)
+	if canopy < 0.0:
+		return 1.0
+	return lerpf(1.0, CANOPY_HIGHEST, clampf((canopy - CANOPY_TYPICAL) / (CANOPY_FULL - CANOPY_TYPICAL), 0.0, 1.0))
 
 
 ## True when a tree can stand here: off roads and paths, clear of buildings,

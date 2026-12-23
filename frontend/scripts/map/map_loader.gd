@@ -22,6 +22,7 @@ const PARALLEL := 2
 var _template := ""
 var _entrances_url := ""
 var _overture_url := ""
+var _canopy_url := ""
 var _queue: Array[Vector2i] = []
 var _busy := {}
 
@@ -34,6 +35,7 @@ func prepare() -> bool:
 		_template = backend + "/api/tiles/{z}/{x}/{y}.pbf"
 		_entrances_url = backend + "/api/entrances/{z}/{x}/{y}.json"
 		_overture_url = backend + "/api/overture/{z}/{x}/{y}.json"
+		_canopy_url = backend + "/api/canopy/{z}/{x}/{y}.json"
 		return true
 	_template = await _tile_url_template()
 	return not _template.is_empty()
@@ -68,19 +70,22 @@ func _load(at: Vector2i) -> void:
 	# Both downloads at once.
 	var doors := { "done": false, "points": [] }
 	var overture := { "done": false, "data": {} }
+	var canopy := { "done": false, "data": {} }
 	_load_entrances(at, doors)
-	_load_overture(at, overture)
+	_load_json(_overture_url, at, overture)
+	_load_json(_canopy_url, at, canopy)
 	var reply: Dictionary = await _tile_bytes(at)
-	while not doors.done or not overture.done:
+	while not doors.done or not overture.done or not canopy.done:
 		await get_tree().process_frame
 	_busy.erase(at)
-	tile_loaded.emit(at, reply.bytes, reply.ok, { "entrances": doors.points, "overture": overture.data })
+	tile_loaded.emit(at, reply.bytes, reply.ok, { "entrances": doors.points, "overture": overture.data, "canopy": canopy.data })
 	_next()
 
 
-func _load_overture(at: Vector2i, into: Dictionary) -> void:
-	if not _overture_url.is_empty():
-		var url := _overture_url.replace("{z}", str(WorldMap.ZOOM)).replace("{x}", str(at.x)).replace("{y}", str(at.y))
+## Backend data that says { "available": true, ... } for a tile, or nothing.
+func _load_json(template: String, at: Vector2i, into: Dictionary) -> void:
+	if not template.is_empty():
+		var url := template.replace("{z}", str(WorldMap.ZOOM)).replace("{x}", str(at.x)).replace("{y}", str(at.y))
 		var reply: Dictionary = await _fetch(url, ENTRANCES_TIMEOUT)
 		var json: Variant = JSON.parse_string(reply.bytes.get_string_from_utf8()) if reply.ok else null
 		if json is Dictionary and json.get("available", false):
