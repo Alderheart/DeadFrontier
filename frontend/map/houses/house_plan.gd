@@ -288,7 +288,7 @@ func _face_street(outline: PackedVector2Array, outer_walls: Array[Dictionary]) -
 		for door: Dictionary in doors:
 			view.doors.append({ "at": frame * (door.door_at as Vector2), "front": door.get("front", doors.size() == 1), "wing": -1 })
 		if side == 0:
-			view.block = _main_block(view.outline)
+			view.block = _main_block(view.outline, WorldMap._bounds_of(view.garage) if view.has("garage") else Rect2())
 			var block: Rect2 = view.block
 			if minf(block.size.x, block.size.y) < HouseRules.MIN_BLOCK.x or block.get_area() < HouseRules.MIN_BLOCK.y:
 				return false
@@ -308,10 +308,11 @@ func _face_street(outline: PackedVector2Array, outer_walls: Array[Dictionary]) -
 
 
 ## The biggest upright rectangle inside an outline. Its sides follow the
-## outline's own corners, so real walls line up with the rooms.
-static func _main_block(outline: PackedVector2Array) -> Rect2:
-	var xs := _lines(outline, 0)
-	var ys := _lines(outline, 1)
+## outline's own corners, so real walls line up with the rooms. `cut` is what was cut
+## out of the outline: rooms have to meet its sides exactly, to get doors there.
+static func _main_block(outline: PackedVector2Array, cut := Rect2()) -> Rect2:
+	var xs := _lines(outline, 0, cut)
+	var ys := _lines(outline, 1, cut)
 	var columns := xs.size() - 1
 	var rows := ys.size() - 1
 	var inside := []
@@ -347,21 +348,26 @@ static func _main_block(outline: PackedVector2Array) -> Rect2:
 
 
 ## Where the outline has corners along one axis, with near-equal ones merged.
-static func _lines(outline: PackedVector2Array, axis: int) -> PackedFloat32Array:
+static func _lines(outline: PackedVector2Array, axis: int, cut := Rect2()) -> PackedFloat32Array:
 	var all := []
 	for point in outline:
 		all.append(point[axis])
 	all.sort()
 	# Outlines with very many corners are looked at more roughly, to save time.
 	var close: float = maxf(0.55, (all[-1] - all[0]) / 30.0 if all.size() > 30 else 0.0)
+	var middle := func(group: Array) -> float:
+		for value: float in group:
+			if cut.has_area() and minf(absf(value - cut.position[axis]), absf(value - cut.end[axis])) < 0.01:
+				return value
+		return group.reduce(func(sum: float, v: float) -> float: return sum + v) / group.size()
 	var lines := PackedFloat32Array()
 	var group := []
 	for value: float in all:
 		if not group.is_empty() and value - group[0] > close:
-			lines.append(group.reduce(func(sum: float, v: float) -> float: return sum + v) / group.size())
+			lines.append(middle.call(group))
 			group = []
 		group.append(value)
-	lines.append(group.reduce(func(sum: float, v: float) -> float: return sum + v) / group.size())
+	lines.append(middle.call(group))
 	return lines
 
 
@@ -1089,11 +1095,14 @@ func _judge(drawn: Dictionary, limit: float) -> void:
 					if spare < 0.65:
 						total += 8.0
 		if view.has("garage"):
-			# Counts for which room it can be entered from, unless a wing is in between.
-			var garage := WorldMap._bounds_of(view.garage)
-			if cells.any(func(cell: Array) -> bool: return cell[0] != "stairs" and _rects_touch(cell[1], garage) >= DOOR_ROOM):
-				cells = cells + [["garage", garage]]
-				types = types + ["garage"]
+			# The garage often leaves a wing beside it, so both count for which rooms can
+			# be reached. Wings are given their use later, and a sunroom can open off most.
+			var beside := [["garage", WorldMap._bounds_of(view.garage)]]
+			for wing: PackedVector2Array in view.wings:
+				beside.append(["sunroom", WorldMap._bounds_of(wing)])
+			beside = beside.filter(func(cell: Array) -> bool: return _rects_touch(cell[1], block) >= DOOR_ROOM)
+			cells = cells + beside
+			types = types + beside.map(func(cell: Array) -> String: return cell[0])
 	if total < limit:
 		# Which rooms could be reached, and how well.
 		var shared := {}
@@ -1414,6 +1423,8 @@ func _add_wings(rooms: Array[Dictionary], view: Dictionary) -> void:
 				if doors.is_empty():
 					choices.append_array(["office", "laundry"])
 				choices.append("sunroom")
+			if not has.call("living"):
+				choices.push_front("living") # a small house beside a garage
 			var chosen := "storage" if doors.is_empty() else "sunroom"
 			for type: String in choices:
 				var room: Dictionary = HouseRules.ROOMS[type]

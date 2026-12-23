@@ -17,11 +17,13 @@ const SIZES := [[5.8, 6.2, 2], [4.7, 5.6, 2], [3.6, 5.8, 1], [3.2, 4.9, 1]]
 ## other rooms: in all, and in the biggest rectangle, whose shortest side comes first.
 ## Real square meters.
 const MOST_OF_HOUSE := 0.36
-const LEAST_REST := 38.0
+const LEAST_REST := 45.0
 const LEAST_BLOCK := Vector2(4.6, 27.0)
 ## A garage's side or back moves this far to line up with a corner of the house, so
 ## that no slivers are left beside it. Real meters.
 const SNAP := 0.7
+## An outer wall this close beside a garage is its own. World units.
+const OUTER_REACH := 1.5
 
 ## The rest are world units, as cars and doors are.
 const DOOR_WIDTHS := [0.0, 5.3, 10.8] # for one car and for two
@@ -106,10 +108,10 @@ static func _cut(house: PackedVector2Array, box: Rect2, low: float, high: float,
 			break
 	# Past the outer walls, which are seldom quite straight, but not into the house.
 	var cut := Rect2(low, front - 0.6, high - low, back - front + 0.6)
-	if low < box.position.x + 0.5:
-		cut = cut.expand(Vector2(box.position.x - 1.0, front))
-	if high > box.end.x - 0.5:
-		cut = cut.expand(Vector2(box.end.x + 1.0, front))
+	for side: float in [low, high]:
+		var past := side + (OUTER_REACH if side == high else -OUTER_REACH)
+		if Geometry2D.intersect_polygons(house, WorldMap._rect_polygon(Rect2(past - 0.1, front, 0.2, back - front))).is_empty():
+			cut = cut.expand(Vector2(past, front))
 	var inside := Geometry2D.intersect_polygons(house, WorldMap._rect_polygon(cut))
 	if inside.size() != 1 or WorldMap._area(inside[0]) < (high - low) * (back - front) * 0.94:
 		return {}

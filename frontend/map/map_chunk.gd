@@ -182,7 +182,7 @@ func _add_building(world: WorldMap, id: int) -> void:
 	if plan == null:
 		_add_walls(world, id, 0, 0)
 	var outline := world.buildings[id]
-	_floors.color = FLOOR_COLOR
+	_floors.color = HouseRules.ROOMS.garage.floor if world.garages.has(id) and plan == null else FLOOR_COLOR
 	_floors.add_flat(outline, 0.02, Vector2(0, id), Vector2.ZERO)
 	# Never one lid above another, or it would be darker there.
 	_darkness.add_sides(outline, WALL_HEIGHT + 0.02, Vector2(0, id))

@@ -8,7 +8,7 @@ extends RefCounted
 ##    a driveway or a car park keeps that one alone (_is_served).
 ## 2. It always ends at the door of a garage. That is the first of these that fits:
 ##    a mapped garage that stands apart (_to_garage), a made-up one at the alley
-##    (_at_alley), and then a room of the house (GarageMaker.fit) or a made-up garage
+##    behind the house, as in Chicago (_at_alley), and then a room of the house (GarageMaker.fit) or a made-up garage
 ##    behind it (_behind), the last two in an order that the seed picks. A house with
 ##    no room for any of them gets no driveway either.
 ## 3. A mapped garage right at an alley needs no driveway, and neither does its house.
@@ -65,7 +65,7 @@ const HOUSE_GAP := 2.0 * WorldMap.SCALE
 const GARAGE_GAP := 1.2
 ## They stand this far inside the tile, so that no building of the next one, which
 ## may be read before or after, can be in the way.
-const TILE_GAP := 20.0
+const TILE_GAP := WorldMap.TRACED_REACH
 ## A mapped driveway that ends this close to a house ends at it.
 const MAPPED_END_REACH := 4.0 * WorldMap.SCALE
 ## Another house this close to a driveway's side is one it would run past.
@@ -115,6 +115,9 @@ var _made_grid := {}
 var _close := {}
 var _budget: FrameBudget
 var _names := {}
+## The alleys among the roads, in a grid of their own: there are few, and houses look
+## far for one.
+var _alley_grid := {}
 ## Ends of mapped driveways: { "at", "way": from the road to there }.
 var _ends: Array[Dictionary] = []
 
@@ -146,6 +149,8 @@ func make(world: WorldMap, tile_rect: Rect2, names: Dictionary, edge_buildings: 
 	var small := PackedInt32Array()
 	for id: int in names:
 		_file_outline(world.buildings[id])
+		if world._traced.has(id) and not tile_rect.grow(-TILE_GAP).encloses(world.bounds[id]):
+			continue # it is gone again if the next tile has one in its place
 		if _is_garage_sized(id):
 			small.append(id)
 		elif world.is_house(id):
@@ -188,9 +193,10 @@ func _serve(id: int, luck: Dictionary) -> void:
 				if _lay(found, garage, id, luck):
 					return
 	for road in roads:
-		var out := _way_of_walls(outline, (middle - road.on).normalized())
-		if road.sort == "alley" and _at_alley(id, out, luck):
+		if road.sort == "alley" and _at_alley(id, _way_of_walls(outline, (middle - road.on).normalized()), luck):
 			return
+	for road in roads:
+		var out := _way_of_walls(outline, (middle - road.on).normalized())
 		if luck.behind and _behind(id, out, luck):
 			return
 		if GarageMaker.fit(outline, out, luck.right, _lay_to_room.bind(id, luck)):
@@ -298,8 +304,11 @@ func _roads_close(id: int) -> Array[Dictionary]:
 	var middle := _world.bounds[id].get_center()
 	var best := {}
 	# Most stand near a street, and looking far takes long.
-	for reach: float in [NEAR, LONGEST + 20.0]:
-		for n in SidewalkMaker._near(_road_grid, Rect2(middle, Vector2.ZERO).grow(reach)):
+	for look: Array in [[NEAR, _road_grid, false], [LONGEST + 20.0, _road_grid, false], [LONGEST + 20.0, _alley_grid, true]]:
+		var reach: float = look[0]
+		if best.has("street") and (best.has("alley") or not look[2]):
+			continue
+		for n in SidewalkMaker._near(look[1], Rect2(middle, Vector2.ZERO).grow(reach)):
 			var road := _roads[n]
 			if road.sort != "street" and road.sort != "alley":
 				continue
@@ -307,8 +316,6 @@ func _roads_close(id: int) -> Array[Dictionary]:
 			var away := on.distance_to(middle)
 			if away > 0.1 and away < reach and (not best.has(road.sort) or away < best[road.sort].away):
 				best[road.sort] = { "on": on, "away": away, "sort": road.sort }
-		if best.has("street"):
-			break
 	var found: Array[Dictionary] = []
 	found.assign(best.values())
 	found.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return p.away < q.away)
@@ -582,16 +589,23 @@ func _is_garage_sized(id: int) -> bool:
 ## stands closer to a street.
 func _sort_small(small: PackedInt32Array) -> void:
 	var owners := {}
+	var areas := {}
+	var to_street := {}
 	for id in small:
 		var middle := _world.bounds[id].get_center()
 		var area := WorldMap._area(_world.buildings[id])
-		var by_alley := _roads_near(_world.bounds[id].grow(ALLEY_NEAR)).any(func(road: Dictionary) -> bool:
+		var by_alley := not _alley_grid.is_empty() and _roads_near(_world.bounds[id].grow(ALLEY_NEAR)).any(func(road: Dictionary) -> bool:
 			return road.sort == "alley" and Geometry2D.get_closest_point_to_segment(middle, road.a, road.b).distance_to(middle) < ALLEY_NEAR + road.half)
 		var nearest := ALLEY_GARAGE_REACH if by_alley else GARAGE_REACH
+		var from_street := _to_street(id)
 		for house in SidewalkMaker._near(_house_grid, Rect2(middle, Vector2.ZERO).grow(nearest)):
 			var away := _world.bounds[house].get_center().distance_to(middle)
-			if away < nearest and WorldMap._area(_world.buildings[house]) > area * 1.2 and _to_street(house) < _to_street(id) \
-					and not _is_road_between(middle, _world.bounds[house].get_center()):
+			if away >= nearest:
+				continue
+			if not areas.has(house):
+				areas[house] = WorldMap._area(_world.buildings[house])
+				to_street[house] = _to_street(house)
+			if areas[house] > area * 1.2 and to_street[house] < from_street and not _is_road_between(middle, _world.bounds[house].get_center()):
 				nearest = away
 				owners[id] = house
 		if _budget:
@@ -637,6 +651,8 @@ func _file_road(points: PackedVector2Array, half: float, sort: String) -> void:
 	for i in range(1, points.size()):
 		if points[i - 1].distance_to(points[i]) > 0.05:
 			SidewalkMaker._file(_road_grid, _roads.size(), points[i - 1], points[i])
+			if sort == "alley":
+				SidewalkMaker._file(_alley_grid, _roads.size(), points[i - 1], points[i])
 			_roads.append({ "a": points[i - 1], "b": points[i], "half": half, "sort": sort })
 
 

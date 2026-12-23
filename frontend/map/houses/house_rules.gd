@@ -117,7 +117,7 @@ const ROOMS := {
 			"from": ["hall", "kitchen", "laundry", "garage", "family", "living", "dining", "shop", "assembly", "stock", "office", "bath", "half_bath"] },
 	# Placed by GarageMaker, never by the plan.
 	"garage": { "area": [15.0, 30.0, 52.0], "side": 3.0, "place": 0.2, "floor": Color("77787a"),
-			"from": ["laundry", "kitchen", "hall", "family", "dining", "living"] },
+			"from": ["laundry", "kitchen", "hall", "family", "dining", "living", "sunroom", "storage", "office"] },
 	"sunroom": { "area": [5.0, 12.0, 30.0], "side": 1.7, "place": 1.0, "floor": Color("8d7a5c"),
 			"from": ["living", "family", "kitchen", "dining", "hall", "main_bedroom"] },
 	# Only in other buildings.
