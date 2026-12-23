@@ -16,7 +16,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_magazine", "test_shot_effects", "test_gun_stats", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
-			"test_street_objects", "test_models", "test_running_and_dying", "test_turning", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees"]:
+			"test_street_objects", "test_models", "test_running_and_dying", "test_turning", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees", "test_same_from_any_start"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -445,6 +445,29 @@ func test_trees() -> void:
 	unknown.fill(-1)
 	world._canopy[at] = { "grid": 30, "values": unknown }
 	check(world.tree_density(spot) == 1.0, "cells with no data count as unknown")
+
+
+## The same tile read by runs that start at different addresses.
+func test_same_from_any_start() -> void:
+	print("What is made up depends on the place, not on where the run started")
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
+	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/zelienople_street_objects.json"))
+	var seen: Array[Dictionary] = []
+	for start: Vector2 in [Vector2(40.7945, -80.1365), Vector2(40.7871, -80.1502), Vector2(40.8302, -80.0903)]:
+		var world := WorldMap.new(start.x, start.y)
+		await world.add_tile(Vector2i(4544, 6155), tile, null, [], { "available": true, "street": rows })
+		world.fixed = true
+		var trees := {}
+		var middle := world.tile_rect_of(Vector2i(4544, 6155)).get_center()
+		for tree: Dictionary in world.trees_near(Rect2(middle, Vector2.ZERO).grow(900.0)):
+			# Its seed was drawn from its place, so it names the tree.
+			trees[tree.seed] = tree.at - middle
+		seen.append(trees)
+	for other in seen.slice(1):
+		var missing := seen[0].keys().filter(func(tree: int) -> bool: return not other.has(tree) or other[tree].distance_to(seen[0][tree]) > 1.5)
+		# Rounding may tip the odd one that only just fits.
+		check(seen[0].size() > 300 and missing.size() <= seen[0].size() / 200, "the same trees grow (%d of %d differ)" % [missing.size(), seen[0].size()])
 
 
 func test_door_clues() -> void:
