@@ -22,6 +22,16 @@ Zombies, paths, houses and combat already exist in GDScript. Rewriting the rules
 
 The proposal was that phones send what the player wants to do, and the server moves them. Instead the phone moves its player and the server checks each move. Walking then feels the same as alone on any connection, and there is one way of moving instead of two that must agree. A cheater can at most move at full sprint, not through walls.
 
+## 2026-12-23: Backyards are made up, fences included
+
+Mark had ruled out made-up fences, because they stood about at random. He then asked for backyards with fences, pools, patios and gardens, and the map has none of these. So fences are made up again, but only as part of a backyard: they join the house, leave a gate, and are shared by neighbors.
+
+Yards are laid out by tile after driveways and garages, not with each chunk, for the same reasons as driveways. Near the edge of a tile there are none. Settling there which of two tiles' yards gives way would have taken more rules than the few missing yards are worth.
+
+A pool could have been a real hole, but the ground is one flat mesh with paths and colliders on it. Its depth is painted by the shader instead, which looks right from the game's steep camera. The cost is that nothing can ever be in the water.
+
+Reading a tile takes about a tenth longer, spread over many frames, and a chunk about a millisecond more to build.
+
 ## 2026-12-23: Each game keeps its own version of the map
 
 Everyone in a game must have the same walls, but map data changes: Overture's part of a new area arrives half a minute after the first visitor, and tiles are renewed monthly. The server could have sent finished streets, which would mean building them there and sending far more. Instead it remembers, for each game, a hash of each part of every tile someone asked for, and serves parts by hash. A part is stored once for all games that use it, and since what is at a hash never changes, browsers keep it without asking again. The cost is that the first game in a new area goes without Overture's data to its end.
@@ -241,7 +251,7 @@ A gunshot sends zombies to where it was fired, rather than straight at the playe
 
 ## 2026-12-22: No made-up fences
 
-Overture has few fences, so houses without one were first given a backyard fence and gate. Mark did not want random fences. The generated ones were removed, and most houses have none.
+Overture has few fences, so houses without one were first given a backyard fence and gate. Mark did not want random fences. The generated ones were removed, and most houses have none. (Since 2026-12-23, backyards have made-up fences. See above.)
 
 ## 2026-12-22: Houses get floors you can climb
 

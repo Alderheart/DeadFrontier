@@ -87,8 +87,10 @@ const CANOPY_HIGHEST := 2.0
 ## Canopy is averaged over this many grid steps each way (about 80 m a step).
 const CANOPY_REACH := 1
 const MAX_TREE_CHANCE := 0.95
-## Fences from Overture: kind -> [height, thickness], world units.
-const FENCE_SHAPES := { "fence": [1.4, 0.1], "wall": [1.7, 0.3], "hedge": [1.5, 0.7] }
+## Kinds of fence, the first three from Overture: kind -> [height, thickness], world units.
+const FENCE_SHAPES := { "fence": [1.4, 0.1], "wall": [1.7, 0.3], "hedge": [1.5, 0.7],
+	# Around backyards, and a porch's railing.
+	"privacy": [1.7, 0.14], "picket": [1.1, 0.12], "chain": [1.35, 0.08], "railing": [0.9, 0.12] }
 ## Building classes from Overture that count as houses.
 const HOUSE_CLASSES := ["house", "detached", "semidetached_house", "terrace", "residential", "bungalow", "cabin", "farm", "static_caravan"]
 ## Microseconds a frame spent planning houses ahead of the player.
@@ -166,7 +168,8 @@ var _chunk_places := {}
 ## Chunk -> hospitals and clinics from the backend's list: { "at", "kind",
 ## "name" }. Each point is inside its building.
 var _chunk_medical := {}
-## Chunk -> fences from Overture that start in it: { "points", "kind", "bounds" }.
+## Chunk -> fences that start in it: { "points", "kind", "bounds" }, and for those of
+## made-up backyards also "made" and "tint".
 var _chunk_data_fences := {}
 ## Chunk -> every fence that reaches into it.
 var _chunk_fences_reaching := {}
@@ -204,6 +207,10 @@ var _chunk_garage_cars := {}
 ## Building -> its garage, as GarageMaker makes them: a room of a house, or the whole
 ## building.
 var garages := {}
+## House -> its made-up backyard, as BackyardMaker makes them.
+var backyards := {}
+## Chunk -> backyards that reach into it.
+var _chunk_backyards := {}
 ## Tiles read so far.
 var _tiles := {}
 
@@ -445,6 +452,14 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 		_add_garage(garage)
 	for driveway in driveway_maker.driveways:
 		_add_driveway(driveway)
+	# After those, which have first pick of the lot.
+	var fences: Array[PackedVector2Array] = []
+	for row: Dictionary in overture.get("fences", []):
+		fences.append_array(_geo_lines(row.get("g")))
+	var backyard_maker := BackyardMaker.new()
+	await backyard_maker.make(self, driveway_maker, tile_rect, fences, budget)
+	for yard in backyard_maker.yards:
+		_add_backyard(yard)
 	if mapped:
 		var ways: Array[Array] = []
 		for line in paths:
@@ -591,6 +606,34 @@ func driveways_near(rect: Rect2) -> Array[Dictionary]:
 	return found
 
 
+func _add_backyard(yard: Dictionary) -> void:
+	backyards[yard.house] = yard
+	for chunk in chunks_in(yard.bounds):
+		_chunk_backyards.get_or_add(chunk, []).append(yard)
+	for fence: Dictionary in yard.fences:
+		_add_fence(fence)
+	for thing: Dictionary in yard.things:
+		_chunk_objects.get_or_add(chunk_of(thing.at), []).append(thing)
+
+
+## Made-up backyards that reach into a chunk, as BackyardMaker makes them.
+func backyards_in(chunk: Vector2i) -> Array:
+	return _chunk_backyards.get(chunk, [])
+
+
+## True on a backyard's patio or porch, or the stone around its pool, or within
+## `margin` of one. Nothing grows there.
+func _near_yard_floor(spot: Vector2, margin: float) -> bool:
+	for chunk in chunks_in(Rect2(spot, Vector2.ZERO).grow(margin)):
+		for yard: Dictionary in backyards_in(chunk):
+			if not yard.bounds.grow(margin).has_point(spot):
+				continue
+			for part: Array in [[yard.patio, "outline"], [yard.pool, "around"]]:
+				if not part[0].is_empty() and (Geometry2D.is_point_in_polygon(spot, part[0][part[1]]) or _distance_to_outline(spot, part[0][part[1]]) < margin):
+					return true
+	return false
+
+
 func _add_road(points: PackedVector2Array, width: float, footpath: bool, slabs := false, made := "") -> void:
 	for chunk in chunks_in(_bounds_of(points)):
 		for piece in Geometry2D.intersect_polyline_with_polygon(points, _rect_polygon(chunk_rect(chunk))):
@@ -700,10 +743,13 @@ func _add_overture(at: Vector2i, data: Dictionary, tile_rect: Rect2, names: Dict
 		if not FENCE_SHAPES.has(kind):
 			continue
 		for line in _geo_lines(row.get("g")):
-			var fence := { "points": line, "kind": kind, "bounds": _bounds_of(line) }
-			_chunk_data_fences.get_or_add(chunk_of(line[0]), []).append(fence)
-			for chunk in chunks_in(fence.bounds):
-				_chunk_fences_reaching.get_or_add(chunk, []).append(fence)
+			_add_fence({ "points": line, "kind": kind, "bounds": _bounds_of(line) })
+
+
+func _add_fence(fence: Dictionary) -> void:
+	_chunk_data_fences.get_or_add(chunk_of(fence.points[0]), []).append(fence)
+	for chunk in chunks_in(fence.bounds):
+		_chunk_fences_reaching.get_or_add(chunk, []).append(fence)
 
 
 func _add_street_objects(at: Vector2i, tile: VectorTile, rows: Array, budget: FrameBudget) -> StreetObjects:
@@ -716,7 +762,7 @@ func _add_street_objects(at: Vector2i, tile: VectorTile, rows: Array, budget: Fr
 	return street
 
 
-## Traffic lights, hydrants and so on in a chunk: { "kind", "at", "turn", "reach", "bounds" }.
+## Traffic lights, hydrants and so on in a chunk, and the things in backyards: { "kind", "at", "turn", "reach", "bounds" }.
 ## Both the map's own and made-up benches and trash cans.
 func objects_in(chunk: Vector2i) -> Array:
 	return _chunk_objects.get(chunk, []) + _street_furniture_in(chunk)
@@ -857,8 +903,9 @@ func use_of(id: int) -> String:
 	return ""
 
 
-## Fences, walls and hedges from the map that start in a chunk:
-## { "points", "kind", "bounds" }. Only real ones; none are made up.
+## Fences, walls and hedges that start in a chunk: { "points", "kind", "bounds" }.
+## Those from the map are real. The ones around backyards are made up, and have "made"
+## and "tint" as well.
 func fences_of(chunk: Vector2i) -> Array:
 	return _chunk_data_fences.get(chunk, [])
 
@@ -1055,6 +1102,7 @@ func streams_in(chunk: Vector2i) -> Array:
 
 
 ## The water in a chunk that blocks the way, with roads and paths over it left open.
+## Pools count too.
 func water_in(chunk: Vector2i) -> Array[PackedVector2Array]:
 	if _water_cache.has(chunk):
 		return _water_cache[chunk]
@@ -1066,6 +1114,9 @@ func water_in(chunk: Vector2i) -> Array[PackedVector2Array]:
 		for road: Dictionary in roads_in(chunk):
 			for deck in Geometry2D.offset_polyline(road.points, road.width / 2.0 + 0.3):
 				pieces = _cut_out(pieces, deck)
+	for yard: Dictionary in backyards_in(chunk):
+		if not yard.pool.is_empty():
+			pieces.append_array(Geometry2D.intersect_polygons(yard.pool.outline, _rect_polygon(chunk_rect(chunk))))
 	if _settled(chunk):
 		_water_cache[chunk] = pieces
 	return pieces
@@ -1206,6 +1257,8 @@ func _room_for_tree(spot: Vector2, road_margin: float) -> bool:
 	if building_at(spot, 2.0) >= 0 or _near_road(spot, road_margin) or in_water(spot, 0.8):
 		return false
 	if not crates_near(Rect2(spot, Vector2.ZERO).grow(1.0)).is_empty() or _near_fence(spot, 0.6) or _near_object(spot, 1.2):
+		return false
+	if _near_yard_floor(spot, 0.6):
 		return false
 	return not near_door(spot, 4.0)
 
@@ -1387,7 +1440,7 @@ func is_open(spot: Vector2, margin: float) -> bool:
 ## 1. where OpenStreetMap marks an entrance,
 ## 2. where a driveway or footpath ends at the building,
 ## 3. on a long wall facing the nearest road.
-## Houses also get a back door, and big buildings a wide front entrance and a
+## Houses also get a back door, to the backyard if they have one, and big buildings a wide front entrance and a
 ## second door.
 func walls_of(id: int) -> Array[Dictionary]:
 	if _walls[id] != null:
@@ -1457,6 +1510,15 @@ func walls_of(id: int) -> Array[Dictionary]:
 	for choice in choices.slice(1):
 		if choice.clue > 0.0 and picked.size() < 4:
 			picked.append(choice)
+	# A door to the backyard, where its patio is.
+	if backyards.has(id) and not picked.is_empty():
+		var door_at: Vector2 = backyards[id].door_at
+		for choice in choices:
+			if Geometry2D.get_closest_point_to_segment(door_at, outline[choice.edge - 1], outline[choice.edge]).distance_to(door_at) < 0.1:
+				if free_wall.call(choice):
+					choice.at = door_at
+					picked.append(choice)
+				break
 	# A back door, facing away from the front.
 	if picked.size() == 1 and real_area >= BACK_DOOR_AREA:
 		for choice in choices.slice(1):

@@ -65,7 +65,7 @@ func start(world: WorldMap, at: Vector2i, materials: Dictionary, nav_maps: Array
 	name = "Chunk%d_%d" % [at.x, at.y]
 	_plants = world.take_plants(chunk)
 	_jobs = [_add_land.bind(world, materials), _add_roads.bind(world, materials), _add_trees.bind(world, materials), _add_plants.bind(materials),
-			_add_fences.bind(world), _add_street_objects.bind(world, materials), _add_cars.bind(world, materials), _add_crates.bind(world)]
+			_add_fences.bind(world), _add_yards.bind(world, materials), _add_street_objects.bind(world, materials), _add_cars.bind(world, materials), _add_crates.bind(world)]
 	for id in world.buildings_in(chunk):
 		if world.owners[id] == chunk:
 			_jobs.append(_add_building.bind(world, id))
@@ -428,10 +428,37 @@ func _add_driveways(world: WorldMap, materials: Dictionary) -> void:
 				asphalt.add_flat_textured(piece, 0.0, uvs, uvs)
 			else:
 				_add_slabs(concrete, driveway, piece)
+	for yard in _own_yards(world):
+		if not yard.patio.is_empty() and not yard.patio.porch:
+			YardArt.add_slabs(concrete, yard.patio)
 	for mesh: MeshInstance3D in [_add_mesh("AsphaltDriveways", asphalt.commit(), materials.asphalt, false),
 			_add_mesh("ConcreteDriveways", concrete.commit(), materials.driveway, false)]:
 		if mesh:
 			mesh.position.y = 0.005
+
+
+## The backyards whose middle is in this chunk, which draws all of each but its fence.
+func _own_yards(world: WorldMap) -> Array:
+	return world.backyards_in(chunk).filter(func(yard: Dictionary) -> bool: return WorldMap.chunk_of(yard.bounds.get_center()) == chunk)
+
+
+## Fences of backyards, porches and pools. The slabs of patios are drawn along with
+## driveways, tables and garden beds along with street objects, and colliders come
+## with other fences and water.
+func _add_yards(world: WorldMap, materials: Dictionary) -> void:
+	var builder := MeshBuilder.new()
+	for fence: Dictionary in world.fences_of(chunk):
+		if fence.has("made"):
+			YardArt.add_fence(builder, fence)
+	var pools := []
+	for yard in _own_yards(world):
+		if not yard.patio.is_empty() and yard.patio.porch:
+			YardArt.add_boards(builder, yard.patio)
+		if not yard.pool.is_empty():
+			YardArt.add_rim(builder, yard.pool)
+			pools.append(yard.pool)
+	_add_mesh("Yards", builder.commit(), materials.yards, true)
+	_add_mesh("Pools", YardArt.water_of(pools), materials.pools, false)
 
 
 ## A piece of a driveway in square slabs that run with it, one or two side by
@@ -561,7 +588,8 @@ func _add_cars(world: WorldMap, materials: Dictionary) -> void:
 		Cars.add_solids(body, car)
 
 
-const FENCE_COLORS := { "fence": Color("8a6a46"), "wall": Color("8b857b"), "hedge": Color("3f5e2f") }
+const FENCE_COLORS := { "fence": Color("8a6a46"), "wall": Color("8b857b"), "hedge": Color("3f5e2f"),
+	"privacy": Color("8a6a46"), "picket": Color("c4c2b8"), "chain": Color("80878b"), "railing": Color("8a6a46") }
 
 
 ## Fences, walls and hedges: they stop people, but not bullets, like water.
@@ -579,14 +607,15 @@ func _add_fences(world: WorldMap) -> void:
 		var shape_of: Array = WorldMap.FENCE_SHAPES[fence.kind]
 		var height: float = shape_of[0]
 		var thickness: float = shape_of[1]
-		boxes.color = FENCE_COLORS[fence.kind]
+		boxes.color = FENCE_COLORS[fence.kind] # those of backyards are drawn by _add_yards()
 		var points: PackedVector2Array = fence.points
 		for i in range(1, points.size()):
 			var a := points[i - 1]
 			var b := points[i]
 			if a.distance_to(b) < 0.05:
 				continue
-			boxes.add_box(a, b, 0.0, height, thickness, Vector2.ZERO, Vector2.ZERO)
+			if not fence.has("made"):
+				boxes.add_box(a, b, 0.0, height, thickness, Vector2.ZERO, Vector2.ZERO)
 			var shape := CollisionShape3D.new()
 			var box := BoxShape3D.new()
 			box.size = Vector3(a.distance_to(b), height, maxf(thickness, 0.15))
@@ -899,6 +928,12 @@ func _add_minimap(world: WorldMap) -> void:
 		# A round joint at each point, so bends and junctions leave no notch.
 		for point in line:
 			add.call(_circle(point, half_width), color)
+	for yard in _own_yards(world):
+		if not yard.patio.is_empty():
+			add.call(yard.patio.outline, MINIMAP_PATH)
+		if not yard.pool.is_empty():
+			add.call(yard.pool.around, MINIMAP_PATH)
+			add.call(yard.pool.outline, Color(WorldMap.AREA_COLORS.water.lightened(0.08), MINIMAP_WATER))
 	for crate in world.crates_near(WorldMap.chunk_rect(chunk)):
 		if WorldMap.chunk_of(crate.rect.get_center()) == chunk:
 			add.call(WorldMap._rect_polygon(crate.rect), MINIMAP_CRATE)
