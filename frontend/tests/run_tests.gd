@@ -13,7 +13,7 @@ func _run() -> void:
 	var only := OS.get_cmdline_user_args()
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
-	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map",
+	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_outdoors", "test_overture", "test_medical",
 			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
@@ -1619,6 +1619,37 @@ static func _seam_edges(chunk: MapChunk, axis: int, line: float) -> Array:
 			if a[axis] == line and b[axis] == line and a.distance_to(b) > 0.3:
 				found.append(Vector2(minf(a[1 - axis], b[1 - axis]), maxf(a[1 - axis], b[1 - axis])))
 	return found
+
+
+## Godot failed to bake these squares at the first try, which left zombies there
+## without paths.
+func test_no_empty_navmesh() -> void:
+	var world := await fixture_world()
+	world.begin_run(7)
+	var town: Town = load("res://map/town.gd").new()
+	root.add_child(town)
+	for at: Vector2i in [Vector2i(-26, 17), Vector2i(-25, 11), Vector2i(-29, 10), Vector2i(1, 12)]:
+		var piece := MapChunk.new()
+		piece.build(world, at, town._materials, town.nav_maps)
+		check(piece.nav_polygon.get_polygon_count() > 10, "zombies have paths on square %s" % at)
+		var edges := 0
+		var unmatched := 0
+		for way: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var other := MapChunk.new()
+			other.build(world, at + way, town._materials, town.nav_maps)
+			var axis := 0 if way.x else 1
+			var line := WorldMap.chunk_rect(at + way.max(Vector2i.ZERO)).position[axis]
+			MapChunk.join(piece, other, axis, line)
+			var here := _seam_edges(piece, axis, line)
+			var there := _seam_edges(other, axis, line)
+			edges += here.size()
+			unmatched += here.filter(func(edge: Vector2) -> bool: return not there.has(edge)).size()
+			other.release_navigation()
+			other.free()
+		check(edges > 0 and unmatched == 0, "and can walk on to the squares around it (%d of %d edges do not join)" % [unmatched, edges])
+		piece.release_navigation()
+		piece.free()
+	town.free()
 
 
 func test_stairs() -> void:
