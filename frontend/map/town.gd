@@ -13,7 +13,7 @@ const EXIT_MARGIN := 0.5
 const SIGHT_ROOM := 0.4
 ## Half the width of the player that it keeps in view. Less than the gap between
 ## the player's middle and a wall beside them, which hides nothing.
-const SIGHT_WIDTH := 0.35
+const SIGHT_WIDTH := 0.39
 ## How far around the player the walls are kept, and how far the player may walk
 ## before they are looked up again.
 const CLOSE_WALLS := 9.0
@@ -396,6 +396,11 @@ func _build(chunk: Vector2i) -> void:
 func _add_chunk(node: MapChunk) -> void:
 	add_child(node)
 	chunks[node.chunk] = node
+	for axis in 2:
+		var step := Vector2i.RIGHT if axis == 0 else Vector2i.DOWN
+		for first: Vector2i in [node.chunk - step, node.chunk]:
+			if chunks.has(first) and chunks.has(first + step):
+				MapChunk.join(chunks[first], chunks[first + step], axis, WorldMap.chunk_rect(first + step).position[axis])
 	chunk_built.emit(node.chunk)
 
 
@@ -619,13 +624,13 @@ func open_point_in(rng: RandomNumberGenerator, chunk: Vector2i) -> Vector3:
 	var rect := WorldMap.chunk_rect(chunk)
 	for attempt in 30:
 		var spot := Vector2(rng.randf_range(rect.position.x, rect.end.x), rng.randf_range(rect.position.y, rect.end.y))
-		if world.is_open(spot, 0.8):
+		if world.is_open(spot, 0.88):
 			return Vector3(spot.x, 0, spot.y)
 	return Vector3.INF
 
 
 ## A free point on one floor of a building, `margin` clear of its walls, or INF when none turns up.
-func point_inside(rng: RandomNumberGenerator, building: int, level := 0, margin := 0.7) -> Vector3:
+func point_inside(rng: RandomNumberGenerator, building: int, level := 0, margin := 0.77) -> Vector3:
 	var rect := world.bounds[building]
 	for attempt in 30:
 		var spot := Vector2(rng.randf_range(rect.position.x, rect.end.x), rng.randf_range(rect.position.y, rect.end.y))

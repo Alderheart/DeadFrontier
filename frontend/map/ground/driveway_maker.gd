@@ -27,14 +27,14 @@ extends RefCounted
 ## Streets that driveways come out on.
 const STREETS := ["minor", "tertiary", "secondary", "primary"]
 const CHANCE := 0.88
-## Sizes are world units, which are half a real meter.
-const WIDTH := 6.0
+## Sizes that go with the map grow with it. The others are world units.
+const WIDTH := 3.0 * WorldMap.SCALE
 ## In front of a garage or a wide house, there may be room for two cars.
-const DOUBLE_WIDTH := 10.0
+const DOUBLE_WIDTH := 5.0 * WorldMap.SCALE
 const DOUBLE_CHANCE := 0.4
 ## A car is about 7 long. Counted from the kerb.
 const SHORTEST := 10.0
-const LONGEST := 90.0
+const LONGEST := 45.0 * WorldMap.SCALE
 ## A garage may stand closer to its alley than a car is long. Closer than this,
 ## it opens right onto it.
 const SHORTEST_TO_GARAGE := 3.0
@@ -47,16 +47,16 @@ const CROSSING_GAP := 2.0
 ## Between the side of a driveway and the kerb of a side street.
 const CORNER_GAP := 7.0
 ## A garage this close to a house is that house's.
-const GARAGE_REACH := 50.0
+const GARAGE_REACH := 25.0 * WorldMap.SCALE
 ## Real square meters.
 const GARAGE_AREA := Vector2(15.0, 75.0)
 ## A wing this wide that sticks out this far is taken for a garage.
-const WING_WIDTH := Vector2(8.0, 20.0)
-const WING_OUT := 3.0
+const WING_WIDTH := Vector2(4.0, 10.0) * WorldMap.SCALE
+const WING_OUT := 1.5 * WorldMap.SCALE
 ## Another house this close to a driveway's side is one it would run past.
-const PAST_HOUSE := 12.0
+const PAST_HOUSE := 6.0 * WorldMap.SCALE
 ## A mapped driveway or car park lane this close to a house serves it.
-const SERVED_REACH := 14.0
+const SERVED_REACH := 7.0 * WorldMap.SCALE
 ## How far a street may turn from the way the house faces, as the sine of the angle.
 const MOST_SKEW := 0.4
 ## How far a driveway runs on under the edge of the street, which is ragged.
@@ -65,7 +65,7 @@ const UNDER_ROAD := 1.6
 const FLARE := 1.3
 const FLARE_LENGTH := 3.0
 ## Where to look for a street first.
-const NEAR := 50.0
+const NEAR := 25.0 * WorldMap.SCALE
 
 ## Results: { "points": the line down the middle from the street to the house,
 ## "width", "outline", "bounds", "paved": "concrete" or "asphalt", "tag": a number for

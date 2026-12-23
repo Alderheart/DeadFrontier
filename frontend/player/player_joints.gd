@@ -5,11 +5,11 @@ extends SkeletonModifier3D
 ## planted and step round one at a time as the body turns over them.
 
 ## A planted foot steps once the body has left it this far behind, in meters or radians.
-const STEP_DISTANCE := 0.09
+const STEP_DISTANCE := 0.1
 const STEP_TURN := 0.4
 ## Seconds a step takes, and how high it lifts the foot, in meters.
 const STEP_TIME := 0.12
-const STEP_LIFT := 0.09
+const STEP_LIFT := 0.1
 ## The other foot may lift once a step is this far along, from 0 to 1.
 const NEXT_STEP := 0.7
 ## How fast the feet pass between walking and standing planted.

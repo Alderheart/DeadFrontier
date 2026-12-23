@@ -1,5 +1,18 @@
 [
   {
+    "id": "bobcat",
+    "name": "Beretta 21A Bobcat",
+    "type": "pistol",
+    "damage": 9,
+    "magazine_size": 7,
+    "power": 1,
+    "accuracy": 5,
+    "ammo_type": ".22 LR",
+    "fire_interval": 0.22,
+    "reload_time": 1.2,
+    "hearing_range": 18
+  },
+  {
     "id": "m1911",
     "name": "M1911",
     "type": "pistol",
@@ -14,7 +27,7 @@
   },
   {
     "id": "g19",
-    "name": "G19",
+    "name": "Glock 19",
     "type": "pistol",
     "damage": 12,
     "magazine_size": 15,
