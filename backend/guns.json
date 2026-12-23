@@ -1,11 +1,20 @@
 [
   {
-    "id": "pistol",
-    "name": "Pistol",
+    "id": "m1911",
+    "name": "M1911",
     "type": "pistol",
-    "damage": 15,
-    "magazine_size": 12,
+    "damage": 18,
+    "magazine_size": 7,
     "power": 3,
+    "ammo_type": ".45"
+  },
+  {
+    "id": "g19",
+    "name": "G19",
+    "type": "pistol",
+    "damage": 12,
+    "magazine_size": 15,
+    "power": 2,
     "ammo_type": "9mm"
   }
 ]

@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: Folders are by subject, not by file type
+
+Mark wants files grouped where they make sense together. Folders by type (`scripts/`, `shaders/`, `models/`) left 22 unrelated scripts in one folder and spread guns over three. By subject, everything about zombies is in one place, and a new subject gets a folder instead of adding to a pile. Generated files live with what uses them too, so a tool may write to several folders. The layout is in [folders.md](folders.md).
+
+Tools stay in two places: those in `frontend/tools/` run inside Godot, which only sees files in its own project, and those in `tools/` do not need it.
+
 ## 2026-12-23: The body turns after the aim, not with it
 
 Turning the player itself slowly would have smoothed the model, but made shots miss while it came round. Only the model turns over time, and shots stay exact. Steps for turning on the spot are worked out as it plays rather than made as clips, because a turn can be any size and can change halfway.

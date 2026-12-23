@@ -1,16 +1,16 @@
 [gd_resource type="Resource" script_class="Gun" format=3]
 
 [ext_resource type="Script" path="res://scripts/gun.gd" id="1"]
-[ext_resource type="Texture2D" path="res://guns/m1911.png" id="2"]
+[ext_resource type="Texture2D" path="res://guns/glock19.png" id="2"]
 
 [resource]
 script = ExtResource("1")
-id = "pistol"
-name = "Pistol"
+id = "g19"
+name = "G19"
 type = "pistol"
-damage = 15.0
-magazine_size = 12
-power = 3.0
+damage = 12.0
+magazine_size = 15
+power = 2.0
 ammo_type = "9mm"
 icon = ExtResource("2")
 fire_interval = 0.22
