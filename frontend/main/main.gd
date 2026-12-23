@@ -9,12 +9,13 @@ const ZOMBIE := preload("res://zombies/zombie.tscn")
 const MIN_SPAWN_DISTANCE := 26.0
 ## Indoors they are out of sight, so they may be closer.
 const MIN_INDOOR_DISTANCE := 10.0
-## Zombies waiting in each built chunk, outdoors.
-const OUTDOOR_ZOMBIES := Vector2i(1, 2)
+## Zombies waiting in each built chunk, outdoors, on average. The part after the
+## point is the chance of one more.
+const OUTDOOR_ZOMBIES := 1.65
 ## The chance that each floor of a building with a door has a zombie on it.
-const INDOOR_CHANCE := 0.4
+const INDOOR_CHANCE := 0.44
 ## No more than this many at once, so a phone keeps up.
-const MAX_ZOMBIES := 45
+const MAX_ZOMBIES := 50
 
 enum State { PLAYING, DEAD }
 
@@ -300,7 +301,7 @@ func _populate(chunk: Vector2i) -> void:
 	var chunk_rng := RandomNumberGenerator.new()
 	chunk_rng.seed = hash([run_seed, chunk])
 	var spots: Array[Vector3] = []
-	var outdoors := chunk_rng.randi_range(OUTDOOR_ZOMBIES.x, OUTDOOR_ZOMBIES.y)
+	var outdoors := int(OUTDOOR_ZOMBIES) + int(chunk_rng.randf() < fmod(OUTDOOR_ZOMBIES, 1.0))
 	for attempt in outdoors * 6:
 		var spot := town.open_point_in(chunk_rng, chunk)
 		if spot.is_finite() and _out_of_view(spot):
