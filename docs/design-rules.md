@@ -45,7 +45,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Bottom middle: six item slots with the health bar above them, laid out like Minecraft's. The energy bar for sprinting sits above the health bar.
 - The sprint button is on the right side.
 - Top left: the held gun's icon with its magazine, current / maximum. No card behind it.
-- Top right: the minimap, with the Admin button under it.
+- Top right: the minimap, with the Admin button under it. It marks the doors of buildings, and has N, E, S and W on its borders.
 - Touch controls come in styles to experiment with, switched in the admin menu. In **Two sticks**, the right thumb aims with a stick. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction.
 
 ## Size and speed
