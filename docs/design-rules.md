@@ -82,6 +82,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - **A swing has weight, as in Dark Souls**: a brief wind-up, the swing, and a finishing movement. Never one hitting animation on repeat.
 - The backend holds each melee weapon's stats too, among them power, length, weight and damage type (blunt or sharp).
+- **Swings use the energy bar**, the same one as sprinting.
+- **Melee makes noise that zombies hear**, always less than a gun, and blunt more than sharp.
 
 ## Screen
 
@@ -147,11 +149,12 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Zombies hear the Bobcat from 18 m, and the other two from 25 m, because a .22 is quieter.
 - Accuracy goes from 1 to 10 and sets how far a shot can stray to either side of the aim; at 10 it never does. The Bobcat has 5, for its short barrel, the M1911 6 and the Glock 19 7: none misses up close. Moving, sprinting and firing fast do not change it.
 - A swing is started the way a shot is, in both touch styles, and holding on swings again after each recovery. Once the strike starts, the player cannot turn until it is over, and the player walks slowly throughout.
-- Swings use the same energy bar as sprinting, which does not refill during them. A player who runs out must rest before swinging or sprinting again.
+- Energy does not refill during swings. A player who runs out must rest before swinging or sprinting again.
 - Thirst and hunger run down with time, a full bar in 25 and 40 minutes. For now nothing happens when they are empty, and there is nothing to eat or drink.
 - Reloading the page carries on with the same health, energy, thirst and hunger. A new run after dying, or going to another place, starts with all four full.
 - The four bars stand in one row on phones, and in two rows of two on screens that are less wide, where the gun panel is in the way.
-- Melee makes no noise that zombies hear, and guns stagger zombies only to break off an attack, for a moment.
+- The hammer is heard from 12 m, and only when it hits a zombie; a swing through the air is silent.
+- Guns stagger zombies only to break off an attack, for a moment.
 - Any hit breaks off a zombie's attack until its claws land: a shot as well as a blow. Its strike misses a player who has stepped back or aside, or is behind a wall.
 - A staggered player is pushed back, loses the swing, and cannot attack, reload or sprint until it is over. For 0.7 seconds after that, more hits hurt but do not stagger, so that a crowd cannot hold the player for good.
 - Damage, attack time and stagger: woman 8, 0.9 s, 0.25 s; man 13, 1.2 s, 0.35 s; fat woman 18, 1.5 s, 0.5 s; fat man 26, 1.9 s, 0.65 s. Slower is only about the attack: they all walk as fast as before.

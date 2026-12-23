@@ -13,5 +13,6 @@ power = 3.3
 length = 0.35
 weight = 0.6
 damage_type = "blunt"
+hearing_range = 12.0
 icon = ExtResource("2")
 cells = Vector2i(3, 1)

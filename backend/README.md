@@ -10,7 +10,7 @@ node server.js            # the game's part on 127.0.0.1:8070, the admin site on
 | --- | --- |
 | `GET /api/health` | `{ "ok": true }` |
 | `GET /api/guns` | `{ "guns": [...] }`, each with `id`, `name`, `type`, `damage`, `magazine_size`, `power` and `accuracy` (both 1 to 10), `ammo_type`, `fire_interval` and `reload_time` (seconds) and `hearing_range` (meters) |
-| `GET /api/melee` | `{ "melee": [...] }`, each with `id`, `name`, `type`, `damage`, `power` (1 to 10), `length` (meters), `weight` (kilograms) and `damage_type` (`blunt` or `sharp`) |
+| `GET /api/melee` | `{ "melee": [...] }`, each with `id`, `name`, `type`, `damage`, `power` (1 to 10), `length` (meters), `weight` (kilograms), `damage_type` (`blunt` or `sharp`) and `hearing_range` (meters) |
 | `GET /api/zombies` | `{ "zombies": [...] }`, one for each type, with `id`, `name` and the stats in `zombies.js` |
 | `GET /api/players/{id}` | `{ "vitals", "saved" }`: the maximum of `health`, `energy`, `thirst` and `hunger` and how fast the last two run down, then the player's own values, or null for a new player |
 | `PUT /api/players/{id}` | Saves `{ "health", "energy", "thirst", "hunger" }` |

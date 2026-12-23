@@ -21,7 +21,7 @@ flowchart LR
   T -->|chunk_built| M[main.gd<br/>runs the game]
   M --> Z[Zombies]
   T -->|find_path| Z
-  P[Player] -->|hear_gunshot| Z
+  P[Player] -->|hear| Z
 ```
 
 ## Frontend
@@ -89,7 +89,7 @@ The categories planned for weapons, and what the game lacks for them, are in [we
 
 What is seen of a shot is only for show: `MuzzleFlash` on the gun and a `BulletTrail` flying to where the ray hit. Both are sized by the gun's `power`, read at each shot. The hit has already counted when the trail sets off. `AimLine` shows where a shot would land while the aim stick is short of firing; it and `shoot()` share `_aimed_to()`, so they agree.
 
-**Melee:** a `MeleeWeapon` in hand turns the same press into a swing. `player.gd` runs it through winding up, striking and recovering (`Swing`); partway into the strike, `strike()` hits the zombies in front all at once and everything about the swing pauses for a moment. How long each part takes, the reach, the energy and what it does to a zombie are all worked out in `melee_weapon.gd` from its power, length, weight and damage type. A hit that does not kill calls `Zombie.stagger()`, which overrides whatever state the zombie is in until it ends. `SwingTrail` draws the streak, only for show.
+**Melee:** a `MeleeWeapon` in hand turns the same press into a swing. `player.gd` runs it through winding up, striking and recovering (`Swing`); partway into the strike, `strike()` hits the zombies in front all at once and everything about the swing pauses for a moment. How long each part takes, the reach, the energy and what it does to a zombie are all worked out in `melee_weapon.gd` from its power, length, weight and damage type. A hit that does not kill calls `Zombie.stagger()`, which overrides whatever state the zombie is in until it ends. A hit is also heard, like a shot, within the weapon's `hearing_range`. `SwingTrail` draws the streak, only for show.
 
 `touch_controls.gd` sets `touch_mode`, the sticks and the taps on the player. It has several styles, listed in `STYLES`; the admin menu shows a button for each, and the choice is kept on the device. A style also says where on screen the player is drawn (`CameraRig.place_player()`; `Camera3D.project_ray_normal()` ignores this, so use `Player._under_screen()` to find what is under a finger) and where the sprint button goes. In touch mode the "shoot" action is ignored, because Godot also turns taps into clicks.
 
@@ -102,7 +102,7 @@ The animations every type needs, and how to add a type, are in [zombies.md](zomb
 ```mermaid
 stateDiagram-v2
   IDLE --> CHASING: sees the player, or is shot
-  IDLE --> INVESTIGATING: hears a gunshot
+  IDLE --> INVESTIGATING: hears a gunshot or a blow
   INVESTIGATING --> CHASING: sees the player, or is shot
   INVESTIGATING --> IDLE: finds nobody
   RISING --> CHASING: is on its feet
