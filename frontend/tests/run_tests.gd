@@ -1775,6 +1775,9 @@ func test_furnished_house() -> void:
 	zombie.set_physics_process(false)
 	player.max_health = 1.0e6
 	player.health = 1.0e6
+	# The player is still far from the house, so the town would soon take its chunk away
+	# again, and the zombies in it.
+	town._plan_timer = 1.0e6
 	await town.build_around(world.bounds[id].get_center())
 	var closed := town.chunks[world.owners[id]].get_node_or_null("ClosedFurniture") as MeshInstance3D
 	var homes: PackedVector2Array = closed.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2] if closed else PackedVector2Array()
