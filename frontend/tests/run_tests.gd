@@ -14,10 +14,10 @@ func _run() -> void:
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map", "test_no_empty_navmesh",
-			"test_streaming", "test_admin_menu", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
-			"test_wire", "test_game_server", "test_several_players",
+			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
+			"test_wire", "test_game_server", "test_several_players", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
-			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_crawlers", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
+			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -1804,6 +1804,115 @@ func test_other_buildings() -> void:
 	check(small.all(func(id: int) -> bool: return world.kind_of(id).is_empty()), "sheds and garages stay one space")
 
 
+func test_flats() -> void:
+	# Blocks of flats on real outlines of every size and shape.
+	var world := await fixture_world()
+	var blocks := 0
+	var tall := 0
+	var homes := 0
+	var lacking := 0
+	var doors_wrong := 0
+	var standard := 0
+	var same_floors := 0
+	var upstairs := 0
+	var short_floors := 0
+	var dark := 0
+	var lived_in := 0
+	var windows := 0
+	var above := 0
+	var windows_above := 0
+	var misplaced := 0
+	var slowest := 0
+	for id in range(0, world.buildings.size()):
+		var area := WorldMap._area(world.buildings[id]) / (WorldMap.SCALE * WorldMap.SCALE)
+		if area < 330.0 or area > 3000.0 or not world.has_door(id) or blocks >= 30:
+			continue
+		var outer := world.walls_of(id)
+		var plan := HousePlan.new(world.buildings[id], outer, 3, id, "flats")
+		var done := false
+		while not done:
+			var from := Time.get_ticks_usec()
+			done = plan.work()
+			slowest = maxi(slowest, Time.get_ticks_usec() - from)
+		if plan.failed():
+			continue
+		blocks += 1
+		tall += int(plan.levels.size() == 3)
+		var alike := {}
+		var below := []
+		for level in plan.levels.size():
+			var rooms: Array = plan.levels[level].rooms
+			var here := rooms.map(func(r: Dictionary) -> Array: return [r.type if r.get("home", 0) > 0 else "", r.get("home", 0)])
+			var types := {}
+			var ways_in := {}
+			for room: Dictionary in rooms:
+				if room.get("home", 0) > 0:
+					var home: Dictionary = types.get_or_add(room.home, {})
+					home[room.type] = home.get(room.type, 0.0) + room.area
+			for wall: Dictionary in plan.levels[level].walls:
+				if wall.door:
+					var across: Vector2 = (wall.b - wall.a).orthogonal().normalized()
+					var one := _room_beside(plan, level, wall.door_at, across)
+					var two := _room_beside(plan, level, wall.door_at, -across)
+					if one >= 0 and two >= 0 and rooms[one].get("home", 0) != rooms[two].get("home", 0):
+						for home: int in [rooms[one].get("home", 0), rooms[two].get("home", 0)]:
+							ways_in[home] = ways_in.get(home, 0) + 1
+			homes += types.size()
+			for home: int in types:
+				lacking += int(not types[home].has("living") or not types[home].has("bath"))
+				doors_wrong += int(ways_in.get(home, 0) != 1)
+			if level == 0:
+				# How many others have the same rooms, as good as the same size.
+				for home: int in types:
+					alike[home] = types.keys().filter(func(other: int) -> bool: return types[other].keys() == types[home].keys() and types[home].keys().all(func(type: String) -> bool: return absf(types[other][type] / types[home][type] - 1.0) < 0.08)).size()
+			if level > 0:
+				upstairs += 1
+				same_floors += int(here.filter(func(r: Array) -> bool: return r[1] > 0) == below)
+				short_floors += int(absf(WorldMap._area(plan.upper_outline) / WorldMap._area(world.buildings[id]) - 1.0) > 0.02)
+			below = here.filter(func(r: Array) -> bool: return r[1] > 0)
+			var walls: Array = outer if level == 0 else plan.levels[level].walls.filter(func(w: Dictionary) -> bool: return w.get("outer", false))
+			for window: Dictionary in plan.windows[level]:
+				windows += 1
+				var middle: Vector2 = (window.a + window.b) / 2.0
+				var on := walls.filter(func(w: Dictionary) -> bool: return Geometry2D.get_closest_point_to_segment(middle, w.a, w.b).distance_to(middle) < 0.01)
+				misplaced += int(on.is_empty() or on.any(func(w: Dictionary) -> bool: return w.door and w.door_at.distance_to(middle) < w.door_width / 2.0 + window.a.distance_to(middle)))
+				if level > 1:
+					above += 1
+					windows_above += int(plan.windows[level - 1].any(func(w: Dictionary) -> bool: return ((w.a + w.b) / 2.0).distance_to(middle) < 0.05))
+			for room: Dictionary in rooms:
+				if room.type in ["living", "bedroom", "main_bedroom"]:
+					lived_in += 1
+					dark += int(not plan.windows[level].any(func(w: Dictionary) -> bool: return room.parts.any(func(p: PackedVector2Array) -> bool: return WorldMap._distance_to_outline((w.a + w.b) / 2.0, p) < 0.4)))
+		standard += int(alike.values().max() >= alike.size() * 0.4)
+	check(blocks >= 20 and homes > blocks * 9, "big buildings can be blocks of flats (%d, %.0f homes each)" % [blocks, float(homes) / blocks])
+	check(tall >= blocks * 0.95, "with stairs to every floor (%d)" % tall)
+	check(lacking <= homes / 50, "homes have a living room and a bath (%d of %d do not)" % [lacking, homes])
+	check(doors_wrong <= homes / 100, "and one door, onto the hallway (%d do not)" % doors_wrong)
+	check(standard >= blocks * 0.8, "one standard home repeats along the hallway (in %d of %d)" % [standard, blocks])
+	check(same_floors == upstairs and short_floors == 0, "every floor is the same as the one below, wings too (%d of %d, %d cut short)" % [same_floors, upstairs, short_floors])
+	check(dark <= lived_in / 20, "living rooms and bedrooms have windows (%d of %d do not)" % [dark, lived_in])
+	check(windows > homes * 2 and misplaced == 0, "windows are on outside walls, clear of doors (%d of %d are not)" % [misplaced, windows])
+	check(windows_above >= above * 0.99, "and right above each other (%d of %d)" % [windows_above, above])
+	# Small ones have one home on each floor, with its own kitchen and bath.
+	var small := 0
+	var whole := 0
+	for id in range(0, world.buildings.size(), 7):
+		var area := WorldMap._area(world.buildings[id]) / (WorldMap.SCALE * WorldMap.SCALE)
+		if area < 80.0 or area > 180.0 or not world.has_door(id) or small >= 30:
+			continue
+		var plan := HousePlan.new(world.buildings[id], world.walls_of(id), 2, id, "flats")
+		while not plan.work():
+			pass
+		if plan.failed() or plan.levels.size() < 2:
+			continue
+		small += 1
+		whole += int(plan.levels.all(func(level: Dictionary) -> bool:
+			return ["living", "kitchen", "bath", "main_bedroom"].all(func(type: String) -> bool:
+				return level.rooms.any(func(room: Dictionary) -> bool: return room.type == type))))
+	check(small >= 20 and whole >= small * 0.9, "small ones have a whole home on each floor (%d of %d)" % [whole, small])
+	print("  slowest step of planning flats: %.1f ms" % (slowest / 1000.0))
+
+
 func test_furniture() -> void:
 	var world := await fixture_world()
 	var wanted := {}
@@ -2234,7 +2343,7 @@ func test_admin_menu() -> void:
 	check(asked == [Vector2(41.5, -80.25)], "Go sends the player there")
 	settings.close()
 	check(not admin.is_visible_in_tree() and not paused, "closing it unpauses")
-	check(admin.category_buttons.size() == 4, "it has its categories")
+	check(admin.category_buttons.size() == 5, "it has its categories")
 	for title: String in admin.category_buttons:
 		admin.category_buttons[title].pressed.emit()
 		check(admin._pages.keys().all(func(p: String) -> bool: return admin._pages[p].visible == (p == title)), "%s shows its own rows only" % title)
@@ -2250,6 +2359,266 @@ func test_admin_menu() -> void:
 	admin._force.value = 2.0
 	check(Ragdoll.force_scale == 2.0, "the knockback slider changes the force")
 	Ragdoll.force_scale = 1.0
+	game.free()
+
+
+## The rules of a lock, without a screen.
+func test_lock_puzzle() -> void:
+	var pins := 0
+	var tolerance := INF
+	for level in range(1, LockPuzzle.LEVELS.size() + 1):
+		var rules := LockPuzzle.LEVELS[level - 1]
+		check(rules.pins > pins and rules.tolerance < tolerance, "level %d is harder than the one before" % level)
+		pins = rules.pins
+		tolerance = rules.tolerance
+		for lock_seed in 50:
+			var lock := LockPuzzle.new(level, lock_seed)
+			var sorted := lock.order.duplicate()
+			sorted.sort()
+			if sorted != range(pins) or lock.zone_from < 0.1 or lock.zone_to > 0.95:
+				check(false, "level %d with seed %d can be picked" % [level, lock_seed])
+	var lock := LockPuzzle.new(3, 7)
+	var twin := LockPuzzle.new(3, 7)
+	check(lock.needs == twin.needs and lock.order == twin.order and lock.zone_from == twin.zone_from, "a level and a seed always make the same lock")
+	check(LockPuzzle.new(3, 8).needs != lock.needs, "another seed makes another")
+
+	var right := (lock.zone_from + lock.zone_to) / 2.0
+	var hold := func(pressure: float, pin: int, lift: float, seconds: float) -> void:
+		for i in roundi(seconds * 60.0):
+			lock.step(pressure, pin, lift, 1.0 / 60.0)
+	var other := lock.order[1]
+	hold.call(right, other, lock.needs[other], 0.5)
+	check(lock.set_count == 0, "a pin that does not bind does not set")
+	var first := lock.binding()
+	hold.call(lock.zone_from - 0.05, first, lock.needs[first], 0.5)
+	check(lock.set_count == 0, "nor does any without pressure on the wrench")
+	hold.call(right, first, lock.needs[first], 0.05)
+	check(lock.set_count == 0, "nor one only swept past the line")
+	hold.call(right, first, lock.needs[first], 0.2)
+	check(lock.set_count == 1 and lock.is_set(first) and lock.binding() == other, "held at the line it sets, and the next one binds")
+	hold.call(right, -1, 0.0, 2.0)
+	check(lock.set_count == 1, "it stays while the pressure does")
+	hold.call(0.0, -1, 0.0, 0.5)
+	check(lock.set_count == 0, "and drops without")
+	hold.call(right, first, lock.needs[first], 0.2)
+	hold.call(right, other, lock.needs[other] + lock.tolerance + 1.0, 0.3)
+	check(lock.set_count == 1 and lock.strain > 0.2, "lifting past the line strains the pick")
+	hold.call(right, other, lock.needs[other] + lock.tolerance + 1.0, 1.0)
+	check(lock.set_count == 0, "until it slips, and every pin drops")
+	hold.call(right, -1, 0.0, 2.0)
+	check(lock.strain == 0.0, "the strain goes away")
+	hold.call(right, first, lock.needs[first], 0.2)
+	hold.call(lock.zone_to + 0.05, -1, 0.0, 1.5)
+	check(lock.set_count == 0, "too much pressure makes it slip too")
+
+
+## Where a point of an interaction's art is on the screen.
+func on_panel(menu: InteractionMenu, at: Vector2) -> Vector2:
+	return menu._panel.global_position + at * InteractionMenu.PIXEL
+
+
+## Picking locks with two thumbs, with mouse and keyboard, and with keys alone.
+func test_lock_picking() -> void:
+	var game := await new_game()
+	keep_one_zombie(game).set_physics_process(false)
+	var player: Player = game.player
+	var menu: InteractionMenu = game.interactions
+	var ends := []
+	menu.finished.connect(func(subject: Variant, solved: bool) -> void: ends.append([subject, solved]))
+	game.touch._set_touch_mode(true)
+	await tap(game.settings.open_button)
+	await tap(game.settings.admin_tab)
+	game.admin.show_category("Minigames")
+	await frames(2)
+	await tap(game.admin.interaction_buttons["Lock 5"])
+	await frames(2)
+	check(menu.is_open() and not game.settings.is_open() and menu.current.puzzle.level == 5, "the admin menu opens a lock of the level picked")
+	check(not paused and not game.touch.enabled and player.busy, "the game goes on, but the sticks are put away")
+	var close := menu._close.get_global_rect()
+	touch(0, close.get_center(), true)
+	touch(0, close.get_center(), false)
+	await frames(2)
+	check(not menu.is_open() and ends == [[null, false]] and game.touch.enabled and not player.busy, "the cross closes it, which counts as left, and gives the sticks back")
+
+	for level: int in [1, 5]:
+		ends.clear()
+		var lock := LockPicking.new(level, 3)
+		menu.open(lock, "door", true)
+		var puzzle := lock.puzzle
+		var left := [Vector2(60, 500)] # in a list, for the function below to change
+		var right := Vector2(root.get_visible_rect().size.x - 60, 500)
+		var right_from := right
+		touch(0, left[0], true)
+		await frames(2)
+		var pull := func(to: float) -> void:
+			left[0].y -= (to - lock.pressure) * LockPicking.WRENCH_WAY * InteractionMenu.PIXEL
+			drag(0, left[0])
+			await frames(2)
+		await pull.call((puzzle.zone_from + puzzle.zone_to) / 2.0)
+		check(puzzle.is_holding(lock.pressure) and not puzzle.is_too_tight(lock.pressure), "the left thumb turns the wrench")
+		for i in puzzle.order.size():
+			var pin := puzzle.binding()
+			touch(1, right_from, true)
+			await frames(1)
+			var from := lock.tip
+			var to := Vector2(lock.pin_x(pin), LockPicking.REST_Y - puzzle.needs[pin])
+			for corner: Vector2 in [Vector2(to.x, from.y), to]:
+				right = right_from + (corner - from) / LockPicking.THUMB * InteractionMenu.PIXEL
+				drag(1, right)
+				await frames(1)
+			await frames(12)
+			touch(1, right, false)
+			await frames(2)
+			if puzzle.set_count != i + 1:
+				check(false, "pin %d of level %d sets" % [i, level])
+		check(puzzle.is_free() and lock.lift() == 0.0, "the right thumb sets every pin of level %d, and the pick sinks when let go" % level)
+		await pull.call(LockPicking.OPEN_TURN + 0.1)
+		check(menu.is_open() and ends.is_empty(), "turned all the way it opens, which stays to be seen")
+		await frames(60)
+		check(not menu.is_open() and ends == [["door", true]], "and then says once that this door was solved")
+		touch(0, left[0], false)
+		await frames(2)
+
+	# With the mouse over the pick and keys for the wrench.
+	TouchControls.last_touch_msec = -2000
+	var lock := LockPicking.new(2, 4)
+	menu.open(lock, null, false)
+	var start := player.global_position
+	var ammo := player.ammo
+	var turn_to := func(to: float) -> void:
+		press_key(KEY_W, true)
+		while lock.pressure < to:
+			await frames(1)
+		press_key(KEY_W, false)
+		await frames(1)
+	await turn_to.call((lock.puzzle.zone_from + lock.puzzle.zone_to) / 2.0)
+	await frames(30)
+	check(lock.puzzle.is_holding(lock.pressure) and not lock.puzzle.is_too_tight(lock.pressure), "W turns the wrench, and it stays there")
+	while not lock.puzzle.is_free():
+		var before := lock.puzzle.set_count
+		var pin := lock.puzzle.binding()
+		var mouse := InputEventMouseMotion.new()
+		mouse.position = root.get_final_transform() * on_panel(menu, Vector2(lock.pin_x(pin), LockPicking.REST_Y - lock.puzzle.needs[pin]))
+		Input.parse_input_event(mouse)
+		await frames(12)
+		if lock.puzzle.set_count != before + 1:
+			check(false, "the mouse sets a pin")
+			break
+	check(lock.puzzle.is_free(), "the mouse moves the pick")
+	Input.action_press("shoot")
+	await turn_to.call(LockPicking.OPEN_TURN)
+	Input.action_release("shoot")
+	check(player.global_position.distance_to(start) < 0.05 and player.ammo == ammo, "meanwhile the player neither walks nor shoots")
+	await frames(60)
+	check(not menu.is_open(), "and the lock opens")
+
+	# The arrow keys move the pick, and Escape leaves.
+	lock = LockPicking.new(1, 4)
+	menu.open(lock, null, false)
+	var from := lock.tip
+	press_key(KEY_RIGHT, true)
+	press_key(KEY_UP, true)
+	await frames(20)
+	press_key(KEY_RIGHT, false)
+	press_key(KEY_UP, false)
+	check(lock.tip.x > from.x + 5.0 and lock.tip.y < from.y - 5.0, "the arrow keys move the pick too")
+	press_key(KEY_I, true)
+	press_key(KEY_I, false)
+	await frames(2)
+	check(not game.hud.inventory.is_open(), "the inventory stays closed meanwhile")
+	press_key(KEY_ESCAPE, true)
+	press_key(KEY_ESCAPE, false)
+	await frames(2)
+	check(not menu.is_open(), "Escape closes it")
+	menu.open(LockPicking.new(1, 4), "door", false)
+	ends.clear()
+	player.take_damage(1.0e6, "head")
+	check(not menu.is_open() and ends == [["door", false]] and not game.touch.enabled, "so does dying")
+	game.free()
+
+
+func press_key(key: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.pressed = pressed
+	Input.parse_input_event(event)
+
+
+## Putting a key in and turning it, by touch, mouse and keyboard.
+func test_car_key() -> void:
+	var game := await new_game()
+	keep_one_zombie(game).set_physics_process(false)
+	var menu: InteractionMenu = game.interactions
+	var ends := []
+	menu.finished.connect(func(subject: Variant, solved: bool) -> void: ends.append([subject, solved]))
+	for by: String in ["touch", "mouse"]:
+		ends.clear()
+		TouchControls.last_touch_msec = -2000
+		var point := func(at: Vector2, down: Variant) -> void:
+			var on_screen := on_panel(menu, at)
+			if by == "touch":
+				if down == null:
+					drag(3, on_screen)
+				else:
+					touch(3, on_screen, down)
+			else:
+				var event: InputEventMouse = InputEventMouseMotion.new() if down == null else InputEventMouseButton.new()
+				event.position = root.get_final_transform() * on_screen
+				if down != null:
+					event.button_index = MOUSE_BUTTON_LEFT
+					event.pressed = down
+				Input.parse_input_event(event)
+			await frames(1)
+		var key := CarKey.new()
+		menu.open(key, "car", by == "touch")
+		await point.call(Vector2(20, 180), true)
+		await point.call(Vector2(60, 180), null)
+		await point.call(Vector2(60, 180), false)
+		check(key.key_at == CarKey.KEY_START, "%s: a drag beside the key leaves it" % by)
+		await point.call(CarKey.KEY_START, true)
+		await point.call(CarKey.KEY_START + Vector2(50, 20), null)
+		check(not key.is_in and key.key_at.is_equal_approx(CarKey.KEY_START + Vector2(50, 20)), "%s: it follows a drag" % by)
+		await point.call(CarKey.SLOT - CarKey.POINT, null)
+		check(key.is_in, "%s: at the slot it goes in" % by)
+		await point.call(CarKey.SLOT - CarKey.POINT, false)
+		await frames(15)
+		var round_to := func(angle: float) -> void:
+			for i in 8:
+				await point.call(CarKey.SLOT + Vector2.UP.rotated(angle * (i + 1) / 8.0) * 40.0, null)
+		await point.call(CarKey.SLOT + Vector2.UP * 40.0, true)
+		await round_to.call(CarKey.ON + 0.2)
+		check(absf(key.turned - CarKey.ON - 0.2) < 0.05, "%s: moving round the ignition turns it" % by)
+		await point.call(CarKey.SLOT, false)
+		await frames(20)
+		check(is_equal_approx(key.turned, CarKey.ON) and ends.is_empty(), "%s: let go before START, it springs back to ON" % by)
+		await point.call(CarKey.SLOT + Vector2.UP * 40.0, true)
+		await round_to.call(CarKey.START)
+		check(key.is_cranking() and key.cranked < CarKey.CRANK_TIME, "%s: at START it cranks" % by)
+		await frames(110)
+		await point.call(CarKey.SLOT, false)
+		check(not menu.is_open() and ends == [["car", true]], "%s: held there, the car starts" % by)
+
+	ends.clear()
+	var key := CarKey.new()
+	menu.open(key, "car", false)
+	press_key(KEY_D, true)
+	for i in 300:
+		await frames(1)
+		if key.key_at.x >= CarKey.SLOT.x:
+			break
+	press_key(KEY_D, false)
+	press_key(KEY_S, true)
+	for i in 120:
+		await frames(1)
+		if key.is_in:
+			break
+	press_key(KEY_S, false)
+	check(key.is_in, "WASD brings the key to the slot")
+	press_key(KEY_D, true)
+	await frames(180)
+	press_key(KEY_D, false)
+	await frames(2)
+	check(ends == [["car", true]], "and D held starts the car")
 	game.free()
 
 

@@ -50,6 +50,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Houses that stand alone have backyards where it makes sense, not townhouses.** A backyard can have a garden, a fence, a patio or porch, and a pool. The rules are listed in [`backyard_maker.gd`](../frontend/map/yards/backyard_maker.gd).
 - Trees grow on ordinary streets as well as in parks. Use mapped trees where there are any. How many grow follows map data on real tree cover.
 - Houses get rooms from a set of rules drawn from real houses, written so more can be added. Rooms suit the size and use of the building, and every building with more than one floor gets stairs. Stairs are objects the player walks up to reach another floor. The rules are in [houses.md](houses.md).
+- **Apartment buildings look like apartments: units that repeat**, laid out by a set of rules, and with windows. The rules are in [apartments.md](apartments.md).
 - Rooms are furnished by what they are: a table and chairs in a dining room, a bed and nightstand in a bedroom, a couch and a TV on its stand in a living room, a sink and toilet in a half bath, and a shower as well in a full one. A home office has a desk with a computer and an office chair. A kitchen has a full set: counters, an island, a stovetop and a sink. Bookshelves decorate home offices, bedrooms and living rooms.
 - Rugs in bedrooms and living rooms are flat sprites on the ground, not models.
 - Each kind of furniture lists the room types it can stand in, and rooms are laid out procedurally from the seed. Couches come in many variations. Other kinds of room stay empty for now.
@@ -128,6 +129,13 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - The touch controls are pixel art like the rest of the game, see-through but easy to make out, with icons and no text.
 - The admin menu can give the player any item in the game.
 - Touch controls come in styles to experiment with, switched in the settings. In **Two sticks**, the right thumb aims with a stick that has two tiers: pushing it aims without firing, and only a push all the way fires. A thin red band in its art shows where. While it aims without firing, a line shows where the player is aiming: solid, thin and turning smoothly with the stick. Aim assist stays, and the line shows what it picked. It is about a third bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction. Nothing is drawn for the taps: no hint, and no mark under the finger.
+
+## Interactions
+
+- **An interaction menu opens on the screen to do something by hand**, such as picking a lock or turning a car key. More kinds can follow.
+- Every one is played with touch and with mouse and keyboard.
+- **Picking a lock** takes two tools, one for each thumb: a wrench that turns the lock, and a pick that moves in and out. It has levels of difficulty.
+- **Starting a car** is moving the key to its slot and then turning it.
 
 ## Admin site
 
@@ -213,10 +221,15 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Picking an empty slot leaves the hands empty. There is no way yet to throw anything away.
 - Changing guns breaks off a reload. An empty gun reloads by itself when taken in hand.
 - Shops, offices, schools, churches and blocks of flats get rooms too, because most buildings downtown are not houses and stood empty. Sheds and garages stay one space.
+- In apartment buildings every floor is the same, wings too. About a third have two-bedroom homes as their standard, and the rest one-bedroom ones. Under 200 m² there is one home on each floor. Hotels and dormitories are laid out the same way for now.
 - A clinic inside a school, church or home does not turn that building into a clinic.
 - Family rooms are furnished like living rooms.
 - Areas you leave are emptied of zombies and filled again when you return.
 - The 10% more zombies covers streets, buildings and the dead ones lying about. The limit on how many are there at once went from 45 to 50.
+- Nothing in the world opens an interaction yet: which doors and cars are locked, and where picks and keys come from, is for Mark to say. Until then they open from Minigames in the admin menu.
+- The game goes on around an open interaction, and the player stands still and can be hurt. A hit does not close it, but dying does.
+- Locks have five levels, from two pins to six. Higher ones also want the wrench and the pins more exactly, and from the third on the pin to lift is not marked until the pick finds it. A pick that slips drops every pin but does not break.
+- The car key has no levels. It is held at START for 0.7 seconds, and springs back to ON when let go sooner.
 - The pick-one-of-three upgrades went when waves did. They could come back in another form.
 - The restart screen appears 1.3 seconds after the player dies, once the body is down. R restarts at once.
 - Turning right round takes about a fifth of a second, and less while shooting. The speed is Mark's, under [Size and speed](#size-and-speed). A shot goes where the player aims at once, even if the body is still turning.

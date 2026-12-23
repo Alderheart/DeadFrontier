@@ -90,6 +90,9 @@ const VITALS: Array[String] = ["health", "energy", "thirst", "hunger"]
 
 ## Tests turn this off and call aim_at() themselves.
 var mouse_aim := true
+## True while the hands are at an InteractionMenu. The player then stands still and
+## cannot attack or reload, but can be hurt.
+var busy := false
 ## Set by TouchControls. The sticks are in screen space, up to length 1.
 var touch_mode := false
 ## Off while a menu is open, so clicking a button does not waste a round.
@@ -186,6 +189,8 @@ func _physics_process(delta: float) -> void:
 	var input := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	if touch_mode:
 		input = move_stick
+	if busy:
+		input = Vector2.ZERO
 	# Turn the input by the camera's yaw, so "up" is up on the screen.
 	var camera := get_viewport().get_camera_3d()
 	var yaw := camera.global_rotation.y if camera else 0.0
@@ -233,8 +238,8 @@ func _physics_process(delta: float) -> void:
 		elif velocity.length() > 0.5 and not is_swinging():
 			aim_at(global_position + velocity)
 	else:
-		firing = Input.is_action_pressed("shoot")
-	if mouse_aim and not touch_mode and camera and not is_committed():
+		firing = Input.is_action_pressed("shoot") and not busy
+	if mouse_aim and not touch_mode and not busy and camera and not is_committed():
 		var mouse := get_viewport().get_mouse_position()
 		var hit: Variant = _under_screen(mouse, camera)
 		if hit != null:
@@ -251,7 +256,7 @@ func _physics_process(delta: float) -> void:
 		_reload_left -= delta
 		if not is_reloading():
 			ammo = gun.magazine_size
-	elif Input.is_action_just_pressed("reload"):
+	elif Input.is_action_just_pressed("reload") and not busy:
 		reload()
 
 	_cooldown -= delta

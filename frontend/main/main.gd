@@ -43,6 +43,7 @@ var risen := {}
 var _restarting := false
 var started := false
 var settings: SettingsMenu
+var interactions: InteractionMenu
 var admin: AdminMenu
 ## The backend's game this is, or empty when the player is on their own.
 var game_id := ""
@@ -67,6 +68,11 @@ func _ready() -> void:
 	minimap.player = player
 	hud.add_child(minimap)
 	hud.move_child(minimap, 0)
+	interactions = InteractionMenu.new()
+	interactions.name = "Interactions"
+	interactions.opened_changed.connect(_on_interaction_toggled)
+	hud.add_child(interactions)
+	# After the interactions, so that it still counts the fingers on the screen.
 	settings = SettingsMenu.new()
 	settings.name = "Settings"
 	hud.add_child(settings)
@@ -75,6 +81,7 @@ func _ready() -> void:
 	admin.go_to.connect(_go_to)
 	admin.clear_zombies.connect(_clear_zombies)
 	admin.item_picked.connect(_give_item)
+	admin.interaction_picked.connect(_try_interaction)
 	admin.body_picked.connect(player.model.set_body)
 	settings.touch_style_picked.connect(touch.set_style)
 	settings.resized_sidebars.connect(_fit_screen)
@@ -249,6 +256,25 @@ func _give_item(item: Item) -> void:
 		admin.say("You are wearing the %s." % given.to_lower())
 
 
+## Opens one from the admin menu, about nothing in the world.
+func _try_interaction(make: Callable) -> void:
+	if not started or state == State.DEAD:
+		admin.say("Wait until the map has loaded." if not started else "Not while you are dead.")
+		return
+	settings.close()
+	interactions.open(make.call(), null, player.touch_mode)
+
+
+## The game goes on, with the player's hands full.
+func _on_interaction_toggled(open: bool) -> void:
+	player.busy = open
+	touch.enabled = not open and state != State.DEAD
+	# What the panel covers, or what cannot be used meanwhile.
+	for part: Control in [hud.gun_panel, hud.hotbar, hud.key_help]:
+		part.modulate.a = 0.0 if open else 1.0
+	settings.open_button.visible = not open
+
+
 func _on_inventory_toggled(open: bool) -> void:
 	# Lets go of the sticks, as the game will not see the thumbs leave them.
 	touch.enabled = not open
@@ -412,6 +438,7 @@ func _spawn_zombie(at: Vector3, from: RandomNumberGenerator, corpse: Corpse = nu
 func _on_player_died() -> void:
 	state = State.DEAD
 	ServedGame.leave_page()
+	interactions.close()
 	touch.enabled = false
 	# Let the body hit the ground first. R restarts at once, for the impatient.
 	get_tree().create_timer(PlayerModel.DYING_TIME, false).timeout.connect(hud.show_game_over.bind(run_seed))

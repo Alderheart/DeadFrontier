@@ -4,6 +4,18 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: Apartment buildings are worked out, not picked from random tries
+
+Flats shared the way offices are laid out: a few random sketches, and the best one kept. Homes came out in different widths, mirrored by chance, and upper floors had other homes than the ones below, so nothing repeated. Mark asked for rules that make a building look like apartments. Now `FlatPlan` cuts the outline into bars, keeps the ways to the doors and stairs free, and fills the rest with one standard home. Chance only picks between one and two bedrooms. Wings used to be ground floor only, which cut L and U shaped buildings short upstairs, so flats now build them on every floor.
+
+Very small buildings gave mostly hallway that way, so they have one home on each floor, from the house rules.
+
+## 2026-12-23: Interactions do not pause the game
+
+The inventory and settings still pause, but a shared game cannot, so a new screen that did would have to be changed soon. Picking a lock with zombies about is also more exciting than in a frozen street. The player cannot fight meanwhile, so the panel closes with one tap and leaves the health bar, the minimap and the sides of the street in view.
+
+A lock is picked by lifting pins to a line, as real ones are, and not by finding one secret angle, as in many games. It gives both thumbs a job, and difficulty comes from the number of pins and how exact one has to be.
+
 ## 2026-12-23: What counts as a city street
 
 Benches and trash cans go on city streets, but the map does not say which those are. A street's class does not tell: a main road can run past fields, and a side street downtown is "minor" like one in a suburb. So `StreetFurniture` goes by the buildings: one that is no house close to the kerb, and at least one more nearby. That covers downtowns and small-town main streets, and leaves out houses and most shops behind a big car park.
