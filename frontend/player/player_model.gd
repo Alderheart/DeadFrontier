@@ -37,6 +37,14 @@ const RAISE_SPEED := 30.0
 const LOWER_SPEED := 7.0
 ## Seconds to pass from holding one kind of thing to another.
 const GRIP_TIME := 0.15
+## What a swing with a melee weapon moves. The legs go on walking or standing.
+const SWING_BONES := ["spine", "chest", "head"]
+## How much of the wind-up it takes to leave the pose before it, and from where
+## in the recovery it goes back.
+const SWING_IN := 0.45
+const SWING_OUT := 0.4
+## The middle of the hammer's head from the right wrist, as make_characters.gd draws it.
+const TIP := Vector3(0, -0.045, -0.265)
 const ARM_BONES := ["upper_arm_R", "forearm_R", "hand_R", "upper_arm_L", "forearm_L", "hand_L"]
 ## The dying animation takes this long. In between these times it falls from the
 ## knees to the ground.
@@ -58,6 +66,11 @@ var _aim := 0.0
 ## last two is blended in.
 var _grip := "gun"
 var _grips := {"melee": 0.0, "empty": 0.0}
+## How far a swing is: the wind-up from 0 to 1, the strike from 1 to 2 and the
+## recovery from 2 to 3. Below 0 there is none. It is set in physics steps and
+## drawn between the last two.
+var _swing := -1.0
+var _swing_before := -1.0
 var _dying := -1.0
 var _fall_from := 0.0
 var _fall_turn := 0.0
@@ -72,6 +85,7 @@ var _moving := Vector3.ZERO
 var _fall_slope := 0.0
 var _tree := AnimationTree.new()
 var _joints := PlayerJoints.new()
+var _trail := SwingTrail.new()
 
 @onready var _player: Node3D = get_parent()
 @onready var _pistol: MeshInstance3D = $Model/Skeleton3D/Pistol
@@ -80,6 +94,13 @@ var _joints := PlayerJoints.new()
 
 func _ready() -> void:
 	$Model/Skeleton3D.add_child(_joints)
+	var hand := BoneAttachment3D.new()
+	hand.bone_name = "hand_R"
+	$Model/Skeleton3D.add_child(hand)
+	_trail.tip = Node3D.new()
+	_trail.tip.position = TIP
+	hand.add_child(_trail.tip)
+	add_child(_trail)
 	_hips = _player.global_rotation.y
 	_chest = _hips
 	_place()
@@ -101,6 +122,14 @@ func _ready() -> void:
 		root.add_node(grip, laid)
 		root.connect_node(grip, 1, "arms_" + grip)
 	root.add_node("pace", AnimationNodeTimeScale.new())
+	# Laid over everything else. Where the swing is, is set anew for each frame.
+	root.add_node("swing_clip", _clip("melee_swing"))
+	root.add_node("swing_seek", AnimationNodeTimeSeek.new())
+	var swing := AnimationNodeBlend2.new()
+	swing.filter_enabled = true
+	for bone: String in ARM_BONES + SWING_BONES:
+		swing.set_filter_path(NodePath("Skeleton3D:" + bone), true)
+	root.add_node("swing", swing)
 	root.add_node("die", _clip("die"))
 	var state := AnimationNodeTransition.new()
 	state.add_input("alive")
@@ -114,7 +143,10 @@ func _ready() -> void:
 	root.connect_node("melee", 0, "running")
 	root.connect_node("empty", 0, "melee")
 	root.connect_node("pace", 0, "empty")
-	root.connect_node("state", 0, "pace")
+	root.connect_node("swing_seek", 0, "swing_clip")
+	root.connect_node("swing", 0, "pace")
+	root.connect_node("swing", 1, "swing_seek")
+	root.connect_node("state", 0, "swing")
 	root.connect_node("state", 1, "die")
 	root.connect_node("output", 0, "state")
 	_tree.tree_root = root
@@ -130,7 +162,7 @@ func _physics_process(delta: float) -> void:
 	if _dying >= 0.0:
 		return
 	var standing := velocity.length() < STANDING_SPEED
-	var hurry := aiming or tracking
+	var hurry := aiming or tracking or _swing >= 0.0
 	# The aim as an angle within half a turn of the hips, so both go the short way.
 	var aim := _hips + wrapf(_player.global_rotation.y - _hips, -PI, PI)
 	if absf(aim - _hips) > PLANTED_TWIST:
@@ -196,7 +228,25 @@ func _process(delta: float) -> void:
 		_tree.set("parameters/arms_%s/blend_position" % grip, way.length() + running)
 	# A gun carried at the chest drifts about slowly, out of step with the legs.
 	_joints.drift = running * (1.0 - _aim) * float(_grip == "gun")
+	_show_swing()
 	_tree.set("parameters/pace/scale", maxf(speed / lerpf(WALK_LENGTH, RUN_LENGTH, running), 0.5))
+
+
+## Shows a swing at this point: 0 to 1 winding up, to 2 striking, to 3 recovering,
+## and below 0 none. Called each physics step.
+func swing_at(point: float) -> void:
+	_swing_before = _swing if _swing >= 0.0 and point > _swing else point
+	_swing = point
+
+
+func _show_swing() -> void:
+	_trail.striking = _swing > 1.0 and _swing < 2.0
+	if _swing < 0.0:
+		_tree.set("parameters/swing/blend_amount", 0.0)
+		return
+	var point := lerpf(_swing_before, _swing, Engine.get_physics_interpolation_fraction())
+	_tree.set("parameters/swing_seek/seek_request", point)
+	_tree.set("parameters/swing/blend_amount", smoothstep(0.0, SWING_IN, point) * (1.0 - smoothstep(2.0 + SWING_OUT, 3.0, point)))
 
 
 ## Shows an item in the player's hand, and holds the arms to suit it. Null is
@@ -211,6 +261,7 @@ func hold(item: Item) -> void:
 ## the hips faced, on ground that rises by `slope` radians that way.
 func die(turn: float, slope: float) -> void:
 	_dying = 0.0
+	_trail.striking = false
 	_fall_from = _hips
 	_fall_turn = turn
 	_joints.standing = false

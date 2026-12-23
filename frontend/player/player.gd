@@ -35,6 +35,25 @@ const BODY_AHEAD := 1.35
 const BODY_BEHIND := 0.75
 ## What a falling body should not end up inside: walls, trees, railings and fences.
 const FALL_MASK := 0b10001
+## The parts of a swing with a melee weapon. Once the strike starts, the player is
+## committed: no turning or sprinting until it has recovered.
+enum Swing { NONE, WINDUP, STRIKE, RECOVERY }
+## How far into the strike the weapon lands, from 0 to 1.
+const CONTACT := 0.45
+## A swing hits zombies up to this far to either side of the aim, in degrees.
+const SWING_ARC := 50.0
+## Walking speed during each part, as a share of the usual.
+const SWING_SPEED := {Swing.WINDUP: 0.5, Swing.STRIKE: 0.3, Swing.RECOVERY: 0.35}
+## The step into the strike, in meters a second.
+const STEP_IN := 2.4
+## Everything about the swing stands still this long when it lands, which is what
+## makes the blow feel heavy.
+const HIT_STOP := 0.07
+## A press this long before the player has recovered starts the next swing.
+const SWING_BUFFER := 0.3
+## A zombie this much higher or lower, on stairs, is out of a swing's reach.
+const SWING_CLIMB := 1.2
+const WALL_MASK := 0b1
 
 @export var max_health := 100.0
 @export var speed := 5.4
@@ -44,9 +63,9 @@ const FALL_MASK := 0b10001
 ## Energy per second, used while sprinting and won back otherwise.
 @export var sprint_cost := 25.0
 @export var energy_recovery := 20.0
-## Seconds after a sprint before energy starts coming back.
+## Seconds after a sprint or a swing before energy starts coming back.
 @export var recovery_delay := 0.6
-## Having run out, the player cannot sprint again until this much is back.
+## Having run out, the player cannot sprint or swing a weapon again until this much is back.
 @export var tired_until := 25.0
 ## The gun a run starts with, and then the one in hand. With an empty slot
 ## or something else in hand, it stays the last one held.
@@ -95,6 +114,14 @@ var _next_trail := 0
 var _tap_spot := Vector2.ZERO
 var _tap_left := 0.0
 var _tap_waiting := false
+var _swing := Swing.NONE
+## Seconds into the current part of the swing.
+var _swing_time := 0.0
+var _has_struck := false
+var _hit_stop := 0.0
+## Seconds that a press still counts for.
+var _swing_asked := 0.0
+var _was_firing := false
 
 @onready var muzzle_flash: MuzzleFlash = $MuzzleFlash
 @onready var model: PlayerModel = $Visual
@@ -126,6 +153,12 @@ func _physics_process(delta: float) -> void:
 	var wanted := Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw) * speed
 	if sprinting:
 		wanted *= sprint_boost
+	if is_swinging():
+		wanted *= SWING_SPEED[_swing]
+		if _hit_stop > 0.0:
+			wanted = Vector3.ZERO
+		elif _swing == Swing.STRIKE:
+			wanted -= global_basis.z * STEP_IN
 	var ease_time := STOP_TIME if wanted == Vector3.ZERO else START_TIME
 	velocity = velocity.lerp(wanted, 1.0 - exp(-delta / ease_time))
 	if velocity.distance_to(wanted) < 0.05:
@@ -145,15 +178,17 @@ func _physics_process(delta: float) -> void:
 		else:
 			_tap_left -= delta
 		firing = stick_firing or held_tap.is_finite() or (_tap_waiting and _tap_left > 0.0)
-		if aim_stick != Vector2.ZERO:
+		if is_committed():
+			pass
+		elif aim_stick != Vector2.ZERO:
 			_aim_along(Vector3(aim_stick.x, 0, aim_stick.y).rotated(Vector3.UP, yaw))
 		elif _tap_left > 0.0 and camera:
 			_aim_at_screen(_tap_spot, camera)
-		elif velocity.length() > 0.5:
+		elif velocity.length() > 0.5 and not is_swinging():
 			aim_at(global_position + velocity)
 	else:
 		firing = Input.is_action_pressed("shoot")
-	if mouse_aim and not touch_mode and camera:
+	if mouse_aim and not touch_mode and camera and not is_committed():
 		var mouse := get_viewport().get_mouse_position()
 		var hit: Variant = _under_screen(mouse, camera)
 		if hit != null:
@@ -180,6 +215,10 @@ func _physics_process(delta: float) -> void:
 		if ammo == 0:
 			reload()
 
+	if held is MeleeWeapon:
+		_update_swing(held, firing, delta)
+	_was_firing = firing
+
 
 ## Shoots once at a spot on the screen, even if the finger is already gone by the
 ## next physics frame.
@@ -189,9 +228,11 @@ func tap(at: Vector2) -> void:
 	_tap_waiting = true
 
 
-## Takes the backend's stats for every gun carried, which can arrive mid-run.
+## Takes the backend's stats for every weapon carried, which can arrive mid-run.
 func refresh_gun() -> void:
 	for item in items:
+		if item is MeleeWeapon:
+			item.use_stats(GunStats.of(item))
 		var carried := item as Gun
 		if carried:
 			var was_full := carried.ammo == carried.magazine_size
@@ -206,12 +247,16 @@ func put_item(slot: int, kind: Item) -> void:
 	if item is Gun:
 		item.use_stats(GunStats.of(item))
 		item.ammo = item.magazine_size
+	elif item is MeleeWeapon:
+		item.use_stats(GunStats.of(item))
 	items[slot] = item
 
 
 ## Takes what is in a slot in hand. Changing guns breaks off a reload, so the
 ## magazine of the one put away stays as it was.
 func hold(slot: int) -> void:
+	if items[slot] != held:
+		_break_off_swing()
 	held = items[slot]
 	holding_gun = held is Gun
 	if held != gun:
@@ -313,6 +358,102 @@ func shoot() -> void:
 		zombie.hear_gunshot(global_position, gun.hearing_range)
 
 
+## Winds up, strikes and recovers, one swing at a time. Holding the button down
+## swings again after each recovery.
+func _update_swing(weapon: MeleeWeapon, firing: bool, delta: float) -> void:
+	_swing_asked = SWING_BUFFER if firing and not _was_firing else _swing_asked - delta
+	if not is_swinging():
+		if (firing or _swing_asked > 0.0) and can_fire and _cooldown <= 0.0 and not _tired:
+			_tap_waiting = false
+			_swing_asked = 0.0
+			_has_struck = false
+			_use_energy(weapon.energy_cost())
+			_swing = Swing.WINDUP
+			_swing_time = 0.0
+			model.swing_at(0.0)
+		return
+	if _hit_stop > 0.0:
+		_hit_stop -= delta
+		model.swing_at(_swing - 1 + _swing_time / _swing_part(weapon))
+		return
+	_swing_time += delta
+	if _swing_time >= _swing_part(weapon):
+		_swing_time -= _swing_part(weapon)
+		if _swing == Swing.RECOVERY:
+			_end_swing()
+			return
+		_swing = (_swing + 1) as Swing
+	if _swing == Swing.STRIKE and not _has_struck and _swing_time >= _swing_part(weapon) * CONTACT:
+		_has_struck = true
+		if strike(weapon) > 0:
+			_hit_stop = HIT_STOP
+	model.swing_at(_swing - 1 + _swing_time / _swing_part(weapon))
+
+
+## Seconds the current part of the swing takes.
+func _swing_part(weapon: MeleeWeapon) -> float:
+	match _swing:
+		Swing.WINDUP: return weapon.windup_time()
+		Swing.STRIKE: return weapon.strike_time()
+	return weapon.recovery_time()
+
+
+## Hits the zombies in front of the player, the most squarely faced first.
+## Returns how many. Nothing solid may stand between.
+func strike(weapon: MeleeWeapon) -> int:
+	var found := []
+	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
+		var toward := zombie.global_position - global_position
+		var climb := absf(toward.y)
+		toward.y = 0.0
+		if climb > SWING_CLIMB or toward.length() - Zombie.RADIUS > weapon.reach():
+			continue
+		var angle := (-global_basis.z).angle_to(toward)
+		if angle > deg_to_rad(SWING_ARC):
+			continue
+		var chest := Vector3.UP * MUZZLE_HEIGHT
+		var query := PhysicsRayQueryParameters3D.create(global_position + chest, zombie.global_position + chest, WALL_MASK)
+		if get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+			found.append([angle, zombie])
+	found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	found.resize(mini(found.size(), weapon.targets()))
+	for hit: Array in found:
+		var zombie: Zombie = hit[1]
+		var away := zombie.global_position - global_position
+		away.y = 0.0
+		# The swing comes round from the right, so it carries them a little to the left.
+		away = (away.normalized() - global_basis.x * 0.35).normalized()
+		var at := zombie.global_position + Vector3.UP * MUZZLE_HEIGHT - away * Zombie.RADIUS * 0.5
+		zombie.take_damage(weapon.damage, away * weapon.knockback(), at)
+		zombie.stagger(weapon.stagger_time(), away * weapon.push())
+	return found.size()
+
+
+func is_swinging() -> bool:
+	return _swing != Swing.NONE
+
+
+## True once a swing can no longer be turned.
+func is_committed() -> bool:
+	return _swing > Swing.WINDUP
+
+
+func _end_swing() -> void:
+	_swing = Swing.NONE
+	_hit_stop = 0.0
+	model.swing_at(-1.0)
+
+
+## Changing what is in hand drops the swing, but not the wait for it to be over,
+## so it is no way around the recovery.
+func _break_off_swing() -> void:
+	if is_swinging():
+		var weapon: MeleeWeapon = held
+		_cooldown = maxf(_cooldown, weapon.recovery_time())
+		_end_swing()
+	_swing_asked = 0.0
+
+
 ## Shots fly level, which would miss a zombie higher or lower on the stairs.
 ## This finds one the player is facing, to tilt the shot at. Null when none is.
 func _zombie_on_stairs() -> Zombie:
@@ -338,6 +479,7 @@ func take_damage(amount: float) -> void:
 	health_changed.emit(health, max_health)
 	if health == 0.0:
 		set_physics_process(false)
+		_end_swing()
 		muzzle_flash.hide()
 		var way := _way_to_fall()
 		model.die(way.x, way.y)
@@ -395,10 +537,12 @@ func heal(amount: float) -> void:
 
 func _update_sprint(moving: bool, delta: float) -> void:
 	var asked := sprint_held if touch_mode else Input.is_action_pressed("sprint")
-	sprinting = asked and moving and not _tired
+	sprinting = asked and moving and not _tired and not is_swinging()
 	if sprinting:
 		energy = maxf(energy - sprint_cost * delta, 0.0)
 		_tired = energy == 0.0
+		_recovery_wait = recovery_delay
+	elif is_swinging():
 		_recovery_wait = recovery_delay
 	elif _recovery_wait > 0.0:
 		_recovery_wait -= delta
@@ -406,6 +550,14 @@ func _update_sprint(moving: bool, delta: float) -> void:
 		energy = minf(energy + energy_recovery * delta, max_energy)
 		if energy >= tired_until:
 			_tired = false
+
+
+## Takes energy all at once. The last of it can be spent on a swing that costs
+## more, and then the player is tired.
+func _use_energy(amount: float) -> void:
+	energy = maxf(energy - amount, 0.0)
+	_tired = _tired or energy == 0.0
+	_recovery_wait = recovery_delay
 
 
 ## True from running out of energy until enough is back to sprint again.

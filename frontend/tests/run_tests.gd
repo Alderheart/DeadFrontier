@@ -16,7 +16,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_items", "test_magazine", "test_shot_effects", "test_gun_stats", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
-			"test_street_objects", "test_models", "test_zombie_kinds", "test_running_and_dying", "test_holding", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
+			"test_street_objects", "test_models", "test_zombie_kinds", "test_running_and_dying", "test_holding", "test_melee", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -1599,6 +1599,7 @@ func test_gun_stats() -> void:
 	check(game.player.gun.magazine_size == 10 and game.player.ammo == 10, "the next run starts with them")
 	game.free()
 	GunStats._by_id = {}
+	GunStats._read = {}
 
 
 func test_landscape() -> void:
@@ -2001,6 +2002,7 @@ func test_zombie_kinds() -> void:
 				var missing := (["idle", "attack"] + ZombieModel.WALKS.keys()).filter(func(clip: String) -> bool:
 					return not clips.has_animation(clip) or clips.get_animation(clip).loop_mode == Animation.LOOP_NONE)
 				check(missing.is_empty(), "%s has every animation (missing: %s)" % [Zombie.Kind.keys()[kind], missing])
+				check(clips.has_animation("hit") and clips.get_animation("hit").loop_mode == Animation.LOOP_NONE, "and reels once when hit")
 				check(is_equal_approx(clips.get_animation("attack").length, Zombie.ATTACK_INTERVAL), "one loop of its attack goes with one hit")
 			model.walk(2.5)
 			await frames(20)
@@ -2156,6 +2158,176 @@ func test_holding() -> void:
 	player.take_damage(1.0e6)
 	await frames(90)
 	check(bone_at(player.model, "head").y < 0.4, "and the player falls with it in hand")
+	game.free()
+
+
+## A zombie at a spot, already placed when it is added.
+func dummy(game: Node3D, at: Vector3, kind := Zombie.Kind.MALE) -> Zombie:
+	var zombie: Zombie = load("res://zombies/zombie.tscn").instantiate()
+	zombie.kind = kind
+	zombie.position = at
+	zombie.town = game.town
+	zombie.target = game.player
+	game.add_child(zombie)
+	return zombie
+
+
+func test_melee() -> void:
+	var game := await new_game()
+	var player: Player = game.player
+	player.touch_mode = true
+	game._clear_zombies()
+	await frames(2)
+	game.hud.hotbar.give(load("res://items/hammer.tres"))
+	var hammer: MeleeWeapon = player.held
+	var ammo := player.ammo
+	var here := player.global_position
+	var front := dummy(game, here + Vector3(0, 0, -1.3))
+	var behind := dummy(game, here + Vector3(0, 0, 1.5))
+	var far := dummy(game, here + Vector3(0.3, 0, -3.5))
+	var full := front.health
+	player.aim_stick = Vector2.UP
+	await frames(2)
+	player.aim_stick = Vector2.ZERO
+	check(player._swing == Player.Swing.WINDUP and is_equal_approx(player.energy, player.max_energy - hammer.energy_cost()), "a full push starts a swing, which costs energy")
+	await frames(int(hammer.windup_time() * 60.0) - 3)
+	check(front.health == full, "winding up hurts nobody")
+	await frames(12)
+	check(is_equal_approx(front.health, full - hammer.damage), "the strike hits once")
+	check(behind.health == full and far.health == full, "but not behind the player or out of reach")
+	check(front.is_staggered() and front.model._player.assigned_animation == "hit", "the zombie reels")
+	check(player._swing == Player.Swing.STRIKE or player._swing == Player.Swing.RECOVERY, "the player follows through")
+	var facing := -player.global_basis.z
+	player.aim_stick = Vector2.RIGHT
+	await frames(4)
+	check(facing.angle_to(-player.global_basis.z) < 0.01, "and cannot turn meanwhile")
+	player.aim_stick = Vector2.ZERO
+	await frames(10)
+	check(front.global_position.z < here.z - 1.6, "the blow pushes it back (%.2f m away)" % (here.z - front.global_position.z))
+	var health := player.health
+	behind.free()
+	far.free()
+	await frames(20)
+	check(player.health == health, "a reeling zombie does not attack")
+	await frames(20)
+	check(not player.is_swinging() and not front.is_staggered() and front.state == Zombie.State.CHASING, "both recover, and the zombie comes on")
+	check(front.health == full - hammer.damage, "one push is one swing")
+	check(player.ammo == ammo, "no rounds are used")
+	front.free()
+
+	# Every way of attacking.
+	var spot := dummy(game, player.global_position + Vector3(1.3, 0, 0), Zombie.Kind.FEMALE)
+	player.tap(game.get_viewport().get_camera_3d().unproject_position(spot.global_position + Vector3.UP))
+	await frames(40)
+	check(not is_instance_valid(spot) or spot.health <= 0.0, "a tap swings at the zombie tapped, and kills a woman")
+	await frames(40)
+	player.touch_mode = false
+	Input.action_press("shoot")
+	await frames(2)
+	check(player.is_swinging(), "so does the mouse button")
+	player.energy = player.max_energy
+	var swings := 0
+	var was := Player.Swing.WINDUP
+	for i in 700:
+		await physics_frame
+		if player._swing == Player.Swing.WINDUP and was != player._swing:
+			swings += 1
+		was = player._swing
+		if player.is_tired():
+			break
+	check(swings >= 4 and swings <= 9 and player.is_tired(), "holding it swings on until the player is tired (%d more)" % swings)
+	while player.is_swinging():
+		await physics_frame
+	await frames(10)
+	check(not player.is_swinging(), "who then has to rest")
+	Input.action_release("shoot")
+	await frames(2)
+	player.energy = player.max_energy
+	player._tired = false
+
+	# Changing items does not skip the recovery.
+	Input.action_press("shoot")
+	await frames(3)
+	Input.action_release("shoot")
+	var slot: int = game.hud.hotbar.selected
+	player.hold(0)
+	check(not player.is_swinging(), "changing items drops the swing")
+	player.hold(slot)
+	Input.action_press("shoot")
+	await frames(5)
+	check(not player.is_swinging(), "without a quicker next one")
+	await frames(30)
+	check(player.is_swinging(), "which comes in time")
+	Input.action_release("shoot")
+	while player.is_swinging():
+		await physics_frame
+
+	# Through a wall, and at a crowd.
+	player.aim_at(player.global_position + Vector3.FORWARD)
+	var crowd: Array[Zombie] = []
+	for x: float in [-0.9, 0.0, 0.9]:
+		crowd.append(dummy(game, player.global_position + Vector3(x, 0, -1.2)))
+	var wall := StaticBody3D.new()
+	var box := CollisionShape3D.new()
+	box.shape = BoxShape3D.new()
+	box.shape.size = Vector3(6, 3, 0.1)
+	wall.add_child(box)
+	game.add_child(wall)
+	wall.global_position = player.global_position + Vector3(0, 1.5, -0.6)
+	await frames(1)
+	check(player.strike(hammer) == 0, "a wall stops a swing")
+	wall.free()
+	await frames(1)
+	check(player.strike(hammer) == 2 and crowd[1].health < crowd[1].max_health, "a hammer hits two of a crowd, and whoever is straight ahead")
+	for zombie in crowd:
+		zombie.health = zombie.max_health
+	hammer.damage_type = "sharp"
+	check(player.strike(hammer) == 3, "something sharp hits three")
+
+	# Killed in the middle of a swing.
+	Input.action_press("shoot")
+	await frames(10)
+	Input.action_release("shoot")
+	player.take_damage(1.0e6)
+	await frames(90)
+	check(not player.is_swinging() and bone_at(player.model, "head").y < 0.4, "dying ends a swing")
+	game.free()
+
+
+func test_melee_stats() -> void:
+	var listed: Array = JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../backend/melee.json")))
+	var ids := []
+	for stats: Dictionary in listed:
+		ids.append(stats.id)
+		var weapon := load("res://items/%s.tres" % stats.id) as MeleeWeapon
+		check(weapon != null, "the backend's %s is in the game" % stats.id)
+		for key: String in stats:
+			check(weapon.get(key) == stats[key], "its %s is the same in both (%s, %s)" % [key, weapon.get(key), stats[key]])
+	for item in Item.all():
+		if item is MeleeWeapon:
+			check(ids.has(item.id), "the game's %s is in the backend" % item.id)
+
+	var hammer: MeleeWeapon = load("res://items/hammer.tres").duplicate()
+	var sledge: MeleeWeapon = hammer.duplicate()
+	sledge.use_stats({"length": 0.9, "weight": 4.5, "damage_type": "spongy", "damage": -1.0})
+	check(sledge.damage == hammer.damage and sledge.damage_type == "blunt", "senseless stats are not used")
+	check(sledge.reach() > hammer.reach(), "longer reaches further")
+	check(sledge.windup_time() > hammer.windup_time() and sledge.recovery_time() > hammer.recovery_time() and sledge.energy_cost() > hammer.energy_cost(), "heavier is slower and more tiring")
+	check(sledge.stagger_time() > hammer.stagger_time() and sledge.knockback() > hammer.knockback(), "and hits harder")
+	var blade: MeleeWeapon = hammer.duplicate()
+	blade.use_stats({"damage_type": "sharp"})
+	check(blade.stagger_time() < hammer.stagger_time() and blade.targets() > hammer.targets(), "sharp staggers less but cuts through more")
+
+	var game := await new_game()
+	var player: Player = game.player
+	player.put_item(1, load("res://items/hammer.tres"))
+	var served := GunStats.new()
+	game.add_child(served)
+	served.loaded.connect(player.refresh_gun)
+	served.read('{"melee": [{"id": "hammer", "damage": 33, "weight": 2}]}')
+	check(player.items[1].damage == 33.0 and player.items[1].weight == 2.0, "the backend's stats reach a weapon already carried")
+	GunStats._by_id = {}
+	GunStats._read = {}
 	game.free()
 
 

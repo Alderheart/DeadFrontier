@@ -1,6 +1,6 @@
 # Dead Frontier backend
 
-Serves map data and the guns' stats for the game. Needs Node 22 or newer, and no packages.
+Serves map data and the weapons' stats for the game. Needs Node 22 or newer, and no packages.
 
 ```
 node server.js            # listens on 127.0.0.1:8070
@@ -10,6 +10,7 @@ node server.js            # listens on 127.0.0.1:8070
 | --- | --- |
 | `GET /api/health` | `{ "ok": true }` |
 | `GET /api/guns` | `{ "guns": [...] }`, each with `id`, `name`, `type`, `damage`, `magazine_size`, `power` (1 to 10) and `ammo_type` |
+| `GET /api/melee` | `{ "melee": [...] }`, each with `id`, `name`, `type`, `damage`, `length` (meters), `weight` (kilograms) and `damage_type` (`blunt` or `sharp`) |
 | `GET /api/tiles/14/{x}/{y}.pbf` | An OpenStreetMap vector tile with buildings and roads (zoom 14 only), gzipped |
 | `GET /api/geocode?q=...` | `{ "lat", "lon", "name" }` for an address, or 404 |
 | `GET /api/entrances/14/{x}/{y}.json` | Doors and single trees marked in OpenStreetMap, from Overpass |
@@ -23,6 +24,10 @@ Tree canopy comes from the USDA Forest Service's [NLCD Tree Canopy Cover](https:
 ## Guns
 
 `guns.json` holds every gun's stats, and `guns.js` checks them when the backend starts. The game asks for them once per page load. To change a stat, edit `guns.json` and the same stat in `../frontend/guns/`, which the game uses when there is no backend; a test fails if the two differ. `id` ties the two together, so never change it.
+
+## Melee weapons
+
+`melee.json` and `melee.js` do the same for melee weapons, whose copies are in `../frontend/items/`.
 
 ## Overture Maps
 

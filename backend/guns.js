@@ -4,6 +4,8 @@
 
 'use strict';
 
+const { text, number } = require('./stat_checks');
+
 class Gun {
   constructor({ id, name, type, damage, magazine_size, power, ammo_type, ...rest }) {
     // What the game knows the gun by. Unlike the name, it must never change.
@@ -19,16 +21,6 @@ class Gun {
     if (unknown.length) throw new Error(`Gun ${id}: unknown stat ${unknown.join(', ')}`);
     Object.freeze(this);
   }
-}
-
-function text(stat, value) {
-  if (typeof value !== 'string' || !value.trim()) throw new Error(`Gun stat ${stat} is missing or not text: ${value}`);
-  return value;
-}
-
-function number(stat, value, allowed) {
-  if (!Number.isFinite(value) || !allowed) throw new Error(`Gun stat ${stat} is not allowed: ${value}`);
-  return value;
 }
 
 const guns = require('./guns.json').map((stats) => new Gun(stats));

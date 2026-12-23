@@ -12,6 +12,12 @@ const MAX_HEALTH := {Kind.MALE: 35.0, Kind.FEMALE: 18.0}
 
 const ATTACK_RANGE := 1.3
 const ATTACK_INTERVAL := 0.8
+## Of its body, as in the scene.
+const RADIUS := 0.44
+## After reeling, it needs this long before it can claw at the player again.
+const STAGGER_REST := 0.35
+## How quickly being pushed back wears off: higher is quicker.
+const PUSH_FADE := 7.0
 const NOTICE_RANGE := 7.5
 ## Building walls block a zombie's view. Crates are low enough to see over.
 const WALL_MASK := 0b1000
@@ -42,6 +48,8 @@ var damage := 10.0
 var health := 0.0
 var state := State.IDLE
 var _cooldown := 0.0
+var _stagger_left := 0.0
+var _pushed := Vector3.ZERO
 
 var _reaction := 0.0
 var _repath := 0.0
@@ -67,6 +75,9 @@ func _physics_process(delta: float) -> void:
 	_cooldown -= delta
 	if target == null or target.health <= 0.0 or frozen:
 		model.idle()
+		return
+	if _stagger_left > 0.0:
+		_reel(delta)
 		return
 	if state == State.IDLE:
 		model.idle()
@@ -174,6 +185,36 @@ func _idle(delta: float) -> void:
 	if randf() < delta * 0.5:
 		_idle_turn = randf_range(-0.6, 0.6)
 	rotation.y += _idle_turn * delta
+
+
+## Makes it reel for some seconds, pushed back at first at the speed `push`. It can
+## do nothing else meanwhile. Being hit again starts it over.
+func stagger(seconds: float, push: Vector3) -> void:
+	if health <= 0.0:
+		return
+	_stagger_left = seconds
+	_pushed = push
+	_cooldown = maxf(_cooldown, seconds + STAGGER_REST)
+	_repath = 0.0
+	if not push.is_zero_approx():
+		look_at(global_position - push)
+	model.stagger(seconds)
+
+
+func is_staggered() -> bool:
+	return _stagger_left > 0.0
+
+
+func _reel(delta: float) -> void:
+	_stagger_left -= delta
+	# The moment of noticing the player passes at the same time.
+	_reaction -= delta
+	alert_mark.visible = _reaction > 0.0
+	velocity = _pushed
+	_pushed *= exp(-PUSH_FADE * delta)
+	move_and_slide()
+	if town:
+		global_position.y = town.height_at(global_position)
 
 
 ## If this kills it, `knockback` is how fast, and which way, the body is thrown

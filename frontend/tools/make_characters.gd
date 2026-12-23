@@ -212,6 +212,9 @@ func _player() -> void:
 		animations["arms_%s_idle-loop" % grip] = _animate(2.8, _player_arms_pose.bind(grip, "idle"), KEYS_PER_LOOP, ARM_BONES)
 		for gait: String in ["walk", "run"]:
 			animations["arms_%s_%s-loop" % [grip, gait]] = _animate(1.0, _player_arms_pose.bind(grip, gait), KEYS_PER_LOOP, ARM_BONES)
+	# One second for each part of a swing: winding up, striking and recovering.
+	# PlayerModel plays each at the pace of the weapon in hand.
+	animations["melee_swing"] = _animate(3.0, _player_swing_pose, 60, ["spine", "chest", "head"] + ARM_BONES)
 	animations["die"] = _animate(DYING_SECONDS, _player_dying_pose, 40)
 	_save("player", s, animations, {"Pistol": gun, "Hammer": hammer}, "res://player")
 
@@ -459,6 +462,7 @@ func _zombie_animations() -> Dictionary:
 		"walk_stagger-loop": _animate(1.0, _zombie_stagger_pose),
 		"walk_limp-loop": _animate(1.0, _zombie_limp_pose),
 		"attack-loop": _animate(0.8, _zombie_attack_pose),
+		"hit": _animate(0.6, _zombie_hit_pose, 24),
 	}
 
 
@@ -713,6 +717,43 @@ func _striding_pose(t: float, way: float, lean_degrees: float, twist: float, ste
 	return pose
 
 
+## One heavy swing of a melee weapon: drawn back over the right shoulder with the
+## body coiled, whipped down across the front to the left hip, held there by its
+## own weight, and brought back on guard.
+func _player_swing_pose(t: float) -> Dictionary:
+	var guard := _player_idle_pose(0.0)
+	guard.arms = {
+		"R": _hand(Vector3(0.30, 1.06, -0.34), Vector3(0.7, -1, 0.5), Vector3(0, -0.4, -1), Vector3(0, 1, -0.4)),
+		"L": _hand(Vector3(-0.27, 1.02, -0.26), Vector3(-0.8, -0.6, 0.6), Vector3(0.2, 0.1, -1), Vector3.UP)}
+	var drawn := guard.duplicate(true)
+	drawn.merge({
+		"chest_turn": _turn(9, -44, -5), "head_turn": _turn(-4, 4),
+		"arms": {
+			"R": _hand(Vector3(0.40, 1.60, 0.20), Vector3(1, -0.2, 0.5), Vector3(0.1, 0.6, -0.8), Vector3(0.25, 0.75, 0.6)),
+			"L": _hand(Vector3(-0.06, 1.34, -0.50), Vector3(-0.8, -1, 0), Vector3(0.2, 0.2, -1), Vector3.UP)}}, true)
+	# A little further still, as the arm lags behind the body at the start of the strike.
+	var coiled := drawn.duplicate(true)
+	coiled.chest_turn = _turn(12, -52, -7)
+	coiled.arms.R = _hand(Vector3(0.38, 1.58, 0.27), Vector3(1, -0.1, 0.4), Vector3(0.1, 0.8, -0.6), Vector3(0.25, 0.5, 0.85))
+	var landing := guard.duplicate(true)
+	landing.merge({
+		"chest_turn": _turn(-20, 14, 4), "head_turn": _turn(-8, 2),
+		"arms": {
+			"R": _hand(Vector3(0.12, 1.33, -0.62), Vector3(1, -0.4, 0.2), Vector3(-0.7, -0.65, -0.25), Vector3(0.05, 0.25, -1)),
+			"L": _hand(Vector3(-0.42, 1.12, -0.10), Vector3(-0.6, -0.4, 1), Vector3(-0.3, -0.6, -0.7), Vector3(0, 0.6, -0.8))}}, true)
+	var through := guard.duplicate(true)
+	through.merge({
+		"chest_turn": _turn(-30, 50, 8), "head_turn": _turn(-12, 8),
+		"arms": {
+			"R": _hand(Vector3(-0.34, 0.86, -0.42), Vector3(0.6, 0.6, -0.6), Vector3(-0.5, -0.6, 0.6), Vector3(-0.75, -0.35, -0.55)),
+			"L": _hand(Vector3(-0.46, 1.02, 0.18), Vector3(-0.6, 0.2, 1), Vector3(-0.4, -0.8, 0.3), Vector3(-0.4, 0, -1))}}, true)
+	var sunk := through.duplicate(true)
+	sunk.chest_turn = _turn(-34, 56, 9)
+	sunk.arms.R = _hand(Vector3(-0.38, 0.80, -0.34), Vector3(0.6, 0.6, -0.6), Vector3(-0.4, -0.6, 0.7), Vector3(-0.85, -0.35, -0.3))
+	return _between_poses(t * 3.0, [[0.0, guard, 1.0], [0.6, drawn, 0.6], [1.0, coiled, 1.0],
+		[1.45, landing, 1.5], [2.0, through, 0.7], [2.15, sunk, 0.6], [2.4, sunk, 1.0], [3.0, guard, 0.8], [4.0, guard, 1.0]])
+
+
 ## The player is knocked back, buckles onto the knees, then topples forward and
 ## lies face down with the gun still in hand.
 func _player_dying_pose(t: float) -> Dictionary:
@@ -862,6 +903,29 @@ func _zombie_limp_pose(t: float) -> Dictionary:
 	pose.legs.R = _placed_foot(Vector3(0.10, 0, -good.along), good.lift, _turn(0, -8), good.pitch)
 	pose.legs.L = _placed_foot(Vector3(-0.17, 0, -bad.along), bad.lift, _turn(0, 48), bad.pitch)
 	return pose
+
+
+## Struck from its left: the head and chest snap round and back, the arms fly up
+## after them, and it catches itself on a step back before hunching over again.
+func _zombie_hit_pose(t: float) -> Dictionary:
+	var standing := _zombie_idle_pose(0.0)
+	var struck := standing.duplicate(true)
+	struck.merge({
+		"hips": Vector3(0.03, -0.07, 0.10), "hips_turn": _turn(10, -14, -5),
+		"chest_turn": _turn(24, -34, -14), "head_turn": _turn(34, -58, -22),
+		"arms": {
+			"R": _hand(Vector3(0.52, 1.36, 0.02), Vector3(0.6, -1, 0.6), Vector3(0.8, 0.5, -0.4), Vector3(0, 0.6, -1)),
+			"L": _hand(Vector3(-0.34, 1.42, -0.42), Vector3(-0.8, -1, 0.2), Vector3(-0.3, 0.6, -0.8), Vector3.UP)},
+		"legs": {"R": {"at": Vector3(0.17, 0.20, 0.20), "turn": _turn(-24, -24)}, "L": _standing("L", 0.12, -0.14, 14)}}, true)
+	var reeling := standing.duplicate(true)
+	reeling.merge({
+		"hips": Vector3(0.05, -0.13, 0.14), "hips_turn": _turn(4, -18, 4),
+		"chest_turn": _turn(8, -30, 10), "head_turn": _turn(6, -44, 20),
+		"arms": {
+			"R": _hand(Vector3(0.50, 1.12, 0.16), Vector3(0.6, -0.6, 1), Vector3(0.5, -0.5, 0.3), Vector3(0.2, 0.4, -1)),
+			"L": _hand(Vector3(-0.30, 1.20, -0.46), Vector3(-0.8, -1, 0.2), Vector3(0.1, -0.2, -1), Vector3.UP)},
+		"legs": {"R": _standing("R", 0.20, 0.34, -34), "L": _standing("L", 0.12, -0.12, 14)}}, true)
+	return _between_poses(t, [[0.0, standing, 1.0], [0.14, struck, 0.6], [0.42, reeling, 0.9], [1.0, standing, 1.3], [2.0, standing, 1.0]])
 
 
 ## Two raking swipes, one with each arm.

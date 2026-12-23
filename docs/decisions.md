@@ -18,6 +18,12 @@ They are worked out for a whole map tile at once, so they do not depend on where
 
 Trees were seeded by meters from the starting place. They stayed put during a run, but the same street grew other trees when a run started at another address. `PlaceSeed` names places by their map tile instead. Moving the world's origin to a fixed point would also have worked, but far from it positions get too coarse to draw. Rounding can still tip about one tree in two thousand.
 
+## 2026-12-23: A melee weapon's feel follows from its length and weight
+
+Each weapon could have had its own wind-up time, reach, energy cost and stagger. Mark asked for length, weight and blunt or sharp, and everything else is worked out from those, so a new weapon behaves as it looks and there is little to tune. One that needs to break the pattern would need a stat of its own.
+
+A swing hits at one moment, everyone in front at once, rather than wherever the drawn weapon passes. That is the same on a slow phone as on a fast computer, and the zombie aimed at always counts first.
+
 ## 2026-12-23: Cars stand only on the street
 
 Cars could also have been put in driveways, on lawns and against trees. Kept wholly on the street, they cannot shut a door, block a sidewalk or grow a tree through the roof, and none of those need to know about cars. The cost is that a crashed car has never hit anything you can see.

@@ -54,6 +54,13 @@ func attack() -> void:
 	_play("attack", 1.0)
 
 
+## Plays the reaction to a hit, stretched to last some seconds. A new hit starts it over.
+func stagger(seconds: float) -> void:
+	_player.stop(true)
+	_player.play("hit", 0.05)
+	_player.speed_scale = _player.current_animation_length / seconds
+
+
 func _play(clip: String, pace: float) -> void:
 	if _player.assigned_animation != clip:
 		_player.play(clip, BLEND_TIME)
