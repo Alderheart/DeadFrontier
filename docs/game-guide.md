@@ -138,7 +138,7 @@ Generated files; change the script, not the output:
 | --- | --- |
 | `make_characters.gd`, with `model_sculptor.gd` | `player/player.glb`, `zombies/zombie.glb` (the man), `zombie_female.glb`, `zombie_fat.glb` and `zombie_fat_female.glb` beside it, and their `.png`. Also the textures of what the player holds, in `guns/models/` and `items/models/` |
 | `make_street_objects.gd`, with `model_sculptor.gd` | `map/street/street_objects.glb` and its `.png`: one texture for every kind, so a chunk draws all its objects at once |
-| `make_cars.gd`, with `model_sculptor.gd` | `map/street/cars.glb` and its `.png`. Bodywork is grey with half its alpha, which `car.gdshader` tints with each car's color |
+| `make_cars.gd`, with `model_sculptor.gd` | `map/street/cars.glb` and its `.png`. Bodywork is grey with half its alpha, which `car.gdshader` tints with each car's color. Also `clean_cars.glb` and its `.png`, for vehicles that work: nothing uses them yet. Their wheels are separate nodes, and `car.gdshader`'s `paint` colors them |
 | `make_furniture.gd`, with `model_sculptor.gd` | `map/houses/furniture.glb` and its `.png`. Cloth is painted pale and tinted in the game |
 | `make_textures.gd` | `map/ground/*.png`, `map/trees/*.png` and `map/plants/plants.png` |
 | `make_controls.gd` | `ui/*.png`, the sticks, sprint button, the icons of the player's bars, slots, bag, inventory panel and the minimap's frame and marks |
@@ -197,7 +197,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | Where streets, mapped sidewalks or crosswalks are drawn | `SidewalkMaker`, which lines up with all three, and `test_made_sidewalks` |
 | Something flat on the ground, or something tall | Flat things lie millimetres apart, at the heights in `MapChunk._add_roads()` and `_add_street_objects()`; give each its own or they flicker. The camera's `near` is 4 m to keep them apart, so nothing may come that close to it |
 | A kind of street object | Its class in `overture.js`, its mesh in `make_street_objects.gd`, and `KINDS`, `SOLIDS`, `REACH`, `KERB_GAP`, `WALL_GAP` and `LOW` in `street_objects.gd` |
-| A kind of car | Its mesh in `make_cars.gd`, and `KINDS` and `SOLIDS` in `cars.gd` |
+| A kind of car | Its mesh in `make_cars.gd`, broken and clean, and `KINDS` and `SOLIDS` in `cars.gd` |
 | A type of zombie, or an animation for them | [zombies.md](zombies.md) |
 | A way for zombies to walk | A pose in `make_characters.gd` and its stride in `ZombieModel.WALKS`. `test_zombie_kinds` fails if the feet skate |
 | Bones or the size of the zombie models | `PARTS` in `ragdoll.gd` |

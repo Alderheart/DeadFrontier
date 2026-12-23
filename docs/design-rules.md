@@ -35,7 +35,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - Streets, buildings, parks and water come from real map data.
 - **Never invent fences.** Draw one only where the map data has it. The same goes for traffic lights, stop signs, crosswalks and other street objects.
-- Broken-down cars stand about at random: a sedan, a pickup truck and a crashed one of each. Their colors are random, from what is common on real roads. There can be more kinds later.
+- Broken-down cars stand about at random: sedans, pickup trucks, SUVs, minivans and sports cars, and crashed sedans, pickups and SUVs. How common each kind and color is follows real roads.
+- Every kind of car also has a clean model that is not broken, to use for vehicles later.
 - **What is made up stays put.** Trees, plants, sidewalks, cars and the like are the same at a place wherever the run started and from whichever way the player comes.
 - Doors go where the map data suggests: a marked entrance, then the end of a driveway or path, then the side facing the street.
 - Sidewalks must not sit right up against the houses.
