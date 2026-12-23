@@ -77,8 +77,8 @@ jobs:
           # The public port must never serve the admin site.
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8099/api/stats)" = 404
           player=http://127.0.0.1:8099/api/players/00000000000000000000000000000000
-          curl -fsS -X PUT -d '{"health":50,"energy":40,"thirst":30,"hunger":20}' "$player"
-          curl -fsS "$player" | grep -F '"saved":{"health":50,"energy":40,"thirst":30,"hunger":20}'
+          curl -fsS -X PUT -d '{"health":{"head":10,"torso":20,"arms":0,"legs":5},"energy":40,"thirst":30,"hunger":20}' "$player"
+          curl -fsS "$player" | grep -F '"saved":{"health":{"head":10,"torso":20,"arms":0,"legs":5},"energy":40,"thirst":30,"hunger":20}'
 
       - name: Pack
         run: deploy/pack.sh "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" out
