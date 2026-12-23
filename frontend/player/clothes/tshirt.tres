@@ -6,5 +6,6 @@
 albedo_texture = ExtResource("1")
 texture_filter = 0
 roughness = 0.95
-stencil_mode = 2
-stencil_color = Color(0.25, 0.5, 0.85, 0.5)
+stencil_mode = 3
+stencil_flags = 2
+stencil_reference = 1
