@@ -31,15 +31,17 @@ Files are grouped by what they are about: `main/`, `player/`, `zombies/`, `guns/
 
 ### A run: `main.gd`
 
-Starts a run, fills chunks with zombies and handles death. It loads the tiles around the start, picks a spot on the nearest road, and waits for the first chunks. A restart reloads the scene but keeps the world already read (`_last_world`).
+Starts a run, fills chunks with zombies and handles death. It asks the backend for a game (`ServedGame`), loads the tiles around the start, picks a spot on the nearest road, and waits for the first chunks. A restart reloads the scene but keeps the world already read (`_last_world`), when the new game has the same map.
 
-Everything random comes from `run_seed`. Each chunk's zombies are seeded by the run and the chunk, so a seed replays the same run on the same map. Furniture is seeded by the run and the building, and corpses by the run and their place. Trees, made-up sidewalks, doors and rooms depend only on the place, so they are the same in every run, even one that starts at another address.
+**A game** is a world that several people can be in, though for now they do not see each other. The backend (`games.js`) picks its seed, the place positions are measured from, and which version of every map tile it uses, so everyone in it builds the same streets. Its id is in the page's address as `game`: opening that address elsewhere joins it, and reloading comes back to it. Dying or going to another place starts a new game. Without a backend the phone picks a seed by itself. See [multiplayer.md](multiplayer.md).
+
+Everything random comes from `run_seed`, which is the game's. Each chunk's zombies are seeded by the run and the chunk, so a seed replays the same run on the same map. Furniture is seeded by the run and the building, and corpses by the run and their place. Trees, made-up sidewalks, doors and rooms depend only on the place, so they are the same in every run, even one that starts at another address.
 
 ### The map
 
 | Part | Its job |
 | --- | --- |
-| `MapLoader` | Downloads tiles and their extras. Uses the backend in a browser and OpenFreeMap directly otherwise |
+| `MapLoader` | Downloads tiles and their extras, as the backend fixed them for this game. Without a backend it goes to OpenFreeMap directly, and there are no extras |
 | `VectorTile` | Decodes a tile |
 | `WorldMap` | Knows what is where: buildings, doors, roads, water, trees, fences. No nodes and no drawing |
 | `HousePlan` | Lays out one building: rooms, inner walls and stairs on each floor. The rules it follows are in `HouseRules` |
@@ -69,6 +71,7 @@ Everything random comes from `run_seed`. Each chunk's zombies are seeded by the 
 - **Dim insides:** a see-through layer lies over every building (`building_darkness.gdshader`) and fades for the one the player is in. It hides nothing, so anything that must not be seen in a closed building has to ask `Town.shows()`, from the frame it appears. `Town` does this for zombies, ragdolls and corpses.
 - **Furniture:** each chunk draws what shows of it in closed buildings, in one mesh. `Town` draws it for the building the player is in, on every floor.
 - **Placing made-up things:** meters and chunks are counted from the starting place, so a seed or a rule that uses them gives another result when a run starts elsewhere. Find candidates for a whole tile in `add_tile()` with `PlaceSeed`, then check for room when a chunk asks, once the tiles around are in. `test_same_from_any_start` compares runs from three addresses.
+- **Any order:** phones in one game can read tiles in a different order, and must still build the same world. Never let the tile read first win. When two tiles disagree, pick by something both phones know, as `_gives_way()` does, and compare in `test_same_in_any_order`. A building's id is not the same on another phone; to name one, use the map tile and its outline.
 - **Sidewalks:** made-up ones are roads like mapped ones, marked by `made`. `on_sidewalk()` covers both. They need crosswalks, so there are none without Overture data, and they end at the edge of a tile.
 - **Driveways:** made-up ones are in `roads_in()` too, with `made` set to `"driveway"`, so trees and plants keep off them. They are not streets: `on_street()`, front doors and the starting spot ignore them. Chunks draw them from `driveways_in()`, below roads and sidewalks. One that leads to a garage leaves a door clue for that garage alone. They are placed after sidewalks and street objects and make way for those, so anything new that is placed before them needs a check in `_is_clear()`.
 - **Trees:** `WorldMap.trees_in()` decides where they stand, with more of them where the tile's tree canopy is denser (`tree_density()`), and `TreeKit` decides what they look like. Their meshes are slow to make, so they are made ahead in idle frames (`prepare_tree_meshes()`).
@@ -224,7 +227,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | A type of zombie, or an animation for them | [zombies.md](zombies.md) |
 | A way for zombies to walk | A pose in `make_characters.gd` and its stride in `ZombieModel.WALKS`. `test_zombie_kinds` fails if the feet skate |
 | Bones or the size of the zombie models | `PARTS` in `ragdoll.gd` |
-| What a tile's extras hold | Both ends: `server.js`, `overture.js` or `canopy.js`, and `MapLoader` with `WorldMap.add_tile()` |
+| What a tile's extras hold, or a new extra | Both ends: `extras` where `server.js` makes `Games`, `overture.js` or `canopy.js`, and `MapLoader` with `WorldMap.add_tile()` |
 | A type of zombie's stats | `backend/zombies.json` and its `.tres` file must agree (`test_zombie_stats`). A new stat goes in `STATS` in `zombies.js`, `ZombieType` and `ZombieType.use_stats()` |
 | A gun's stats | `backend/guns.json` and its `.tres` file must agree (`test_gun_stats`). A new stat goes in `STATS` in `guns.js`, `Gun` and `Gun.use_stats()` |
 | A melee weapon's stats | `backend/melee.json` and its `.tres` file must agree (`test_melee_stats`). A new stat goes in `STATS` in `melee.js`, `MeleeWeapon` and `MeleeWeapon.use_stats()` |
@@ -238,7 +241,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 
 ## Tests
 
-`frontend/tests/run_tests.gd` plays the real game without a screen. Map tests use one saved tile of Zelienople, Pennsylvania, so they need no network. Set `game.world` to test a map you make yourself. There are no backend tests; the build only checks that it starts, keeps a player's values and serves a stat changed on the admin site.
+`frontend/tests/run_tests.gd` plays the real game without a screen. Map tests use one saved tile of Zelienople, Pennsylvania, so they need no network. Set `game.world` to test a map you make yourself. `backend/tests/` tests games: `node --test 'backend/tests/*.test.js'`. For the rest of the backend, the build only checks that it starts, keeps a player's values and serves a stat changed on the admin site.
 
 ## Known leftovers
 

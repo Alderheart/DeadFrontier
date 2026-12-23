@@ -7,6 +7,9 @@
 //   entrances       doors and single trees from Overpass, per tile
 //   players         each player's health, energy, thirst and hunger, by the id
 //                   their browser made up
+//   games           worlds players share: seed and starting place (games.js)
+//   game_tiles      which map data each game uses, by hash, for each part of a tile
+//   map_parts       that data, gzipped, once however many games use it
 //   tuned_stats     stats of weapons and zombies changed on the admin site, where
 //                   they differ from guns.json and the like (tuning.js)
 //   tuning_changes  every such change ever made
@@ -48,6 +51,13 @@ class Store {
         PRIMARY KEY (x, y)) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS players (
         id TEXT PRIMARY KEY, vitals TEXT, saved_at INTEGER) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS games (
+        id TEXT PRIMARY KEY, seed INTEGER, lat REAL, lon REAL, made_at INTEGER, seen_at INTEGER) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS game_tiles (
+        game TEXT, x INTEGER, y INTEGER, part TEXT, hash TEXT,
+        PRIMARY KEY (game, x, y, part)) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS map_parts (
+        hash TEXT PRIMARY KEY, data BLOB);
       CREATE TABLE IF NOT EXISTS tuned_stats (
         owner TEXT, stat TEXT, value TEXT,
         PRIMARY KEY (owner, stat)) WITHOUT ROWID;
@@ -75,6 +85,17 @@ class Store {
       player: this.db.prepare('SELECT vitals FROM players WHERE id = ?'),
       putPlayer: this.db.prepare('INSERT OR REPLACE INTO players VALUES (?, ?, ?)'),
       forgetPlayers: this.db.prepare('DELETE FROM players WHERE saved_at < ?'),
+      game: this.db.prepare('SELECT id, seed, lat, lon FROM games WHERE id = ?'),
+      putGame: this.db.prepare('INSERT INTO games VALUES (?, ?, ?, ?, ?, ?)'),
+      sawGame: this.db.prepare('UPDATE games SET seen_at = ? WHERE id = ?'),
+      copyGameTiles: this.db.prepare('INSERT INTO game_tiles SELECT ?, x, y, part, hash FROM game_tiles WHERE game = ?'),
+      gameTile: this.db.prepare('SELECT part, hash FROM game_tiles WHERE game = ? AND x = ? AND y = ?'),
+      putGameTile: this.db.prepare('INSERT INTO game_tiles VALUES (?, ?, ?, ?, ?)'),
+      mapPart: this.db.prepare('SELECT data FROM map_parts WHERE hash = ?'),
+      putMapPart: this.db.prepare('INSERT OR IGNORE INTO map_parts VALUES (?, ?)'),
+      forgetGames: this.db.prepare('DELETE FROM games WHERE seen_at < ?'),
+      dropGameTiles: this.db.prepare('DELETE FROM game_tiles WHERE game NOT IN (SELECT id FROM games)'),
+      dropMapParts: this.db.prepare('DELETE FROM map_parts WHERE hash NOT IN (SELECT hash FROM game_tiles WHERE hash IS NOT NULL)'),
       tunedStats: this.db.prepare('SELECT owner, stat, value FROM tuned_stats'),
       putTunedStat: this.db.prepare('INSERT OR REPLACE INTO tuned_stats VALUES (?, ?, ?)'),
       dropTunedStat: this.db.prepare('DELETE FROM tuned_stats WHERE owner = ? AND stat = ?'),
@@ -145,6 +166,70 @@ class Store {
   // Drops players not seen since a time. Returns how many.
   forgetPlayers(before) {
     return Number(this.statements.forgetPlayers.run(before).changes);
+  }
+
+  // { id, seed, lat, lon } or null.
+  game(id) {
+    const row = this.statements.game.get(id);
+    return row ? { ...row } : null;
+  }
+
+  // Adds a game, with the same map data as another one if given.
+  putGame({ id, seed, lat, lon }, mapFrom = null) {
+    this.together(() => {
+      this.statements.putGame.run(id, seed, lat, lon, Date.now(), Date.now());
+      if (mapFrom) this.statements.copyGameTiles.run(id, mapFrom);
+    });
+  }
+
+  sawGame(id) {
+    this.statements.sawGame.run(Date.now(), id);
+  }
+
+  // The hash of each part of a tile in a game, or null when it is not fixed yet.
+  gameTile(game, x, y) {
+    const rows = this.statements.gameTile.all(game, x, y);
+    return rows.length ? Object.fromEntries(rows.map((row) => [row.part, row.hash])) : null;
+  }
+
+  // `parts` is { name: hash or null }, `data` the [{ hash, data }] behind them.
+  putGameTile(game, x, y, parts, data) {
+    this.together(() => {
+      for (const part of data) this.statements.putMapPart.run(part.hash, part.data);
+      for (const [name, hash] of Object.entries(parts)) this.statements.putGameTile.run(game, x, y, name, hash);
+    });
+  }
+
+  mapPart(hash) {
+    const row = this.statements.mapPart.get(hash);
+    return row ? Buffer.from(row.data) : null;
+  }
+
+  // Drops games not seen since a time, and the map data only they used. Returns how many.
+  forgetGames(before) {
+    return this.together(() => {
+      const gone = Number(this.statements.forgetGames.run(before).changes);
+      if (gone) {
+        this.statements.dropGameTiles.run();
+        this.statements.dropMapParts.run();
+      }
+      return gone;
+    });
+  }
+
+  // Runs several writes so that all of them happen or none. A savepoint, unlike BEGIN,
+  // also works while replaceOvertureArea() is partway through its own.
+  together(writes) {
+    this.db.exec('SAVEPOINT together');
+    try {
+      const result = writes();
+      this.db.exec('RELEASE together');
+      return result;
+    } catch (error) {
+      this.db.exec('ROLLBACK TO together');
+      this.db.exec('RELEASE together');
+      throw error;
+    }
   }
 
   // { id: { stat: value } }, only what was changed on the admin site.
