@@ -5,7 +5,8 @@ extends Control
 ## TouchControls.blockers, so that pressing it does not aim or fire.
 
 const RADIUS := 40.0
-const CIRCLE := preload("res://ui/circle.svg")
+## Made by tools/make_controls.gd, RADIUS pixels across.
+const ART := preload("res://ui/sprint.png")
 const TIRED_ALPHA := 0.4
 
 ## From the bottom right corner of the screen to the middle of the button.
@@ -68,5 +69,4 @@ func _hold(finger: int) -> void:
 
 func _draw() -> void:
 	var held := _finger != -1
-	draw_texture_rect(CIRCLE, Rect2(Vector2.ZERO, size), false, Color(1, 1, 1, 0.4 if held else 0.18))
-	draw_string(get_theme_default_font(), Vector2(0, RADIUS + 5), "SPRINT", HORIZONTAL_ALIGNMENT_CENTER, size.x, 14, Color(1, 1, 1, 0.9 if held else 0.7))
+	draw_texture_rect(ART, Rect2(Vector2.ZERO, size), false, Color(1, 1, 1, 1.0 if held else TouchControls.RESTING))

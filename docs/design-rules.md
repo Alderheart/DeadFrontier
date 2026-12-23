@@ -21,6 +21,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Sidewalks are slabs that follow the sidewalk** and turn with it, not a grid laid over the map.
 - Tree leaves and trunks are textured too.
 - The player has walking, running and dying animations, and always holds a gun pose for now.
+- Trees vary in kind, height and size, and are put together from parts that can be mixed and matched.
 - The camera looks straight up the map, not along a diagonal, from a steep angle close to overhead.
 
 ## Map
@@ -29,7 +30,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Never invent fences.** Draw one only where the map data has it.
 - Doors go where the map data suggests: a marked entrance, then the end of a driveway or path, then the side facing the street.
 - Sidewalks must not sit right up against the houses.
-- Trees grow on ordinary streets as well as in parks. Use mapped trees where there are any.
+- Trees grow on ordinary streets as well as in parks. Use mapped trees where there are any. How many grow follows map data on real tree cover.
 - Houses get rooms from a set of rules drawn from real houses, written so more can be added. Stairs are objects the player walks up to reach another floor. The rules are in [`frontend/HOUSES.md`](../frontend/HOUSES.md).
 - The inside of a building stays dark until the player goes in.
 - OpenFreeMap is the base map, with Overture's details layered on top.
@@ -46,7 +47,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Bottom middle: six item slots with the health bar above them, laid out like Minecraft's. The energy bar for sprinting sits above the health bar.
 - The sprint button is on the right side.
 - Top left: the held gun's icon with its magazine, current / maximum. No card behind it.
-- Top right: the minimap, with the Admin button under it.
+- Top right: the minimap, with the Admin button under it. It marks the doors of buildings, and has N, E, S and W on its borders.
+- The touch controls are pixel art like the rest of the game, see-through but easy to make out, with icons and no text.
 - Touch controls come in styles to experiment with, switched in the admin menu. In **Two sticks**, the right thumb aims with a stick. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction.
 
 ## Size and speed

@@ -36,6 +36,9 @@ class Store {
       CREATE TABLE IF NOT EXISTS entrances (
         x INTEGER, y INTEGER, result TEXT, fetched_at INTEGER,
         PRIMARY KEY (x, y)) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS canopy (
+        x INTEGER, y INTEGER, result TEXT, fetched_at INTEGER,
+        PRIMARY KEY (x, y)) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS overture_rows (
         tx INTEGER, ty INTEGER, kind TEXT, data TEXT);
       CREATE INDEX IF NOT EXISTS overture_rows_tile ON overture_rows (tx, ty);
@@ -50,6 +53,8 @@ class Store {
       putGeocode: this.db.prepare('INSERT OR REPLACE INTO geocode VALUES (?, ?, ?)'),
       entrances: this.db.prepare('SELECT result, fetched_at FROM entrances WHERE x = ? AND y = ?'),
       putEntrances: this.db.prepare('INSERT OR REPLACE INTO entrances VALUES (?, ?, ?, ?)'),
+      canopy: this.db.prepare('SELECT result FROM canopy WHERE x = ? AND y = ?'),
+      putCanopy: this.db.prepare('INSERT OR REPLACE INTO canopy VALUES (?, ?, ?, ?)'),
       overture: this.db.prepare('SELECT kind, data FROM overture_rows WHERE tx = ? AND ty = ?'),
       area: this.db.prepare('SELECT name, release FROM overture_areas WHERE ? BETWEEN x0 AND x1 AND ? BETWEEN y0 AND y1 ORDER BY (x1 - x0) LIMIT 1'),
       areas: this.db.prepare('SELECT * FROM overture_areas ORDER BY name'),
@@ -86,6 +91,16 @@ class Store {
 
   putEntrances(x, y, result) {
     this.statements.putEntrances.run(x, y, JSON.stringify(result), Date.now());
+  }
+
+  // A tile's tree canopy grid (see canopy.js), or null.
+  canopy(x, y) {
+    const row = this.statements.canopy.get(x, y);
+    return row ? JSON.parse(row.result) : null;
+  }
+
+  putCanopy(x, y, result) {
+    this.statements.putCanopy.run(x, y, JSON.stringify(result), Date.now());
   }
 
   // The Overture area holding a tile, or null when none has been made.

@@ -39,6 +39,7 @@ Everything random comes from `run_seed`. Each chunk's zombies are seeded by the 
 | `VectorTile` | Decodes a tile |
 | `WorldMap` | Knows what is where: buildings, doors, roads, water, trees, fences. No nodes and no drawing |
 | `HousePlan` | Lays out one house: rooms, inner walls and stairs on each floor. The rules it follows are in `HouseRules` |
+| `TreeKit` | Builds trees from parts. A kind of tree is a recipe in `SPECIES`, and `MIX` says which kinds grow where |
 | `MapChunk` | Builds one 64 m square of it: meshes, colliders, navmeshes, minimap |
 | `Town` | Decides which chunks exist, reads tiles, darkens buildings, finds paths |
 | `MeshBuilder` | Merges triangles into one mesh |
@@ -51,6 +52,7 @@ Everything random comes from `run_seed`. Each chunk's zombies are seeded by the 
 - **Houses:** `WorldMap.plan_of(id)` gives a house's plan, or null when the building is one open room. `walls_of()` gives only the outer walls; `walls_on(id, level)` gives all of a floor's. Planning is slow, so it is done ahead of the player, a bit each frame. See [`frontend/HOUSES.md`](../frontend/HOUSES.md).
 - **Floors:** `level` 0 is the ground, and each one is `HousePlan.FLOOR_HEIGHT` higher. The floor is written into the mesh too (`UV.x`), and `Town` tells the shaders which one to show. The player and zombies take their height from `Town.height_at()` each step, not from gravity or by standing on colliders. An upper floor's collider is on layer 4 only, so it blocks zombies' sight and nothing else.
 - **Dark insides:** a black solid fills every building (`building_darkness.gdshader`) and fades for the one the player is in. `Town` also hides the zombies in the others.
+- **Trees:** `WorldMap.trees_in()` decides where they stand, with more of them where the tile's tree canopy is denser (`tree_density()`), and `TreeKit` decides what they look like. Their meshes are slow to make, so they are made ahead in idle frames (`prepare_tree_meshes()`).
 - **No network:** the game falls back to a small walled yard with one house, from `offline_house.txt`. Most tests run there.
 
 ### Player and guns
@@ -89,6 +91,7 @@ Generated files; change the script, not the output:
 | --- | --- |
 | `make_characters.gd`, with `model_sculptor.gd` | `models/*.glb` and their `.png` |
 | `make_textures.gd` | `textures/*.png` |
+| `make_controls.gd` | `ui/*.png`, the sticks, sprint button and tap marks |
 
 `player_model.gd` and `zombie_model.gd` play the animations. Speed is matched to the feet by `WALK_LENGTH` and `RUN_LENGTH`.
 
@@ -97,7 +100,7 @@ Generated files; change the script, not the output:
 
 ### Screen
 
-`scenes/hud.tscn` holds the gun panel, hotbar, touch sticks and messages. The minimap and admin menu are added by `main.gd`. Add anything new that can be tapped to `touch.blockers`, or a thumb on it also moves or fires. (The gun panel has its own check in `touch_controls.gd`.)
+`scenes/hud.tscn` holds the gun panel, hotbar, touch sticks and messages. The minimap and admin menu are added by `main.gd`. The minimap's compass letters are fixed because neither it nor the camera turns. Add anything new that can be tapped to `touch.blockers`, or a thumb on it also moves or fires. (The gun panel has its own check in `touch_controls.gd`.)
 
 ## Backend
 
@@ -105,6 +108,7 @@ Plain Node with no packages. Routes are listed in [`backend/README.md`](../backe
 
 - `server.js`: the routes, tiles, address lookups, and marked entrances and trees.
 - `overture.js`: runs DuckDB to cut an area out of Overture. The first visit to a new area starts this in the background, and the game goes without until it is done.
+- `canopy.js`: fetches how much of a tile is under trees. Contiguous US only; elsewhere the game uses its base tree density.
 - `store.js`: the only file that touches the database.
 
 An answer of `available: false` means "not known yet", not "nothing there".
@@ -129,10 +133,10 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | The size of the player or zombies | Scenes, `MapChunk.AGENT_RADIUS`, `DOOR_WIDTH`, `MUZZLE_HEIGHT`, `WALK_LENGTH`, `RUN_LENGTH`, and `BODY_AHEAD` and `BODY_BEHIND` in `player.gd` |
 | How houses are laid out | [`frontend/HOUSES.md`](../frontend/HOUSES.md), and `test_house_plans`. `tools/draw_houses.gd` draws plans of real houses to look at |
 | Anything placed or measured by height | The player and zombies can be upstairs, so compare heights as well as places on the map |
-| Walls or doors | `wall_pieces()` feeds the mesh, colliders and navmesh. Also `building_walls.gdshader` and `offline_house.txt` |
+| Walls or doors | `wall_pieces()` feeds the mesh, colliders and navmesh. Also `building_walls.gdshader`, `offline_house.txt`, and the door marks in `_add_minimap` (`test_minimap_doors`) |
 | The floors or stairs of a house | `HousePlan.height_at()` for the living and `solid_floors()` for dead bodies |
 | Bones or the size of the zombie model | `PARTS` in `ragdoll.gd` |
-| What a tile's extras hold | Both ends: `server.js` or `overture.js`, and `MapLoader` with `WorldMap.add_tile()` |
+| What a tile's extras hold | Both ends: `server.js`, `overture.js` or `canopy.js`, and `MapLoader` with `WorldMap.add_tile()` |
 | The map layers read | `WorldMap.LAYERS`; layers not listed are never decoded |
 | Where the player is drawn, or the camera's angle or height | `_out_of_view()` and `MIN_SPAWN_DISTANCE` in `main.gd`, `zombie_pointer.gd`, and `test_tap_to_shoot` |
 | An effect that appears mid-game | Add it to `WarmUp` in `main.tscn`, or its first use stutters |

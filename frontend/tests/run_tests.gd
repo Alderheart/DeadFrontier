@@ -16,7 +16,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_magazine", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
-			"test_models", "test_running_and_dying", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs"]:
+			"test_models", "test_running_and_dying", "test_house_plans", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -390,6 +390,63 @@ func test_real_map() -> void:
 	game.free()
 
 
+func test_trees() -> void:
+	print("Trees are built from parts, and the map's canopy sets how many grow")
+	var heights := 0.0
+	var count := 0
+	for kind: String in TreeKit.MIX:
+		for i in 40:
+			var rng := RandomNumberGenerator.new()
+			rng.seed = hash([kind, i])
+			var tree := TreeKit.grow(Vector2(i * 7.0, 3.0), kind, rng)
+			heights += tree.height
+			count += 1
+	var mean := heights / count
+	# The old trees stood 4.5 to 6.5 units tall, 5.5 on average.
+	check(mean > 5.5 * 1.2 and mean < 5.5 * 1.45, "trees are about 30%% taller than before (%.1f on average)" % mean)
+	var built_all := true
+	for species: String in TreeKit.SPECIES:
+		var trunks := MeshBuilder.new()
+		var crowns := MeshBuilder.new()
+		TreeKit.build({ "at": Vector2.ZERO, "species": species, "height": 7.0, "radius": 2.5, "seed": 5 }, trunks, crowns)
+		var top := 0.0
+		for v in crowns.vertices:
+			top = maxf(top, v.y)
+		if trunks.vertices.is_empty() or crowns.vertices.is_empty() or top < 5.0 or top > 9.0:
+			built_all = false
+			print("     %s: %d trunk and %d crown points, top at %.1f" % [species, trunks.vertices.size(), crowns.vertices.size(), top])
+	check(built_all, "every kind of tree builds a trunk and a crown of the right height")
+	var a := MeshBuilder.new()
+	var b := MeshBuilder.new()
+	var rng_a := RandomNumberGenerator.new()
+	rng_a.seed = 77
+	var rng_b := RandomNumberGenerator.new()
+	rng_b.seed = 77
+	TreeKit.build(TreeKit.grow(Vector2(4, 4), "park", rng_a), MeshBuilder.new(), a)
+	TreeKit.build(TreeKit.grow(Vector2(4, 4), "park", rng_b), MeshBuilder.new(), b)
+	check(a.vertices == b.vertices, "the same place grows the same tree")
+
+	var world := WorldMap.new(40.7945, -80.1365)
+	var at := Vector2i(WorldMap.tile_position(40.7945, -80.1365).floor())
+	var spot := Vector2.ZERO
+	check(world.canopy_at(spot) == -1.0 and world.tree_density(spot) == 1.0, "with no canopy data, the base density holds")
+	var bare := []
+	bare.resize(900)
+	bare.fill(0)
+	world._canopy[at] = { "grid": 30, "values": bare }
+	check(is_equal_approx(world.tree_density(spot), 1.0), "bare ground keeps the base density (x%.2f)" % world.tree_density(spot))
+	var leafy := []
+	leafy.resize(900)
+	leafy.fill(60)
+	world._canopy[at] = { "grid": 30, "values": leafy }
+	check(is_equal_approx(world.tree_density(spot), WorldMap.CANOPY_HIGHEST), "leafy ground grows more (x%.2f)" % world.tree_density(spot))
+	var unknown := []
+	unknown.resize(900)
+	unknown.fill(-1)
+	world._canopy[at] = { "grid": 30, "values": unknown }
+	check(world.tree_density(spot) == 1.0, "cells with no data count as unknown")
+
+
 func test_door_clues() -> void:
 	# A 10 x 8 m house (real meters) north of an east-west road.
 	var world := WorldMap.new(40.0, -80.0)
@@ -524,14 +581,20 @@ func test_outdoors() -> void:
 	var busy: Array = world._chunk_areas.keys()
 	busy.sort_custom(func(p: Vector2i, q: Vector2i) -> bool: return world.trees_in(p).size() + world.water_in(p).size() * 20 > world.trees_in(q).size() + world.water_in(q).size() * 20)
 	var worst := 0
+	var worst_meshes := 0
 	for chunk: Vector2i in busy.slice(0, 12):
+		# The game makes tree meshes ahead, in idle frames, one chunk a frame.
+		var ahead := Time.get_ticks_usec()
+		world.prepare_tree_meshes(chunk)
+		worst_meshes = maxi(worst_meshes, Time.get_ticks_usec() - ahead)
 		var timer := Time.get_ticks_usec()
 		var piece := MapChunk.new()
 		piece.build(world, chunk, town._materials, town.nav_maps)
 		worst = maxi(worst, Time.get_ticks_usec() - timer)
 		piece.release_navigation()
 		piece.free()
-	print("     slowest busy chunk built in %.1f ms" % (worst / 1000.0))
+	print("     slowest busy chunk built in %.1f ms, its trees made ahead in %.1f ms" % [worst / 1000.0, worst_meshes / 1000.0])
+	check(worst_meshes < 16000, "a chunk's trees are made within one idle frame")
 	game.free()
 
 
@@ -1515,3 +1578,44 @@ func test_ragdolls_on_stairs() -> void:
 			ragdoll.free()
 	check(houses == 4, "tried in %d houses" % houses)
 	game.free()
+
+
+func test_minimap_doors() -> void:
+	# The offline house has two doors outside and four between rooms.
+	var game := await new_game()
+	var marks := 0
+	for chunk: MapChunk in game.town.chunks.values():
+		marks += _door_marks(chunk).size()
+	check(marks == 2, "the minimap marks outside doors, not those between rooms (%d)" % marks)
+	game.free()
+
+	game = await new_game(7, await fixture_world())
+	var world: WorldMap = game.town.world
+	var doors := 0
+	var missed := 0
+	for chunk: MapChunk in game.town.chunks.values():
+		var at := _door_marks(chunk)
+		for id in world.buildings_in(chunk.chunk):
+			if world.owners[id] != chunk.chunk or not chunk.minimap_mesh:
+				continue
+			for wall in world.walls_of(id):
+				if wall.door:
+					doors += 1
+					if not at.any(func(mark: Vector2) -> bool: return mark.distance_to(wall.door_at) < 0.1):
+						missed += 1
+	check(doors > 10 and missed == 0, "every door on a real street is marked where it is (%d doors, %d missed)" % [doors, missed])
+	game.free()
+
+
+## The middle of each door drawn on a chunk's part of the minimap.
+func _door_marks(chunk: MapChunk) -> Array[Vector2]:
+	var marks: Array[Vector2] = []
+	if chunk.minimap_doors:
+		var points: PackedVector2Array = chunk.minimap_doors.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		# Two triangles each.
+		for i in range(0, points.size(), 6):
+			var box := Rect2(points[i], Vector2.ZERO)
+			for k in range(1, 6):
+				box = box.expand(points[i + k])
+			marks.append(box.get_center())
+	return marks
