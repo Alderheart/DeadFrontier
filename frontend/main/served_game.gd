@@ -51,6 +51,11 @@ func begin(place: Vector2) -> bool:
 	return true
 
 
+## Joins a game by its id alone, as the game server does. False when there is none.
+func join(wanted: String) -> bool:
+	return read(await _join(wanted))
+
+
 ## Reads the backend's answer. False when it is not a game.
 func read(found: Dictionary) -> bool:
 	if not (found.get("id") is String and found.get("seed") is float and found.get("lat") is float and found.get("lon") is float):

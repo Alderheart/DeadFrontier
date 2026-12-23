@@ -21,6 +21,8 @@ flowchart LR
   T --> MC
   T -->|chunk_built| M[main.gd<br/>runs the game]
   M --> Z[Zombies]
+  P <-->|GameLink| GS[Game server<br/>one for each game]
+  BE -->|starts| GS
   T -->|find_path| Z
   P[Player] -->|hear| Z
 ```
@@ -33,9 +35,22 @@ Files are grouped by what they are about: `main/`, `player/`, `zombies/`, `guns/
 
 Starts a run, fills chunks with zombies and handles death. It asks the backend for a game (`ServedGame`), loads the tiles around the start, picks a spot on the nearest road, and waits for the first chunks. A restart reloads the scene but keeps the world already read (`_last_world`), when the new game has the same map.
 
-**A game** is a world that several people can be in, though for now they do not see each other. The backend (`games.js`) picks its seed, the place positions are measured from, and which version of every map tile it uses, so everyone in it builds the same streets. Its id is in the page's address as `game`: opening that address elsewhere joins it, and reloading comes back to it. Dying or going to another place starts a new game. Without a backend the phone picks a seed by itself. See [multiplayer.md](multiplayer.md).
+**A game** is a world that several people can be in. The backend (`games.js`) picks its seed, the place positions are measured from, and which version of every map tile it uses, so everyone in it builds the same streets. Its id is in the page's address as `game`: opening that address elsewhere joins it, and reloading comes back to it. Dying or going to another place starts a new game. Without a backend the phone picks a seed by itself. See [multiplayer.md](multiplayer.md).
 
 Everything random comes from `run_seed`, which is the game's. Each chunk's zombies are seeded by the run and the chunk, so a seed replays the same run on the same map. Furniture is seeded by the run and the building, and corpses by the run and their place. Trees, made-up sidewalks, doors and rooms depend only on the place, so they are the same in every run, even one that starts at another address.
+
+### Playing together: `online/`
+
+Everyone in a game sees the others walk. The rest is still each phone's own: zombies, shots, items and health. [multiplayer.md](multiplayer.md) says what moves next.
+
+- **The game server** is this same project without a screen (`server.tscn`, `GameServer`), in one process for each game. The backend starts it when the first phone connects (`rooms.js`), and it ends itself a minute after the last one leaves. It builds the same streets, around every player: `Town.followed` holds them, while `Town.player` is the one whose screen it is and is empty on the server.
+- **Moving:** the phone moves its own player at once and tells the server, which refuses what is too fast or goes through a wall and puts the player back. If you make players faster, raise `GameServer.MAX_SPEED`. If you change what stops a player, change `GameServer.SOLID`.
+- **Seeing others:** `OtherPlayer` shows them 0.15 s late, which hides uneven connections. A new thing to wear, hold or do shows on others only when it is in `look_of()` or `Wire.Pose`.
+- **Builds:** only phones and servers of the same build play together, as another build may have other walls. `export_web.sh` writes which one it is into `online/build.txt`.
+- **Alone:** without a connection the game plays on, and `GameLink` keeps trying.
+- **On a browser**, a socket can open between two steps, before `poll()`. Do not wait to see its state change.
+
+To try it on one computer: `frontend/tools/export_web.sh`, then run the backend with `GAME_SERVER="<path>/frontend/build/server/DeadFrontierServer.x86_64 --headless"`, and open the same address, with its `game`, in two windows.
 
 ### The map
 

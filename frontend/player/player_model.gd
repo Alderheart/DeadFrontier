@@ -77,6 +77,9 @@ const LOOKS := {
 ## Which of BODIES the player is. Kept in the settings, and across runs.
 static var body := _saved_body()
 
+## Who this one is, for the model of another player. Empty for the player's own.
+var shown_body := ""
+
 ## In world space.
 var velocity := Vector3.ZERO
 ## Between these speeds the walk turns into the run. The parent sets both.
@@ -308,11 +311,25 @@ func _show_swing() -> void:
 ## Shows an item in the player's hand, and holds the arms to suit it. Null is
 ## empty hands.
 func hold(item: Item) -> void:
-	_grip = "gun" if item is Gun else "melee" if item is MeleeWeapon else "empty"
+	hold_kind(kind_of(item), size_of(item))
+
+
+static func kind_of(item: Item) -> String:
+	return "gun" if item is Gun else "melee" if item is MeleeWeapon else "empty"
+
+
+## How many times as large as the model a pistol is drawn.
+static func size_of(item: Item) -> float:
+	return item.real_length() / PISTOL_LENGTH if item is Gun and item.type == "pistol" else 1.0
+
+
+## The same by what kind of thing it is, "gun", "melee" or "empty", and its size.
+func hold_kind(kind: String, size := 1.0) -> void:
+	_grip = kind
 	_pistol.visible = _grip == "gun"
 	_hammer.visible = _grip == "melee"
-	if item is Gun and item.type == "pistol":
-		_size_pistol(item.real_length() / PISTOL_LENGTH)
+	if kind == "gun":
+		_size_pistol(size)
 
 
 ## Makes the pistol this many times as large, around the hand that holds it. It moves
@@ -352,9 +369,17 @@ static func _saved_body() -> String:
 	return id if id is String and BODIES.has(id) else "man"
 
 
+## Turns the model of another player into one of BODIES.
+func show_as(id: String) -> void:
+	if id != shown_body:
+		shown_body = id
+		_dress()
+
+
 func _dress() -> void:
+	var who := shown_body if BODIES.has(shown_body) else body
 	for id: String in BODIES:
-		_mesh(BODIES[id].mesh).visible = id == body
+		_mesh(BODIES[id].mesh).visible = id == who
 	for slot: String in LOOKS:
 		var worn: Dictionary = _outfit.get(slot, {})
 		var look: String = worn.get("look", "")
@@ -365,7 +390,10 @@ func _dress() -> void:
 			# A jacket hides what is under it, so there is no need to draw both.
 			mesh.visible = id == look and not (slot == "shirt" and _outfit.has("jacket"))
 			if mesh.visible:
-				var cloth: StandardMaterial3D = mesh.get_active_material(0)
+				if mesh.get_surface_override_material(0) == null:
+					# Its own, or everyone would wear the color of whoever dressed last.
+					mesh.set_surface_override_material(0, mesh.get_active_material(0).duplicate())
+				var cloth: StandardMaterial3D = mesh.get_surface_override_material(0)
 				cloth.albedo_color = worn.get("tint", Color.WHITE)
 	_mesh("Boots").visible = _outfit.has("pants")
 
