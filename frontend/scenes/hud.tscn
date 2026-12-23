@@ -34,9 +34,9 @@ mouse_filter = 2
 script = ExtResource("3")
 
 [node name="GunPanel" type="PanelContainer" parent="."]
-offset_left = 16.0
+offset_left = 176.0
 offset_top = 14.0
-offset_right = 230.0
+offset_right = 390.0
 offset_bottom = 94.0
 mouse_filter = 2
 theme_override_styles/panel = SubResource("panel")

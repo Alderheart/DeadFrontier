@@ -158,7 +158,7 @@ func test_sprint() -> void:
 	game.touch._set_touch_mode(true)
 	var screen := game.get_viewport().get_visible_rect()
 	check(screen.encloses(button.get_global_rect()), "the button is on screen")
-	for other: Control in [game.admin.open_button, game.hud.get_node("Minimap"), bars]:
+	for other: Control in [game.admin.open_button, game.hud.get_node("Minimap"), game.hud.gun_panel, bars]:
 		check(not button.get_global_rect().intersects(other.get_global_rect()), "and clear of %s" % other.name)
 	game.touch.enabled = false
 	check(not button.is_visible_in_tree(), "it goes away with the sticks")
@@ -1395,8 +1395,11 @@ func test_admin_menu() -> void:
 	var minimap: Minimap = game.hud.get_node("Minimap")
 	var screen := Rect2(Vector2.ZERO, game.hud.get_viewport().get_visible_rect().size)
 	var map_rect := minimap.get_global_rect()
-	check(screen.encloses(map_rect) and map_rect.end.x > screen.size.x - 30.0 and map_rect.position.y < 30.0, "the minimap is in the top right")
-	check(not map_rect.intersects(admin.open_button.get_global_rect()) and admin.open_button.get_global_rect().position.y > map_rect.end.y, "the Admin button sits under it")
+	check(screen.encloses(map_rect) and map_rect.position.x < 30.0 and map_rect.position.y < 30.0, "the minimap is in the top left")
+	var gun_rect: Rect2 = game.hud.gun_panel.get_global_rect()
+	check(gun_rect.position.x >= map_rect.end.x and gun_rect.position.x < map_rect.end.x + 20.0 and gun_rect.position.y < 30.0, "with the gun panel just right of it")
+	var button_rect := admin.open_button.get_global_rect()
+	check(screen.encloses(button_rect) and button_rect.end.x > screen.size.x - 30.0 and button_rect.position.y < 30.0, "the Admin button is in the top right")
 	check(game.town.chunks.values().any(func(c: MapChunk) -> bool: return c.minimap_mesh != null), "chunks bring their minimap drawing")
 	var key := InputEventKey.new()
 	key.physical_keycode = KEY_QUOTELEFT

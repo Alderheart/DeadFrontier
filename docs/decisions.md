@@ -4,6 +4,10 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: The minimap is textured by a shader, not from pictures
+
+The map streams in and never ends, so it cannot be drawn ahead of time. Laying the game's own ground textures on it would not work either: one minimap pixel covers 2 m, so they turn to noise. Instead the map is drawn flat at one pixel per 2 m, and a shader gives each pixel its texture, outline and shadow by what is there and what is beside it. It moves in whole pixels, because edges would shimmer otherwise.
+
 ## 2026-12-23: Made-up sidewalks grow out from crosswalks
 
 Many crosswalks led nowhere, because the map often lacks the sidewalks beside them. The simple fix, a sidewalk along both sides of every street, would pave lanes that have none in real life. So a sidewalk starts at a crosswalk and follows the street up to 130 real meters, or until it meets a mapped one. It bends towards the kerb past a wall that is too close, and stops where nothing fits. Streets without a crosswalk get none.
@@ -76,7 +80,7 @@ Canopy only raises the base chances and never lowers them, because density felt 
 
 To draw the player on the right half, the camera could move aside instead. Then walking north would drift sideways on screen, and tree crowns and walls would hide different things. So the camera stays above the player and only the projection is off-centre. The cost is that tall things at the far left edge lean more.
 
-Taps on the minimap still shoot in this style, because it covers ground close to the player.
+Taps on the minimap still shoot in this style, because it covers ground close to the player. (Since 2026-12-23 the minimap is in the top left, so a first finger there starts the moving stick, as anywhere on the left half.)
 
 ## 2026-12-22: No code graph for now
 
