@@ -95,7 +95,10 @@ Generated files; change the script, not the output:
 | `make_textures.gd` | `textures/*.png` |
 | `make_controls.gd` | `ui/*.png`, the sticks, sprint button and tap marks |
 
-`player_model.gd` and `zombie_model.gd` play the animations. Walking speed is matched to the feet by `WALK_LENGTH`.
+`player_model.gd` and `zombie_model.gd` play the animations. Speed is matched to the feet by `WALK_LENGTH` and `RUN_LENGTH`.
+
+- **The player** blends from the walk into the run between walking and sprinting speed, which `player.gd` hands to the model. On the run the gun is held at the chest and comes up to shoot.
+- **The player's death** is an animation, not a ragdoll. `Player._way_to_fall()` turns the body to where it fits between walls and gives the slope of the stairs it lies on. The restart screen waits for `PlayerModel.DYING_TIME`; the R key does not.
 
 ### Screen
 
@@ -130,7 +133,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | --- | --- |
 | How zombies move or their states | `_empty()` in `main.gd`, zombie colours in `minimap.gd`, `zombie_model.gd` (stride), `Town.find_path()`, and `test_zombies_idle_until_close`, `test_hearing`, `test_zombies_fill_the_map`, `test_stairs` |
 | Something solid on the map | Three places: its collider, its hole in the navmesh (`_add_navigation`), and `WorldMap.is_open()`, so nothing spawns in it. Usually `_add_minimap` and `_room_for_tree()` too |
-| The size of the player or zombies | Scenes, `MapChunk.AGENT_RADIUS`, `DOOR_WIDTH`, `MUZZLE_HEIGHT`, `WALK_LENGTH` |
+| The size of the player or zombies | Scenes, `MapChunk.AGENT_RADIUS`, `DOOR_WIDTH`, `MUZZLE_HEIGHT`, `WALK_LENGTH`, `RUN_LENGTH`, and `BODY_AHEAD` and `BODY_BEHIND` in `player.gd` |
 | How houses are laid out | [`frontend/HOUSES.md`](../frontend/HOUSES.md), and `test_house_plans`. `tools/draw_houses.gd` draws plans of real houses to look at |
 | Anything placed or measured by height | The player and zombies can be upstairs, so compare heights as well as places on the map |
 | Walls or doors | `wall_pieces()` feeds the mesh, colliders and navmesh. Also `building_walls.gdshader`, `offline_house.txt`, and the door marks in `_add_minimap` (`test_minimap_doors`) |

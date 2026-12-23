@@ -20,6 +20,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Ground textures tile without showing it.** Tiles blend into each other and are turned all four ways to hide the repeat.
 - **Sidewalks are slabs that follow the sidewalk** and turn with it, not a grid laid over the map.
 - Tree leaves and trunks are textured too.
+- The player has walking, running and dying animations, and always holds a gun pose for now.
 - Trees vary in kind, height and size, and are put together from parts that can be mixed and matched.
 - The camera looks straight up the map, not along a diagonal, from a steep angle close to overhead.
 
@@ -78,5 +79,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Shops and other big buildings stay one open room for now. Mark asked for houses first.
 - Areas you leave are emptied of zombies and filled again when you return.
 - The pick-one-of-three upgrades went when waves did. They could come back in another form.
+- The restart screen appears 1.3 seconds after the player dies, once the body is down. R restarts at once.
+- Sprinting pulls the gun in to the chest until the player shoots.
 - Bodies stay for 20 seconds and then sink away, with at most 20 lying about.
 - "Clear zombies" in the Admin menu leaves no bodies.
