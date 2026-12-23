@@ -6,6 +6,7 @@
     "damage": 18,
     "magazine_size": 7,
     "power": 3,
+    "accuracy": 6,
     "ammo_type": ".45"
   },
   {
@@ -15,6 +16,7 @@
     "damage": 12,
     "magazine_size": 15,
     "power": 2,
+    "accuracy": 7,
     "ammo_type": "9mm"
   }
 ]

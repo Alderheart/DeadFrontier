@@ -392,6 +392,8 @@ func shoot() -> void:
 	var uphill := _zombie_on_stairs()
 	if uphill:
 		to = from + (uphill.global_position + Vector3.UP * MUZZLE_HEIGHT - from).normalized() * RANGE
+	# Only sideways: up or down would not show from above.
+	to = from + (to - from).rotated(Vector3.UP, gun.stray())
 	var query := PhysicsRayQueryParameters3D.create(from, to, HIT_MASK)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	if hit:
