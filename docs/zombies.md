@@ -27,7 +27,7 @@ If it has the same skeleton, it gets all the animations for free: only its body 
 
 1. **Body:** in `frontend/tools/make_characters.gd`, copy `_zombie_female()` as a start, and call the new function from `_init()`. End it with `_save(name, s, _zombie_animations())`. Many zombies are on a phone's screen at once, so stay near the present 850 to 1,050 triangles and one 128 × 256 texture.
 2. **Files:** run the script, then the import, as its header says. Give the model a material like `zombie_female.tres`, and point to it from the `.glb.import` file as `zombie_female.glb.import` does.
-3. **Stats:** a `.tres` file in `frontend/zombies/types/` and an entry with the same `id` in `backend/zombies.json`. `share` is how often it turns up. It then appears on the admin site by itself.
+3. **Stats:** a `.tres` file in `frontend/zombies/types/` and an entry with the same `id` in `backend/zombies.json`. `share` is how often it turns up. It then appears on the admin site by itself, and `frontend/tools/draw_zombies.gd` makes its picture there.
 4. **Code:** add it to `Kind` and `TYPES` in `zombie.gd`, and to `BODIES` and `HEIGHTS` in `zombie_model.gd`.
 5. **Test:** add how many hits it takes to `test_zombie_kinds`.
 
