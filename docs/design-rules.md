@@ -8,7 +8,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - It is played in a browser and is made for phones first. Computers get WASD and the mouse. The game works out which one it is on.
 - Landscape only.
-- It will be multiplayer. For now it is for one player; what has to change is in [multiplayer.md](multiplayer.md).
+- It will be multiplayer: small groups first, one big world later. It is moved to the backend one whole system at a time; [multiplayer.md](multiplayer.md) says how far it is.
 - Not like Vampire Survivors: zombies do not stream towards you. They stand idle until they notice you.
 - No waves, no zombies-left count and no kill count.
 - Walking takes a brief moment to get up to speed and to stop, short enough not to feel clunky. The player can sprint while energy lasts.
@@ -58,7 +58,9 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - They look like decaying humans, not green monsters. There are men and women, each with a model of their own, and women have less health.
 - There are fat zombies too, a man and a woman, each with more health than the standard one.
+- **There are muscular zombies, a man and a woman. They are the strongest and fastest by far.** No other zombie may outrun them, even one that runs.
 - There are three ways of walking, and each zombie gets one at random.
+- **Some zombies run at the player**, by chance. Every type has a running animation.
 - The animations zombies have are written down in [zombies.md](zombies.md), so that a new type gets them all. Keep it up to date.
 - **Dead zombies lie about as decoration**, placed from the run's seed: three ways of lying, and two of sitting against a wall. A few of them get up, by chance, with an animation. Until then nothing gives them away, least of all the minimap.
 - The backend holds each type's stats, as it does the guns'.
@@ -93,22 +95,29 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - **Top middle: four narrow bars, for health, energy, thirst and hunger.** The backend keeps track of all four.
 - Bottom middle: the hotbar. Two weapon slots, one above the other; to their right two slots called **Hands**, for things that are **not** weapons; to the right of those a bag, drawn without a background, that opens the inventory.
-- The inventory is laid out like Tarkov's, and has no background. Tabs at the top: Inventory and Health. On the left a grey, placeholder human body.
+- The inventory is laid out like Tarkov's, and has no background. Tabs at the top: Inventory and Health. The body is an outline in Tarkov's style, not a filled grey figure. Below it are energy, thirst and hunger, as an icon with the number left of the most, not as bars.
 - **The player is a man or a woman, and what is worn shows on the body.** With nothing on, he is in underwear and she in a bra and shorts.
 - Jeans come in any shade from light blue through blue to black, cargo pants in dark green, gray and black, and T-shirts in any color.
+- **Health is kept for each part of the body**, each with a bar of its own: head 25, arms 30, torso 50 and legs 35, 140 in all. The two arms count as one part, and so do the legs.
+- **A zombie's hit lands on the head 10% of the time, the arms 35%, the torso 40% and the legs 15%.** When the head or torso has nothing left, the player dies at once.
 - There are slots to wear a backpack, a vest, a jacket, a shirt and pants. **All room to carry things comes from what is worn**; there is no bag of its own.
-- **Pockets do not connect.** Jeans have two pockets of 2x2 and cargo pants four, and nothing can lie across two of them. T-shirts have no room.
+- **Pockets do not connect.** Jeans have two pockets of 2x2, side by side. Cargo pants have four, laid out in a square. Nothing can lie across two of them. **Shirts never have room.**
+- **A new run starts in only a T-shirt and jeans**: no backpack and no jacket.
+- **Do not add gear Mark has not asked for.** There are a backpack, a vest, a T-shirt, jeans and cargo pants. The jacket slot is empty until he asks for a jacket.
 - **Jeans and cargo pants take 3% off the damage the player gets, and a T-shirt 1%.** The backend holds these numbers.
 - Each piece has a color of its own: jeans from light blue through blue to black, cargo pants a shade of dark green, gray or black, and T-shirts any color.
+- The slots in the inventory are 15% smaller than they first were; those looked too big.
 - Tapping a thing in the inventory turns it.
 - Pistols take 2x2 cells of that room, and the hammer 1x3.
 - The sprint button is on the right side.
 - Top left: the minimap. It shows a zombie only once the player has encountered it. It marks the doors of buildings, and has N, E, S and W on its borders. It is textured pixel art, to match the touch controls.
 - Right of the minimap: the held gun's icon with its magazine, current / maximum. No card behind it.
-- Top right: the Admin button.
+- **Just under the minimap: a gear button that opens the settings.** There is no Admin button.
+- **The settings are a sidebar along the right edge of the screen, not a window in the middle.** It lists settings, some of them placeholders for now, and has an Admin tab. Admin opens a second sidebar to the right of the first, with categories such as Items.
+- Every menu must be easy to close with a thumb.
 - The touch controls are pixel art like the rest of the game, see-through but easy to make out, with icons and no text.
 - The admin menu can give the player any item in the game.
-- Touch controls come in styles to experiment with, switched in the admin menu. In **Two sticks**, the right thumb aims with a stick that has two tiers: pushing it aims without firing, and only a push all the way fires. A thin red band in its art shows where. While it aims without firing, a line shows where the player is aiming: solid, thin and turning smoothly with the stick. Aim assist stays, and the line shows what it picked. It is about a third bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction. Nothing is drawn for the taps: no hint, and no mark under the finger.
+- Touch controls come in styles to experiment with, switched in the settings. In **Two sticks**, the right thumb aims with a stick that has two tiers: pushing it aims without firing, and only a push all the way fires. A thin red band in its art shows where. While it aims without firing, a line shows where the player is aiming: solid, thin and turning smoothly with the stick. Aim assist stays, and the line shows what it picked. It is about a third bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction. Nothing is drawn for the taps: no hint, and no mark under the finger.
 
 ## Admin site
 
@@ -154,10 +163,12 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Inside a building, only the floor the player is on is shown.
 - From outside, no building is taller than the three floors that can be climbed inside, even where the real one is. Parts of a house that have only a ground floor stay low.
 - A female zombie has 18 health and a male 35. She is also drawn 6% shorter.
-- A fat male has 70 health and a fat female 45: four and three hits from the M1911. One zombie in five is fat. They are as fast as the others.
+- A fat male has 70 health and a fat female 45: four and three hits from the M1911. About one zombie in five is fat. They are as fast as the others.
+- One zombie in 26 is muscular. The man has 140 health and the woman 100: eight and six hits from the M1911. They hit for 42 and 36, so one hit to the head or two to the torso kill, and wind up about as fast as a standard zombie. They always run, at 7.0 and 7.4 m/s, so a player who walks (5.4) is caught and one who sprints (8.6) gets away. They walk at 4.0.
+- 15% of standard zombies run, at about 4.7 m/s, and 8% of fat ones, at about 3.9. Whether one does shows only once it is after the player: to a noise they all walk.
 - The player starts with the Bobcat. It kills a male zombie in four hits and a female in two. The M1911 takes two and one. The Glock 19 takes three and two, and a full one kills the most before reloading. Ammo type does nothing yet.
 - Zombies hear the Bobcat from 18 m, and the other two from 25 m, because a .22 is quieter.
-- Accuracy goes from 1 to 10 and sets how far a shot can stray to either side of the aim; at 10 it never does. The Bobcat has 5, for its short barrel, the M1911 6 and the Glock 19 7: none misses up close. Moving, sprinting and firing fast do not change it.
+- Accuracy goes from 1 to 10 and sets how far a shot can stray to either side of the aim; at 10 it never does. Mark had misses made 10% stronger, by how far shots stray and not by the guns' numbers. The Bobcat has 5, for its short barrel, the M1911 6 and the Glock 19 7: none misses up close. Moving, sprinting and firing fast do not change it.
 - A swing is started the way a shot is, in both touch styles, and holding on swings again after each recovery. Once the strike starts, the player cannot turn until it is over, and the player walks slowly throughout.
 - Energy does not refill during swings. A player who runs out must rest before swinging or sprinting again.
 - Thirst and hunger run down with time, a full bar in 25 and 40 minutes. For now nothing happens when they are empty, and there is nothing to eat or drink.
@@ -167,16 +178,16 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Guns stagger zombies only to break off an attack, for a moment.
 - Any hit breaks off a zombie's attack until its claws land: a shot as well as a blow. Its strike misses a player who has stepped back or aside, or is behind a wall.
 - A staggered player is pushed back, loses the swing, and cannot attack, reload or sprint until it is over. For 0.7 seconds after that, more hits hurt but do not stagger, so that a crowd cannot hold the player for good.
-- Damage, attack time and stagger: woman 8, 0.9 s, 0.25 s; man 13, 1.2 s, 0.35 s; fat woman 18, 1.5 s, 0.5 s; fat man 26, 1.9 s, 0.65 s. Slower is only about the attack: they all walk as fast as before.
+- Damage, attack time and stagger: woman 8, 0.9 s, 0.25 s; man 13, 1.2 s, 0.35 s; fat woman 18, 1.5 s, 0.5 s; fat man 26, 1.9 s, 0.65 s. Slower is only about the attack: they walk as fast as before.
 - A melee weapon's power is on the guns' scale, and also sets how far a zombie that lives is pushed. The hammer's is 3.3, which keeps it as it was.
 - The hammer does 20 damage: two hits for a male zombie, one for a female. Blunt weapons stagger for longer; sharp ones can hit three zombies a swing instead of two.
 - An item given in the admin menu is worn or goes in the hotbar if a slot for it is free, or else in the first room there is. A weapon that gets a slot is taken in hand. When all is full, nothing is given.
-- A new run starts wearing a backpack, jacket, T-shirt and jeans. Protection of what is worn adds up, so that is 4%. Other gear protects from nothing yet. How much room each gives, and how much each takes when carried, are our numbers.
+- Protection of what is worn adds up, so a new run starts with 4%. The backpack and vest protect from nothing, and come only from the admin menu. That they hold 5x5 and 4x2 cells, and how much each takes when carried, are our numbers.
 - **Gear that is taken off keeps what is in it.** Its things cannot be reached until it is worn again. It can be carried in the hands or in other gear, but nothing goes inside itself.
-- The four pockets of cargo pants stand in one row, because two rows do not fit on a phone.
 - The inventory pauses the game, and dims it so that the slots can be read. Dropping one thing on another swaps them, and if the other is too big for the place left, it goes where there is room. A thing cannot be dropped on two others at once.
 - A long thing turns by itself while dragged over a place where it only fits that way. In a slot, size and turning do not matter.
-- The Health tab shows the body, redder the more hurt the player is, and the four bars with numbers. There are no injuries.
+- Arms and legs with nothing left do no harm yet. They are not hit any more, and the other parts get hit instead, in the same proportions. Damage beyond what a part has left is lost.
+- Each part of the outline goes from pale through yellow to red as it is hurt, and dark when nothing is left. The health bar at the top of the screen shows all parts together, out of 140. It empties at once when the player dies.
 - Picking an empty slot leaves the hands empty. There is no way yet to throw anything away.
 - Changing guns breaks off a reload. An empty gun reloads by itself when taken in hand.
 - Shops, offices, schools, churches and blocks of flats get rooms too, because most buildings downtown are not houses and stood empty. Sheds and garages stay one space.
@@ -188,6 +199,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Turning right round takes about a fifth of a second, and less while shooting. The speed is Mark's, under [Size and speed](#size-and-speed). A shot goes where the player aims at once, even if the body is still turning.
 - Sprinting pulls the gun in to the chest until the player shoots.
 - Bodies stay for 20 seconds and then sink away, with at most 20 lying about.
+- The settings pause the game, as the inventory does, and the player is drawn in the middle of what the sidebars leave free. A tap on the game closes them.
 - "Clear zombies" in the Admin menu leaves no bodies.
 - Blood is red, and stays on the ground for 14 seconds. The pool under a body stays as long as the body. A shot sprays out of the zombie's back. A blunt blow bursts wide and coarse, and a sharp one throws a fine arc along the swing. A death spatters all the way round.
 - Blood nearly stands still for the moment a melee blow lands, along with the swing. The player does not bleed.

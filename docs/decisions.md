@@ -4,6 +4,16 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: Each game keeps its own version of the map
+
+Everyone in a game must have the same walls, but map data changes: Overture's part of a new area arrives half a minute after the first visitor, and tiles are renewed monthly. The server could have sent finished streets, which would mean building them there and sending far more. Instead it remembers, for each game, a hash of each part of every tile someone asked for, and serves parts by hash. A part is stored once for all games that use it, and since what is at a hash never changes, browsers keep it without asking again. The cost is that the first game in a new area goes without Overture's data to its end.
+
+Phones no longer play on with half a tile. If a part does not arrive, they ask again.
+
+## 2026-12-23: Small groups first, one world later
+
+Mark chose this for multiplayer. Groups suit short runs that end in death, and one server can carry them. So a game has an id of its own and players are kept apart from it, to leave room for one lasting world.
+
 ## 2026-12-23: Hospitals and clinics come from health registers, matched to buildings ahead of time
 
 The map leaves most buildings in Chicago and Raleigh without a use, so Mark suggested lists of addresses from elsewhere. We use three public domain ones: Medicare's hospitals, the federal health centers, and the national provider register for other clinics. The well-known hospital list with coordinates, HIFLD, was taken offline in 2025.

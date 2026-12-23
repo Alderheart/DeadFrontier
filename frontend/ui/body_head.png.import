@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://eokjp04u3m7v"
-path="res://.godot/imported/jacket.png-bfe1087dc69f772a1b6c9ba09c53c86b.ctex"
+uid="uid://bjxovb1yxv17w"
+path="res://.godot/imported/body_head.png-2622ac8d8893cf7771b8ffbadd23875e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://gear/jacket.png"
-dest_files=["res://.godot/imported/jacket.png-bfe1087dc69f772a1b6c9ba09c53c86b.ctex"]
+source_file="res://ui/body_head.png"
+dest_files=["res://.godot/imported/body_head.png-2622ac8d8893cf7771b8ffbadd23875e.ctex"]
 
 [params]
 

@@ -475,6 +475,9 @@ func _gives_way(id: int, at: Vector2i) -> bool:
 ## around it have been read. Its id stays, as the others must keep theirs.
 func _drop_building(id: int) -> void:
 	_traced.erase(id)
+	for driveway in driveways_near(bounds[id].grow(DrivewayMaker.LONGEST)):
+		if driveway.house == id:
+			_drop_driveway(driveway)
 	for chunk in chunks_in(bounds[id]):
 		var kept := PackedInt32Array()
 		for other in _chunk_buildings[chunk]:
@@ -508,11 +511,14 @@ func _keep_sidewalks_out(outline: PackedVector2Array, rect: Rect2) -> void:
 ## of its own tile are made later, so this is one from the next tile.
 func _keep_driveways_out(outline: PackedVector2Array, rect: Rect2) -> void:
 	for driveway in driveways_near(rect):
-		if Geometry2D.intersect_polygons(driveway.outline, outline).is_empty():
-			continue
-		for chunk in chunks_in(driveway.bounds):
-			_chunk_driveways[chunk].erase(driveway)
-			_chunk_roads[chunk] = roads_in(chunk).filter(func(road: Dictionary) -> bool: return road.get("house", -1) != driveway.house)
+		if not Geometry2D.intersect_polygons(driveway.outline, outline).is_empty():
+			_drop_driveway(driveway)
+
+
+func _drop_driveway(driveway: Dictionary) -> void:
+	for chunk in chunks_in(driveway.bounds):
+		_chunk_driveways[chunk].erase(driveway)
+		_chunk_roads[chunk] = roads_in(chunk).filter(func(road: Dictionary) -> bool: return road.get("house", -1) != driveway.house)
 
 
 ## Adds a made-up driveway, unless a building of a tile read before is in its way.

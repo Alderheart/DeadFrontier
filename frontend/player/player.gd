@@ -5,7 +5,7 @@ signal health_changed(health: float, max_health: float)
 signal died
 
 ## What a new run starts out wearing.
-const OUTFIT: Array[Gear] = [preload("res://gear/backpack.tres"), preload("res://gear/jacket.tres"), preload("res://gear/tshirt.tres"), preload("res://gear/jeans.tres")]
+const OUTFIT: Array[Gear] = [preload("res://gear/tshirt.tres"), preload("res://gear/jeans.tres")]
 ## Seconds to get most of the way (63%) to a new speed, and to a stop. Kept short:
 ## enough to give the body some weight without making the controls feel slow.
 const START_TIME := 0.06
@@ -67,7 +67,6 @@ const STEADY_TIME := 0.7
 ## all are best when full: at 0 thirst the player is parched.
 const VITALS: Array[String] = ["health", "energy", "thirst", "hunger"]
 
-@export var max_health := 100.0
 @export var speed := 5.4
 ## Sprinting multiplies the speed by this.
 @export var sprint_boost := 1.6
@@ -109,7 +108,18 @@ var stick_firing := false
 var held_tap := Vector2.INF
 ## Says how high the player stands indoors, on stairs and upper floors.
 var town: Town
-var health := 0.0
+var body := BodyHealth.new()
+## The health of all parts together. Setting it gives each part its share.
+var health: float:
+	get:
+		return body.total()
+	set(value):
+		body.share_out(value)
+var max_health: float:
+	get:
+		return body.most_in_all()
+	set(value):
+		body.resize(value)
 var belongings := Belongings.new()
 ## What is in each slot, or null: weapons, hands and then what is worn.
 var items: Array[Item]:
@@ -160,6 +170,7 @@ func _ready() -> void:
 	put_item(0, gun)
 	for gear in OUTFIT:
 		belongings.add(_new_item(gear))
+	model.wear(belongings.outfit())
 	hold(0)
 	for i in TRAIL_COUNT:
 		var trail := BulletTrail.new()
@@ -563,10 +574,13 @@ func _zombie_on_stairs() -> Zombie:
 	return best
 
 
-func take_damage(amount: float) -> void:
+## A hit lands on a part of the body by chance, or on the one given.
+func take_damage(amount: float, part := "") -> void:
 	if health <= 0.0 or AdminMenu.invincible:
 		return
-	health = maxf(health - amount * (1.0 - belongings.protection() / 100.0), 0.0)
+	if part.is_empty():
+		part = body.pick_part()
+	body.hurt(part, amount * (1.0 - belongings.protection() / 100.0))
 	health_changed.emit(health, max_health)
 	if health == 0.0:
 		set_physics_process(false)
@@ -651,8 +665,11 @@ func _ground_along(way: Vector3, reach: float) -> Vector3:
 ## Takes the backend's maximums and rates, and then the values saved there. Whatever
 ## is missing stays as it is or starts full, and so does everything after a death.
 func use_vitals(rules: Dictionary, saved: Dictionary) -> void:
-	var alive: bool = saved.get("health", 0.0) > 0.0
-	for id in VITALS:
+	body.use_rules(rules.get("health", {}))
+	body.restore(saved.get("health"))
+	# Something else than parts was saved before health had them.
+	var alive: bool = saved.get("health") is Dictionary and BodyHealth.VITAL_PARTS.all(func(part: String) -> bool: return saved.health.get(part, 0.0) > 0.0)
+	for id in VITALS.slice(1):
 		var rule: Dictionary = rules.get(id, {})
 		set("max_" + id, rule.get("max", get("max_" + id)))
 		if rule.has("loss_per_minute"):
@@ -664,15 +681,10 @@ func use_vitals(rules: Dictionary, saved: Dictionary) -> void:
 
 ## The current values, as the backend keeps them.
 func vitals() -> Dictionary:
-	var values := {}
-	for id in VITALS:
+	var values := {"health": body.left.duplicate()}
+	for id in VITALS.slice(1):
 		values[id] = get(id)
 	return values
-
-
-func heal(amount: float) -> void:
-	health = minf(health + amount, max_health)
-	health_changed.emit(health, max_health)
 
 
 func _update_sprint(moving: bool, delta: float) -> void:

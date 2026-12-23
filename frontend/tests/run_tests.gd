@@ -13,10 +13,10 @@ func _run() -> void:
 	var only := OS.get_cmdline_user_args()
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
-	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map",
-			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
+	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map", "test_no_empty_navmesh",
+			"test_streaming", "test_admin_menu", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_outdoors", "test_overture", "test_medical",
-			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
+			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -165,7 +165,7 @@ func test_sprint() -> void:
 	game.touch._set_touch_mode(true)
 	var screen := game.get_viewport().get_visible_rect()
 	check(screen.encloses(button.get_global_rect()), "the button is on screen")
-	for other: Control in [game.admin.open_button, game.hud.get_node("Minimap"), game.hud.gun_panel, game.hud.hotbar, bars]:
+	for other: Control in [game.settings.open_button, game.hud.get_node("Minimap"), game.hud.gun_panel, game.hud.hotbar, bars]:
 		check(not button.get_global_rect().intersects(other.get_global_rect()), "and clear of %s" % other.name)
 	game.touch.enabled = false
 	check(not button.is_visible_in_tree(), "it goes away with the sticks")
@@ -1699,6 +1699,37 @@ static func _seam_edges(chunk: MapChunk, axis: int, line: float) -> Array:
 	return found
 
 
+## Godot failed to bake these squares at the first try, which left zombies there
+## without paths.
+func test_no_empty_navmesh() -> void:
+	var world := await fixture_world()
+	world.begin_run(7)
+	var town: Town = load("res://map/town.gd").new()
+	root.add_child(town)
+	for at: Vector2i in [Vector2i(-26, 17), Vector2i(-25, 11), Vector2i(-29, 10), Vector2i(1, 12)]:
+		var piece := MapChunk.new()
+		piece.build(world, at, town._materials, town.nav_maps)
+		check(piece.nav_polygon.get_polygon_count() > 10, "zombies have paths on square %s" % at)
+		var edges := 0
+		var unmatched := 0
+		for way: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var other := MapChunk.new()
+			other.build(world, at + way, town._materials, town.nav_maps)
+			var axis := 0 if way.x else 1
+			var line := WorldMap.chunk_rect(at + way.max(Vector2i.ZERO)).position[axis]
+			MapChunk.join(piece, other, axis, line)
+			var here := _seam_edges(piece, axis, line)
+			var there := _seam_edges(other, axis, line)
+			edges += here.size()
+			unmatched += here.filter(func(edge: Vector2) -> bool: return not there.has(edge)).size()
+			other.release_navigation()
+			other.free()
+		check(edges > 0 and unmatched == 0, "and can walk on to the squares around it (%d of %d edges do not join)" % [unmatched, edges])
+		piece.release_navigation()
+		piece.free()
+	town.free()
+
+
 func test_stairs() -> void:
 	var world := await fixture_world()
 	var game := await new_game(7, world)
@@ -1867,23 +1898,26 @@ func test_streaming() -> void:
 
 func test_admin_menu() -> void:
 	var game := await new_game()
+	var settings: SettingsMenu = game.settings
 	var admin: AdminMenu = game.admin
-	check(not admin.is_open() and admin.open_button.visible, "the admin menu starts closed, with its button showing")
+	check(not settings.is_open() and settings.open_button.is_visible_in_tree(), "the settings start closed, with the gear showing")
 	var minimap: Minimap = game.hud.get_node("Minimap")
 	var screen := Rect2(Vector2.ZERO, game.hud.get_viewport().get_visible_rect().size)
 	var map_rect := minimap.get_global_rect()
 	check(screen.encloses(map_rect) and map_rect.position.x < 30.0 and map_rect.position.y < 30.0, "the minimap is in the top left")
 	var gun_rect: Rect2 = game.hud.gun_panel.get_global_rect()
 	check(gun_rect.position.x >= map_rect.end.x and gun_rect.position.x < map_rect.end.x + 20.0 and gun_rect.position.y < 30.0, "with the gun panel just right of it")
-	var button_rect := admin.open_button.get_global_rect()
-	check(screen.encloses(button_rect) and button_rect.end.x > screen.size.x - 30.0 and button_rect.position.y < 30.0, "the Admin button is in the top right")
+	var gear_rect := settings.open_button.get_global_rect()
+	check(gear_rect.position.x == map_rect.position.x and gear_rect.position.y >= map_rect.end.y and gear_rect.position.y < map_rect.end.y + 20.0, "and the gear just under it")
 	check(game.town.chunks.values().any(func(c: MapChunk) -> bool: return c.minimap_mesh != null), "chunks bring their minimap drawing")
 	var key := InputEventKey.new()
 	key.physical_keycode = KEY_QUOTELEFT
 	key.pressed = true
 	Input.parse_input_event(key)
 	await frames(2)
-	check(admin.is_open() and paused, "the ` key opens it and pauses the game")
+	check(admin.is_visible_in_tree() and paused, "the ` key opens Admin and pauses the game")
+	admin.show_category("World")
+	admin._update_info()
 	check(admin._info.text.contains("Chunks built"), "it shows where you are")
 	var geocoder := Geocoder.new()
 	root.add_child(geocoder)
@@ -1897,8 +1931,13 @@ func test_admin_menu() -> void:
 	admin._search()
 	await process_frame
 	check(asked == [Vector2(41.5, -80.25)], "Go sends the player there")
-	admin.toggle()
-	check(not admin.is_open() and not paused, "closing it unpauses")
+	settings.close()
+	check(not admin.is_visible_in_tree() and not paused, "closing it unpauses")
+	check(admin.category_buttons.size() == 4, "it has its categories")
+	for title: String in admin.category_buttons:
+		admin.category_buttons[title].pressed.emit()
+		check(admin._pages.keys().all(func(p: String) -> bool: return admin._pages[p].visible == (p == title)), "%s shows its own rows only" % title)
+	admin.show_category("Items")
 	AdminMenu.invincible = true
 	game.player.take_damage(50.0)
 	check(game.player.health == game.player.max_health, "invincible stops damage")
@@ -1913,41 +1952,82 @@ func test_admin_menu() -> void:
 	game.free()
 
 
-## Every way out of the menu has to work with thumbs, on any shape of screen.
-func test_admin_by_touch() -> void:
+## Every way in and out of both sidebars has to work with thumbs, on any shape of screen.
+func test_settings_by_touch() -> void:
 	var before := root.size
 	for shape: Vector2i in [Vector2i(2340, 1080), Vector2i(1334, 750), Vector2i(1440, 1080)]:
 		root.size = shape
 		var game := await new_game()
 		game.touch._set_touch_mode(true)
+		var settings: SettingsMenu = game.settings
 		var admin: AdminMenu = game.admin
-		for way: Button in [admin.close_button, admin.open_button]:
-			await tap(admin.open_button)
-			check(admin.is_open() and paused, "a tap opens the menu at %s" % shape)
+		var screen: Rect2 = game.hud.get_viewport().get_visible_rect()
+		var camera := root.get_camera_3d()
+		await tap(settings.open_button)
+		check(settings.is_open() and not admin.is_visible_in_tree() and paused and not game.touch.enabled, "a tap on the gear opens the settings at %s" % shape)
+		var first := settings.settings.get_global_rect()
+		check(is_equal_approx(first.end.x, screen.end.x) and is_equal_approx(first.size.y, screen.size.y), "along the whole right edge")
+		await tap(settings.admin_tab)
+		first = settings.settings.get_global_rect()
+		var second := admin.get_global_rect()
+		check(is_equal_approx(second.end.x, screen.end.x) and is_equal_approx(second.size.y, screen.size.y) and is_equal_approx(first.end.x, second.position.x), "Admin opens to the right of them, and they move over")
+		check(first.position.x > settings.open_button.get_global_rect().end.x + 100.0, "with some of the game still showing")
+		var player_x := camera.unproject_position(game.camera_rig.global_position).x
+		check(absf(player_x - first.position.x / 2.0) < 5.0, "and the player in the middle of it")
+		for way: Button in [settings.settings.close_button, admin.close_button]:
 			var rect := way.get_global_rect()
-			check(Rect2(Vector2.ZERO, game.hud.get_viewport().get_visible_rect().size).encloses(rect) and rect.size.y >= 40.0 and way.text == "Close", "a big Close button is on the screen")
-			await tap(way)
-			check(not admin.is_open() and not paused, "and a tap on it closes the menu")
-		check(admin.open_button.text == "Admin", "then the button says Admin again")
+			check(screen.encloses(rect) and rect.size.y >= 44.0 and rect.size.x >= 90.0, "a big Close button is on the screen")
+		await tap(admin.close_button)
+		check(settings.is_open() and not admin.is_visible_in_tree() and paused, "Admin's Close leaves the settings open")
+		await tap(settings.settings.close_button)
+		check(not settings.is_open() and not paused and game.touch.enabled, "their own Close goes back to the game")
+		await tap(settings.open_button)
+		await tap(settings.admin_tab)
+		await tap(settings.open_button)
+		check(not settings.is_open() and not admin.is_visible_in_tree() and not paused, "the gear closes both")
+		await tap(settings.open_button)
+		await tap_at(Vector2(200, 400))
+		check(not settings.is_open() and not paused, "so does a tap on the game")
+		await tap(settings.open_button)
+		check(settings.is_open() and not admin.is_visible_in_tree(), "it opens on the settings again")
+		await tap_at(settings.settings.get_global_rect().position + Vector2(30, 300))
+		check(settings.is_open(), "a tap between its buttons does nothing")
+		settings.close()
 		# A thumb resting on the stick takes the only finger Godot makes clicks from.
 		touch(0, Vector2(100, 400), true)
 		await frames(2)
-		await tap(admin.open_button, 1)
-		check(admin.is_open(), "it opens with a thumb on the stick")
+		await tap(settings.open_button, 1)
+		check(settings.is_open(), "it opens with a thumb on the stick")
+		await tap(settings.admin_tab, 1)
+		check(admin.is_visible_in_tree(), "Admin too")
 		await tap(admin.close_button, 1)
-		check(not admin.is_open(), "and closes")
+		check(settings.is_open() and not admin.is_visible_in_tree(), "which closes")
+		await tap(settings.settings.close_button, 1)
+		check(not settings.is_open(), "and so do the settings")
+		await tap(settings.open_button, 1)
+		await tap_at(Vector2(200, 400), 1)
+		check(not settings.is_open(), "or by a tap on the game")
 		touch(0, Vector2(100, 400), false)
 		await frames(2)
+		check(game.player.move_stick == Vector2.ZERO, "and the thumb is not stuck on the stick")
+		game.player.health = 0.0
+		game.player.died.emit()
+		await tap(settings.open_button)
+		await tap(settings.open_button)
+		check(not settings.is_open() and not game.touch.enabled, "the dead can open it, and get no sticks back")
 		paused = false
 		game.free()
 	root.size = before
 
 
 ## Presses a button with a finger. Waits for drawn frames, which is when input arrives.
-func tap(button: Button, index := 0) -> void:
+func tap(button: Control, index := 0) -> void:
 	for i in 2:
 		await process_frame # lets a menu that just opened lay itself out
-	var at := button.get_global_rect().get_center()
+	await tap_at(button.get_global_rect().get_center(), index)
+
+
+func tap_at(at: Vector2, index := 0) -> void:
 	for pressed: bool in [true, false]:
 		touch(index, at, pressed)
 		for i in 3:
@@ -1965,7 +2045,9 @@ func test_items() -> void:
 	var first := player.gun
 	player.ammo = 3
 	player.reload()
-	admin.toggle()
+	game.settings.open()
+	game.settings.show_admin(true)
+	admin.show_category("Items")
 	await process_frame
 	await process_frame # lets the menu lay itself out
 	var kind: Gun = kinds.filter(func(i: Item) -> bool: return i is Gun)[-1]
@@ -1980,7 +2062,7 @@ func test_items() -> void:
 	check(second != null and second.id == kind.id and second != kind, "a tap puts a copy in the first empty slot")
 	check(bar.selected == 1 and player.gun == second and player.ammo == second.magazine_size, "in hand and loaded")
 	check(bar._slots[1].item == second and admin._status.text.contains("slot 2"), "the slot shows it, and the menu says where it went")
-	admin.toggle()
+	game.settings.close()
 	check(first.ammo == 3 and not player.is_reloading(), "changing guns breaks off the reload")
 	await frames(2)
 	check(game.hud.gun_panel.ammo.text == "%d / %d" % [second.ammo, second.magazine_size], "the panel shows the new gun")
@@ -2004,11 +2086,40 @@ func test_items() -> void:
 		bar.give(thing)
 	var full := player.belongings.all().size()
 	check(bar.give(thing) == Belongings.NOWHERE and bar.give(kind) == Belongings.NOWHERE and player.belongings.all().size() == full, "once everything is full, a gift changes nothing")
-	# Backpack, jacket and jeans, less a pistol; and the four, both hands and two weapons.
-	check(full == 25 + 8 + 8 - 4 + 1 + 4 + 2 + 2, "every cell got used (%d)" % full)
-	check(bar.give(load("res://gear/vest.tres")).x == Belongings.slot_for("vest") and player.belongings.worn().size() == 5, "gear is put on when its slot is free")
+	# The jeans, less a pistol; and the shirt and jeans, both hands and two weapons.
+	check(full == 8 - 4 + 1 + 2 + 2 + 2, "every cell got used (%d)" % full)
+	check(bar.give(load("res://gear/vest.tres")).x == Belongings.slot_for("vest") and player.belongings.worn().size() == 3, "gear is put on when its slot is free")
 	check(Belongings.is_cell(bar.give(thing)), "and brings room")
 	game.free()
+
+
+func test_body_health() -> void:
+	var body := BodyHealth.new()
+	check(body.total() == 140.0 and body.most == {"head": 25.0, "torso": 50.0, "arms": 30.0, "legs": 35.0}, "the parts add up to 140")
+	var hits := {"head": 0, "torso": 0, "arms": 0, "legs": 0}
+	for i in 1000:
+		hits[body.part_hit((i + 0.5) / 1000.0)] += 1
+	check(hits == {"head": 100, "torso": 400, "arms": 350, "legs": 150}, "hits land as often as they should (%s)" % hits)
+	body.hurt("arms", 100.0)
+	check(body.left.arms == 0.0 and body.total() == 110.0, "an arm loses no more than it has")
+	check(range(100).all(func(i: int) -> bool: return body.part_hit(i / 100.0) != "arms"), "and is not hit again")
+	body.hurt("legs", 35.0)
+	check(body.total() == 75.0, "losing the limbs does not kill")
+
+	for part: String in ["head", "torso"]:
+		var game := await new_game()
+		game._clear_zombies()
+		var player: Player = game.player
+		var deaths := [0]
+		player.died.connect(func() -> void: deaths[0] += 1)
+		player.take_damage(1000.0, "arms")
+		player.take_damage(1000.0, "legs")
+		check(deaths[0] == 0 and player.health == 75.0, "the player lives on without arms and legs")
+		player.take_damage(10.0, part)
+		check(deaths[0] == 0, "a scratch to the %s is survived" % part)
+		player.take_damage(60.0, part)
+		check(deaths[0] == 1 and player.health == 0.0, "but losing the %s kills at once" % part)
+		game.free()
 
 
 func test_vitals() -> void:
@@ -2026,13 +2137,13 @@ func test_vitals() -> void:
 		var screen := game.get_viewport().get_visible_rect()
 		check(screen.encloses(rect) and absf(rect.get_center().x - screen.get_center().x) <= 1.0 and rect.position.y < 30.0, "the bars are at the top middle at %s" % shape[0])
 		check(bars.cell("energy").position.y == 0.0 and (bars.cell("thirst").position.y == 0.0) == (shape[1] == 4), "%d to a row" % shape[1])
-		for other: Control in [game.hud.gun_panel, game.admin.open_button, game.hud.get_node("Minimap")]:
+		for other: Control in [game.hud.gun_panel, game.settings.open_button, game.hud.get_node("Minimap")]:
 			check(not rect.intersects(other.get_global_rect()), "clear of %s" % other.name)
 	root.size = window
 
 	player.use_vitals({}, {})
 	player.take_damage(10.0)
-	check(is_equal_approx(bars.filled("health"), 0.904), "the health bar shows a hit, less the 4% that a T-shirt and jeans take off")
+	check(is_equal_approx(bars.filled("health"), 1.0 - 9.6 / 140.0), "the health bar shows a hit, less the 4% that a T-shirt and jeans take off")
 	await frames(60 * 6)
 	check(absf(player.max_thirst - player.thirst - player.thirst_loss / 10.0) < 0.02, "thirst runs down with time")
 	check(absf(player.max_hunger - player.hunger - player.hunger_loss / 10.0) < 0.02, "and so does hunger")
@@ -2045,7 +2156,9 @@ func test_vitals() -> void:
 
 	# The backend's file is outside the project, but beside it in the repository.
 	var rules: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../backend/vitals.json")))
-	for id in Player.VITALS:
+	for part in BodyHealth.PARTS:
+		check(rules.health[part].max == player.body.most[part] and rules.health[part].hit_chance == player.body.hit_chance[part], "the game and the backend agree on the %s" % part)
+	for id in Player.VITALS.slice(1):
 		check(rules[id].max == player.get("max_" + id), "the game and the backend agree on the most %s" % id)
 	check(rules.thirst.loss_per_minute == player.thirst_loss and rules.hunger.loss_per_minute == player.hunger_loss, "and on how fast thirst and hunger go")
 
@@ -2055,21 +2168,26 @@ func test_vitals() -> void:
 	var kept_rules := PlayerRecord._rules
 	PlayerRecord._has_begun = false
 	rules.hunger.max = 50
-	record.read(JSON.stringify({ "vitals": rules, "saved": { "health": 40, "energy": 30, "thirst": 20, "hunger": 80 } }))
+	record.read(JSON.stringify({ "vitals": rules, "saved": { "health": { "head": 40, "torso": 20, "arms": 0, "legs": 5 }, "energy": 30, "thirst": 20, "hunger": 80 } }))
 	await record.begin()
-	check(player.vitals() == { "health": 40.0, "energy": 30.0, "thirst": 20.0, "hunger": 50.0 }, "a page load carries on from what was saved, within the limits")
+	check(player.vitals() == { "health": { "head": 25.0, "torso": 20.0, "arms": 0.0, "legs": 5.0 }, "energy": 30.0, "thirst": 20.0, "hunger": 50.0 }, "a page load carries on from what was saved, within the limits")
 	player.died.disconnect(record.save)
 	await record.begin()
-	check(player.health == 100.0 and player.thirst == 100.0 and player.hunger == 50.0, "the next run starts full")
+	check(player.health == 140.0 and player.thirst == 100.0 and player.hunger == 50.0, "the next run starts full")
 	player.died.disconnect(record.save)
 	PlayerRecord._has_begun = false
-	record.read(JSON.stringify({ "vitals": rules, "saved": { "health": 0, "energy": 30, "thirst": 20, "hunger": 10 } }))
+	record.read(JSON.stringify({ "vitals": rules, "saved": { "health": { "head": 0, "torso": 0, "arms": 0, "legs": 0 }, "energy": 30, "thirst": 20, "hunger": 10 } }))
 	await record.begin()
-	check(player.health == 100.0 and player.thirst == 100.0, "and so does a page load after dying")
+	check(player.health == 140.0 and player.thirst == 100.0, "and so does a page load after dying")
+	player.died.disconnect(record.save)
+	PlayerRecord._has_begun = false
+	record.read(JSON.stringify({ "vitals": rules, "saved": { "health": 40, "energy": 30, "thirst": 20, "hunger": 10 } }))
+	await record.begin()
+	check(player.health == 140.0 and player.energy == 100.0, "what was saved before health had parts starts afresh")
 	player.died.disconnect(record.save)
 	record.read("<html>")
 	await record.begin()
-	check(player.health == 100.0, "a broken answer is ignored")
+	check(player.health == 140.0, "a broken answer is ignored")
 	PlayerRecord._rules = kept_rules
 	game.free()
 
@@ -2393,7 +2511,7 @@ func test_inventory() -> void:
 	var pack := Belongings.slot_for("backpack")
 	var in_pack := func(x: int, y: int) -> Vector3i: return Vector3i(pack, x, y)
 	var pistol := player.gun
-	check(carried.worn() == ["backpack", "jacket", "shirt", "pants"], "a run starts dressed, with a backpack")
+	check(carried.worn() == ["shirt", "pants"] and player.items[Belongings.slot_for("shirt")].id == "tshirt" and player.items[Belongings.slot_for("pants")].id == "jeans", "a run starts in only a T-shirt and jeans")
 	bar.give(load("res://items/hammer.tres"))
 	bar.give(Item.new())
 	var hammer := player.items[1]
@@ -2409,15 +2527,27 @@ func test_inventory() -> void:
 	touch(1, bar.bag.get_global_rect().get_center(), false)
 	await frames(2)
 	check(bag.is_open() and paused and player.move_stick == Vector2.ZERO, "a second finger on it opens the inventory, pauses and lets go of the stick")
-	check(bag._slots.size() == 4 + 5 + 25 + 8 + 8, "it has the hotbar, five slots for gear, and the room in what is worn")
+	check(bag._slots.size() == 4 + 5 + 8, "it has the hotbar, five slots for gear, and the room in what is worn")
+	carried.add(load("res://gear/backpack.tres").duplicate())
 	carried.add(load("res://gear/vest.tres").duplicate())
 	bag._show_items()
 	await frames(1)
 	var rects := bag._slots.values().map(func(s: ItemSlot) -> Rect2: return s.get_global_rect())
 	rects.append(bag._close.get_global_rect())
-	rects.append(game.admin.open_button.get_global_rect())
+	check(not game.settings.open_button.is_visible_in_tree(), "the gear button goes away, as the inventory needs its place")
 	var screen := root.get_visible_rect()
 	check(rects.all(func(r: Rect2) -> bool: return screen.encloses(r) and rects.filter(func(o: Rect2) -> bool: return o.intersects(r)).size() == 1), "wearing everything, it fits the screen and nothing overlaps")
+	var jeans_worn := player.items[Belongings.slot_for("pants")]
+	player.items[Belongings.slot_for("pants")] = load("res://gear/cargo_pants.tres").duplicate()
+	bag._show_items()
+	await frames(1)
+	rects = bag._slots.values().map(func(s: ItemSlot) -> Rect2: return s.get_global_rect())
+	check(rects.all(func(r: Rect2) -> bool: return screen.encloses(r) and rects.filter(func(o: Rect2) -> bool: return o.intersects(r)).size() == 1), "and so it does with cargo pants, the highest")
+	var pocket_at := func(x: int, y: int) -> Vector2: return bag._slots[Belongings.cell(Belongings.slot_for("pants"), Vector2i(x, y))].position
+	check(pocket_at.call(2, 0).y == pocket_at.call(0, 0).y and pocket_at.call(0, 2).x == pocket_at.call(0, 0).x and pocket_at.call(2, 2) == Vector2(pocket_at.call(2, 0).x, pocket_at.call(0, 2).y), "whose four pockets make a square")
+	player.items[Belongings.slot_for("pants")] = jeans_worn
+	bag._show_items()
+	await frames(1)
 	check(bag._slots[in_pack.call(0, 0)].global_position.x > bag._body.get_global_rect().end.x, "with the body on the left")
 
 	var tap := func(at: Vector2) -> void:
@@ -2452,8 +2582,8 @@ func test_inventory() -> void:
 	var jeans := carried.gear_in(pants)
 	check(jeans.cells_of_room().all(func(c: Vector2i) -> bool: return not carried.fits(Belongings.cell(pants, c), hammer, false) and not carried.fits(Belongings.cell(pants, c), hammer, true)), "nor does it fit in jeans, whose pockets are 2x2")
 	check(jeans.cells_of_room().filter(func(c: Vector2i) -> bool: return carried.fits(Belongings.cell(pants, c), pistol)).size() == 2, "a pistol fits in each pocket, but not across the two")
-	await drop.call(in_pack.call(2, 2), Belongings.cell(Belongings.slot_for("jacket"), Vector2i(1, 0)))
-	check(carried.find(hammer).x == Belongings.slot_for("jacket") and not hammer.turned, "in the jacket, which is two cells high, it lies down by itself")
+	await drop.call(in_pack.call(2, 2), Belongings.cell(Belongings.slot_for("vest"), Vector2i(1, 0)))
+	check(carried.find(hammer).x == Belongings.slot_for("vest") and not hammer.turned, "in the vest, which is two cells high, it lies down by itself")
 	await tap.call(middle.call(carried.find(hammer)))
 	check(not hammer.turned and bag._words.text.contains("no room"), "and there is no room to turn it there")
 
@@ -2490,6 +2620,7 @@ func test_inventory() -> void:
 	# The tabs.
 	await tap.call(bag._tabs["Health"].get_global_rect().get_center())
 	check(bag.tab == "Health" and bag._health.visible and not bag._inventory.visible and bag._body.visible, "the Health tab shows the body without the slots")
+	check(bag._bars.keys() == BodyHealth.PARTS and bag._bars.values().all(func(b: Rect2) -> bool: return Rect2(Vector2.ZERO, Inventory.AREA).encloses(b) and not Rect2(bag._body.position, bag._body.size).intersects(b)), "with a bar for each part beside it")
 	await tap.call(middle.call(Belongings.slot(0)))
 	check(bag._picked == Belongings.NOWHERE, "and what is hidden cannot be touched")
 	await tap.call(bag._tabs["Inventory"].get_global_rect().get_center())
@@ -2508,12 +2639,12 @@ func test_inventory() -> void:
 	Input.parse_input_event(key)
 	await frames(2)
 	check(bag.is_open(), "I opens it as well")
-	game.admin.toggle()
-	check(not bag.is_open() and paused, "the admin menu takes its place")
+	game.settings.toggle()
+	check(not bag.is_open() and paused, "the settings take its place")
 	bag.open()
 	check(not bag.is_open(), "and keeps it shut")
-	game.admin.toggle()
-	player.take_damage(1.0e6)
+	game.settings.toggle()
+	player.take_damage(1.0e6, "head")
 	bag.open()
 	check(not bag.is_open() and not paused, "the dead cannot open it")
 	game.free()
@@ -2614,7 +2745,7 @@ func test_touch() -> void:
 	touch(1, Vector2.ZERO, false)
 	touch(0, Vector2.ZERO, false)
 	await frames(2)
-	player.take_damage(1.0e6)
+	player.take_damage(1.0e6, "head")
 	await create_timer(PlayerModel.DYING_TIME + 0.7).timeout
 	var pressed := [0]
 	game.hud.restart_pressed.disconnect(game.restart)
@@ -2682,7 +2813,7 @@ func test_aim_line() -> void:
 	check(not line.visible, "letting go hides it")
 	player.aim_stick = Vector2.UP * 0.5
 	await frames(2)
-	player.take_damage(1.0e6)
+	player.take_damage(1.0e6, "head")
 	check(not line.visible, "and so does dying")
 	game.free()
 
@@ -2698,9 +2829,9 @@ func test_tap_to_shoot() -> void:
 	var screen := game.get_viewport().get_visible_rect().size
 	var across := func() -> float: return camera.unproject_position(game.camera_rig.global_position).x / screen.x
 	check(absf(across.call() - 0.5) < 0.01, "with two sticks the player is in the middle")
-	game.admin.toggle()
-	game.admin.style_buttons.tap_to_shoot.pressed.emit()
-	game.admin.toggle()
+	game.settings.open()
+	game.settings.style_buttons.tap_to_shoot.pressed.emit()
+	game.settings.close()
 	check(absf(across.call() - 0.75) < 0.01, "tap to shoot draws the player in the middle of the right half")
 	check(TouchControls._saved_style() == "tap_to_shoot", "the choice is saved on the device")
 	check(controls.sprint_button.get_global_rect().position.y > screen.y * 0.7, "the sprint button moves to the free corner")
@@ -2774,16 +2905,16 @@ func test_tap_to_shoot() -> void:
 	check(player.ammo == ammo - 1, "taps go through the minimap, which covers ground close to the player")
 	await frames(20)
 	ammo = player.ammo
-	for control: Control in [game.hud.hotbar._slots[0], controls.sprint_button, game.admin.open_button]:
+	for control: Control in [game.hud.hotbar._slots[0], controls.sprint_button, game.settings.open_button]:
 		touch(1, control.get_global_rect().get_center(), true)
 		await frames(3)
 		touch(1, Vector2.ZERO, false)
 		await frames(3)
-	check(player.ammo == ammo, "taps on the hotbar, sprint button and Admin button do not shoot")
+	check(player.ammo == ammo, "taps on the hotbar, sprint button and gear do not shoot")
 	touch(0, Vector2.ZERO, false)
 	await frames(2)
 
-	paused = false # the tap on the Admin button opened the menu
+	game.settings.close() # the tap on the gear opened it
 	controls._set_touch_mode(false)
 	check(absf(across.call() - 0.5) < 0.01, "keyboard and mouse put the player back in the middle")
 	controls.set_style(TouchControls.DEFAULT_STYLE)
@@ -2876,35 +3007,58 @@ func test_zombie_kinds() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1
 	var seen := {}
+	var strong: Array[Zombie.Kind] = [Zombie.Kind.MUSCULAR_MALE, Zombie.Kind.MUSCULAR_FEMALE]
 	var slowest := INF
 	var fastest := 0.0
-	for i in 150:
+	var fastest_runner := 0.0
+	var slowest_strong := INF
+	var runners := 0
+	var others := 0
+	for i in 700:
 		game._spawn_zombie(Vector3(999, 0, 999), rng)
 		var zombie: Zombie = game.get_child(-1)
 		seen[[zombie.kind, zombie.walk]] = true
-		slowest = minf(slowest, zombie.speed)
-		fastest = maxf(fastest, zombie.speed)
+		if zombie.kind in strong:
+			slowest_strong = minf(slowest_strong, zombie.run_speed if zombie.runs else 0.0)
+		else:
+			slowest = minf(slowest, zombie.speed)
+			fastest = maxf(fastest, zombie.speed)
+			fastest_runner = maxf(fastest_runner, zombie.run_speed)
+			runners += int(zombie.runs)
+			others += 1
 		zombie.free()
 	check(seen.size() == Zombie.Kind.size() * ZombieModel.WALKS.size(), "every kind turns up with every walk")
 	check(slowest >= 2.17 and fastest <= 3.17 and fastest - slowest > 0.7, "at speeds of %.2f to %.2f m/s" % [slowest, fastest])
+	check(runners > others * 0.08 and runners < others * 0.20, "some of them run (%d of %d)" % [runners, others])
+	check(700 - others > 10 and 700 - others < 50, "muscular ones are rare (%d of 700)" % (700 - others))
+	check(slowest_strong > fastest_runner + 0.5, "and all of them run, faster than any other can (%.2f and %.2f m/s)" % [slowest_strong, fastest_runner])
+	for kind in strong:
+		var strongest := Zombie.type_of(kind)
+		check(Zombie.TYPES.keys().all(func(other: Zombie.Kind) -> bool:
+			var type := Zombie.type_of(other)
+			return other in strong or (strongest.health > type.health * 1.3 and strongest.damage > type.damage * 1.3 and strongest.speed > type.speed * 1.3)),
+			"a %s is far stronger than the rest, and faster on foot" % strongest.name.to_lower())
 
 	var hits := {}
 	for kind: Zombie.Kind in Zombie.Kind.values():
 		for gun: String in ["bobcat", "m1911", "g19"]:
 			hits[[kind, gun]] = ceili(Zombie.type_of(kind).health / load("res://guns/%s.tres" % gun).damage)
-	check(hits.values() == [4, 2, 3, 2, 1, 2, 8, 4, 6, 5, 3, 4], "women take fewer hits than men, and fat zombies more than others, with any gun (%s)" % [hits.values()])
+	check(hits.values() == [4, 2, 3, 2, 1, 2, 8, 4, 6, 5, 3, 4, 16, 8, 12, 12, 6, 9], "women take fewer hits than men, fat zombies more than others and muscular ones the most, with any gun (%s)" % [hits.values()])
 
 	# A foot on the ground must move back as fast as the zombie moves on, or it skates.
 	for kind: Zombie.Kind in Zombie.Kind.values():
-		for walk in ZombieModel.WALKS.size():
+		# One more than there are walks, for running.
+		for walk in ZombieModel.WALKS.size() + 1:
+			var running := walk == ZombieModel.WALKS.size()
+			var pace := 5.0 if running else 2.5
 			var model := ZombieModel.new()
 			model.scale = Vector3.ONE * 1.1
 			game.add_child(model)
-			model.become(kind, walk)
+			model.become(kind, 0 if running else walk)
 			if walk == 0:
 				var clips: AnimationPlayer = model.get_node("Model/AnimationPlayer")
 				# The list in docs/zombies.md.
-				var missing := (["idle"] + ZombieModel.WALKS.keys()).filter(func(clip: String) -> bool:
+				var missing := (["idle", "run"] + ZombieModel.WALKS.keys()).filter(func(clip: String) -> bool:
 					return not clips.has_animation(clip) or clips.get_animation(clip).loop_mode == Animation.LOOP_NONE)
 				check(missing.is_empty(), "%s has every animation (missing: %s)" % [Zombie.Kind.keys()[kind], missing])
 				check(clips.has_animation("hit") and clips.get_animation("hit").loop_mode == Animation.LOOP_NONE, "and reels once when hit")
@@ -2912,7 +3066,10 @@ func test_zombie_kinds() -> void:
 					return clips.has_animation(clip) and clips.get_animation(clip).loop_mode == Animation.LOOP_NONE)
 				check(gets_up, "and can get up from every way a corpse lies")
 				check(clips.has_animation("attack") and is_equal_approx(clips.get_animation("attack").length, 3.0), "and an attack with a second for each part")
-			model.walk(2.5)
+			if running:
+				model.run(pace)
+			else:
+				model.walk(pace)
 			await frames(20)
 			for foot: String in ["foot_R", "foot_L"]:
 				var places: Array[Vector3] = []
@@ -2926,7 +3083,7 @@ func test_zombie_kinds() -> void:
 						speeds.append((places[i].z - places[i - 1].z) * 60.0)
 				speeds.sort()
 				var middle := speeds[speeds.size() / 2]
-				check(absf(middle - 2.5) < 0.3, "%s %s keeps its %s planted (%.2f m/s)" % [Zombie.Kind.keys()[kind], ZombieModel.WALKS.keys()[walk], foot, middle])
+				check(absf(middle - pace) < pace * 0.12, "%s %s keeps its %s planted (%.2f m/s)" % [Zombie.Kind.keys()[kind], "run" if running else ZombieModel.WALKS.keys()[walk], foot, middle])
 			model.free()
 	game.free()
 
@@ -2953,7 +3110,7 @@ func test_zombie_stats() -> void:
 	var served := ServedStats.new()
 	game.add_child(served)
 	served.loaded.connect(game._use_stats)
-	served.read('{"zombies": [{"id": "man", "health": 100, "speed": 5, "speed_variation": 0, "damage": 3, "attack_interval": 0.4, "stagger": 0, "attack_range": 2, "share": 0}, {"id": "woman", "health": -1, "share": 0}, {"id": "fat_man", "share": 0}]}')
+	served.read('{"zombies": [{"id": "man", "health": 100, "speed": 5, "speed_variation": 0, "damage": 3, "attack_interval": 0.4, "stagger": 0, "attack_range": 2, "share": 0}, {"id": "woman", "health": -1, "share": 0}, {"id": "fat_man", "share": 0}, {"id": "muscular_man", "share": 0}, {"id": "muscular_woman", "share": 0}]}')
 	check(man.max_health == 100.0 and man.health == 95.0 and man.speed == 5.0, "a zombie already there takes the backend's stats, and stays as hurt as it was")
 	check(Zombie.type_of(Zombie.Kind.FEMALE).health == 18.0, "senseless stats are not used")
 	check(Zombie.TYPES[Zombie.Kind.MALE].health == 35.0, "and the game's own copy is left alone")
@@ -2965,6 +3122,35 @@ func test_zombie_stats() -> void:
 	var lost := 1000.0 - player.health
 	check(lost >= 18.0 and lost <= 30.0 and is_zero_approx(fmod(lost, 3.0)), "it hits as hard and as often as they say (%.0f in 4 s)" % lost)
 	ServedStats._by_id = {}
+	game.free()
+
+
+func test_zombies_run() -> void:
+	var game := await new_game()
+	game._clear_zombies()
+	var player: Player = game.player
+	var runner := dummy(game, player.global_position + Vector3(12.0, 0, 0))
+	runner.run_luck = 0.0
+	runner.refresh_type()
+	var walker := dummy(game, player.global_position + Vector3(12.0, 0, 3.0))
+	walker.run_luck = 0.99
+	walker.refresh_type()
+	check(runner.runs and not walker.runs, "luck decides which zombies run")
+	for zombie: Zombie in [runner, walker]:
+		zombie.set_physics_process(true)
+		zombie.model.process_mode = Node.PROCESS_MODE_INHERIT
+		zombie.type.notice_range = 0.0
+		zombie.hear(player.global_position, 30.0)
+	await frames(60)
+	var flat := func(zombie: Zombie) -> float: return Vector2(zombie.velocity.x, zombie.velocity.z).length()
+	check(is_equal_approx(flat.call(runner), runner.speed), "one that runs still walks to a noise (%.2f m/s)" % flat.call(runner))
+	var clips: AnimationPlayer = runner.model.get_node("Model/AnimationPlayer")
+	check(clips.assigned_animation.begins_with("walk"), "with its walk")
+	runner.alert()
+	walker.alert()
+	await frames(45)
+	check(is_equal_approx(flat.call(runner), runner.run_speed) and clips.assigned_animation == "run", "and runs at the player (%.2f m/s)" % flat.call(runner))
+	check(is_equal_approx(flat.call(walker), walker.speed), "while the others walk (%.2f m/s)" % flat.call(walker))
 	game.free()
 
 
@@ -2990,7 +3176,7 @@ func test_running_and_dying() -> void:
 	player.energy = player.max_energy
 	await frames(40)
 
-	player.take_damage(1.0e6)
+	player.take_damage(1.0e6, "head")
 	await frames(30)
 	check(not game.hud.panel.visible and game.state == game.State.DEAD, "the restart screen waits for the body to fall")
 	await frames(60)
@@ -3011,7 +3197,7 @@ func test_running_and_dying() -> void:
 	wall.global_position = player.global_position + Vector3(0, 1.5, -0.7)
 	player.aim_at(player.global_position + Vector3.FORWARD)
 	await frames(3)
-	player.take_damage(1.0e6)
+	player.take_damage(1.0e6, "head")
 	await frames(90)
 	var head: Vector3 = player.model.to_global(bone_at(player.model, "head"))
 	check(head.z > wall.global_position.z + 0.25, "a body does not fall into a wall (%.2f m from it)" % (head.z - wall.global_position.z))
@@ -3037,7 +3223,7 @@ func test_running_and_dying() -> void:
 		# Across the stairs, where there is no room.
 		var side := (top - foot).orthogonal()
 		player.aim_at(player.global_position + Vector3(side.x, 0, side.y))
-		player.take_damage(1.0e6)
+		player.take_damage(1.0e6, "head")
 		await frames(90)
 		var worst := 0.0
 		for bone: String in ["head", "hips", "foot_R", "foot_L"]:
@@ -3067,11 +3253,7 @@ func test_clothes() -> void:
 	game._clear_zombies()
 	await frames(3)
 	var dressed := shown_parts(player)
-	check(dressed.has("Body") and dressed.has("Jacket") and dressed.has("Boots") and dressed.has("Backpack"), "a run starts dressed (%s)" % [dressed])
-	check(not dressed.has("Woman") and not dressed.has("Tshirt"), "with one body, and nothing drawn under the jacket")
-	player.belongings.slots[Belongings.slot_for("jacket")] = null
-	await frames(3)
-	check(shown_parts(player).has("Tshirt") and not shown_parts(player).has("Jacket"), "taking off the jacket shows the shirt")
+	check(dressed == (["Body", "Boots", "Jeans", "Tshirt"] as Array[String]), "a run starts in a T-shirt and jeans (%s)" % [dressed])
 	for kind in Belongings.GEAR:
 		player.belongings.slots[Belongings.slot_for(kind)] = null
 	await frames(3)
@@ -3086,6 +3268,8 @@ func test_clothes() -> void:
 	var skeleton: Node = player.model.get_node("Model/Skeleton3D")
 	check(skeleton.get_node("Jeans").get_active_material(0).albedo_color == Color.RED, "clothes take their color")
 	check(skeleton.get_node("Boots").get_active_material(0).albedo_color == Color.WHITE, "but the boots do not")
+	player.model.wear({ "jacket": { "look": "jacket" }, "shirt": { "look": "tshirt" } })
+	check(shown_parts(player).has("Jacket") and not shown_parts(player).has("Tshirt"), "nothing is drawn under a jacket")
 	for slot: String in PlayerModel.LOOKS:
 		check(Belongings.GEAR.has(slot), "clothes for the %s go in a slot there is" % slot)
 	player.model.set_body(was)
@@ -3144,7 +3328,7 @@ func test_holding() -> void:
 	var ammo := player.ammo
 	await frames(20)
 	check(player.ammo == ammo and not player.model.aiming, "a hammer does not shoot")
-	player.take_damage(1.0e6)
+	player.take_damage(1.0e6, "head")
 	await frames(90)
 	check(bone_at(player.model, "head").y < 0.4, "and the player falls with it in hand")
 	game.free()
@@ -3280,7 +3464,7 @@ func test_melee() -> void:
 	Input.action_press("shoot")
 	await frames(10)
 	Input.action_release("shoot")
-	player.take_damage(1.0e6)
+	player.take_damage(1.0e6, "head")
 	await frames(90)
 	check(not player.is_swinging() and bone_at(player.model, "head").y < 0.4, "dying ends a swing")
 	game.free()
@@ -3383,7 +3567,8 @@ func test_zombie_attack() -> void:
 	for kind: Zombie.Kind in Zombie.TYPES:
 		types[kind] = Zombie.type_of(kind)
 	for pair: Array in [[Zombie.Kind.MALE, Zombie.Kind.FEMALE], [Zombie.Kind.FAT_MALE, Zombie.Kind.FAT_FEMALE],
-			[Zombie.Kind.FAT_MALE, Zombie.Kind.MALE], [Zombie.Kind.FAT_FEMALE, Zombie.Kind.FEMALE]]:
+			[Zombie.Kind.FAT_MALE, Zombie.Kind.MALE], [Zombie.Kind.FAT_FEMALE, Zombie.Kind.FEMALE],
+			[Zombie.Kind.MUSCULAR_MALE, Zombie.Kind.MUSCULAR_FEMALE]]:
 		var heavy: ZombieType = types[pair[0]]
 		var light: ZombieType = types[pair[1]]
 		check(heavy.attack_interval > light.attack_interval and heavy.damage > light.damage and heavy.stagger > light.stagger,

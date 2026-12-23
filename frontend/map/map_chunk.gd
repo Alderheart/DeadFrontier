@@ -16,6 +16,9 @@ const AGENT_RADIUS := 0.66
 ## so neighbouring navmeshes meet edge to edge.
 const NAV_BORDER := 1.0
 const NAV_CELL := 0.05
+## How often to try a bake, and how much further from walls each new try keeps.
+const NAV_TRIES := 6
+const NAV_NUDGE := 0.01
 const EDGE_SNAP := 0.03
 ## Points on a chunk's edge this close together are the same point.
 const EDGE_REACH := 0.2
@@ -636,16 +639,28 @@ func _add_navigation(world: WorldMap, nav_map: RID) -> void:
 	for tree: Dictionary in world.trees_near(near):
 		source.add_obstruction_outline(WorldMap._rect_polygon(Rect2(tree.at, Vector2.ZERO).grow(WorldMap.TRUNK_RADIUS)))
 	var polygon := NavigationPolygon.new()
-	polygon.agent_radius = AGENT_RADIUS
-	polygon.cell_size = NAV_CELL
 	polygon.baking_rect = bake_rect
 	polygon.border_size = NAV_BORDER
-	NavigationServer2D.bake_from_source_geometry_data(polygon, source)
+	_bake(polygon, source)
 	_line_up_edges(polygon, rect, world)
 	nav_polygon = polygon
 	nav_region = NavigationServer2D.region_create()
 	NavigationServer2D.region_set_navigation_polygon(nav_region, polygon)
 	NavigationServer2D.region_set_map(nav_region, nav_map)
+
+
+## Godot now and then fails to cut the open ground into polygons, mostly where two
+## outlines just touch, and then leaves the navmesh empty. Zombies would find no way
+## anywhere on it. Keeping a hair further from everything moves the outlines apart,
+## so try again like that. Godot still prints an error for each try that failed.
+## Ground that is all water stays empty, but trying that again takes no time.
+static func _bake(polygon: NavigationPolygon, source: NavigationMeshSourceGeometryData2D) -> void:
+	polygon.cell_size = NAV_CELL
+	for i in NAV_TRIES:
+		polygon.agent_radius = AGENT_RADIUS + i * NAV_NUDGE
+		NavigationServer2D.bake_from_source_geometry_data(polygon, source)
+		if polygon.get_polygon_count() > 0:
+			return
 
 
 ## The stairs and their railing. A little extra keeps zombies from catching on
@@ -688,9 +703,7 @@ func _add_floor_navigation(world: WorldMap, id: int, level: int, nav_map: RID) -
 		source.add_obstruction_outline(_stairs_obstacle(flight))
 	_block_furniture(source, world.furniture_of(id), level)
 	var polygon := NavigationPolygon.new()
-	polygon.agent_radius = AGENT_RADIUS
-	polygon.cell_size = NAV_CELL
-	NavigationServer2D.bake_from_source_geometry_data(polygon, source)
+	_bake(polygon, source)
 	var region := NavigationServer2D.region_create()
 	NavigationServer2D.region_set_navigation_polygon(region, polygon)
 	NavigationServer2D.region_set_map(region, nav_map)
