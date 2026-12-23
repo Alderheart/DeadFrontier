@@ -997,11 +997,16 @@ func _room_for_tree(spot: Vector2, road_margin: float) -> bool:
 	return not near_door(spot, 4.0)
 
 
+## True once a building's walls and doors can be worked out for good.
+func knows_walls(id: int) -> bool:
+	return _walls[id] != null or _settled(owners[id])
+
+
 ## True within `reach` of a building's outside door.
 func near_door(spot: Vector2, reach: float) -> bool:
 	for id in buildings_near(Rect2(spot, Vector2.ZERO).grow(reach + 2.0)):
 		# Doors are only placed once all the clues around are in.
-		if _walls[id] == null and not _settled(owners[id]):
+		if not knows_walls(id):
 			continue
 		for wall in walls_of(id):
 			if wall.door and wall.get("door_at", (wall.a + wall.b) / 2.0).distance_to(spot) < reach:
@@ -1288,7 +1293,7 @@ func _furnish(id: int) -> Furniture:
 		var walls := []
 		for level in plan.levels.size():
 			walls.append(walls_on(id, level))
-		_furnishing[id] = Furniture.new(plan, walls, hash([_place_seed(id), "furniture"]))
+		_furnishing[id] = Furniture.new(plan, walls, hash([place_seed(id), "furniture"]))
 	return _furnishing[id]
 
 
@@ -1316,7 +1321,7 @@ func _draft(id: int) -> HousePlan:
 		var kind := kind_of(id)
 		if kind.is_empty():
 			return null
-		_drafts[id] = HousePlan.new(buildings[id], walls_of(id), floors_of(id), _place_seed(id), kind)
+		_drafts[id] = HousePlan.new(buildings[id], walls_of(id), floors_of(id), place_seed(id), kind)
 	return _drafts[id]
 
 
@@ -1362,13 +1367,13 @@ func floors_of(id: int) -> int:
 	if facts.height > 0.0:
 		return 3 if facts.height >= HouseRules.THREE_FLOORS_HEIGHT else 2 if facts.height >= HouseRules.TWO_FLOORS_HEIGHT else 1
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([_place_seed(id), "floors"])
+	rng.seed = hash([place_seed(id), "floors"])
 	var big := clampf(_area(buildings[id]) / (SCALE * SCALE) / HouseRules.BIG_FOOTPRINT, 0.0, 1.0)
 	return 2 if rng.randf() < lerpf(HouseRules.TWO_FLOORS_CHANCE.x, HouseRules.TWO_FLOORS_CHANCE.y, big) else 1
 
 
 ## A number for a building's place on Earth, the same wherever a run starts.
-func _place_seed(id: int) -> int:
+func place_seed(id: int) -> int:
 	# Not to_lat_lon(), whose Vector2 is too coarse for this.
 	var at := _middle(buildings[id]) / SCALE
 	var point_lat := lat - at.y / 110574.0

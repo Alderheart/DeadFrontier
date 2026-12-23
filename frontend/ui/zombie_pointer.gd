@@ -19,6 +19,9 @@ func _process(_delta: float) -> void:
 		var from := camera.get_parent_node_3d().global_position
 		var nearest: Zombie = null
 		for zombie: Zombie in zombies:
+			# Like the minimap, it gives away none the player has not met.
+			if not zombie.met:
+				continue
 			if nearest == null or zombie.global_position.distance_to(from) < nearest.global_position.distance_to(from):
 				nearest = zombie
 		if nearest and not camera.is_position_in_frustum(nearest.global_position):

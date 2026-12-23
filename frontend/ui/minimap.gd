@@ -1,7 +1,7 @@
 class_name Minimap
 extends Control
 ## A small north-up map in the top left corner: streets, buildings and their
-## doors, the player and the zombies that can be seen. Each chunk brings its own
+## doors, the player and the zombies the player has met. Each chunk brings its own
 ## flat meshes, so a frame costs a few draw calls.
 ##
 ## The map is first drawn very small, one pixel for each pixel of the art, and
@@ -117,7 +117,7 @@ func _draw_flat() -> void:
 func _draw_people() -> void:
 	var reach := Rect2(Vector2.ZERO, _over.size)
 	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
-		if not zombie.visible:
+		if not zombie.visible or not zombie.met:
 			continue
 		# On a whole pixel of the map, so one standing still never jitters.
 		var pixel := (Vector2(zombie.global_position.x, zombie.global_position.z) / METERS).floor() - _corner

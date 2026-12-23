@@ -215,6 +215,8 @@ func _add_bush(spot: Vector2, rng: RandomNumberGenerator) -> void:
 	var reach := radius * (BUSH_REACH if recipe.clumps > 1 else 1.15)
 	if not _has_room(spot, reach) or _world._near_fence(spot, reach) or _world._near_object(spot, reach) or _world.near_door(spot, DOOR_GAP):
 		return
+	if CorpsePlaces.near(_world, spot, reach):
+		return
 	for tree: Dictionary in _world.trees_near(Rect2(spot, Vector2.ZERO).grow(reach + WorldMap.TRUNK_RADIUS)):
 		if tree.at.distance_to(spot) < reach + WorldMap.TRUNK_RADIUS:
 			return

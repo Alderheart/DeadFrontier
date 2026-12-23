@@ -16,7 +16,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
-			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_melee", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
+			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_melee", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -561,6 +561,7 @@ func test_same_from_any_start() -> void:
 	var lengths: Array[float] = []
 	var seen_cars: Array[Dictionary] = []
 	var seen_plants: Array[PackedVector2Array] = []
+	var seen_corpses: Array[Dictionary] = []
 	for start: Vector2 in [Vector2(40.7945, -80.1365), Vector2(40.7871, -80.1502), Vector2(40.8302, -80.0903)]:
 		var world := WorldMap.new(start.x, start.y)
 		await world.add_tile(Vector2i(4544, 6155), tile, null, [], { "available": true, "street": rows })
@@ -580,6 +581,16 @@ func test_same_from_any_start() -> void:
 		for car: Dictionary in world.cars_near(Rect2(middle, Vector2.ZERO).grow(900.0)):
 			cars[[car.luck, car.kind, car.color]] = car.at - middle
 		seen_cars.append(cars)
+		var town := Town.new()
+		root.add_child(town)
+		town.open(world)
+		var corpses := {}
+		for chunk in WorldMap.chunks_in(Rect2(middle, Vector2.ZERO).grow(300.0)):
+			for place in CorpsePlaces.in_chunk(town, chunk):
+				if Rect2(middle, Vector2.ZERO).grow(220.0).has_point(place.at):
+					corpses[[place.place, place.clip]] = place.at - middle
+		seen_corpses.append(corpses)
+		town.free()
 		var plants := PackedVector2Array()
 		var patch := Rect2(middle, Vector2.ZERO).grow(100.0)
 		for chunk in WorldMap.chunks_in(patch.grow(5.0)):
@@ -605,6 +616,9 @@ func test_same_from_any_start() -> void:
 	for other in seen_cars.slice(1):
 		var missing := seen_cars[0].keys().filter(func(car: Array) -> bool: return not other.has(car) or other[car].distance_to(seen_cars[0][car]) > 1.5)
 		check(seen_cars[0].size() > 30 and missing.size() <= 1, "the same cars stand there (%d of %d differ)" % [missing.size(), seen_cars[0].size()])
+	for other in seen_corpses.slice(1):
+		var missing := seen_corpses[0].keys().filter(func(corpse: Array) -> bool: return not other.has(corpse) or other[corpse].distance_to(seen_corpses[0][corpse]) > 1.5)
+		check(seen_corpses[0].size() > 20 and missing.size() <= seen_corpses[0].size() / 12, "the same dead zombies lie there (%d of %d differ)" % [missing.size(), seen_corpses[0].size()])
 	for other in seen.slice(1):
 		var missing := seen[0].keys().filter(func(tree: int) -> bool: return not other.has(tree) or other[tree].distance_to(seen[0][tree]) > 1.5)
 		# Rounding may tip the odd one that only just fits.
@@ -2424,6 +2438,9 @@ func test_zombie_kinds() -> void:
 					return not clips.has_animation(clip) or clips.get_animation(clip).loop_mode == Animation.LOOP_NONE)
 				check(missing.is_empty(), "%s has every animation (missing: %s)" % [Zombie.Kind.keys()[kind], missing])
 				check(clips.has_animation("hit") and clips.get_animation("hit").loop_mode == Animation.LOOP_NONE, "and reels once when hit")
+				var gets_up := (Corpse.LYING + Corpse.SITTING).all(func(clip: String) -> bool:
+					return clips.has_animation(clip) and clips.get_animation(clip).loop_mode == Animation.LOOP_NONE)
+				check(gets_up, "and can get up from every way a corpse lies")
 				check(is_equal_approx(clips.get_animation("attack").length, Zombie.type_of(kind).attack_interval), "one loop of its attack goes with one hit")
 			model.walk(2.5)
 			await frames(20)
@@ -2999,6 +3016,137 @@ func test_ragdolls_on_stairs() -> void:
 				"on the stairs" if spot == middle else "upstairs", lies.y, lies.y - plan.height_at(lies), lowest, took])
 			ragdoll.free()
 	check(houses == 4, "tried in %d houses" % houses)
+	game.free()
+
+
+## Dead zombies lie about where there is room, and sit with their backs to a wall.
+func test_corpse_places() -> void:
+	var game := await new_game(7, await fixture_world())
+	var town: Town = game.town
+	var world := town.world
+	var clips := {}
+	var bad: Array[String] = []
+	var sitting := 0
+	for x in range(-3, 4):
+		for y in range(-3, 4):
+			for place in CorpsePlaces.in_chunk(town, Vector2i(x, y)):
+				clips[place.clip] = clips.get(place.clip, 0) + 1
+				var home := world.building_at(place.at)
+				var ahead := Vector2(-sin(place.turn), -cos(place.turn))
+				if home < 0 and not world.is_open(place.at, CorpsePlaces.SITTING_ROOM):
+					bad.append("%s stands in something at %s" % [place.clip, place.at])
+				if place.clip in Corpse.LYING:
+					if home >= 0 and town.near_wall(home, place.at, 1.0, place.level):
+						bad.append("%s lies in a wall at %s" % [place.clip, place.at])
+					continue
+				sitting += 1
+				# The wall's face must be right behind it, and nothing over its legs.
+				var behind: Vector2 = place.at - ahead * (Corpse.WALL_GAP + MapChunk.WALL_THICKNESS / 2.0)
+				var nearest := INF
+				for id in world.buildings_near(Rect2(behind, Vector2.ZERO).grow(1.0)):
+					for wall in world.walls_on(id, place.level):
+						nearest = minf(nearest, behind.distance_to(Geometry2D.get_closest_point_to_segment(behind, wall.a, wall.b)))
+				if nearest > 0.02:
+					bad.append("%s has no wall behind it at %s" % [place.clip, place.at])
+				if world.building_at(place.at + ahead * 0.7) != home:
+					bad.append("%s has its legs through a wall at %s" % [place.clip, place.at])
+	check(clips.size() == 5 and sitting > 5, "corpses turn up in every pose (%s)" % clips)
+	check(bad.is_empty(), "each with room for itself, the sitting ones against a wall %s" % [bad])
+	var corpses := get_nodes_in_group("corpses")
+	var rising := corpses.filter(func(c: Corpse) -> bool: return c.rises)
+	check(not rising.is_empty() and rising.size() < corpses.size(), "some of them can get up (%d of %d)" % [rising.size(), corpses.size()])
+	var chunk := WorldMap.chunk_of(Vector2(corpses[0].position.x, corpses[0].position.z))
+	game._empty(chunk)
+	check(corpses[0].is_queued_for_deletion(), "a chunk left behind loses its corpses")
+	game.free()
+
+
+func lay_corpse(game: Node3D, at: Vector3, clip: String, rises: bool) -> Corpse:
+	var corpse := Corpse.new()
+	corpse.clip = clip
+	corpse.place = [at, clip]
+	corpse.position = at
+	corpse.target = game.player
+	corpse.rises = rises
+	corpse.woke.connect(game._raise)
+	game.add_child(corpse)
+	return corpse
+
+
+func test_corpses_rise() -> void:
+	var game := await new_game()
+	var player: Player = game.player
+	AdminMenu.invincible = true
+	game._clear_zombies()
+	await frames(2)
+	var living := func() -> Array: return get_nodes_in_group("zombies")
+	for clip: String in Corpse.LYING + Corpse.SITTING:
+		player.global_position = Vector3(0, 0, 12)
+		var dead := lay_corpse(game, Vector3(2, 0, 0), clip, false)
+		var corpse := lay_corpse(game, Vector3.ZERO, clip, true)
+		var pose := bone_at(corpse.get_node("Visual"), "head")
+		check(pose.y < 1.1, "%s: it is down, its head %.2f m up" % [clip, pose.y])
+		player.shoot()
+		await frames(60)
+		check(living.call().is_empty() and is_instance_valid(corpse), "from afar, and after a shot, it stays down and does not count as a zombie")
+		player.global_position = Vector3(0, 0, 2.5)
+		await frames(12)
+		var zombies: Array = living.call()
+		check(zombies.size() == 1 and not is_instance_valid(corpse), "it stirs when the player comes near")
+		if zombies.size() != 1:
+			continue
+		var zombie: Zombie = zombies[0]
+		check(zombie.state == Zombie.State.RISING and not zombie.met, "but the minimap waits until it is up")
+		zombie.stagger(0.5, Vector3.BACK)
+		check(not zombie.is_staggered(), "a blow does not make it reel yet")
+		await frames(int(zombie._rise_left * 60.0) + 2)
+		check(zombie.state == Zombie.State.CHASING and zombie.met, "then it comes for the player")
+		check(is_instance_valid(dead), "and one that is truly dead stays down")
+		zombie.free()
+		dead.free()
+
+	# Killed halfway up.
+	player.global_position = Vector3(0, 0, 2.5)
+	lay_corpse(game, Vector3.ZERO, "rise_back", true)
+	await frames(40)
+	var rising: Zombie = living.call()[0]
+	rising.take_damage(999.0, Vector3.FORWARD * 3.0)
+	await frames(260)
+	var ragdoll: Ragdoll = get_nodes_in_group("ragdolls")[-1]
+	check(living.call().is_empty() and ragdoll.lies_at().y < 0.45, "one killed while getting up falls back (%.2f m up)" % ragdoll.lies_at().y)
+
+	# Behind the front wall of the house, which is at z = -8.
+	player.global_position = Vector3(-6, 0, -6.8)
+	var behind := lay_corpse(game, Vector3(-6, 0, -9.5), "rise_side", true)
+	behind.wake_range = Corpse.WAKE_RANGE.y
+	await frames(60)
+	check(is_instance_valid(behind), "one behind a wall does not notice the player")
+	AdminMenu.invincible = false
+	game.free()
+
+
+## The minimap keeps quiet about zombies the player has not met.
+func test_minimap_met() -> void:
+	var game := await new_game()
+	var zombie := keep_one_zombie(game)
+	var player: Player = game.player
+	player.global_position = Vector3.ZERO
+	zombie.global_position = Vector3(0, 0, -28) # north, off screen
+	zombie.met = false
+	await frames(30)
+	check(not zombie.met, "a zombie off screen has not been met")
+	zombie.hear_gunshot(Vector3(0, 0, -28), 5.0)
+	check(not zombie.met, "nor has one that only heard a shot")
+	zombie.state = Zombie.State.IDLE
+	zombie.global_position = Vector3(-6, 0, -9.5) # in the dark house
+	await frames(30)
+	check(not zombie.visible and not zombie.met, "nor one waiting in a dark house")
+	zombie.global_position = Vector3(9, 0, 0)
+	await frames(60)
+	check(zombie.state == Zombie.State.IDLE and zombie.met, "one on screen has")
+	zombie.global_position = Vector3(0, 0, -28)
+	await frames(30)
+	check(zombie.met, "and stays met when it is out of sight again")
 	game.free()
 
 
