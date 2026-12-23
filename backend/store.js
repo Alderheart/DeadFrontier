@@ -5,6 +5,8 @@
 //   tiles           OpenFreeMap vector tiles, gzipped
 //   geocode         address lookups
 //   entrances       doors and single trees from Overpass, per tile
+//   players         each player's health, energy, thirst and hunger, by the id
+//                   their browser made up
 //   overture_rows   Overture buildings, fences, places and street objects, per tile
 //   overture_areas  the tile ranges Overture rows cover, once complete
 //   overture_extras kinds of row added since the first areas were stored, and
@@ -41,6 +43,8 @@ class Store {
       CREATE TABLE IF NOT EXISTS canopy (
         x INTEGER, y INTEGER, result TEXT, fetched_at INTEGER,
         PRIMARY KEY (x, y)) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS players (
+        id TEXT PRIMARY KEY, vitals TEXT, saved_at INTEGER) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS overture_rows (
         tx INTEGER, ty INTEGER, kind TEXT, data TEXT);
       CREATE INDEX IF NOT EXISTS overture_rows_tile ON overture_rows (tx, ty);
@@ -60,6 +64,9 @@ class Store {
       putEntrances: this.db.prepare('INSERT OR REPLACE INTO entrances VALUES (?, ?, ?, ?)'),
       canopy: this.db.prepare('SELECT result FROM canopy WHERE x = ? AND y = ?'),
       putCanopy: this.db.prepare('INSERT OR REPLACE INTO canopy VALUES (?, ?, ?, ?)'),
+      player: this.db.prepare('SELECT vitals FROM players WHERE id = ?'),
+      putPlayer: this.db.prepare('INSERT OR REPLACE INTO players VALUES (?, ?, ?)'),
+      forgetPlayers: this.db.prepare('DELETE FROM players WHERE saved_at < ?'),
       overture: this.db.prepare('SELECT kind, data FROM overture_rows WHERE tx = ? AND ty = ?'),
       area: this.db.prepare('SELECT * FROM overture_areas WHERE ? BETWEEN x0 AND x1 AND ? BETWEEN y0 AND y1 ORDER BY (x1 - x0) LIMIT 1'),
       areas: this.db.prepare('SELECT * FROM overture_areas ORDER BY name'),
@@ -110,6 +117,21 @@ class Store {
 
   putCanopy(x, y, result) {
     this.statements.putCanopy.run(x, y, JSON.stringify(result), Date.now());
+  }
+
+  // A player's { health, energy, thirst, hunger } as last saved, or null.
+  player(id) {
+    const row = this.statements.player.get(id);
+    return row ? JSON.parse(row.vitals) : null;
+  }
+
+  putPlayer(id, vitals) {
+    this.statements.putPlayer.run(id, JSON.stringify(vitals), Date.now());
+  }
+
+  // Drops players not seen since a time. Returns how many.
+  forgetPlayers(before) {
+    return Number(this.statements.forgetPlayers.run(before).changes);
   }
 
   // The Overture area holding a tile, or null when none has been made.

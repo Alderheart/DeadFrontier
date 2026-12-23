@@ -1,8 +1,11 @@
-// Dead Frontier backend. It serves map data and the weapons' stats:
+// Dead Frontier backend. It serves map data and the weapons' stats, and keeps
+// how each player is doing:
 //
 //   GET /api/health                  -> { ok: true }
 //   GET /api/guns                    -> { guns: [{ id, name, type, damage, ... }] } (guns.js)
 //   GET /api/melee                   -> { melee: [{ id, name, type, damage, ... }] } (melee.js)
+//   GET /api/players/{id}            -> { vitals: { health: { max }, ... }, saved: { health, energy, thirst, hunger } or null }
+//   PUT /api/players/{id}            <- { health, energy, thirst, hunger } (vitals.js)
 //   GET /api/tiles/14/{x}/{y}.pbf    -> an OpenStreetMap vector tile (buildings, roads)
 //   GET /api/geocode?q=...           -> { lat, lon, name } for an address
 //   GET /api/entrances/14/{x}/{y}.json -> { available, points: [[lat, lon, kind]] }
@@ -32,6 +35,7 @@ const { Overture } = require('./overture');
 const { Canopy } = require('./canopy');
 const { guns } = require('./guns');
 const { melee } = require('./melee');
+const { vitals, readValues } = require('./vitals');
 
 const PORT = Number(process.env.PORT || 8070);
 const HOST = process.env.HOST || '127.0.0.1';
@@ -45,10 +49,17 @@ const TILE_MAX_AGE_DAYS = 30;
 const TEMPLATE_MAX_AGE_MS = 6 * 3600 * 1000;
 // Nominatim asks for at most one request a second.
 const GEOCODE_GAP_MS = 1100;
+// There are no accounts. The game makes up a long random id, and whoever knows it is that player.
+const PLAYER_ID = /^[0-9a-f]{32}$/;
+const PLAYER_MAX_AGE_DAYS = 90;
+// A player's values take about a hundred bytes.
+const MAX_BODY_BYTES = 1024;
 
 const store = new Store(path.join(CACHE, 'backend.sqlite'));
 const moved = store.importFileCache(CACHE);
 if (moved) console.log(`Moved ${moved} cached tiles into SQLite`);
+const forgotten = store.forgetPlayers(Date.now() - PLAYER_MAX_AGE_DAYS * 86400 * 1000);
+if (forgotten) console.log(`Forgot ${forgotten} players not seen for ${PLAYER_MAX_AGE_DAYS} days`);
 const overture = new Overture(store, CACHE);
 // tileBounds is a function declaration below, so it is ready here.
 const canopy = new Canopy(store, tileBounds);
@@ -236,9 +247,36 @@ function sendJson(response, status, value) {
   send(response, status, JSON.stringify(value), { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' });
 }
 
+// The JSON sent with a request. Null when it is too long or not JSON.
+async function readJson(request) {
+  const parts = [];
+  let size = 0;
+  for await (const part of request) {
+    size += part.length;
+    if (size > MAX_BODY_BYTES) return null;
+    parts.push(part);
+  }
+  try {
+    return JSON.parse(Buffer.concat(parts).toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
+async function player(request, response, id) {
+  if (!PLAYER_ID.test(id)) return sendJson(response, 404, { error: 'no such player' });
+  if (request.method !== 'PUT') return sendJson(response, 200, { vitals, saved: store.player(id) });
+  const values = readValues(await readJson(request));
+  if (!values) return sendJson(response, 400, { error: 'health, energy, thirst and hunger must be numbers' });
+  store.putPlayer(id, values);
+  return sendJson(response, 200, { ok: true });
+}
+
 const server = http.createServer(async (request, response) => {
   try {
     const url = new URL(request.url, 'http://localhost');
+    const who = url.pathname.match(/^\/api\/players\/([^/]+)$/);
+    if (who && ['GET', 'HEAD', 'PUT'].includes(request.method)) return await player(request, response, who[1]);
     if (request.method !== 'GET' && request.method !== 'HEAD') return sendJson(response, 405, { error: 'GET only' });
     if (url.pathname === '/api/health') return sendJson(response, 200, { ok: true });
     if (url.pathname === '/api/guns') return sendJson(response, 200, { guns });

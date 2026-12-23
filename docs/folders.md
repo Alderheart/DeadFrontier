@@ -7,7 +7,7 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 | Folder | Holds |
 | --- | --- |
 | `frontend/` | The Godot project. Everything the game loads |
-| `backend/` | The Node server, and `guns.json`, every gun's stats |
+| `backend/` | The Node server, and the numbers it serves: `guns.json`, `melee.json` and `vitals.json` |
 | `deploy/` | Packing a build and running it on the server |
 | `docs/` | Everything written about the game. A folder's `README.md` only says how to use that folder |
 | `tools/` | Programs that make things for the game but run without Godot, one folder each |
@@ -17,7 +17,7 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 | Folder | Holds |
 | --- | --- |
 | `main/` | Starting and running a run: the main scene, camera, effect warm-up, the backend's address |
-| `player/` | The player: scene, movement, animation, model |
+| `player/` | The player: scene, movement, animation, model, and what the backend keeps about them |
 | `zombies/` | Zombies: scene, behaviour, animation, models, ragdolls |
 | `guns/` | One `.tres` file and icon for each gun, the code they share, the flash and the bullet trail |
 | `guns/models/` | Guns as held in the hand |
