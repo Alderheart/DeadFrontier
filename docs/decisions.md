@@ -4,6 +4,14 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-23: Closed buildings are dimmed by one see-through layer
+
+They were filled with an opaque black solid, which is cheap to draw and hid everything. Mark wants to see rooms and furniture in there, dimly, and no zombies.
+
+Each wall, floor and piece of furniture could have been darkened in its own shader instead. But the walls' inner and outer faces are one mesh, and anything new put in a house would have to know about it. A layer dims whatever is under it. There is never more than one over any spot, which keeps the dimness even and the cost to phones low.
+
+Furniture of closed buildings is now merged into each chunk's mesh, but only what can be seen: the top floor, and lower parts that do not go up. It casts no shadows. In a small town this drew up to 53,000 more triangles in a frame and at most eight more meshes. The building the player is in still has its own furniture meshes, which cast shadows and fade by floor.
+
 ## 2026-12-23: Hospitals and clinics come from health registers, matched to buildings ahead of time
 
 The map leaves most buildings in Chicago and Raleigh without a use, so Mark suggested lists of addresses from elsewhere. We use three public domain ones: Medicare's hospitals, the federal health centers, and the national provider register for other clinics. The well-known hospital list with coordinates, HIFLD, was taken offline in 2025.
@@ -107,6 +115,8 @@ Cars could also have been put in driveways, on lawns and against trees. Kept who
 The models are painted in greys and tinted when a chunk is built, rather than made once for each color, so every car in a chunk is drawn at once from one texture.
 
 ## 2026-12-23: Furniture is drawn only in the building the player is in
+
+*Replaced by "Closed buildings are dimmed by one see-through layer".*
 
 Every closed building is filled with darkness, so nobody can see the furniture in it. Merging it into each chunk's mesh, as street objects are, would make phones handle a whole neighbourhood of beds and chairs for nothing. `Town` makes the mesh when the player walks in. Colliders and navmesh holes are still made with the chunk, because zombies walk in closed buildings too.
 

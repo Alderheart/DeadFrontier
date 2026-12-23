@@ -845,51 +845,59 @@ static func outline(solid: Dictionary) -> PackedVector2Array:
 
 ## One floor's furniture as one mesh, or null when there is none.
 func mesh_of(level: int) -> ArrayMesh:
-	if level >= levels.size() or levels[level].pieces.is_empty():
-		return null
-	var vertices := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var uvs := PackedVector2Array()
-	var colors := PackedColorArray()
+	var builder := MeshBuilder.new()
+	add_pieces(builder, level, 0)
+	return builder.commit()
+
+
+## Adds one floor's furniture to a mesh, with its floor and its building's number in
+## UV2. Leaves out what stands under the outline `under`, if given.
+func add_pieces(builder: MeshBuilder, level: int, building: int, under := PackedVector2Array()) -> void:
+	if level >= levels.size():
+		return
 	var height := level * HousePlan.FLOOR_HEIGHT + 0.03
 	for piece: Dictionary in levels[level].pieces:
+		if Geometry2D.is_point_in_polygon(piece.at, under):
+			continue
 		var part := _part(piece.kind)
 		var turn := Basis(Vector3.UP, piece.turn)
-		vertices.append_array(Transform3D(turn * SIZE, Vector3(piece.at.x, height, piece.at.y)) * part[0])
-		normals.append_array(Transform3D(turn, Vector3.ZERO) * part[1])
-		uvs.append_array(part[2])
+		builder.vertices.append_array(Transform3D(turn * SIZE, Vector3(piece.at.x, height, piece.at.y)) * part[0])
+		builder.normals.append_array(Transform3D(turn, Vector3.ZERO) * part[1])
+		builder.uvs.append_array(part[2])
 		# Shaders get vertex colours as they are, and light is reckoned in linear ones.
 		var tints := PackedColorArray()
 		tints.resize(part[0].size())
 		tints.fill(piece.tint.srgb_to_linear())
-		colors.append_array(tints)
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	arrays[Mesh.ARRAY_COLOR] = colors
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
+		builder.colors.append_array(tints)
+		var homes := PackedVector2Array()
+		homes.resize(part[0].size())
+		homes.fill(Vector2(level, building))
+		builder.uv2s.append_array(homes)
 
 
 ## One floor's rugs as flat pictures, or null when there are none.
 func rugs_of(level: int) -> ArrayMesh:
-	if level >= levels.size() or levels[level].rugs.is_empty():
-		return null
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	tool.set_normal(Vector3.UP)
-	tool.set_color(Color.WHITE)
+	var builder := MeshBuilder.new()
+	add_rugs(builder, level, 0)
+	return builder.commit()
+
+
+## Adds one floor's rugs to a mesh, as add_pieces() does its furniture.
+func add_rugs(builder: MeshBuilder, level: int, building: int, under := PackedVector2Array()) -> void:
+	if level >= levels.size():
+		return
 	for rug: Dictionary in levels[level].rugs:
+		if Geometry2D.is_point_in_polygon(rug.at, under):
+			continue
 		var part: Rect2 = FurnitureRules.RUGS[rug.kind]
 		var place := Transform3D(Basis(Vector3.UP, rug.turn), Vector3(rug.at.x, level * HousePlan.FLOOR_HEIGHT + RUG_HEIGHT, rug.at.y))
 		for corner: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]:
 			var off := (corner - Vector2.ONE / 2.0) * part.size / FurnitureRules.RUG_PIXELS * SIZE
-			tool.set_uv((part.position + corner * part.size) / RUG_PICTURE.get_size())
-			tool.add_vertex(place * Vector3(off.x, 0, off.y))
-	return tool.commit()
+			builder.vertices.append(place * Vector3(off.x, 0, off.y))
+			builder.normals.append(Vector3.UP)
+			builder.uvs.append((part.position + corner * part.size) / RUG_PICTURE.get_size())
+			builder.colors.append(Color.WHITE)
+			builder.uv2s.append(Vector2(level, building))
 
 
 ## [vertices, normals, uvs] of one piece, three to a triangle.
