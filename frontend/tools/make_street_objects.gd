@@ -1,7 +1,7 @@
 extends SceneTree
 ## Makes the street objects in res://map/street/street_objects.glb: traffic lights,
-## stop signs, street lights, bus stops, hydrants, benches and mailboxes, and the
-## things that stand in backyards. Run:
+## stop signs, street lights, bus stops, hydrants, benches, mailboxes and trash cans,
+## and the things that stand in backyards. Run:
 ##   tools/godot.sh --script res://tools/make_street_objects.gd
 ##   tools/godot.sh --import
 ##
@@ -28,6 +28,7 @@ const CONCRETE := ["5b5953", "716e67", "86837b", "9a978f"]
 const GLASS := ["8fb3bd", "b2d0d6"]
 const LEAVES := ["22401c", "2f5a26", "3f7431", "569040"]
 const SOIL := ["2c1e14", "3a281b", "4a3424"]
+const GREEN := ["14261d", "1f3a2b", "2c4f3b", "3c664d"]
 const LAMP := ["c9b98a", "e6d8a8", "f5ecc8"]
 
 const LETTERS := {
@@ -65,11 +66,13 @@ func _init() -> void:
 	var s := Sculptor.new()
 	s.atlas_width = 256
 	s.see_through = true
+	s.any_height = true
 	var names: Array[String] = []
 	var starts: Array[int] = []
 	var objects := {
 		"TrafficLight": _traffic_light, "StopSign": _stop_sign, "StreetLight": _street_light, "BusStop": _bus_stop,
 		"BusShelter": _bus_shelter, "Hydrant": _hydrant, "Bench": _bench, "Mailbox": _mailbox,
+		"TrashCan": _trash_can,
 		"PatioTable": _patio_table, "PoolLadder": _pool_ladder, "GardenGreens": _garden.bind("greens"),
 		"GardenTomatoes": _garden.bind("tomatoes"), "GardenFlowers": _garden.bind("flowers"),
 	}
@@ -383,6 +386,29 @@ func _mailbox(s: Sculptor) -> void:
 	s.loft(rings, body)
 	# The pull-down door's handle and its lip.
 	_bar(s, Vector3(-0.2, 1.06, -0.30), Vector3(0.2, 1.06, -0.30), 0.05, 0.07, _plain(STEEL, 0.7))
+
+
+## A city trash can: a slatted steel basket, wider at the top, with a bag's edge
+## showing under a rim and litter on top.
+func _trash_can(s: Sculptor) -> void:
+	var green := _metal(GREEN, 0.6, 0.12, 0.8)
+	var slats := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if absf(n.y) > 0.8:
+			return _shade(DARK_STEEL, 0.4, noise)
+		# Gaps between upright slats show the dark bag inside.
+		var around := absf(p.x) if absf(n.z) > absf(n.x) else absf(p.z)
+		if p.y > 0.16 and p.y < 0.86 and fposmod(around * Sculptor.PIXELS_PER_METER, 4.0) < 1.3 and absf(p.y - 0.5) > 0.04:
+			return _shade(DARK_STEEL, 0.15, noise)
+		return green.call(p, n, noise)
+	_turned(s, [[0.0, 0.23], [0.1, 0.25], [0.88, 0.31]], slats)
+	_turned(s, [[0.86, 0.35], [0.95, 0.35], [0.98, 0.31]], green)
+	# The heap inside, lower at its edge.
+	var bag := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		return _shade(DARK_STEEL, 0.35 + n.y * 0.2 + (_blotch(p, 9.0, 4.0) - 0.5), noise)
+	_turned(s, [[0.96, 0.28], [1.04, 0.2], [1.09, 0.08]], bag)
+	_bar(s, Vector3(-0.12, 1.02, -0.12), Vector3(0.06, 1.12, -0.03), 0.1, 0.1, _plain(WHITE, 0.6), 0.85) # a cup
+	_bar(s, Vector3(0.1, 1.04, 0.14), Vector3(-0.08, 1.09, 0.08), 0.17, 0.05, _plain(WOOD, 0.6)) # cardboard
+	_bar(s, Vector3(0.14, 1.03, -0.06), Vector3(0.19, 1.1, 0.06), 0.08, 0.08, _plain(RED, 0.7), 0.95) # a can
 
 
 # --- In backyards ---

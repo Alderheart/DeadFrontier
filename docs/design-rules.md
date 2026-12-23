@@ -37,7 +37,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 ## Map
 
 - Streets, buildings, parks and water come from real map data.
-- **Never invent fences.** Draw one only where the map data has it. The same goes for traffic lights, stop signs, crosswalks and other street objects.
+- **Never invent fences, except around backyards.** Anywhere else, draw one only where the map data has it. The same goes for traffic lights, stop signs, crosswalks and other street objects, except benches and trash cans in cities.
+- **City streets get a bench now and then, and some intersections a trash can.** Only occasionally: most intersections must have none.
 - Broken-down cars stand about at random: sedans, pickup trucks, SUVs, minivans and sports cars, and crashed sedans, pickups and SUVs. How common each kind and color is follows real roads.
 - Every kind of car also has a clean model that is not broken, to use for vehicles later.
 - **What is made up stays put.** Trees, plants, sidewalks, cars and the like are the same at a place wherever the run started and from whichever way the player comes.
@@ -46,6 +47,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Sidewalks are made up where the map lacks them.** They must connect crosswalks, must not overlap a building, and run along roads. Mark asked for more rules like these; all of them are listed in [`sidewalk_maker.gd`](../frontend/map/ground/sidewalk_maker.gd).
 - **Houses have driveways where it makes sense, always joined to a road.** They come from the seed of the place. The rules are listed in [`driveway_maker.gd`](../frontend/map/ground/driveway_maker.gd).
 - **A driveway always leads to a garage.** The garage is a big room of the house with space for one or two cars, or stands apart from it, as many do in Chicago. Small houses get one for a single car. A house without a driveway needs none. Garage doors are open or closed at random.
+- **Houses that stand alone have backyards where it makes sense, not townhouses.** A backyard can have a garden, a fence, a patio or porch, and a pool. The rules are listed in [`backyard_maker.gd`](../frontend/map/yards/backyard_maker.gd).
 - Trees grow on ordinary streets as well as in parks. Use mapped trees where there are any. How many grow follows map data on real tree cover.
 - Houses get rooms from a set of rules drawn from real houses, written so more can be added. Rooms suit the size and use of the building, and every building with more than one floor gets stairs. Stairs are objects the player walks up to reach another floor. The rules are in [houses.md](houses.md).
 - Rooms are furnished by what they are: a table and chairs in a dining room, a bed and nightstand in a bedroom, a couch and a TV on its stand in a living room, a sink and toilet in a half bath, and a shower as well in a full one. A home office has a desk with a computer and an office chair. A kitchen has a full set: counters, an island, a stovetop and a sink. Bookshelves decorate home offices, bedrooms and living rooms.
@@ -164,6 +166,9 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - A house with no room for a garage, in it, behind it or at its alley, gets no driveway. Garages that stand apart are made up where the map has none.
 - Half the garage doors are closed. Nobody opens or closes them. A closed one stops people, bullets and zombies' sight, and the way in is through the house or a side door.
 - Cars in garages are never crashed, but as old and rusty as those on the street. The clean models are kept for vehicles that drive. One in four of the garages for one car is empty, and about one in seven of those for two. Sports cars are commoner there than on the street.
+- About one in seven standalone houses with room for a backyard goes without, and semi-detached houses get none. Of the yards, two in three have a fence, four in five a patio or a porch, two in five a garden and one in five a pool, where there is room. A yard with none of these gets a fence.
+- Backyards get a back door in the house, and patios often a table and chairs. Fences are boards, white pickets or chain link, neighbors share the one between them, and each has a gate that stands open, so nobody is shut in.
+- About half the pools have gone green. Pools stop people but not bullets, like water. Nobody can swim, and gardens cannot be harvested.
 - Bushes, tufts and flowers are only for show: people, bullets and zombies' sight pass through them. Bushes are likelier beside houses, never before a door.
 - Trees stop bullets. Fences stop people but not bullets.
 - Cars stop people and bullets, but shots pass over a hood or a truck's bed, and zombies see over them. They stand only on streets and in garages, never on a crosswalk, and cannot be driven, searched or blown up.

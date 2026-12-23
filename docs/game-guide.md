@@ -21,6 +21,8 @@ flowchart LR
   T --> MC
   T -->|chunk_built| M[main.gd<br/>runs the game]
   M --> Z[Zombies]
+  P <-->|GameLink| GS[Game server<br/>one for each game]
+  BE -->|starts| GS
   T -->|find_path| Z
   P[Player] -->|hear| Z
 ```
@@ -33,9 +35,22 @@ Files are grouped by what they are about: `main/`, `player/`, `zombies/`, `guns/
 
 Starts a run, fills chunks with zombies and handles death. It asks the backend for a game (`ServedGame`), loads the tiles around the start, picks a spot on the nearest road, and waits for the first chunks. A restart reloads the scene but keeps the world already read (`_last_world`), when the new game has the same map.
 
-**A game** is a world that several people can be in, though for now they do not see each other. The backend (`games.js`) picks its seed, the place positions are measured from, and which version of every map tile it uses, so everyone in it builds the same streets. Its id is in the page's address as `game`: opening that address elsewhere joins it, and reloading comes back to it. Dying or going to another place starts a new game. Without a backend the phone picks a seed by itself. See [multiplayer.md](multiplayer.md).
+**A game** is a world that several people can be in. The backend (`games.js`) picks its seed, the place positions are measured from, and which version of every map tile it uses, so everyone in it builds the same streets. Its id is in the page's address as `game`: opening that address elsewhere joins it, and reloading comes back to it. Dying or going to another place starts a new game. Without a backend the phone picks a seed by itself. See [multiplayer.md](multiplayer.md).
 
 Everything random comes from `run_seed`, which is the game's. Each chunk's zombies are seeded by the run and the chunk, so a seed replays the same run on the same map. Furniture is seeded by the run and the building, and corpses by the run and their place. Trees, made-up sidewalks, doors and rooms depend only on the place, so they are the same in every run, even one that starts at another address.
+
+### Playing together: `online/`
+
+Everyone in a game sees the others walk. The rest is still each phone's own: zombies, shots, items and health. [multiplayer.md](multiplayer.md) says what moves next.
+
+- **The game server** is this same project without a screen (`server.tscn`, `GameServer`), in one process for each game. The backend starts it when the first phone connects (`rooms.js`), and it ends itself a minute after the last one leaves. It builds the same streets, around every player: `Town.followed` holds them, while `Town.player` is the one whose screen it is and is empty on the server.
+- **Moving:** the phone moves its own player at once and tells the server, which refuses what is too fast or goes through a wall and puts the player back. If you make players faster, raise `GameServer.MAX_SPEED`. If you change what stops a player, change `GameServer.SOLID`.
+- **Seeing others:** `OtherPlayer` shows them 0.15 s late, which hides uneven connections. A new thing to wear, hold or do shows on others only when it is in `look_of()` or `Wire.Pose`.
+- **Builds:** only phones and servers of the same build play together, as another build may have other walls. `export_web.sh` writes which one it is into `online/build.txt`.
+- **Alone:** without a connection the game plays on, and `GameLink` keeps trying.
+- **On a browser**, a socket can open between two steps, before `poll()`. Do not wait to see its state change.
+
+To try it on one computer: `frontend/tools/export_web.sh`, then run the backend with `GAME_SERVER="<path>/frontend/build/server/DeadFrontierServer.x86_64 --headless"`, and open the same address, with its `game`, in two windows.
 
 ### The map
 
@@ -47,9 +62,12 @@ Everything random comes from `run_seed`, which is the game's. Each chunk's zombi
 | `HousePlan` | Lays out one building: rooms, inner walls and stairs on each floor. The rules it follows are in `HouseRules` |
 | `Furniture` | Furnishes one building's rooms, once it has a plan. Which furniture may go in which rooms is in `FurnitureRules` |
 | `StreetObjects` | Turns the map's points for traffic lights, stop signs, crosswalks, benches and so on into objects at the kerb, a tile at a time |
+| `StreetFurniture` | Makes up benches along city streets and trash cans at some of their intersections. Its rules are at the top of the file |
 | `SidewalkMaker` | Makes up sidewalks that join crosswalks where the map has none, a tile at a time. Its rules are at the top of the file |
 | `DrivewayMaker` | Makes up driveways from houses to the street where the map has none, a tile at a time, and decides which garage each leads to. Its rules are at the top of the file |
 | `GarageMaker` | Finds room for a garage in a house, and picks its door and the cars in it |
+| `BackyardMaker` | Makes up backyards behind houses that stand alone, a tile at a time: fence, patio or porch, pool and garden. Its rules are at the top of the file |
+| `YardArt` | Draws a chunk's fences, porches, patios and pools |
 | `Cars` | Picks broken-down cars for the streets: which kind, its color and how it stopped, and whether it has room |
 | `PlaceSeed` | Random numbers fixed to a place on Earth, for everything made up |
 | `TreeKit` | Builds trees from parts. A kind of tree is a recipe in `SPECIES`, and `MIX` says which kinds grow where |
@@ -76,9 +94,12 @@ Everything random comes from `run_seed`, which is the game's. Each chunk's zombi
 - **Sidewalks:** made-up ones are roads like mapped ones, marked by `made`. `on_sidewalk()` covers both. They need crosswalks, so there are none without Overture data, and they end at the edge of a tile.
 - **Driveways:** made-up ones are in `roads_in()` too, with `made` set to `"driveway"`, so trees and plants keep off them. They are not streets: `on_street()`, front doors and the starting spot ignore them. Chunks draw them from `driveways_in()`, below roads and sidewalks. Each ends at a garage door. They are placed after sidewalks and street objects and make way for those, so anything new that is placed before them needs a check in `_is_clear()`, and in `_has_room()` for made-up garages.
 - **Garages:** `WorldMap.garages` holds them by building: the house for one that is a room (`attached`), or else the garage itself. All is decided when the tile is read, before any house is planned. An attached one gets corners of its own in the house's outline, so it has whole walls to itself, and `HousePlan` divides only the rest of the house. Its door is an ordinary entry of `walls_of()` with `garage` set, and `closed` when it is shut; anything that treats doors as ways in has to look at `closed`. Its cars are in `cars_in()` like those on the street.
+- **Backyards:** `WorldMap.backyards` holds them by house, and `backyards_in()` by chunk. They are made after driveways and garages, and use `DrivewayMaker`'s lists of what is where, so those have first pick of a lot. None comes near the edge of a map tile, so no two tiles can disagree about one. The parts go where such things already are, so that trees, zombies and bullets need no new rules: fences and porch railings in `fences_of()`, pools in `water_in()`, tables and garden beds in `objects_in()`. Only patios and porches are new to the rest, and `_near_yard_floor()` keeps plants, trees and benches off them. The back door is in `walls_of()`, which every house plan starts from.
+- **Pools:** the ground has no holes, so the water is flat and `pool.gdshader` paints the walls and floor that would be seen through it.
 - **Trees:** `WorldMap.trees_in()` decides where they stand, with more of them where the tile's tree canopy is denser (`tree_density()`), and `TreeKit` decides what they look like. Their meshes are slow to make, so they are made ahead in idle frames (`prepare_tree_meshes()`).
 - **Low plants:** tufts, flowers and bushes are only meshes, so nothing has to make room for them; they keep off everything else. They are grown ahead, a few milliseconds a frame (`prepare_plants()`), and forgotten once their chunk is built. Bushes are added to the mesh of the tree crowns, so they thin out over the player too.
 - **Ground tiles:** `grass.png` holds several tiles (`Town.GRASS_TILES`), and `ground.gdshader` picks one for each place, the first ones most often. Tiles are counted from the corner of a map tile (`_anchor_ground()`), so patches of earth or clover stay put when a run starts elsewhere nearby.
+- **Benches and trash cans:** made-up ones are in `objects_in()` with the mapped objects, once the tiles around are in. Whatever is placed before them, as driveways are, must use `mapped_objects_near()` instead, or it would depend on which tile was read first.
 - **Cars:** `Cars.places()` collects a tile's candidates when it is read, and `WorldMap.cars_in(chunk)` keeps those with room once the tiles around are in. A car lies wholly on its street, so nothing beside the road has to make room for it.
 - **No network:** the game falls back to a small walled yard with one house, from `offline_house.txt`. Most tests run there.
 
@@ -166,7 +187,7 @@ Generated files; change the script, not the output:
 | `make_street_objects.gd`, with `model_sculptor.gd` | `map/street/street_objects.glb` and its `.png`: one texture for every kind, so a chunk draws all its objects at once |
 | `make_cars.gd`, with `model_sculptor.gd` | `map/street/cars.glb` and its `.png`. Bodywork is grey with half its alpha, which `car.gdshader` tints with each car's color. Also `clean_cars.glb` and its `.png`, for vehicles that work: nothing uses them yet. Their wheels are separate nodes, and `car.gdshader`'s `paint` colors them |
 | `make_furniture.gd`, with `model_sculptor.gd` | `map/houses/furniture.glb` and its `.png`. Cloth is painted pale and tinted in the game |
-| `make_textures.gd` | `map/ground/*.png`, `map/trees/*.png`, `map/plants/plants.png` and `map/houses/rugs.png` |
+| `make_textures.gd` | `map/ground/*.png`, `map/trees/*.png`, `map/plants/plants.png`, `map/yards/yard.png` and `map/houses/rugs.png` |
 | `make_controls.gd` | `gear/*.png`, and `ui/*.png`: the sticks, sprint button, the icons of the player's bars, slots, bag, body and the minimap's frame and marks |
 
 Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/README.md), which is Python and not part of the game. Its `styles.py` holds the one look and the colors all guns share. All weapons are drawn at one scale from their real length, and the game reads that length back from the picture's width (`Item.real_length()`), so do not resize a finished picture. The steel and wood colors match the characters' in `make_characters.gd`.

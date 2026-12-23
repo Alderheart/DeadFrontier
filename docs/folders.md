@@ -19,6 +19,7 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 | Folder | Holds |
 | --- | --- |
 | `main/` | Starting and running a run: the main scene, camera, effect warm-up, the backend's address, the stats it serves |
+| `online/` | Playing together: the game server, the phone's connection to it, what they send each other, and other players as shown |
 | `player/` | The player: scene, movement, animation, model, and what the backend keeps about them |
 | `player/clothes/` | Textures and materials of clothes as worn. The meshes are in `player.glb`, and the items in `gear/` |
 | `zombies/` | Zombies: scene, behaviour, animation, models, ragdolls, blood |
@@ -33,6 +34,7 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 | `map/ground/` | Grass, roads, sidewalks and driveways |
 | `map/houses/` | Buildings: floor plans, their rules, furniture, wall and floor shaders |
 | `map/street/` | Things standing on streets: traffic lights, signs, benches, cars |
+| `map/yards/` | Backyards: what is in them, fences, patios, porches and pools |
 | `map/trees/` | Trees |
 | `map/plants/` | Low plants: tufts of grass, flowers and bushes |
 | `ui/` | Everything drawn on the screen: HUD, hotbar, inventory, touch controls, minimap, settings, admin menu and their pictures |
