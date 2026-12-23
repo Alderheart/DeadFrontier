@@ -1866,8 +1866,8 @@ func test_windows() -> void:
 						var met: Variant = Geometry2D.segment_intersects_segment(window.a - window.out * 0.2, window.b - window.out * 0.2, wall.a, wall.b)
 						by_inner_walls += int(met != null)
 				for other: Dictionary in here:
-					overlaps += int(other != window and Geometry2D.segment_intersects_segment(window.a, window.b, other.a, other.b) != null
-							or other != window and ((other.a + other.b) / 2.0).distance_to(middle) < 0.9)
+					var apart: float = (window.a.distance_to(window.b) + other.a.distance_to(other.b)) / 2.0
+					overlaps += int(other != window and window.out.dot(other.out) > 0.9 and ((other.a + other.b) / 2.0).distance_to(middle) < apart)
 				into_houses += int(world.is_built_up(id, middle, window.out))
 				lit[plan.room_at(middle - window.out * 0.4, level).get("type", "")] = true
 				if level > 0:
