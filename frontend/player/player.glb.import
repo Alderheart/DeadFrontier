@@ -42,10 +42,40 @@ materials/extract_format=0
 materials/extract_path=""
 _subresources={
 "materials": {
+"backpack": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://player/clothes/backpack.tres",
+"use_external/path": "res://player/clothes/backpack.tres"
+},
+"boots": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://player/clothes/boots.tres",
+"use_external/path": "res://player/clothes/boots.tres"
+},
+"cargo_pants": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://player/clothes/cargo_pants.tres",
+"use_external/path": "res://player/clothes/cargo_pants.tres"
+},
 "hammer": {
 "use_external/enabled": true,
 "use_external/fallback_path": "res://items/models/hammer.tres",
 "use_external/path": "res://items/models/hammer.tres"
+},
+"jacket": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://player/clothes/jacket.tres",
+"use_external/path": "res://player/clothes/jacket.tres"
+},
+"jeans": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://player/clothes/jeans.tres",
+"use_external/path": "res://player/clothes/jeans.tres"
+},
+"pants": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://player/clothes/pants.tres",
+"use_external/path": "res://player/clothes/pants.tres"
 },
 "pistol": {
 "use_external/enabled": true,
@@ -56,6 +86,21 @@ _subresources={
 "use_external/enabled": true,
 "use_external/fallback_path": "res://player/player.tres",
 "use_external/path": "res://player/player.tres"
+},
+"tshirt": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://player/clothes/tshirt.tres",
+"use_external/path": "res://player/clothes/tshirt.tres"
+},
+"vest": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://player/clothes/vest.tres",
+"use_external/path": "res://player/clothes/vest.tres"
+},
+"woman": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://player/woman.tres",
+"use_external/path": "res://player/woman.tres"
 }
 }
 }

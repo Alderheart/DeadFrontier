@@ -16,7 +16,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_outdoors", "test_overture",
-			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
+			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -257,6 +257,22 @@ func test_hearing() -> void:
 		await physics_frame
 	check(zombie.state == Zombie.State.CHASING and zombie.alert_mark.text == "!", "it chases once it sees the player")
 	check(zombie.global_position.distance_to(player.global_position) > zombie.type.notice_range - 0.5, "as soon as they are in sight")
+	game.free()
+
+	# Blows are heard too, but less far.
+	game = await new_game()
+	zombie = keep_one_zombie(game)
+	player = game.player
+	var hammer: MeleeWeapon = load("res://items/hammer.tres")
+	player.global_position = Vector3.ZERO
+	player.aim_at(Vector3(-5, 0, 0))
+	zombie.global_position = Vector3(0, 0, hammer.hearing_range - 0.5)
+	check(player.strike(hammer) == 0 and zombie.state == Zombie.State.IDLE, "a swing through the air is silent")
+	dummy(game, Vector3(-1.3, 0, 0))
+	zombie.global_position = Vector3(0, 0, hammer.hearing_range + 0.5)
+	check(player.strike(hammer) == 1 and zombie.state == Zombie.State.IDLE, "out of earshot, a blow draws nobody")
+	zombie.global_position = Vector3(0, 0, hammer.hearing_range - 0.5)
+	check(player.strike(hammer) == 1 and zombie.state == Zombie.State.INVESTIGATING, "in earshot, it does")
 	game.free()
 
 	# Sound goes through walls, unlike sight.
@@ -2737,7 +2753,7 @@ func test_models() -> void:
 	var clips: AnimationPlayer = zombie.model.get_node("Model/AnimationPlayer")
 	zombie.set_physics_process(true)
 	zombie.global_position = player.global_position + Vector3(0, 0, 20)
-	zombie.hear_gunshot(zombie.global_position + Vector3(6, 0, 0), 30.0)
+	zombie.hear(zombie.global_position + Vector3(6, 0, 0), 30.0)
 	await frames(60)
 	check(zombie.state == Zombie.State.INVESTIGATING and clips.assigned_animation.begins_with("walk_"), "it walks towards a gunshot")
 	zombie._search_left = 0.0
@@ -2925,6 +2941,50 @@ func test_running_and_dying() -> void:
 			worst = maxf(worst, absf(at.y - game.town.height_at(at) - 0.18))
 		check(worst < 0.3, "on stairs, the body lies along them (%.2f m off at most)" % worst)
 		break
+	game.free()
+
+
+## The names of the player's meshes that show, but for what is in hand.
+func shown_parts(player: Player) -> Array[String]:
+	var parts: Array[String] = []
+	for part in player.model.get_node("Model/Skeleton3D").find_children("*", "MeshInstance3D", false):
+		if part.visible and not part.name in ["Pistol", "Hammer"]:
+			parts.append(String(part.name))
+	parts.sort()
+	return parts
+
+
+## What is worn shows on the body, and with nothing on there is only the body.
+func test_clothes() -> void:
+	var was := PlayerModel.body
+	PlayerModel.body = "man"
+	var game := await new_game()
+	var player: Player = game.player
+	game._clear_zombies()
+	await frames(3)
+	var dressed := shown_parts(player)
+	check(dressed.has("Body") and dressed.has("Jacket") and dressed.has("Boots") and dressed.has("Backpack"), "a run starts dressed (%s)" % [dressed])
+	check(not dressed.has("Woman") and not dressed.has("Tshirt"), "with one body, and nothing drawn under the jacket")
+	player.belongings.slots[Belongings.slot_for("jacket")] = null
+	await frames(3)
+	check(shown_parts(player).has("Tshirt") and not shown_parts(player).has("Jacket"), "taking off the jacket shows the shirt")
+	for kind in Belongings.GEAR:
+		player.belongings.slots[Belongings.slot_for(kind)] = null
+	await frames(3)
+	check(shown_parts(player) == (["Body"] as Array[String]), "with everything off, there is only the body (%s)" % [shown_parts(player)])
+	game.admin.body_buttons.woman.pressed.emit()
+	check(shown_parts(player) == (["Woman"] as Array[String]), "the admin menu changes who the player is")
+	check(PlayerModel._saved_body() == "woman", "and that is kept")
+
+	player.set_physics_process(false)
+	player.model.wear({ "pants": { "look": "jeans", "tint": Color.RED }, "shirt": { "look": "from the future", "tint": Color.GREEN } })
+	check(shown_parts(player) == (["Boots", "Jeans", "Tshirt", "Woman"] as Array[String]), "jeans go with boots, and a shirt without a model of its own still covers the body")
+	var skeleton: Node = player.model.get_node("Model/Skeleton3D")
+	check(skeleton.get_node("Jeans").get_active_material(0).albedo_color == Color.RED, "clothes take their color")
+	check(skeleton.get_node("Boots").get_active_material(0).albedo_color == Color.WHITE, "but the boots do not")
+	for slot: String in PlayerModel.LOOKS:
+		check(Belongings.GEAR.has(slot), "clothes for the %s go in a slot there is" % slot)
+	player.model.set_body(was)
 	game.free()
 
 
@@ -3286,13 +3346,30 @@ func test_melee_stats() -> void:
 		if item is MeleeWeapon:
 			check(ids.has(item.id), "the game's %s is in the backend" % item.id)
 
+	# How loud they are.
+	var quietest_gun := INF
+	var quietest_blunt := INF
+	var loudest := {"blunt": 0.0, "sharp": 0.0}
+	for item in Item.all():
+		if item is Gun:
+			quietest_gun = minf(quietest_gun, item.hearing_range)
+		elif item is MeleeWeapon:
+			loudest[item.damage_type] = maxf(loudest[item.damage_type], item.hearing_range)
+			if item.damage_type == "blunt":
+				quietest_blunt = minf(quietest_blunt, item.hearing_range)
+	check(loudest.blunt < quietest_gun and loudest.sharp < quietest_blunt, "guns are louder than blunt weapons, and those than sharp ones")
+
 	var hammer: MeleeWeapon = load("res://items/hammer.tres").duplicate()
 	var sledge: MeleeWeapon = hammer.duplicate()
-	sledge.use_stats({"length": 0.9, "weight": 4.5, "damage_type": "spongy", "damage": -1.0})
+	sledge.use_stats({"power": 99.0, "length": 0.9, "weight": 4.5, "damage_type": "spongy", "damage": -1.0})
 	check(sledge.damage == hammer.damage and sledge.damage_type == "blunt", "senseless stats are not used")
 	check(sledge.reach() > hammer.reach(), "longer reaches further")
 	check(sledge.windup_time() > hammer.windup_time() and sledge.recovery_time() > hammer.recovery_time() and sledge.energy_cost() > hammer.energy_cost(), "heavier is slower and more tiring")
-	check(sledge.stagger_time() > hammer.stagger_time() and sledge.knockback() > hammer.knockback(), "and hits harder")
+	check(sledge.stagger_time() > hammer.stagger_time(), "and staggers for longer")
+	check(sledge.power == 10.0 and sledge.push() > hammer.push() and sledge.knockback() > hammer.knockback(), "more power knocks back harder, up to 10")
+	var gun: Gun = load("res://guns/m1911.tres").duplicate()
+	gun.power = hammer.power
+	check(is_equal_approx(hammer.knockback(), gun.knockback()), "and throws a body as a gun of the same power does")
 	var blade: MeleeWeapon = hammer.duplicate()
 	blade.use_stats({"damage_type": "sharp"})
 	check(blade.stagger_time() < hammer.stagger_time() and blade.targets() > hammer.targets(), "sharp staggers less but cuts through more")
@@ -3303,8 +3380,8 @@ func test_melee_stats() -> void:
 	var served := ServedStats.new()
 	game.add_child(served)
 	served.loaded.connect(player.refresh_gun)
-	served.read('{"melee": [{"id": "hammer", "damage": 33, "weight": 2}]}')
-	check(player.items[1].damage == 33.0 and player.items[1].weight == 2.0, "the backend's stats reach a weapon already carried")
+	served.read('{"melee": [{"id": "hammer", "damage": 33, "power": 7, "weight": 2}]}')
+	check(player.items[1].damage == 33.0 and player.items[1].power == 7.0 and player.items[1].weight == 2.0, "the backend's stats reach a weapon already carried")
 	ServedStats._by_id = {}
 	game.free()
 
@@ -3646,7 +3723,7 @@ func test_minimap_met() -> void:
 	zombie.met = false
 	await frames(30)
 	check(not zombie.met, "a zombie off screen has not been met")
-	zombie.hear_gunshot(Vector3(0, 0, -28), 5.0)
+	zombie.hear(Vector3(0, 0, -28), 5.0)
 	check(not zombie.met, "nor has one that only heard a shot")
 	zombie.state = Zombie.State.IDLE
 	zombie.global_position = Vector3(-6, 0, -9.5) # in the dark house
