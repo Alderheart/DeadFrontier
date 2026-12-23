@@ -213,7 +213,7 @@ func _physics_process(delta: float) -> void:
 		_update_attack(delta)
 		return
 	# Not through a wall: then it has to walk round.
-	if global_position.distance_to(target.global_position) <= type.attack_range and _can_see_target():
+	if _in_reach(target):
 		if _cooldown <= 0.0:
 			_start_part(Attack.WINDUP)
 		else:
@@ -242,10 +242,16 @@ func _note(which: Act, seconds: float) -> void:
 	act_count += 1
 
 
-## Goes after the nearest survivor, but does not change its mind in a chase until
-## that one is dead or gone.
+## Goes after the nearest survivor, but does not change its mind in a chase until that
+## one is dead or gone, or someone else is in reach first. Otherwise anyone could hold
+## it up by standing in its way.
 func _choose_target() -> void:
 	if state == State.CHASING and _is_there(target) and target.is_alive():
+		if _attack == Attack.NONE and not _in_reach(target):
+			for one in survivors:
+				if one.is_alive() and _in_reach(one):
+					target = one
+					break
 		return
 	var chased := target
 	var nearest := INF
@@ -260,6 +266,10 @@ func _choose_target() -> void:
 		# It has to notice the next one first.
 		state = State.IDLE
 		_attack = Attack.NONE
+
+
+func _in_reach(one: Survivor) -> bool:
+	return global_position.distance_to(one.global_position) <= type.attack_range and _can_see(one)
 
 
 func _is_there(one: Variant) -> bool:
