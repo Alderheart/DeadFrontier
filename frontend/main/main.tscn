@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://zombies/zombie.glb" id="7"]
 [ext_resource type="Script" path="res://guns/muzzle_flash.gd" id="8"]
 [ext_resource type="Script" path="res://guns/bullet_trail.gd" id="9"]
+[ext_resource type="Script" path="res://zombies/blood.gd" id="blood"]
 [ext_resource type="Shader" path="res://map/street/street_object.gdshader" id="street_object"]
 [ext_resource type="Shader" path="res://map/ground/road_paint.gdshader" id="road_paint"]
 [ext_resource type="Texture2D" path="res://map/street/street_objects.png" id="street_objects"]
@@ -68,6 +69,9 @@ directional_shadow_max_distance = 45.0
 script = ExtResource("2")
 
 [node name="Player" parent="." instance=ExtResource("3")]
+
+[node name="Blood" type="MultiMeshInstance3D" parent="."]
+script = ExtResource("blood")
 
 [node name="CameraRig" type="Node3D" parent="." node_paths=PackedStringArray("target")]
 script = ExtResource("4")

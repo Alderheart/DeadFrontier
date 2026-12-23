@@ -14,7 +14,7 @@ func _run() -> void:
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_real_map",
-			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_gun_stats", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
 			"test_street_objects", "test_models", "test_zombie_kinds", "test_running_and_dying", "test_holding", "test_melee", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
@@ -1713,6 +1713,76 @@ func test_shot_effects() -> void:
 	game.free()
 
 
+func test_blood() -> void:
+	var game := await new_game()
+	AdminMenu.invincible = true
+	var player: Player = game.player
+	var blood: Blood = game.blood
+	player.touch_mode = true
+	game._clear_zombies()
+	await frames(150)
+	check(Blood.current == blood and not blood.visible, "with no blood about, nothing is drawn")
+	player.aim_at(player.global_position + Vector3.FORWARD)
+	player.shoot()
+	check(not blood.visible, "a miss draws none")
+
+	# How many pieces each takes. The zombie falls in the frames after, so count at once.
+	var zombie := dummy(game, player.global_position + Vector3(0, 0, -1.3))
+	zombie.health = 1.0e6
+	await frames(1)
+	var before := blood._next
+	player.shoot()
+	var shot := blood._next - before
+	check(shot > 0 and blood.visible, "a zombie that is shot bleeds (%d pieces)" % shot)
+	var hammer: MeleeWeapon = load("res://items/hammer.tres").duplicate()
+	before = blood._next
+	player.strike(hammer)
+	var blunt := blood._next - before
+	check(blunt > shot, "a blow draws more than a pistol (%d)" % blunt)
+	hammer.damage_type = "sharp"
+	before = blood._next
+	player.strike(hammer)
+	check(blood._next > before and blood._next - before != blunt, "something sharp bleeds in its own way")
+	var clock := blood._clock
+	blood.hold(1.0)
+	blood._process(0.05)
+	check(blood._clock - clock < 0.01, "blood hangs in the air while a blow lands")
+	blood.hold(0.0)
+
+	zombie.health = 1.0
+	zombie._stagger_left = 0.0
+	before = blood._next
+	player.shoot()
+	check(blood._next - before > shot * 2, "a death bursts much bigger (%d)" % (blood._next - before))
+	var pools := blood._next_pool
+	await frames(260)
+	check(blood._next_pool == pools + 1, "and leaves a pool under the body")
+
+	# Walls and floors.
+	var wall := StaticBody3D.new()
+	var box := CollisionShape3D.new()
+	box.shape = BoxShape3D.new()
+	box.shape.size = Vector3(6, 3, 0.2)
+	wall.add_child(box)
+	game.add_child(wall)
+	var at := Vector3(0, 50.0, 0)
+	wall.global_position = at + Vector3(0, 0, -1.1)
+	await frames(2)
+	blood._look_around(at)
+	check(absf(blood._room(at, Vector3(0, 3, -9)) - 0.92) < 0.03, "a wall stops blood")
+	check(blood._room(at, Vector3(0, 3, 9)) > 100.0, "but not the other way")
+	var time := blood._fall_time(1.45, 3.0)
+	check(absf(1.45 + 3.0 * time - Blood.GRAVITY * time * time / 2.0) < 0.001, "it lands on the floor")
+	for i in 60:
+		blood.death(at, Vector3.FORWARD)
+	check(blood._next < Blood.PIECES, "a massacre uses the oldest places again")
+	blood._clock = blood._over_at
+	blood._process(0.05)
+	check(not blood.visible, "in time it is all gone")
+	AdminMenu.invincible = false
+	game.free()
+
+
 func test_magazine() -> void:
 	var game := await new_game()
 	var player: Player = game.player
@@ -2786,6 +2856,7 @@ func test_ragdolls_on_stairs() -> void:
 			var before := Time.get_ticks_usec()
 			zombie.take_damage(1000.0, Vector3(2, 0, 1), zombie.global_position + Vector3.UP * 1.4)
 			var took := (Time.get_ticks_usec() - before) / 1000.0
+			check(game.blood._indoors and absf(game.blood._floor_at(Vector3(spot.x, height + 1.4, spot.y)) - height) < 0.05, "its blood falls to the floor it was on")
 			var ragdoll: Ragdoll = get_nodes_in_group("ragdolls")[-1]
 			while ragdoll.falling:
 				await frames(1)
