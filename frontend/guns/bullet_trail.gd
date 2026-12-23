@@ -34,6 +34,9 @@ func _init() -> void:
 	top_level = true
 	# It is moved every drawn frame, so physics must not smooth it again.
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	# The game stays in view behind the inventory and settings, which pause it. A
+	# shot just fired would hang in the air there.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 
 
 func _ready() -> void:

@@ -63,6 +63,7 @@ To try it on one computer: `frontend/tools/export_web.sh`, then run the backend 
 | `FlatPlan` | Sketches a block of flats for `HousePlan`: hallways, repeated homes and their windows. Its rules are in `FlatRules` and [apartments.md](apartments.md) |
 | `Furniture` | Furnishes one building's rooms, once it has a plan. Which furniture may go in which rooms is in `FurnitureRules` |
 | `StreetObjects` | Turns the map's points for traffic lights, stop signs, crosswalks, benches and so on into objects at the kerb, a tile at a time |
+| `StreetFurniture` | Makes up benches along city streets and trash cans at some of their intersections. Its rules are at the top of the file |
 | `SidewalkMaker` | Makes up sidewalks that join crosswalks where the map has none, a tile at a time. Its rules are at the top of the file |
 | `DrivewayMaker` | Makes up driveways from houses to the street where the map has none, a tile at a time, and decides which garage each leads to. Its rules are at the top of the file |
 | `GarageMaker` | Finds room for a garage in a house, and picks its door and the cars in it |
@@ -95,6 +96,7 @@ To try it on one computer: `frontend/tools/export_web.sh`, then run the backend 
 - **Trees:** `WorldMap.trees_in()` decides where they stand, with more of them where the tile's tree canopy is denser (`tree_density()`), and `TreeKit` decides what they look like. Their meshes are slow to make, so they are made ahead in idle frames (`prepare_tree_meshes()`).
 - **Low plants:** tufts, flowers and bushes are only meshes, so nothing has to make room for them; they keep off everything else. They are grown ahead, a few milliseconds a frame (`prepare_plants()`), and forgotten once their chunk is built. Bushes are added to the mesh of the tree crowns, so they thin out over the player too.
 - **Ground tiles:** `grass.png` holds several tiles (`Town.GRASS_TILES`), and `ground.gdshader` picks one for each place, the first ones most often. Tiles are counted from the corner of a map tile (`_anchor_ground()`), so patches of earth or clover stay put when a run starts elsewhere nearby.
+- **Benches and trash cans:** made-up ones are in `objects_in()` with the mapped objects, once the tiles around are in. Whatever is placed before them, as driveways are, must use `mapped_objects_near()` instead, or it would depend on which tile was read first.
 - **Cars:** `Cars.places()` collects a tile's candidates when it is read, and `WorldMap.cars_in(chunk)` keeps those with room once the tiles around are in. A car lies wholly on its street, so nothing beside the road has to make room for it.
 - **No network:** the game falls back to a small walled yard with one house, from `offline_house.txt`. Most tests run there.
 
