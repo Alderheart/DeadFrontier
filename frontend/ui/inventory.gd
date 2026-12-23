@@ -4,15 +4,16 @@ extends Control
 ## the hotbar's own slots, weapons above quick access. It opens with the bag button
 ## beside the hotbar or the I key, and pauses the game.
 ##
-## Drag a thing to another slot, or tap it and then the slot. Slots it does not
-## fit in are dimmed meanwhile. What may go where is decided by Player.
+## Drag a thing to another slot, or tap it and then the slot. Slots it cannot go in
+## are dimmed meanwhile, and a frame shows where it would land. What may go where is
+## decided by Player. Some things take several cells of the bag, shown as one slot.
 
 signal opened_changed(open: bool)
 
 ## How wide one pixel of the slots is drawn: larger than in the hotbar, for thumbs.
 const PIXEL := 3.0
-const COLUMNS := 6
-const GAP := 4.0
+## One pixel of the art, so that slots of several cells come out in whole pixels.
+const GAP := PIXEL
 ## Between the weapons and quick access, with room for a heading.
 const GROUP_GAP := 38.0
 ## Between those and the bag.
@@ -26,6 +27,8 @@ const CLOSE_SIZE := 45.0
 const DRAG_START := 10.0
 const DIMMED := 0.35
 const HINT := "Drag things to move them, or tap one and then a slot."
+const LANDS := Color("ece7d8")
+const DOES_NOT_FIT := Color("e0483f")
 const NOBODY := -1
 const MOUSE := -2
 const PANEL := preload("res://ui/inventory_panel.png")
@@ -38,6 +41,10 @@ var _panel: Panel
 var _close: TextureRect
 var _words: Label
 var _ghost: Control
+## Drawn around where a dragged thing would land.
+var _frame: Control
+## Where that is, or -1.
+var _landing := -1
 ## In the same order as Player.items.
 var _slots: Array[ItemSlot] = []
 ## The slot whose thing is about to be moved, or -1.
@@ -84,7 +91,7 @@ func _ready() -> void:
 			slot.position = Vector2(SIDE, items_y) + Vector2(at % 2, at / 2) * step
 		else:
 			var at := i - Player.HOTBAR_SLOTS
-			slot.position = Vector2(bag_x, TOP) + Vector2(at % COLUMNS, at / COLUMNS) * step
+			slot.position = Vector2(bag_x, TOP) + Vector2(at % Player.BAG_COLUMNS, at / Player.BAG_COLUMNS) * step
 		_panel.add_child(slot)
 		_slots.append(slot)
 	var end := _slots[-1].position + small
@@ -111,9 +118,11 @@ func _ready() -> void:
 	_close.size = Vector2.ONE * CLOSE_SIZE
 	_panel.add_child(_close)
 
+	_frame = Control.new()
+	_frame.draw.connect(_draw_frame)
+	_panel.add_child(_frame)
+
 	_ghost = Control.new()
-	# A little larger than in the bag, to show around a fingertip.
-	_ghost.size = small * 1.25
 	_ghost.hide()
 	_ghost.draw.connect(func() -> void:
 		if _picked != -1:
@@ -219,7 +228,7 @@ func _press(at: Vector2) -> void:
 		_pick(slot)
 	elif slot == _picked:
 		_puts_back = true
-	elif slot != -1 and _shift(_picked, slot):
+	elif slot != -1 and _shift(_picked, _kept_inside(slot)):
 		_pick(-1)
 	else:
 		_pick(slot)
@@ -231,15 +240,22 @@ func _move(at: Vector2) -> void:
 	if not _dragging and at.distance_to(_down_at) > DRAG_START and _slot_at(_down_at) == _picked:
 		_dragging = true
 		_show_items()
+		var cells := player.items[_picked].bag_size()
+		_ghost.size = ItemSlot.room_of(cells, PIXEL, GAP)
+		if cells == Vector2i.ONE:
+			_ghost.size *= 1.25 # to show around a fingertip
 		_ghost.show()
 		_ghost.queue_redraw()
 	_ghost.position = at - _ghost.size / 2.0
+	if _dragging:
+		_landing = _landing_at(at)
+		_frame.queue_redraw()
 
 
 func _release(at: Vector2) -> void:
 	var closing := _closes and _is_way_out(at)
 	if _dragging:
-		var slot := _slot_at(at)
+		var slot := _landing_at(at)
 		if slot != -1 and slot != _picked:
 			_shift(_picked, slot)
 		_picked = -1
@@ -256,6 +272,8 @@ func _let_go() -> void:
 	_dragging = false
 	_puts_back = false
 	_closes = false
+	_landing = -1
+	_frame.queue_redraw()
 	_ghost.hide()
 	_show_items()
 
@@ -267,9 +285,48 @@ func _is_way_out(at: Vector2) -> bool:
 
 func _slot_at(at: Vector2) -> int:
 	for i in _slots.size():
-		if _slots[i].get_global_rect().has_point(at):
+		if _slots[i].visible and _slots[i].get_global_rect().has_point(at):
 			return i
 	return -1
+
+
+## The slot a dragged thing would land in: the one under the finger in the hotbar,
+## and in the bag the one that puts the middle of the thing nearest the finger.
+func _landing_at(at: Vector2) -> int:
+	for i in Player.HOTBAR_SLOTS:
+		if _slots[i].get_global_rect().has_point(at):
+			return i
+	var step := ItemSlot.size_of(false, PIXEL) + Vector2.ONE * GAP
+	var corner := _slots[Player.HOTBAR_SLOTS].global_position
+	var rows := Player.BAG_SLOTS / Player.BAG_COLUMNS
+	if not Rect2(corner, Vector2(Player.BAG_COLUMNS, rows) * step).has_point(at):
+		return -1
+	var cells := player.items[_picked].bag_size()
+	var cell := Vector2i(((at - corner) / step - Vector2(cells) / 2.0).round())
+	cell = cell.clamp(Vector2i.ZERO, Vector2i(Player.BAG_COLUMNS, rows) - cells)
+	return Player.HOTBAR_SLOTS + cell.y * Player.BAG_COLUMNS + cell.x
+
+
+## For a tap on the last column or row, where a large thing would stick out.
+func _kept_inside(slot: int) -> int:
+	if slot < Player.HOTBAR_SLOTS:
+		return slot
+	var at := slot - Player.HOTBAR_SLOTS
+	var room := Vector2i(Player.BAG_COLUMNS, Player.BAG_SLOTS / Player.BAG_COLUMNS) - player.items[_picked].bag_size()
+	var cell := Vector2i(at % Player.BAG_COLUMNS, at / Player.BAG_COLUMNS).min(room)
+	return Player.HOTBAR_SLOTS + cell.y * Player.BAG_COLUMNS + cell.x
+
+
+func _draw_frame() -> void:
+	if _landing == -1 or _picked == -1:
+		return
+	var covered := player.cells(_landing, player.items[_picked])
+	var area := Rect2(_slots[_landing].position, Vector2.ZERO)
+	for i in covered:
+		area = area.merge(Rect2(_slots[i].position, ItemSlot.size_of(i < Player.WEAPON_SLOTS, PIXEL)))
+	var color := LANDS if player.can_move(_picked, _landing) else DOES_NOT_FIT
+	_frame.draw_rect(area, Color(color, 0.25))
+	_frame.draw_rect(area.grow(-PIXEL / 2.0), color, false, PIXEL)
 
 
 func _pick(slot: int) -> void:
@@ -288,9 +345,31 @@ func _shift(from: int, to: int) -> bool:
 func _show_items() -> void:
 	if player == null:
 		return
+	# The cells of something large are one slot, but come apart while it is dragged,
+	# to show the room it leaves.
+	var picked_cells: Array[int] = []
+	if _picked != -1:
+		picked_cells = player.cells(_picked, player.items[_picked])
+	var reachable := {}
+	var hidden := {}
 	for i in _slots.size():
-		_slots[i].item = player.items[i]
-		_slots[i].chosen = i == _picked
-		_slots[i].lifted = _dragging and i == _picked
-		_slots[i].modulate.a = 1.0 if _picked in [-1, i] or player.can_move(_picked, i) else DIMMED
+		if _picked != -1 and player.can_move(_picked, i):
+			for cell in player.cells(i, player.items[_picked]):
+				reachable[cell] = true
+		if player.items[i] and not (_dragging and i == _picked):
+			for cell in player.cells(i, player.items[i]).slice(1):
+				hidden[cell] = true
+	for i in _slots.size():
+		var item := player.items[i]
+		var lifted := _dragging and i == _picked
+		_slots[i].item = item
+		_slots[i].visible = not hidden.has(i)
+		_slots[i].chosen = i in picked_cells
+		_slots[i].lifted = lifted
+		if i >= Player.HOTBAR_SLOTS:
+			_slots[i].cover(item.bag_size() if item and not lifted else Vector2i.ONE, GAP)
+		var lit := _picked == -1 or i in picked_cells
+		if not lit:
+			lit = player.cells(i, item).any(func(cell: int) -> bool: return reachable.has(cell)) if item else reachable.has(i)
+		_slots[i].modulate.a = 1.0 if lit else DIMMED
 	_words.text = player.items[_picked].name if _picked != -1 else HINT
