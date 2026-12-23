@@ -20,6 +20,12 @@ Mark asked for a first-person mode for fun. It could have had its own arms and g
 
 Buildings get ceilings, but windows stay pictures on the wall, and a house is only furnished once the player is in it. Low plants still lean towards the north-facing camera, so from the side they look thin.
 
+## 2026-12-23: The phone acts first with items too, and the server only answers when it disagrees
+
+Asking the server before every move of an item, reload or swing would make each one wait for the connection. Phone and server have the same rules in the same order, so they come out the same, and only a refusal needs an answer: then everything the player has is sent, which is simple and cannot leave them half in step.
+
+A game server that has just started takes the phone's word for what its player has. The alternative was to save it all in the backend. That comes with knowing who a player is, and until then a server that was restarted would have taken everyone's things.
+
 ## 2026-12-23: The shooter's phone says what was hit, and the server checks it
 
 Phones show zombies a moment late. A server that worked out hits by itself would have to remember where every zombie was and rebuild what each player saw, and would still miss at times where the player saw a hit. Instead the phone says which zombie was hit and where, and the server refuses what cannot be. A cheater can aim perfectly, but cannot shoot through walls, faster than the gun, or harder.
