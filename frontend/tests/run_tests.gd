@@ -15,7 +15,7 @@ func _run() -> void:
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map",
 			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_accuracy", "test_landscape", "test_vitals", "test_zombies_fill_the_map",
-			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
+			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_outdoors", "test_overture",
 			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
@@ -644,6 +644,7 @@ func test_same_from_any_start() -> void:
 	var lengths: Array[float] = []
 	var seen_cars: Array[Dictionary] = []
 	var seen_plants: Array[PackedVector2Array] = []
+	var seen_driveways: Array[Dictionary] = []
 	for start: Vector2 in [Vector2(40.7945, -80.1365), Vector2(40.7871, -80.1502), Vector2(40.8302, -80.0903)]:
 		var world := WorldMap.new(start.x, start.y)
 		await world.add_tile(Vector2i(4544, 6155), tile, null, [], { "available": true, "street": rows })
@@ -663,6 +664,11 @@ func test_same_from_any_start() -> void:
 		for car: Dictionary in world.cars_near(Rect2(middle, Vector2.ZERO).grow(900.0)):
 			cars[[car.luck, car.kind, car.color]] = car.at - middle
 		seen_cars.append(cars)
+		var driveways := {}
+		for driveway in world.driveways_near(Rect2(middle, Vector2.ZERO).grow(900.0)):
+			# Drawn from its house's seed, so it names the driveway.
+			driveways[driveway.tag] = [driveway.points[1] - middle, driveway.paved]
+		seen_driveways.append(driveways)
 		var plants := PackedVector2Array()
 		var patch := Rect2(middle, Vector2.ZERO).grow(100.0)
 		for chunk in WorldMap.chunks_in(patch.grow(5.0)):
@@ -688,6 +694,10 @@ func test_same_from_any_start() -> void:
 	for other in seen_cars.slice(1):
 		var missing := seen_cars[0].keys().filter(func(car: Array) -> bool: return not other.has(car) or other[car].distance_to(seen_cars[0][car]) > 1.5)
 		check(seen_cars[0].size() > 30 and missing.size() <= 1, "the same cars stand there (%d of %d differ)" % [missing.size(), seen_cars[0].size()])
+	for other in seen_driveways.slice(1):
+		var missing := seen_driveways[0].keys().filter(func(tag: float) -> bool:
+			return not other.has(tag) or other[tag][1] != seen_driveways[0][tag][1] or other[tag][0].distance_to(seen_driveways[0][tag][0]) > 1.5)
+		check(seen_driveways[0].size() > 150 and missing.size() <= seen_driveways[0].size() / 50, "the same driveways lead to the houses (%d of %d differ)" % [missing.size(), seen_driveways[0].size()])
 	for other in seen.slice(1):
 		var missing := seen[0].keys().filter(func(tree: int) -> bool: return not other.has(tree) or other[tree].distance_to(seen[0][tree]) > 1.5)
 		# Rounding may tip the odd one that only just fits.
@@ -699,7 +709,7 @@ func test_same_from_any_start() -> void:
 func made_sidewalks(world: WorldMap) -> Array:
 	var made := []
 	for chunk: Vector2i in world._chunk_roads:
-		made.append_array(world.roads_in(chunk).filter(func(road: Dictionary) -> bool: return not road.made.is_empty()))
+		made.append_array(world.roads_in(chunk).filter(func(road: Dictionary) -> bool: return ["walk", "join"].has(road.made)))
 	return made
 
 
@@ -760,6 +770,97 @@ func test_made_sidewalks() -> void:
 	check(world.on_sidewalk(on), "a spot on one is on a sidewalk")
 	world._add_building(WorldMap._rect_polygon(Rect2(on, Vector2.ZERO).grow(4.0)))
 	check(not world.on_sidewalk(on, 1.0), "and no longer once a building stands there")
+
+
+func test_driveways() -> void:
+	print("Houses get driveways that join the street")
+	var world := await fixture_world()
+	var driveways := world.driveways_near(world.tile_rect_of(Vector2i(4544, 6155)))
+	var houses := range(world.buildings.size()).filter(func(id: int) -> bool: return world.is_house(id)).size()
+	print("     %d driveways for %d houses" % [driveways.size(), houses])
+	check(driveways.size() > houses * 0.4 and driveways.size() < houses, "most houses with room get one")
+	var loose := 0
+	var in_walls := 0
+	var overlapping := 0
+	var overgrown := 0
+	var blocked := 0
+	var garages := 0
+	var wrong_doors := 0
+	for driveway in driveways:
+		# A road just past the tile's edge comes with the next tile.
+		var road_at: Vector2 = driveway.kerb - driveway.out * driveway.road.half * 1.2
+		loose += int(world.tile_rect_of(Vector2i(4544, 6155)).has_point(road_at) and not world.on_street(driveway.points[0]))
+		for id in world.buildings_near(driveway.bounds):
+			in_walls += int(not Geometry2D.intersect_polygons(driveway.outline, world.buildings[id]).is_empty())
+		for other in world.driveways_near(driveway.bounds):
+			overlapping += int(other.house != driveway.house and not Geometry2D.intersect_polygons(driveway.outline, other.outline).is_empty())
+		for tree: Dictionary in world.trees_near(driveway.bounds):
+			overgrown += int(Geometry2D.is_point_in_polygon(tree.at, driveway.outline))
+		# Someone can walk it from the kerb to its end.
+		for i in 11:
+			blocked += int(not world.is_open(driveway.kerb.lerp(driveway.points[1], i / 10.0), 0.5) and world.cars_near(driveway.bounds).is_empty())
+		if driveway.garage >= 0:
+			garages += 1
+			wrong_doors += int(not world.near_door(driveway.points[1], 6.0))
+	check(loose == 0, "every one reaches a road (%d do not)" % loose)
+	check(in_walls == 0, "none runs into a building (%d)" % in_walls)
+	check(overlapping == 0, "none overlaps another (%d)" % overlapping)
+	check(overgrown == 0, "no tree grows on one (%d)" % overgrown)
+	check(blocked == 0, "nothing stands in the way (%d spots)" % blocked)
+	check(garages > 10 and wrong_doors <= garages / 10, "garages have a door where theirs ends (%d of %d do not)" % [wrong_doors, garages])
+	var asphalt := driveways.filter(func(driveway: Dictionary) -> bool: return driveway.paved == "asphalt").size()
+	check(asphalt > driveways.size() * 0.25 and asphalt < driveways.size() * 0.55, "some are asphalt, most concrete (%d of %d)" % [asphalt, driveways.size()])
+
+	# One read later, as from the next tile, wins.
+	var on: Vector2 = (driveways[0].kerb + driveways[0].points[1]) / 2.0
+	check(world._near_road(on, 0.0) and not world.on_street(on), "a driveway is no street for cars")
+	world._add_building(WorldMap._rect_polygon(Rect2(on, Vector2.ZERO).grow(3.0)))
+	check(not world.driveways_near(world.tile_rect_of(Vector2i(4544, 6155))).any(func(driveway: Dictionary) -> bool: return is_same(driveway, driveways[0])) \
+			and not world._near_road(on, 0.0), "one is gone once a building stands on it")
+
+
+## Houses on a street running east at z 0, given as [middle, size], and the
+## driveways they get. `name` picks the luck.
+func made_driveways(houses: Array, lanes: Array[Dictionary] = [], name := "a") -> Array[Dictionary]:
+	var world := WorldMap.new()
+	var names := {}
+	for house: Array in houses:
+		var id := world._add_building(WorldMap._rect_polygon(Rect2(house[0] - house[1] / 2.0, house[1])))
+		names[id] = [name, id]
+	var none: Array[PackedVector2Array] = []
+	var streets: Array[Dictionary] = [{ "points": PackedVector2Array([Vector2(-200, 0), Vector2(200, 0)]), "half": 7.0, "kind": "minor", "level": "" }]
+	var maker := DrivewayMaker.new()
+	await maker.make(world, Rect2(-300, -300, 600, 600), names, none, streets, lanes, none)
+	return maker.driveways
+
+
+func test_driveway_rules() -> void:
+	print("Driveways go where they make sense")
+	var house := [Vector2(0, 40), Vector2(24, 18)]
+	var with_one := 0
+	var square := 0
+	for i in 100:
+		var made := await made_driveways([house], [], str(i))
+		with_one += made.size()
+		if not made.is_empty():
+			square += int(absf(made[0].out.y) > 0.99 and is_equal_approx(made[0].kerb.y, 7.0) and made[0].points[1].y > 25.0)
+	check(with_one > 75 and with_one < 98, "most houses get one, not all (%d of 100)" % with_one)
+	check(square == with_one, "straight from the kerb to the house (%d)" % square)
+	# A name whose luck gives it one.
+	var lucky := ""
+	for i in 100:
+		if not (await made_driveways([house], [], str(i))).is_empty():
+			lucky = str(i)
+			break
+	var lane: Array[Dictionary] = [{ "points": PackedVector2Array([Vector2(18, 0), Vector2(18, 45)]), "half": 4.5, "level": "", "service": "driveway" }]
+	check((await made_driveways([house], lane, lucky)).is_empty(), "a house with a mapped driveway gets no other")
+	check((await made_driveways([[Vector2(0, 17), Vector2(24, 18)], [Vector2(24, 17), Vector2(23, 18)], [Vector2(-24, 17), Vector2(23, 18)]], [], lucky)).all(func(driveway: Dictionary) -> bool: return driveway.house != 0),
+			"nor does one right at the street, wall to wall with its neighbours")
+	var garage := await made_driveways([house, [Vector2(18, 75), Vector2(12, 12)]], [], lucky)
+	check(garage.size() == 1 and garage[0].garage == 1 and garage[0].points[1].y > 67.0, "it leads past the house to a garage behind")
+	var alley: Array[Dictionary] = [{ "points": PackedVector2Array([Vector2(-200, 87), Vector2(200, 87)]), "half": 4.5, "level": "", "service": "alley" }]
+	check((await made_driveways([house, [Vector2(0, 75), Vector2(12, 12)]], alley, lucky)).is_empty(), "a garage right at an alley needs none")
+	check((await made_driveways([[Vector2(0, 170), Vector2(24, 18)]], [], lucky)).is_empty(), "nor does a house far from any street")
 
 
 func test_door_clues() -> void:
