@@ -1,7 +1,8 @@
 class_name AdminMenu
 extends Control
-## Testing tools. Opens with the ` key or the Admin button at the top right.
-## Pauses the game while open.
+## Testing tools. Opens with the ` key or the Admin button at the top right, which
+## turns into a Close button. There is another in the menu. Pauses the game while
+## open.
 ##
 ## "Go to" takes an address or "lat, lon" and starts a run there.
 
@@ -17,6 +18,7 @@ static var invincible := false
 ## Returns a line about the world, shown at the bottom.
 var info: Callable
 var open_button: Button
+var close_button: Button
 ## Touch control style -> the button that picks it.
 var style_buttons := {}
 ## Item id -> the button that gives it.
@@ -32,6 +34,8 @@ var _force: HSlider
 var _geocoder: Geocoder
 var _busy := false
 var _page_box := -1
+## Fingers on the screen, by index.
+var _fingers := {}
 
 
 func _ready() -> void:
@@ -52,13 +56,14 @@ func _ready() -> void:
 	open_button.offset_bottom = 54.0
 	open_button.visible = false
 	open_button.pressed.connect(toggle)
-	add_child(open_button)
 
 	_panel = ColorRect.new()
 	_panel.color = Color(0, 0, 0, 0.55)
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_panel.visible = false
 	add_child(_panel)
+	# Over the dimmed screen, so the button that opened the menu also closes it.
+	add_child(open_button)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_panel.add_child(center)
@@ -76,7 +81,17 @@ func _ready() -> void:
 	var title := Label.new()
 	title.text = "Admin"
 	title.add_theme_font_size_override("font_size", 24)
-	rows.add_child(title)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var top := HBoxContainer.new()
+	rows.add_child(top)
+	top.add_child(title)
+	close_button = Button.new()
+	close_button.text = "Close"
+	close_button.focus_mode = Control.FOCUS_NONE
+	close_button.custom_minimum_size = Vector2(130, 48)
+	close_button.pressed.connect(toggle)
+	_make_red(close_button)
+	top.add_child(close_button)
 	var prompt := Label.new()
 	prompt.text = "Go to an address, or to a latitude, longitude:"
 	rows.add_child(prompt)
@@ -112,10 +127,6 @@ func _ready() -> void:
 		clear_zombies.emit()
 		toggle())
 	buttons.add_child(clear)
-	var close := Button.new()
-	close.text = "Close"
-	close.pressed.connect(toggle)
-	buttons.add_child(close)
 
 	_add_items(rows)
 
@@ -162,6 +173,14 @@ func _ready() -> void:
 	_info.add_theme_font_size_override("font_size", 13)
 	_info.modulate = Color(1, 1, 1, 0.7)
 	rows.add_child(_info)
+
+
+## Buttons are barely darker than the menu, and closing it must be easy to find.
+func _make_red(button: Button) -> void:
+	for state: String in ["normal", "hover", "pressed"]:
+		var back := StyleBoxFlat.new()
+		back.bg_color = Color("8c2f2a") if state == "pressed" else Color("b23c35")
+		button.add_theme_stylebox_override(state, back)
 
 
 ## A row of buttons that each give the player an item. It scrolls sideways, so the
@@ -214,6 +233,12 @@ func is_open() -> bool:
 
 func toggle() -> void:
 	_panel.visible = not _panel.visible
+	open_button.text = "Close" if _panel.visible else "Admin"
+	if _panel.visible:
+		_make_red(open_button)
+	else:
+		for state: String in ["normal", "hover", "pressed"]:
+			open_button.remove_theme_stylebox_override(state)
 	if _panel.visible:
 		_status.text = ""
 		_update_info()
@@ -245,6 +270,30 @@ func _process(_delta: float) -> void:
 
 func _update_info() -> void:
 	_info.text = info.call() if info.is_valid() else ""
+
+
+## Godot turns only the first finger into clicks. With a thumb still on a stick,
+## or a touch whose end the browser never sent, no button would work, so these
+## two are pressed here.
+func _input(event: InputEvent) -> void:
+	if not event is InputEventScreenTouch:
+		return
+	if not event.pressed:
+		_fingers.erase(event.index)
+		return
+	var others := not _fingers.is_empty() and not _fingers.has(event.index)
+	_fingers[event.index] = true
+	if others:
+		for button: Button in [open_button, close_button]:
+			if button.is_visible_in_tree() and button.get_global_rect().has_point(event.position):
+				toggle()
+				get_viewport().set_input_as_handled()
+				return
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_fingers.clear()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -279,6 +328,11 @@ func _place_page_box() -> void:
 				if (event.key === 'Enter') { window.dfAddressSubmit = true; e.blur(); }
 			});
 			document.body.appendChild(e);
+			// The game swallows taps, so the box would keep the phone's keyboard
+			// open over the menu.
+			document.addEventListener('touchstart', (event) => {
+				if (event.target !== e) e.blur();
+			}, { capture: true, passive: true });
 		}
 		// Godot measures in canvas pixels, which may be device pixels.
 		const canvas = document.querySelector('canvas');

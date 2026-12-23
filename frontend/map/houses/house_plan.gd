@@ -512,7 +512,7 @@ func _fill(drawn: Dictionary, block: Rect2) -> void:
 		var spare := block.end.y - used
 		if spare >= 1.7 and spine.size.x >= 1.7 and _rng.randf() < 0.6:
 			var depth := clampf(spare, 1.7, 3.0)
-			for small: String in ["bath", "laundry", "closet"]:
+			for small: String in ["bath", "half_bath", "laundry", "closet"]:
 				if types.has(small):
 					types.erase(small)
 					hall_end -= depth
@@ -1055,8 +1055,8 @@ func _judge(drawn: Dictionary, limit: float) -> void:
 			var place := (rect.get_center().y - block.position.y) / block.size.y
 			total += 6.0 * absf(place - room.place) if room.place != 0.5 else 0.0
 		# Pipes: a bathroom over another wet room.
-		if drawn.has("below") and cell[0] in ["bath", "ensuite"]:
-			if not drawn.below.any(func(c: Array) -> bool: return c[0] in ["bath", "kitchen", "laundry"] and c[1].intersects(rect)):
+		if drawn.has("below") and cell[0] in ["bath", "half_bath", "ensuite"]:
+			if not drawn.below.any(func(c: Array) -> bool: return c[0] in ["bath", "half_bath", "kitchen", "laundry"] and c[1].intersects(rect)):
 				total += 5.0
 	if drawn.level == 0:
 		for door: Dictionary in view.doors:

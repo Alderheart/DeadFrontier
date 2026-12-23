@@ -26,6 +26,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - A gun must not bob quickly or in an obvious loop while running.
 - Trees vary in kind, height and size, and are put together from parts that can be mixed and matched.
 - The camera looks straight up the map, not along a diagonal, from a steep angle close to overhead.
+- **Walls never move or drop to show what is behind them.** When the player is behind a wall, the camera tilts to look more straight down instead.
 
 ## Map
 
@@ -38,7 +39,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Sidewalks are made up where the map lacks them.** They must connect crosswalks, must not overlap a building, and run along roads. Mark asked for more rules like these; all of them are listed in [`sidewalk_maker.gd`](../frontend/map/ground/sidewalk_maker.gd).
 - Trees grow on ordinary streets as well as in parks. Use mapped trees where there are any. How many grow follows map data on real tree cover.
 - Houses get rooms from a set of rules drawn from real houses, written so more can be added. Rooms suit the size and use of the building, and every building with more than one floor gets stairs. Stairs are objects the player walks up to reach another floor. The rules are in [houses.md](houses.md).
-- Rooms are furnished by what they are: a table and chairs in a dining room, a bed and nightstand in a bedroom, a couch and a TV on its stand in a living room. Couches come in many variations. Other kinds of room stay empty for now.
+- Rooms are furnished by what they are: a table and chairs in a dining room, a bed and nightstand in a bedroom, a couch and a TV on its stand in a living room, a sink and toilet in a half bath, and a shower as well in a full one. Couches come in many variations. Other kinds of room stay empty for now.
 - The inside of a building stays dark until the player goes in.
 - OpenFreeMap is the base map, with Overture's details layered on top.
 - For testing, Illinois and North Carolina are loaded ahead of time.
@@ -46,6 +47,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 ## Zombies
 
 - They look like decaying humans, not green monsters. There are men and women, each with a model of their own, and women have less health.
+- There are fat zombies too, a man and a woman, each with more health than the standard one.
 - There are three ways of walking, and each zombie gets one at random.
 - The animations zombies have are written down in [zombies.md](zombies.md), so that a new type gets them all. Keep it up to date.
 - They see within one radius, and hear gunshots within another, larger one.
@@ -82,6 +84,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 Mark tuned these by eye. Do not change them as a side effect.
 
+- Furniture is 10% bigger than first built, because it looked a bit small to Mark.
 - Real places are drawn at twice life size (`WorldMap.SCALE`), so buildings are not dwarfed by the player.
 - The player and zombies are 10% bigger and 10% slower than first built. Mark wanted both changed together. He later made zombies alone 10% faster again.
 - Walls and doorways were made 30% bigger.
@@ -106,6 +109,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Zombies use stairs, both ways. Bullets pass over stair railings.
 - Only the floor the player is on is shown. From outside, every house still looks one floor tall.
 - A female zombie has 18 health and a male 35. She is also drawn 6% shorter.
+- A fat male has 70 health and a fat female 45: four and three hits from the M1911. One zombie in five is fat. They are as fast as the others.
 - The player starts with the M1911. It kills a male zombie in two hits and a female in one. The G19 takes three and two, but a full G19 kills more before reloading. Ammo type does nothing yet.
 - A swing is started the way a shot is, in both touch styles, and holding on swings again after each recovery. Once the strike starts, the player cannot turn until it is over, and the player walks slowly throughout.
 - Swings use the same energy bar as sprinting, which does not refill during them. A player who runs out must rest before swinging or sprinting again.

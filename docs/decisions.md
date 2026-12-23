@@ -8,6 +8,12 @@ A small choice that belongs to one function is better as a comment there.
 
 Godot's particle nodes would have needed one for each burst, and landing on the ground, leaving a splat there and stopping at walls is work they do poorly in a browser. Moving each drop in a script is too slow on a phone. So the script works out once where a drop lands, and the shader does the rest. All blood is one draw call, drops become their own splats, and nothing runs while no blood is about. The cost is that a drop cannot react to anything after it is launched.
 
+## 2026-12-23: The camera tilts over walls instead of walls dropping
+
+Inside a building, walls between the player and the camera used to sink almost to the floor. Mark did not like them going up and down, so walls now stay put and the camera swings towards overhead when one hides the player. It works outdoors behind buildings too, which the old way did not.
+
+The tilt follows how close the wall is, rather than switching between two angles, so it starts gently on the way to a wall. It holds for a moment once the view clears, or a row of short walls would rock the camera. The cost is that a zombie close behind a wall can be hidden while the player stands further off.
+
 ## 2026-12-23: The minimap is textured by a shader, not from pictures
 
 The map streams in and never ends, so it cannot be drawn ahead of time. Laying the game's own ground textures on it would not work either: one minimap pixel covers 2 m, so they turn to noise. Instead the map is drawn flat at one pixel per 2 m, and a shader gives each pixel its texture, outline and shadow by what is there and what is beside it. It moves in whole pixels, because edges would shimmer otherwise.

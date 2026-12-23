@@ -35,30 +35,30 @@ const FLOOR_LAYER := 0b100000
 const HIT_MASK := 0b110001
 const FLOOR_SIZE := Vector3(40, 0.5, 40)
 
-## bone: [part it hangs from, far end of the bone, thickness, mass, joint].
-## Places are where make_characters.gd has the bones at rest, in meters.
+## bone: [part it hangs from, height of the far end, thickness, mass, joint].
+## Every bone is upright at rest. Heights are where make_characters.gd has the bones at rest, in meters.
 ## A joint of [low, high] bends like a knee, by those degrees forward from
 ## straight. One of [middle, reach] with a third value turns any way: up to
 ## `reach` degrees from `middle` degrees forward, twisting by up to the third.
 const PARTS := {
-	"hips": ["", Vector3(0, 0.98, 0), 0.12, 14.0, []],
-	"chest": ["hips", Vector3(0, 1.36, 0), 0.13, 18.0, [15, 40, 25]],
-	"head": ["chest", Vector3(0, 1.70, 0), 0.10, 5.0, [0, 40, 35]],
-	"upper_arm_R": ["chest", Vector3(0.21, 1.12, 0), 0.05, 2.5, [50, 85, 40]],
-	"forearm_R": ["upper_arm_R", Vector3(0.21, 0.76, 0), 0.045, 2.0, [0, 135]],
-	"upper_arm_L": ["chest", Vector3(-0.21, 1.12, 0), 0.05, 2.5, [50, 85, 40]],
-	"forearm_L": ["upper_arm_L", Vector3(-0.21, 0.76, 0), 0.045, 2.0, [0, 135]],
-	"thigh_R": ["hips", Vector3(0.095, 0.52, 0), 0.07, 7.0, [25, 50, 25]],
-	"shin_R": ["thigh_R", Vector3(0.095, 0.05, 0), 0.055, 4.0, [-130, 0]],
-	"thigh_L": ["hips", Vector3(-0.095, 0.52, 0), 0.07, 7.0, [25, 50, 25]],
-	"shin_L": ["thigh_L", Vector3(-0.095, 0.05, 0), 0.055, 4.0, [-130, 0]],
+	"hips": ["", 0.98, 0.12, 14.0, []],
+	"chest": ["hips", 1.36, 0.13, 18.0, [15, 40, 25]],
+	"head": ["chest", 1.70, 0.10, 5.0, [0, 40, 35]],
+	"upper_arm_R": ["chest", 1.12, 0.05, 2.5, [50, 85, 40]],
+	"forearm_R": ["upper_arm_R", 0.76, 0.045, 2.0, [0, 135]],
+	"upper_arm_L": ["chest", 1.12, 0.05, 2.5, [50, 85, 40]],
+	"forearm_L": ["upper_arm_L", 0.76, 0.045, 2.0, [0, 135]],
+	"thigh_R": ["hips", 0.52, 0.07, 7.0, [25, 50, 25]],
+	"shin_R": ["thigh_R", 0.05, 0.055, 4.0, [-130, 0]],
+	"thigh_L": ["hips", 0.52, 0.07, 7.0, [25, 50, 25]],
+	"shin_L": ["thigh_L", 0.05, 0.055, 4.0, [-130, 0]],
 }
 
 ## Multiplies every weapon's knockback. The admin menu changes it, for trying things out.
 static var force_scale := 1.0
 
 var falling := true
-var _model: Node3D
+var _model: ZombieModel
 var _skeleton: Skeleton3D
 ## Everything physical, so that one call deletes it all.
 var _physics := Node3D.new()
@@ -72,7 +72,7 @@ var _next_drip := 0.0
 ## land on besides the ground, in world space. `moving` is how the
 ## zombie was moving. `knockback` is how fast, and which way, the hit throws the
 ## part of it nearest to `at`.
-static func drop(model: Node3D, parent: Node, floors: Array[Shape3D], moving: Vector3, knockback: Vector3, at: Vector3) -> Ragdoll:
+static func drop(model: ZombieModel, parent: Node, floors: Array[Shape3D], moving: Vector3, knockback: Vector3, at: Vector3) -> Ragdoll:
 	var ragdoll := Ragdoll.new()
 	ragdoll.name = "Ragdoll"
 	ragdoll.position = model.global_position
@@ -100,7 +100,7 @@ func _make_room() -> void:
 		others[0]._sink()
 
 
-func _take(model: Node3D) -> void:
+func _take(model: ZombieModel) -> void:
 	_model = model
 	# It is moved by hand from here on.
 	model.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -141,9 +141,9 @@ func _build(floors: Array[Shape3D]) -> void:
 		body.linear_damp = 0.3
 		body.angular_damp = 4.0
 		body.physics_material_override = surface
-		var length: Vector3 = (part[1] - _rest(bone)) * size
+		var length := Vector3(0, part[1] - _rest(bone).y, 0) * size
 		var capsule := CapsuleShape3D.new()
-		capsule.radius = part[2] * size
+		capsule.radius = _model.thickness.get(bone, part[2]) * size
 		capsule.height = length.length() + capsule.radius * 2.0
 		_add_shape(body, capsule, Transform3D(Basis(), length / 2.0))
 		# A joint measures its limits from how its two bodies sit when it is made,

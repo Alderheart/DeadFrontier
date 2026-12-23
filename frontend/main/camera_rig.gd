@@ -1,15 +1,37 @@
 class_name CameraRig
 extends Node3D
-## Follows the target. The child camera looks straight north and
-## 65 degrees down, so the map's grid lines up with the screen.
+## Follows the target. The child camera looks straight north and steeply down,
+## so the map's grid lines up with the screen. When a wall hides the target, the
+## camera swings up towards overhead to look over it, always aimed at the target
+## and as far away, so nothing changes size.
+
+## How steeply the camera looks down when nothing is in the way, in radians.
+const USUAL_TILT := deg_to_rad(65.0)
+## The most it tilts. Enough to see someone pressed against a wall.
+const MOST_TILT := deg_to_rad(84.0)
+## How quickly it swings up, and back down. Slower back, which is calmer.
+const TILT_SPEED := 9.0
+const RETURN_SPEED := 5.0
+## Seconds it stays up after the view is clear, so a row of short walls does not
+## make it rock.
+const TILT_HOLD := 0.4
 
 @export var target: Node3D
 @export var follow_speed := 8.0
+## Knows where the walls are. Without it the camera never tilts.
+var town: Town
+## How steeply the camera looks down now, in radians.
+var tilt := USUAL_TILT
 
 ## How far left of the player the middle of the view is, in meters.
 var view_shift := 0.0
 
+var _tilt_goal := USUAL_TILT
+var _tilt_velocity := 0.0
+var _hold_left := 0.0
+
 @onready var camera: Camera3D = $Camera
+@onready var _distance := camera.position.length()
 
 
 func _ready() -> void:
@@ -24,6 +46,26 @@ func _process(delta: float) -> void:
 		# shakes against the background and looks blurry.
 		var at := target.get_global_transform_interpolated().origin
 		global_position = global_position.lerp(at, 1.0 - exp(-follow_speed * delta))
+		_update_tilt(at, delta)
+
+
+func _update_tilt(at: Vector3, delta: float) -> void:
+	var wanted := clampf(town.sight_angle(at) if town else 0.0, USUAL_TILT, MOST_TILT)
+	_hold_left -= delta
+	if wanted >= _tilt_goal:
+		_hold_left = TILT_HOLD
+		_tilt_goal = wanted
+	elif _hold_left <= 0.0:
+		_tilt_goal = wanted
+	# A critically damped spring: it eases in and out, and is the same at any frame rate.
+	var speed := TILT_SPEED if _tilt_goal > tilt else RETURN_SPEED
+	var off := tilt - _tilt_goal
+	var push := (_tilt_velocity + speed * off) * delta
+	var fade := exp(-speed * delta)
+	_tilt_velocity = (_tilt_velocity - speed * push) * fade
+	tilt = clampf(_tilt_goal + (off + push) * fade, USUAL_TILT, MOST_TILT)
+	camera.position = Vector3(0.0, sin(tilt), cos(tilt)) * _distance
+	camera.rotation.x = -tilt
 
 
 ## Draws the player part of the way across the screen, from 0 at the left edge to

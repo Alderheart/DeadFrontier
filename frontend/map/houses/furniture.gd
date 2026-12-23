@@ -10,6 +10,9 @@ extends RefCounted
 ##    TV, a bed with its head to a wall, a table in the middle.
 ## 3. One is only kept if people can still walk from each doorway to the rest of
 ##    the room around it.
+## Everything here is measured in the models' own units. SIZE says how much bigger
+## the game draws them, so all furniture can be resized with that one number.
+##
 ## A room that nothing fits in stays empty. To furnish another kind of room, add
 ## it to ROOMS and write an arrangement like _furnish_bedroom().
 
@@ -17,11 +20,14 @@ extends RefCounted
 const ROOMS := {
 	"living": "_furnish_living", "family": "_furnish_living", "dining": "_furnish_dining",
 	"bedroom": "_furnish_bedroom", "main_bedroom": "_furnish_bedroom",
+	"half_bath": "_furnish_bathroom", "bath": "_furnish_bathroom", "ensuite": "_furnish_bathroom",
 }
+## World units per unit of the models. Mark found them 10% too small.
+const SIZE := 1.1
 const CLOTH := ["8c3b32", "3f5f7d", "56704a", "b08a4a", "6b4c70", "7d7468", "a9a397", "3d4650", "9c5a3c", "4f7a78", "c2b49a", "5a3d2e"]
 const WOODS := ["ffffff", "d8b48c", "b58a68", "8a6a55", "f0d9b8"]
 
-# Sizes in world units, as made by tools/make_furniture.gd.
+# Sizes as made by tools/make_furniture.gd.
 const SEAT := 0.78
 const ARM := 0.2
 const COUCH_DEPTH := 0.95
@@ -30,14 +36,14 @@ const TV_DEPTH := 0.42
 const TABLES := [["Table8", 3.0, 1.2, 3, 1], ["Table6", 2.2, 1.1, 2, 1], ["Table4", 1.5, 1.0, 1, 1], ["Table4", 1.5, 1.0, 1, 0]]
 
 ## From the middle of a wall to where furniture may start.
-const WALL_GAP := 0.18
+const WALL_GAP := 0.18 / SIZE
 ## How far into the room a doorway is kept clear.
-const DOOR_CLEAR := 1.5
+const DOOR_CLEAR := 1.5 / SIZE
 ## People need this much from their middle to anything solid.
-const WALKER := 0.66
+const WALKER := 0.66 / SIZE
 ## The space people get beside a table, or behind a couch away from the wall.
-const LANE := 1.4
-const GRID := 0.4
+const LANE := 1.4 / SIZE
+const GRID := 0.4 / SIZE
 
 ## One entry per floor: { "pieces": [{ "kind", "at", "turn", "tint" }], "solids":
 ## [{ "at", "half", "turn", "height" }] }. `turn` is about the Y axis, and turn 0
@@ -54,7 +60,7 @@ var _wood := Color.WHITE
 var _to_do: Array = []
 var _walls: Array = []
 
-# The room being furnished, turned by -_turn.
+# The room being furnished, turned by -_turn and measured in the models' units.
 var _shape: PackedVector2Array
 ## The part of it between the walls.
 var _inner: Rect2
@@ -88,11 +94,11 @@ func work() -> bool:
 	if _look_at(room, level):
 		var pieces: Array = call(ROOMS[room.type], room)
 		for piece: Dictionary in pieces:
-			piece.at = piece.at.rotated(_turn)
+			piece.at = piece.at.rotated(_turn) * SIZE
 			piece.turn -= _turn
 			levels[level].pieces.append(piece)
 		for solid in _solids:
-			levels[level].solids.append({ "at": solid.get_center().rotated(_turn), "half": solid.size / 2.0, "turn": -_turn, "height": 0.9 })
+			levels[level].solids.append({ "at": solid.get_center().rotated(_turn) * SIZE, "half": solid.size / 2.0 * SIZE, "turn": -_turn, "height": 0.9 * SIZE })
 	return _to_do.is_empty()
 
 
@@ -118,27 +124,50 @@ func _look_at(room: Dictionary, level: int) -> bool:
 	for part: PackedVector2Array in room.parts:
 		if _shape.is_empty() or WorldMap._area(part) > WorldMap._area(_shape):
 			_shape = part
-	_shape = Transform2D(-_turn, Vector2.ZERO) * _shape
+	var turned := Transform2D(-_turn, Vector2.ZERO).scaled(Vector2.ONE / SIZE)
+	_shape = turned * _shape
 	_inner = WorldMap._bounds_of(_shape).grow(-WALL_GAP)
-	if _inner.size.x < 2.0 or _inner.size.y < 2.0:
+	if _inner.size.x < 1.8 or _inner.size.y < 1.8:
 		return false
 	for wall: Dictionary in _walls[level]:
 		if not wall.door:
 			continue
-		var at: Vector2 = wall.door_at.rotated(-_turn)
+		var at: Vector2 = wall.door_at.rotated(-_turn) / SIZE
 		if not _inner.grow(1.0).has_point(at):
 			continue
 		var out: Vector2 = (wall.b - wall.a).rotated(-_turn).orthogonal().normalized()
 		for side: float in [-1.0, 1.0]:
-			var stand := at + out * side * 0.75
-			if not Geometry2D.is_point_in_polygon(at + out * side * 0.4, _shape):
+			if not Geometry2D.is_point_in_polygon(at + out * side * 0.4 / SIZE, _shape):
 				continue
-			var half: float = wall.get("door_width", WorldMap.DOOR_WIDTH) / 2.0 + 0.15
+			var half: float = (wall.get("door_width", WorldMap.DOOR_WIDTH) / 2.0 + 0.15) / SIZE
 			var along := out.orthogonal() * half
-			var clear := Rect2(at + along, Vector2.ZERO).expand(at - along).expand(at + along + out * side * DOOR_CLEAR).expand(at - along + out * side * DOOR_CLEAR)
-			_clear.append(clear)
-			_entries.append(stand)
+			_keep_clear(at, along, out * side)
+	# The rest of the room is reached through its biggest part, so the way there
+	# is kept clear like a doorway.
+	for part: PackedVector2Array in room.parts:
+		var other := turned * part
+		var size := WorldMap._bounds_of(other).size
+		if other == _shape or minf(size.x, size.y) < WALKER * 2.0:
+			continue
+		for grown in Geometry2D.offset_polygon(other, 0.05):
+			for touching in Geometry2D.intersect_polygons(grown, _shape):
+				var border := WorldMap._bounds_of(touching)
+				if maxf(border.size.x, border.size.y) < WALKER * 2.0:
+					continue
+				var at := border.get_center()
+				var inward := Vector2.RIGHT if border.size.x < border.size.y else Vector2.DOWN
+				if inward.dot(_inner.get_center() - at) < 0.0:
+					inward = -inward
+				_keep_clear(at, inward.orthogonal() * minf(maxf(border.size.x, border.size.y) / 2.0, WALKER * 1.4), inward)
 	return true
+
+
+## Keeps the floor in front of an opening clear. `along` reaches from its middle
+## to its end, and `inward` points into the room.
+func _keep_clear(at: Vector2, along: Vector2, inward: Vector2) -> void:
+	var far := inward * DOOR_CLEAR
+	_clear.append(Rect2(at + along, Vector2.ZERO).expand(at - along).expand(at + along + far).expand(at - along + far))
+	_entries.append(at + inward * 0.75 / SIZE)
 
 
 ## True when something solid can stand there: in the room, off the walls, out of
@@ -152,7 +181,7 @@ func _fits(solid: Rect2) -> bool:
 	for other in _solids:
 		if other.intersects(solid):
 			return false
-	var around := solid.grow(WALL_GAP - 0.03)
+	var around := solid.grow(WALL_GAP - 0.03 / SIZE)
 	for corner: Vector2 in [around.position, around.end, Vector2(around.position.x, around.end.y), Vector2(around.end.x, around.position.y)]:
 		if not Geometry2D.is_point_in_polygon(corner, _shape):
 			return false
@@ -172,7 +201,8 @@ func _put(solids: Array[Rect2]) -> bool:
 	return false
 
 
-## True when every doorway leads to all the open floor, bar a corner or two.
+## True when every doorway leads to all the open floor, so nobody starts in
+## a corner they cannot leave.
 func _can_walk() -> bool:
 	var floor_space := _inner.grow(WALL_GAP - WALKER)
 	if not floor_space.has_area():
@@ -213,7 +243,7 @@ func _can_walk() -> bool:
 	for start in starts:
 		if open[start] != 2:
 			return false
-	return queue.size() >= free * 0.85
+	return queue.size() >= free
 
 
 # --- Arrangements ---
@@ -244,7 +274,7 @@ func _at_wall(ahead: Vector2, slide: float) -> Vector2:
 
 ## Every way to stand something `wide` against a wall: [ahead, slide], those
 ## with the lowest `cost` first. Cost takes (slide from -1 to 1).
-func _wall_spots(wide: float, cost: Callable) -> Array:
+func _wall_spots(wide: float, cost: Callable, slides: Array = [0.0, -0.5, 0.5, -1.0, 1.0]) -> Array:
 	var spots := []
 	for quarter in 4:
 		var ahead := Vector2.UP.rotated(quarter * PI / 2.0).round()
@@ -252,7 +282,7 @@ func _wall_spots(wide: float, cost: Callable) -> Array:
 		if spare < 0.0:
 			continue
 		var bias := _rng.randf()
-		for slide: float in [0.0, -0.5, 0.5, -1.0, 1.0] if spare > 0.2 else [0.0]:
+		for slide: float in slides if spare > 0.2 else [0.0]:
 			spots.append([ahead, slide * spare, cost.call(slide) + bias])
 	spots.sort_custom(func(a: Array, b: Array) -> bool: return a[2] < b[2])
 	return spots
@@ -288,12 +318,70 @@ func _furnish_bedroom(room: Dictionary) -> Array:
 				# The two boxes of one group may overlap, so they are tried as one.
 				if not _fits(solids[0]) or not _put(solids):
 					continue
-				var pieces := [_piece("Bed" + size[0], at, ahead, Vector2.ZERO, 0.0, _wood), _piece("Cover" + size[0], at, ahead, Vector2.ZERO, 0.0, tint)]
+				var pieces := [_piece("Bed" + size[0], at, ahead, Vector2.ZERO, 0.0, _wood), _piece("Mattress" + size[0], at, ahead, Vector2.ZERO), _piece("Cover" + size[0], at, ahead, Vector2.ZERO, 0.0, tint)]
 				var lamp := "Nightstand" if _rng.randf() < 0.75 else "NightstandPlain"
 				for side: float in [-1.0, 1.0]:
 					if stands == 2 or (stands == 1 and side == hand):
 						pieces.append(_piece(lamp, at, ahead, Vector2(side * (half + STAND / 2.0), 0.86), 0.0, _wood))
 				return pieces
+	return []
+
+
+## Each fixture in a bathroom: how wide it is, how deep, and whether it likes a corner.
+const FIXTURES := {
+	"Shower": [1.0, 1.0, true], "Toilet": [0.62, 0.74, false], "SinkCabinet": [0.94, 0.52, false], "SinkPedestal": [0.62, 0.46, false],
+}
+const SLIDES := [0.0, -0.3, 0.3, -0.65, 0.65, -1.0, 1.0]
+
+
+## Sink, toilet and, except in a half bath, a shower, each with its back to a
+## wall and room to use it. A tight bathroom gets a smaller sink.
+func _furnish_bathroom(room: Dictionary) -> Array:
+	var sinks := ["SinkCabinet", "SinkPedestal"]
+	if room.type == "half_bath" and _rng.randf() < 0.6:
+		sinks = ["SinkPedestal"]
+	for sink: String in sinks:
+		var wanted := ["Toilet", sink]
+		if room.type != "half_bath":
+			wanted.push_front("Shower")
+		var tries := [0]
+		var spots := {}
+		for kind: String in wanted:
+			var corner: bool = FIXTURES[kind][2]
+			spots[kind] = _wall_spots(FIXTURES[kind][0], func(slide: float) -> float: return 2.0 - absf(slide) * 2.0 if corner else 0.0, SLIDES)
+		var pieces := _fit_fixtures(wanted, spots, tries)
+		if not pieces.is_empty():
+			return pieces
+	return []
+
+
+## Places the first fixture wanted, then the others around it, going back to
+## another spot when they do not all fit. `tries` holds how many were tried.
+func _fit_fixtures(wanted: Array, spots: Dictionary, tries: Array) -> Array:
+	var kind: String = wanted[0]
+	var size: Array = FIXTURES[kind]
+	for spot: Array in spots[kind]:
+		if tries[0] > 60:
+			break
+		var ahead: Vector2 = spot[0]
+		var at: Vector2 = _at_wall(ahead, spot[1]) + ahead * size[1] / 2.0
+		var solid: Rect2 = _box(at, ahead, Vector2(-size[0] / 2.0, -size[1] / 2.0), Vector2(size[0] / 2.0, size[1] / 2.0))
+		# Where someone stands to use it.
+		var front: Rect2 = _box(at, ahead, Vector2(-0.25, -size[1] / 2.0 - 0.5), Vector2(0.25, -size[1] / 2.0 - 0.02))
+		if not _fits(solid) or not _inner.encloses(front) or _solids.any(func(other: Rect2) -> bool: return other.intersects(front)):
+			continue
+		tries[0] += 1
+		if not _put([solid] as Array[Rect2]):
+			continue
+		_clear.append(front)
+		var pieces := [_piece(kind, at, ahead, Vector2.ZERO)]
+		if wanted.size() == 1:
+			return pieces
+		var others := _fit_fixtures(wanted.slice(1), spots, tries)
+		if not others.is_empty():
+			return pieces + others
+		_clear.pop_back()
+		_solids.pop_back()
 	return []
 
 
@@ -430,7 +518,7 @@ func mesh_of(level: int) -> ArrayMesh:
 	for piece: Dictionary in levels[level].pieces:
 		var part := _part(piece.kind)
 		var turn := Basis(Vector3.UP, piece.turn)
-		vertices.append_array(Transform3D(turn, Vector3(piece.at.x, height, piece.at.y)) * part[0])
+		vertices.append_array(Transform3D(turn * SIZE, Vector3(piece.at.x, height, piece.at.y)) * part[0])
 		normals.append_array(Transform3D(turn, Vector3.ZERO) * part[1])
 		uvs.append_array(part[2])
 		# Shaders get vertex colours as they are, and light is reckoned in linear ones.
