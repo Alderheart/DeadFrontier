@@ -1,6 +1,6 @@
 class_name Town
 extends Node3D
-## Streams the world around the player. Map tiles are downloaded ahead of the
+## Streams the world around the player, or on the game server around all of them. Map tiles are downloaded ahead of the
 ## player and read a little each frame. The world is built in square chunks:
 ## the ones around the player are kept built, a few milliseconds a frame,
 ## and chunks left far behind are freed. Building insides stay dim, and their
@@ -67,7 +67,15 @@ const ROAD_PAINT_SHADER := preload("res://map/ground/road_paint.gdshader")
 
 var world: WorldMap
 var loader: MapLoader
-var player: Node3D
+## The one whose screen this is. The game server has none.
+var player: Node3D:
+	set(value):
+		player = value
+		followed.clear()
+		if value:
+			followed.append(value)
+## Everyone whose surroundings are kept built.
+var followed: Array[Node3D] = []
 ## The building the player is in, or -1.
 var active_building := -1
 ## The floor being shown in it, counting from 0 at the ground.
@@ -102,7 +110,7 @@ var _wanted: Array[Vector2i] = []
 ## The chunk being built, if any.
 var _building: MapChunk
 var _plan_timer := 0.0
-var _planned_from := Vector2i(1 << 30, 0)
+var _planned_from: Array[Vector2i] = []
 var _ground: MeshInstance3D
 var _fade: Tween
 var _reveal := 0.0
@@ -298,7 +306,7 @@ func build_around(point: Vector2) -> void:
 		_building.release_navigation()
 		_building.free()
 		_building = null
-	for chunk in _chunks_wanted(WorldMap.chunk_of(point)):
+	for chunk in _chunks_wanted([WorldMap.chunk_of(point)]):
 		if not chunks.has(chunk) and world.chunk_ready(chunk):
 			_build(chunk)
 	await settle(point)
@@ -319,14 +327,14 @@ func settle(point: Vector2) -> void:
 
 
 func _process(delta: float) -> void:
-	if world == null or player == null:
+	if world == null or followed.is_empty():
 		return
-	var here := _player_spot()
-	_ground.position = Vector3(snappedf(here.x, 8.0), 0, snappedf(here.y, 8.0))
-	var chunk := WorldMap.chunk_of(here)
+	if player:
+		_ground.position = Vector3(snappedf(player.global_position.x, 8.0), 0, snappedf(player.global_position.z, 8.0))
+	var here := _chunks_followed()
 	_plan_timer -= delta
-	if chunk != _planned_from or _plan_timer <= 0.0:
-		_plan(chunk)
+	if here != _planned_from or _plan_timer <= 0.0:
+		_plan(here)
 	# One chunk at a time, nearest first, a bit each frame so it never stalls the game.
 	if _building == null:
 		for wanted in _wanted:
@@ -341,27 +349,34 @@ func _process(delta: float) -> void:
 	# Otherwise get one chunk's trees and fences ready, out to a ring past the
 	# chunks built, since building a chunk looks at its neighbours too.
 	if not built:
-		for x in range(-LOAD_RING - 1, LOAD_RING + 2):
-			for y in range(-LOAD_RING - 1, LOAD_RING + 2):
-				if world.prepare(chunk + Vector2i(x, y)):
-					return
-		# Then the tree meshes of the chunks just past those built.
-		for x in range(-LOAD_RING - 1, LOAD_RING + 2):
-			for y in range(-LOAD_RING - 1, LOAD_RING + 2):
-				var next := chunk + Vector2i(x, y)
-				if not chunks.has(next) and (world.prepare_tree_meshes(next) or world.prepare_plants(next, Time.get_ticks_usec() + BUILD_BUDGET_USEC)):
-					return
+		for chunk in here:
+			if _prepare_around(chunk):
+				return
+
+
+## Gets one thing ready for chunks about to be built. False when all of it is.
+func _prepare_around(chunk: Vector2i) -> bool:
+	for x in range(-LOAD_RING - 1, LOAD_RING + 2):
+		for y in range(-LOAD_RING - 1, LOAD_RING + 2):
+			if world.prepare(chunk + Vector2i(x, y)):
+				return true
+	# Then the tree meshes of the chunks just past those built.
+	for x in range(-LOAD_RING - 1, LOAD_RING + 2):
+		for y in range(-LOAD_RING - 1, LOAD_RING + 2):
+			var next := chunk + Vector2i(x, y)
+			if not chunks.has(next) and (world.prepare_tree_meshes(next) or world.prepare_plants(next, Time.get_ticks_usec() + BUILD_BUDGET_USEC)):
+				return true
+	return false
 
 
 ## Works out which chunks to keep, frees the rest and asks for tiles.
-func _plan(here: Vector2i) -> void:
+func _plan(here: Array[Vector2i]) -> void:
 	_planned_from = here
 	_plan_timer = 0.25
 	_wanted = _chunks_wanted(here)
 	world.drop_greenery_beyond(here, LOAD_RING + 2)
 	for chunk: Vector2i in chunks.keys():
-		var away: Vector2i = (chunk - here).abs()
-		if maxi(away.x, away.y) > KEEP_RING and not _wanted.has(chunk):
+		if WorldMap.steps_to_nearest(chunk, here) > KEEP_RING and not _wanted.has(chunk):
 			chunks[chunk].queue_free()
 			chunks.erase(chunk)
 			chunk_freed.emit(chunk)
@@ -373,20 +388,26 @@ func _plan(here: Vector2i) -> void:
 		for at in world.missing_tiles(WorldMap.chunk_rect(chunk).grow(WorldMap.CHUNK_MARGIN)):
 			urgent[at] = true
 	var tiles: Array = urgent.keys()
-	tiles.append_array(world.missing_tiles(Rect2(_player_spot(), Vector2.ZERO).grow(PREFETCH)))
+	for someone in followed:
+		tiles.append_array(world.missing_tiles(Rect2(_spot_of(someone), Vector2.ZERO).grow(PREFETCH)))
 	for at: Vector2i in tiles:
 		if not loader.is_waiting_for(at) and not _is_queued(at) and _retry_at.get(at, 0.0) <= now:
 			loader.request(at, urgent.has(at))
 
 
-## The chunks around the player's chunk, nearest first, plus the chunks owning
+## The chunks around those the players are in, nearest first, plus the chunks owning
 ## buildings that reach into them.
-func _chunks_wanted(here: Vector2i) -> Array[Vector2i]:
+func _chunks_wanted(here: Array[Vector2i]) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
+	var steps: Array[Vector2i] = []
 	for x in range(-LOAD_RING, LOAD_RING + 1):
 		for y in range(-LOAD_RING, LOAD_RING + 1):
-			result.append(here + Vector2i(x, y))
-	result.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return (a - here).length_squared() < (b - here).length_squared())
+			steps.append(Vector2i(x, y))
+	steps.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.length_squared() < b.length_squared())
+	for step in steps:
+		for chunk in here:
+			if not result.has(chunk + step):
+				result.append(chunk + step)
 	for chunk in result.duplicate():
 		for id in world.buildings_in(chunk):
 			if not result.has(world.owners[id]):
@@ -448,8 +469,18 @@ func _read_next() -> void:
 	_read_next()
 
 
-func _player_spot() -> Vector2:
-	return Vector2(player.global_position.x, player.global_position.z)
+static func _spot_of(someone: Node3D) -> Vector2:
+	return Vector2(someone.global_position.x, someone.global_position.z)
+
+
+## The chunks players are in, each once.
+func _chunks_followed() -> Array[Vector2i]:
+	var found: Array[Vector2i] = []
+	for someone in followed:
+		var chunk := WorldMap.chunk_of(_spot_of(someone))
+		if not found.has(chunk):
+			found.append(chunk)
+	return found
 
 
 func _physics_process(delta: float) -> void:
@@ -673,6 +704,8 @@ func is_free_inside(building: int, level: int, spot: Vector2, margin: float) -> 
 	var plan := world.plan_of(building)
 	if level > 0 and plan.room_at(spot, level).is_empty():
 		return false # over a part of the house that does not go up
+	if level == 0 and world.garages.has(building) and world._near_car(spot, margin):
+		return false
 	return plan == null or not world.furniture_of(building).blocks(spot, level, margin - 0.1)
 
 

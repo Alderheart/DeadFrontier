@@ -115,8 +115,9 @@ const ROOMS := {
 			"from": ["hall", "living", "family", "dining", "shop", "assembly", "stock"] },
 	"storage": { "area": [3.0, 7.0, 24.0], "side": 1.6, "place": 0.7, "small": true, "floor": Color("75695a"),
 			"from": ["hall", "kitchen", "laundry", "garage", "family", "living", "dining", "shop", "assembly", "stock", "office", "bath", "half_bath"] },
+	# Placed by GarageMaker, never by the plan.
 	"garage": { "area": [15.0, 30.0, 52.0], "side": 3.0, "place": 0.2, "floor": Color("77787a"),
-			"from": ["laundry", "kitchen", "hall", "family", "dining", "living"] },
+			"from": ["laundry", "kitchen", "hall", "family", "dining", "living", "sunroom", "storage", "office"] },
 	"sunroom": { "area": [5.0, 12.0, 30.0], "side": 1.7, "place": 1.0, "floor": Color("8d7a5c"),
 			"from": ["living", "family", "kitchen", "dining", "hall", "main_bedroom"] },
 	# Just inside the door of a flat.
@@ -186,13 +187,13 @@ const BRANCH_HALL_FROM := 5.6
 # --- The outline ---
 
 ## Parts of the outline outside its main block become rooms of their own (a
-## garage, a sunroom) from this size. Smaller ones widen the room beside them.
+## family room, a sunroom) from this size. Smaller ones widen the room beside them.
 const WING_AREA := 6.0
 const WING_SIDE := 1.7
 ## Main blocks smaller than this stay one open room.
 const MIN_BLOCK := Vector2(4.6, 24.0) # side, area
-## A garage needs a house at least this big.
-const GARAGE_HOUSE_AREA := 95.0
+## Wings bigger than this are cut into more rooms.
+const HOUSE_WING_ROOM := 52.0
 
 ## How many layouts are drawn up for each floor before the best one is kept.
 const TRIES := 36

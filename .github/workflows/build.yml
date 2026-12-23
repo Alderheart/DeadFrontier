@@ -40,7 +40,7 @@ jobs:
           path: |
             ~/.local/bin/godot
             ~/.local/share/godot/export_templates
-          key: godot-web-${{ env.GODOT_VERSION }}
+          key: godot-web-server-${{ env.GODOT_VERSION }}
       - name: Download Godot
         if: steps.godot.outputs.cache-hit != 'true'
         run: |
@@ -54,10 +54,10 @@ jobs:
           grep -E "  ($editor.zip|$templates)\$" SHA512-SUMS.txt | sha512sum --check --strict
           unzip -q "$editor.zip"
           install "$editor" ~/.local/bin/godot
-          # The full set of templates is over a gigabyte, and only this one is used.
-          unzip -qj "$templates" templates/version.txt templates/web_nothreads_release.zip -d "$target"
+          # The full set of templates is over a gigabyte, and only these are used.
+          unzip -qj "$templates" templates/version.txt templates/web_nothreads_release.zip templates/linux_release.x86_64 -d "$target"
 
-      - name: Build the browser version
+      - name: Build the browser version and the game server
         run: frontend/tools/export_web.sh
       - name: Run the game tests
         run: frontend/tools/test.sh
@@ -81,6 +81,12 @@ jobs:
           player=http://127.0.0.1:8099/api/players/00000000000000000000000000000000
           curl -fsS -X PUT -d '{"health":{"head":10,"torso":20,"arms":0,"legs":5},"energy":40,"thirst":30,"hunger":20}' "$player"
           curl -fsS "$player" | grep -F '"saved":{"health":{"head":10,"torso":20,"arms":0,"legs":5},"energy":40,"thirst":30,"hunger":20}'
+
+      - name: Check that a game server starts
+        run: |
+          PORT=8089 ADMIN_PORT=8088 CACHE_DIR="$RUNNER_TEMP/cache2" GAME_SERVER="$PWD/frontend/build/server/DeadFrontierServer.x86_64 --headless" node backend/server.js &
+          curl -fsS --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:8089/api/health
+          node backend/tools/join-game.js http://127.0.0.1:8089
 
       - name: Pack
         run: deploy/pack.sh "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" out
