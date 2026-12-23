@@ -1860,15 +1860,20 @@ func test_items() -> void:
 	player.reload()
 	check(not player.is_reloading(), "so there is nothing to reload")
 	bar.select(0)
-	check(bar.give(kind) == Player.HOTBAR_SLOTS and player.held == first, "with both weapon slots full, a gift goes in the bag and the hand keeps what it has")
+	var place := bar.give(kind)
+	check(Belongings.is_cell(place) and player.belongings.at(place).id == kind.id and player.held == first, "with both weapon slots full, a gift goes in what is worn and the hand keeps what it has")
 	var thing := Item.new()
-	check(bar.give(thing) == Player.WEAPON_SLOTS and player.held == first, "something that is not a weapon goes in the first item slot")
+	check(bar.give(thing) == Belongings.slot(2) and player.held == first, "something that is not a weapon goes in the first of the hands")
 	bar.select(2)
 	check(player.held == player.items[2] and not player.holding_gun, "it can be held, and does not fire")
-	for i in 3 + Player.BAG_SLOTS - 4:
+	for i in 100:
 		bar.give(thing)
-	var full := player.items.duplicate()
-	check(player.room_for(thing) == -1 and bar.give(thing) == -1 and bar.give(kind) == -1 and player.items == full, "once everything is full, a gift changes nothing")
+	var full := player.belongings.all().size()
+	check(bar.give(thing) == Belongings.NOWHERE and bar.give(kind) == Belongings.NOWHERE and player.belongings.all().size() == full, "once everything is full, a gift changes nothing")
+	# Backpack, jacket, shirt and pants, less a pistol; and the four, both hands and two weapons.
+	check(full == 25 + 8 + 2 + 4 - 4 + 1 + 4 + 2 + 2, "every cell got used (%d)" % full)
+	check(bar.give(load("res://gear/vest.tres")).x == Belongings.slot_for("vest") and player.belongings.worn().size() == 5, "gear is put on when its slot is free")
+	check(Belongings.is_cell(bar.give(thing)), "and brings room")
 	game.free()
 
 
@@ -2220,14 +2225,14 @@ func test_zombies_fill_the_map() -> void:
 	check(in_chunk.call() == before, "and filled again on the way back (%d)" % before)
 	game.free()
 
-	# The hotbar: two weapons, four items, the gun in the first.
+	# The hotbar: two weapons, two hands, the gun in the first.
 	game = await new_game()
 	var bar: Hotbar = game.hud.hotbar
 	await frames(1)
-	check(bar._slots.size() == 6 and bar._slots[0].item == game.player.gun and bar._slots[1].item == null, "six slots, the gun in the first")
+	check(bar._slots.size() == 4 and bar._slots[0].item == game.player.gun and bar._slots[1].item == null, "four slots, the gun in the first")
 	var places := bar._slots.map(func(s: ItemSlot) -> Vector2: return s.position)
 	check(places[1].x == places[0].x and places[1].y > places[0].y, "the two weapons are one above the other")
-	check(places[2].x > places[0].x and places[2].y == places[0].y and places[3].y == places[2].y and places[4].x == places[2].x and places[5] == Vector2(places[3].x, places[1].y), "with the items two by two on their right")
+	check(places[2] == Vector2(places[3].x, places[0].y) and places[2].x > places[0].x and places[3].y == places[1].y, "with the hands beside them")
 	var screen := game.get_viewport().get_visible_rect()
 	check(absf(bar.get_global_rect().get_center().x - screen.get_center().x) < 2.0 and screen.end.y - bar.get_global_rect().end.y < 20.0, "at the bottom middle")
 	var key := InputEventKey.new()
@@ -2247,10 +2252,14 @@ func test_zombies_fill_the_map() -> void:
 func test_inventory() -> void:
 	var game := await new_game()
 	var player: Player = game.player
+	var carried := player.belongings
 	var bar: Hotbar = game.hud.hotbar
 	var bag: Inventory = game.hud.inventory
-	var middle := func(slot: int) -> Vector2: return bag._slots[slot].get_global_rect().get_center()
+	var middle := func(place: Vector3i) -> Vector2: return bag._slots[place].get_global_rect().get_center()
+	var pack := Belongings.slot_for("backpack")
+	var in_pack := func(x: int, y: int) -> Vector3i: return Vector3i(pack, x, y)
 	var pistol := player.gun
+	check(carried.worn() == ["backpack", "jacket", "shirt", "pants"], "a run starts dressed, with a backpack")
 	bar.give(load("res://items/hammer.tres"))
 	bar.give(Item.new())
 	var hammer := player.items[1]
@@ -2266,72 +2275,87 @@ func test_inventory() -> void:
 	touch(1, bar.bag.get_global_rect().get_center(), false)
 	await frames(2)
 	check(bag.is_open() and paused and player.move_stick == Vector2.ZERO, "a second finger on it opens the inventory, pauses and lets go of the stick")
-	check(bag._slots.size() == 6 + 36 and root.get_visible_rect().encloses(bag._panel.get_global_rect()), "it has the hotbar and a 6x6 bag, and fits the screen")
-	check(bag._slots[6].global_position.x > bag._slots[0].get_global_rect().end.x and bag._slots[2].global_position.y > bag._slots[1].get_global_rect().end.y, "weapons on the left, with quick access below")
+	check(bag._slots.size() == 4 + 5 + 25 + 8 + 2 + 4, "it has the hotbar, five slots for gear, and the room in what is worn")
+	carried.add(load("res://gear/vest.tres").duplicate())
+	bag._show_items()
+	await frames(1)
+	var rects := bag._slots.values().map(func(s: ItemSlot) -> Rect2: return s.get_global_rect())
+	rects.append(bag._close.get_global_rect())
+	rects.append(game.admin.open_button.get_global_rect())
+	var screen := root.get_visible_rect()
+	check(rects.all(func(r: Rect2) -> bool: return screen.encloses(r) and rects.filter(func(o: Rect2) -> bool: return o.intersects(r)).size() == 1), "wearing everything, it fits the screen and nothing overlaps")
+	check(bag._slots[in_pack.call(0, 0)].global_position.x > bag._body.get_global_rect().end.x, "with the body on the left")
 
-	var drop := func(from: int, to: int) -> void:
+	var tap := func(at: Vector2) -> void:
+		touch(1, at, true)
+		touch(1, at, false)
+		await frames(2)
+	var drop := func(from: Vector3i, to: Vector3i) -> void:
 		touch(1, middle.call(from), true)
 		drag(1, middle.call(from).lerp(middle.call(to), 0.5))
 		drag(1, middle.call(to))
 		touch(1, middle.call(to), false)
 		await frames(2)
-	await drop.call(1, 10)
-	check(player.items[1] == null and player.items[10] == hammer and player.held == null, "dragging a weapon to the bag takes it out of the hand")
-	check(bar._slots[1].item == null, "and the hotbar shows that")
-	await drop.call(10, 3)
-	check(player.items[10] == hammer and player.items[3] == null, "a weapon does not go in quick access")
-	await drop.call(2, 1)
-	check(player.items[2] == thing and player.items[1] == null, "nor anything else in a weapon slot")
-	await drop.call(10, 0)
-	check(player.items[0] == hammer and player.items[10] == pistol, "dropping on a full slot swaps the two")
-	await drop.call(2, 10)
-	check(player.items[2] == thing and player.items[10] == pistol, "but not when one of them would not fit")
-	for slot: int in [10, 1]:
-		touch(1, middle.call(slot), true)
-		touch(1, middle.call(slot), false)
-		await frames(2)
-	check(player.items[1] == pistol and player.held == pistol and bag._picked == -1, "tapping a thing and then a slot moves it too, and into the hand")
-
-	# Pistols take 2x2 cells of the bag. Its cells are 6 to 41, six to a row.
 	for kind in Item.all():
 		if kind is Gun and kind.type == "pistol":
 			check(kind.bag_size() == Vector2i(2, 2), "%s takes 2x2 cells" % kind.name)
-	check(hammer.bag_size() == Vector2i.ONE and bag._slots[10].size == bag._slots[6].size, "other things take one")
-	await drop.call(1, 6)
-	check(player.items[6] == pistol and bag._slots[6].size.x > bag._slots[8].size.x * 2.0 and not bag._slots[7].visible and not bag._slots[13].visible, "in the bag a pistol is one slot of four cells")
-	check(player.room_for(Item.new()) == 3 and player._find_room(player.items, thing, 6) == 8, "which are all taken")
-	await drop.call(2, 9)
-	check(player.items[9] == thing, "a small thing goes beside it")
-	var corner := bag._slots[6].global_position
-	var step := bag._slots[9].global_position.x - bag._slots[8].global_position.x
-	var drag_to := func(from: int, cell: Vector2) -> void:
-		touch(1, middle.call(from), true)
-		drag(1, middle.call(from) + Vector2(0, 20))
-		drag(1, corner + cell * step)
-		await frames(1)
-	await drag_to.call(6, Vector2(2.1, 1.1))
-	check(bag._landing == 7 and bag._slots[6].visible and bag._slots[7].visible, "dragging one shows where it would land and the cells it leaves")
-	touch(1, corner + Vector2(2.1, 1.1) * step, false)
-	await frames(2)
-	check(player.items[7] == pistol and player.items[6] == null, "it can move by one cell, over where it was")
-	await drag_to.call(7, Vector2(5.9, 5.9))
-	touch(1, corner + Vector2(5.9, 5.9) * step, false)
-	await frames(2)
-	check(player.items[34] == pistol, "in the corner it stays inside the bag")
-	for slot: int in [34, 23]:
-		touch(1, middle.call(slot), true)
-		touch(1, middle.call(slot), false)
-		await frames(2)
-	check(player.items[22] == pistol, "and so it does after a tap on the last column")
-	check(player.move_item(22, 8) and player.items[8] == pistol and player.items[22] == thing, "dropped partly on a small thing, they trade places")
-	player.items[9 + 6 + 6] = Item.new()
-	player.items[8 + 6 + 6] = Item.new()
-	check(not player.can_move(8, 14) and player.items[8] == pistol, "it cannot go where it would lie on two things")
-	# The hammer in the last column makes way for a pistol that has no room there.
-	check(player.move_item(0, 11) and player.move_item(8, 0) and player.move_item(11, 0), "a small weapon can trade with a pistol from the edge of the bag")
-	var place := player.items.find(pistol)
-	check(player.items[0] == hammer and place > 5 and player.cells(place, pistol).size() == 4, "which goes where the bag has room")
-	check(player.move_item(place, 1), "and back in the hotbar it takes one slot")
+	check(hammer.bag_size() == Vector2i(3, 1), "the hammer takes three in a row")
+
+	await drop.call(Belongings.slot(1), in_pack.call(1, 0))
+	check(player.items[1] == null and carried.at(in_pack.call(0, 0)) == hammer and player.held == null, "dragging a weapon to the backpack takes it out of the hand")
+	check(bar._slots[1].item == null, "and the hotbar shows that")
+	check(not bag._slots[in_pack.call(1, 0)].visible and not bag._slots[in_pack.call(2, 0)].visible, "it is one slot of three cells")
+	await tap.call(middle.call(in_pack.call(0, 0)))
+	check(hammer.turned and hammer.extent() == Vector2i(1, 3) and carried.find(hammer) == in_pack.call(0, 0), "a tap turns it")
+	await tap.call(middle.call(in_pack.call(0, 0)))
+	check(not hammer.turned, "and another turns it back")
+	carried.move(in_pack.call(0, 0), in_pack.call(2, 4))
+	await tap.call(middle.call(in_pack.call(2, 4)))
+	check(hammer.turned and carried.find(hammer) == in_pack.call(2, 2), "at the bottom it moves up to have room to stand")
+	var shirt := Belongings.slot_for("shirt")
+	check(not carried.can_move(carried.find(hammer), Vector3i(shirt, 0, 0)), "it does not fit in a shirt")
+	await drop.call(in_pack.call(2, 2), Belongings.cell(Belongings.slot_for("pants"), Vector2i(1, 0)))
+	check(carried.find(hammer).x == Belongings.slot_for("pants") and not hammer.turned, "in the pants, which are one cell high, it lies down by itself")
+	await tap.call(middle.call(carried.find(hammer)))
+	check(not hammer.turned and bag._words.text.contains("no room"), "and there is no room to turn it there")
+
+	await drop.call(carried.find(hammer), Belongings.slot(3))
+	check(player.items[3] == null and carried.find(hammer) != Belongings.NOWHERE, "a weapon does not go in the hands")
+	await drop.call(Belongings.slot(2), Belongings.slot(1))
+	check(player.items[2] == thing and player.items[1] == null, "nor anything else in a weapon slot")
+	await drop.call(carried.find(hammer), in_pack.call(1, 0))
+	await drop.call(in_pack.call(0, 0), Belongings.slot(0))
+	check(player.items[0] == hammer and carried.at(in_pack.call(0, 0)) == pistol, "dropping on a full slot swaps the two")
+	check(carried.move(Belongings.slot(2), in_pack.call(3, 0)) and carried.move(in_pack.call(0, 0), in_pack.call(2, 0)), "a pistol dropped partly on a small thing")
+	check(carried.at(in_pack.call(2, 0)) == pistol and carried.at(in_pack.call(0, 0)) == thing, "trades places with it")
+	carried.gear_in(pack).contents[Vector2i(3, 3)] = Item.new()
+	carried.gear_in(pack).contents[Vector2i(4, 3)] = Item.new()
+	check(not carried.can_move(in_pack.call(2, 0), in_pack.call(3, 3)) and carried.at(in_pack.call(2, 0)) == pistol, "it cannot go where it would lie on two things")
+
+	# Taking gear off.
+	var backpack := carried.gear_in(pack)
+	check(not carried.can_move(Belongings.slot(pack), in_pack.call(0, 0)), "a backpack does not go inside itself")
+	await drop.call(Belongings.slot(pack), Belongings.slot(3))
+	check(player.items[3] == backpack and backpack.contents.size() == 4 and not bag._slots.has(in_pack.call(0, 0)), "taken off, it keeps its things and its room is gone")
+	check(not carried.fits(Belongings.slot(Belongings.slot_for("vest")), backpack), "it cannot be worn as something else")
+	await drop.call(Belongings.slot(3), Belongings.slot(pack))
+	check(carried.at(in_pack.call(2, 0)) == pistol and bag._slots.has(in_pack.call(0, 0)), "put on again, all is where it was")
+	var other: Gear = load("res://gear/backpack.tres").duplicate()
+	player.items[2] = other
+	check(carried.move(Belongings.slot(2), Belongings.slot(pack)) and player.items[2] == backpack, "another one swaps with it")
+	carried.move(Belongings.slot(2), Belongings.slot(pack))
+	player.items[2] = null
+	bag._show_items()
+	await drop.call(in_pack.call(2, 0), Belongings.slot(1))
+	check(player.items[1] == pistol, "a pistol goes back in the hotbar")
+
+	# The tabs.
+	await tap.call(bag._tabs["Health"].get_global_rect().get_center())
+	check(bag.tab == "Health" and bag._health.visible and not bag._inventory.visible and bag._body.visible, "the Health tab shows the body without the slots")
+	await tap.call(middle.call(Belongings.slot(0)))
+	check(bag._picked == Belongings.NOWHERE, "and what is hidden cannot be touched")
+	await tap.call(bag._tabs["Inventory"].get_global_rect().get_center())
+	check(bag.tab == "Inventory" and bag._inventory.visible, "the other goes back")
 	bar.select(1)
 	touch(0, Vector2(100, 340), false)
 	var way_out := bag._close.get_global_rect().get_center()

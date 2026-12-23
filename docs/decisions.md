@@ -10,6 +10,10 @@ Mark asked for driveways from the seed. That could have meant the run's seed, as
 
 They are worked out when a tile is read, like sidewalks, so that everything placed later keeps off them without knowing about them. Working them out with each chunk would have let them use the finished floor plan, and lead to the room that became a garage. But plans depend on doors and doors on roads, and trees in the next chunk would have to wait for it all. Instead the outline decides: a small building behind a bigger one is taken for a garage, and so is a wing that sticks out towards the street. The cost is that the room behind the end of a driveway is not always a garage.
 
+## 2026-12-23: Gear keeps its contents when taken off
+
+Mark asked for room to come from what is worn, and left open what happens to things in gear that is taken off. The other options were to refuse taking off anything that is not empty, which makes changing a backpack a chore on a phone, or to spill the things, but nothing can lie on the ground yet. So each piece of gear holds its own things.
+
 ## 2026-12-23: Rooms grew by drawing the whole map bigger
 
 Mark wanted rooms 10% larger. Making only buildings bigger would push them over sidewalks, driveways and each other. Fitting fewer, larger rooms into the same outlines would cost small houses their dining rooms and bathrooms. So `WorldMap.SCALE` went from 2 to 2.2: every house keeps its layout and every room is 10% longer and wider. Streets and yards grow with them, so places are 10% farther apart. Furniture, trees, cars, doorways and wall heights are not measured in real meters and kept their size.

@@ -19,10 +19,10 @@ const STRIDE_SPEED := 14.0
 ## How quickly the hips and the chest turn: higher is quicker. They speed up and
 ## slow down smoothly, and are most of the way round after 4 / this many seconds.
 ## The chest leads. Both hurry when the gun has to point somewhere.
-const HIPS_TURN := 13.0
-const CHEST_TURN := 18.0
-const HIPS_TURN_AIMING := 28.0
-const CHEST_TURN_AIMING := 45.0
+const HIPS_TURN := 15.6
+const CHEST_TURN := 21.6
+const HIPS_TURN_AIMING := 33.6
+const CHEST_TURN_AIMING := 54.0
 ## The chest turns at most this far from the hips, in radians.
 const MAX_TWIST := 1.2
 ## Standing, the hips and feet stay put until the aim is this far round.
@@ -30,7 +30,7 @@ const PLANTED_TWIST := 0.6
 ## Slower than this, in meters a second, the player counts as standing.
 const STANDING_SPEED := 0.4
 ## Radians of lean for each radian a second of turning on the move, and the most.
-const LEAN := 0.018
+const LEAN := 0.015
 const MAX_LEAN := 0.16
 ## How fast the gun comes up to shoot while running, and goes back to the chest.
 const RAISE_SPEED := 30.0
