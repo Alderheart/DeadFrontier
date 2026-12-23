@@ -15,6 +15,7 @@ func _run() -> void:
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
+			"test_wire", "test_game_server", "test_several_players",
 			"test_same_seed_same_arena", "test_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_outdoors", "test_overture", "test_medical",
 			"test_street_objects", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_crawlers", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
@@ -4331,3 +4332,166 @@ func _door_marks(chunk: MapChunk) -> Array[Vector2]:
 				box = box.expand(points[i + k])
 			marks.append(box.get_center())
 	return marks
+
+
+## What is packed for sending comes out the same, and nonsense does no harm.
+func test_wire() -> void:
+	print("What phones and server send")
+	var pose := Wire.Pose.new()
+	pose.at = Vector3(-123.25, 3.5, 4000.75)
+	pose.turn = -3.0
+	pose.flags = Wire.Pose.AIMING | Wire.Pose.DEAD
+	pose.swing = 1.5
+	var out := StreamPeerBuffer.new()
+	Wire.put_pose(out, pose)
+	check(out.data_array.size() == Wire.POSE_BYTES, "a pose takes %d bytes" % Wire.POSE_BYTES)
+	out.seek(0)
+	var same := Wire.get_pose(out)
+	check(same.at == pose.at and absf(same.turn - pose.turn) < 0.001 and same.flags == pose.flags and absf(same.swing - 1.5) < 0.01, "and comes out the same")
+	check(Wire.read_json("x{nonsense".to_utf8_buffer()).is_empty() and Wire.read_json(PackedByteArray()).is_empty(), "nonsense is read as nothing")
+	var look := OtherPlayer.clean_look({ "body": "dragon", "hand": 7, "size": 900.0, "outfit": { "shirt": { "look": "tshirt", "tint": "ff0000" }, "wings": {}, "vest": 3 } })
+	check(look.body == "man" and look.hand == "empty" and look.size == 2.0 and look.outfit.keys() == ["shirt"], "and so is a look that nobody can have")
+
+
+## Two phones meet on a server in this same process, over a real connection.
+func test_game_server() -> void:
+	print("Playing together")
+	var server_world := SubViewport.new() # with a physics world of its own
+	server_world.own_world_3d = true
+	root.add_child(server_world)
+	var server := GameServer.new()
+	server_world.add_child(server)
+	check(server.listen(), "the game server takes connections")
+	server.use_world(await fixture_world())
+	var game := await new_game(7, await fixture_world())
+	keep_one_zombie(game).queue_free()
+	var player: Player = game.player
+	var link := GameLink.new()
+	game.add_child(link)
+	GameLink._key = ""
+	link.open_at("ws://127.0.0.1:%d" % server.port, player)
+	# The second phone is only its connection.
+	var friend := WebSocketPeer.new()
+	friend.connect_to_url("ws://127.0.0.1:%d" % server.port)
+	check(await wait_until(func() -> bool: friend.poll(); return link.is_open() and friend.get_ready_state() == WebSocketPeer.STATE_OPEN), "both get in")
+	friend.send(Wire.json(Wire.FromPhone.HELLO, { "build": Wire.build(), "key": "a friend's own key", "look": { "body": "woman", "hand": "melee", "outfit": { "shirt": { "look": "tshirt", "tint": "ff0000" } } } }))
+	var spot := player.global_position + Vector3(1.0, 0.0, 0.0)
+	var say := func(at: Vector3, flags := 0, knows := 0) -> void:
+		var pose := Wire.Pose.new()
+		pose.at = at
+		pose.flags = flags
+		var out := Wire.start(Wire.FromPhone.MOVED)
+		out.put_u8(knows)
+		Wire.put_pose(out, pose)
+		friend.send(out.data_array)
+	say.call(spot)
+	check(await wait_until(func() -> bool: friend.poll(); return link.others.size() == 1 and link.others.values()[0].global_position.distance_to(spot) < 0.1), "the player sees the other one, where they are")
+	var other: OtherPlayer = link.others.values()[0]
+	check(other.model.shown_body == "woman" and other.model._hammer.visible and other.model._mesh("Tshirt").get_active_material(0).albedo_color == Color.RED, "and as they look")
+	check(player.model._mesh("Tshirt").get_active_material(0).albedo_color != Color.RED, "without changing clothes themselves")
+
+	# Both walk. The server has the streets around both.
+	check(await wait_until(func() -> bool: say.call(spot); friend.poll(); return server.town.is_built(spot)), "the server builds the streets around them")
+	var from := player.global_position
+	Input.action_press("move_up")
+	for i in 30:
+		spot += Vector3(0, 0, -0.05)
+		say.call(spot)
+		friend.poll()
+		await physics_frame
+	Input.action_release("move_up")
+	await frames(20)
+	check(player.global_position.distance_to(from) > 1.5 and link._put_back == 0, "the player walks without being held up")
+	var mine: Array = server.guests.filter(func(guest: GameServer.Guest) -> bool: return guest.key == GameLink._key)
+	check(mine[0].pose.at.distance_to(player.global_position) < 0.2, "and the server knows where to")
+	check(await wait_until(func() -> bool: return other.global_position.distance_to(spot) < 0.1), "the other one is seen walking")
+
+	# Nobody gets anywhere by just saying so.
+	var theirs: GameServer.Guest = server.guests.filter(func(guest: GameServer.Guest) -> bool: return guest != mine[0])[0]
+	var stood := theirs.pose.at
+	say.call(stood + Vector3(500, 0, 0))
+	check(await wait_until(func() -> bool: friend.poll(); return theirs.put_back == 1) and theirs.pose.at == stood, "a leap across the map is refused")
+	say.call(stood + Vector3(0.1, 0, 0))
+	await frames(5)
+	friend.poll()
+	check(theirs.pose.at == stood and theirs.put_back == 1, "what they sent before knowing that is ignored")
+	server._put_back(mine[0])
+	player.global_position += Vector3(0.5, 0, 0)
+	check(await wait_until(func() -> bool: return link._put_back == 1) and player.global_position.distance_to(mine[0].pose.at) < 0.6, "the player goes back where the server says")
+	var wall := _wall_beside(server.town)
+	theirs.pose.at = wall[0]
+	theirs.allowance = 50.0
+	check(not server._can_walk(theirs, wall[1]), "nobody walks through a wall")
+	check(server._can_walk(theirs, wall[0] + (wall[0] - wall[1]).normalized() * 0.2), "but away from it is fine")
+	theirs.pose.at = stood
+	theirs.body.global_position = stood
+
+	# Leaving, and coming back with the same key.
+	say.call(stood, Wire.Pose.DEAD, 1)
+	check(await wait_until(func() -> bool: friend.poll(); return other._dead), "someone who dies falls")
+	friend.close()
+	check(await wait_until(func() -> bool: friend.poll(); return link.others.is_empty()), "and is forgotten when they leave")
+	link._socket.close()
+	check(await wait_until(func() -> bool: return not link.is_open()), "a connection drops")
+	check(await wait_until(func() -> bool: return link.is_open() and server.guests.size() == 1, 400), "and comes back by itself")
+
+	# Another build has other walls.
+	var old := WebSocketPeer.new()
+	old.connect_to_url("ws://127.0.0.1:%d" % server.port)
+	await wait_until(func() -> bool: old.poll(); return old.get_ready_state() == WebSocketPeer.STATE_OPEN)
+	old.send(Wire.json(Wire.FromPhone.HELLO, { "build": "another", "key": "0123456789abcdef" }))
+	check(await wait_until(func() -> bool: old.poll(); return old.get_ready_state() == WebSocketPeer.STATE_CLOSED), "a phone with another build is turned away")
+	check(old.get_close_code() == Wire.CLOSE_OTHER_BUILD and old.get_close_reason() == "others", "and told why")
+	check(not server.is_abandoned(), "the server runs on for those in it")
+	game.free()
+	server_world.free()
+
+
+## A spot against the outside of a house wall, and one straight through it.
+func _wall_beside(town: Town) -> Array[Vector3]:
+	for chunk: Vector2i in town.chunks:
+		for id in town.world.buildings_in(chunk):
+			for wall: Dictionary in town.world.walls_on(id, 0):
+				for piece in MapChunk.wall_pieces(wall):
+					var along: Vector2 = piece.b - piece.a
+					if piece.lintel or along.length() < 3.0:
+						continue
+					var middle: Vector2 = (piece.a + piece.b) / 2.0
+					var out := along.normalized().orthogonal()
+					var a := middle + out * 0.9
+					var b := middle - out * 0.9
+					if town.is_built(Vector3(a.x, 0, a.y)) and town.is_built(Vector3(b.x, 0, b.y)):
+						return [Vector3(a.x, 0, a.y), Vector3(b.x, 0, b.y)]
+	return []
+
+
+## Checks something every physics step until it is true. False when it never is.
+func wait_until(done: Callable, steps := 240) -> bool:
+	for i in steps:
+		if done.call():
+			return true
+		# With the clock running, as connections do not care for --fixed-fps.
+		OS.delay_msec(5)
+		await physics_frame
+	return false
+
+
+## On the server, streets are built around everyone and go only when the last has left.
+func test_several_players() -> void:
+	print("Streets around several players")
+	var town := Town.new()
+	root.add_child(town)
+	town.open(await fixture_world())
+	var near := Node3D.new()
+	var far := Node3D.new()
+	root.add_child(near)
+	root.add_child(far)
+	far.position = Vector3(WorldMap.CHUNK_SIZE * 6.0, 0, 0)
+	town.followed = [near, far]
+	check(await wait_until(func() -> bool: return town.is_built(near.position) and town.is_built(far.position), 2000), "both have streets")
+	town.followed = [far]
+	await frames(30)
+	check(not town.is_built(near.position) and town.is_built(far.position), "and one's go when they leave")
+	town.free()
+	near.free()
+	far.free()

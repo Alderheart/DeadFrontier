@@ -18,6 +18,7 @@ node server.js            # the game's part on 127.0.0.1:8070, the admin site on
 | `POST /api/games` | Makes a game at `{ "lat", "lon" }`: `{ "id", "seed", "lat", "lon", "same_map" }`. With `"after"`, the id of a game at the same place, it gets that game's map, and `same_map` is true |
 | `GET /api/games/{id}` | The game, to join it, or 404 |
 | `GET /api/games/{id}/tiles/14/{x}/{y}.json` | The hash of each part of a tile (`tile`, `entrances`, `overture`, `canopy`, `medical`), the same for everyone in the game. Null for a part there was nothing of |
+| WebSocket `/api/games/{id}/play` | The game's own server, which is started if need be (`rooms.js`). 503 when it cannot run, and then phones play on alone. `node tools/join-game.js <address>` checks that it works |
 | `GET /api/map/{hash}` | That part, as the routes below give it. The game gets its map through these |
 | `GET /api/tiles/14/{x}/{y}.pbf` | An OpenStreetMap vector tile with buildings and roads (zoom 14 only), gzipped |
 | `GET /api/geocode?q=...` | `{ "lat", "lon", "name" }` for an address, or 404 |

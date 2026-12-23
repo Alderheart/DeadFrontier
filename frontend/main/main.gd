@@ -44,6 +44,8 @@ var _restarting := false
 var started := false
 var settings: SettingsMenu
 var admin: AdminMenu
+## The backend's game this is, or empty when the player is on their own.
+var game_id := ""
 
 signal map_ready
 
@@ -138,6 +140,12 @@ func _ready() -> void:
 		hud.key_help.show()
 		get_tree().create_timer(20.0).timeout.connect(hud.key_help.hide)
 	started = true
+	if not game_id.is_empty():
+		var link := GameLink.new()
+		link.name = "GameLink"
+		link.said.connect(hud.show_message)
+		add_child(link)
+		link.open(game_id, player)
 	map_ready.emit()
 
 
@@ -158,6 +166,7 @@ func _load_world() -> WorldMap:
 	# Not from `place`, which is a little off as a Vector2.
 	var lat := game.lat if served else float(place.x)
 	var lon := game.lon if served else float(place.y)
+	game_id = game.id if served else ""
 	var map := _last_world
 	if map == null or map.lat != lat or map.lon != lon or (served and not game.same_map):
 		map = WorldMap.new(lat, lon)
@@ -173,6 +182,7 @@ func _load_world() -> WorldMap:
 	if not ok:
 		loader.queue_free()
 		town.loader = null
+		game_id = "" # the others are on other streets
 		hud.show_message("Couldn't load the map, so this is the offline one.", 4.0)
 		return null
 	_last_world = map

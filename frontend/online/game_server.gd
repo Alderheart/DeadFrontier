@@ -1,0 +1,312 @@
+class_name GameServer
+extends Node3D
+## One game, run on the server without a screen for everyone in it. The backend starts
+## a process like this for each game that someone is in (backend/rooms.js), and it ends
+## itself when everyone has left.
+##
+## For now it knows where the players are. It builds the same streets as their phones,
+## around all of them, and refuses moves that are too fast or go through a wall.
+## Zombies, items and health still are each phone's own: see docs/multiplayer.md.
+
+## Which game to run. The backend's address is in Backend.VARIABLE.
+const GAME_VARIABLE := "DEAD_FRONTIER_GAME"
+## The backend waits for this line, followed by the port.
+const READY_LINE := "GAME SERVER READY"
+const STEPS_PER_SECOND := 30
+## Seconds without anyone before the process ends.
+const CLOSE_AFTER := 60.0
+## A phone sends many times a second, so one this quiet is gone or asleep.
+const SILENCE := 20.0
+## Only so that a stranger cannot fill the server. Mark has not said how big a group is.
+const MAX_PLAYERS := 8
+## Meters a second. Sprinting is 8.6, and hits push a little.
+const MAX_SPEED := 10.5
+## A bad connection holds messages up and then delivers them all at once. Seconds of
+## moving that may arrive together.
+const MOST_AT_ONCE := 5.0
+## Corners are cut a little between two messages, so the way may end this far off.
+const SLACK := 0.35
+const MAX_SLIDES := 4
+## What stops a player: walls, water and fences. Zombies are not here yet.
+const SOLID := 0b10001
+const MAX_COORDINATE := 1e6
+
+## Someone in the game.
+class Guest:
+	var id := 0
+	var socket := WebSocketPeer.new()
+	## Empty until they have said hello.
+	var key := ""
+	var look := {}
+	## Null until they have said where they are.
+	var pose: Wire.Pose
+	var body: CharacterBody3D
+	## Meters they may still move.
+	var allowance := 0.0
+	var silent := 0.0
+	## Counts how often they were put back. Moves sent before they knew of it are ignored.
+	var put_back := 0
+
+	func send(message: PackedByteArray) -> void:
+		if socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
+			socket.send(message)
+
+var town := Town.new()
+var guests: Array[Guest] = []
+var port := 0
+## True once the streets are being built, and so moves can be checked for walls.
+var has_world := false
+
+var _listener := TCPServer.new()
+var _next_id := 1
+var _empty_for := 0.0
+var _since_sent := 0.0
+
+
+func _ready() -> void:
+	add_child(town)
+
+
+## Lets players in, on a free port of this computer only. Returns false when it cannot.
+func listen() -> bool:
+	if _listener.listen(0, "127.0.0.1") != OK:
+		return false
+	port = _listener.get_local_port()
+	return true
+
+
+## Starts building streets around the players.
+func use_world(map: WorldMap, loader: MapLoader = null) -> void:
+	town.open(map, loader)
+	has_world = true
+
+
+## Gets the game from the backend. False when it is gone.
+func load_game(id: String) -> bool:
+	var game := ServedGame.new()
+	add_child(game)
+	if not await game.join(id):
+		return false
+	var map := WorldMap.new(game.lat, game.lon)
+	map.begin_run(game.run_seed)
+	var loader := MapLoader.new()
+	add_child(loader)
+	await loader.prepare(id)
+	use_world(map, loader)
+	return true
+
+
+## Moves are checked against walls, which only works in a physics step.
+func _physics_process(delta: float) -> void:
+	while _listener.is_connection_available():
+		_let_in(_listener.take_connection())
+	for guest: Guest in guests.duplicate():
+		_listen_to(guest, delta)
+	_since_sent += delta
+	if _since_sent >= 1.0 / Wire.RATE - 0.001:
+		_since_sent = 0.0
+		_tell_where_everyone_is()
+	_empty_for = _empty_for + delta if guests.is_empty() else 0.0
+
+
+func is_abandoned() -> bool:
+	return _empty_for >= CLOSE_AFTER
+
+
+func _let_in(stream: StreamPeerTCP) -> void:
+	var guest := Guest.new()
+	guest.socket.inbound_buffer_size = 1 << 16
+	guest.socket.outbound_buffer_size = 1 << 16
+	stream.set_no_delay(true)
+	if guest.socket.accept_stream(stream) != OK:
+		return
+	guest.id = _next_id
+	_next_id += 1
+	guests.append(guest)
+
+
+func _listen_to(guest: Guest, delta: float) -> void:
+	guest.socket.poll()
+	guest.allowance = minf(guest.allowance + MAX_SPEED * delta, MAX_SPEED * MOST_AT_ONCE)
+	guest.silent += delta
+	while guest.socket.get_available_packet_count() > 0:
+		var message := guest.socket.get_packet()
+		if not _hear(guest, message):
+			return
+	if guest.socket.get_ready_state() == WebSocketPeer.STATE_CLOSED:
+		_drop(guest)
+	elif guest.silent > SILENCE:
+		_drop(guest, 1000)
+
+
+## Acts on a message. False when the guest had to go because of it.
+func _hear(guest: Guest, message: PackedByteArray) -> bool:
+	var kind := message[0] if not message.is_empty() and message.size() <= Wire.MAX_BYTES else -1
+	if guest.key.is_empty() and kind != Wire.FromPhone.HELLO:
+		return _drop(guest, Wire.CLOSE_NONSENSE)
+	match kind:
+		Wire.FromPhone.HELLO:
+			return _greet(guest, Wire.read_json(message))
+		Wire.FromPhone.MOVED:
+			if message.size() != 2 + Wire.POSE_BYTES:
+				return _drop(guest, Wire.CLOSE_NONSENSE)
+			var from := StreamPeerBuffer.new()
+			from.data_array = message
+			from.seek(1)
+			var knows := from.get_u8()
+			guest.silent = 0.0
+			if knows == guest.put_back:
+				_move(guest, Wire.get_pose(from))
+		Wire.FromPhone.LOOK:
+			guest.look = OtherPlayer.clean_look(Wire.read_json(message))
+			_tell_others(guest, _look_of(guest))
+		_:
+			return _drop(guest, Wire.CLOSE_NONSENSE)
+	return true
+
+
+func _greet(guest: Guest, hello: Dictionary) -> bool:
+	var key: Variant = hello.get("key")
+	if not guest.key.is_empty() or not key is String or key.length() < 16:
+		return _drop(guest, Wire.CLOSE_NONSENSE)
+	if hello.get("build") != Wire.build():
+		# Says whether others are here, as then it matters that they cannot meet.
+		var others := guests.any(func(other: Guest) -> bool: return not other.key.is_empty())
+		_drop(guest, Wire.CLOSE_OTHER_BUILD, "others" if others else "")
+		if not others:
+			# This process may be the old one. The next will be of the build now live.
+			_empty_for = CLOSE_AFTER
+		return false
+	for other: Guest in guests.duplicate():
+		if other.key == key:
+			_drop(other, Wire.CLOSE_REPLACED)
+	if guests.filter(func(other: Guest) -> bool: return not other.key.is_empty()).size() >= MAX_PLAYERS:
+		return _drop(guest, Wire.CLOSE_FULL)
+	guest.key = key
+	guest.silent = 0.0
+	guest.look = OtherPlayer.clean_look(hello.get("look"))
+	guest.send(Wire.json(Wire.FromServer.WELCOME, { "id": guest.id }))
+	for other in guests:
+		if other != guest and not other.key.is_empty():
+			guest.send(_look_of(other))
+	_tell_others(guest, _look_of(guest))
+	return true
+
+
+## Lets someone be where their phone says, if they can have got there. The first place
+## is taken as it is, because a new process does not know where they were.
+func _move(guest: Guest, pose: Wire.Pose) -> void:
+	if not pose.at.is_finite() or pose.at.abs()[pose.at.abs().max_axis_index()] > MAX_COORDINATE:
+		_put_back(guest)
+		return
+	if guest.pose == null:
+		guest.pose = pose
+		guest.body = _new_body(pose.at)
+		_follow_everyone()
+		return
+	var way := pose.at - guest.pose.at
+	var length := Vector2(way.x, way.z).length()
+	if length > guest.allowance or not _can_walk(guest, pose.at):
+		_put_back(guest)
+		return
+	guest.allowance -= length
+	guest.pose = pose
+	guest.body.global_position = pose.at
+
+
+## True when nothing solid is on the way. Streets that are not built yet have no walls.
+func _can_walk(guest: Guest, to: Vector3) -> bool:
+	var from := guest.pose.at
+	if not has_world or not town.is_built(from) or not town.is_built(to):
+		return true
+	var body := guest.body
+	body.global_position = from
+	# Level, as the height comes from the stairs and not from what is solid.
+	var left := Vector3(to.x - from.x, 0.0, to.z - from.z)
+	for i in MAX_SLIDES:
+		if left.length_squared() < 0.0001:
+			break
+		var hit := body.move_and_collide(left)
+		if hit == null:
+			break
+		left = hit.get_remainder().slide(hit.get_normal())
+		left.y = 0.0
+	return Vector2(body.global_position.x - to.x, body.global_position.z - to.z).length() <= SLACK
+
+
+func _put_back(guest: Guest) -> void:
+	guest.put_back = (guest.put_back + 1) % 256
+	var out := Wire.start(Wire.FromServer.PUT_BACK)
+	out.put_u8(guest.put_back)
+	Wire.put_place(out, guest.pose.at if guest.pose else Vector3.ZERO)
+	guest.send(out.data_array)
+	if guest.body:
+		guest.body.global_position = guest.pose.at
+
+
+## As big as the player, but it stands in nobody's way.
+func _new_body(at: Vector3) -> CharacterBody3D:
+	var body := CharacterBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = preload("res://player/player_shape.tres")
+	shape.position.y = shape.shape.height / 2.0
+	body.add_child(shape)
+	body.collision_layer = 0
+	body.collision_mask = SOLID
+	body.position = at
+	add_child(body)
+	return body
+
+
+func _follow_everyone() -> void:
+	var bodies: Array[Node3D] = []
+	for guest in guests:
+		if guest.body:
+			bodies.append(guest.body)
+	town.followed = bodies
+
+
+func _tell_where_everyone_is() -> void:
+	for guest in guests:
+		var out := Wire.start(Wire.FromServer.OTHERS)
+		out.put_u32(Time.get_ticks_msec())
+		var others := guests.filter(func(other: Guest) -> bool: return other != guest and other.pose != null)
+		if others.is_empty() or guest.key.is_empty():
+			continue
+		for other: Guest in others:
+			out.put_u16(other.id % 65536)
+			Wire.put_pose(out, other.pose)
+		guest.send(out.data_array)
+
+
+func _look_of(guest: Guest) -> PackedByteArray:
+	return Wire.json(Wire.FromServer.LOOKS, { "id": guest.id, "look": guest.look })
+
+
+func _tell_others(guest: Guest, message: PackedByteArray) -> void:
+	for other in guests:
+		if other != guest and not other.key.is_empty():
+			other.send(message)
+
+
+## Always false, for _hear().
+func _drop(guest: Guest, code := -1, reason := "") -> bool:
+	guests.erase(guest)
+	if code >= 0:
+		guest.socket.close(code, reason)
+		_finish_closing(guest.socket, get_tree())
+	if guest.body:
+		guest.body.queue_free()
+		_follow_everyone()
+	if not guest.key.is_empty():
+		_tell_others(guest, Wire.json(Wire.FromServer.LEFT, { "id": guest.id }))
+	return false
+
+
+## A socket only says goodbye while it is polled.
+static func _finish_closing(socket: WebSocketPeer, tree: SceneTree) -> void:
+	for i in STEPS_PER_SECOND * 2:
+		socket.poll()
+		if socket.get_ready_state() == WebSocketPeer.STATE_CLOSED:
+			break
+		await tree.physics_frame
