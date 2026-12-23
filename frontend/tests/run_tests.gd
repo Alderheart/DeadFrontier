@@ -14,7 +14,7 @@ func _run() -> void:
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_real_map",
-			"test_streaming", "test_admin_menu", "test_items", "test_magazine", "test_shot_effects", "test_gun_stats", "test_landscape", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_admin_by_touch", "test_items", "test_magazine", "test_shot_effects", "test_gun_stats", "test_landscape", "test_zombies_fill_the_map",
 			"test_same_seed_same_arena", "test_touch", "test_tap_to_shoot", "test_door_clues", "test_outdoors", "test_overture",
 			"test_street_objects", "test_models", "test_zombie_kinds", "test_running_and_dying", "test_holding", "test_melee", "test_melee_stats", "test_turning", "test_house_plans", "test_other_buildings", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_on_stairs", "test_minimap_doors", "test_trees", "test_same_from_any_start", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
@@ -1434,6 +1434,47 @@ func test_admin_menu() -> void:
 	check(Ragdoll.force_scale == 2.0, "the knockback slider changes the force")
 	Ragdoll.force_scale = 1.0
 	game.free()
+
+
+## Every way out of the menu has to work with thumbs, on any shape of screen.
+func test_admin_by_touch() -> void:
+	var before := root.size
+	for shape: Vector2i in [Vector2i(2340, 1080), Vector2i(1334, 750), Vector2i(1440, 1080)]:
+		root.size = shape
+		var game := await new_game()
+		game.touch._set_touch_mode(true)
+		var admin: AdminMenu = game.admin
+		for way: Button in [admin.close_button, admin.open_button]:
+			await tap(admin.open_button)
+			check(admin.is_open() and paused, "a tap opens the menu at %s" % shape)
+			var rect := way.get_global_rect()
+			check(Rect2(Vector2.ZERO, game.hud.get_viewport().get_visible_rect().size).encloses(rect) and rect.size.y >= 40.0 and way.text == "Close", "a big Close button is on the screen")
+			await tap(way)
+			check(not admin.is_open() and not paused, "and a tap on it closes the menu")
+		check(admin.open_button.text == "Admin", "then the button says Admin again")
+		# A thumb resting on the stick takes the only finger Godot makes clicks from.
+		touch(0, Vector2(100, 400), true)
+		await frames(2)
+		await tap(admin.open_button, 1)
+		check(admin.is_open(), "it opens with a thumb on the stick")
+		await tap(admin.close_button, 1)
+		check(not admin.is_open(), "and closes")
+		touch(0, Vector2(100, 400), false)
+		await frames(2)
+		paused = false
+		game.free()
+	root.size = before
+
+
+## Presses a button with a finger. Waits for drawn frames, which is when input arrives.
+func tap(button: Button, index := 0) -> void:
+	for i in 2:
+		await process_frame # lets a menu that just opened lay itself out
+	var at := button.get_global_rect().get_center()
+	for pressed: bool in [true, false]:
+		touch(index, at, pressed)
+		for i in 3:
+			await process_frame
 
 
 ## Giving yourself items in the admin menu, and switching between them.
