@@ -44,8 +44,8 @@ _subresources={
 "materials": {
 "hammer": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://models/hammer.tres",
-"use_external/path": "res://models/hammer.tres"
+"use_external/fallback_path": "res://items/models/hammer.tres",
+"use_external/path": "res://items/models/hammer.tres"
 },
 "pistol": {
 "use_external/enabled": true,

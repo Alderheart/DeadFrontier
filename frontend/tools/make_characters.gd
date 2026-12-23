@@ -1,5 +1,5 @@
 extends SceneTree
-## Makes the player and zombie models in res://models. Run:
+## Makes the player and zombie models in res://models, and the hammer's texture in res://items/models. Run:
 ##   tools/godot.sh --script res://tools/make_characters.gd
 ##   tools/godot.sh --import
 ##
@@ -845,7 +845,7 @@ func _save(model_name: String, body: Sculptor, animations: Dictionary, extras :=
 	for part: String in parts:
 		var made: Dictionary = parts[part].finish(hash(model_name + part))
 		var file := model_name if part == "Body" else part.to_lower()
-		made.image.save_png("res://models/%s.png" % file)
+		made.image.save_png("res://%s/%s.png" % ["items/models" if part == "Hammer" else "models", file])
 		var material := StandardMaterial3D.new()
 		material.resource_name = file
 		material.albedo_texture = ImageTexture.create_from_image(made.image)

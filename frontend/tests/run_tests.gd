@@ -1644,7 +1644,7 @@ func test_holding() -> void:
 	player.touch_mode = true
 	game._clear_zombies()
 	var skeleton: Node3D = player.model.get_node("Model/Skeleton3D")
-	var hammer: Item = load("res://melee/hammer.tres")
+	var hammer: Item = load("res://items/hammer.tres")
 	check(hammer is MeleeWeapon and Item.all().any(func(item: Item) -> bool: return item.id == "hammer"), "the hammer is one of the items")
 	player.items[1] = hammer
 	for slot in 3:
