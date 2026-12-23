@@ -21,6 +21,15 @@ const TILT_WAIT := 0.15
 ## Seconds it stays up after the view is clear, so walking behind a wall with
 ## doorways does not make it rock.
 const TILT_HOLD := 0.6
+## Through the player's eyes: how far ahead of the middle of the body they are, how wide
+## they see from top to bottom, in degrees, and where the picture begins. The face is behind
+## that, so it is not in the way.
+const EYES_AHEAD := 0.14
+const EYES_FOV := 62.0
+const EYES_NEAR := 0.07
+## How high the eyes of someone dead end up, and how far the head rolls over, in radians.
+const FALLEN_HEIGHT := 0.4
+const FALLEN_ROLL := 1.1
 
 @export var target: Node3D
 @export var follow_speed := 8.0
@@ -31,17 +40,30 @@ var tilt := USUAL_TILT
 
 ## How far left of the player the middle of the view is, in meters.
 var view_shift := 0.0
+## Looks through the eyes of the target, a Player, instead of from above. Set by FirstPerson.
+var first_person := false:
+	set(value):
+		first_person = value
+		camera.fov = EYES_FOV if value else _usual_fov
+		camera.near = EYES_NEAR if value else _usual_near
+		_fallen = 0.0
+		if not value:
+			rotation = Vector3.ZERO
+			global_position = target.global_position
 
 var _tilt_goal := USUAL_TILT
 var _tilt_velocity := 0.0
 var _hold_left := 0.0
 var _hidden_for := 0.0
+var _fallen := 0.0
 
 ## Its near plane is far out, just above the tallest trees. Close to the camera it
 ## would cost so much depth precision that flat things on the ground, which lie
 ## millimetres apart, flicker through each other.
 @onready var camera: Camera3D = $Camera
 @onready var _distance := camera.position.length()
+@onready var _usual_fov := camera.fov
+@onready var _usual_near := camera.near
 
 
 func _ready() -> void:
@@ -50,13 +72,27 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if target:
+	if first_person:
+		_look_through_eyes(target, delta)
+	elif target:
 		# The player moves 60 times a second, but screens can draw faster. Follow
 		# where it is drawn this frame, not where physics last left it, or it
 		# shakes against the background and looks blurry.
 		var at := target.get_global_transform_interpolated().origin
 		global_position = global_position.lerp(at, 1.0 - exp(-follow_speed * delta))
 		_update_tilt(at, delta)
+
+
+func _look_through_eyes(player: Player, delta: float) -> void:
+	camera.transform = Transform3D.IDENTITY
+	if not player.is_alive():
+		_fallen = minf(_fallen + delta / PlayerModel.TOPPLE_END, 1.0)
+	var down := smoothstep(0.3, 1.0, _fallen)
+	var look := player.look
+	rotation = Vector3(lerpf(look.y, 0.0, down), look.x, -FALLEN_ROLL * down)
+	var at := player.get_global_transform_interpolated().origin
+	at.y += lerpf(Player.EYE_HEIGHT, FALLEN_HEIGHT, down)
+	global_position = at + Vector3.FORWARD.rotated(Vector3.UP, look.x) * EYES_AHEAD
 
 
 func _update_tilt(at: Vector3, delta: float) -> void:
@@ -85,6 +121,10 @@ func _update_tilt(at: Vector3, delta: float) -> void:
 ## 1 at the right. This slides the picture and leaves the camera above the player.
 ## Moving the camera aside would make walking north drift sideways on screen.
 func place_player(across: float) -> void:
+	if first_person:
+		view_shift = 0.0
+		camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+		return
 	var screen := Vector2(get_window().size)
 	var shift := (across - 0.5) * 2.0 # from the middle, in half screens
 	var half_height := tan(deg_to_rad(camera.fov) / 2.0)

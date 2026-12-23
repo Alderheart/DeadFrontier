@@ -126,7 +126,7 @@ func _physics_process(_delta: float) -> void:
 	hud.actions.offer(possible())
 	var drawn := player.get_global_transform_interpolated().origin
 	for vehicle in all:
-		vehicle.show_player_at(drawn)
+		vehicle.show_player_at(drawn, player.first_person)
 
 
 func _player_spot() -> Vector2:

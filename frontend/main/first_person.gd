@@ -1,0 +1,158 @@
+class_name FirstPerson
+extends Control
+## Seeing through the player's eyes instead of from above, for fun. Picked in the
+## settings or with the V key, and kept on this device.
+##
+## This decides when it is on, turns the player's head by thumb or mouse, and draws the
+## crosshair. What looks different then is up to the others: CameraRig, Player,
+## PlayerModel, Town and TouchControls each have a `first_person`, which is set here.
+
+signal changed
+
+## Radians for each pixel the mouse moves, and for each unit a thumb does. The screen
+## is about a thousand units wide.
+const MOUSE_TURN := 0.0022
+const THUMB_TURN := 0.0062
+## Thumbs look up and down less than round.
+const THUMB_TILT := 0.7
+const SKY_SHADER := preload("res://main/sky.gdshader")
+## Also the color of the sky just above the street, so that the end of the built
+## streets goes over into it.
+const HAZE := Color(0.52, 0.56, 0.58)
+## Where the haze starts, in meters, and where it hides everything. Chunks are sure to
+## be built only this far (see Town.LOAD_RING).
+const HAZE_FROM := 18.0
+const HAZE_TO := 62.0
+
+## Whether the player wants it. Change it with choose().
+static var wanted := _saved()
+
+var town: Town
+var player: Player
+var rig: CameraRig
+var touch: TouchControls
+var environment: Environment
+## Whether it is shown now. Friends watched after dying,
+## and a car the player sits in, are seen from above.
+var on := false
+## True from the click that catches the mouse until the button is let go, so that
+## the click does not fire.
+var catching := false
+
+var _sky := Sky.new()
+
+
+func _init() -> void:
+	name = "FirstPerson"
+	process_mode = Node.PROCESS_MODE_ALWAYS # to let go of the mouse in a menu
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var material := ShaderMaterial.new()
+	material.shader = SKY_SHADER
+	material.set_shader_parameter("haze", HAZE)
+	_sky.sky_material = material
+	# Only seen, never lit by, so the smallest there is will do.
+	_sky.radiance_size = Sky.RADIANCE_SIZE_32
+
+
+func _exit_tree() -> void:
+	_let_go()
+	# The next run gets the same one.
+	environment.background_mode = Environment.BG_COLOR
+	environment.fog_enabled = false
+
+
+## Turns it on or off and remembers that.
+func choose(first_person: bool) -> void:
+	wanted = first_person
+	var settings := ConfigFile.new()
+	settings.load(TouchControls.SETTINGS) # keeps whatever else is in it
+	settings.set_value("view", "first_person", first_person)
+	settings.save(TouchControls.SETTINGS)
+	refresh()
+
+
+static func _saved() -> bool:
+	var settings := ConfigFile.new()
+	settings.load(TouchControls.SETTINGS)
+	return settings.get_value("view", "first_person", false) == true
+
+
+## Call this when something it depends on has changed.
+func refresh() -> void:
+	var now := wanted and rig.target == player and not player.seated
+	if now == on:
+		return
+	on = now
+	if on:
+		player.look = Vector2(player.global_rotation.y, 0.0)
+	rig.first_person = on
+	player.first_person = on
+	player.model.first_person = on
+	town.first_person = on
+	touch.first_person = on
+	environment.background_mode = Environment.BG_SKY if on else Environment.BG_COLOR
+	environment.sky = _sky if on else null
+	environment.fog_enabled = on
+	environment.fog_mode = Environment.FOG_MODE_DEPTH
+	environment.fog_light_color = HAZE
+	environment.fog_light_energy = 1.0
+	environment.fog_density = 1.0
+	environment.fog_sky_affect = 0.0
+	environment.fog_depth_begin = HAZE_FROM
+	environment.fog_depth_end = HAZE_TO
+	if not on:
+		_let_go()
+	queue_redraw()
+	changed.emit()
+
+
+func _process(_delta: float) -> void:
+	visible = _in_play()
+	if not visible or player.touch_mode:
+		_let_go()
+	if not Input.is_action_pressed("shoot"):
+		catching = false
+	player.trigger_free = not catching
+
+
+## True while the player sees through their eyes and no menu is in the way.
+func _in_play() -> bool:
+	return on and player.is_alive() and not player.busy and not get_tree().paused
+
+
+func _let_go() -> void:
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and _in_play():
+		player.turn_head(event.screen_relative * MOUSE_TURN)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_V:
+		choose(not wanted)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and _in_play() and not player.touch_mode \
+			and not TouchControls.just_touched(event) and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		# Browsers only give the mouse away on a click, and Escape takes it back.
+		catching = true
+		player.trigger_free = false
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## Four ticks round a dot, in the pixels of the touch controls.
+func _draw() -> void:
+	var pixel := TouchControls.PIXEL
+	var middle := (size / 2.0 / pixel).round() * pixel
+	var parts: Array[Rect2] = [Rect2(-0.5, -0.5, 1, 1)]
+	for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+		var from := way * 3.5
+		var to := way * 6.5
+		parts.append(Rect2(from.min(to), (to - from).abs()).grow(0.5))
+	for part in parts:
+		draw_rect(Rect2(middle + part.grow(1).position * pixel, part.grow(1).size * pixel), Color(0, 0, 0, 0.35))
+	for part in parts:
+		draw_rect(Rect2(middle + part.position * pixel, part.size * pixel), Color("ece7d8"))

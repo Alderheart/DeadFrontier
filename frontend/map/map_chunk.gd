@@ -31,6 +31,9 @@ const RAIL_THICKNESS := 0.1
 const STAIR_COLOR := Color("6e4c31")
 const RAIL_COLOR := Color("9a7a55")
 const FLOOR_COLOR := Color(0.4, 0.29, 0.2)
+const CEILING_COLOR := Color(0.72, 0.7, 0.66)
+## The name and group of a chunk's ceilings, which Town shows only in first person.
+const CEILINGS := "Ceilings"
 
 var chunk: Vector2i
 var nav_region := RID()
@@ -51,6 +54,7 @@ var _walls := MeshBuilder.new()
 var _windows := MeshBuilder.new()
 var _floors := MeshBuilder.new()
 var _roofs := MeshBuilder.new()
+var _ceilings := MeshBuilder.new()
 var _darkness := MeshBuilder.new()
 var _wall_body: StaticBody3D
 var _rail_body: StaticBody3D
@@ -189,6 +193,7 @@ func _add_building(world: WorldMap, id: int) -> void:
 	for top: Dictionary in world.tops_of(id):
 		_darkness.add_flat(top.outline, top.level * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT + 0.02, Vector2(top.level, id), Vector2.ZERO)
 	_jobs.push_front(_add_roof.bind(world, id))
+	_jobs.push_front(_add_ceilings.bind(world, id))
 	for level in maxi(world.floors_seen(id), plan.levels.size() if plan else 1):
 		_jobs.push_front(_add_windows.bind(world, id, level))
 		if level > 0 and not world.has_rooms_on(id, level):
@@ -232,6 +237,20 @@ func _add_roof(world: WorldMap, id: int) -> void:
 	RoofMaker.new(world, id).draw(_roofs, _walls)
 
 
+## What the player sees over them in first person: one ceiling for each floor they can
+## be on, with a hole over the stairs.
+func _add_ceilings(world: WorldMap, id: int) -> void:
+	var plan := world.plan_of(id)
+	_ceilings.color = CEILING_COLOR
+	for level in plan.levels.size() if plan else 1:
+		var pieces: Array[PackedVector2Array] = [plan.upper_outline if level > 0 else world.buildings[id]]
+		var flight := plan.flight_from(level) if plan else {}
+		if not flight.is_empty():
+			pieces = WorldMap._cut_out(pieces, HousePlan.stairs_outline(flight))
+		for piece in pieces:
+			_ceilings.add_flat(piece, level * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT - 0.01, Vector2(level, id), Vector2.ZERO)
+
+
 ## Where a floor's walls start. Upper ones reach a little below the top of the
 ## ones they stand on, or specks of the dark inside show along the joint.
 static func _wall_foot(level: int) -> float:
@@ -261,9 +280,14 @@ func _finish_buildings(materials: Dictionary) -> void:
 	_add_mesh("Roofs", _roofs.commit(), materials.roofs, true)
 	_add_mesh("Floors", _floors.commit(), materials.floors, false)
 	_add_mesh("Darkness", _darkness.commit(), materials.darkness, false)
+	var ceilings := _add_mesh(CEILINGS, _ceilings.commit(), materials.floors, false)
+	if ceilings:
+		ceilings.add_to_group(CEILINGS)
+		ceilings.hide()
 	_walls = null
 	_windows = null
 	_roofs = null
+	_ceilings = null
 	_floors = null
 	_darkness = null
 
