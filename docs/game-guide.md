@@ -32,7 +32,7 @@ Files are grouped by what they are about: `main/`, `player/`, `zombies/`, `guns/
 
 Starts a run, fills chunks with zombies and handles death. It loads the tiles around the start, picks a spot on the nearest road, and waits for the first chunks. A restart reloads the scene but keeps the world already read (`_last_world`).
 
-Everything random comes from `run_seed`. Each chunk's zombies are seeded by the run and the chunk, so a seed replays the same run on the same map. Furniture is seeded by the run and the building. Trees, made-up sidewalks, doors and rooms depend only on the place, so they are the same in every run, even one that starts at another address.
+Everything random comes from `run_seed`. Each chunk's zombies are seeded by the run and the chunk, so a seed replays the same run on the same map. Furniture is seeded by the run and the building, and corpses by the run and their place. Trees, made-up sidewalks, doors and rooms depend only on the place, so they are the same in every run, even one that starts at another address.
 
 ### The map
 
@@ -105,6 +105,7 @@ stateDiagram-v2
   IDLE --> INVESTIGATING: hears a gunshot
   INVESTIGATING --> CHASING: sees the player, or is shot
   INVESTIGATING --> IDLE: finds nobody
+  RISING --> CHASING: is on its feet
 ```
 
 - A type's stats are a `ZombieType` in `zombies/types/`, with a copy in `backend/zombies.json`. `zombie.type` holds them for one zombie, with the backend's numbers; `Zombie.type_of()` gives them for a kind.
@@ -112,8 +113,17 @@ stateDiagram-v2
 - They move along `Town.find_path()`, worked out about four times a second. Without a path they head straight for the target.
 - Paths are points seen from above, even up stairs. Each floor number has its own navigation map, and `find_path()` joins them at the stairs.
 - `kind` (man, woman, or a fat one of either) and `walk` are drawn from the chunk's seed when `main.gd` spawns them. `ZombieModel.become()` then puts on the body, so `zombie.tscn` has no model of its own.
+- `met` is set by `Town` once a zombie is on screen, and by `alert()`. The minimap and `ZombiePointer` leave out the others.
 - `frozen` stops them while the ground under them is not built.
 - `main.gd` spawns them and removes those in chunks left behind, except chasing ones.
+
+### Corpses: `corpse.gd`
+
+Dead zombies that were there before the player came. Those the player kills are ragdolls, below.
+
+- `CorpsePlaces` picks where they lie in a chunk, from the run's seed, and `main.gd` puts them there along with the chunk's zombies.
+- A `Corpse` is only a posed model, and is not in the "zombies" group. So the minimap, aim assist, swings and gunshots ignore it, and one that can get up looks no different from the rest.
+- When one gets up, `main.gd` swaps it for a zombie of the same kind in the state `RISING`, which starts in the very same pose. Its place goes in `risen`, so that it is not found lying there again.
 
 ### Dead zombies: `ragdoll.gd`
 
@@ -186,7 +196,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 
 | Change | Also check |
 | --- | --- |
-| How zombies move or their states | `_empty()` in `main.gd`, zombie colours in `minimap.gd`, `WALKS` in `zombie_model.gd` (stride), `Town.find_path()`, and `test_zombies_idle_until_close`, `test_hearing`, `test_zombies_fill_the_map`, `test_stairs` |
+| How zombies move or their states | `_empty()` in `main.gd`, `RISING` in `zombie.gd`, which nothing may interrupt but death, zombie colours in `minimap.gd`, `WALKS` in `zombie_model.gd` (stride), `Town.find_path()`, and `test_zombies_idle_until_close`, `test_hearing`, `test_zombies_fill_the_map`, `test_stairs` |
 | Something solid on the map | Three places: its collider, its hole in the navmesh (`_add_navigation`), and `WorldMap.is_open()`, so nothing spawns in it. Usually `_add_minimap` and `_room_for_tree()` too |
 | The size of the player or zombies | Scenes, `MapChunk.AGENT_RADIUS`, `DOOR_WIDTH`, `MUZZLE_HEIGHT`, `WALK_LENGTH`, `RUN_LENGTH`, `HEIGHTS` in `zombie_model.gd`, and `BODY_AHEAD` and `BODY_BEHIND` in `player.gd` |
 | How houses are laid out | [houses.md](houses.md), `test_house_plans` and `test_other_buildings`. `tools/draw_houses.gd` draws plans of real buildings, with their furniture, to look at |

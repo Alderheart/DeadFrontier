@@ -463,10 +463,20 @@ func _physics_process(delta: float) -> void:
 		for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
 			# Darkness hides zombies already. This also hides their "!" marks.
 			zombie.visible = _shows(zombie.global_position)
+			if zombie.visible and not zombie.met and _in_view(zombie.global_position):
+				zombie.meet()
 			# Zombies left behind wait where they are until their chunk is back.
 			zombie.frozen = not is_built(zombie.global_position)
 		for ragdoll: Ragdoll in get_tree().get_nodes_in_group("ragdolls"):
 			ragdoll.visible = _shows(ragdoll.lies_at())
+		for corpse: Corpse in get_tree().get_nodes_in_group("corpses"):
+			corpse.visible = _shows(corpse.global_position)
+
+
+## True when someone standing at a point is on screen.
+func _in_view(feet: Vector3) -> bool:
+	var camera := get_viewport().get_camera_3d()
+	return camera != null and camera.is_position_in_frustum(feet + Vector3.UP)
 
 
 ## How steeply the camera, due south, must look down to see the player over the
@@ -614,19 +624,24 @@ func open_point_in(rng: RandomNumberGenerator, chunk: Vector2i) -> Vector3:
 	return Vector3.INF
 
 
-## A free point on one floor of a building, clear of its walls, or INF when none turns up.
-func point_inside(rng: RandomNumberGenerator, building: int, level := 0) -> Vector3:
+## A free point on one floor of a building, `margin` clear of its walls, or INF when none turns up.
+func point_inside(rng: RandomNumberGenerator, building: int, level := 0, margin := 0.7) -> Vector3:
 	var rect := world.bounds[building]
-	var plan := world.plan_of(building)
 	for attempt in 30:
 		var spot := Vector2(rng.randf_range(rect.position.x, rect.end.x), rng.randf_range(rect.position.y, rect.end.y))
-		if Geometry2D.is_point_in_polygon(spot, world.buildings[building]) and not near_wall(building, spot, 0.7, level):
-			if level > 0 and plan.room_at(spot, level).is_empty():
-				continue # over a part of the house that does not go up
-			if plan and world.furniture_of(building).blocks(spot, level, 0.6):
-				continue
+		if is_free_inside(building, level, spot, margin):
 			return Vector3(spot.x, level * HousePlan.FLOOR_HEIGHT, spot.y)
 	return Vector3.INF
+
+
+## True when a spot on one floor of a building is `margin` clear of walls, stairs and furniture.
+func is_free_inside(building: int, level: int, spot: Vector2, margin: float) -> bool:
+	if not Geometry2D.is_point_in_polygon(spot, world.buildings[building]) or near_wall(building, spot, margin, level):
+		return false
+	var plan := world.plan_of(building)
+	if level > 0 and plan.room_at(spot, level).is_empty():
+		return false # over a part of the house that does not go up
+	return plan == null or not world.furniture_of(building).blocks(spot, level, margin - 0.1)
 
 
 ## True close to a wall or on the stairs.
