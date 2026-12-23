@@ -16,7 +16,7 @@ const MARGIN := 3.5
 const WEAPON_MARGIN := 2.5
 ## How large one pixel of a weapon's picture is drawn, in pixels of the slot's art. The
 ## same for all, so a small pistol looks small beside a large one. The hammer just fits.
-const WEAPON_SCALE := 0.34
+const WEAPON_SCALE := 0.335
 
 const MEANT_FOR := Color(0, 0, 0, 0.4)
 
