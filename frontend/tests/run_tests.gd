@@ -1028,6 +1028,7 @@ func test_furnished_house() -> void:
 				for step in 8:
 					through += int(furniture.blocks(path[n - 1].lerp(path[n], step / 8.0), level, 0.3))
 		check(spots > 30 and missed <= 1 and through == 0, "zombies can get anywhere on it, around the furniture (%d of %d missed, %d through)" % [missed, spots, through])
+	game.free()
 
 
 func test_stairs() -> void:
