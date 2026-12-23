@@ -130,7 +130,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Tapping a thing in the inventory turns it.
 - Pistols take 2x2 cells of that room, and the hammer 1x3.
 - **The player starts with a pocket knife as the second weapon.** It comes before the hammer: short reach, little damage, fast.
-- The sprint button is on the right side.
+- The sprint button is on the right side, and so is a reload button.
 - Top left: the minimap. It shows a zombie only once the player has encountered it. It marks the doors of buildings, and has N, E, S and W on its borders. It is textured pixel art, to match the touch controls.
 - Right of the minimap: the held gun's icon with its magazine, current / maximum. No card behind it.
 - **Just under the minimap: a gear button that opens the settings.** There is no Admin button.
