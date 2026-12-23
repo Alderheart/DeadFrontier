@@ -8,6 +8,10 @@ A small choice that belongs to one function is better as a comment there.
 
 A swing's pace came from weight alone, and even a weightless weapon would have been only a tenth quicker than the hammer. Mark wanted the pocket knife fast. Making weight count for more would have changed the hammer and made heavy weapons unusable, so `speed` divides the times instead. It also divides the stagger and the energy: a knife that staggered as its weight says would have held a zombie still for good, and one that cost as much would have drained the bar in seconds.
 
+## 2026-12-23: What counts as a city street
+
+Benches and trash cans go on city streets, but the map does not say which those are. A street's class does not tell: a main road can run past fields, and a side street downtown is "minor" like one in a suburb. So `StreetFurniture` goes by the buildings: one that is no house close to the kerb, and at least one more nearby. That covers downtowns and small-town main streets, and leaves out houses and most shops behind a big car park.
+
 ## 2026-12-23: The game server is this same Godot project, one process for each game
 
 Zombies, paths, houses and combat already exist in GDScript. Rewriting the rules in Node would mean keeping two copies that agree exactly, and letting one player's phone run the game would end it whenever that phone locks. One process for each game means that a crash or a slow moment touches one group. Phones reach it by WebSocket, because browsers have no plain UDP and Cloudflare passes WebSockets through as set up now. The backend starts the processes, so the server needed no new services or ports.
