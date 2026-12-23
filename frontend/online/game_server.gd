@@ -16,6 +16,8 @@ const READY_LINE := "GAME SERVER READY"
 const STEPS_PER_SECOND := 30
 ## Seconds without anyone before the process ends.
 const CLOSE_AFTER := 60.0
+## The same once the run is over. There is room for only a few games.
+const CLOSE_ENDED_AFTER := 5.0
 ## A phone sends many times a second, so one this quiet is gone or asleep.
 const SILENCE := 20.0
 ## The same before the first word of where they are, as a slow phone first builds its streets.
@@ -152,7 +154,7 @@ func _physics_process(delta: float) -> void:
 
 
 func is_abandoned() -> bool:
-	return _empty_for >= CLOSE_AFTER
+	return _empty_for >= (CLOSE_AFTER if ended.is_empty() else CLOSE_ENDED_AFTER)
 
 
 func _let_in(stream: StreamPeerTCP) -> void:

@@ -387,6 +387,7 @@ func test_camera_tilt() -> void:
 
 	# Aiming and spawning work from the steeper angle too, with the player off to the side.
 	rig.place_player(0.75)
+	game.horde.view_shift = rig.view_shift
 	check(absf(camera.unproject_position(rig.global_position).x / root.get_visible_rect().size.x - 0.75) < 0.01, "tap to shoot still draws the player on the right")
 	var worst := 0.0
 	for turn in 8:
