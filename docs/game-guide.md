@@ -87,6 +87,7 @@ stateDiagram-v2
 - Seeing takes distance (`NOTICE_RANGE`) and a clear line past walls and trees. Hearing takes only distance.
 - They move along `Town.find_path()`, worked out about four times a second. Without a path they head straight for the target.
 - Paths are points seen from above, even up stairs. Each floor number has its own navigation map, and `find_path()` joins them at the stairs.
+- `kind` (man or woman) and `walk` are drawn from the chunk's seed when `main.gd` spawns them. `ZombieModel.become()` then puts on the body, so `zombie.tscn` has no model of its own.
 - `frozen` stops them while the ground under them is not built.
 - `main.gd` spawns them and removes those in chunks left behind, except chasing ones.
 
@@ -102,7 +103,7 @@ Generated files; change the script, not the output:
 
 | Script in `frontend/tools/` | Makes |
 | --- | --- |
-| `make_characters.gd`, with `model_sculptor.gd` | `models/*.glb` and their `.png` |
+| `make_characters.gd`, with `model_sculptor.gd` | `models/player.glb`, `models/zombie.glb` (the man), `zombies/zombie_female.glb`, and their `.png` |
 | `make_street_objects.gd`, with `model_sculptor.gd` | `models/street_objects.glb` and its `.png`: one texture for every kind, so a chunk draws all its objects at once |
 | `make_cars.gd`, with `model_sculptor.gd` | `map/street/cars.glb` and its `.png`. Bodywork is grey with half its alpha, which `car.gdshader` tints with each car's color |
 | `make_textures.gd` | `textures/*.png` |
@@ -110,7 +111,7 @@ Generated files; change the script, not the output:
 
 Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/README.md), which is Python and not part of the game. Its `styles.py` holds the one look and the colors all guns share. The steel and wood colors match the characters' in `make_characters.gd`.
 
-`player_model.gd` and `zombie_model.gd` play the animations. Speed is matched to the feet by `WALK_LENGTH` and `RUN_LENGTH`.
+`player_model.gd` and `zombie_model.gd` play the animations. Speed is matched to the feet by `WALK_LENGTH` and `RUN_LENGTH` for the player, and by `WALKS` for zombies. Both zombies share one skeleton and one set of animations, which is what lets `ragdoll.gd` work on either.
 
 - **The player** blends from the walk into the run between walking and sprinting speed, which `player.gd` hands to the model. On the run the gun is held at the chest and comes up to shoot. Its hands are kept steady against the bounce of the hips, and `player_joints.gd` adds a slow drift that does not follow the steps.
 - **What is in hand** picks the arms. `PlayerModel.hold()` takes `Player.held` each physics step: a `Gun`, a `MeleeWeapon`, or anything else, which counts as empty hands. The last two are clips of the arms alone (`arms_melee_*`, `arms_empty_*`), laid over the same legs. A melee weapon has no attack yet. Every gun shows the one pistol model and every melee weapon the hammer, so a new shape needs a mesh in `make_characters.gd` and a choice in `hold()`.
@@ -150,16 +151,17 @@ An answer of `available: false` means "not known yet", not "nothing there".
 
 | Change | Also check |
 | --- | --- |
-| How zombies move or their states | `_empty()` in `main.gd`, zombie colours in `minimap.gd`, `zombie_model.gd` (stride), `Town.find_path()`, and `test_zombies_idle_until_close`, `test_hearing`, `test_zombies_fill_the_map`, `test_stairs` |
+| How zombies move or their states | `_empty()` in `main.gd`, zombie colours in `minimap.gd`, `WALKS` in `zombie_model.gd` (stride), `Town.find_path()`, and `test_zombies_idle_until_close`, `test_hearing`, `test_zombies_fill_the_map`, `test_stairs` |
 | Something solid on the map | Three places: its collider, its hole in the navmesh (`_add_navigation`), and `WorldMap.is_open()`, so nothing spawns in it. Usually `_add_minimap` and `_room_for_tree()` too |
-| The size of the player or zombies | Scenes, `MapChunk.AGENT_RADIUS`, `DOOR_WIDTH`, `MUZZLE_HEIGHT`, `WALK_LENGTH`, `RUN_LENGTH`, and `BODY_AHEAD` and `BODY_BEHIND` in `player.gd` |
+| The size of the player or zombies | Scenes, `MapChunk.AGENT_RADIUS`, `DOOR_WIDTH`, `MUZZLE_HEIGHT`, `WALK_LENGTH`, `RUN_LENGTH`, `HEIGHTS` in `zombie_model.gd`, and `BODY_AHEAD` and `BODY_BEHIND` in `player.gd` |
 | How houses are laid out | [`frontend/HOUSES.md`](../frontend/HOUSES.md), and `test_house_plans`. `tools/draw_houses.gd` draws plans of real houses to look at |
 | Anything placed or measured by height | The player and zombies can be upstairs, so compare heights as well as places on the map |
 | Walls or doors | `wall_pieces()` feeds the mesh, colliders and navmesh. Also `building_walls.gdshader`, `offline_house.txt`, and the door marks in `_add_minimap` (`test_minimap_doors`) |
 | The floors or stairs of a house | `HousePlan.height_at()` for the living and `solid_floors()` for dead bodies |
 | A kind of street object | Its class in `overture.js`, its mesh in `make_street_objects.gd`, and `KINDS`, `SOLIDS`, `REACH`, `KERB_GAP`, `WALL_GAP` and `LOW` in `street_objects.gd` |
 | A kind of car | Its mesh in `make_cars.gd`, and `KINDS` and `SOLIDS` in `cars.gd` |
-| Bones or the size of the zombie model | `PARTS` in `ragdoll.gd` |
+| A way for zombies to walk | A pose in `make_characters.gd` and its stride in `ZombieModel.WALKS`. `test_zombie_kinds` fails if the feet skate |
+| Bones or the size of the zombie models | `PARTS` in `ragdoll.gd` |
 | What a tile's extras hold | Both ends: `server.js`, `overture.js` or `canopy.js`, and `MapLoader` with `WorldMap.add_tile()` |
 | A gun's stats | `backend/guns.json` and its `.tres` file must agree (`test_gun_stats`). A new stat goes in `guns.js`, `Gun` and `Gun.use_stats()` |
 | The map layers read | `WorldMap.LAYERS`; layers not listed are never decoded |
