@@ -32,6 +32,7 @@ Look the length up, and add it to the table of photos below.
 - The whole gun, straight from the side, with nothing in front of it.
 - `--flip` if it points left, `--turn` to level it.
 - `--no-wood` for guns without wood. Otherwise a brownish photo of a black gun comes out with wooden parts.
+- `--stock` for guns with a wooden stock, such as rifles. The AI outlines the wood in black, which otherwise comes out as strips of metal along its edges.
 - Under a license that lets us use it. This repository is public, so list every photo below.
 
 A gun of bright steel with large black parts, such as a stainless pistol with rubber grips, gets lighter colors for the steel and darker ones for the grips. The tool sees this from the photo by itself. Say it in `--what` too, or the AI paints the steel too dark:
@@ -39,6 +40,13 @@ A gun of bright steel with large black parts, such as a stainless pistol with ru
 ```sh
 .venv/bin/python gun_art.py photos/bobcat.jpg --name bobcat --length 12.5 --flip --no-wood \
   --what "small pistol made of bright, light silver stainless steel, with a black plastic grip"
+```
+
+The Ruger 10/22 was made with:
+
+```sh
+.venv/bin/python gun_art.py photos/ruger1022.jpg --name ruger1022 --length 94 --stock \
+  --what "Ruger 10/22 hunting rifle, with a long brown wooden stock and a thin black steel barrel"
 ```
 
 If the repainted gun has a changed shape, the tool says so. Try another `--seed`.
@@ -59,4 +67,5 @@ The tool works for anything held in the hand. Say what it is with `--what`, whic
 | `m1911.jpg` | Springfield M1911-A1, made smaller | 21.6 cm | [Jan Hrdonka, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:1911A1-JH01.jpg) | Public domain |
 | `glock19.jpg` | Glock 19 | 18.5 cm | [US Bureau of Alcohol, Tobacco, Firearms and Explosives, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Glock_19_(transparent_background).jpg) | Public domain |
 | `bobcat.jpg` | Beretta 21A Bobcat in stainless steel, made smaller | 12.5 cm | [DickClarkMises, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Beretta_21A_Inox.jpg) | CC0 |
+| `ruger1022.jpg` | Ruger 10/22 with a wooden stock, made smaller and without its sling rings | 94 cm | [US Bureau of Alcohol, Tobacco, Firearms and Explosives, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Ruger_10-22.jpg) | Public domain |
 | `hammer.jpg` | Hultafors claw hammer, made smaller | 35 cm, the length it has in the game | [Dmitry G, Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Hultafors_HHSH_16.JPG) | Public domain |
