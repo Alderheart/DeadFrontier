@@ -2167,6 +2167,39 @@ static func _solid_near(solid: Dictionary, spot: Vector2) -> bool:
 	return ((spot - solid.at).rotated(solid.turn).abs() - solid.half).max(Vector2.ZERO).length() < MapChunk.AGENT_RADIUS
 
 
+## Looks at places along a building's outer walls where the roof is well above them,
+## as it is over a gable: how many have no wall under the roof, and how many there are.
+func _gables(world: WorldMap, id: int, roofs: MeshBuilder, walls: MeshBuilder) -> Vector2i:
+	var found := Vector2i.ZERO
+	for top in world.tops_of(id):
+		if not top.above.is_empty():
+			continue
+		var wall_top: float = top.level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT
+		var outline: PackedVector2Array = top.outline
+		for i in outline.size():
+			var length := outline[i - 1].distance_to(outline[i])
+			var out := (outline[i] - outline[i - 1]).orthogonal().normalized() * 0.6
+			for k in int(length):
+				var at := outline[i - 1].lerp(outline[i], (k + 0.5) / length)
+				var roof := wall_top
+				for t in range(0, roofs.vertices.size(), 3):
+					var hit: Variant = Geometry3D.ray_intersects_triangle(Vector3(at.x, 50.0, at.y), Vector3.DOWN, roofs.vertices[t], roofs.vertices[t + 1], roofs.vertices[t + 2])
+					if hit:
+						roof = maxf(roof, hit.y)
+				if roof < wall_top + 0.7:
+					continue
+				found.y += 1
+				var spot := Vector3(at.x, lerpf(wall_top, roof, 0.6), at.y)
+				var across := Vector3(out.x, 0.0, out.y)
+				var closed := false
+				for t in range(0, walls.vertices.size(), 3):
+					if Geometry3D.segment_intersects_triangle(spot - across, spot + across, walls.vertices[t], walls.vertices[t + 1], walls.vertices[t + 2]):
+						closed = true
+						break
+				found.x += int(not closed)
+	return found
+
+
 ## Roofs cover every building, follow its shape and get out of the way inside.
 func test_roofs() -> void:
 	var world := await fixture_world()
@@ -2177,10 +2210,15 @@ func test_roofs() -> void:
 	var highest := 0.0
 	var facing_down := 0
 	var north := 0
-	for id in range(0, world.buildings.size(), 9):
+	var gables := Vector2i.ZERO
+	# Every ninth, and one whose walls are crooked.
+	for id: int in range(0, world.buildings.size(), 9) + [26]:
 		var maker := RoofMaker.new(world, id)
 		var roofs := MeshBuilder.new()
-		maker.draw(roofs, MeshBuilder.new())
+		var walls := MeshBuilder.new()
+		maker.draw(roofs, walls)
+		if maker.cover != RoofMaker.Cover.GRAVEL:
+			gables += _gables(world, id, roofs, walls)
 		var outline := world.buildings[id]
 		var spots := PackedVector2Array()
 		for v in roofs.vertices:
@@ -2215,6 +2253,7 @@ func test_roofs() -> void:
 			plain += int(maker.blocks.size() < 2)
 	check(houses > 80 and plain < houses * 0.1, "nearly every house's roof has a turn (%d of %d have none)" % [plain, houses])
 	check(bare == 0, "no roof has a hole (%d)" % bare)
+	check(gables.y > 500 and gables.x < gables.y * 0.01, "walls close every gable (%d of %d places are open)" % [gables.x, gables.y])
 	check(outside == 0, "none sticks out far past its walls (%d corners)" % outside)
 	check(highest < RoofMaker.HIGHEST + 0.2, "they stay well below the camera (%.1f m)" % highest)
 	check(facing_down == 0, "the moon lights them (%d triangles face down)" % facing_down)

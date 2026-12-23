@@ -54,7 +54,7 @@ The proposal was that phones send what the player wants to do, and the server mo
 
 ## 2026-12-23: Roofs are overlapping blocks, not one worked-out surface
 
-The exact way to roof any outline is a "straight skeleton", which finds every ridge and valley. It is slow and fragile on real outlines, whose walls are never quite square, and it only makes hips. Instead an outline is cut into rectangles, each gets a simple roof, and they overlap. Whatever lies under another slope is hidden by it, so valleys come for free. It takes about half a millisecond a building. The cost is some triangles nobody sees, and that a round building gets a blocky roof.
+The exact way to roof any outline is a "straight skeleton", which finds every ridge and valley. It is slow and fragile on real outlines, whose walls are never quite square, and it only makes hips. Instead an outline is cut into rectangles, each gets a simple roof, and they overlap. Whatever lies under another slope is hidden by it, so valleys come for free. It takes about a millisecond a building. The cost is some triangles nobody sees, and that a round building gets a blocky roof.
 
 Roofs hide the rooms and furniture that had just been made visible in closed buildings, so chunks no longer draw that furniture. This gives phones back what it cost.
 
