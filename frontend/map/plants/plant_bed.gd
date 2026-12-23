@@ -71,6 +71,7 @@ var _next := -1
 ## Cell -> parts of roads and streams that reach into it: [from, to, half width].
 var _lines := {}
 var _wet := false
+var _yards := false
 ## Chunk -> its areas that decide the ground.
 var _areas := {}
 
@@ -111,6 +112,7 @@ func _start() -> void:
 			_add_line(stream.points, stream.width / 2.0)
 	for chunk in WorldMap.chunks_in(around):
 		_wet = _wet or not _world.water_in(chunk).is_empty()
+		_yards = _yards or not _world.backyards_in(chunk).is_empty()
 
 
 func _add_line(points: PackedVector2Array, half: float) -> void:
@@ -187,6 +189,8 @@ func _has_room(spot: Vector2, margin: float) -> bool:
 	for id in _world.buildings_near(around):
 		if _world.contains(id, spot, margin):
 			return false
+	if _yards and _world._near_yard_floor(spot, margin):
+		return false
 	return _world.crates_near(around).is_empty() and not (_wet and _world.in_water(spot, margin))
 
 

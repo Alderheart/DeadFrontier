@@ -123,7 +123,7 @@ static func has_room(world: WorldMap, place: Dictionary) -> bool:
 		for corner in solid:
 			if world._near_road(corner, 0.15):
 				return false
-	if world._near_fence(at, place.reach) or world._near_mapped_tree(at, place.reach + 1.0) \
+	if world._near_fence(at, place.reach) or world._near_yard_floor(at, place.reach) or world._near_mapped_tree(at, place.reach + 1.0) \
 			or not world.crates_near(place.bounds).is_empty():
 		return false
 	return _in_city(world, at) and not world.near_door(at, DOOR_GAP)
