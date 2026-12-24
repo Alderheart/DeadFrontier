@@ -96,6 +96,8 @@ static func pieces_of(of: Dictionary, choice: Dictionary) -> Array[Dictionary]:
 	var pieces: Array[Dictionary] = []
 	if of.id in ["couch", "armchair"]:
 		return _couch(choice)
+	if of.id == "pew":
+		return _pew(choice)
 	var found: Array = of.pieces.duplicate()
 	for option: String in of.adds:
 		found.append_array(of.adds[option].get(choice[option], []))
@@ -149,6 +151,13 @@ static func _furniture() -> void:
 	add.call("stool", "Stool", "Seating", [], { "options": { "kind": _option("Kind", { "cushion": "Cushion", "wood": "Wood", "bar": "Bar stool" }) },
 			"adds": { "kind": { "cushion": [_indoors("StoolLegs", "wood"), _indoors("StoolPad", "cloth")], "wood": [_indoors("StoolWood", "wood")], "bar": [_indoors("Stool", "wood")] } } })
 	add.call("hall_bench", "Hallway bench", "Seating", [_indoors("Bench{length}", "wood"), _indoors("BenchPad{length}", "cloth")], { "options": { "length": _option("Length", LENGTHS) } })
+
+	add.call("pew", "Pew", "Church", [], { "options": { "length": _option("Length", { "4": "Long", "3": "Medium", "2": "Short", "1": "One seat" }),
+			"cushion": _option("Cushion", YES_NO), "books": _option("Hymn books", YES_NO) } })
+	add.call("lectern", "Pastor's stand", "Church", [_indoors("Lectern", "wood")], { "options": { "things": _option("Bible and microphone", YES_NO) },
+			"adds": { "things": { "yes": [_indoors("LecternThings")] } } })
+	# Made to hang on the wall.
+	add.call("wall_cross", "Wall cross", "Church", [_indoors("Cross", "wood", 1.2)])
 
 	add.call("dining_table", "Dining table", "Tables and desks", [_indoors("Table{size}", "wood")], {
 			"options": { "size": _option("Size", { "4": "Seats 4", "6": "Seats 6", "8": "Seats 8", "Round": "Round" }), "flowers": _option("Flowers", { "no": "No", "yes": "Yes" }) },
@@ -302,6 +311,18 @@ static func _couch(choice: Dictionary) -> Array[Dictionary]:
 	var pieces: Array[Dictionary] = []
 	for part: Dictionary in made.pieces:
 		pieces.append(_piece("furniture", part.kind, "cloth", Vector3(part.at.x, 0, part.at.y) * Furniture.SIZE, part.turn))
+	return pieces
+
+
+## The same for a pew.
+static func _pew(choice: Dictionary) -> Array[Dictionary]:
+	var books := []
+	books.resize(int(choice.length))
+	books.fill(choice.books == "yes")
+	var pieces: Array[Dictionary] = []
+	for part: Dictionary in Furniture._pew(Vector2.ZERO, Vector2.UP, books, choice.cushion == "yes", Color.WHITE, Color.WHITE):
+		var tinted: String = { "PewCushion": "cloth", "PewBooks": "" }.get(part.kind, "wood")
+		pieces.append(_piece("furniture", part.kind, tinted, Vector3(part.at.x, 0, part.at.y) * Furniture.SIZE, part.turn))
 	return pieces
 
 

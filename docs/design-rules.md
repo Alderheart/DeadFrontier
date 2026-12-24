@@ -73,6 +73,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **There are light switches near doorways where it makes sense**, as a small texture for decoration.
 - There are floor lamps, tables with a lamp, and vases in different colors. Claude chose which rooms they stand in.
 - Houses can have a foyer, with a sitting bench and a shoe rack.
+- **Churches have pews, a stand for the pastor and a cross on the wall.** Pieces made for one real building are made to be used in others too.
 - Each kind of furniture lists the room types it can stand in, and rooms are laid out procedurally from the seed. Couches come in many variations. Other kinds of room stay empty for now.
 - **Nothing dims the rooms of a building the player is not in.** Only window glass still darkens with distance, as it mirrors the sky. Mark had asked for dim insides for the view from above, and had them removed once the game was first person.
 - **Hospitals and medical clinics are the real ones.** They come from outside lists of addresses, kept in the backend and placed on the game's map, not from what the map data calls a building.

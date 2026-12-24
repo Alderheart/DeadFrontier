@@ -25,7 +25,7 @@ func _run() -> void:
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_building_page",
 			"test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
-			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs"]:
+			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_church_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -2718,6 +2718,7 @@ func test_furniture() -> void:
 					"half_bath", "bath", "ensuite": whole = all.contains("Toilet") and all.contains("Sink") and all.contains("Shower") == (room.type != "half_bath")
 					"office": whole = all.contains("Desk") and all.contains("Computer") and all.contains("OfficeChair")
 					"kitchen": whole = all.contains("Fridge") and all.contains("Stove") and all.contains("WorktopSink")
+					"assembly": whole = all.contains("PewSeat") and all.contains("Lectern")
 					"foyer": whole = all.contains("Bench") or all.contains("ShoeRack") # the doors may leave no room for both
 				for kind in ["Bookshelf", "Island", "Bench", "ShoeRack", "CoffeeTable", "TableRound", "Stool", "FloorLamp", "LampTable", "VaseFloor", "VaseTable"]:
 					if all.contains(kind):
@@ -2754,6 +2755,98 @@ func test_furniture() -> void:
 			moved += int(str(world.furniture_of(id).levels) != str(again.furniture_of(id).levels))
 			same = same and str(world.plan_of(id).levels) == str(again.plan_of(id).levels)
 	check(moved > houses * 0.9 and same, "and other furniture in the same rooms with another (%d of %d)" % [moved, houses])
+
+
+func test_church_furniture() -> void:
+	print("Churches have pews that face a lectern and a cross")
+	var world := await fixture_world()
+	var churches := 0
+	var seated := 0
+	var crosses := 0
+	var behind := 0
+	var backwards := 0
+	var badly_hung := 0
+	var in_walls := 0
+	var cut_off := 0
+	var slowest := 0
+	for id in range(3, world.buildings.size(), 5):
+		var area := WorldMap._area(world.buildings[id]) / (WorldMap.SCALE * WorldMap.SCALE)
+		if area < 150.0 or not world.has_door(id):
+			continue
+		var plan := HousePlan.new(world.buildings[id], world.walls_of(id), 1, id, "church")
+		while not plan.work():
+			pass
+		if plan.failed():
+			continue
+		churches += 1
+		var walls: Array = plan.levels[0].walls + (world.walls_of(id) as Array)
+		var furniture := Furniture.new(plan, [walls], [[]], id)
+		var done := false
+		while not done:
+			var before := Time.get_ticks_usec()
+			done = furniture.work()
+			slowest = maxi(slowest, Time.get_ticks_usec() - before)
+		var pieces: Array = furniture.levels[0].pieces
+		var ends := pieces.filter(func(p: Dictionary) -> bool: return p.kind == "PewEnd")
+		var stands := pieces.filter(func(p: Dictionary) -> bool: return p.kind == "Lectern")
+		if ends.size() < 8 or stands.size() != 1:
+			continue
+		seated += 1
+		var stand: Dictionary = stands[0]
+		var out := Vector2(0, -1).rotated(-stand.turn)
+		backwards += int(ends.any(func(p: Dictionary) -> bool: return Vector2(0, -1).rotated(-p.turn).dot(-out) < 0.99 or (p.at - stand.at).dot(out) < 1.0))
+		behind += int((world.front_door(id) - stand.at).dot(out) > 2.0)
+		for cross: Dictionary in pieces.filter(func(p: Dictionary) -> bool: return p.kind == "Cross"):
+			crosses += 1
+			var side := out.orthogonal() * 0.44 * Furniture.SIZE
+			var back: Vector2 = cross.at - out * MapChunk.WALL_THICKNESS / 2.0
+			for end: Vector2 in [back - side, back + side]:
+				badly_hung += int(not walls.any(func(wall: Dictionary) -> bool: return MapChunk.wall_pieces(wall).any(func(piece: Dictionary) -> bool:
+					return not piece.lintel and Geometry2D.get_closest_point_to_segment(end, piece.a, piece.b).distance_to(end) < 0.05)))
+		var solid_walls := []
+		for wall: Dictionary in walls:
+			solid_walls.append_array(MapChunk.wall_pieces(wall).filter(func(piece: Dictionary) -> bool: return not piece.lintel))
+		for solid: Dictionary in furniture.levels[0].solids:
+			var outline := Furniture.outline(solid)
+			in_walls += int(solid_walls.any(func(piece: Dictionary) -> bool: return not Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([piece.a, piece.b]), outline).is_empty()))
+		if seated % 9 == 1:
+			cut_off += _pews_cut_off(plan, furniture, world.front_door(id), ends)
+	check(churches >= 40 and seated >= churches * 0.9, "churches have a lectern and pews (%d of %d)" % [seated, churches])
+	check(crosses >= seated * 0.9 and badly_hung == 0, "and a cross on a wall, clear of doorways (%d of %d, %d badly hung)" % [crosses, seated, badly_hung])
+	check(backwards == 0 and behind >= seated * 0.75, "every pew faces the lectern, and most have the front door behind them (%d of %d)" % [behind, seated])
+	check(in_walls == 0 and cut_off == 0, "none stand in a wall, and people can walk up to every pew (%d and %d)" % [in_walls, cut_off])
+	print("  slowest step of furnishing a church: %.1f ms" % (slowest / 1000.0))
+
+
+## How many pews nobody can sit down on, coming from the front door through the main room.
+func _pews_cut_off(plan: HousePlan, furniture: Furniture, door: Vector2, ends: Array) -> int:
+	const STEP := 0.1
+	var room: Dictionary = plan.levels[0].rooms.filter(func(r: Dictionary) -> bool: return r.type == "assembly")[0]
+	var open := {}
+	var seen := {}
+	var queue: Array[Vector2i] = []
+	for part: PackedVector2Array in room.parts:
+		for shape in Geometry2D.offset_polygon(part, -MapChunk.AGENT_RADIUS - MapChunk.WALL_THICKNESS / 2.0):
+			var box := WorldMap._bounds_of(shape)
+			for y in range(floori(box.position.y / STEP), ceili(box.end.y / STEP) + 1):
+				for x in range(floori(box.position.x / STEP), ceili(box.end.x / STEP) + 1):
+					var spot := Vector2(x, y) * STEP
+					if Geometry2D.is_point_in_polygon(spot, shape) and not furniture.blocks(spot, 0, MapChunk.AGENT_RADIUS):
+						open[Vector2i(x, y)] = true
+	for cell: Vector2i in open:
+		if queue.is_empty() or (Vector2(cell) * STEP).distance_to(door) < (Vector2(queue[0]) * STEP).distance_to(door):
+			queue = [cell]
+	seen[queue[0]] = true
+	while not queue.is_empty():
+		var here: Vector2i = queue.pop_back()
+		for way: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			if open.has(here + way) and not seen.has(here + way):
+				seen[here + way] = true
+				queue.append(here + way)
+	return ends.filter(func(end: Dictionary) -> bool:
+		var ahead := Vector2(0, -1).rotated(-end.turn)
+		var before: Vector2 = end.at + ahead * (Furniture.PEW_DEPTH * Furniture.SIZE / 2.0 + MapChunk.AGENT_RADIUS + 0.12)
+		return not seen.keys().any(func(cell: Vector2i) -> bool: return (Vector2(cell) * STEP).distance_to(before) < 0.15)).size()
 
 
 static func _solid_near(solid: Dictionary, spot: Vector2) -> bool:
