@@ -146,7 +146,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - The sprint button is on the right side, and so is a reload button.
 - Top left: the minimap. It shows a zombie only once the player has encountered it. It marks the doors of buildings, and has N, E, S and W on its borders. It is textured pixel art, to match the touch controls.
 - Right of the minimap: the held gun's icon with its magazine, current / maximum. No card behind it.
-- **Just under the minimap: a gear button that opens the settings.** There is no Admin button.
+- **Escape opens a small menu in the middle of the screen.** On a phone, the gear button just under the minimap opens it.
+- The settings open from that menu. There is no Admin button.
 - **The settings are a sidebar along the right edge of the screen, not a window in the middle.** It lists only settings that work, without placeholders, and has an Admin tab. Admin opens a second sidebar to the right of the first, with categories such as Items. **They lie on top of the game: the view behind them never moves.**
 - Every menu must be easy to close with a thumb.
 - The touch controls are pixel art like the rest of the game, see-through but easy to make out, with icons and no text.
@@ -288,7 +289,9 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Turning right round takes about a fifth of a second, and less while shooting. The speed is Mark's, under [Size and speed](#size-and-speed). A shot goes where the player aims at once, even if the body is still turning.
 - Sprinting pulls the gun in to the chest until the player shoots.
 - Bodies stay for 20 seconds and then sink away, with at most 20 lying about.
-- The settings pause the game for someone alone, as the inventory does. A tap on the game closes them.
+- The small menu has two buttons, Back to game and Settings, and dims the game a little. The gear opens it on a computer too.
+- The small menu and the settings pause the game for someone alone, as the inventory does. A tap on the game or Escape goes back to the game from either, without stopping at the menu on the way.
+- Losing the mouse any other way, such as by switching windows, opens the small menu too.
 - "Clear zombies" in the Admin menu leaves no bodies.
 - Blood is red, and stays on the ground for 14 seconds. The pool under a body stays as long as the body. A shot sprays out of the zombie's back. A blunt blow bursts wide and coarse, and a sharp one throws a fine arc along the swing. A death spatters all the way round.
 - Blood nearly stands still for the moment a melee blow lands, along with the swing. A player who is hit bleeds a little too, whatever the health lost.
