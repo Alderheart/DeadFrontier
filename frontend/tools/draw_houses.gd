@@ -64,7 +64,7 @@ func _draw_level(world: WorldMap, id: int, plan: HousePlan, level: int, corner: 
 	var to_page := Transform2D(0, Vector2(zoom, zoom), 0, corner + Vector2(CELL.x / 2.0, CELL.y / 2.0 + 10.0) - box.get_center() * zoom)
 	var text := "<text x='%f' y='%f' fill='#fff' font-size='11'>#%d floor %d of %d, score %.0f</text>" % [corner.x + CELL.x / 2.0, corner.y + 16, id, level + 1, plan.levels.size(), plan.score]
 	for room: Dictionary in plan.levels[level].rooms:
-		var color: String = "#5a4a30" if room.type == "stairs" else "#" + HouseRules.ROOMS[room.type].floor.to_html(false)
+		var color: String = "#5a4a30" if room.type == "stairs" else "#" + RoomFloors.of(room.type, world._place_seed(id)).color.to_html(false)
 		var biggest: PackedVector2Array = room.parts[0]
 		for part: PackedVector2Array in room.parts:
 			if WorldMap._area(part) > WorldMap._area(biggest):

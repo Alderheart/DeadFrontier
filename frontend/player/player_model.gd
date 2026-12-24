@@ -70,14 +70,14 @@ const BARREL_DOWN := 0.03
 ## or behind the hotbar. The left arm stays down unless it holds the gun too.
 const RAISED := {
 	"gun": Vector3(0.09, 0.15, -0.02), "rifle": Vector3(0.05, 0.08, -0.02),
-	"melee": Vector3(0.02, 0.36, -0.16), "empty": Vector3.ZERO,
+	"melee": Vector3(0.02, 0.29, -0.2), "empty": Vector3.ZERO,
 }
-## The same during a swing, whose arm would pass right before the eyes if it were as high.
-const RAISED_SWINGING := Vector3(0.12, 0.08, -0.3)
 ## The same while a magazine is changed, which has to be seen, and then while the left arm
 ## reaches over the gun, which would fill the screen as high as that.
 const RAISED_RELOADING := {"gun": Vector3(-0.03, 0.20, -0.20), "rifle": Vector3(0.0, 0.18, -0.16)}
 const RAISED_RACKING := Vector3(0.04, 0.07, -0.18)
+## How much narrower the streak of a swing is in first person.
+const TRAIL_SEEN_CLOSE := 0.4
 const ARM_BONES := ["upper_arm_R", "forearm_R", "hand_R", "upper_arm_L", "forearm_L", "hand_L"]
 ## The dying animation takes this long. In between these times it falls from the
 ## knees to the ground.
@@ -125,6 +125,7 @@ var first_person := false:
 	set(value):
 		first_person = value
 		_joints.eyes = Player.EYE_HEIGHT / scale.y if value else 0.0
+		_trail.breadth = TRAIL_SEEN_CLOSE if value else 1.0
 ## How far up the player looks then, in radians.
 var pitch := 0.0
 var _aim := 0.0
@@ -356,14 +357,13 @@ func _process(delta: float) -> void:
 			_tree.set("parameters/arms_%s/blend_position" % grip, way.length() + running)
 		raised = raised.lerp(RAISED[grip], _grips[grip])
 		with_left = lerpf(with_left, float(grip == "rifle"), _grips[grip])
-	if _swing >= 0.0:
-		raised = raised.lerp(RAISED_SWINGING, smoothstep(0.0, SWING_IN, _swing) * (1.0 - smoothstep(2.0 + SWING_OUT, 3.0, _swing)))
 	_show_reload(delta)
 	if _reload >= 0.0:
 		_racking = smoothstep(PlayerJoints.MAGAZINE_IN, PlayerJoints.MAGAZINE_IN + 0.1, _reload)
 	raised = raised.lerp(RAISED_RELOADING[_reload_grip].lerp(RAISED_RACKING, _racking), _reload_shown)
 	_joints.raised_right = raised
 	_joints.raised_left = raised * maxf(with_left, _reload_shown)
+	_joints.tucked = _grips.melee
 	# A gun carried at the chest drifts about slowly, out of step with the legs.
 	_joints.drift = running * (1.0 - _aim) * float(_grip in ["gun", "rifle"])
 	_show_stagger(delta)
@@ -411,6 +411,11 @@ func stagger(seconds: float, push: Vector3) -> void:
 	_thrown = Vector3.UP.cross(push.normalized()) * minf(JOLT + JOLT_PER_SECOND * seconds, MAX_JOLT)
 
 
+## How far the head rolls with a swing, in radians.
+func swing_roll() -> float:
+	return EyeSwing.roll_at(_joints.swing_point) if _swing >= 0.0 else 0.0
+
+
 ## How the upper body is thrown now: the axis it bends around, as long as the angle in
 ## radians, in the world.
 func thrown() -> Vector3:
@@ -430,10 +435,13 @@ func _show_swing() -> void:
 	_trail.striking = _swing > 1.0 and _swing < 2.0
 	if _swing < 0.0:
 		_tree.set("parameters/swing/blend_amount", 0.0)
+		_joints.swinging = 0.0
 		return
 	var point := lerpf(_swing_before, _swing, Engine.get_physics_interpolation_fraction())
 	_tree.set("parameters/swing_seek/seek_request", point)
-	_tree.set("parameters/swing/blend_amount", smoothstep(0.0, SWING_IN, point) * (1.0 - smoothstep(2.0 + SWING_OUT, 3.0, point)))
+	_joints.swing_point = point
+	_joints.swinging = smoothstep(0.0, SWING_IN, point) * (1.0 - smoothstep(2.0 + SWING_OUT, 3.0, point))
+	_tree.set("parameters/swing/blend_amount", _joints.swinging)
 
 
 ## Shows an item in the player's hand, and holds the arms to suit it. Null is
@@ -462,6 +470,8 @@ func hold_kind(kind: String, size := 1.0) -> void:
 	_grip = "melee" if kind == "knife" else kind
 	for each: String in _held:
 		_held[each].visible = each == kind
+	if TIPS.has(kind):
+		_joints.swing_kind = kind
 	if _trail.tip and TIPS.has(kind):
 		_trail.tip.position = _tip_of(kind)
 	if _held.has(kind):

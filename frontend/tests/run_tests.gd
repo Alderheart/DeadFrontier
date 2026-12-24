@@ -13,12 +13,17 @@ func _run() -> void:
 	var only := OS.get_cmdline_user_args()
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
+	FirstPerson.look_speed = 1.0
+	check(FirstPerson.wanted, "a player sees the game in first person")
+	# Most of these were written for the view from above, and test what both share.
 	FirstPerson.wanted = false
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
-			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_together", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight",
+			"test_first_person_hides_the_shoulder",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
+			"test_pixel_size", "test_floors",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_read_in_steps", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
@@ -2197,6 +2202,10 @@ func test_furniture() -> void:
 	var rugs_out := 0
 	var paintings := {}
 	var badly_hung := 0
+	var vases := {}
+	var rooms := 0
+	var switches := 0
+	var bad_switches := 0
 	for id in range(0, world.buildings.size(), 11):
 		var plan := world.plan_of(id)
 		if plan == null:
@@ -2227,6 +2236,19 @@ func test_furniture() -> void:
 				var half: Vector2 = FurnitureRules.RUGS[rug.kind].size / FurnitureRules.RUG_PIXELS / 2.0 * Furniture.SIZE
 				for corner in Furniture.outline({ "at": rug.at, "half": half, "turn": rug.turn }):
 					rugs_out += int(not plan.room_at(corner, level).get("type", "") in ["living", "family", "bedroom", "main_bedroom"])
+			for piece: Dictionary in furniture.levels[level].pieces:
+				if piece.kind.begins_with("VaseFloor"):
+					vases[piece.tint] = true
+			rooms += plan.levels[level].rooms.filter(func(room: Dictionary) -> bool: return not room.type in FurnitureRules.NO_SWITCH).size()
+			for switch: Dictionary in furniture.levels[level].switches:
+				switches += 1
+				var facing := Vector2(0, -1).rotated(-switch.turn)
+				var foot: Vector2 = switch.at - facing * Furniture.PAINTING_OFF
+				var beside := walls.any(func(wall: Dictionary) -> bool:
+					if not wall.door or wall.door_at.distance_to(foot) > wall.get("door_width", WorldMap.DOOR_WIDTH) / 2.0 + 0.8:
+						return false
+					return MapChunk.wall_pieces(wall).any(func(piece: Dictionary) -> bool: return not piece.lintel and Geometry2D.get_closest_point_to_segment(foot, piece.a, piece.b).distance_to(foot) < 0.02))
+				bad_switches += int(not beside)
 			for painting: Dictionary in furniture.levels[level].paintings:
 				paintings[painting.kind] = paintings.get(painting.kind, 0) + 1
 				var out := Vector2(0, -1).rotated(-painting.turn)
@@ -2252,7 +2274,7 @@ func test_furniture() -> void:
 					"office": whole = all.contains("Desk") and all.contains("Computer") and all.contains("OfficeChair")
 					"kitchen": whole = all.contains("Fridge") and all.contains("Stove") and all.contains("WorktopSink")
 					"foyer": whole = all.contains("Bench") or all.contains("ShoeRack") # the doors may leave no room for both
-				for kind in ["Bookshelf", "Island", "Bench", "ShoeRack", "CoffeeTable", "TableRound", "Stool"]:
+				for kind in ["Bookshelf", "Island", "Bench", "ShoeRack", "CoffeeTable", "TableRound", "Stool", "FloorLamp", "LampTable", "VaseFloor", "VaseTable"]:
 					if all.contains(kind):
 						extras[kind + " in " + room.type] = extras.get(kind + " in " + room.type, 0) + 1
 				furnished[room.type] = furnished.get(room.type, 0) + int(whole)
@@ -2264,7 +2286,9 @@ func test_furniture() -> void:
 	check(in_walls == 0 and outside == 0 and overlaps == 0, "furniture stands clear of walls and other furniture (%d in walls, %d outside, %d overlap, of %d)" % [in_walls, outside, overlaps, solids])
 	check(in_doorways == 0, "and of doorways (%d in one)" % in_doorways)
 	check(["Bookshelf in office", "Bookshelf in bedroom", "Bookshelf in living", "Island in kitchen"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "bookshelves and islands turn up where they may (%s)" % extras)
-	check(["Bench in foyer", "ShoeRack in foyer", "CoffeeTable in living", "TableRound in dining", "TableRound in kitchen", "Stool in bedroom"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "so do benches, shoe racks, coffee tables, round tables and stools")
+	check(["Bench in foyer", "ShoeRack in foyer", "CoffeeTable in living", "TableRound in dining", "TableRound in kitchen", "Stool in bedroom", "FloorLamp in living", "LampTable in living", "VaseFloor in living", "VaseTable in dining"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "so do benches, shoe racks, coffee tables, round tables, stools, lamps and vases")
+	check(vases.size() == FurnitureRules.VASES.size(), "vases come in every color (%d)" % vases.size())
+	check(switches >= rooms * 0.9 and bad_switches == 0, "nearly every room has a light switch on the wall by a doorway (%d of %d, %d badly placed)" % [switches, rooms, bad_switches])
 	check(paintings.size() == 3 and paintings.values().min() > 20 and badly_hung == 0, "all three paintings hang on walls, away from doorways, where the camera sees them (%s, %d do not)" % [paintings, badly_hung])
 	check(rugs.size() == 3 and rugs.values().min() > 20 and rugs_out == 0, "all three rugs lie within bedrooms and living rooms (%s, %d corners outside)" % [rugs, rugs_out])
 	check(couches.size() >= 10, "couches come in many shapes (%d)" % couches.size())
@@ -2634,6 +2658,9 @@ func test_stairs() -> void:
 	check(zombie.health < zombie_health, "a shot down the stairs hits")
 	zombie.global_position = Vector3(999, 0, 999)
 
+	# The zombie's last hit may still be pushing the player back.
+	await frames(60)
+	player.global_position = Vector3(top.x, HousePlan.FLOOR_HEIGHT, top.y)
 	player.move_stick = -up
 	await frames(100)
 	player.move_stick = Vector2.ZERO
@@ -3338,6 +3365,66 @@ func test_driving() -> void:
 	player.take_damage(1.0e6, "head")
 	check(not player.seated and not player.driving and car.distance_to(Vector2(player.global_position.x, player.global_position.z)) > 0.4, "a driver who dies falls beside the car")
 	Input.action_release("shoot")
+	game.free()
+
+
+## From the driver's seat.
+func test_driving_in_first_person() -> void:
+	var game := await new_game(7, await fixture_world())
+	game._clear_zombies()
+	await see_first_person(game)
+	var player: Player = game.player
+	var camera := root.get_camera_3d()
+	var controls: TouchControls = game.touch
+	controls._set_touch_mode(true)
+	var car := _new_driver(game)
+	await frames(3)
+	await process_frame
+	check(car.to_local(camera.global_position).distance_to(Cockpit.eyes_of("Sedan")) < 0.05, "the driver looks from the seat")
+	check((-camera.global_basis.z).dot(car.ahead()) > 0.999 and car._cockpit != null, "along the hood, with the inside around them")
+	# The way with the most street ahead.
+	var ahead := car.ahead()
+	if not game.town.world.on_street(Vector2(car.position.x + ahead.x * 12.0, car.position.z + ahead.z * 12.0)):
+		car.global_rotation.y += PI
+	var turn := car.global_rotation.y
+	var start := car.global_transform
+	touch(0, Vector2(150, 400), true)
+	drag(0, Vector2(150, 340))
+	await frames(40)
+	check(car.motion.speed > 4.0 and absf(wrapf(car.global_rotation.y - turn, -PI, PI)) < 0.02, "pushing up drives straight on, whichever way the car stands")
+	drag(0, Vector2(190, 355))
+	await frames(12)
+	check(wrapf(car.global_rotation.y - turn, -PI, PI) < -0.03, "to the right turns right")
+	touch(1, Vector2(700, 200), true)
+	drag(1, Vector2(800, 200))
+	await frames(3)
+	await process_frame
+	var aside: float = player.look.x
+	check(aside < -0.4 and absf((-camera.global_basis.z).signed_angle_to(car.ahead(), Vector3.UP) + aside) < 0.05, "the other thumb looks around the car")
+	car.global_transform = start # with the street ahead again
+	drag(0, Vector2(150, 385))
+	touch(1, Vector2(800, 200), false)
+	await frames(180)
+	check(absf(player.look.x) < 0.05, "and let go, the driver looks ahead again")
+	drag(0, Vector2(150, 460))
+	await frames(120)
+	check(car.motion.speed < 0.0, "pulling down brakes, and then goes back")
+	touch(0, Vector2(150, 460), false)
+	car.motion.speed = 0.0
+	game.vehicles.leave()
+	await frames(3)
+	await process_frame
+	check(car._cockpit == null and player.car == null, "outside, the car is as it was")
+	check(camera.global_position.distance_to(player.global_position + Vector3.UP * Player.EYE_HEIGHT) < 0.3 and (-camera.global_basis.z).dot(car.ahead()) > 0.99, "and the player still faces the way they sat")
+
+	# The shader knows the glass by its colors.
+	var maker: Dictionary = load("res://tools/make_cars.gd").get_script_constant_map()
+	var code := FileAccess.get_file_as_string("res://map/street/car.gdshader")
+	for hex: String in maker.GLASS + maker.SHINE:
+		var color := Color(hex)
+		check(code.contains("vec3(%d.0, %d.0, %d.0)" % [color.r8, color.g8, color.b8]), "%s goes clear from inside" % hex)
+	check(Cockpit.CABINS.keys().all(func(kind: String) -> bool: return Vehicle.KINDS.has(kind)) and Cockpit.CABINS.size() == Vehicle.KINDS.size(), "every kind has a cabin")
+	await see_first_person(game, false)
 	game.free()
 
 
@@ -4579,18 +4666,56 @@ func test_first_person() -> void:
 	check(not get_nodes_in_group(MapChunk.CEILINGS).any(func(c: Node3D) -> bool: return c.visible), "without ceilings")
 	check(not game.first_person.environment.fog_enabled, "and without the haze")
 
-	# Sitting in a car and watching a friend are seen from above.
 	await see_first_person(game)
-	player.seated = true
-	game.first_person.refresh()
-	check(not game.camera_rig.first_person and not player.first_person, "a car is seen from above")
-	player.seated = false
-	game.first_person.refresh()
-	check(game.camera_rig.first_person, "and outside it the player looks through their eyes again")
 	player.take_damage(1000.0, "head")
 	await frames(100)
 	await process_frame
 	check(camera.global_position.y < 0.6, "whoever dies sees it from the ground")
+	await see_first_person(game, false)
+	game.free()
+
+
+## Swinging turns the chest, which brought the shoulder right before the eyes.
+func test_first_person_hides_the_shoulder() -> void:
+	var game := await new_game()
+	keep_one_zombie(game).set_physics_process(false)
+	var player: Player = game.player
+	var model := player.model
+	var camera := root.get_camera_3d()
+	player.global_position = Vector3.ZERO
+	await see_first_person(game)
+	player.set_physics_process(false) # it would end the swing
+	var skeleton: Skeleton3D = model.get_node("Model/Skeleton3D")
+	var ahead := [-INF]
+	var reach := [0.0]
+	model._joints.modification_processed.connect(func() -> void:
+		var into := camera.get_camera_transform().affine_inverse() * skeleton.global_transform
+		var shoulder := into * skeleton.get_bone_global_pose(skeleton.find_bone("upper_arm_R")).origin
+		var hand := into * skeleton.get_bone_global_pose(skeleton.find_bone("hand_R")).origin
+		ahead[0] = maxf(ahead[0], -shoulder.z)
+		reach[0] = maxf(reach[0], -hand.z))
+	# On a computer's screen, which is less wide than a phone's.
+	var upward := tan(deg_to_rad(camera.fov / 2.0))
+	for turn: Array in [["melee", 0.0, 0.0], ["melee", 0.0, -0.9], ["melee", 5.0, 0.9], ["knife", 0.0, 0.0], ["knife", 5.0, -0.9]]:
+		var speed: float = turn[1]
+		var tilt: float = turn[2]
+		model.hold_kind(turn[0])
+		player.look = Vector2(0.0, tilt)
+		player.global_rotation.y = 0.0
+		model.pitch = tilt
+		model.velocity = Vector3.FORWARD * speed
+		await frames(30)
+		ahead[0] = -INF
+		reach[0] = 0.0
+		var seen := 0
+		for i in 32:
+			model.swing_at(i / 10.0 if i < 30 else -1.0)
+			await physics_frame
+			await process_frame
+			var tip := camera.get_camera_transform().affine_inverse() * model._trail.tip.global_position
+			seen += int(tip.z < 0.0 and absf(tip.y / tip.z) < upward and absf(tip.x / tip.z) < upward * 16.0 / 9.0)
+		check(seen >= 28, "the %s stays on the screen for a whole swing (%d of 32, looking %.1f)" % [turn[0], seen, tilt])
+		check(ahead[0] < 0.0 and reach[0] > 0.2, "a swing leaves the shoulder behind the eyes (speed %.0f, looking %.1f: %.2f m ahead, hand %.2f m)" % [speed, tilt, ahead[0], reach[0]])
 	await see_first_person(game, false)
 	game.free()
 
@@ -4617,6 +4742,17 @@ func test_first_person_by_touch() -> void:
 	touch(1, Vector2(700, 200), false)
 	touch(0, Vector2(100, 340), false)
 	await frames(10)
+	var turned := player.look.x
+	var before := FirstPerson.look_speed
+	game.settings.look_speed.value = 2.0
+	check(FirstPerson._saved_look_speed() == 2.0, "the look speed is saved on the device")
+	player.look = Vector2.ZERO
+	touch(1, Vector2(600, 200), true)
+	drag(1, Vector2(700, 200))
+	await frames(2)
+	check(is_equal_approx(player.look.x, turned * 2.0), "and twice as much turns twice as far")
+	touch(1, Vector2(700, 200), false)
+	FirstPerson.set_look_speed(before)
 
 	player.global_position = Vector3.ZERO
 	player.look = Vector2.ZERO
@@ -4793,8 +4929,8 @@ func test_tap_to_shoot() -> void:
 	var across := func() -> float: return camera.unproject_position(game.camera_rig.global_position).x / screen.x
 	check(absf(across.call() - 0.5) < 0.01, "with two sticks the player is in the middle")
 	game.settings.open()
-	game.settings.style_buttons.tap_to_shoot.pressed.emit()
 	game.settings.close()
+	controls.set_style("tap_to_shoot")
 	check(absf(across.call() - 0.75) < 0.01, "tap to shoot draws the player in the middle of the right half")
 	check(TouchControls._saved_style() == "tap_to_shoot", "the choice is saved on the device")
 	check(controls.sprint_button.get_global_rect().position.y > screen.y * 0.7, "the sprint button moves to the free corner")
@@ -4981,6 +5117,82 @@ func test_models() -> void:
 	await frames(50)
 	check(clips.assigned_animation == "attack", "and claws at the player in reach")
 	game.free()
+
+
+## Pixels of a model's texture to each of its own meters.
+func pixels_per_meter(instance: MeshInstance3D, texture: Texture2D) -> float:
+	var arrays := instance.mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var order: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var size := texture.get_size()
+	var surface := 0.0
+	var painted := 0.0
+	for i in range(0, order.size(), 3):
+		surface += (points[order[i + 1]] - points[order[i]]).cross(points[order[i + 2]] - points[order[i]]).length()
+		painted += absf(((uvs[order[i + 1]] - uvs[order[i]]) * size).cross((uvs[order[i + 2]] - uvs[order[i]]) * size))
+	return sqrt(painted / surface)
+
+
+func test_pixel_size() -> void:
+	print("Pixels are the same size on everything")
+	# Parts of models that are finer on purpose: name -> how many times as fine.
+	var finer := {}
+	var sizes := {
+		"ground tiles": Town.GRASS.get_width() / float(Town.GRASS_TILES.x) / Town.GROUND_TILE,
+		"roads": Town.ASPHALT.get_width() / Town.GROUND_TILE, "paths": Town.CONCRETE.get_width() / Town.GROUND_TILE,
+		"plants": Town.PLANTS.get_width() / PlantBed.SHEET.x / PlantBed.PICTURE,
+		"windows": Windows.PIXELS, "rugs": FurnitureRules.RUG_PIXELS / Furniture.SIZE,
+	}
+	for part: String in ["privacy", "picket", "chain", "railing"]:
+		var place: Rect2i = YardArt.PLACES[part]
+		sizes[part + " fences across"] = place.size.x / YardArt.PANEL
+		sizes[part + " fences up"] = place.size.y / WorldMap.FENCE_SHAPES[part][0]
+	var shared := FileAccess.get_file_as_string("res://map/pixel_size.gdshaderinc")
+	sizes["what shaders draw"] = shared.get_slice("PIXELS_PER_UNIT = ", 1).to_float()
+	# How many times its size each model is drawn.
+	var models := { "res://player/player.glb": ZombieModel.SCALE, "res://map/houses/furniture.glb": Furniture.SIZE,
+			"res://map/street/cars.glb": 1.0, "res://map/street/clean_cars.glb": 1.0, "res://map/street/street_objects.glb": 1.0 }
+	for kind: Zombie.Kind in ZombieModel.BODIES:
+		models[ZombieModel.BODIES[kind].resource_path] = ZombieModel.SCALE * ZombieModel.HEIGHTS[kind]
+	for path: String in models:
+		var scene: Node = load(path).instantiate()
+		for part: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+			# Those drawn by a shader of the game have no texture of their own, but it lies beside them.
+			var material := part.mesh.surface_get_material(0) as BaseMaterial3D
+			var texture: Texture2D = material.albedo_texture if material and material.albedo_texture else load(path.get_basename() + ".png")
+			sizes["%s in %s" % [part.name, path.get_file()]] = pixels_per_meter(part, texture) / models[path]
+			# Pistols are drawn at the size of the real ones, and this is the M1911's.
+			if part.name in ["Pistol", "Rifle", "Hammer", "Knife"]:
+				sizes["%s in %s" % [part.name, path.get_file()]] /= PlayerModel.HELD_SCALE
+			sizes["%s in %s" % [part.name, path.get_file()]] /= finer.get(part.name, 1.0)
+		scene.free()
+	var off := sizes.keys().filter(func(what: String) -> bool: return absf(sizes[what] / PixelSize.PER_UNIT - 1.0) > 0.05)
+	check(sizes.size() > 60 and off.is_empty(), "%d kinds of thing have %.0f pixels to a unit%s" % [sizes.size(), PixelSize.PER_UNIT,
+			"" if off.is_empty() else ", but not " + ", ".join(off.map(func(what: String) -> String: return "%s (%.1f)" % [what, sizes[what]]))])
+
+
+func test_floors() -> void:
+	print("Rooms have floors of boards, tiles and carpet")
+	var unknown := RoomFloors.OF.keys().filter(func(type: String) -> bool: return not HouseRules.ROOMS.has(type))
+	check(unknown.is_empty(), "every room with a floor of its own exists %s" % [unknown])
+	var kinds := RoomFloors.Kind.size()
+	check(Town.FLOORS.get_width() == Town.FLOORS.get_height() * kinds, "floors.png has a square for each of %d kinds" % kinds)
+	var code: String = Town.FLOOR_SHADER.code
+	check(code.contains("KINDS = %d.0" % kinds) and code.contains("VARIED[%d]" % kinds), "and the shader knows as many")
+	var seen := {}
+	var alike := true
+	for place_seed in 40:
+		for type: String in HouseRules.ROOMS:
+			seen[RoomFloors.of(type, place_seed).kind] = true
+		alike = alike and RoomFloors.of("bedroom", place_seed) == RoomFloors.of("main_bedroom", place_seed)
+		alike = alike and RoomFloors.of("bedroom", place_seed) == RoomFloors.of("bedroom", place_seed)
+	check(seen.size() == kinds - 1, "houses have every kind but plaster, which is for ceilings")
+	check(alike, "the bedrooms of a house are alike")
+	for type: String in ["bath", "half_bath", "ensuite"]:
+		check(RoomFloors.of(type, 1).kind == RoomFloors.Kind.SMALL_TILES, "a room of type %s has small tiles" % type)
+	var turned := PackedVector2Array([Vector2(0, 0), Vector2(6, 8), Vector2(2, 11), Vector2(-4, 3)])
+	check(is_equal_approx(RoomFloors.direction_of(turned), Vector2(6, 8).angle()), "boards lie along the longest wall")
 
 
 func test_zombie_kinds() -> void:
@@ -6696,6 +6908,8 @@ func test_dying_together() -> void:
 	player.take_damage(1e6, "head")
 	check(not player.is_alive() and await wait_until(func() -> bool: say.call(); friend.poll(); return game._watched == other), "the dead player watches the friend")
 	check(game.camera_rig.target == other and game.town.player == other, "and sees the streets around them")
+	await see_first_person(game)
+	check(root.get_camera_3d().global_position.distance_to(other.global_position + Vector3.UP * Player.EYE_HEIGHT) < 0.4 and other.model.first_person, "in first person, through the friend's eyes")
 	game.restart()
 	check(not game._restarting and not game.hud.panel.visible, "there is no new run while the friend lives")
 
@@ -6704,6 +6918,7 @@ func test_dying_together() -> void:
 	check(await wait_until(func() -> bool: friend.poll(); return link.others.is_empty()), "the friend is gone")
 	await frames(20)
 	check(game._watched == null and server.ended.is_empty() and game.camera_rig.target == player, "the run waits for them")
+	check(root.get_camera_3d().global_position.distance_to(player.global_position) < 1.0, "and the view is where the player fell")
 	friend = WebSocketPeer.new()
 	phones[0] = friend
 	friend.connect_to_url("ws://127.0.0.1:%d" % server.port)
@@ -6715,6 +6930,7 @@ func test_dying_together() -> void:
 	check(await wait_until(func() -> bool: friend.poll(); return not server.ended.is_empty() and game._over), "it ends when both are dead")
 	check(await wait_until(func() -> bool: return game.hud.panel.visible, 600), "and then there can be a new one")
 	ServedGame.go_on_to({})
+	await see_first_person(game, false)
 	game.free()
 	server.get_parent().free()
 

@@ -8,8 +8,6 @@ extends Control
 ## Close, the gear, a tap on the game or Escape closes them. The ` key goes
 ## straight to Admin.
 
-signal touch_style_picked(id: String)
-signal view_picked(first_person: bool)
 signal opened_changed(open: bool)
 
 const WIDTH := 280.0
@@ -22,10 +20,7 @@ var open_button := TextureButton.new()
 var settings := Sidebar.new("Settings", WIDTH)
 var admin := AdminMenu.new()
 var admin_tab := Sidebar.button("Admin")
-## Touch control style -> the button that picks it.
-var style_buttons := {}
-## Whether it is first person -> the button that picks that view.
-var view_buttons := {}
+var look_speed := HSlider.new()
 
 var name_field := LineEdit.new()
 var invite_button := Sidebar.button("Invite a friend")
@@ -111,32 +106,20 @@ func can_invite(can: bool) -> void:
 
 
 func _add_controls() -> void:
-	var styles := {}
-	for id: String in TouchControls.STYLES:
-		styles[id] = TouchControls.STYLES[id].name
-	style_buttons = _add_choice("Touch controls", styles, touch_style_picked)
-	view_buttons = _add_choice("View", { false: "From above", true: "First person" }, view_picked)
-
-
-## A row of buttons of which one is pressed. `names` has the text for each value to
-## pick, and `picked` is emitted with the value. Returns the button for each.
-func _add_choice(title: String, names: Dictionary, picked: Signal) -> Dictionary:
-	settings.rows.add_child(Sidebar.heading(title))
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 8)
-	settings.rows.add_child(line)
-	var group := ButtonGroup.new()
-	var buttons := {}
-	for value: Variant in names:
-		var pick := Sidebar.button(names[value])
-		pick.name = str(value)
-		pick.toggle_mode = true
-		pick.button_group = group
-		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pick.pressed.connect(func() -> void: picked.emit(value))
-		line.add_child(pick)
-		buttons[value] = pick
-	return buttons
+	var words := Sidebar.heading("")
+	settings.rows.add_child(words)
+	look_speed.min_value = FirstPerson.SLOWEST
+	look_speed.max_value = FirstPerson.FASTEST
+	look_speed.step = 0.1
+	look_speed.custom_minimum_size.y = Sidebar.ROW_HEIGHT
+	look_speed.focus_mode = Control.FOCUS_NONE
+	look_speed.value = FirstPerson.look_speed
+	var tell := func() -> void: words.text = "Look speed: %d%%" % roundi(look_speed.value * 100.0)
+	tell.call()
+	look_speed.value_changed.connect(func(speed: float) -> void:
+		FirstPerson.set_look_speed(speed)
+		tell.call())
+	settings.rows.add_child(look_speed)
 
 
 func is_open() -> bool:
@@ -153,8 +136,6 @@ func toggle() -> void:
 func open() -> void:
 	if is_open():
 		return
-	style_buttons[TouchControls.style].button_pressed = true
-	view_buttons[FirstPerson.wanted].button_pressed = true
 	_sidebars.show()
 	_outside.show()
 	opened_changed.emit(true)

@@ -10,6 +10,30 @@ Mark saw large lag spikes when new map parts loaded. In the browser, one step co
 
 So everything is cut into steps of a few milliseconds. A chunk's navmesh is baked in four parts, which makes about a tenth more polygons, as one bake cannot be paused. All materials are drawn once at the start, which makes loading a little longer.
 
+## 2026-12-24: A swing in first person follows a path of its own
+
+The clip of the swing is made for a body seen from outside, and takes the weapon up behind the head. From the eyes it was off the screen for most of the wind-up and again at the end. A second clip in the player's model would have been the usual way, but its hand would still move with a chest that turns far round. So in first person `PlayerJoints` puts the hand on a path given from the eyes (`EyeSwing`) and bends the arm to reach it. Friends still see the clip.
+
+## 2026-12-24: The driver sits inside the car's own model
+
+A chase camera behind the car was the other way, and would have needed nothing new. But then getting in would leave first person, which is all the game is now. So the driver sees the car's own model from within. Its roof and pillars are already there, the glass is left out by the shader, and one small mesh adds the dashboard, wheel and seats. The cost is that pillars and the roof hide some of the road, as in a real car.
+
+A thumb no longer points where the car should go on the map, because the view turns with the car. Up is ahead now.
+
+## 2026-12-24: The game is first person only
+
+Mark tried first person, which began as a joke, and asked to pivot completely to it. A setting for the view could have stayed, but then every new thing would have to look and play right in both, and the view from above rules out much that first person wants, such as things on ceilings and north walls. So the setting, the V key and the touch styles, which only matter from above, are gone from the screen.
+
+The code for the view from above stays until Mark says to delete it. Most tests still use it, as they check what both views share.
+
+## 2026-12-24: One pixel size, and it is the player's
+
+Mark wanted the ground and trees as fine as the models and furniture, and the same pixel size on people too. The ground had 13 pixels to a world unit, trees 21, roofs 18, fences 27, people and furniture 33, and cars and street objects 40.
+
+Everything went to 33, because the player, most zombies and the furniture had it already. Going to 40 would have put a pixel of the ground close to one pixel of a small screen, where it can no longer be seen and starts to sparkle. Cars and street objects got slightly coarser, which made the download smaller even with the larger ground.
+
+Finer textures sparkle more when the camera moves, so shaders blend the edges of pixels over one pixel of the screen, and read smaller copies of the textures far away.
+
 ## 2026-12-24: From above, luck decides on headshots
 
 Mark wants a bullet that strikes the head to do more damage. From above, all shots fly level at about the height of a woman's head. Testing that line against the head would have made every close shot at a woman a headshot, and none at a crawler. Counting only how near a shot is to the middle would have made nearly every shot up close a headshot, as aiming is assisted. So shots are meant for each zombie's chest, and stray up and down by the gun's accuracy as they do sideways.

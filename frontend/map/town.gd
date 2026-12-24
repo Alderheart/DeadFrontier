@@ -39,6 +39,7 @@ const RETRY_TIME := 5.0
 const MAX_FAILURES := 3
 const WALLS_SHADER := preload("res://map/houses/building_walls.gdshader")
 const FLOOR_SHADER := preload("res://map/houses/building_floor.gdshader")
+const FLOORS := preload("res://map/houses/floors.png")
 const ROOF_SHADER := preload("res://map/houses/roof.gdshader")
 const ROOF_TILES := preload("res://map/houses/roof_tiles.png")
 const DARKNESS_SHADER := preload("res://map/houses/building_darkness.gdshader")
@@ -51,7 +52,7 @@ const GROUND_SHADER := preload("res://map/ground/ground.gdshader")
 ## Grass tiles across and down in grass.png.
 const GRASS_TILES := Vector2i(4, 2)
 ## About how wide a ground tile is. It is fitted to the map tile (see _anchor_ground).
-const GROUND_TILE := 5.0
+const GROUND_TILE := 160.0 / PixelSize.PER_UNIT
 const GRASS := preload("res://map/ground/grass.png")
 const ASPHALT := preload("res://map/ground/asphalt.png")
 const CONCRETE := preload("res://map/ground/concrete.png")
@@ -167,8 +168,11 @@ func _ready() -> void:
 	windows_material.shader = WINDOWS_SHADER
 	windows_material.set_shader_parameter("albedo_texture", WINDOWS)
 	floors_material.shader = FLOOR_SHADER
+	floors_material.set_shader_parameter("pictures", FLOORS)
+	floors_material.set_shader_parameter("pictures_light", FLOORS)
 	roofs_material.shader = ROOF_SHADER
 	roofs_material.set_shader_parameter("tiles", ROOF_TILES)
+	roofs_material.set_shader_parameter("tiles_light", ROOF_TILES)
 	darkness_material.shader = DARKNESS_SHADER
 	_set_active(-1)
 	_set_level(0)
@@ -193,10 +197,11 @@ func _ready() -> void:
 	trunk.shader = CROWN_SHADER
 	trunk.set_shader_parameter("albedo_texture", BARK)
 	trunk.set_shader_parameter("brightest", _brightest(BARK))
-	trunk.set_shader_parameter("tile_size", 1.5)
+	trunk.set_shader_parameter("texture_pixels", float(BARK.get_width()))
 	trunk.set_shader_parameter("clear_view", false)
 	crown_material.shader = CROWN_SHADER
 	crown_material.set_shader_parameter("albedo_texture", LEAVES)
+	crown_material.set_shader_parameter("texture_pixels", float(LEAVES.get_width()))
 	crown_material.set_shader_parameter("brightest", _brightest(LEAVES))
 	var sidewalk := ShaderMaterial.new()
 	sidewalk.shader = SIDEWALK_SHADER
@@ -283,8 +288,9 @@ func _anchor_ground() -> void:
 static func _average_light(texture: Texture2D) -> float:
 	var image := texture.get_image()
 	var total := 0.0
-	for y in image.get_height():
-		for x in image.get_width():
+	# One pixel in 25 is plenty, and reading them all would hold up the start of a run.
+	for y in range(0, image.get_height(), 5):
+		for x in range(0, image.get_width(), 5):
 			var c := image.get_pixel(x, y).srgb_to_linear()
 			total += c.r * 0.3 + c.g * 0.59 + c.b * 0.11
 	return total / (image.get_width() * image.get_height())

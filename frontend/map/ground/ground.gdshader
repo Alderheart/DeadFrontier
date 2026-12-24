@@ -11,15 +11,16 @@ render_mode cull_disabled;
 // Areas like parks carry a colour per vertex, which tints the texture.
 
 #include "res://map/ground/sunlit.gdshaderinc"
+#include "res://map/pixel_size.gdshaderinc"
 
-uniform sampler2D albedo_texture : source_color, filter_nearest, repeat_enable;
-uniform vec2 tile_size = vec2(5.0);
+uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform vec2 tile_size = vec2(4.84);
 // Where the first tile starts, and its number on the map (see Town._anchor_ground).
 uniform vec2 corner = vec2(0.0);
 uniform vec2 first_cell = vec2(0.0);
 // Tiles across and down in the texture, and pixels across one of them.
 uniform ivec2 tiles = ivec2(1);
-uniform float texture_pixels = 64.0;
+uniform float texture_pixels = 160.0;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform bool vertex_tint = false;
 // For roads and paths, whose colours need it (see sunlit.gdshaderinc).
@@ -29,7 +30,7 @@ uniform float average = 0.33;
 uniform bool ragged_edge = false;
 uniform float edge_width = 0.5;
 // Pixels from a tile's edge that are dithered with its neighbour.
-uniform float blend_pixels = 7.0;
+uniform float blend_pixels = 18.0;
 
 varying vec3 world_pos;
 
@@ -45,14 +46,19 @@ vec2 turn(vec2 f, vec2 cell) {
 	return f;
 }
 
-vec3 tile_colour(vec2 local, vec2 cell) {
+// Turns a direction as turn() does a place.
+vec2 turn_way(vec2 way, vec2 cell) {
+	return turn(way, cell) - turn(vec2(0.0), cell);
+}
+
+vec3 tile_colour(vec2 local, vec2 cell, vec2 along, vec2 down) {
 	vec2 name = mod(cell + first_cell, 1024.0);
 	vec2 f = turn(fract(local), name);
 	// Cubed, so the first tiles come up far more often than the last.
 	float pick = hash(name + 71.0);
 	int tile = int(pick * pick * pick * float(tiles.x * tiles.y));
 	vec2 slot = vec2(float(tile % tiles.x), float(tile / tiles.x));
-	return texture(albedo_texture, (slot + f) / vec2(tiles)).rgb;
+	return read_crisp(albedo_texture, (slot + f) / vec2(tiles), turn_way(along, name) / vec2(tiles), turn_way(down, name) / vec2(tiles)).rgb;
 }
 
 void vertex() {
@@ -78,12 +84,13 @@ void fragment() {
 		inside = to_edge.y;
 	}
 	vec2 pixel = mod(floor(at * texture_pixels), 512.0);
-	float pixel_noise = hash(pixel + 17.0);
+	// Mostly by tufts of a few pixels, or it would look like dust.
+	float pixel_noise = 0.7 * hash(floor(pixel / vec2(2.0, 4.0)) + 17.0) + 0.3 * hash(pixel + 17.0);
 	// Half the pixels at the edge come from the neighbour, none past blend_pixels.
 	bool from_other = pixel_noise < 0.5 * (1.0 - inside / blend_pixels);
 	vec2 use_cell = from_other ? other : cell;
-	vec2 local = texel - use_cell;
-	vec3 colour = tile_colour(local, use_cell);
+	vec2 local = crisp(at * texture_pixels) / texture_pixels - use_cell;
+	vec3 colour = tile_colour(local, use_cell, dFdx(at), dFdy(at));
 
 	if (vertex_tint) {
 		float light = dot(colour, vec3(0.3, 0.59, 0.11));
@@ -97,7 +104,8 @@ void fragment() {
 
 	if (ragged_edge) {
 		float from_side = (1.0 - abs(UV.x)) * UV.y;
-		if (from_side < edge_width * hash(pixel + 3.0)) {
+		// Clumps of a few pixels, or the edge would look like dust.
+		if (from_side < edge_width * (0.7 * hash(floor(pixel / 3.0) + 3.0) + 0.3 * hash(pixel + 3.0))) {
 			discard;
 		}
 	}
