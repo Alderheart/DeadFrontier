@@ -104,6 +104,8 @@ var frozen := false
 ## True once the player has seen it on screen or it has come after them. The minimap
 ## shows no others.
 var met := false
+## Whether no wall is between it and the player's eyes, whichever way they look. Kept up by Town.
+var in_sight := false
 ## Set these before adding the zombie to the scene.
 var kind := Kind.MALE
 ## Which of ZombieModel.WALKS it uses, for as long as it exists.

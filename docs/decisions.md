@@ -4,6 +4,14 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: The minimap turns as a finished picture
+
+Mark wanted the way the player looks at the top. Drawing the map anew at each angle would keep its pixels upright, but every edge would crawl whenever the player looks around, which in first person is always. So the map is still drawn with north up, in whole pixels, and only the finished picture is turned. The price is that its pixels stand at a slant.
+
+## 2026-12-24: Closed buildings are no longer dimmed
+
+A see-through layer over every building took half the light from its rooms until the player went in. That was for the view from above, where rooms lay open to the camera. At eye level it only made a room behind a window or a door change brightness as the player walked in, so Mark had it removed. It was taken out of the view from above as well, which nobody plays any more. Light from windows and lamps is a separate matter, for later.
+
 ## 2026-12-24: Zombies see ahead of them, not all around
 
 They noticed the player from 6 to 14 m in every direction, which suited a view from above. At eye level it meant that nobody could sneak up on one, and that they missed a player standing in plain view a little farther off. Mark agreed to change both.
@@ -11,10 +19,6 @@ They noticed the player from 6 to 14 m in every direction, which suited a view f
 Each type now has a field of view of 130 degrees and sees about 1.6 times as far. A standard zombie then watches about as much ground as before, so the streets are about as dangerous. Muscular ones and crawlers gained less, because Mark's rule is that a gunshot carries farther than sight, and the quietest guns are heard at 18 m.
 
 Idle zombies used to drift round all the time. Nobody can sneak up on something that keeps spinning, so they now stand still and turn now and then.
-
-## 2026-12-24: Closed buildings are no longer dimmed
-
-A see-through layer over every building took half the light from its rooms until the player went in. That was for the view from above, where rooms lay open to the camera. At eye level it only made a room behind a window or a door change brightness as the player walked in, so Mark had it removed. It was taken out of the view from above as well, which nobody plays any more. Light from windows and lamps is a separate matter, for later.
 
 ## 2026-12-24: The admin site draws the models itself, from what each build writes
 

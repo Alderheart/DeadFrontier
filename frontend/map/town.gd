@@ -633,7 +633,8 @@ func _physics_process(delta: float) -> void:
 		for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
 			# The insides of closed buildings can be seen, but not who is in them.
 			zombie.visible = shows(zombie.global_position)
-			if zombie.visible and not zombie.met and _in_view(zombie):
+			zombie.in_sight = zombie.visible and _in_sight(zombie)
+			if zombie.in_sight and not zombie.met and _on_screen(zombie):
 				zombie.meet()
 			# Zombies left behind wait where they are until their chunk is back.
 			zombie.frozen = not is_built(zombie.global_position)
@@ -643,14 +644,19 @@ func _physics_process(delta: float) -> void:
 			corpse.visible = shows(corpse.global_position)
 
 
-## True when a zombie is on screen, and not behind a wall or lost in the haze.
-func _in_view(zombie: Zombie) -> bool:
+func _on_screen(zombie: Zombie) -> bool:
 	var camera := get_viewport().get_camera_3d()
-	var middle := zombie.global_position + Vector3.UP
-	if camera == null or not camera.is_position_in_frustum(middle):
-		return false
+	return camera != null and camera.is_position_in_frustum(zombie.global_position + Vector3.UP)
+
+
+## True when a zombie is not behind a wall or lost in the haze. It can be behind the player's back.
+func _in_sight(zombie: Zombie) -> bool:
 	if not first_person:
 		return true
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return false
+	var middle := zombie.global_position + Vector3.UP
 	if camera.global_position.distance_to(middle) > FirstPerson.HAZE_TO * 0.7:
 		return false
 	var query := PhysicsRayQueryParameters3D.create(camera.global_position, middle, Zombie.WALL_MASK)
