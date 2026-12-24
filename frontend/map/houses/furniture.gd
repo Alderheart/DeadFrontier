@@ -19,8 +19,8 @@ extends RefCounted
 ## gets the kind of room, puts its solid parts in with _put() and returns its pieces, or
 ## none when it does not fit.
 
-## World units per unit of the models. Mark found them 10% too small.
-const SIZE := 1.1
+## World units per unit of the models. Mark found them 10% too small, twice.
+const SIZE := 1.21
 const RUG_PICTURE := preload("res://map/houses/rugs.png")
 ## How far a painting hangs off the middle of its wall, in world units.
 const PAINTING_OFF := MapChunk.WALL_THICKNESS / 2.0 + 0.02

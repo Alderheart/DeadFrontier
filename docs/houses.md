@@ -88,7 +88,7 @@ Rooms not named here stay empty for now.
 - **Extras:** padded or wooden stools in most kinds of room, bookshelves in offices, bedrooms and living and family rooms, an armchair in some of these, and sometimes a desk in a bedroom.
 - **Rugs:** three flat pictures, Persian, braided and round, or striped. They lie in most bedrooms and living and family rooms, in front of the couch, across the foot of a double bed or beside a single one. Nothing has to make way for them, and people walk over them.
 
-All furniture is drawn 10% bigger than it was modelled. `SIZE` in `furniture.gd` changes all of it at once.
+All furniture is drawn 21% bigger than it was modelled, which is 10% twice. `SIZE` in `furniture.gd` changes all of it at once.
 
 Doorways stay clear, and nothing is placed that would cut off a part of the room. If the best arrangement does not fit, smaller ones are tried. The arrangements are in `map/houses/furniture.gd`.
 
