@@ -189,6 +189,7 @@ Mark tuned these by eye. Do not change them as a side effect.
 Made while building, and mentioned to Mark, who has not ruled on them:
 
 - First person is picked in the settings under View, or with V on a keyboard, and each device remembers it. The right thumb looks around and a button fires, in either touch style. Shots go up and down with the crosshair, and with thumbs they snap to a zombie 3.5 degrees beside it. The player can turn all through a swing there, because a view that locks up feels broken. Haze hides everything past 62 m, where the built streets end. Cars, and friends watched after dying, are still seen from above.
+- Buildings are siding, brick, stucco or concrete blocks outside, by their kind and place, and one color of paint with baseboards inside. Kitchens and foyers have tiles or boards, bathrooms small tiles, and bedrooms carpet or boards.
 - Changes on the admin site count once they are saved, and for each player from their next run. Only Mark can sign in.
 - Zombies that hear a shot walk to where it was fired, and chase only once they see the player. Sound goes through walls.
 - Once a zombie is chasing, it never gives up.

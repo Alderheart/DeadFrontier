@@ -217,8 +217,13 @@ func _add_building(world: WorldMap, id: int) -> void:
 ## leaves the rest for the next job.
 func _add_walls(world: WorldMap, id: int, level: int, from: int) -> void:
 	var walls := world.walls_on(id, level)
+	var outside := WallFinishes.outside_of(world, id)
+	_walls.color = WallFinishes.paint_of(world._place_seed(id))
 	for wall in walls.slice(from, from + WALLS_AT_ONCE):
+		var start := _walls.vertices.size()
 		_add_wall(wall, id, level)
+		if wall.has("miters"): # an outer one
+			WallFinishes.finish(_walls, start, WallFinishes.way_out(wall.a, wall.b, world.buildings[id]), outside)
 	if from + WALLS_AT_ONCE < walls.size():
 		_jobs.push_front(_add_walls.bind(world, id, level, from + WALLS_AT_ONCE))
 
@@ -226,10 +231,14 @@ func _add_walls(world: WorldMap, id: int, level: int, from: int) -> void:
 ## The outside of a floor nobody can get to. Only drawn: there is nothing up
 ## there to stop.
 func _add_shell(world: WorldMap, id: int, level: int) -> void:
+	var outside := WallFinishes.outside_of(world, id)
+	_walls.color = WallFinishes.paint_of(world._place_seed(id))
 	for wall in world.shell_on(id, level):
+		var start := _walls.vertices.size()
 		for piece in wall_pieces(wall):
 			_walls.add_block(_drawn_corners(wall, piece), _wall_foot(level), level * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT, Vector2(level, id), Vector2.ZERO,
 					piece.get("first", false), piece.get("last", false))
+		WallFinishes.finish(_walls, start, WallFinishes.way_out(wall.a, wall.b, world.buildings[id]), outside)
 
 
 ## One floor's windows. Only drawn: the walls behind them are whole.
@@ -310,6 +319,9 @@ func _add_body(body_name: String, layer: int) -> StaticBody3D:
 func _add_wall(wall: Dictionary, id: int, level: int) -> void:
 	var base := level * HousePlan.FLOOR_HEIGHT
 	var foot := _wall_foot(level)
+	if level > 0 and not wall.has("miters"):
+		# An inner one would show as a beam below the ceiling of the room under it.
+		foot = (level - 1) * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT - 0.005
 	for piece in wall_pieces(wall):
 		var p: Vector2 = piece.a
 		var q: Vector2 = piece.b
