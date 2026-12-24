@@ -16,7 +16,8 @@ const STATS = [
   { id: 'attack_interval', label: 'Attack time', unit: 's', min: 0.1, max: 5, step: 0.05, help: 'One whole attack: a bit under half of it is the wind-up, then the strike and getting back up. Lower is faster and harder to interrupt.' },
   { id: 'stagger', label: 'Stagger', unit: 's', min: 0, max: 3, step: 0.05, help: 'How long a hit staggers the player, who can not attack or sprint meanwhile. More also pushes harder.' },
   { id: 'attack_range', label: 'Reach', unit: 'm', min: 1, max: 5, step: 0.05, help: 'How close it must be to attack, from middle to middle. It steps in a little as it strikes.' },
-  { id: 'notice_range', label: 'Detection radius', unit: 'm', min: 0, max: 50, step: 0.5, help: 'How far off it sees the player. Walls block it.' },
+  { id: 'notice_range', label: 'Detection radius', unit: 'm', min: 0, max: 50, step: 0.5, help: 'How far ahead it sees the player. Walls block it.' },
+  { id: 'view_angle', label: 'Field of view', unit: '°', min: 0, max: 360, step: 5, help: 'How wide it sees, from its far left to its far right. It does not notice a player outside this until they touch. At 360 it sees all around.' },
   { id: 'reaction_time', label: 'Reaction time', unit: 's', min: 0, max: 5, step: 0.05, help: 'How long it stands still after noticing something.' },
   { id: 'share', label: 'How common', min: 0, max: 10, step: 0.1, help: 'Next to the other types. At 0 it never turns up.' },
 ];

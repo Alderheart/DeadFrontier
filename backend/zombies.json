@@ -11,7 +11,8 @@
     "attack_interval": 1.2,
     "stagger": 0.5,
     "attack_range": 1.45,
-    "notice_range": 7.5,
+    "notice_range": 12,
+    "view_angle": 130,
     "reaction_time": 0.4,
     "share": 4
   },
@@ -27,7 +28,8 @@
     "attack_interval": 0.9,
     "stagger": 0.4,
     "attack_range": 1.45,
-    "notice_range": 8,
+    "notice_range": 12.5,
+    "view_angle": 130,
     "reaction_time": 0.4,
     "share": 4
   },
@@ -43,7 +45,8 @@
     "attack_interval": 1.9,
     "stagger": 0.8,
     "attack_range": 1.45,
-    "notice_range": 6.5,
+    "notice_range": 10.5,
+    "view_angle": 130,
     "reaction_time": 0.4,
     "share": 1
   },
@@ -59,7 +62,8 @@
     "attack_interval": 1.5,
     "stagger": 0.65,
     "attack_range": 1.45,
-    "notice_range": 7,
+    "notice_range": 11,
+    "view_angle": 130,
     "reaction_time": 0.4,
     "share": 1
   },
@@ -75,7 +79,8 @@
     "attack_interval": 1.1,
     "stagger": 1,
     "attack_range": 1.45,
-    "notice_range": 11,
+    "notice_range": 16,
+    "view_angle": 130,
     "reaction_time": 0.4,
     "share": 0.2
   },
@@ -91,7 +96,8 @@
     "attack_interval": 0.95,
     "stagger": 0.85,
     "attack_range": 1.45,
-    "notice_range": 11.5,
+    "notice_range": 16.5,
+    "view_angle": 130,
     "reaction_time": 0.4,
     "share": 0.2
   },
@@ -107,7 +113,8 @@
     "attack_interval": 1,
     "stagger": 0.5,
     "attack_range": 1.45,
-    "notice_range": 14,
+    "notice_range": 17.5,
+    "view_angle": 130,
     "reaction_time": 0.3,
     "share": 0.5
   }
