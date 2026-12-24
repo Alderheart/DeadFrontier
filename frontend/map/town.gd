@@ -345,8 +345,8 @@ func build_around(point: Vector2) -> void:
 	await settle(point)
 
 
-## Draws a speck with every material the map has, hidden under the ground at a point the
-## camera sees. A browser prepares a material when it is first drawn, which can hold
+## Draws a speck with every material the map has, hidden under the ground. A
+## browser prepares a material when it is first drawn, which can hold
 ## up the game for half a second, so this gets it over with before play starts.
 func warm_up(point: Vector3) -> void:
 	StreetObjects.load_parts()
@@ -358,11 +358,13 @@ func warm_up(point: Vector3) -> void:
 	builder.add_triangle(Vector3.ZERO, Vector3(0.05, 0, 0), Vector3(0, 0, 0.05), Vector3.UP, Vector2.ZERO, Vector2.ZERO)
 	var speck := builder.commit()
 	var all: Array = _materials.values()
-	all.append_array([_furniture[0].material_override, _rugs[0].material_override])
+	all.append_array([_furniture[0].material_override, _rugs[0].material_override, MapChunk.painted()])
 	for material: Material in all:
 		var drawn := MeshInstance3D.new()
 		drawn.mesh = speck
 		drawn.material_override = material
+		# Drawn even where the camera does not look, as in first person.
+		drawn.extra_cull_margin = WarmUp.EVERYWHERE
 		specks.add_child(drawn)
 	add_child(specks)
 	for i in 3:

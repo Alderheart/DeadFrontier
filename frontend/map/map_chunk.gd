@@ -38,6 +38,8 @@ const CEILING_COLOR := Color(0.72, 0.7, 0.66)
 ## The name and group of a chunk's ceilings, which Town shows only in first person.
 const CEILINGS := "Ceilings"
 
+static var _painted: StandardMaterial3D
+
 var chunk: Vector2i
 var nav_region := RID()
 var nav_polygon: NavigationPolygon
@@ -671,9 +673,7 @@ func _add_fences(world: WorldMap) -> void:
 			shape.position = Vector3(centre.x, height / 2.0, centre.y)
 			shape.rotation.y = -(b - a).angle()
 			body.add_child(shape)
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	_add_mesh("Fences", boxes.commit(), material, true)
+	_add_mesh("Fences", boxes.commit(), painted(), true)
 
 
 static func _add_strip(builder: MeshBuilder, points: PackedVector2Array, half_width: float, height: float) -> void:
@@ -706,9 +706,15 @@ func _add_crates(world: WorldMap) -> void:
 		shape.shape = box
 		shape.position = Vector3(middle.x, height / 2.0, middle.y)
 		body.add_child(shape)
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	_add_mesh("Crates", boxes.commit(), material, true)
+	_add_mesh("Crates", boxes.commit(), painted(), true)
+
+
+## The material of plain boxes, which bring their own colors.
+static func painted() -> StandardMaterial3D:
+	if not _painted:
+		_painted = StandardMaterial3D.new()
+		_painted.vertex_color_use_as_albedo = true
+	return _painted
 
 
 static func _nav_places() -> Array[Vector2i]:
