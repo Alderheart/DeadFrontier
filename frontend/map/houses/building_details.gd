@@ -1,0 +1,69 @@
+class_name BuildingDetails
+## What is known about single buildings better than the map knows it, as picked in the
+## admin menu (BuildingPage) and kept by the backend (its buildings.js). They come with
+## each map tile, as { "c": [lon, lat], "type", "material" } with only what was picked.
+##
+## To add a detail, put it in FIELDS and in the backend's, and read it where it counts:
+## from WorldMap.facts_of() if walls depend on it, or else from WorldMap.saved_details().
+
+## What a building can be -> what the map would call that, which decides everything that
+## follows from it: rooms, windows, roof, garage and yard.
+const TYPES := {
+	"house": { "name": "House", "class": "house", "subtype": "residential" },
+	"apartments": { "name": "Apartments", "class": "apartments", "subtype": "residential" },
+	"shop": { "name": "Shop", "class": "retail", "subtype": "commercial" },
+	"office": { "name": "Offices", "class": "office", "subtype": "commercial" },
+	"school": { "name": "School", "class": "school", "subtype": "education" },
+	"church": { "name": "Church", "class": "church", "subtype": "religious" },
+	"warehouse": { "name": "Warehouse", "class": "warehouse", "subtype": "industrial" },
+	"hospital": { "name": "Hospital", "class": "hospital", "subtype": "medical", "medical": "hospital" },
+	"clinic": { "name": "Clinic", "class": "clinic", "subtype": "medical", "medical": "clinic" },
+	"garage": { "name": "Garage", "class": "garage", "subtype": "outbuilding" },
+	"shed": { "name": "Shed", "class": "shed", "subtype": "outbuilding" },
+}
+## The type for each layout of WorldMap.kind_of().
+const TYPE_OF_KIND := { "house": "house", "flats": "apartments", "shop": "shop", "offices": "office", "school": "school", "church": "church", "depot": "warehouse" }
+## What a building can be made of outside -> its WallFinishes.Kind.
+const MATERIALS := {
+	"siding": { "name": "Siding", "kind": WallFinishes.Kind.SIDING },
+	"brick": { "name": "Brick", "kind": WallFinishes.Kind.BRICK },
+	"stucco": { "name": "Stucco", "kind": WallFinishes.Kind.STUCCO },
+	"blocks": { "name": "Blocks", "kind": WallFinishes.Kind.BLOCKS },
+}
+## What the map calls a facade -> the closest of those. Glass has none.
+const MATERIAL_OF_FACADE := {
+	"brick": "brick", "wood": "siding", "timber_framing": "siding", "plastic": "siding", "metal": "siding",
+	"plaster": "stucco", "clay": "stucco", "concrete": "blocks", "cement_block": "blocks", "stone": "blocks",
+}
+## Every detail, in the order of the admin menu -> what it can be, and whether walls depend on it. Those that do are the
+## same for everyone in a game, and show only in the next one.
+const FIELDS := {
+	"material": { "values": MATERIALS, "shapes": false },
+	"type": { "values": TYPES, "shapes": true },
+}
+
+
+## What a building is now, by the map or by what was picked.
+static func type_of(world: WorldMap, id: int) -> String:
+	var facts := world.facts_of(id)
+	if not facts.type.is_empty():
+		return facts.type
+	if not facts.medical.is_empty():
+		return facts.medical
+	var kind := world.kind_of(id)
+	return TYPE_OF_KIND.get(kind, "garage" if world.garages.has(id) else "shed")
+
+
+## What it is made of outside, by what was picked, the map, or else its type and place.
+static func material_of(world: WorldMap, id: int) -> String:
+	var kind: WallFinishes.Kind = WallFinishes.outside_of(world, id).kind
+	return MATERIALS.keys().filter(func(material: String) -> bool: return MATERIALS[material].kind == kind)[0]
+
+
+## A row of the backend's with only the details this build knows, or nothing.
+static func read(row: Variant) -> Dictionary:
+	var details := {}
+	for field: String in FIELDS:
+		if row is Dictionary and row.get(field) is String and FIELDS[field].values.has(row[field]):
+			details[field] = row[field]
+	return details

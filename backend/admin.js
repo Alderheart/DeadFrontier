@@ -5,6 +5,9 @@
 //   GET /api/variations          -> { variations } (variations.js)
 //   PUT /api/variations/{id}     <- { thing, name, options, colors, size }, answered like GET
 //   DELETE /api/variations/{id}  answered like GET
+//   GET /api/keys     -> { devices } (keys.js)
+//   POST /api/keys    -> { devices, link }, which lets the device that opens it change buildings
+//   DELETE /api/keys  takes that back from every device, answered like GET
 //   GET /library/{file}          the game's models (frontend/tools/export_library.gd)
 //   GET /icons/{weapon or gear id}.png
 //   GET /zombies/{type id}.png   frames of it walking (frontend/tools/draw_zombies.gd)
@@ -26,6 +29,7 @@ const FILES = {
   '/admin.css': ['admin.css', 'text/css; charset=utf-8'],
   '/departure-mono.woff2': ['departure-mono.woff2', 'font/woff2'],
   '/admin.js': ['admin.js', 'text/javascript; charset=utf-8'],
+  '/buildings.js': ['buildings.js', 'text/javascript; charset=utf-8'],
   '/models.js': ['models.js', 'text/javascript; charset=utf-8'],
   '/model_viewer.js': ['model_viewer.js', 'text/javascript; charset=utf-8'],
 };
@@ -36,6 +40,8 @@ const ZOMBIE_FOLDERS = [path.join(__dirname, 'admin/zombies')];
 // whatever we say. So the page, which it leaves alone, asks for them by an address
 // that changes with them: VERSION in index.html stands for this.
 const VERSION = versionOf(path.join(__dirname, 'admin'), ...ICON_FOLDERS, ...LIBRARY_FOLDERS);
+// Where the game is, for links into it.
+const GAME_URL = process.env.GAME_URL || 'https://zombies.foxxed.dev';
 const LIBRARY_TYPES = { json: 'application/json', bin: 'application/octet-stream', png: 'image/png' };
 const HEADERS = {
   'Cache-Control': 'no-cache',
@@ -68,7 +74,7 @@ function find(folders, name) {
 }
 
 // `readJson` is server.js's.
-function createAdmin(tuning, variations, readJson) {
+function createAdmin(tuning, variations, keys, readJson) {
   return http.createServer(async (request, response) => {
     try {
       const { pathname } = new URL(request.url, 'http://localhost');
@@ -97,6 +103,18 @@ function createAdmin(tuning, variations, readJson) {
         // One that is gone already is as good as deleted.
         variations.remove(variation);
         return sendJson(response, 200, { variations: variations.all() });
+      }
+      if (pathname === '/api/keys') {
+        // Another website could make a browser send a POST here without asking first,
+        // but not one that says it holds JSON.
+        const isOurs = request.headers['content-type'] === 'application/json';
+        // After the #, so that the key is never sent to a server or kept in its logs.
+        if (request.method === 'POST' && isOurs) {
+          const link = `${GAME_URL}/#admin=${keys.make()}`;
+          return sendJson(response, 200, { devices: keys.count(), link });
+        }
+        if (request.method === 'DELETE') keys.forgetAll();
+        if (request.method !== 'POST') return sendJson(response, 200, { devices: keys.count() });
       }
       if (request.method !== 'GET' && request.method !== 'HEAD') return sendJson(response, 405, { error: 'not allowed' });
       if (pathname === '/api/stats') return sendJson(response, 200, tuning.overview());

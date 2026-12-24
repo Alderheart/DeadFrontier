@@ -12,9 +12,12 @@
 //   POST /api/games                  <- { lat, lon, after?, ended? } -> { id, seed, lat, lon, age, same_map } (games.js)
 //   GET /api/games/{id}              -> { id, seed, lat, lon, age }, to join it
 //   GET /api/games/{id}/newest       -> the same, of the game its players went on to
-//   GET /api/games/{id}/tiles/14/{x}/{y}.json -> { tile, entrances, overture, canopy, medical }
+//   GET /api/games/{id}/tiles/14/{x}/{y}.json -> { tile, entrances, overture, canopy, medical, building_shapes, building_details }
 //       the hash of each part of a tile, the same for everyone in the game
+//       building_details is the newest, even in a game under way (buildings.js)
 //   WebSocket /api/games/{id}/play   -> the game's own server (rooms.js)
+//   PUT /api/buildings               <- { at: [lon, lat], change: { type, material } } -> { building } (buildings.js)
+//       what Mark knows better than the map, from the game's admin menu. Needs a key (keys.js)
 //   GET /api/map/{hash}              -> such a part, as the routes below give it
 //
 // The game gets its map through those. The rest are where the parts come from, and
@@ -25,7 +28,7 @@
 //   GET /api/entrances/14/{x}/{y}.json -> { available, points: [[lat, lon, kind]] }
 //     (marked doors, plus single trees with kind "tree")
 //       doors marked in OpenStreetMap inside a tile, from Overpass
-//   GET /api/overture/14/{x}/{y}.json -> { available, buildings, fences, places, street }
+//   GET /api/overture/14/{x}/{y}.json -> { available, buildings, fences, places, street, facades }
 //     building types, heights and floors, fences, businesses and street objects
 //     (traffic lights, stop signs, crossings...) from Overture
 //   GET /api/medical/14/{x}/{y}.json -> { available, places: [{ c: [lon, lat], kind, type, n }] }
@@ -55,6 +58,8 @@ const { Tuning } = require('./tuning');
 const { Variations } = require('./variations');
 const { createAdmin } = require('./admin');
 const { Games } = require('./games');
+const { Buildings, Refused } = require('./buildings');
+const { Keys } = require('./keys');
 const { Rooms, refuse } = require('./rooms');
 const { vitals, readValues } = require('./vitals');
 
@@ -87,10 +92,13 @@ const variations = new Variations(store);
 const overture = new Overture(store, CACHE);
 // tileBounds is a function declaration below, so it is ready here.
 const canopy = new Canopy(store, tileBounds);
+const buildings = new Buildings(store);
+const keys = new Keys(store);
 const games = new Games(store, {
   tile,
-  extras: { entrances, overture: async (x, y) => overture.tile(x, y), canopy: (x, y) => canopy.tile(x, y), medical: async (x, y) => medicalTile(x, y) },
-});
+  extras: { entrances, overture: async (x, y) => overture.tile(x, y), canopy: (x, y) => canopy.tile(x, y), medical: async (x, y) => medicalTile(x, y), building_shapes: async (x, y) => buildings.shapes(x, y) },
+  live: { building_details: (x, y) => buildings.tile(x, y) },
+}, { hasChanged: (game) => buildings.changedShapeSince(game) });
 // The program that runs one game. Found by the path this was started with, which on the
 // VPS goes through a link to the live build, so that new games run the newest one.
 const GAME_SERVER = process.env.GAME_SERVER
@@ -351,6 +359,18 @@ async function game(request, response, rest) {
   return parts ? sendJson(response, 200, parts) : sendJson(response, 502, { error: 'map data unavailable' });
 }
 
+// Changes what is known about one building.
+async function building(request, response) {
+  const [, key] = (request.headers.authorization || '').match(/^Bearer (\S+)$/) || [];
+  if (!keys.fits(key)) return sendJson(response, 403, { error: 'this device may not change buildings' });
+  try {
+    return sendJson(response, 200, { building: buildings.change(await readJson(request)) });
+  } catch (error) {
+    if (!(error instanceof Refused)) throw error;
+    return sendJson(response, 400, { error: error.message });
+  }
+}
+
 const server = http.createServer(async (request, response) => {
   try {
     const url = new URL(request.url, 'http://localhost');
@@ -358,6 +378,7 @@ const server = http.createServer(async (request, response) => {
     if (who && ['GET', 'HEAD', 'PUT'].includes(request.method)) return await player(request, response, who[1]);
     const shared = url.pathname.match(/^\/api\/games(\/.*)?$/);
     if (shared) return await game(request, response, shared[1]);
+    if (url.pathname === '/api/buildings' && request.method === 'PUT') return await building(request, response);
     if (request.method !== 'GET' && request.method !== 'HEAD') return sendJson(response, 405, { error: 'GET only' });
     if (url.pathname === '/api/health') return sendJson(response, 200, { ok: true });
     if (url.pathname === '/api/guns') return sendJson(response, 200, { guns: tuning.all('guns') });
@@ -453,10 +474,10 @@ server.on('upgrade', (request, socket, head) => {
 
 server.listen(PORT, HOST, () => {
   console.log(`Dead Frontier backend on http://${HOST}:${PORT}`);
-  overture.addMissingStreet();
+  overture.addMissing();
 });
 
-const admin = createAdmin(tuning, variations, readJson);
+const admin = createAdmin(tuning, variations, keys, readJson);
 // The game must keep running without the admin site, such as when its port is taken.
 admin.on('error', (error) => console.error('The admin site is not running:', error.message));
 admin.listen(ADMIN_PORT, HOST, () => console.log(`Admin site on http://${HOST}:${ADMIN_PORT}`));

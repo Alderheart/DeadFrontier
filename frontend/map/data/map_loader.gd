@@ -9,7 +9,8 @@ extends Node
 ## brings extras: "entrances", the doors and trees OpenStreetMap marks on it as
 ## [lat, lon, kind], "overture", building types, fences and businesses, and
 ## "canopy", how much of it is under trees, and "medical", the buildings that are
-## hospitals and clinics.
+## hospitals and clinics, and "building_shapes" and "building_details", what was picked
+## for single buildings (see BuildingDetails).
 
 signal tile_loaded(at: Vector2i, bytes: PackedByteArray, ok: bool, extras: Dictionary)
 

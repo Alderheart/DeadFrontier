@@ -23,7 +23,7 @@ func _run() -> void:
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_holds_steady", "test_sights", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
-			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
+			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_building_page",
 			"test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs"]:
 		if only.is_empty() or only.has(test):
@@ -1794,6 +1794,104 @@ func test_medical() -> void:
 	check(world.is_house(homes[3]) and world.facts_of(homes[3]).medical.is_empty(), "the house beside them stays a house")
 
 
+func test_building_details() -> void:
+	print("What is picked for a building counts instead of the map")
+	var script := FileAccess.get_file_as_string("res://../backend/buildings.js")
+	for field: String in BuildingDetails.FIELDS:
+		var line := script.get_slice("\n  %s: { values: [" % field, 1)
+		var values := Array(line.get_slice("]", 0).replace("'", "").split(", "))
+		check(values == BuildingDetails.FIELDS[field].values.keys(), "the backend knows the same values of %s" % field)
+		check(line.get_slice("shapes: ", 1).begins_with(str(BuildingDetails.FIELDS[field].shapes)), "and whether walls depend on it")
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
+	var plain := await fixture_world()
+	var homes: Array = range(plain.buildings.size()).filter(func(id: int) -> bool: return plain.is_house(id)).slice(0, 5)
+	var bent := range(plain.buildings.size()).filter(func(id: int) -> bool: return not Geometry2D.is_point_in_polygon(WorldMap._middle(plain.buildings[id]), plain.buildings[id]))
+	check(not bent.is_empty() and range(plain.buildings.size()).all(func(id: int) -> bool:
+		return Geometry2D.is_point_in_polygon(plain._lon_lat(plain.place_of(id)), plain.buildings[id])), "a building is named by a point inside it, even if its middle is not (%d)" % bent.size())
+	var shapes := { "available": true, "buildings": [{ "c": plain.place_of(homes[0]), "type": "church" }, { "c": plain.place_of(homes[4]), "type": "castle" }] }
+	var details := { "available": true, "buildings": [{ "c": plain.place_of(homes[0]), "type": "church", "material": "blocks" },
+			{ "c": plain.place_of(homes[1]), "material": "stucco" }, { "c": plain.place_of(homes[2]), "type": "school" }] }
+	var overture := { "available": true, "buildings": [{ "c": plain.place_of(homes[0]), "cl": "detached", "st": "residential", "o": true }],
+			"facades": [{ "c": plain.place_of(homes[1]), "mt": "brick" }, { "c": plain.place_of(homes[3]), "mt": "timber_framing" }] }
+	var world := WorldMap.new(40.7945, -80.1365)
+	await world.add_tile(Vector2i(4544, 6155), tile, null, [], overture, {}, {}, { "building_shapes": shapes, "building_details": details })
+	world.fixed = true
+	check(world.kind_of(homes[0]) == "church" and world.plan_of(homes[0]) != null and BuildingDetails.type_of(world, homes[0]) == "church", "a house made a church is laid out as one")
+	check(world.facts_of(homes[0]).map_says == "detached", "what the map calls it is still known")
+	check(BuildingDetails.material_of(world, homes[0]) == "blocks", "it has the walls picked for it")
+	check(world.facts_of(homes[1]).facade == "brick" and BuildingDetails.material_of(world, homes[1]) == "stucco", "also where the map says otherwise")
+	check(BuildingDetails.material_of(world, homes[3]) == "siding", "the map's material counts where nothing was picked")
+	check(world.is_house(homes[2]) and world.awaits_rebuild(homes[2]) and not world.awaits_rebuild(homes[0]), "a type saved during a game waits for the next one")
+	check(world.is_house(homes[4]) and not world.awaits_rebuild(homes[4]), "a type this build does not know is left alone")
+	for type: String in BuildingDetails.TYPES:
+		var one := WorldMap.new(40.7945, -80.1365)
+		one._add_building(PackedVector2Array([Vector2(0, 0), Vector2(30, 0), Vector2(30, 24), Vector2(0, 24)]))
+		one._file_details({ "buildings": [{ "c": one.place_of(0), "type": type }] }, one._chunk_shapes)
+		one.fixed = true
+		check(BuildingDetails.type_of(one, 0) == type, "%s is what it was made" % type)
+		var kind := one.kind_of(0)
+		check((BuildingDetails.TYPE_OF_KIND.get(kind) == type) or kind == HouseRules.KIND_OF_USE.medical and type in ["hospital", "clinic"] or kind.is_empty() and type in ["garage", "shed"], "and laid out as that (%s)" % kind)
+
+
+func test_building_page() -> void:
+	print("The admin menu changes the building the player is in")
+	var world := await fixture_world()
+	var game := await new_game(7, world)
+	game._clear_zombies()
+	var town: Town = game.town
+	var admin: AdminMenu = game.admin
+	var page := admin.building
+	game.settings.open()
+	game.settings.show_admin(true)
+	admin.show_category("Building")
+	check(page.building < 0 and not page._picks.visible and page._title.text.begins_with("Go into a building"), "outdoors it asks to go into one")
+	game.settings.close()
+	var here := Vector2(game.player.global_position.x, game.player.global_position.z)
+	var home := -1
+	for id in world.buildings_near(Rect2(here, Vector2.ZERO).grow(60.0)):
+		if world.is_house(id) and world.plan_of(id) and town.chunks.has(world.owners[id]) and (home < 0 or world.bounds[id].get_center().distance_to(here) < world.bounds[home].get_center().distance_to(here)):
+			home = id
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	game.player.global_position = town.point_inside(rng, home)
+	await frames(3)
+	game.settings.open()
+	game.settings.show_admin(true)
+	check(page.building == home and page._picks.visible, "indoors it is about that building")
+	var pressed := func(field: String) -> Array: return page.buttons[field].keys().filter(func(value: String) -> bool: return page.buttons[field][value].button_pressed)
+	var was := BuildingDetails.material_of(world, home)
+	check(pressed.call("type") == ["house"] and pressed.call("material") == [was], "with what it is now picked")
+	check(not page.rebuild_button.visible and not page.back_buttons.type.visible, "and nothing to undo")
+	await page.change("material", "blocks")
+	check(admin._status.text.contains("online") and pressed.call("material") == [was], "without a backend nothing is saved, and it says so")
+
+	var chunk: MapChunk = town.chunks[world.owners[home]]
+	var of_blocks := func() -> int:
+		var arrays := chunk._drawn_walls.mesh.surface_get_arrays(0)
+		var count := 0
+		for i: int in arrays[Mesh.ARRAY_VERTEX].size():
+			count += int(roundi(arrays[Mesh.ARRAY_TEX_UV][i].y) == home and roundi(arrays[Mesh.ARRAY_TEX_UV2][i].y) == WallFinishes.Kind.BLOCKS)
+		return count
+	var before: int = chunk._drawn_walls.mesh.surface_get_array_len(0)
+	var solid := chunk.find_children("*", "CollisionShape3D", true, false).size()
+	check(of_blocks.call() == 0, "it is not of blocks")
+	world.save_details(home, { "material": "blocks", "type": "shop" })
+	await town.repaint(home)
+	page.refresh()
+	check(of_blocks.call() > 0 and chunk._drawn_walls.mesh.surface_get_array_len(0) == before, "once picked, the same walls are of blocks, while the game is paused")
+	check(chunk.find_children("*", "CollisionShape3D", true, false).size() == solid, "nothing solid is added")
+	check(world.is_house(home) and pressed.call("type") == ["shop"] and page.rebuild_button.visible, "a new type waits for a rebuild")
+	check(page.back_buttons.type.visible and page.back_buttons.material.visible, "and both can go back to the default")
+	var asked := []
+	page.rebuild_wanted.disconnect(admin.go_to.emit)
+	page.rebuild_wanted.connect(func(lat: float, lon: float, _place: String) -> void: asked.append(world.from_lat_lon(lat, lon)))
+	page.rebuild_button.pressed.emit()
+	check(asked.size() == 1 and world.building_at(asked[0]) == home, "which starts a run at the building")
+	game.settings.close()
+	game.free()
+
+
 func test_street_objects() -> void:
 	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
 	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
@@ -3112,7 +3210,7 @@ func test_admin_menu() -> void:
 	check(asked == [Vector2(41.5, -80.25)], "Go sends the player there")
 	settings.close()
 	check(not admin.is_visible_in_tree() and not paused, "closing it unpauses")
-	check(admin.category_buttons.size() == 6, "it has its categories")
+	check(admin.category_buttons.size() == 7, "it has its categories")
 	for title: String in admin.category_buttons:
 		admin.category_buttons[title].pressed.emit()
 		check(admin._pages.keys().all(func(p: String) -> bool: return admin._pages[p].visible == (p == title)), "%s shows its own rows only" % title)

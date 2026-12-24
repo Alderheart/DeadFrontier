@@ -9,8 +9,9 @@
 // Anywhere else, the first request for a tile starts a fetch of the 4 x 4
 // tiles around it in the background; until then the game does without.
 //
-// Street objects came later than the rest. Areas stored without them keep
-// working, and get them added in the background, one area at a time.
+// Street objects and facades (what a few buildings are made of outside) came
+// later than the rest. Areas stored without them keep working, and get them
+// added in the background, one area at a time. EXTRAS lists them.
 //
 // Overture data is (c) Overture Maps Foundation and its contributors. It mixes
 // ODbL (OpenStreetMap) with CDLA-Permissive and public domain sources.
@@ -28,8 +29,12 @@ const DUCKDB = process.env.DUCKDB || path.join(process.env.HOME || '/home/ubuntu
 const BLOCK = 4;
 const FENCE_CLASSES = ['fence', 'wall', 'hedge'];
 const STREET_CLASSES = ['traffic_signals', 'stop', 'crossing', 'street_lamp', 'bus_stop', 'fire_hydrant', 'bench', 'post_box'];
-// The name street objects go by in the store's list of what each area has.
-const STREET = 'street';
+// What was added since the first areas were stored: by the name it goes by in the
+// store's list of what each area has, the kind of its rows and how to get them.
+const EXTRAS = {
+  street: { kind: 's', select: streetSelect },
+  facades: { kind: 'm', select: facadeSelect },
+};
 const RETRY_MS = 30 * 60 * 1000;
 
 function tileOf(lon, lat) {
@@ -74,7 +79,17 @@ function streetSelect(release, area) {
       AND NOT (class = 'crossing' AND (coalesce(${tag('crossing')}, '') = 'unmarked' OR coalesce(${tag('crossing:markings')}, '') = 'no'))`;
 }
 
-function extractSql(release, area, tiles, outFile, tempDir, memory, streetOnly) {
+// What buildings are made of outside. The map knows it of about one in 3,000.
+function facadeSelect(release, area) {
+  return `
+    SELECT tx(ST_X(ST_Centroid(geometry))) AS tx, ty(ST_Y(ST_Centroid(geometry))) AS ty, 'm' AS k,
+      [round(ST_X(ST_Centroid(geometry)), 6), round(ST_Y(ST_Centroid(geometry)), 6)] AS c, facade_material AS mt
+    FROM read_parquet('${s3Path(release)}/theme=buildings/type=building/*')
+    WHERE ${inBox(area)} AND facade_material IS NOT NULL AND NOT coalesce(is_underground, false)`;
+}
+
+// Everything there is about an area, or with `extra` only that one of EXTRAS.
+function extractSql(release, area, tiles, outFile, tempDir, memory, extra) {
   const s3 = s3Path(release);
   const box = inBox(area);
   const inTiles = `tx BETWEEN ${tiles.x0} AND ${tiles.x1} AND ty BETWEEN ${tiles.y0} AND ${tiles.y1}`;
@@ -88,7 +103,7 @@ SET temp_directory = ${quote(tempDir)};
 CREATE MACRO tx(lon) AS floor((lon + 180) / 360 * ${1 << ZOOM})::INT;
 CREATE MACRO ty(lat) AS floor((1 - ln(tan(radians(lat)) + 1 / cos(radians(lat))) / pi()) / 2 * ${1 << ZOOM})::INT;
 COPY (
-  SELECT * FROM (${streetOnly ? '' : `
+  SELECT * FROM (${extra ? '' : `
     SELECT tx(ST_X(c)) AS tx, ty(ST_Y(c)) AS ty, 'b' AS k,
       [round(ST_X(c), 6), round(ST_Y(c), 6)] AS c, round(height, 1) AS h, num_floors AS f,
       class AS cl, subtype AS st, osm AS o,
@@ -111,7 +126,7 @@ COPY (
       taxonomy.hierarchy[1] AS st, names."primary" AS n
     FROM read_parquet('${s3}/theme=places/type=place/*')
     WHERE ${box} AND confidence >= 0.5 AND coalesce(operating_status, 'open') = 'open'
-    UNION ALL BY NAME`}${streetSelect(release, area)}
+    UNION ALL BY NAME`}${(extra ? [EXTRAS[extra]] : Object.values(EXTRAS)).map(({ select }) => select(release, area)).join('\n    UNION ALL BY NAME')}
   )
   WHERE ${inTiles}
 ) TO ${quote(outFile)} (FORMAT json);
@@ -149,7 +164,7 @@ async function* rowsOf(rawFile) {
 }
 
 // Fetches an area (west, south, east, north in degrees) from Overture into the
-// store. With `streetOnly`, adds street objects to an area already there and
+// store. With `extra`, adds that one of EXTRAS to an area already there and
 // leaves its other rows alone.
 async function importArea(store, cacheDir, name, area, options = {}) {
   const tempDir = path.join(cacheDir, 'overture-tmp');
@@ -158,12 +173,12 @@ async function importArea(store, cacheDir, name, area, options = {}) {
   const [x0, y0] = tileOf(area.west, area.north);
   const [x1, y1] = tileOf(area.east, area.south);
   const tiles = options.tiles || { x0, y0, x1, y1 };
-  const raw = path.join(tempDir, `${name}${options.streetOnly ? '.street' : ''}.raw.ndjson`);
+  const raw = path.join(tempDir, `${name}${options.extra ? `.${options.extra}` : ''}.raw.ndjson`);
   try {
-    await runDuckdb(extractSql(release, area, tiles, raw, tempDir, options.memory || '600MB', options.streetOnly), options.logFile);
-    const rows = options.streetOnly
-      ? await store.addOvertureExtra({ name, release, tiles }, STREET, 's', rowsOf(raw))
-      : await store.replaceOvertureArea({ name, release, tiles }, rowsOf(raw), [STREET]);
+    await runDuckdb(extractSql(release, area, tiles, raw, tempDir, options.memory || '600MB', options.extra), options.logFile);
+    const rows = options.extra
+      ? await store.addOvertureExtra({ name, release, tiles }, options.extra, EXTRAS[options.extra].kind, rowsOf(raw))
+      : await store.replaceOvertureArea({ name, release, tiles }, rowsOf(raw), Object.keys(EXTRAS));
     return { name, release, tiles, rows };
   } finally {
     fs.rmSync(raw, { force: true });
@@ -188,17 +203,17 @@ class Overture {
     this.failedUntil = new Map();
   }
 
-  // { available, buildings, fences, places, street } for a tile. Not available
+  // { available, buildings, fences, places, street, facades } for a tile. Not available
   // while its area is still being fetched.
   tile(x, y) {
     const area = this.store.overtureArea(x, y);
     if (!area) {
       this.fetchBlock(x, y);
-      return { available: false, buildings: [], fences: [], places: [], street: [] };
+      return { available: false, buildings: [], fences: [], places: [], street: [], facades: [] };
     }
-    if (!this.store.hasOvertureExtra(area.name, STREET)) this.fetchStreet(area, true);
-    const result = { available: true, release: area.release, buildings: [], fences: [], places: [], street: [] };
-    const lists = { b: result.buildings, f: result.fences, p: result.places, s: result.street };
+    for (const extra of Object.keys(EXTRAS)) if (!this.store.hasOvertureExtra(area.name, extra)) this.fetchExtra(area, extra, true);
+    const result = { available: true, release: area.release, buildings: [], fences: [], places: [], street: [], facades: [] };
+    const lists = { b: result.buildings, f: result.fences, p: result.places, s: result.street, m: result.facades };
     for (const { kind, row } of this.store.overtureRows(x, y)) lists[kind]?.push(row);
     return result;
   }
@@ -208,22 +223,24 @@ class Overture {
     const bx = Math.floor(x / BLOCK) * BLOCK;
     const by = Math.floor(y / BLOCK) * BLOCK;
     const tiles = { x0: bx, y0: by, x1: bx + BLOCK - 1, y1: by + BLOCK - 1 };
-    // Before any street objects waiting, since a player has nothing here yet.
+    // Before any extras waiting, since a player has nothing here yet.
     this.add(`block_${ZOOM}_${bx}_${by}`, { tiles }, true);
   }
 
-  // Adds street objects to a stored area that lacks them. Areas someone is
+  // Adds one of EXTRAS to a stored area that lacks it. Areas someone is
   // playing in go first.
-  fetchStreet(area, first = false) {
+  fetchExtra(area, extra, first = false) {
     const { x0, y0, x1, y1 } = area;
-    this.add(`${area.name}+${STREET}`, { area: area.name, tiles: { x0, y0, x1, y1 }, streetOnly: true }, first);
+    this.add(`${area.name}+${extra}`, { area: area.name, tiles: { x0, y0, x1, y1 }, extra }, first);
   }
 
-  // Queues every stored area still without street objects.
-  addMissingStreet() {
-    const missing = this.store.overtureAreasWithout(STREET);
-    if (missing.length) this.log.log(`Overture: adding street objects to ${missing.length} stored areas`);
-    for (const area of missing) this.fetchStreet(area);
+  // Queues every stored area that still lacks an extra.
+  addMissing() {
+    for (const extra of Object.keys(EXTRAS)) {
+      const missing = this.store.overtureAreasWithout(extra);
+      if (missing.length) this.log.log(`Overture: adding ${extra} to ${missing.length} stored areas`);
+      for (const area of missing) this.fetchExtra(area, extra);
+    }
   }
 
   add(name, job, first) {
@@ -246,13 +263,13 @@ class Overture {
     const job = this.jobs.get(name);
     const started = Date.now();
     try {
-      const done = await importArea(this.store, this.cacheDir, job.area || name, areaOf(job.tiles), { tiles: job.tiles, memory: '500MB', streetOnly: job.streetOnly });
+      const done = await importArea(this.store, this.cacheDir, job.area || name, areaOf(job.tiles), { tiles: job.tiles, memory: '500MB', extra: job.extra });
       this.log.log(`Overture ${name}: ${done.rows} rows in ${Math.round((Date.now() - started) / 1000)} s`);
     } catch (error) {
       this.log.warn(`Overture ${name} failed:`, error.message);
       this.failedUntil.set(name, Date.now() + RETRY_MS);
       // Missing blocks are asked for again by players. Stored areas may not be.
-      if (job.streetOnly) setTimeout(() => this.add(name, job, false), RETRY_MS + 1000).unref();
+      if (job.extra) setTimeout(() => this.add(name, job, false), RETRY_MS + 1000).unref();
     }
     this.jobs.delete(name);
     this.running = false;
