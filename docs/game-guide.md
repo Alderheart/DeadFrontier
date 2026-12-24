@@ -157,7 +157,9 @@ So the camera's angle can change at any moment. Work from the camera as it is, a
 
 The categories planned for weapons, and what the game lacks for them, are in [weapons.md](weapons.md).
 
-`player.gd` moves, aims, shoots and reloads. A gun is a `Gun` resource in `frontend/guns/`; add one by adding a `.tres` file and an entry with the same `id` in `backend/guns.json`. A shot is an instant ray, turned a little at random by the gun's `accuracy` (`Gun.stray()`), and then every zombie is told about the noise.
+`player.gd` moves, aims, shoots and reloads. A gun is a `Gun` resource in `frontend/guns/`; add one by adding a `.tres` file and an entry with the same `id` in `backend/guns.json`. A shot is an instant ray, turned a little at random (`Gun.stray()`), and then every zombie is told about the noise.
+
+**Accuracy and recoil:** `Player.max_stray()` is how far a shot can go astray right now. It takes in the gun, `unsteady` (how much walking spoils the aim), lost arms and the sights. Both the shot and the crosshair (`FirstPerson.crosshair_radius()`) go by it, so anything new that changes accuracy belongs in there. Recoil turns `Player.look` itself, in `_update_recoil()`, so the camera, the arms and the next shot all follow. It runs before the others in the frame, or the sights would shake. The view from above has no recoil.
 
 **Headshots:** the shared collision shape says whether a zombie is hit, and `Zombie.head_hit()` whether that was in the head, a ball around the head bone where the animation has it right now. In first person that is where the ray goes. From above the ray is level, so `Player._strays_up_to()` works out how high the bullet really is. In a shared game the phone says that it was the head, and `ServerCombat` checks that the height can be right, because bodies are not animated on the server.
 

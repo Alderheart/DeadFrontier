@@ -4,6 +4,14 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: Recoil moves the aim, and the crosshair is the real circle
+
+Mark asked for vertical and horizontal recoil, a standing and a moving accuracy, and a crosshair that shows the result. Until then a shot only threw the hands back and left the view alone. Recoil could have stayed in the hands, or only widened the crosshair, but then the numbers would mean little: how far the gun jumps has to be how far the next shot is off. So the view jumps with it. It settles back by itself, because thumbs are too coarse to pull it down after every shot.
+
+- **Shots land anywhere in a circle, no longer in a square**, so that the crosshair can show exactly where they may go. On average they stray as far as before.
+- **The crosshair on a computer is only drawn smaller**: thinner, with its lines inside the circle instead of round it. Shots are as accurate on both, so nobody in a shared game has the better gun.
+- **A change to the old accuracy made on the admin site counts as standing accuracy now.**
+
 ## 2026-12-24: The admin site draws the models itself, from what each build writes
 
 Mark wanted every decoration and world object in one place, with a way to make versions of each. Pictures, as for the zombies, cannot show a color or shape somebody just picked, and get out of date. Running the game itself in the page would look exactly right, but it is a download of many megabytes and cannot fill a page with small pictures. So each build writes the meshes out, and a small WebGL viewer without packages draws them with copies of the game's shaders. Those copies are the price: a change to how a shader colors things has to be made in both.

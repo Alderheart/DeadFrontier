@@ -10,7 +10,7 @@ extends Item
 ## of power 10 ten times that. It puts the M1911, at 3, at 5 m/s.
 const KNOCKBACK_PER_POWER := 5.0 / 3.0
 ## Each point of accuracy short of 10 lets a shot stray this much further to
-## either side, in degrees. At 6, one zombie across is missed now and then from
+## any side, in degrees. At 6, one zombie across is missed now and then from
 ## about 10 m, and about half the time from 23 m.
 const STRAY_PER_POINT := 0.825
 ## A bullet in the head does this many times the damage, with any gun.
@@ -33,8 +33,14 @@ const ZOOMS := {"pistol": 1.35, "rifle": 1.8}
 ## How hard a kill throws the body. A pistol nudges it over; something like a
 ## shotgun would want about 7.
 @export_range(1.0, 10.0) var power := 3.0
-## How close shots stay to where the player aims. 10 never strays.
-@export_range(1.0, 10.0) var accuracy := 6.0
+## How close shots stay to where the player aims, standing still and at walking speed.
+## 10 never strays.
+@export_range(1.0, 10.0) var standing_accuracy := 6.0
+@export_range(1.0, 10.0) var moving_accuracy := 1.5
+## How far each shot makes the aim jump, in degrees: always up, and at most this far to
+## the left or right.
+@export_range(0.0, 15.0) var vertical_recoil := 2.0
+@export_range(0.0, 15.0) var horizontal_recoil := 0.6
 @export var ammo_type := ""
 
 ## Seconds from one shot to the next.
@@ -81,15 +87,21 @@ func splash(in_head: bool) -> float:
 	return power * (HEADSHOT if in_head else 1.0)
 
 
-## How far to either side a shot can go from where the player aims, in radians.
-func max_stray(steadiness := 1.0) -> float:
-	return deg_to_rad((10.0 - accuracy * steadiness) * STRAY_PER_POINT)
+## How far to any side a shot can go from where the player aims, in radians. `moving` goes
+## from 0, standing still, to 1.
+func max_stray(steadiness := 1.0, moving := 0.0) -> float:
+	return deg_to_rad((10.0 - lerpf(standing_accuracy, moving_accuracy, moving) * steadiness) * STRAY_PER_POINT)
 
 
-## How far one shot goes astray, picked at random. Small misses are likelier than
-## big ones.
-func stray(steadiness := 1.0) -> float:
-	return (randf() - randf()) * max_stray(steadiness)
+## How far one shot goes astray across and up, at most `most`, picked at random. Small
+## misses are likelier than big ones, and none leaves the circle the crosshair shows.
+static func stray(most: float) -> Vector2:
+	return Vector2.from_angle(randf() * TAU) * randf() * most
+
+
+## How far one shot makes the aim jump, in radians: to the left, and up.
+func recoil() -> Vector2:
+	return Vector2(deg_to_rad(randf_range(-horizontal_recoil, horizontal_recoil)), deg_to_rad(vertical_recoil))
 
 
 ## Takes over the backend's stats. Anything missing or senseless is left as it is,
@@ -108,7 +120,9 @@ func use_stats(stats: Dictionary) -> void:
 			set(key, stats[key])
 	if stats.get("hearing_range") is float and stats.hearing_range >= 0.0:
 		hearing_range = stats.hearing_range
-	if stats.get("power") is float:
-		power = clampf(stats.power, 1.0, 10.0)
-	if stats.get("accuracy") is float:
-		accuracy = clampf(stats.accuracy, 1.0, 10.0)
+	for key: String in ["power", "standing_accuracy", "moving_accuracy"]:
+		if stats.get(key) is float:
+			set(key, clampf(stats[key], 1.0, 10.0))
+	for key: String in ["vertical_recoil", "horizontal_recoil"]:
+		if stats.get(key) is float:
+			set(key, clampf(stats[key], 0.0, 15.0))
