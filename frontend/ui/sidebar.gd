@@ -27,7 +27,7 @@ var scroll := ScrollContainer.new()
 func _init(title: String, width: float) -> void:
 	name = title
 	custom_minimum_size.x = width
-	theme = _look()
+	theme = look()
 	# Taps between the buttons must not reach what is behind.
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var column := VBoxContainer.new()
@@ -93,7 +93,7 @@ static func _box(fill: Color, rim: Color) -> StyleBoxFlat:
 
 
 ## Square steel, to go with the pixel art of the rest of the screen.
-static func _look() -> Theme:
+static func look() -> Theme:
 	var look := Theme.new()
 	var back := _box(BACK, EDGE)
 	back.set_border_width_all(0)

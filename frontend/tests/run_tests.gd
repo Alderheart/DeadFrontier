@@ -18,7 +18,7 @@ func _run() -> void:
 	# Most of these were written for the view from above, and test what both share.
 	FirstPerson.wanted = false
 	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
-			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_escape_menu", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_holds_steady", "test_sights", "test_sights_by_touch",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
@@ -3128,6 +3128,7 @@ func test_lock_picking() -> void:
 	menu.finished.connect(func(subject: Variant, solved: bool) -> void: ends.append([subject, solved]))
 	game.touch._set_touch_mode(true)
 	await tap(game.settings.open_button)
+	await tap(game.settings.menu.settings_button)
 	await tap(game.settings.admin_tab)
 	game.admin.show_category("Minigames")
 	await frames(2)
@@ -3353,6 +3354,7 @@ func test_vehicles() -> void:
 		await frames(2)
 	game.touch._set_touch_mode(true)
 	await tap(game.settings.open_button)
+	await tap(game.settings.menu.settings_button)
 	await tap(game.settings.admin_tab)
 	game.admin.show_category("Cars")
 	await frames(2)
@@ -3810,12 +3812,30 @@ func test_settings_by_touch() -> void:
 		game.touch._set_touch_mode(true)
 		var settings: SettingsMenu = game.settings
 		var admin: AdminMenu = game.admin
+		var menu := settings.menu
 		var screen: Rect2 = game.hud.get_viewport().get_visible_rect()
 		var camera := root.get_camera_3d()
 		var player_at := camera.unproject_position(game.camera_rig.global_position)
 		await tap(settings.open_button)
 		check(camera.unproject_position(game.camera_rig.global_position).is_equal_approx(player_at), "the settings do not move the view")
-		check(settings.is_open() and not admin.is_visible_in_tree() and paused and not game.touch.enabled, "a tap on the gear opens the settings at %s" % shape)
+		check(menu.visible and not settings.settings.is_visible_in_tree() and paused and not game.touch.enabled, "a tap on the gear opens the small menu at %s" % shape)
+		var middle := menu.get_global_rect()
+		check(middle.get_center().distance_to(screen.get_center()) < 2.0 and middle.size.x < screen.size.x / 2.0 and middle.size.y < screen.size.y / 2.0, "in the middle of the screen")
+		for button: Button in [menu.back_button, menu.settings_button]:
+			check(button.get_global_rect().size.y >= 44.0, "with buttons big enough for a thumb")
+		await tap_at(middle.position + Vector2(8, 8))
+		check(menu.visible, "a tap between its buttons does nothing")
+		await tap(menu.back_button)
+		check(not settings.is_open() and not paused and game.touch.enabled, "Back to game closes it")
+		await tap(settings.open_button)
+		await tap_at(Vector2(200, 400))
+		check(not settings.is_open() and not paused, "so does a tap on the game")
+		await tap(settings.open_button)
+		await tap(settings.open_button)
+		check(not settings.is_open() and not paused, "and the gear")
+		await tap(settings.open_button)
+		await tap(menu.settings_button)
+		check(settings.settings.is_visible_in_tree() and not menu.visible and not admin.is_visible_in_tree() and paused, "Settings opens the settings in its place")
 		var first := settings.settings.get_global_rect()
 		check(is_equal_approx(first.end.x, screen.end.x) and is_equal_approx(first.size.y, screen.size.y), "along the whole right edge")
 		await tap(settings.admin_tab)
@@ -3832,14 +3852,18 @@ func test_settings_by_touch() -> void:
 		await tap(settings.settings.close_button)
 		check(not settings.is_open() and not paused and game.touch.enabled, "their own Close goes back to the game")
 		await tap(settings.open_button)
+		await tap(menu.settings_button)
 		await tap(settings.admin_tab)
 		await tap(settings.open_button)
 		check(not settings.is_open() and not admin.is_visible_in_tree() and not paused, "the gear closes both")
 		await tap(settings.open_button)
+		await tap(menu.settings_button)
 		await tap_at(Vector2(200, 400))
 		check(not settings.is_open() and not paused, "so does a tap on the game")
 		await tap(settings.open_button)
-		check(settings.is_open() and not admin.is_visible_in_tree(), "it opens on the settings again")
+		check(menu.visible, "the gear opens the small menu again")
+		await tap(menu.settings_button)
+		check(settings.settings.is_visible_in_tree() and not admin.is_visible_in_tree(), "and that the settings, without Admin")
 		await tap_at(settings.settings.get_global_rect().position + Vector2(30, 300))
 		check(settings.is_open(), "a tap between its buttons does nothing")
 		settings.close()
@@ -3847,7 +3871,12 @@ func test_settings_by_touch() -> void:
 		touch(0, Vector2(100, 400), true)
 		await frames(2)
 		await tap(settings.open_button, 1)
-		check(settings.is_open(), "it opens with a thumb on the stick")
+		check(menu.visible, "it opens with a thumb on the stick")
+		await tap(menu.back_button, 1)
+		check(not settings.is_open(), "goes back")
+		await tap(settings.open_button, 1)
+		await tap(menu.settings_button, 1)
+		check(settings.settings.is_visible_in_tree(), "and opens the settings")
 		await tap(settings.admin_tab, 1)
 		check(admin.is_visible_in_tree(), "Admin too")
 		await tap(admin.close_button, 1)
@@ -3868,6 +3897,43 @@ func test_settings_by_touch() -> void:
 		paused = false
 		game.free()
 	root.size = before
+
+
+## Escape opens the small menu, unless something else is there for it to close.
+func test_escape_menu() -> void:
+	FirstPerson.wanted = true
+	var game := await new_game()
+	keep_one_zombie(game).set_physics_process(false)
+	var settings: SettingsMenu = game.settings
+	var escape := func() -> void:
+		press_key(KEY_ESCAPE, true)
+		press_key(KEY_ESCAPE, false)
+		await frames(2)
+	await escape.call()
+	check(settings.menu.visible and paused, "Escape opens the menu and pauses the game")
+	await escape.call()
+	check(not settings.is_open() and not paused, "and closes it again")
+	await escape.call()
+	settings.menu.settings_button.pressed.emit()
+	await escape.call()
+	check(not settings.is_open() and not paused, "Escape goes back to the game from the settings too")
+	game.hud.inventory.open()
+	await escape.call()
+	check(not game.hud.inventory.is_open() and not settings.is_open(), "with the inventory open it only closes that")
+	game.interactions.open(CarKey.new(), null, false)
+	await escape.call()
+	check(not game.interactions.is_open() and not settings.is_open(), "and so with an interaction")
+	# A browser takes the mouse back on Escape, and may or may not pass on the key.
+	game.first_person._had_mouse = true
+	await frames(2)
+	check(settings.menu.visible and paused, "losing the mouse opens the menu")
+	await escape.call()
+	check(settings.menu.visible, "which the same press does not close")
+	settings._mouse_lost_at -= SettingsMenu.SAME_PRESS
+	await escape.call()
+	check(not settings.is_open(), "but the next one does")
+	game.free()
+	FirstPerson.wanted = false
 
 
 ## Presses a button with a finger. Waits for drawn frames, which is when input arrives.
