@@ -14,6 +14,14 @@ Asking alone would have interrupted every walk in a crouch. Locking the keyboard
 
 `Player.global_position` stays on the ground during a jump, and `Player.lift` says how high the feet are. The height of that place says which floor of a house someone is on, for walls, zombies, furniture and the server, and none of them should think that a jumping player has left it. The price is that a jump gets nobody over anything. That would need to know how high each fence and piece of furniture is, on the phone and on the server.
 
+## 2026-12-24: The fog slider ends at 126 m
+
+Mark asked for the fog's distance as a setting.
+
+- **Two rings of chunks at most.** 126 m is as far as two rings are sure to reach. A third would be 49 chunks around the player instead of 25, all to be built and kept in memory.
+- **The usual distance stayed at 62 m,** so nobody's phone has more to do than before. Past 64 m the second ring is built, for about a third more to draw. Near fog draws less than usual, which helps a slow phone.
+- **Far streets have no zombies yet.** Filling them would use up the most zombies a phone can have, and leave too few near the player.
+
 ## 2026-12-24: Places shrank to fit the people in them
 
 Places were drawn at 2.2 times life size, and people and furniture at about 1.2. From above that gave room to see and aim. At eye level a bedroom had the floor of a small hall, with a normal bed lost in it. Mark asked for about one scale for everything.
