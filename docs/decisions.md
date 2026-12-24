@@ -8,6 +8,12 @@ A small choice that belongs to one function is better as a comment there.
 
 Mark picked it from seven pixel fonts; the others were Pixelify Sans, Jersey 20, Jersey 10, VT323, DotGothic16 and Handjet. Its license, the SIL Open Font License, asks that the license goes along with it, so there is a copy beside each font file. Its edges are smoothed, because phones rarely draw our text at a whole multiple of 11 pixels, and without smoothing some strokes would come out thicker than others.
 
+## 2026-12-24: From above, luck decides on headshots
+
+Mark wants a bullet that strikes the head to do more damage. From above, all shots fly level at about the height of a woman's head. Testing that line against the head would have made every close shot at a woman a headshot, and none at a crawler. Counting only how near a shot is to the middle would have made nearly every shot up close a headshot, as aiming is assisted. So shots are meant for each zombie's chest, and stray up and down by the gun's accuracy as they do sideways.
+
+A gun with accuracy 10 therefore never hits the head from above. A miss over the head still counts as a body hit, or guns would have become weaker for a reason nobody can see.
+
 ## 2026-12-24: Garages are never made-up buildings
 
 Mark saw many garages standing apart from houses that could have held one, and asked for no made-up buildings: the garage is a room of the house, or a small building the map already has near a larger home.

@@ -147,6 +147,8 @@ The categories planned for weapons, and what the game lacks for them, are in [we
 
 `player.gd` moves, aims, shoots and reloads. A gun is a `Gun` resource in `frontend/guns/`; add one by adding a `.tres` file and an entry with the same `id` in `backend/guns.json`. A shot is an instant ray, turned a little at random by the gun's `accuracy` (`Gun.stray()`), and then every zombie is told about the noise.
 
+**Headshots:** the shared collision shape says whether a zombie is hit, and `Zombie.head_hit()` whether that was in the head, a ball around the head bone where the animation has it right now. In first person that is where the ray goes. From above the ray is level, so `Player._strays_up_to()` works out how high the bullet really is. In a shared game the phone says that it was the head, and `ServerCombat` checks that the height can be right, because bodies are not animated on the server.
+
 `ServedStats` asks the backend for the stats of guns, melee weapons, gear and zombies at the start of each run, while the map loads. `Player.refresh_gun()` and `Zombie.refresh_type()` take them over. They can have been changed on the [admin site](../backend/README.md#admin-site), so the numbers in the files are only what they start out with. They can arrive after the run has started, so read `player.gun` when you need it and keep no copies. Without a backend the numbers in the `.tres` file count.
 
 **Health, energy, thirst and hunger** (`Condition.VITALS`) and their rules are in `Condition`, which the game server runs too. Health is in `BodyHealth`, by part of the body: `Player.take_damage()` picks a part by chance, `Player.health` is the sum, and setting it shares it out. `BodyHealth` knows nothing of the screen, so that it can move to a server. `keeps()` says how much of an ability is left without arms or legs; speed, swings, blows and shots are multiplied by it. At death every part is set to 0, so `health <= 0` always means dead. `PlayerRecord` sends them to the backend every five seconds and at death, and on a page load it gives back what was saved before the run starts. If the backend never answered, that run is not saved, so as not to replace values it still has. The game never waits on the backend for them during a run. The maximums and how fast thirst and hunger go come from `backend/vitals.json`. `VitalBars` draws them.
@@ -309,6 +311,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | A kind of car | Its mesh in `make_cars.gd`, broken and clean, and `KINDS` and `SOLIDS` in `cars.gd` |
 | A type of zombie, or an animation for them | [zombies.md](zombies.md) |
 | A way for zombies to walk | A pose in `make_characters.gd` and its stride in `ZombieModel.WALKS`. `test_zombie_kinds` fails if the feet skate |
+| The head of a zombie model | `HEAD_MIDDLE` and `HEAD_RADIUS` in `zombie_model.gd`, and `test_headshots` |
 | Bones or the size of the zombie models | `PARTS` in `ragdoll.gd` |
 | What a tile's extras hold, or a new extra | Both ends: `extras` where `server.js` makes `Games`, `overture.js` or `canopy.js`, and `MapLoader` with `WorldMap.add_tile()` |
 | A type of zombie's stats | `backend/zombies.json` and its `.tres` file must agree (`test_zombie_stats`). A new stat goes in `STATS` in `zombies.js`, `ZombieType` and `ZombieType.use_stats()` |

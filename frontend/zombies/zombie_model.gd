@@ -55,12 +55,18 @@ const BLEND_TIME := 0.2
 const ATTACK_BLEND := 0.1
 ## How much bigger people are drawn than they are modelled, as in zombie.tscn.
 const SCALE := 1.21
+## The head as a ball, in the model's own meters: its middle, seen from the head bone,
+## and its radius. It leaves out loose hair and the neck.
+const HEAD_MIDDLE := Vector3(0, 0.17, -0.01)
+const HEAD_RADIUS := 0.16
 
 ## How thick its parts are where that differs from Ragdoll.PARTS, by bone.
 var thickness := {}
 ## The same for its joints.
 var joints := {}
 var _player: AnimationPlayer
+var _skeleton: Skeleton3D
+var _head := -1
 var _walk: String
 var _walk_length: float
 var _run: String
@@ -78,7 +84,8 @@ func become(kind: Zombie.Kind, walk_index: int) -> void:
 	_run_length = (GALLOP if crawls else RUN) * size
 	_player.play("idle")
 	# So that a crowd does not sway in step.
-	_player.seek(randf() * _player.current_animation_length)
+	# At once, as one that is never on screen, or is on a server, stays in this pose.
+	_player.seek(randf() * _player.current_animation_length, true)
 
 
 ## Lies there as a corpse does, for good: with no animation left it costs next to nothing.
@@ -97,6 +104,17 @@ func _put_on(kind: Zombie.Kind) -> void:
 	thickness = BUILDS.get(kind, {})
 	joints = CRAWLING_JOINTS if kind == Zombie.Kind.CRAWLER else {}
 	_player = body.get_node("AnimationPlayer")
+	_skeleton = body.get_node("Skeleton3D")
+	_head = _skeleton.find_bone("head")
+
+
+## Where the middle of the head is right now, whatever the body is doing.
+func head() -> Vector3:
+	return _skeleton.global_transform * (_skeleton.get_bone_global_pose(_head) * HEAD_MIDDLE)
+
+
+func head_radius() -> float:
+	return HEAD_RADIUS * _skeleton.global_basis.get_scale().y
 
 
 func idle() -> void:
