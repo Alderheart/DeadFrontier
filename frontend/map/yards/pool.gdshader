@@ -8,9 +8,10 @@ render_mode cull_disabled;
 // in CUSTOM0 how the pool is turned, how much is cut off its corners, and 1 for
 // water that has gone green.
 
+#include "res://map/pixel_size.gdshaderinc"
+
 uniform float depth = 1.7;
 uniform float water_line = 0.28;
-uniform float pixels = 24.0;
 
 varying vec3 world_pos;
 varying flat vec3 facts;
@@ -32,7 +33,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 at = (floor(UV * pixels) + 0.5) / pixels;
+	vec2 at = (floor(UV * PIXELS_PER_UNIT) + 0.5) / PIXELS_PER_UNIT;
 	vec3 view = normalize(world_pos - CAMERA_POSITION_WORLD);
 	float c = cos(facts.x);
 	float s = sin(facts.x);
@@ -79,8 +80,8 @@ void fragment() {
 			// Turned differently, no two pools have drifts in the same places.
 			vec2 drift = at + facts.x * 40.0 + 100.0;
 			float scum = blotches(drift * 0.45) * 0.65 + blotches(drift * 1.3) * 0.35;
-			if (hash(floor(at * pixels / 2.0)) < 0.04 + max(scum - 0.52, 0.0) * 2.2) {
-				colour = mix(vec3(0.16, 0.24, 0.06), vec3(0.24, 0.16, 0.06), step(0.75, hash(floor(at * pixels / 2.0) + 9.0)));
+			if (hash(floor(at * PIXELS_PER_UNIT / 2.0)) < 0.04 + max(scum - 0.52, 0.0) * 2.2) {
+				colour = mix(vec3(0.16, 0.24, 0.06), vec3(0.24, 0.16, 0.06), step(0.75, hash(floor(at * PIXELS_PER_UNIT / 2.0) + 9.0)));
 			}
 		}
 	}

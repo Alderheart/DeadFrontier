@@ -130,7 +130,7 @@ func _in_picture(picture: Array, at: Vector2, size: int) -> bool:
 ## Where a point on a sign facing -Z is, in pixels right and down from `middle`
 ## as someone in front of it reads it.
 func _read_at(p: Vector3, middle: Vector3) -> Vector2:
-	return Vector2(middle.x - p.x, middle.y - p.y) * Sculptor.PIXELS_PER_METER
+	return Vector2(middle.x - p.x, middle.y - p.y) * PixelSize.PER_UNIT
 
 
 # --- Shapes ---
@@ -223,7 +223,7 @@ func _stop_sign(s: Sculptor) -> void:
 		var at := Vector2(p.x, p.y).abs()
 		if maxf(maxf(at.x, at.y), (at.x + at.y) / sqrt(2.0)) > size - 0.055:
 			return _shade(WHITE, 0.75, noise)
-		if _in_word("STOP", _read_at(p, Vector3.ZERO) * Vector2(0.66, 0.5)):
+		if _in_word("STOP", _read_at(p, Vector3.ZERO) * Vector2(1.0, 0.5)):
 			return _shade(WHITE, 0.95, noise)
 		if _blotch(p, 11.0, 5.0) > 0.8:
 			return _shade(RUST, 0.6, noise, 0.8)
@@ -265,7 +265,7 @@ func _bus_sign(s: Sculptor, middle: Vector3) -> void:
 		if _in_picture(BUS, at + Vector2(0, 4), 2) or _in_word("BUS", at - Vector2(0, 11)):
 			return _shade(WHITE, 0.95, noise)
 		return _shade(BLUE, 0.65, noise)
-	_plate(s, _cut_corners(Vector2(0.29, 0.42), 0.07), middle, 0.05, face, 1.0)
+	_plate(s, _cut_corners(Vector2(0.35, 0.51), 0.085), middle, 0.05, face, 1.0)
 
 
 func _bus_stop(s: Sculptor) -> void:
@@ -286,8 +286,8 @@ func _bus_shelter(s: Sculptor) -> void:
 		_bar(s, Vector3(-1.7, y, 0.6), Vector3(1.7, y, 0.6), 0.07, 0.07, frame)
 	# Glass is every other pixel, with streaks of light and a crack.
 	var glass := func(p: Vector3, _n: Vector3, noise: float) -> Color:
-		var x := floori((p.x + p.z) * Sculptor.PIXELS_PER_METER)
-		var y := floori(p.y * Sculptor.PIXELS_PER_METER)
+		var x := floori((p.x + p.z) * PixelSize.PER_UNIT)
+		var y := floori(p.y * PixelSize.PER_UNIT)
 		if absf(p.y - 1.1 - absf(fposmod(p.x * 2.3, 1.2) - 0.6) * 0.9) < 0.013 and p.x > 0.4:
 			return _shade(WHITE, 0.9, noise)
 		if posmod(x + y, 34) < 5:
@@ -397,7 +397,7 @@ func _trash_can(s: Sculptor) -> void:
 			return _shade(DARK_STEEL, 0.4, noise)
 		# Gaps between upright slats show the dark bag inside.
 		var around := absf(p.x) if absf(n.z) > absf(n.x) else absf(p.z)
-		if p.y > 0.16 and p.y < 0.86 and fposmod(around * Sculptor.PIXELS_PER_METER, 4.0) < 1.3 and absf(p.y - 0.5) > 0.04:
+		if p.y > 0.16 and p.y < 0.86 and fposmod(around * PixelSize.PER_UNIT, 4.0) < 1.3 and absf(p.y - 0.5) > 0.04:
 			return _shade(DARK_STEEL, 0.15, noise)
 		return green.call(p, n, noise)
 	_turned(s, [[0.0, 0.23], [0.1, 0.25], [0.88, 0.31]], slats)

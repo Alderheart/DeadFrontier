@@ -4,13 +4,13 @@ render_mode skip_vertex_transform, cull_disabled;
 // blood.gd, and how it looks at any moment is worked out here, so blood costs the
 // processor nothing while it is about. What each number means is in Blood._put().
 
+#include "res://map/pixel_size.gdshaderinc"
+
 uniform float now = 0.0;
 // Blood on floors higher than this is on a floor that is not shown.
 uniform float highest = 1000.0;
 uniform float gravity = 16.0;
 uniform float drag = 5.0;
-// Twice as fine as the pixels of the ground textures.
-uniform float pixels_per_meter = 25.6;
 uniform vec3 fresh : source_color = vec3(0.50, 0.03, 0.04);
 uniform vec3 dried : source_color = vec3(0.23, 0.035, 0.045);
 
@@ -115,8 +115,8 @@ void fragment() {
 	float seed = look.y;
 	float age = look.z;
 	float gone = age / look.w;
-	vec2 pixel = floor(local * pixels_per_meter);
-	vec2 at = (pixel + 0.5) / pixels_per_meter;
+	vec2 pixel = floor(local * PIXELS_PER_UNIT);
+	vec2 at = (pixel + 0.5) / PIXELS_PER_UNIT;
 	float far = length(at) / shape.x;
 	vec2 way = normalize(at + 1e-5);
 	vec3 color = fresh * (0.8 + 0.35 * hash(pixel + seed * 31.0));
