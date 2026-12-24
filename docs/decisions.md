@@ -26,6 +26,12 @@ Mark tried first person, which began as a joke, and asked to pivot completely to
 
 The code for the view from above stays until Mark says to delete it. Most tests still use it, as they check what both views share.
 
+## 2026-12-24: One line for every sidewalk, and slabs that never overlap
+
+Mark saw sidewalks lying on top of each other at corners, with joints running diagonally. Each mapped path, made-up sidewalk and way to a crosswalk was a strip of its own, and strips were stretched round bends. Drawing the strips better would not have helped where the map itself has two paths, or one that cuts a corner through the street. So a mapped path beside a street now only says that there is a sidewalk on that side, and the sidewalk takes the same line as a made-up one. Paths elsewhere, as in parks, stay where the map has them. Crosswalks move up to a few meters to line up.
+
+`SidewalkSlabs` then lays them one after another and cuts each new slab off at those already there. That also ends the flicker of layers that were a hair apart. The work is done when a tile is read, which takes about a tenth longer.
+
 ## 2026-12-24: One pixel size, and it is the player's
 
 Mark wanted the ground and trees as fine as the models and furniture, and the same pixel size on people too. The ground had 13 pixels to a world unit, trees 21, roofs 18, fences 27, people and furniture 33, and cars and street objects 40.
@@ -48,11 +54,9 @@ On city blocks many of the real garages had been missed. Those of two-flats were
 
 It costs few driveways, as nearly every house has room for a garage inside. A real coach house or a small cottage behind a bigger house now becomes a garage or a shed. The map cannot tell them apart, and a garage is the likelier.
 
-## 2026-12-24: One line for every sidewalk, and slabs that never overlap
+## 2026-12-24: Departure Mono for all text
 
-Mark saw sidewalks lying on top of each other at corners, with joints running diagonally. Each mapped path, made-up sidewalk and way to a crosswalk was a strip of its own, and strips were stretched round bends. Drawing the strips better would not have helped where the map itself has two paths, or one that cuts a corner through the street. So a mapped path beside a street now only says that there is a sidewalk on that side, and the sidewalk takes the same line as a made-up one. Paths elsewhere, as in parks, stay where the map has them. Crosswalks move up to a few meters to line up.
-
-`SidewalkSlabs` then lays them one after another and cuts each new slab off at those already there. That also ends the flicker of layers that were a hair apart. The work is done when a tile is read, which takes about a tenth longer.
+Mark picked it from seven pixel fonts; the others were Pixelify Sans, Jersey 20, Jersey 10, VT323, DotGothic16 and Handjet. Its license, the SIL Open Font License, asks that the license goes along with it, so there is a copy beside each font file. Its edges are smoothed, because phones rarely draw our text at a whole multiple of 11 pixels, and without smoothing some strokes would come out thicker than others.
 
 ## 2026-12-23: Friends get in by a link and a name, four at most
 

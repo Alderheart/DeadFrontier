@@ -19,6 +19,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 ## Look
 
 - **Pixel art, in higher definition than Minecraft.** Pixels are visible and crisp, but much finer than Minecraft's.
+- **All text is in Departure Mono**, a pixel font, in the game and on the admin site. Anything new uses it too.
 - **Pixels are the same size on everything in the world**: ground, trees, buildings, cars, furniture, the player and zombies. The size is the player's, 33 pixels to a world unit.
 - **Rooms have wooden floorboards, tiles or carpet**, whichever suits the room.
 - **Models are angular.** Use flat faces at whatever angles are needed. No curves, and no bodies built from boxes like a Minecraft player.
@@ -41,8 +42,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The sun moves with the time of day, and every shadow turns with it.** Around sunrise and sunset the whole picture gets a soft orange filter. There is only daytime for now; Mark wants to do night later.
 - **The game is played in first person, and only that.** It began as a joke of a mode in a game seen from above, and Mark liked it so much that he moved the whole game to it. Design and judge everything from eye level. Rules here that speak of the view from above are older.
 - **Walls never move or drop to show what is behind them.**
-- **The player's shoulder never shows** when a melee weapon is used, and the weapon stays on the screen for the whole swing.
-- **Every animation of the player is checked in first person** before it goes in, to make sure that it looks good from there.
+- **The player's shoulders never show**, whether swinging, reloading or just holding something, and a melee weapon stays on the screen for the whole swing.
+- **Every animation of the player is checked in first person** before it goes in, to make sure that it looks good from there. Look at all of it: standing and running, looking up, level and down, on a wide screen and a phone's.
 
 ## Map
 
