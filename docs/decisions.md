@@ -10,6 +10,14 @@ Mark saw sidewalks lying on top of each other at corners, with joints running di
 
 `SidewalkSlabs` then lays them one after another and cuts each new slab off at those already there. That also ends the flicker of layers that were a hair apart. The work is done when a tile is read, which takes about a tenth longer.
 
+## 2026-12-24: One pixel size, and it is the player's
+
+Mark wanted the ground and trees as fine as the models and furniture, and the same pixel size on people too. The ground had 13 pixels to a world unit, trees 21, roofs 18, fences 27, people and furniture 33, and cars and street objects 40.
+
+Everything went to 33, because the player, most zombies and the furniture had it already. Going to 40 would have put a pixel of the ground close to one pixel of a small screen, where it can no longer be seen and starts to sparkle. Cars and street objects got slightly coarser, which made the download smaller even with the larger ground.
+
+Finer textures sparkle more when the camera moves, so shaders blend the edges of pixels over one pixel of the screen, and read smaller copies of the textures far away.
+
 ## 2026-12-24: From above, luck decides on headshots
 
 Mark wants a bullet that strikes the head to do more damage. From above, all shots fly level at about the height of a woman's head. Testing that line against the head would have made every close shot at a woman a headshot, and none at a crawler. Counting only how near a shot is to the middle would have made nearly every shot up close a headshot, as aiming is assisted. So shots are meant for each zombie's chest, and stray up and down by the gun's accuracy as they do sideways.

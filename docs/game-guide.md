@@ -133,7 +133,7 @@ So the camera's angle can change at any moment. Work from the camera as it is, a
 - **Buildings** stay whole: only `building_darkness.gdshader` and the furniture still follow the building the player is in. Each chunk has ceilings, which are hidden from above. A shader that fades something with `active_building`, or thins it out over the player, needs a way to stop (`Town.first_person`).
 - **Hiding zombies** is up to the walls, so `Town.shows()` is always true. A zombie is met only once nothing is between it and the camera.
 - **The way the player looks** is `Player.look`, not the camera or the mouse. Thumbs and the mouse both change it through `turn_head()`. Shots start at the eyes instead of the chest; the game server knows nothing of it, and checks them as always.
-- **The arms** are those of the usual model. `PlayerJoints` turns the upper body around the eyes and keeps the head behind them, and `PlayerModel.RAISED` lifts the arms into view for each way of holding something.
+- **The arms** are those of the usual model. `PlayerJoints` turns the upper body around the eyes and keeps the head behind them, and `PlayerModel.RAISED` lifts the arms into view for each way of holding something. With a melee weapon in hand, `PlayerJoints` keeps the right shoulder behind the camera and bends the arm to reach the hand from there, also during a swing.
 - **The mouse** is caught by a click, as browsers demand, and let go by Escape or a menu.
 
 ### Time of day: `day_clock.gd` and `daylight.gd`
@@ -215,6 +215,8 @@ Dead zombies that were there before the player came. Those the player kills are 
 - Its clock is its own, which is how `hold()` slows it for a melee hit.
 
 ### Models and textures
+
+**Pixels are one size on everything**, `PixelSize.PER_UNIT` (33 to a world unit), with the same number for shaders in `map/pixel_size.gdshaderinc`. `test_pixel_size` measures the pictures and models. A model drawn larger than it is made needs `Sculptor.pixels_per_meter` set with `PixelSize.for_scale()`. A shader that lays a texture on the world reads it with `crisp()` and `read_crisp()` from that file, and its picture needs mipmaps in its `.import`; otherwise it sparkles as the camera moves.
 
 Generated files; change the script, not the output:
 
@@ -318,6 +320,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | A gun's stats | `backend/guns.json` and its `.tres` file must agree (`test_gun_stats`). A new stat goes in `STATS` in `guns.js`, `Gun` and `Gun.use_stats()` |
 | A melee weapon's stats | `backend/melee.json` and its `.tres` file must agree (`test_melee_stats`). A new stat goes in `STATS` in `melee.js`, `MeleeWeapon` and `MeleeWeapon.use_stats()` |
 | A piece of gear | `backend/gear.json` and its `.tres` file must agree (`test_gear_stats`). Its icon is made in `make_controls.gd`, pale if it is dyed. Its id must also be in `PlayerModel.LOOKS`. Its pockets must fit the screen (`ROOM_COLUMNS` in `inventory.gd`). A new stat goes in `STATS` in `gear.js`, `Gear` and `Gear.use_stats()` |
+| How much bigger a model is drawn than it is made (`ZombieModel.SCALE` and `HEIGHTS`, `Furniture.SIZE`) | Its pixels grow with it. Make its texture again, and run `test_pixel_size` |
 | The rows or columns of `plants.png`, or the number of grass tiles | `make_textures.gd` against `PlantBed.SHEET` and its rows, and `Town.GRASS_TILES` |
 | Health, energy, thirst or hunger, or a new one | `backend/vitals.json` and the numbers in `condition.gd` and `body_health.gd` must agree (`test_vitals`). A new part of the body also goes in `PARTS` in both `vitals.js` and `BodyHealth`, in `BODY` in `make_controls.gd`, and in `inventory.gd`. A new one also goes in `IDS` in `vitals.js`, `Condition.VITALS` and `VitalBars.BARS`, with an icon in `make_controls.gd` |
 | The map layers read | `WorldMap.LAYERS`; layers not listed are never decoded |

@@ -116,7 +116,7 @@ func _lay_corner(at: Vector2, before: Vector2, after: Vector2, cut: float, along
 		size = maxf(size, maxf(absf((corner - middle).dot(before)), absf((corner - middle).cross(before))))
 	var uvs := PackedVector2Array()
 	for corner in outline:
-		uvs.append(Vector2((corner - middle).cross(before) / size * 0.9, along + WIDTH * (0.5 + (corner - middle).dot(before) / size * 0.44)))
+		uvs.append(Vector2((corner - middle).cross(before) / size * 0.97, along + WIDTH * (0.5 + (corner - middle).dot(before) / size * 0.48)))
 	_add(outline, uvs, tag, made)
 	return along + WIDTH
 
