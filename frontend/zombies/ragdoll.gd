@@ -22,11 +22,12 @@ const STILL_SPEED := 0.35
 const STILL_TIME := 0.25
 ## A body still twitching after this long is stopped anyway.
 const MAX_FALL_TIME := 4.0
-## A head this many meters above what is under it means the body is not lying down.
-const UPRIGHT := 0.83
-## Nor does it lie when its back rises this steeply from the hips to the head, as the
-## share of its length. A wide body can end up sitting on its belly or its behind.
+## A body does not lie down when its back rises this steeply from the hips to the head,
+## as the share of its length. A wide one can end up sitting on its belly or its behind.
 const SITTING := 0.45
+## Nor when both its legs are this steep. Then it is bent over a car or a crate, but
+## still on its feet.
+const ON_ITS_FEET := 0.5
 ## A body that something holds up, or that sits, is pushed over this often at most.
 ## The later pushes let it through whatever is in its way.
 const MAX_TOPPLES := 6
@@ -246,21 +247,39 @@ func _physics_process(delta: float) -> void:
 		_settle()
 
 
-## True while the head is well above the floor, or whatever else it could lie on, or
-## well above the hips. Both are measured from what is under them, so that a body lying
-## on stairs does not count.
+## True while its back or its legs stand up. How high up it is does not matter, as it may
+## well lie flat on top of a car.
 func is_upright() -> bool:
-	var head: Vector3 = _bodies.head.global_position
-	var hips: Vector3 = _bodies.hips.global_position
-	var height := _height_of(head)
-	return height > UPRIGHT or height - _height_of(hips) > SITTING * head.distance_to(hips)
+	return _is_back_up() or _is_on_its_feet()
 
 
-## How far a point is above what is under it, up to a little over a person's height.
+func _is_back_up() -> bool:
+	return _rise(_bodies.hips.global_position, _bodies.head.global_position) > SITTING
+
+
+func _is_on_its_feet() -> bool:
+	for side: String in ["R", "L"]:
+		var shin: RigidBody3D = _bodies["shin_" + side]
+		# The shape sits halfway down the shin.
+		var foot := shin.to_global(shin.get_child(0).position * 2.0)
+		if _rise(foot, _bodies["thigh_" + side].global_position) < ON_ITS_FEET:
+			return false
+	return true
+
+
+## How steeply it goes up from one point to another, from -1 to 1. Both are measured from
+## the floor below them, so that a body lying on stairs does not count. Whatever else is
+## under them must not: over a car's hood, a head is not low.
+func _rise(from: Vector3, to: Vector3) -> float:
+	return (_height_of(to) - _height_of(from)) / maxf(from.distance_to(to), 0.01)
+
+
+## How far a point is above the floor.
 func _height_of(point: Vector3) -> float:
-	var query := PhysicsRayQueryParameters3D.create(point, point + Vector3.DOWN * 2.5, HIT_MASK)
+	# From a little higher, as a foot may have sunk in.
+	var query := PhysicsRayQueryParameters3D.create(point + Vector3.UP * 0.3, point + Vector3.DOWN * 3.0, FLOOR_LAYER)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	return point.y - hit.position.y if hit else 2.5
+	return point.y - hit.position.y if hit else 3.0
 
 
 ## Pushes over a body that a wall, a fence, a table or its own belly holds up. After a
@@ -280,7 +299,9 @@ func _topple() -> void:
 		body.sleeping = false
 		if _topples > TOPPLES_BLOCKED:
 			body.collision_mask = 0 if _topples > TOPPLES_PROPPED and String(body.name) in LIMBS else FLOOR_LAYER
-	for bone: String in ["head", "chest"]:
+	# One bent over something is dragged off it. Its back is low already.
+	var pushed: Array = ["head", "chest"] if _is_back_up() else _bodies.keys()
+	for bone: String in pushed:
 		_bodies[bone].linear_velocity = way * speed
 
 

@@ -24,7 +24,7 @@ enum FromPhone { HELLO, MOVED, LOOK, SHOT, BLOW, CLEAR, CAR, RAN_OVER, START, AC
 ## ZOMBIE: { "id", "at", "kind", "walk", "pace", "luck", "rises", "turn" }, one that comes
 ## near. ZOMBIES: the time and the ZombieState of those that did something. GONE: { "id" },
 ## no longer near. DIED: { "id", "push", "at" }. RISEN: { "at" }. HURT: { "health" } and
-## STAGGERED: { "seconds", "push" }, what a zombie did to the player. SHOTS: { "id", "to",
+## STAGGERED: { "id", "seconds", "push" }, which player a zombie hit. SHOTS: { "id", "to",
 ## "power", "reach", "hit" } and BLOWS: { "id", "weapon", "hits": [{ "at", "away" }] },
 ## someone else's attacks. WATCH: { "id" }, who the dead player sees now. OVER: { "next",
 ## "same_map" }, all are dead, and this is the game they go on to.

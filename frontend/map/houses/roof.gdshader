@@ -25,6 +25,9 @@ uniform float contrast = 0.8;
 varying flat float fading;
 varying flat float above;
 varying flat float kind;
+// A whole number and flat, because luck() makes a tiny difference between two pixels
+// into another shade, and tiles would flicker as the camera moves.
+varying flat float building;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -32,6 +35,7 @@ float hash(vec2 p) {
 
 void vertex() {
 	kind = floor(COLOR.a * 10.0 + 0.5);
+	building = mod(floor(UV.y + 0.5), 101.0);
 	bool here = abs(UV.y - active_building) < 0.5;
 	fading = here && abs(UV.x - level) < 0.5 ? 1.0 : 0.0;
 	above = here && UV.x > level + 0.5 ? 1.0 : 0.0;
@@ -57,7 +61,7 @@ void fragment() {
 		vec2 f = at - cell;
 		vec3 pixel = texture(tiles, vec2((f.x + kind) / kinds, f.y)).rgb;
 		cell.x -= step(0.5, pixel.b);
-		float luck = hash(mod(cell, 64.0) + floor(pixel.g * 255.0 + 0.5) * vec2(0.37, 0.73) + mod(UV.y, 101.0));
+		float luck = hash(mod(cell, 64.0) + floor(pixel.g * 255.0 + 0.5) * vec2(0.37, 0.73) + building);
 		// Most tiles are close to the roof's color, and a few much darker or lighter.
 		float shade = mix(0.78, 1.22, luck) * (luck > 0.95 ? 1.18 : (luck < 0.06 ? 0.75 : 1.0));
 		float warm = fract(luck * 17.0) - 0.5;

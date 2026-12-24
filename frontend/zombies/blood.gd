@@ -33,6 +33,8 @@ const INDOORS := 0.02
 const ABOVE := 2.7
 ## After a long frame the blood carries on from where it was seen last.
 const LONGEST_FRAME := 0.1
+## Where a zombie's claws land on a player, in meters above the ground.
+const WOUND_HEIGHT := 1.35
 
 ## The one in the running game, or null. Whatever bleeds calls it.
 static var current: Blood
@@ -135,6 +137,16 @@ func struck(at: Vector3, away: Vector3, sweep: Vector3, weapon: MeleeWeapon) -> 
 		_stain(at, main, lerpf(1.1, 2.2, much), 1.0, 0.65, 1.0)
 	else:
 		_stain(at, main, lerpf(0.85, 1.9, much), 1.15, lerpf(1.0, 1.4, much), 0.0)
+
+
+## Claws in a player whose feet are at `feet`: a small burst on the side they came from,
+## and a little spatter behind.
+func wounded(feet: Vector3, push: Vector3) -> void:
+	var way := _level(push)
+	var at := feet + Vector3.UP * WOUND_HEIGHT - way * 0.25
+	_put(Kind.SPLASH, at, -way * 0.6 + Vector3.UP * 0.5, 0.45, 0.22)
+	_spray(at, way, 70.0, 4.5, 7, 2, 0.3)
+	_stain(at, way, 1.0, 0.8, 0.9, 0.0)
 
 
 ## A death: spray and spatter all the way round, larger than any hit of the same power.

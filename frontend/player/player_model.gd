@@ -341,6 +341,12 @@ func stagger(seconds: float, push: Vector3) -> void:
 	_thrown = Vector3.UP.cross(push.normalized()) * minf(JOLT + JOLT_PER_SECOND * seconds, MAX_JOLT)
 
 
+## How the upper body is thrown now: the axis it bends around, as long as the angle in
+## radians, in the world.
+func thrown() -> Vector3:
+	return _joints.jolt.rotated(Vector3.UP, _hips)
+
+
 func _show_stagger(delta: float) -> void:
 	if _reeling >= _reel_time:
 		_joints.jolt = Vector3.ZERO

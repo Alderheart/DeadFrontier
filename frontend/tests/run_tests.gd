@@ -19,7 +19,7 @@ func _run() -> void:
 			"test_day_clock", "test_daylight",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
-			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines"]:
+			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -3227,11 +3227,17 @@ func test_driving_together() -> void:
 	var car: Vehicle = vehicles.all[0]
 	var theirs: Vehicle = server.vehicles.cars.values()[0]
 	check(theirs.global_position.distance_to(car.global_position) < 0.01 and server.town.world.parked.size() == 1, "in the same place, for zombies to walk round")
-	player.global_position = vehicles._place_to_stand(car)
-	server.guests[0].pose.at = player.global_position
-	# What the phone said before that can still be on its way, and then it is put back once.
-	await frames(30)
-	check(server.guests[0].pose.at.distance_to(player.global_position) < 0.1, "the player stands beside it")
+	# What the phone said before can still be on its way. The server then takes the player to
+	# be back there, and the car is in the way here, so it has to be done again.
+	var beside := vehicles._place_to_stand(car)
+	var quiet := [0]
+	check(await wait_until(func() -> bool:
+		quiet[0] += 1
+		if player.global_position.distance_to(beside) > 0.1 or server.guests[0].pose.at.distance_to(beside) > 0.1:
+			player.global_position = beside
+			server.guests[0].pose.at = beside
+			quiet[0] = 0
+		return quiet[0] > 30), "the player stands beside it")
 	var put_back := link._put_back
 	vehicles.use("enter")
 	await frames(20)
@@ -3762,7 +3768,7 @@ func test_ragdolls_fall_over() -> void:
 			await frames(1)
 		var skeleton := ragdoll._skeleton
 		var head := skeleton.to_global(skeleton.get_bone_global_pose(skeleton.find_bone("head")).origin).y
-		check(head < Ragdoll.UPRIGHT + 0.05 and ragdoll._age < 5.5, "a body stuck between walls comes down (kind %d, head %.2f m up after %.1f s)" % [kind, head, ragdoll._age])
+		check(head < 0.88 and ragdoll._age < 5.5, "a body stuck between walls comes down (kind %d, head %.2f m up after %.1f s)" % [kind, head, ragdoll._age])
 		ragdoll.free()
 	game.free()
 
@@ -3813,7 +3819,52 @@ func test_ragdolls_lie_down() -> void:
 			highest = maxf(highest, head.y)
 			longest = maxf(longest, ragdoll._age)
 			ragdoll.free()
-		check(steepest < 0.6 and highest < Ragdoll.UPRIGHT, "every body lies down (kind %d, steepest %.2f, highest head %.2f m, longest %.1f s)" % [kind, steepest, highest, longest])
+		check(steepest < 0.6 and highest < 0.83, "every body lies down (kind %d, steepest %.2f, highest head %.2f m, longest %.1f s)" % [kind, steepest, highest, longest])
+	game.free()
+
+
+## Beside a car or a crate they used to end up bent over it, still on their feet, since
+## the head was low above the hood. Here everything is measured from the ground.
+func test_ragdolls_leave_their_feet() -> void:
+	var game := await new_game()
+	for zombie: Zombie in get_nodes_of_type(game):
+		zombie.free()
+	var here := Vector3(-20, 0, 24)
+	var crate := StaticBody3D.new()
+	var box := CollisionShape3D.new()
+	box.shape = BoxShape3D.new()
+	crate.add_child(box)
+	game.add_child(crate)
+	var standing := 0
+	for tall: float in [0.75, 0.95, 1.1]:
+		box.shape.size = Vector3(6, tall, 1.2)
+		crate.global_position = here + Vector3(0, tall / 2.0, -1.1)
+		await frames(2)
+		for i in 40:
+			seed(i)
+			var zombie := dummy(game, here, (i % 2) as Zombie.Kind)
+			zombie.set_physics_process(false)
+			var clips: AnimationPlayer = zombie.model.get_node("Model/AnimationPlayer")
+			clips.advance(randf() * clips.current_animation_length)
+			var way := Vector3.FORWARD.rotated(Vector3.UP, randf_range(-1.2, 1.2))
+			zombie.take_damage(1.0e6, way * [1.5, 2.5, 4.0, 6.0][i % 4], here + Vector3.UP * 1.45)
+			var ragdoll: Ragdoll = get_nodes_in_group("ragdolls")[-1]
+			while ragdoll.falling:
+				await frames(1)
+			var skeleton := ragdoll._skeleton
+			var place := func(bone: String) -> Vector3: return skeleton.to_global(skeleton.get_bone_global_pose(skeleton.find_bone(bone)).origin)
+			var head: Vector3 = place.call("head")
+			var hips: Vector3 = place.call("hips")
+			var legs := INF
+			for side: String in ["R", "L"]:
+				var hip: Vector3 = place.call("thigh_" + side)
+				var foot: Vector3 = place.call("foot_" + side)
+				legs = minf(legs, (hip.y - foot.y) / hip.distance_to(foot))
+			if legs > 0.7 or (head.y - hips.y) / head.distance_to(hips) > 0.7:
+				standing += 1
+			ragdoll.free()
+	# Every machine works the falls out a little differently. It was 20, and is now 0 or 1.
+	check(standing <= 4, "nobody dies on their feet beside a car or a crate (%d of 120)" % standing)
 	game.free()
 
 
@@ -5296,6 +5347,9 @@ func test_zombie_attack() -> void:
 	check(is_equal_approx(player.health, 1000.0 - type.damage * 0.96), "the strike does, once, less the 4% that a T-shirt and jeans take off")
 	check(player.is_staggered() and player.global_position.z > here.z + 0.1, "it staggers the player, and pushes them back (%.2f m)" % (player.global_position.z - here.z))
 	check(player.model._joints.jolt.length() > 0.3, "whose body shows it")
+	var flash: HitFlash = game.hud.get_node("HitFlash")
+	check(flash.visible and flash._paint.get_shader_parameter("from").is_equal_approx(Vector2.UP), "the screen turns red on the side it came from")
+	check(game.blood.visible, "and the player bleeds")
 	var ammo := player.ammo
 	Input.action_press("shoot")
 	await frames(5)
@@ -5361,7 +5415,9 @@ func test_zombie_attack() -> void:
 	await frames(20)
 	player.stagger(0.3, Vector3(0, 0, 3))
 	check(not player.is_staggered(), "a second hit right after does not stagger again")
+	check(flash.visible, "but it shows")
 	await frames(45)
+	check(not flash.visible, "for a moment")
 	player.stagger(0.3, Vector3(0, 0, 3))
 	check(player.is_staggered(), "a later one does")
 
@@ -5672,7 +5728,8 @@ func test_ragdoll_limits() -> void:
 					var folded: float = ragdoll._model.joints.get("shin_R", Ragdoll.PARTS.shin_R[4])[0]
 					knees_wrong += int(knee > 30.0 or knee < folded - 30.0)
 					elbows_wrong += int(elbow < -30.0 or elbow > 165.0)
-	check(most_falling == Ragdoll.MAX_FALLING, "only so many fall at once (%d)" % most_falling)
+	# One or two more when all of them are still on their feet, as those are never stopped.
+	check(most_falling >= Ragdoll.MAX_FALLING and most_falling <= Ragdoll.MAX_FALLING + 2, "only so many fall at once (%d)" % most_falling)
 	check(get_nodes_in_group("ragdolls").size() <= Ragdoll.MAX_BODIES, "and only so many lie about (%d)" % get_nodes_in_group("ragdolls").size())
 	# A hard hit can push a joint past its limit for a frame before it springs back.
 	check(knees_wrong < measured * 0.01, "knees do not bend the wrong way (%d of %d)" % [knees_wrong, measured])
@@ -6083,8 +6140,19 @@ func test_served_zombies() -> void:
 	check(zombie.state == Zombie.State.CHASING and zombie.target == server.guests[0].body, "and then it is after that player")
 	check(await wait_until(func() -> bool: return shown.state == Zombie.State.CHASING and shown.met and shown.alert_mark.visible), "which the phone shows")
 	check(await wait_until(func() -> bool: return shown.act == Zombie.Act.WALK, 600), "it comes walking")
+	var stood := player.global_position
 	check(await wait_until(func() -> bool: return player.health < player.max_health, 2400), "and hurts the player")
 	check(shown.global_position.distance_to(zombie.global_position) < 0.8, "from where it is seen")
+	check(await wait_until(player.is_staggered, 10), "who is staggered")
+	var most := 0.0
+	for i in 60:
+		await frames(1)
+		most = maxf(most, player.model._joints.jolt.length())
+	check(most > 0.3, "and whose body shows it")
+	var friend := link._other(99)
+	link._hear_of(Wire.FromServer.STAGGERED, { "id": 99, "seconds": 0.5, "push": [0.0, 0.0, 4.0] })
+	check(friend.model._reel_time == 0.5 and not player.is_staggered(), "a friend who is hit is seen to reel")
+	link._forget(99)
 
 	# Someone in the way of the one it is after.
 	var blocker := StandIn.new()
