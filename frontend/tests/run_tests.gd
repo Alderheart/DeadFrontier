@@ -3515,6 +3515,16 @@ func test_driving_in_first_person() -> void:
 	await process_frame
 	check(car.to_local(camera.global_position).distance_to(Cockpit.eyes_of("Sedan")) < 0.05, "the driver looks from the seat")
 	check((-camera.global_basis.z).dot(car.ahead()) > 0.999 and car._cockpit != null, "along the hood, with the inside around them")
+	var arms := car._cockpit._arms
+	for turned: float in [0.0, 0.5, -0.5]:
+		car._cockpit.steer(turned)
+		for side: String in ["R", "L"]:
+			var skeleton := arms._skeleton
+			var hand: Transform3D = skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("hand_" + side))
+			var fist := car._cockpit._wheel.to_local(hand * (PlayerModel.FIST * Vector3(1.0 if side == "R" else -1.0, 1, 1)))
+			check(absf(Vector2(fist.x, fist.y).length() - Cockpit.WHEEL_RADIUS) < 0.02 and absf(fist.z) < 0.02, "hand %s holds the rim, steering %.1f" % [side, turned])
+			var shoulder: Vector3 = (skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("upper_arm_" + side))).origin
+			check(camera.is_position_behind(shoulder) or not camera.is_position_in_frustum(shoulder), "and its shoulder is out of view")
 	# The way with the most street ahead.
 	var ahead := car.ahead()
 	if not game.town.world.on_street(Vector2(car.position.x + ahead.x * 12.0, car.position.z + ahead.z * 12.0)):
