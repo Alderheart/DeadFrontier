@@ -2012,6 +2012,14 @@ func test_building_details() -> void:
 	check(BuildingDetails.material_of(world, homes[3]) == "siding", "the map's material counts where nothing was picked")
 	check(world.is_house(homes[2]) and world.awaits_rebuild(homes[2]) and not world.awaits_rebuild(homes[0]), "a type saved during a game waits for the next one")
 	check(world.is_house(homes[4]) and not world.awaits_rebuild(homes[4]), "a type this build does not know is left alone")
+	var with_garages: Array = plain.garages.keys().filter(func(id: int) -> bool: return plain.garages[id].attached).slice(0, 2)
+	var rows := [{ "c": plain.place_of(with_garages[0]), "garage": "none", "floors": "three", "color": "red" }]
+	var changed := WorldMap.new(40.7945, -80.1365)
+	await changed.add_tile(Vector2i(4544, 6155), tile, null, [], {}, {}, {}, { "building_shapes": { "available": true, "buildings": rows }, "building_details": { "available": true, "buildings": rows } })
+	changed.fixed = true
+	check(not changed.garages.has(with_garages[0]) and changed.garages.has(with_garages[1]), "only the house told to have no garage lost it")
+	check(changed.floors_of(with_garages[0]) == 3, "it has the floors picked for it")
+	check(WallFinishes.outside_of(changed, with_garages[0]).color == BuildingDetails.PAINTS.red.color and WallFinishes.outside_of(changed, with_garages[0]).kind == WallFinishes.outside_of(plain, with_garages[0]).kind, "and the color, on the walls it had")
 	for type: String in BuildingDetails.TYPES:
 		var one := WorldMap.new(40.7945, -80.1365)
 		one._add_building(PackedVector2Array([Vector2(0, 0), Vector2(30, 0), Vector2(30, 24), Vector2(0, 24)]))

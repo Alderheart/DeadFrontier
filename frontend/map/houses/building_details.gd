@@ -31,6 +31,28 @@ const MATERIALS := {
 	"stucco": { "name": "Stucco", "kind": WallFinishes.Kind.STUCCO },
 	"blocks": { "name": "Blocks", "kind": WallFinishes.Kind.BLOCKS },
 }
+## The colors that any of those can have, instead of one that the game picks.
+const PAINTS := {
+	"white": { "name": "White", "color": Color("d9d6cc") },
+	"cream": { "name": "Cream", "color": Color("d3c9ad") },
+	"tan": { "name": "Tan", "color": Color("bfae92") },
+	"yellow": { "name": "Yellow", "color": Color("c9b56f") },
+	"gray": { "name": "Gray", "color": Color("9d9f9d") },
+	"blue": { "name": "Blue", "color": Color("6f8a99") },
+	"green": { "name": "Green", "color": Color("7d9a90") },
+	"red": { "name": "Red", "color": Color("9c4437") },
+	"brown": { "name": "Brown", "color": Color("7a5a45") },
+}
+## How many floors a building has.
+const FLOORS := {
+	"one": { "name": "One", "count": 1 },
+	"two": { "name": "Two", "count": 2 },
+	"three": { "name": "Three", "count": 3 },
+}
+## A house can be kept from getting a made-up garage and driveway.
+const GARAGES := {
+	"none": { "name": "None" },
+}
 ## What the map calls a facade -> the closest of those. Glass has none.
 const MATERIAL_OF_FACADE := {
 	"brick": "brick", "wood": "siding", "timber_framing": "siding", "plastic": "siding", "metal": "siding",
@@ -73,6 +95,9 @@ const WINDOWS := {
 const FIELDS := {
 	"material": { "values": MATERIALS, "shapes": false },
 	"type": { "values": TYPES, "shapes": true },
+	"color": { "values": PAINTS, "shapes": false },
+	"floors": { "values": FLOORS, "shapes": true },
+	"garage": { "values": GARAGES, "shapes": true },
 	"door": { "spot": true, "shapes": true },
 	"walkway": { "values": WALKWAYS, "shapes": true },
 	"steps": { "values": STEPS, "shapes": true },

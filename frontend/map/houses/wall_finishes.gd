@@ -35,10 +35,14 @@ static func outside_of(world: WorldMap, id: int) -> Dictionary:
 	var place_seed := world._place_seed(id)
 	var mapped: String = BuildingDetails.MATERIAL_OF_FACADE.get(world.facts_of(id).facade, "")
 	var material: String = world.saved_details(id).get("material", mapped)
+	var made := outside(world.kind_of(id), place_seed)
 	if BuildingDetails.MATERIALS.has(material):
 		var kind: Kind = BuildingDetails.MATERIALS[material].kind
-		return { "kind": kind, "color": _color(kind, place_seed) }
-	return outside(world.kind_of(id), place_seed)
+		made = { "kind": kind, "color": _color(kind, place_seed) }
+	var paint: String = world.saved_details(id).get("color", "")
+	if BuildingDetails.PAINTS.has(paint):
+		made.color = BuildingDetails.PAINTS[paint].color
+	return made
 
 
 static func outside(building: String, place_seed: int) -> Dictionary:

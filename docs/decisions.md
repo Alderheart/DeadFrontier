@@ -4,6 +4,13 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: Color, floors and no garage are details too
+
+Matching the church's block needed three things the map does not know: what color walls are, how many floors a house has, and that it has no garage. The game made these up, and a yellow house with a garage stood beside the church where a green one stands.
+
+- **Nine colors with names,** instead of any color. They fit the style, are easy to pick on a phone, and one works on every material.
+- **Buildings the map lacks stay missing.** At least three houses on that block are not in our map data. Adding one needs an outline, which these details do not have.
+
 ## 2026-12-24: Parts of buildings are details, made in code
 
 Mark wants the church in Erwin to have its columns, steps, steeple and stained glass, from parts that other buildings can use too. One model of the church would look closest, but would fit nothing else and have to be loaded. So each part is a detail like the walkway, one word for each building, and the phone works out its size from the wall and roof it is on.

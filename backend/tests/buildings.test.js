@@ -51,7 +51,7 @@ test('details of a building are kept, changed and taken back', (t) => {
 
 test('what a building cannot be is refused', (t) => {
   const { buildings } = setUp(t);
-  const wrong = [null, {}, { at: AT }, { at: AT, change: {} }, { at: AT, change: { type: 'castle' } }, { at: AT, change: { color: 'red' } },
+  const wrong = [null, {}, { at: AT }, { at: AT, change: {} }, { at: AT, change: { type: 'castle' } }, { at: AT, change: { smell: 'red' } },
     { at: AT, change: { constructor: null } }, { at: AT, change: [] }, { at: [1], change: { type: 'shop' } }, { at: ['1', 2], change: { type: 'shop' } }, { at: [0, 89], change: { type: 'shop' } }];
   for (const sent of wrong) assert.throws(() => buildings.change(sent), Error, JSON.stringify(sent));
   assert.equal(buildings.tile(...TILE).available, false);

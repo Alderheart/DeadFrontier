@@ -1112,6 +1112,8 @@ func facts_of(id: int) -> Dictionary:
 		found.class = type.class
 		found.subtype = type.subtype
 		found.medical = type.get("medical", "")
+	if shape.has("floors"):
+		found.floors = BuildingDetails.FLOORS[shape.floors].count
 	if _settled(owners[id]):
 		_facts[id] = found
 	return found
