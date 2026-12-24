@@ -14,11 +14,11 @@ const SPEED := 16.0
 ## The fingers: how far they spread towards the thumb, then how far each joint bends.
 const RIGHT := {
 	"gun": {
-		"palm": Vector3(0, 0, 22), "at": Vector3(0.006, 0, 0),
-		"thumb": [Vector3(-38, 0, -44), -6, 4],
-		"index": [4, 20, 45, 25], "middle": [0, 72, 88, 35], "ring": [0, 74, 88, 35], "little": [0, 76, 88, 35]},
+		"palm": Vector3(13, 0, -5), "at": Vector3(0.041, 0.003, 0.021),
+		"thumb": [Vector3(-68, 8, -84), -41, -24],
+		"index": [9, 5, 64, 35], "middle": [0, 57, 88, 29], "ring": [0, 60, 89, 31], "little": [0, 75, 77, 37]},
 	"rifle": {
-		"palm": Vector3(-10, 0, 12), "at": Vector3(0.012, 0, 0),
+		"palm": Vector3(18, 0, -4), "at": Vector3(0.033, 0.004, 0.034),
 		"thumb": [Vector3(24, 0, -34), 42, 30],
 		"index": [-2, 22, 40, 25], "middle": [0, 65, 80, 35], "ring": [0, 65, 80, 35], "little": [0, 65, 80, 35]},
 	"melee": {
@@ -32,12 +32,12 @@ const RIGHT := {
 }
 const LEFT := {
 	"gun": {
-		"palm": Vector3(0, 0, 0), "at": Vector3(-0.010, -0.010, 0),
-		"thumb": [Vector3(-28, 0, 6), 4, 4],
-		"index": [0, 40, 60, 20], "middle": [0, 42, 60, 20], "ring": [0, 44, 60, 20], "little": [0, 46, 60, 20]},
+		"palm": Vector3(0, 0, 0), "at": Vector3.ZERO,
+		"thumb": [Vector3(-22, 0, 40), 2, 4],
+		"index": [0, 48, 72, 32], "middle": [0, 53, 73, 32], "ring": [0, 56, 73, 32], "little": [0, 60, 72, 32]},
 	"rifle": {
 		"palm": Vector3(0, 0, 0), "at": Vector3(0, 0, 0),
-		"thumb": [Vector3(0, 0, 0), 5, 10],
+		"thumb": [Vector3(-15, 0, -14), 5, 10],
 		"index": [0, 40, 50, 25], "middle": [0, 42, 50, 25], "ring": [0, 42, 50, 25], "little": [0, 42, 50, 25]},
 	"magazine": {
 		"palm": Vector3(0, 0, 0), "at": Vector3(0, 0, 0),

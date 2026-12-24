@@ -20,7 +20,7 @@ func _run() -> void:
 	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
-			"test_first_person_hides_the_shoulders", "test_sights", "test_sights_by_touch",
+			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_sights", "test_sights_by_touch",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
 			"test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
@@ -5025,6 +5025,47 @@ func test_first_person_hides_the_shoulders() -> void:
 	game.free()
 
 
+func test_first_person_grip() -> void:
+	var game := await new_game()
+	game._clear_zombies()
+	var player: Player = game.player
+	await see_first_person(game)
+	player.look = Vector2.ZERO
+	var model := player.model
+	var skeleton: Skeleton3D = model.get_node("Model/Skeleton3D")
+	# Measure the final pose while the modifier is active. The hand bone
+	# carries the weapon, so the wrist angle must come from the palm.
+	var bend := {}
+	var barrel := [Vector3.ZERO]
+	model._joints.modification_processed.connect(func() -> void:
+		for side: String in ["R", "L"]:
+			var palm := skeleton.get_bone_global_pose(skeleton.find_bone("palm_" + side))
+			var elbow := skeleton.get_bone_global_pose(skeleton.find_bone("forearm_" + side))
+			bend[side] = rad_to_deg(elbow.origin.direction_to(palm.origin).angle_to(-palm.basis.y))
+		barrel[0] = -skeleton.get_bone_global_pose(skeleton.find_bone("hand_R")).basis.y)
+	for id: String in Sights.PLACES:
+		player.items[0] = Belongings.new_item(load("res://guns/%s.tres" % id))
+		player.hold(0)
+		await frames(36)
+		for side: String in ["R", "L"]:
+			check(bend[side] < 35.0, "%s held low, %s wrist bends %.1f degrees" % [id, side, bend[side]])
+		Input.action_press("aim")
+		await frames(30)
+		for side: String in ["R", "L"]:
+			check(bend[side] < 35.0, "%s aimed, %s wrist bends %.1f degrees" % [id, side, bend[side]])
+		var before: Vector3 = barrel[0]
+		var looking := player.look
+		player.shoot()
+		await frames(3)
+		check(barrel[0].y > before.y + 0.01 and player.look == looking, "%s lifts off the sights without pulling the camera" % id)
+		await frames(28)
+		check(before.angle_to(barrel[0]) < 0.001, "%s settles back on target" % id)
+		Input.action_release("aim")
+		await frames(20)
+	await see_first_person(game, false)
+	game.free()
+
+
 func test_sights() -> void:
 	var game := await new_game()
 	keep_one_zombie(game).set_physics_process(false)
@@ -5595,8 +5636,10 @@ func test_pixel_size() -> void:
 	check(lights.all(func(light: float) -> bool: return light > 0.02 and light < 0.5), "the ground's average brightness is right %s" % [lights])
 	# Parts of models that are finer on purpose: name -> how many times as fine.
 	var finer := {}
-	for weapon: String in PlayerModel.WEAPONS.values(): # as fine as their painted pictures
-		finer[weapon] = 1.0 / Item.METERS_PER_PIXEL / PlayerModel.HELD_SCALE / PixelSize.for_scale(ZombieModel.SCALE)
+	for id: String in PlayerModel.WEAPONS:
+		# Each icon pixel spans two texels on a firearm and one on a melee weapon.
+		var density := 2.0 if Sights.PLACES.has(id) else 1.0
+		finer[PlayerModel.WEAPONS[id]] = density / Item.METERS_PER_PIXEL / PlayerModel.HELD_SCALE / PixelSize.for_scale(ZombieModel.SCALE)
 	var sizes := {
 		"ground tiles": Town.GRASS.get_width() / float(Town.GRASS_TILES.x) / Town.GROUND_TILE,
 		"roads": Town.ASPHALT.get_width() / Town.GROUND_TILE, "paths": Town.CONCRETE.get_width() / Town.GROUND_TILE,

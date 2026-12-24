@@ -20,7 +20,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - **Pixel art, in higher definition than Minecraft.** Pixels are visible and crisp, but much finer than Minecraft's.
 - **All text is in Departure Mono**, a pixel font, in the game and on the admin site. Anything new uses it too.
-- **Pixels are the same size on everything in the world**: ground, trees, buildings, cars, furniture, the player and zombies. The size is the player's, 33 pixels to a world unit. The one exception is what is right before the eyes in first person: weapons in the hand, hands and forearms are as fine as the painted pictures.
+- **Pixels are the same size on everything in the world**: ground, trees, buildings, cars, furniture, the player and zombies. The size is the player's, 33 pixels to a world unit. First-person models have finer pixels. Melee weapons match their painted pictures. Hands, forearms and guns have twice that density in each direction.
 - **Rooms have wooden floorboards, tiles or carpet**, whichever suits the room.
 - **Models are angular.** Use flat faces at whatever angles are needed. No curves, and no bodies built from boxes like a Minecraft player.
 - **Ground textures tile without showing it.** Tiles blend into each other and are turned all four ways to hide the repeat.
@@ -29,7 +29,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Streets have painted lines:** down the middle of two-way ones, and between lanes where a street is wide enough for more. They are made up from the width of the street, and only whether it is one-way comes from the map.
 - **Streets have curbs.** Asphalt must not just blend into the grass.
 - Tree leaves and trunks are textured too.
-- **Weapons in the hand are detailed, and so are the hands.** Each gun is a model of its own that comes as close to the real gun as the style allows, in the colors of its painted picture. Hands have a palm and fingers.
+- **Weapons in the hand are detailed, and so are the hands.** Each gun is a model of its own that comes as close to the real gun as the style allows, in the colors of its painted picture. Hands have a palm and fingers. The wrists should follow the line of the forearms when aiming. Give guns weight through the way the hands move, with a short kick and a slower return to the sights.
 - **Every animation of the player is checked in first person before it is merged**, to make sure it looks good there.
 - When the player changes direction, the body turns there with moving legs. It never snaps round.
 - **Weapons are shown as big as they really are**, next to each other: in the hotbar, the inventory, the gun panel and the admin menu, and pistols in the player's hands too. A small pistol must look small, not be scaled up to the size of the others. In the hands, all weapons are exaggerated by the same 25%, for looks only.
