@@ -301,12 +301,14 @@ func _anchor_ground() -> void:
 static func _average_light(texture: Texture2D) -> float:
 	var image := texture.get_image()
 	var total := 0.0
+	var read := 0
 	# One pixel in 25 is plenty, and reading them all would hold up the start of a run.
 	for y in range(0, image.get_height(), 5):
 		for x in range(0, image.get_width(), 5):
 			var c := image.get_pixel(x, y).srgb_to_linear()
 			total += c.r * 0.3 + c.g * 0.59 + c.b * 0.11
-	return total / (image.get_width() * image.get_height())
+			read += 1
+	return total / read
 
 
 func _exit_tree() -> void:
