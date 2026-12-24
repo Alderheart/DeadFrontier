@@ -5014,6 +5014,9 @@ func pixels_per_meter(instance: MeshInstance3D, texture: Texture2D) -> float:
 
 func test_pixel_size() -> void:
 	print("Pixels are the same size on everything")
+	# Shaders divide by it, so woods and tufts turn white if it is too small.
+	var lights := [Town.GRASS, Town.ASPHALT, Town.CONCRETE].map(Town._average_light)
+	check(lights.all(func(light: float) -> bool: return light > 0.02 and light < 0.5), "the ground's average brightness is right %s" % [lights])
 	# Parts of models that are finer on purpose: name -> how many times as fine.
 	var finer := {}
 	var sizes := {
