@@ -361,8 +361,8 @@ func _read_roads(tile: VectorTile, at: Vector2i, budget: FrameBudget) -> void:
 				for cell in _cells(Rect2(points[i - 1], Vector2.ZERO).expand(points[i]).grow(1.5)):
 					_grid.get_or_add(cell, PackedInt32Array()).append(_pieces.size())
 				_pieces.append([points[i - 1], points[i], _roads.size() - 1])
-		if budget:
-			await budget.check()
+			if budget:
+				await budget.check()
 
 
 ## Finds where three or more stretches of road meet.
@@ -378,6 +378,8 @@ func _find_junctions(budget: FrameBudget) -> void:
 			# An end may meet the middle of another road. Other points only count if shared.
 			var used: Array = ends.get_or_add(key, [0, road.points[i]])
 			used[0] += 2 if i == 0 or i == road.points.size() - 1 else 1
+		if budget:
+			await budget.check()
 	var candidates := PackedVector2Array()
 	for used: Array in ends.values():
 		if used[0] > 1:
@@ -603,10 +605,15 @@ static func mesh_of(some: Array) -> ArrayMesh:
 	return mesh
 
 
-## [vertices, normals, uvs] of one kind, three to a triangle.
-static func _part(kind: String) -> Array:
+## Reads the model file, unless that is done. Town.warm_up() does it before play starts.
+static func load_parts() -> void:
 	if _parts.is_empty():
 		_parts = read_parts("res://map/street/street_objects.glb")
+
+
+## [vertices, normals, uvs] of one kind, three to a triangle.
+static func _part(kind: String) -> Array:
+	load_parts()
 	return _parts[kind]
 
 

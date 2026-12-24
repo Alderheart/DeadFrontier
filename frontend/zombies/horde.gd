@@ -51,11 +51,14 @@ var populated := {}
 var risen := {}
 ## The same as phones are told it: only where they lay.
 var risen_at: Array[Vector3] = []
+## What is left to do for chunks built during play, as [chunk, Callable]. One a frame,
+## since everyone in a chunk at once would hold up the game.
+var _waiting: Array[Array] = []
 
 
 ## Starts filling the chunks there are, and every new one.
 func begin() -> void:
-	town.chunk_built.connect(populate)
+	town.chunk_built.connect(_populate_soon)
 	town.chunk_freed.connect(empty)
 	populate_all()
 
@@ -75,9 +78,24 @@ func corpses() -> Array[Node]:
 	return get_tree().get_nodes_in_group(corpse_group)
 
 
+func _process(_delta: float) -> void:
+	if not _waiting.is_empty():
+		_do_next()
+
+
 ## Puts zombies in a newly built chunk: a few outdoors, out of the survivors'
 ## sight, and some waiting in dark buildings.
 func populate(chunk: Vector2i) -> void:
+	var others := _waiting
+	_waiting = []
+	_populate_soon(chunk)
+	while not _waiting.is_empty():
+		_do_next()
+	_waiting = others
+
+
+## Does the same over the next frames.
+func _populate_soon(chunk: Vector2i) -> void:
 	if populated.has(chunk):
 		return
 	# The dead watch the others go on, and those still find bodies.
@@ -85,9 +103,18 @@ func populate(chunk: Vector2i) -> void:
 		return
 	populated[chunk] = true
 	if not only_bodies:
-		_add_zombies(chunk)
+		_waiting.append([chunk, _add_zombies.bind(chunk)])
+	_waiting.append([chunk, _add_corpses.bind(chunk)])
+
+
+func _do_next() -> void:
+	var job: Array = _waiting.pop_front()
+	job[1].call()
+
+
+func _add_corpses(chunk: Vector2i) -> void:
 	for spot in CorpsePlaces.in_chunk(town, chunk):
-		_lay_corpse(spot)
+		_waiting.push_front([chunk, _lay_corpse.bind(spot)])
 
 
 func _add_zombies(chunk: Vector2i) -> void:
@@ -114,8 +141,10 @@ func _add_zombies(chunk: Vector2i) -> void:
 			if spot.is_finite() and distance_to_nearest(spot) >= MIN_INDOOR_DISTANCE:
 				spots.append(spot)
 	var most := mini(MAX_ZOMBIES * survivors.size(), MAX_FOR_A_GROUP) if survivors.size() > 1 else MAX_ZOMBIES
-	for spot in spots.slice(0, maxi(most - zombies().size(), 0)):
-		spawn(spot, chunk_rng)
+	var fitting := spots.slice(0, maxi(most - zombies().size(), 0))
+	fitting.reverse()
+	for spot in fitting:
+		_waiting.push_front([chunk, spawn.bind(spot, chunk_rng)])
 
 
 ## Meters to the nearest survivor.
@@ -173,6 +202,7 @@ func take_over() -> void:
 		one.remove_from_group(corpse_group)
 		one.queue_free()
 	populated.clear()
+	_waiting.clear()
 	populate_all()
 
 
@@ -198,6 +228,7 @@ func out_of_view(spot: Vector3) -> bool:
 ## Takes away the zombies in a chunk left behind. Chasing ones follow on.
 func empty(chunk: Vector2i) -> void:
 	populated.erase(chunk)
+	_waiting = _waiting.filter(func(job: Array) -> bool: return job[0] != chunk)
 	for zombie: Zombie in zombies():
 		if zombie.remote == null and zombie.state != Zombie.State.CHASING \
 				and WorldMap.chunk_of(Vector2(zombie.global_position.x, zombie.global_position.z)) == chunk:

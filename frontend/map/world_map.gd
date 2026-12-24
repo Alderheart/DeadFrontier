@@ -138,6 +138,8 @@ var _furnishing := {}
 var _seams := {}
 ## Chunks whose houses are all planned.
 var _planned := {}
+## What the last add_tile() is done with (see clear_up()).
+var _used_up: Array[Object] = []
 ## Ids of buildings whose inner walls come from a drawn floor plan.
 var fixed_plans := {}
 ## Chunk -> ids of buildings that reach into it.
@@ -162,6 +164,15 @@ var _chunk_streams := {}
 var _water_cache := {}
 var _tree_cache := {}
 var _ground_tree_cache := {}
+## The same for chunks and buildings whose tiles are not all read, forgotten when the next
+## one is. Without these, everyone who asks about a big building there would have it
+## planned and furnished again, which takes over half a second in a browser.
+var _trees_for_now := {}
+var _ground_trees_for_now := {}
+var _walls_for_now := {}
+var _plans_for_now := {}
+var _windows_for_now := {}
+var _furniture_for_now := {}
 ## Chunk -> Overture facts about buildings, by a point inside each:
 ## { "at", "height", "floors", "class", "subtype" }, and businesses:
 ## { "at", "category", "group", "name" }. Matched to buildings when asked.
@@ -306,7 +317,18 @@ func chunk_ready(chunk: Vector2i) -> bool:
 
 ## Counts a tile that could not be loaded as empty land.
 func skip_tile(at: Vector2i) -> void:
+	_finish_tile(at)
+
+
+func _finish_tile(at: Vector2i) -> void:
+	# Plans begun without this tile may lack a door or a garage.
+	for begun: Dictionary in [_drafts, _furnishing]:
+		for id: int in begun.keys():
+			if not _settled(owners[id]):
+				begun.erase(id)
 	_tiles[at] = true
+	for made: Dictionary in [_trees_for_now, _ground_trees_for_now, _walls_for_now, _plans_for_now, _windows_for_now, _furniture_for_now]:
+		made.clear()
 
 
 ## Reads the buildings and roads of one tile into the world.
@@ -343,8 +365,9 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 						for id in _overlapping(outline).filter(func(other: int) -> bool: return _traced.has(other)):
 							_drop_building(id) # the next tile's, read before this one
 					names[_add_building(outline)] = PlaceSeed.name_line(at, ring)
-			if budget:
-				await budget.check()
+				# After each one: a single feature can hold all the houses of a town.
+				if budget:
+					await budget.check()
 	var streets: Array[Dictionary] = []
 	var lanes: Array[Dictionary] = [] # driveways, alleys and car parks
 	var paved: Array[PackedVector2Array] = []
@@ -353,6 +376,7 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 		var layer: Dictionary = tile.layers.transportation
 		var extent := float(layer.extent)
 		# Streets first, so sidewalks can be lined up with them.
+		var street_grid := {}
 		for feature: Dictionary in layer.features:
 			var kind: String = str(feature.props.get("class", ""))
 			if feature.shape == VectorTile.Shape.LINE and ROAD_WIDTHS.has(kind) and not FOOTPATHS.has(kind):
@@ -361,9 +385,15 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 					for point in line:
 						points.append(_tile_point(at, point / extent))
 					var into := lanes if kind == "service" else streets
+					if kind != "service":
+						var reach := _bounds_of(points).grow(SIDEWALK_REACH * SCALE)
+						SidewalkMaker._file(street_grid, streets.size(), reach.position, reach.end)
 					into.append({ "points": points, "bounds": _bounds_of(points).grow(SIDEWALK_REACH * SCALE), "half": ROAD_WIDTHS[kind] * SCALE / 2.0,
 							"kind": kind, "level": str(feature.props.get("brunnel", "")), "key": PlaceSeed.name_line(at, line),
 							"oneway": int(feature.props.get("oneway", 0)), "service": str(feature.props.get("service", "")) })
+					# After each line: a single feature can hold all the streets of a town.
+					if budget:
+						await budget.check()
 		for feature: Dictionary in layer.features:
 			var kind: String = str(feature.props.get("class", ""))
 			if feature.shape != VectorTile.Shape.LINE or not ROAD_WIDTHS.has(kind):
@@ -382,15 +412,15 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 					paved.append(points)
 					continue # for SidewalkMaker, below
 				if kind == "path":
-					points = _beside_street(points, streets, ROAD_WIDTHS.path * SCALE / 2.0)
+					points = _beside_street(points, streets, street_grid, ROAD_WIDTHS.path * SCALE / 2.0)
 				if FOOTPATHS.has(kind):
 					paths.append(points)
 				# Each tile keeps only its own part of a road, then each chunk its own.
 				for piece in Geometry2D.intersect_polyline_with_polygon(points, tile_polygon):
 					if piece.size() >= 2:
 						_add_road(piece, ROAD_WIDTHS[kind] * SCALE, FOOTPATHS.has(kind))
-			if budget:
-				await budget.check()
+				if budget:
+					await budget.check()
 	for layer_name: String in ["landcover", "landuse", "park", "water"]:
 		if not tile.layers.has(layer_name):
 			continue
@@ -407,12 +437,12 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 				for point in ring:
 					points.append(_tile_point(at, point / extent))
 				if VectorTile.is_outer_ring(ring):
-					_add_area(kind, outer, holes, tile_polygon)
+					await _add_area(kind, outer, holes, tile_polygon, budget)
 					outer = points
 					holes = []
 				else:
 					holes.append(points)
-			_add_area(kind, outer, holes, tile_polygon)
+			await _add_area(kind, outer, holes, tile_polygon, budget)
 			if budget:
 				await budget.check()
 	if tile.layers.has("waterway"):
@@ -431,6 +461,8 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 						for bit in Geometry2D.intersect_polyline_with_polygon(piece, _rect_polygon(chunk_rect(chunk))):
 							if bit.size() >= 2:
 								_chunk_streams.get_or_add(chunk, []).append({ "points": bit, "width": STREAM_WIDTHS[kind] * SCALE })
+				if budget:
+					await budget.check()
 	for entrance: Array in entrances:
 		var spot := from_lat_lon(float(entrance[0]), float(entrance[1]))
 		if not tile_rect.has_point(spot):
@@ -441,7 +473,7 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 			_add_clue(spot, true)
 	var mapped: StreetObjects = null
 	if overture.get("available", false):
-		_add_overture(at, overture, tile_rect, names)
+		await _add_overture(at, overture, tile_rect, names, budget)
 		mapped = await _add_street_objects(at, tile, overture.get("street", []), budget)
 	var crossings: Array[Dictionary] = []
 	if mapped:
@@ -451,19 +483,25 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 	for lines: Array in [[maker.mapped_walks, ""], [maker.walks, "walk"], [maker.joins, "join"]]:
 		for line: PackedVector2Array in lines[0]:
 			_add_road(line, SidewalkMaker.WIDTH, true, true, lines[1])
+			if budget:
+				await budget.check()
 		paths.append_array(lines[0])
 	var slabs := SidewalkSlabs.new()
 	await slabs.lay(maker.chains, budget)
 	for piece in slabs.pieces:
 		_chunk_slabs.get_or_add(chunk_of(piece.bounds.get_center()), []).append(piece)
-	var street := mapped
-	if not street: # its roads and junctions are known all the same
-		street = StreetObjects.new()
-		await street.place(self, [], tile, at, budget)
+		if budget:
+			await budget.check()
+	var roads := mapped
+	if not roads: # its roads and junctions are known all the same
+		roads = StreetObjects.new()
+		await roads.place(self, [], tile, at, budget)
 	var lane_lines := LaneLines.new()
-	await lane_lines.make(street, tile_rect, budget)
+	await lane_lines.make(roads, tile_rect, budget)
 	for line in lane_lines.lines:
 		_add_lane_line(line)
+		if budget:
+			await budget.check()
 	# Before the driveways, which need to know what is a house.
 	for row: Dictionary in medical.get("places", []):
 		var spot := _lon_lat(row.c)
@@ -474,12 +512,18 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 		outbuildings[id] = true
 	for garage in driveway_maker.garages:
 		_add_garage(garage)
+		if budget:
+			await budget.check()
 	for driveway in driveway_maker.driveways:
 		_add_driveway(driveway)
+		if budget:
+			await budget.check()
 	var curb_maker := CurbMaker.new()
-	await curb_maker.make(street, paths, driveway_maker.driveways, tile_rect, budget)
+	await curb_maker.make(roads, paths, driveway_maker.driveways, tile_rect, budget)
 	for curb in curb_maker.curbs:
 		_add_curb(curb)
+		if budget:
+			await budget.check()
 	# After the driveways and garages, which have first pick of the lot.
 	var fences: Array[PackedVector2Array] = []
 	for row: Dictionary in overture.get("fences", []):
@@ -488,21 +532,38 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 	await backyard_maker.make(self, driveway_maker, tile_rect, fences, budget)
 	for yard in backyard_maker.yards:
 		_add_backyard(yard)
+		if budget:
+			await budget.check()
 	if mapped:
 		var ways: Array[Array] = []
 		for line in paths:
 			ways.append([line, SidewalkMaker.WIDTH / 2.0, _bounds_of(line).grow(6.0)])
+			if budget:
+				await budget.check()
 		for driveway in driveway_maker.driveways:
 			ways.append([driveway.points, driveway.half, _bounds_of(driveway.points).grow(driveway.half + 3.0)])
-		for place in StreetFurniture.places(streets, mapped, ways, tile_rect):
+		for place in await StreetFurniture.places(streets, mapped, ways, tile_rect, budget):
 			_chunk_furniture_places.get_or_add(chunk_of(place.at), []).append(place)
 	if budget:
 		await budget.check()
-	_find_street_tree_places(streets, tile_rect)
-	for place in Cars.places(streets, tile_rect):
-		_chunk_car_places.get_or_add(chunk_of(place.at), []).append(place)
+	for street in streets:
+		_find_street_tree_places(street, tile_rect)
+		for place in Cars.places([street], tile_rect):
+			_chunk_car_places.get_or_add(chunk_of(place.at), []).append(place)
+		if budget:
+			await budget.check()
 	# Only now, so nothing builds on a half-read tile.
-	_tiles[at] = true
+	if budget:
+		_used_up = [maker, slabs, backyard_maker, driveway_maker, lane_lines, curb_maker, roads]
+	_finish_tile(at)
+
+
+## Lets go of what add_tile() needed only while it read. Afterwards, because a tile that
+## is finished must not keep anyone waiting.
+func clear_up(budget: FrameBudget) -> void:
+	for done in _used_up:
+		await budget.let_go_of(done)
+	_used_up.clear()
 
 
 func _add_building(outline: PackedVector2Array) -> int:
@@ -668,8 +729,9 @@ func _add_road(points: PackedVector2Array, width: float, footpath: bool, slabs :
 
 ## A footpath with its points near a street moved to a set distance from it,
 ## kerb plus verge. Points are moved one by one, so paths that share a point
-## (a sidewalk and its crossing) still meet.
-static func _beside_street(points: PackedVector2Array, streets: Array[Dictionary], half_width: float) -> PackedVector2Array:
+## (a sidewalk and its crossing) still meet. `street_grid` holds the numbers of the
+## streets whose bounds reach into each cell, as SidewalkMaker files them.
+static func _beside_street(points: PackedVector2Array, streets: Array[Dictionary], street_grid: Dictionary, half_width: float) -> PackedVector2Array:
 	# Points every few meters, so a long straight sidewalk follows its street.
 	var dense := PackedVector2Array()
 	for i in points.size():
@@ -684,7 +746,8 @@ static func _beside_street(points: PackedVector2Array, streets: Array[Dictionary
 		# Every street nearby pushes the point to its own distance, so a corner
 		# ends up clear of both streets.
 		var push := Vector2.ZERO
-		for street: Dictionary in streets:
+		for n in SidewalkMaker._near(street_grid, Rect2(point, Vector2.ZERO)):
+			var street := streets[n]
 			if not street.bounds.has_point(point):
 				continue
 			var line: PackedVector2Array = street.points
@@ -734,9 +797,11 @@ func _geo_lines(geometry: Variant) -> Array[PackedVector2Array]:
 	return lines
 
 
-func _add_overture(at: Vector2i, data: Dictionary, tile_rect: Rect2, names: Dictionary) -> void:
+func _add_overture(at: Vector2i, data: Dictionary, tile_rect: Rect2, names: Dictionary, budget: FrameBudget = null) -> void:
 	_overture_tiles[at] = true
 	for row: Dictionary in data.get("buildings", []):
+		if budget:
+			await budget.check()
 		if not row.has("c"):
 			continue
 		var spot := _lon_lat(row.c)
@@ -761,7 +826,11 @@ func _add_overture(at: Vector2i, data: Dictionary, tile_rect: Rect2, names: Dict
 			var spot := _lon_lat(row.c)
 			_chunk_places.get_or_add(chunk_of(spot), []).append({ "at": spot, "category": str(row.get("cl", "")),
 					"group": str(row.get("st", "")), "name": str(row.get("n", "")) })
+		if budget:
+			await budget.check()
 	for row: Dictionary in data.get("fences", []):
+		if budget:
+			await budget.check()
 		var kind := str(row.get("cl", "fence"))
 		if not FENCE_SHAPES.has(kind):
 			continue
@@ -980,10 +1049,16 @@ func fences_of(chunk: Vector2i) -> Array:
 func prepare(chunk: Vector2i) -> bool:
 	if not _settled(chunk):
 		return false
+	# One thing a frame. Trees come last, since they show that the rest is ready.
 	if not _tree_cache.has(chunk):
-		water_in(chunk)
-		trees_in(chunk)
-		cars_in(chunk)
+		if not _water_cache.has(chunk):
+			water_in(chunk)
+		elif not _car_cache.has(chunk):
+			cars_in(chunk)
+		elif not _ground_tree_cache.has(chunk):
+			_ground_trees_in(chunk)
+		else:
+			trees_in(chunk)
 		return true
 	if _planned.has(chunk):
 		return false
@@ -999,6 +1074,7 @@ func begin_run(with_seed: int) -> void:
 		return
 	run_seed = with_seed
 	_furniture.clear()
+	_furniture_for_now.clear()
 	_furnishing.clear()
 	_planned.clear()
 	_seams.clear()
@@ -1008,9 +1084,10 @@ func begin_run(with_seed: int) -> void:
 ## all of them are done.
 func plan_houses(ids: PackedInt32Array, until: int) -> bool:
 	for id in ids:
-		if _furniture.has(id) or not _settled(owners[id]):
+		if _furniture.has(id) or _furniture_for_now.has(id):
 			continue
-		var plan := _draft(id)
+		# Furnishing can take more frames after the plan is done.
+		var plan: HousePlan = null if _plans.has(id) or _plans_for_now.has(id) else _draft(id)
 		while plan and not plan.work():
 			if Time.get_ticks_usec() >= until:
 				return false
@@ -1120,19 +1197,33 @@ static func _area_kind(layer_name: String, kind: String) -> String:
 
 ## Keeps the part of an area inside one tile, split up by chunk, with its holes
 ## (clearings, islands) cut out.
-func _add_area(kind: String, outer: PackedVector2Array, holes: Array[PackedVector2Array], tile_polygon: PackedVector2Array) -> void:
+func _add_area(kind: String, outer: PackedVector2Array, holes: Array[PackedVector2Array], tile_polygon: PackedVector2Array, budget: FrameBudget = null) -> void:
 	if outer.size() < 3:
 		return
+	var hole_boxes := holes.map(_bounds_of)
 	for clipped in Geometry2D.intersect_polygons(outer, tile_polygon):
-		for chunk in chunks_in(_bounds_of(clipped)):
-			var chunk_box := chunk_rect(chunk)
-			var pieces := Geometry2D.intersect_polygons(clipped, _rect_polygon(chunk_box))
-			for hole in holes:
-				if _bounds_of(hole).intersects(chunk_box):
-					pieces = _cut_out(pieces, hole)
-			for piece in pieces:
-				if piece.size() >= 3 and _area(piece) > 0.5:
-					_chunk_areas.get_or_add(chunk, []).append({ "kind": kind, "polygon": piece })
+		var box := _bounds_of(clipped)
+		var low := chunk_of(box.position)
+		var high := chunk_of(box.end)
+		# Cut into columns first. Cutting every chunk out of the whole outline takes far
+		# longer for a big one, like the housing of a whole town.
+		for x in range(low.x, high.x + 1):
+			var column := Rect2(x * CHUNK_SIZE, box.position.y - 1.0, CHUNK_SIZE, box.size.y + 2.0)
+			var strips := Geometry2D.intersect_polygons(clipped, _rect_polygon(column))
+			for y in range(low.y, high.y + 1):
+				var chunk := Vector2i(x, y)
+				var chunk_box := chunk_rect(chunk)
+				var pieces: Array[PackedVector2Array] = []
+				for strip in strips:
+					pieces.append_array(Geometry2D.intersect_polygons(strip, _rect_polygon(chunk_box)))
+				for i in holes.size():
+					if not pieces.is_empty() and hole_boxes[i].intersects(chunk_box):
+						pieces = _cut_out(pieces, holes[i])
+				for piece in pieces:
+					if piece.size() >= 3 and _area(piece) > 0.5:
+						_chunk_areas.get_or_add(chunk, []).append({ "kind": kind, "polygon": piece })
+				if budget:
+					await budget.check()
 
 
 ## Shapes with a hole cut out. A hole wholly inside a shape would leave a ring,
@@ -1199,6 +1290,8 @@ func in_water(spot: Vector2, margin := 0.0) -> bool:
 func trees_in(chunk: Vector2i) -> Array:
 	if _tree_cache.has(chunk):
 		return _tree_cache[chunk]
+	if _trees_for_now.has(chunk):
+		return _trees_for_now[chunk]
 	var trees := _ground_trees_in(chunk).duplicate()
 	# Trees mapped one by one are real; generated street trees keep clear of them.
 	for mapped: Dictionary in _chunk_mapped_trees.get(chunk, []):
@@ -1212,8 +1305,8 @@ func trees_in(chunk: Vector2i) -> Array:
 			continue
 		if not _is_near_tree(spot) and _room_for_tree(spot, 0.8):
 			trees.append(_grow_tree(spot, "street", rng))
-	if _settled(chunk):
-		_tree_cache[chunk] = trees
+	var cache := _tree_cache if _settled(chunk) else _trees_for_now
+	cache[chunk] = trees
 	return trees
 
 
@@ -1221,6 +1314,8 @@ func trees_in(chunk: Vector2i) -> Array:
 func _ground_trees_in(chunk: Vector2i) -> Array:
 	if _ground_tree_cache.has(chunk):
 		return _ground_tree_cache[chunk]
+	if _ground_trees_for_now.has(chunk):
+		return _ground_trees_for_now[chunk]
 	var trees := []
 	var box := chunk_rect(chunk)
 	for kind: String in TREE_GRID:
@@ -1237,8 +1332,8 @@ func _ground_trees_in(chunk: Vector2i) -> Array:
 				continue
 			if _room_for_tree(spot, 1.2):
 				trees.append(_grow_tree(spot, kind, rng))
-	if _settled(chunk):
-		_ground_tree_cache[chunk] = trees
+	var cache := _ground_tree_cache if _settled(chunk) else _ground_trees_for_now
+	cache[chunk] = trees
 	return trees
 
 
@@ -1253,22 +1348,21 @@ func _is_near_tree(spot: Vector2) -> bool:
 	return false
 
 
-## Finds places for a row of trees along each side of a tile's residential
+## Finds places for a row of trees along each side of one of a tile's residential
 ## streets, in the verge between the kerb and the sidewalk.
-func _find_street_tree_places(streets: Array[Dictionary], tile_rect: Rect2) -> void:
-	for street in streets:
-		if not TREE_LINED.has(street.kind):
-			continue
-		for side: int in [-1, 1]:
-			for found in PlaceSeed.along(street, STREET_TREE_STEP, "street trees %d" % side):
-				var spot: Vector2 = found.at + found.along.orthogonal() * side * (street.half + VERGE * SCALE / 2.0)
-				if not tile_rect.has_point(spot):
-					continue
-				var crowded := chunks_in(Rect2(spot, Vector2.ZERO).grow(STREET_TREE_GAP)).any(func(chunk: Vector2i) -> bool:
-					return _chunk_street_tree_places.get(chunk, []).any(func(other: Dictionary) -> bool:
-						return other.street != street.key and other.tile == tile_rect and other.at.distance_to(spot) < STREET_TREE_GAP))
-				if not crowded:
-					_chunk_street_tree_places.get_or_add(chunk_of(spot), []).append({ "at": spot, "place": [found.place, side], "street": street.key, "tile": tile_rect })
+func _find_street_tree_places(street: Dictionary, tile_rect: Rect2) -> void:
+	if not TREE_LINED.has(street.kind):
+		return
+	for side: int in [-1, 1]:
+		for found in PlaceSeed.along(street, STREET_TREE_STEP, "street trees %d" % side):
+			var spot: Vector2 = found.at + found.along.orthogonal() * side * (street.half + VERGE * SCALE / 2.0)
+			if not tile_rect.has_point(spot):
+				continue
+			var crowded := chunks_in(Rect2(spot, Vector2.ZERO).grow(STREET_TREE_GAP)).any(func(chunk: Vector2i) -> bool:
+				return _chunk_street_tree_places.get(chunk, []).any(func(other: Dictionary) -> bool:
+					return other.street != street.key and other.tile == tile_rect and other.at.distance_to(spot) < STREET_TREE_GAP))
+			if not crowded:
+				_chunk_street_tree_places.get_or_add(chunk_of(spot), []).append({ "at": spot, "place": [found.place, side], "street": street.key, "tile": tile_rect })
 
 
 ## A tree with its crown kept narrow enough not to swallow a sign or light
@@ -1514,6 +1608,8 @@ func is_open(spot: Vector2, margin: float) -> bool:
 func walls_of(id: int) -> Array[Dictionary]:
 	if _walls[id] != null:
 		return _walls[id]
+	if _walls_for_now.has(id):
+		return _walls_for_now[id]
 	var outline := buildings[id]
 	var real_area := _area(outline) / (SCALE * SCALE)
 	var garage: Dictionary = garages.get(id, {})
@@ -1626,7 +1722,10 @@ func walls_of(id: int) -> Array[Dictionary]:
 			# With no other way in, it stands open.
 			wall.closed = garage.closed and not picked.is_empty()
 		walls.append(wall)
-	_walls[id] = walls
+	if _settled(owners[id]):
+		_walls[id] = walls
+	else:
+		_walls_for_now[id] = walls
 	return walls
 
 
@@ -1634,6 +1733,8 @@ func walls_of(id: int) -> Array[Dictionary]:
 func plan_of(id: int) -> HousePlan:
 	if _plans.has(id):
 		return _plans[id]
+	if _plans_for_now.has(id):
+		return _plans_for_now[id]
 	var plan := _draft(id)
 	while plan and not plan.work():
 		pass
@@ -1641,8 +1742,8 @@ func plan_of(id: int) -> HousePlan:
 		plan = null
 	_drafts.erase(id)
 	# Tiles still to come can bring facts and doors, so only now is it final.
-	if _settled(owners[id]):
-		_plans[id] = plan
+	var cache := _plans if _settled(owners[id]) else _plans_for_now
+	cache[id] = plan
 	return plan
 
 
@@ -1650,14 +1751,16 @@ func plan_of(id: int) -> HousePlan:
 func furniture_of(id: int) -> Furniture:
 	if _furniture.has(id):
 		return _furniture[id]
+	if _furniture_for_now.has(id):
+		return _furniture_for_now[id]
 	var furniture: Furniture = null
 	if plan_of(id):
 		furniture = _furnish(id)
 		while not furniture.work():
 			pass
 	_furnishing.erase(id)
-	if _settled(owners[id]):
-		_furniture[id] = furniture
+	var cache := _furniture if _settled(owners[id]) else _furniture_for_now
+	cache[id] = furniture
 	return furniture
 
 
@@ -1842,7 +1945,8 @@ func shell_on(id: int, level: int) -> Array[Dictionary]:
 ## The windows on one floor of a building, as { "a", "b", "out", "kind", "look",
 ## "open" } (see Windows). Anything put against an outer wall should keep clear of them.
 func windows_on(id: int, level: int) -> Array:
-	if not _windows.has(id):
+	var cache := _windows if _windows.has(id) or _settled(owners[id]) else _windows_for_now
+	if not cache.has(id):
 		var floors := []
 		var plan := plan_of(id)
 		if plan and not plan.windows.is_empty():
@@ -1856,10 +1960,8 @@ func windows_on(id: int, level: int) -> Array:
 			var rooms := i == 0 or has_rooms_on(id, i)
 			var here: Array = floors[i if i < floors.size() else 0]
 			dressed.append(Windows.dress(Windows.uncovered(here, walls_on(id, i)) if rooms else here, i, _place_seed(id), rooms))
-		if not _settled(owners[id]):
-			return dressed[level] if level < dressed.size() else []
-		_windows[id] = dressed
-	var kept: Array = _windows[id]
+		cache[id] = dressed
+	var kept: Array = cache[id]
 	return kept[level] if level < kept.size() else []
 
 
