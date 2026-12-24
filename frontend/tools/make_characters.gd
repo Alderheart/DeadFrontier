@@ -12,7 +12,8 @@ extends SceneTree
 ## The folder for the texture of what a character holds or wears, by its name in the
 ## model.
 const PART_FOLDERS := {
-	"Pistol": "res://guns/models", "Rifle": "res://guns/models", "Hammer": "res://items/models",
+	"Bobcat": "res://guns/models", "G19": "res://guns/models", "M1911": "res://guns/models",
+	"Ruger1022": "res://guns/models", "Hammer": "res://items/models",
 	"Knife": "res://items/models",
 	"Backpack": "res://player/clothes", "Vest": "res://player/clothes", "Jacket": "res://player/clothes",
 	"Pants": "res://player/clothes", "Boots": "res://player/clothes",
@@ -20,6 +21,8 @@ const PART_FOLDERS := {
 }
 
 const Sculptor := preload("res://tools/model_sculptor.gd")
+const Held := preload("res://tools/held_models.gd")
+const Hand := preload("res://tools/hand_model.gd")
 const Joints := preload("res://player/player_joints.gd")
 
 ## name: [parent, position at rest]. Every bone is unrotated at rest, with arms
@@ -77,10 +80,7 @@ const LEATHER := ["2e2018", "412d21", "573d2c", "6d4f39"]
 const TROUSERS := ["4c4433", "605640", "756a4f", "8b7f61"]
 const CANVAS := ["6b4a22", "86602d", "a3783a", "bd9149", "d3aa60"]
 const RUBBER := ["8f8a7e", "aaa598"]
-const RUBBER_GRIP := ["5e1716", "7d201d", "9c2b25"]
-const STEEL := ["4b515b", "69717d", "8b939e", "b0b7bf", "d2d7db"]
 const METAL := ["1d1f24", "2b2e35", "3d424b", "5a606b"]
-const WALNUT := ["3d2214", "57331d", "724628", "8c5c37"]
 # Dead skin, his and hers.
 const UNDERWEAR := ["34383f", "444951", "565c65", "69707a"]
 const WAISTBAND := ["a3a6a8", "bcbfc0"]
@@ -119,7 +119,8 @@ var _build := {"shoulders": 0.0, "hips": 0.0, "belly": 0.0, "girth": 0.0}
 func _init() -> void:
 	for bone: String in BONES:
 		_ids[bone] = _ids.size()
-	_ids.magazine = _ids.size()
+	for bone: String in _more_bones():
+		_ids[bone] = _ids.size()
 	_player()
 	_zombie_male()
 	_zombie_female()
@@ -183,17 +184,11 @@ func _between(a: String, b: String) -> Dictionary:
 ## heights of a layer's rings where they are in the one below, so that both bend the
 ## same and nothing pokes through.
 func _player() -> void:
-	var gun := _sculptor(PlayerModel.HELD_SCALE)
-	_pistol(gun)
-	var rifle := _sculptor(PlayerModel.HELD_SCALE)
-	_rifle(rifle)
-	var hammer := _sculptor(PlayerModel.HELD_SCALE)
-	_hammer(hammer)
-	var knife := _sculptor(PlayerModel.HELD_SCALE)
-	_knife(knife)
 	var parts := {"Woman": _woman(), "Pants": _pants(), "Jeans": _jeans(), "Cargo_pants": _cargo_pants(), "Boots": _boots(),
 		"Tshirt": _tshirt(), "Jacket": _jacket(), "Vest": _vest(),
-		"Backpack": _backpack(), "Pistol": gun, "Rifle": rifle, "Hammer": hammer, "Knife": knife}
+		"Backpack": _backpack()}
+	for weapon: String in ["Bobcat", "G19", "M1911", "Ruger1022", "Hammer", "Knife"]:
+		parts[weapon] = _held(weapon)
 
 	var animations := {}
 	animations["idle-loop"] = _animate(2.8, func(t: float) -> Dictionary: return _player_idle_pose(t))
@@ -224,7 +219,7 @@ func _player() -> void:
 	animations["reload_gun"] = _animate(1.0, _player_reload_pose.bind(false), 75, UPPER_BONES)
 	animations["reload_rifle"] = _animate(1.0, _player_reload_pose.bind(true), 75, UPPER_BONES)
 	animations["die"] = _animate(DYING_SECONDS, _player_dying_pose, 40)
-	_save("player", _man(), animations, parts, "res://player", MAGAZINE)
+	_save("player", _man(), animations, parts, "res://player", _more_bones())
 
 
 func _man() -> Sculptor:
@@ -317,8 +312,10 @@ func _bare_limbs(s: Sculptor, arms: float, legs: float, hands: float, hem: float
 	var skin := func(p: Vector3, _n: Vector3, noise: float) -> Color:
 		return _shade(SKIN, 0.62 if p.y > 0.12 else 0.52, noise, 0.2)
 	for side: String in SIDES:
-		_arm(s, side, skin, arms, 0.86, 1.415) # lower at the shoulder, to stay inside sleeves
-		_fist(s, side, skin, hands)
+		_player_arm(s, side, skin, arms)
+		Hand.sculpt(s, "." + side, SIDES[side], BONES["hand." + side][1], _on, func(light: float, p: Vector3, n: Vector3, noise: float) -> Color:
+			return _fine_skin(light, p, n, noise), hands)
+		s.pixels_per_meter = PixelSize.for_scale(ZombieModel.SCALE)
 		_leg(s, side, func(p: Vector3, n: Vector3, noise: float) -> Color:
 			if p.y > hem:
 				return _shade(UNDERWEAR, 0.45, noise)
@@ -335,6 +332,32 @@ func _bare_limbs(s: Sculptor, arms: float, legs: float, hands: float, hem: float
 				if p.z < -0.125 and posmod(int((p.x + 1.0) * 40.0), 2) == 0:
 					return _shade(SKIN, 0.38, noise, 0.2) # between the toes
 				return skin.call(p, n, noise))
+
+
+## An arm as other people have it, but with a forearm as fine as the hand, since it is
+## right before the eyes in first person. Leaves the sculptor at those fine pixels.
+func _player_arm(s: Sculptor, side: String, skin: Callable, thickness: float) -> void:
+	var x: float = SIDES[side] * 0.21
+	var upper := "upper_arm." + side
+	var fore := "forearm." + side
+	var ring := func(y: float, wide: float, deep: float, bones: Dictionary, inset := 0.0) -> Array:
+		return [Sculptor.hexagon(Vector3(x - SIDES[side] * inset, y, 0), wide * thickness, deep * thickness), bones]
+	# Lower at the shoulder, to stay inside sleeves.
+	var elbow: Array = ring.call(1.10, 0.053, 0.058, _between(upper, fore))
+	s.loft([ring.call(1.415, 0.040, 0.045, _on(upper), 0.035), ring.call(1.365, 0.080, 0.085, _on(upper), 0.010), ring.call(1.27, 0.068, 0.072, _on(upper)),
+		ring.call(1.15, 0.055, 0.058, _on(upper)), elbow], skin, true, false)
+	s.pixels_per_meter = Held.PIXELS
+	s.loft([elbow, ring.call(1.05, 0.056, 0.060, _on(fore)), ring.call(0.97, 0.050, 0.055, _on(fore)), ring.call(0.90, 0.036, 0.043, _on(fore)),
+		ring.call(0.868, 0.029, 0.037, _on(fore)), ring.call(0.850, 0.022, 0.032, _on(fore))], func(at: Vector3, n: Vector3, noise: float) -> Color:
+			return _fine_skin(2.8, (at - BONES["hand." + side][1]) * 1000.0, n, noise), false, true)
+
+
+## Skin in the few flat tones of the painted weapons. `light` goes from 0 to 4.
+func _fine_skin(light: float, p: Vector3, n: Vector3, noise: float) -> Color:
+	var row := floorf(p.x / 2.84) + floorf(p.z / 2.84)
+	var stroke := sin(row * 1.9 + p.y * 0.055) + sin(row * 0.8 - p.y * 0.034 + n.x)
+	light += 0.6 * float(stroke > 1.86) - 0.6 * float(stroke < -1.86) + 0.7 * (float(noise > 0.99) - float(noise < 0.01))
+	return Color(SKIN[clampi(roundi(light), 0, SKIN.size() - 1)])
 
 
 func _pants() -> Sculptor:
@@ -542,120 +565,27 @@ func _backpack() -> Sculptor:
 	return s
 
 
-## Drawn pointing forward from the right wrist, then hung on the hand at rest.
-func _pistol(s: Sculptor) -> void:
-	var hand := _on("hand.R")
-	var slide := func(p: Vector3, n: Vector3, noise: float) -> Color:
-		if absf(n.x) > 0.4 and p.z > -0.1 and int(p.z * 64.0) % 2 == 0:
-			return _shade(METAL, 0.2, noise) # grip lines
-		return _shade(METAL, 0.72 + n.y * 0.2, noise, 0.3)
-	var section := func(z: float, bottom: float, top: float, width: float) -> PackedVector3Array:
-		var middle := (top + bottom) / 2.0
-		return PackedVector3Array([Vector3(width * 0.55, bottom, z), Vector3(width, middle, z), Vector3(width * 0.55, top, z),
-			Vector3(-width * 0.55, top, z), Vector3(-width, middle, z), Vector3(-width * 0.55, bottom, z)])
-	s.loft([[section.call(-0.035, 0.040, 0.075, 0.018), hand], [section.call(-0.055, 0.030, 0.090, 0.026), hand],
-		[section.call(-0.285, 0.036, 0.090, 0.026), hand], [section.call(-0.310, 0.045, 0.078, 0.018), hand]], slide)
-	var grip := func(_p: Vector3, _n: Vector3, noise: float) -> Color: return _shade(LEATHER, 0.35, noise)
-	s.loft([[Sculptor.hexagon(Vector3(0, -0.055, -0.060), 0.022, 0.030), hand],
-		[Sculptor.hexagon(Vector3(0, 0.040, -0.095), 0.022, 0.032), hand]], grip)
-	_magazine(s, Vector3(0, -0.066, -0.057), Vector3(0, 0.035, -0.093), 0.015, 0.023)
-	var wrist := Transform3D(Basis(), BONES["hand.R"][1])
-	s.transform_from(0, wrist * Transform3D(_pointing_hand().inverse(), Vector3.ZERO))
+## What only the player has, besides the magazine: a palm and three joints in each finger.
+func _more_bones() -> Dictionary:
+	var more := MAGAZINE.duplicate()
+	for side: String in SIDES:
+		more.merge(Hand.bones("." + side, SIDES[side], BONES["hand." + side][1]))
+	return more
 
 
-## A small rifle with a wooden stock, 94 cm long. Drawn as the pistol is: forward
-## from the right wrist, which is behind the trigger.
-func _rifle(s: Sculptor) -> void:
-	var hand := _on("hand.R")
-	var section := func(z: float, bottom: float, top: float, width: float) -> PackedVector3Array:
-		var middle := (top + bottom) / 2.0
-		return PackedVector3Array([Vector3(width * 0.55, bottom, z), Vector3(width, middle, z), Vector3(width * 0.55, top, z),
-			Vector3(-width * 0.55, top, z), Vector3(-width, middle, z), Vector3(-width * 0.55, bottom, z)])
-	var wood := func(p: Vector3, n: Vector3, noise: float) -> Color:
-		if p.z > 0.225:
-			return _shade(METAL, 0.3, noise) # the butt plate
-		return _shade(WALNUT, 0.55 + n.y * 0.2 + sin(p.z * 45.0 + p.y * 60.0) * 0.08, noise, 0.35)
-	s.loft([[section.call(0.240, -0.075, 0.040, 0.020), hand], [section.call(0.225, -0.077, 0.042, 0.021), hand],
-		[section.call(0.080, -0.045, 0.040, 0.021), hand], [section.call(-0.010, -0.010, 0.035, 0.018), hand],
-		[section.call(-0.075, 0.004, 0.056, 0.024), hand], [section.call(-0.250, 0.004, 0.058, 0.026), hand],
-		[section.call(-0.420, 0.018, 0.060, 0.022), hand], [section.call(-0.435, 0.028, 0.056, 0.014), hand]], wood)
-	var metal := func(_p: Vector3, n: Vector3, noise: float) -> Color: return _shade(METAL, 0.6 + n.y * 0.25, noise, 0.3)
-	s.loft([[section.call(-0.050, 0.050, 0.078, 0.013), hand], [section.call(-0.070, 0.048, 0.094, 0.021), hand],
-		[section.call(-0.235, 0.048, 0.094, 0.021), hand], [section.call(-0.250, 0.052, 0.088, 0.015), hand]], metal)
-	s.loft([[section.call(-0.245, 0.057, 0.085, 0.014), hand], [section.call(-0.700, 0.060, 0.083, 0.012), hand]], metal)
-	# The front sight.
-	s.loft([[section.call(-0.665, 0.080, 0.086, 0.005), hand], [section.call(-0.680, 0.080, 0.102, 0.005), hand],
-		[section.call(-0.692, 0.080, 0.102, 0.005), hand]], metal)
-	# Ahead of the trigger. Only its floor shows until it is taken out.
-	_magazine(s, Vector3(0, -0.022, -0.150), Vector3(0, 0.050, -0.157), 0.017, 0.036)
-	s.transform_from(0, Transform3D(Basis(), BONES["hand.R"][1]) * Transform3D(_pointing_hand().inverse(), Vector3.ZERO))
-
-
-## The magazine of a gun, from its floor up to the round on top, on a bone of its own.
-func _magazine(s: Sculptor, floor_at: Vector3, top: Vector3, half_width: float, half_depth: float) -> void:
-	var on := _on("magazine")
-	var steel := func(_p: Vector3, _n: Vector3, noise: float) -> Color: return _shade(STEEL, 0.45, noise)
-	var base := func(_p: Vector3, _n: Vector3, noise: float) -> Color: return _shade(METAL, 0.6, noise)
-	var brass := func(_p: Vector3, _n: Vector3, noise: float) -> Color: return _shade(CANVAS, 0.85, noise)
-	var up := (top - floor_at).normalized()
-	s.loft([[Sculptor.hexagon(floor_at, half_width * 1.25, half_depth * 1.2), on],
-		[Sculptor.hexagon(floor_at + up * 0.013, half_width * 1.25, half_depth * 1.2), on]], base)
-	s.loft([[Sculptor.hexagon(floor_at + up * 0.013, half_width, half_depth), on], [Sculptor.hexagon(top, half_width, half_depth), on]], steel)
-	s.loft([[Sculptor.hexagon(top, half_width * 0.6, half_depth * 0.8), on], [Sculptor.hexagon(top + up * 0.010, half_width * 0.5, half_depth * 0.6), on]], brass)
-
-
-## A claw hammer, drawn in the hanging right hand: the handle points forward out
-## of the thumb side of the fist, and the striking face looks down. With the
-## forearm level, that puts the head up and the face forward.
-func _hammer(s: Sculptor) -> void:
-	var hand := _on("hand.R")
-	var handle := func(p: Vector3, _n: Vector3, noise: float) -> Color:
-		return _shade(RUBBER_GRIP if p.z > -0.045 else CANVAS, 0.5, noise)
-	var steel := func(_p: Vector3, n: Vector3, noise: float) -> Color:
-		if n.y < -0.8:
-			return _shade(STEEL, 0.95, noise) # the worn striking face
-		return _shade(STEEL, 0.5 + n.y * 0.15 - n.z * 0.1, noise, 0.3)
-	# A slice across the handle, and one across the head.
-	var across := func(z: float, wide: float, tall: float) -> PackedVector3Array:
-		var points := PackedVector3Array()
-		for corner: Vector2 in [Vector2(0.5, -1), Vector2(1, 0), Vector2(0.5, 1), Vector2(-0.5, 1), Vector2(-1, 0), Vector2(-0.5, -1)]:
-			points.append(Vector3(corner.x * wide, corner.y * tall, z))
-		return points
-	s.loft([[across.call(0.105, 0.016, 0.022), hand], [across.call(0.085, 0.021, 0.028), hand],
-		[across.call(-0.045, 0.018, 0.024), hand], [across.call(-0.10, 0.013, 0.017), hand],
-		[across.call(-0.285, 0.014, 0.019), hand]], handle)
-	var slab := func(y: float, wide: float, deep: float, z := -0.265) -> PackedVector3Array:
-		return Sculptor.hexagon(Vector3(0, y, z), wide, deep)
-	s.loft([[slab.call(-0.090, 0.028, 0.030), hand], [slab.call(-0.062, 0.030, 0.032), hand],
-		[slab.call(-0.050, 0.019, 0.021), hand], [slab.call(-0.028, 0.019, 0.022), hand],
-		[slab.call(-0.018, 0.025, 0.030), hand], [slab.call(0.022, 0.025, 0.030), hand],
-		[slab.call(0.040, 0.026, 0.020, -0.270), hand]], steel)
-	# Two claws that bend back towards the handle, with a gap between for nails.
-	for x: float in [-0.015, 0.015]:
-		var claw := func(y: float, z: float, wide: float, deep: float) -> PackedVector3Array:
-			return Sculptor.hexagon(Vector3(x * (1.0 + (y - 0.03) * 5.0), y, z), wide, deep)
-		s.loft([[claw.call(0.030, -0.270, 0.012, 0.018), hand], [claw.call(0.070, -0.258, 0.011, 0.013), hand],
-			[claw.call(0.112, -0.226, 0.008, 0.007), hand]], steel)
-	s.transform_from(0, Transform3D(Basis(), BONES["hand.R"][1] + Vector3(0, -0.045, 0)))
-
-
-## An open pocket knife, held as the hammer is, with the edge down. Drawn a third
-## larger than life, or nothing of it would show from the camera's height.
-func _knife(s: Sculptor) -> void:
-	var hand := _on("hand.R")
-	var section := func(z: float, bottom: float, top: float, width: float) -> PackedVector3Array:
-		var middle := (top + bottom) / 2.0
-		return PackedVector3Array([Vector3(width * 0.55, bottom, z), Vector3(width, middle, z), Vector3(width * 0.55, top, z),
-			Vector3(-width * 0.55, top, z), Vector3(-width, middle, z), Vector3(-width * 0.55, bottom, z)])
-	var handle := func(p: Vector3, _n: Vector3, noise: float) -> Color:
-		return _shade(STEEL, 0.6, noise) if p.z > 0.045 or p.z < -0.055 else _shade(WALNUT, 0.55, noise)
-	s.loft([[section.call(0.060, -0.010, 0.010, 0.009), hand], [section.call(0.045, -0.015, 0.015, 0.013), hand],
-		[section.call(-0.055, -0.015, 0.015, 0.013), hand], [section.call(-0.070, -0.011, 0.012, 0.010), hand]], handle)
-	var steel := func(p: Vector3, _n: Vector3, noise: float) -> Color:
-		return _shade(STEEL, 0.95 if p.y < -0.003 else 0.75, noise, 0.2)
-	s.loft([[section.call(-0.066, -0.012, 0.012, 0.005), hand], [section.call(-0.140, -0.015, 0.010, 0.005), hand],
-		[section.call(-0.170, -0.009, 0.007, 0.004), hand], [section.call(-0.192, 0.001, 0.004, 0.002), hand]], steel)
-	s.transform_from(0, Transform3D(Basis(), BONES["hand.R"][1] + Vector3(0, -0.045, 0)))
+## A weapon on the hand at rest. Those that point forward from the wrist are drawn that
+## way and then hung.
+func _held(weapon: String) -> Sculptor:
+	var made := Held.new(_on("hand.R"), _on("magazine"))
+	made.call(weapon.to_lower())
+	var wrist: Vector3 = BONES["hand.R"][1]
+	match weapon:
+		"Hammer", "Knife":
+			return made.hang(wrist, Basis(), PlayerModel.FIST)
+		"Ruger1022":
+			made.s.atlas_width = 512
+			return made.hang(wrist, _pointing_hand(), Held.RIFLE_AT)
+	return made.hang(wrist, _pointing_hand(), Held.PISTOL_AT)
 
 
 # --- The zombies ---
@@ -1415,7 +1345,7 @@ func _with_rifle(t: float, pose_at: Callable, raised: bool) -> Dictionary:
 	pose.chest_turn = pose.chest_turn * _turn(0, -26 if raised else -8)
 	# The left hand lies under the fore-end with the palm up.
 	var fingers := gun * Vector3(0.6, 0.1, -0.8).normalized()
-	var under := wrist + gun * Vector3(0, -0.032, -0.27)
+	var under := wrist + gun * Vector3(-0.012, -0.012, -0.27)
 	pose.arms = {
 		"R": {"at": wrist, "pole": Vector3(0.9, -1, 0.3), "turn": gun * _pointing_hand()},
 		"L": _hand(under - fingers * 0.075, Vector3(-0.5, -1, 0.1), fingers, (gun * Vector3.UP).cross(fingers)),
@@ -2281,12 +2211,13 @@ func _save(model_name: String, body: Sculptor, animations: Dictionary, extras :=
 	var bones := BONES.merged(more_bones)
 	for bone: String in bones:
 		skeleton.add_bone(_bone_name(bone))
+	var at_rest := func(bone: String) -> Vector3: return bones[bone][1] if more_bones.has(bone) else _rest(bone)
 	for bone: String in bones:
 		var parent: String = bones[bone][0]
-		var place: Vector3 = bones[bone][1] if more_bones.has(bone) else _rest(bone)
+		var place: Vector3 = at_rest.call(bone)
 		if parent != "":
 			skeleton.set_bone_parent(_ids[bone], _ids[parent])
-			place -= _rest(parent)
+			place -= at_rest.call(parent)
 		skeleton.set_bone_rest(_ids[bone], Transform3D(Basis(), place))
 	skeleton.reset_bone_poses()
 	var skin := skeleton.create_skin_from_rest_transforms()

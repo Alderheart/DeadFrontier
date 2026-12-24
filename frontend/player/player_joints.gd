@@ -29,7 +29,7 @@ const MAGAZINE_PASSES := 0.04
 ## Where the magazine of each kind of gun is in the left hand, seen from where it would be
 ## in the right one, which holds the gun. The hand is as far from the gun the other way
 ## when it takes the magazine.
-const MAGAZINE_HELD := {"gun": Vector3(0.0, 0.0, -0.075), "rifle": Vector3(0.0, 0.1235, -0.051)}
+const MAGAZINE_HELD := {"gun": Vector3(0.026, -0.025, -0.060), "rifle": Vector3(0.042, 0.128, -0.004)}
 const LEGS := [["thigh_R", "shin_R", "foot_R"], ["thigh_L", "shin_L", "foot_L"]]
 
 ## How far the upper body is turned from the hips, in radians.

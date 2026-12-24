@@ -85,7 +85,7 @@ func face(outline: PackedVector3Array, inside: Vector3, paint: Callable) -> void
 ## across, and its rims are cut off by `bevel`.
 func plate(profile: PackedVector2Array, middle: float, half_width: float, bevel: float, bones: Dictionary, paint: Callable) -> void:
 	var count := profile.size()
-	var turning := 1.0 if Geometry2D.is_polygon_clockwise(profile) else -1.0
+	var turning := -1.0 if Geometry2D.is_polygon_clockwise(profile) else 1.0
 	var inner := PackedVector2Array()
 	for i in count:
 		var before := (profile[i] - profile[(i + count - 1) % count]).normalized()
@@ -208,6 +208,7 @@ static func _average(points: PackedVector3Array) -> Vector3:
 ## Stores a face, wound so that it looks away from `inside`. One that is not convex needs
 ## its `triangles`, as corners of `points`.
 func _add_face(points: Array, weights: Array, inside: Vector3, paint: Callable, triangles := PackedInt32Array()) -> void:
+	triangles = triangles.duplicate()
 	var normal := Vector3.ZERO
 	for i in range(1, points.size() - 1):
 		normal += (points[i] - points[0]).cross(points[i + 1] - points[0])

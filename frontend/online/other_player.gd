@@ -60,12 +60,12 @@ static func look_of(player: Player) -> Dictionary:
 	var outfit := player.belongings.outfit()
 	for slot: String in outfit:
 		outfit[slot] = { "look": outfit[slot].look, "tint": outfit[slot].tint.to_html(false) }
-	return { "name": PlayerName.get_own(), "body": PlayerModel.body, "hand": PlayerModel.kind_of(player.held), "size": PlayerModel.size_of(player.held), "outfit": outfit }
+	return { "name": PlayerName.get_own(), "body": PlayerModel.body, "hand": PlayerModel.kind_of(player.held), "weapon": PlayerModel.weapon_of(player.held), "outfit": outfit }
 
 
 ## Only what makes sense of a look that someone sent.
 static func clean_look(sent: Variant) -> Dictionary:
-	var look := { "name": "", "body": "man", "hand": "empty", "size": 1.0, "outfit": {} }
+	var look := { "name": "", "body": "man", "hand": "empty", "weapon": "", "outfit": {} }
 	if not sent is Dictionary:
 		return look
 	look.name = PlayerName.clean(sent.get("name"))
@@ -73,8 +73,8 @@ static func clean_look(sent: Variant) -> Dictionary:
 		look.body = sent.body
 	if sent.get("hand") is String and sent.hand in ["gun", "rifle", "melee", "knife"]:
 		look.hand = sent.hand
-	if sent.get("size") is float:
-		look.size = clampf(sent.size, 0.5, 2.0)
+	if sent.get("weapon") is String and PlayerModel.WEAPONS.has(sent.weapon):
+		look.weapon = sent.weapon
 	if sent.get("outfit") is Dictionary:
 		for slot: String in PlayerModel.LOOKS:
 			var worn: Variant = sent.outfit.get(slot)
@@ -88,7 +88,7 @@ func use_look(sent: Variant) -> void:
 	_label.text = look.name
 	called = look.name if look.name else NAMELESS
 	model.show_as(look.body)
-	model.hold_kind(look.hand, look.size)
+	model.hold_kind(look.hand, look.weapon)
 	var outfit := {}
 	for slot: String in look.outfit:
 		outfit[slot] = { "look": look.outfit[slot].look, "tint": Color.html(look.outfit[slot].tint) }

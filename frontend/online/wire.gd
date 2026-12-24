@@ -7,7 +7,7 @@ class_name Wire
 
 ## From the phone. HELLO is first: { "build", "key", "look" }, where the key says that
 ## a new connection is the same person coming back. MOVED is a Pose, and LOOK changes
-## how the player looks: { "name", "body", "hand", "size", "outfit" }. The phone says what its
+## how the player looks: { "name", "body", "hand", "weapon", "outfit" }. The phone says what its
 ## player's attacks hit, as only it knows what they saw, and the server checks that they
 ## can have. SHOT: { "gun", "to", "zombie", "at" }, the last two only for a hit. BLOW:
 ## { "weapon", "hits": [{ "zombie", "at" }] }. Both also have the "version" of ACT. CLEAR is the admin menu's.
