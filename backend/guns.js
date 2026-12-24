@@ -18,6 +18,7 @@ const STATS = [
   { id: 'moving_accuracy', label: 'Moving accuracy', min: 1, max: 10, step: 0.1, help: 'The same at walking speed and above. The gun gets there within moments of setting off, and back when the player stops.' },
   { id: 'vertical_recoil', label: 'Vertical recoil', unit: '°', min: 0, max: 15, step: 0.1, help: 'How far each shot makes the aim jump up. It settles back by itself, but not fully before a quick next shot.' },
   { id: 'horizontal_recoil', label: 'Horizontal recoil', unit: '°', min: 0, max: 15, step: 0.1, help: 'The furthest each shot makes the aim jump to the left or right, by chance.' },
+  { id: 'sway', label: 'Sway', unit: '°', min: 0, max: 5, step: 0.05, help: 'How far the gun drifts about while aiming down the sights, where every shot goes exactly where they point. Up to twice as far on the move. At 0 it holds still.' },
   { id: 'power', label: 'Power', min: 1, max: 10, step: 0.1, help: 'How hard a kill throws the body. Also the size of the muzzle flash and bullet trail.' },
   { id: 'hearing_range', label: 'Noise', unit: 'm', min: 0, max: 100, step: 1, help: 'Zombies this close hear a shot and come to look.' },
 ];

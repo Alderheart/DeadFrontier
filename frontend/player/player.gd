@@ -38,11 +38,11 @@ const EYES_HIT_MASK := HIT_MASK | 0b1000
 const MOST_PITCH := 1.45
 ## With thumbs, a shot that would pass this close to a zombie hits it, in degrees.
 const EYES_ASSIST_DEGREES := 3.5
-## Looking down the sights: how many seconds they take to come up, how far shots then
-## stray and how fast the player walks, as shares of the usual.
+## Looking down the sights: how many seconds they take to come up, how fast the player then
+## walks, as a share of the usual, and how many times as far the gun sways at full speed.
 const SIGHTS_TIME := 0.18
-const SIGHTS_STRAY := 0.5
 const SIGHTS_SPEED := 0.6
+const MOVING_SWAY := 2.0
 ## Seconds to get most of the way (63%) to a gun's moving accuracy after setting off, and
 ## back to its standing accuracy after stopping.
 const UNSTEADY_TIME := 0.08
@@ -133,6 +133,9 @@ var fire_held := false
 var aim_on := false
 ## How far the sights are up, from 0 to 1.
 var sights := 0.0
+## Where the gun points then, in radians to the left and up from the middle of the screen.
+## Shots go there.
+var sway := Vector2.ZERO
 ## How much walking spoils the aim, from 0 for the gun's standing accuracy to 1 for its
 ## moving accuracy.
 var unsteady := 0.0
@@ -245,6 +248,7 @@ var _cooldown := 0.0
 ## How far recoil still has to throw the aim, how fast it does, in radians a second, and how
 ## far off it is because of that. Across to the left and up, as `look`.
 var _jump := Vector2.ZERO
+var _sway_time := 0.0
 var _jump_speed := 0.0
 var _thrown_off := Vector2.ZERO
 var _reload_left := 0.0
@@ -307,7 +311,9 @@ func _physics_process(delta: float) -> void:
 	var yaw := look.x if first_person else camera.global_rotation.y if camera else 0.0
 	_update_stagger(delta)
 	sights = move_toward(sights, float(is_using_sights()), delta / SIGHTS_TIME)
-	model.sights_at(sights)
+	_sway_time += delta
+	sway = Gun.sway_at(_sway_time) * max_sway() * sights if first_person else Vector2.ZERO
+	model.sights_at(sights, sway)
 	_update_sprint(input != Vector2.ZERO, delta)
 	var wanted := Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw) * speed * body.keeps("move_speed")
 	wanted *= lerpf(1.0, SIGHTS_SPEED, sights)
@@ -543,9 +549,16 @@ func _update_recoil(delta: float) -> void:
 		_thrown_off = left
 
 
-## How far to any side a shot can go now from where the player aims, in radians.
+## How far the gun can drift now behind the sights, in radians. Walking and lost arms do to
+## it what they do to accuracy without the sights.
+func max_sway() -> float:
+	return deg_to_rad(gun.sway) * lerpf(1.0, MOVING_SWAY, unsteady) / body.keeps("accuracy")
+
+
+## How far to any side a shot can go now from where the player aims, in radians. Behind the
+## sights it goes right where they point.
 func max_stray() -> float:
-	return gun.max_stray(body.keeps("accuracy"), unsteady) * lerpf(1.0, SIGHTS_STRAY, sights)
+	return gun.max_stray(body.keeps("accuracy"), unsteady) * (1.0 - sights)
 
 
 func aim_at(point: Vector3) -> void:
@@ -667,18 +680,19 @@ func _strays_up_to(from: Vector3, way: Vector3, zombie: Zombie) -> Vector3:
 
 
 ## The same for someone looking through the player's eyes: where the crosshair points,
-## or a zombie right beside it for thumbs, which are imprecise.
+## or a zombie right beside it for thumbs, which are imprecise. Behind the sights there is
+## no such help, as shots go exactly where those point.
 func _looked_to(from: Vector3) -> Vector3:
-	var way := Vector3.FORWARD.rotated(Vector3.RIGHT, look.y).rotated(Vector3.UP, look.x)
+	var way := Basis.from_euler(Vector3(look.y, look.x, 0.0)) * Basis.from_euler(Vector3(sway.y, sway.x, 0.0)) * Vector3.FORWARD
 	var to := from + way * RANGE
-	if not touch_mode:
+	if not touch_mode or sights >= 1.0:
 		return to
 	var space := get_world_3d().direct_space_state
 	var query := PhysicsRayQueryParameters3D.create(from, to, EYES_HIT_MASK)
 	var ahead := space.intersect_ray(query)
 	if ahead and ahead.collider is Zombie:
 		return to
-	var best := deg_to_rad(EYES_ASSIST_DEGREES) / zoom()
+	var best := deg_to_rad(EYES_ASSIST_DEGREES) / zoom() * (1.0 - sights)
 	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
 		# The nearest part of its body to where the shot would pass.
 		var feet := zombie.global_position

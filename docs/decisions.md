@@ -39,6 +39,12 @@ Mark wanted every decoration and world object in one place, with a way to make v
 - **Saved versions are only a choice of what a model already allows.** They are in the database and `/api/variations` serves them, but nothing places them yet: the current map stays as it is, and the areas made for each run will pick from them.
 - **Models that no script makes have a folder of their own**, as scripts overwrite the big model files.
 
+## 2026-12-24: Sway moves the gun, not the view
+
+Mark wanted shots down the sights to be exact, with sway instead. The whole view could have swayed, as through a sniper scope in many games, but a view that never rests is tiring on a phone and can make people sick. So the gun drifts about on the screen, turned about the eye so that its sights stay in line, and shots go where they point. The player sees the miss coming and can wait or correct, which chance never allowed.
+
+The help that snaps a thumb's shot to a zombie is off behind the sights. It reaches further than the sway, so on a phone the stat would have done nothing.
+
 ## 2026-12-24: Recoil moves the aim, and the crosshair is the real circle
 
 Mark asked for vertical and horizontal recoil, a standing and a moving accuracy, and a crosshair that shows the result. Until then a shot only threw the hands back and left the view alone. Recoil could have stayed in the hands, or only widened the crosshair, but then the numbers would mean little: how far the gun jumps has to be how far the next shot is off. So the view jumps with it. It settles back by itself, because thumbs are too coarse to pull it down after every shot.
