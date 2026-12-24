@@ -452,7 +452,7 @@ func _new_body(guest: Guest, at: Vector3) -> StandIn:
 	body.position = at
 	body.hurt.connect(guest.me.take_damage)
 	body.staggered.connect(func(seconds: float, push: Vector3) -> void:
-		guest.send(Wire.json(Wire.FromServer.STAGGERED, { "seconds": seconds, "push": Wire.list(push) })))
+		tell_all(Wire.json(Wire.FromServer.STAGGERED, { "id": guest.id, "seconds": seconds, "push": Wire.list(push) })))
 	add_child(body)
 	return body
 

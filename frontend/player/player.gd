@@ -3,6 +3,8 @@ extends Survivor
 
 signal health_changed(health: float, max_health: float)
 signal died
+## A zombie hit the player and pushed them this way, whether or not it threw them off balance.
+signal was_hit(push: Vector3)
 ## Dies in a vehicle, and is about to fall beside it.
 signal falls_out
 ## Shot a round that flew to `to`, and hit `zombie` or nobody.
@@ -767,6 +769,10 @@ func _feel_hurt() -> void:
 ## `push`. It breaks off a swing, and until it ends the player can neither attack,
 ## reload nor sprint.
 func stagger(seconds: float, push: Vector3) -> void:
+	# Every hit shows, also one that kills or comes too soon to stagger again.
+	was_hit.emit(push)
+	if Blood.current and not seated:
+		Blood.current.wounded(global_position, push)
 	if health <= 0.0 or seated or seconds <= 0.0 or is_staggered() or _steady_left > 0.0:
 		return
 	_stagger_left = seconds
