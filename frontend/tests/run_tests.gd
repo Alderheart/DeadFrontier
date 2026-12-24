@@ -23,7 +23,7 @@ func _run() -> void:
 			"test_first_person_hides_the_shoulder",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
-			"test_pixel_size", "test_floors",
+			"test_pixel_size", "test_floors", "test_wall_finishes",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
@@ -5222,6 +5222,35 @@ func test_floors() -> void:
 		check(RoomFloors.of(type, 1).kind == RoomFloors.Kind.SMALL_TILES, "a room of type %s has small tiles" % type)
 	var turned := PackedVector2Array([Vector2(0, 0), Vector2(6, 8), Vector2(2, 11), Vector2(-4, 3)])
 	check(is_equal_approx(RoomFloors.direction_of(turned), Vector2(6, 8).angle()), "boards lie along the longest wall")
+
+
+func test_wall_finishes() -> void:
+	print("Buildings have walls of siding, brick, stucco and blocks")
+	var kinds := WallFinishes.Kind.size()
+	check(Town.WALLS.get_width() == Town.WALLS.get_height() * kinds, "walls.png has a square for each of %d kinds" % kinds)
+	var code: String = Town.WALLS_SHADER.code
+	check(code.contains("KINDS = %d.0" % kinds) and code.contains("VARIED[%d]" % kinds) and code.contains("BRICK = %d;" % WallFinishes.Kind.BRICK), "and the shader knows as many")
+	var unknown := HouseRules.KIND_OF_USE.values() + HouseRules.KIND_OF_CLASS.values()
+	unknown = unknown.filter(func(kind: String) -> bool: return not WallFinishes.OF.has(kind))
+	check(unknown.is_empty(), "every kind of building has walls to choose from %s" % [unknown])
+	var seen := {}
+	for place_seed in 60:
+		for building: String in WallFinishes.OF:
+			seen[WallFinishes.outside(building, place_seed).kind] = true
+	check(seen.size() == kinds - 1 and not seen.has(WallFinishes.Kind.PAINT), "every finish is used, and paint only inside")
+
+	var square := PackedVector2Array([Vector2(0, 0), Vector2(8, 0), Vector2(8, 8), Vector2(0, 8)])
+	var turned := square.duplicate()
+	turned.reverse()
+	check(WallFinishes.way_out(square[0], square[1], square) == Vector2.UP and WallFinishes.way_out(square[0], square[1], turned) == Vector2.UP,
+			"the way out of a wall does not depend on which way round the outline goes")
+	var walls := MeshBuilder.new()
+	walls.add_box(square[0], square[1], 0.0, 3.0, 0.26, Vector2.ZERO, Vector2.ZERO)
+	WallFinishes.finish(walls, 0, Vector2.UP, { "kind": WallFinishes.Kind.BRICK, "color": Color.RED })
+	var right := true
+	for i in walls.vertices.size():
+		right = right and (walls.uv2s[i].y == WallFinishes.Kind.BRICK) == (walls.normals[i].z < -0.5)
+	check(right, "only the face to the outside is brick")
 
 
 func test_zombie_kinds() -> void:

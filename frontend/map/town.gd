@@ -40,6 +40,7 @@ const MAX_FAILURES := 3
 const WALLS_SHADER := preload("res://map/houses/building_walls.gdshader")
 const FLOOR_SHADER := preload("res://map/houses/building_floor.gdshader")
 const FLOORS := preload("res://map/houses/floors.png")
+const WALLS := preload("res://map/houses/walls.png")
 const ROOF_SHADER := preload("res://map/houses/roof.gdshader")
 const ROOF_TILES := preload("res://map/houses/roof_tiles.png")
 const DARKNESS_SHADER := preload("res://map/houses/building_darkness.gdshader")
@@ -169,6 +170,9 @@ func _ready() -> void:
 		nav_maps.append(map)
 	nav_map = nav_maps[0]
 	walls_material.shader = WALLS_SHADER
+	walls_material.set_shader_parameter("pictures", WALLS)
+	walls_material.set_shader_parameter("pictures_light", WALLS)
+	walls_material.set_shader_parameter("floor_height", HousePlan.FLOOR_HEIGHT)
 	windows_material.shader = WINDOWS_SHADER
 	windows_material.set_shader_parameter("albedo_texture", WINDOWS)
 	floors_material.shader = FLOOR_SHADER
