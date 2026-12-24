@@ -4697,6 +4697,7 @@ func test_inventory() -> void:
 	touch(1, bar.bag.get_global_rect().get_center(), false)
 	await frames(2)
 	check(bag.is_open() and paused and player.move_stick == Vector2.ZERO, "a second finger on it opens the inventory, pauses and lets go of the stick")
+	check(bag._words.text.is_empty(), "it does not explain itself")
 	check(bag._slots.size() == 4 + 5 + 8, "it has the hotbar, five slots for gear, and the room in what is worn")
 	carried.add(load("res://gear/backpack.tres").duplicate())
 	carried.add(load("res://gear/vest.tres").duplicate())
