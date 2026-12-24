@@ -45,6 +45,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The game is played in first person, and only that.** It began as a joke of a mode in a game seen from above, and Mark liked it so much that he moved the whole game to it. Design and judge everything from eye level. Rules here that speak of the view from above are older.
 - **Walls never move or drop to show what is behind them.**
 - **The player's shoulders never show**, whether swinging, reloading or just holding something, and a melee weapon stays on the screen for the whole swing.
+- **The arms and the gun stay with the view.** They may trail it a little, but not move away from it when the player looks around quickly. The left hand stays on the gun, and the gun bobs only a little during a reload.
 - **Every animation of the player is checked in first person** before it goes in, to make sure that it looks good from there. Look at all of it: standing and running, looking up, level and down, on a wide screen and a phone's.
 
 ## Map

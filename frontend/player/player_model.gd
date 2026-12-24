@@ -133,6 +133,8 @@ var _aim := 0.0
 var _draw := 0.0
 var _impulse := 0.0
 var _since_shot := 0.0
+## How the player moves as seen by their own eyes, eased, and how the arms do, which follow.
+var _seen_velocity := Vector3.ZERO
 var _carried_velocity := Vector3.ZERO
 ## What the arms are doing: "gun", "rifle", "melee" or "empty", and how far each of
 ## the others is blended in over the first.
@@ -157,6 +159,8 @@ var _reload_shown := 0.0
 var _reload_clip := AnimationNodeAnimation.new()
 ## Interpolated clip time drives the fingers, magazine and arm lift together.
 var _reload_point := -1.0
+## Where the left hand is on each kind of gun, seen from the right one.
+var _on_gun := {"gun": Transform3D.IDENTITY, "rifle": Transform3D.IDENTITY}
 ## See wear().
 var _outfit := {
 	"shirt": { "look": "tshirt" }, "pants": { "look": "pants" },
@@ -191,6 +195,7 @@ var _hand := BoneAttachment3D.new()
 
 func _ready() -> void:
 	$Model/Skeleton3D.add_child(_joints)
+	_learn_holds()
 	_dress()
 	_hand.bone_name = "hand_R"
 	$Model/Skeleton3D.add_child(_hand)
@@ -293,7 +298,8 @@ func _physics_process(delta: float) -> void:
 	_joints.twist = _chest - _hips
 	_joints.standing = standing
 	_joints.pitch = pitch
-	var lean := 0.0 if standing or aiming else clampf(_hips_speed * LEAN, -MAX_LEAN, MAX_LEAN)
+	# Through the eyes, the arms would tip and the view would not.
+	var lean := 0.0 if standing or aiming or first_person else clampf(_hips_speed * LEAN, -MAX_LEAN, MAX_LEAN)
 	_joints.lean = lerpf(_joints.lean, lean, 1.0 - exp(-10.0 * delta))
 	_place()
 
@@ -334,6 +340,9 @@ func _process(delta: float) -> void:
 	if _dying >= 0.0:
 		_topple(delta)
 		_joints.sights = sights_shown()
+		# The arms fall with the body, and not with the view.
+		_joints.with_view = float(first_person) * (1.0 - smoothstep(0.0, TOPPLE_START, _dying))
+		_joints.look = _look_from_hips()
 		return
 	# Smoothed in the world and then seen from the hips, so that turning swings the
 	# legs from one way of stepping to the next.
@@ -358,16 +367,22 @@ func _process(delta: float) -> void:
 			_tree.set("parameters/arms_%s/blend_position" % grip, way.length() + running)
 		raised = raised.lerp(RAISED[grip], _grips[grip])
 		with_left = lerpf(with_left, float(grip == "rifle"), _grips[grip])
-	# Keep the low carry just in sight as the grip comes back to the chest.
-	raised.y += lerpf(0.065, 0.093, _grips.rifle) * running * (1.0 - _aim) * with_left
 	_show_reload(delta)
 	_show_sights()
+	_joints.reloading = smoothstep(0.0, 1.0, _reload_shown)
+	# Only compensate for the low carry while that pose is actually playing.
+	var low_carry := running * (1.0 - _aim) * (1.0 - _joints.reloading)
+	raised.y += lerpf(0.065, 0.093, _grips.rifle) * low_carry * with_left
 	var lift := smoothstep(0.025, 0.18, _reload_point) * (1.0 - smoothstep(0.69, 0.95, _reload_point))
 	raised = raised.lerp(RAISED_RELOADING[_reload_grip], lift * _reload_shown)
+	_joints.with_view = float(first_person)
+	_joints.look = _look_from_hips()
+	_joints.on_gun = _on_gun.gun.interpolate_with(_on_gun.rifle, _grips.rifle)
+	_joints.gripping = with_left * (1.0 - _joints.reloading)
 	_joints.raised_right = raised
 	_joints.raised_left = raised * maxf(with_left, _reload_shown)
 	# A gun carried at the chest drifts about slowly, out of step with the legs.
-	_joints.drift = running * (1.0 - _aim) * float(_grip in ["gun", "rifle"])
+	_joints.drift = low_carry * float(_grip in ["gun", "rifle"])
 	_carry(delta)
 	_show_stagger(delta)
 	_show_swing()
@@ -388,7 +403,9 @@ func fired(power: float) -> void:
 func _carry(delta: float) -> void:
 	var rifle := _grip == "rifle"
 	var rate := 7.0 if rifle else 10.0
-	_carried_velocity = _carried_velocity.lerp(_moving, 1.0 - exp(-rate * delta))
+	# Measured from the view, or looking around on the move would throw the gun aside too.
+	_seen_velocity = _seen_velocity.lerp(velocity.rotated(Vector3.UP, -_player.global_rotation.y), 1.0 - exp(-STRIDE_SPEED * delta))
+	_carried_velocity = _carried_velocity.lerp(_seen_velocity, 1.0 - exp(-rate * delta))
 	_joints.carry = Vector3.ZERO
 	_joints.kick = 0.0
 	_joints.cant = 0.0
@@ -396,7 +413,7 @@ func _carry(delta: float) -> void:
 		_impulse = 0.0
 		_draw = 0.0
 		return
-	var lag := (_carried_velocity - _moving).rotated(Vector3.UP, -_chest).limit_length(3.0)
+	var lag := (_carried_velocity - _seen_velocity).limit_length(3.0)
 	var loose := (1.0 - _joints.sights) * (1.0 - _reload_shown)
 	_joints.carry = Vector3(lag.x, -lag.length() * 0.65, lag.z) * 0.006 * loose
 	_joints.cant = -lag.x * 0.019 * loose
@@ -473,10 +490,42 @@ func _show_sights() -> void:
 	_joints.sights = sights_shown() if first_person and Sights.PLACES.has(_weapon) else 0.0
 	if _joints.sights > 0.0:
 		_joints.sighted = Sights.wrist(_weapon)
-		# Just as the camera is in this frame. The chest turns after it, and the sights
-		# would leave the middle of the screen.
-		var look: Vector2 = _player.look
-		_joints.look = Vector2(look.x - get_global_transform_interpolated().basis.get_euler().y, look.y)
+
+
+## Which way the camera looks in the frame being drawn, round and up, from where the hips
+## are drawn. The chest turns after it, and would leave the arms at the side of the screen.
+func _look_from_hips() -> Vector2:
+	# Nobody else says how far up they look, as in CameraRig.
+	var looking: Vector2 = _player.look if _player is Player else Vector2(_player.get_global_transform_interpolated().basis.get_euler().y, 0.0)
+	return Vector2(wrapf(looking.x - get_global_transform_interpolated().basis.get_euler().y, -PI, PI), looking.y)
+
+
+## Reads how the clips hold each gun, for PlayerJoints. A reload starts from standing still.
+func _learn_holds() -> void:
+	var skeleton: Skeleton3D = $Model/Skeleton3D
+	for grip: String in _on_gun:
+		var hands: Array[Transform3D] = []
+		for side: String in ["R", "L"]:
+			var at := Transform3D.IDENTITY
+			for bone: String in ["upper_arm_", "forearm_", "hand_"]:
+				at *= _posed(skeleton, "reload_" + STAND_INS[grip], bone + side)
+			hands.append(at.orthonormalized())
+		_on_gun[grip] = hands[0].affine_inverse() * hands[1]
+	_joints.hips_still = _posed(skeleton, "idle", "hips")
+
+
+## Where a bone is at the start of a clip, from its parent.
+func _posed(skeleton: Skeleton3D, clip: String, bone: String) -> Transform3D:
+	var animation: Animation = $Model/AnimationPlayer.get_animation(clip)
+	var at := skeleton.get_bone_rest(skeleton.find_bone(bone))
+	for track in animation.get_track_count():
+		if animation.track_get_path(track) != NodePath("Skeleton3D:" + bone):
+			continue
+		if animation.track_get_type(track) == Animation.TYPE_ROTATION_3D:
+			at.basis = Basis(animation.rotation_track_interpolate(track, 0.0))
+		elif animation.track_get_type(track) == Animation.TYPE_POSITION_3D:
+			at.origin = animation.position_track_interpolate(track, 0.0)
+	return at
 
 
 ## Closes the hands around what they hold.
