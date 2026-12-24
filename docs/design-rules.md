@@ -29,13 +29,13 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Streets have painted lines:** down the middle of two-way ones, and between lanes where a street is wide enough for more. They are made up from the width of the street, and only whether it is one-way comes from the map.
 - **Streets have curbs.** Asphalt must not just blend into the grass.
 - Tree leaves and trunks are textured too.
-- **Weapons in the hand are detailed, and so are the hands.** Each gun is a model of its own that comes as close to the real gun as the style allows, in the colors of its painted picture. Hands have a palm and fingers. The wrists should follow the line of the forearms when aiming. Give guns weight through the way the hands move, with a short kick and a slower return to the sights.
+- **Weapons in the hand are detailed, and so are the hands.** Each gun is a model of its own that comes as close to the real gun as the style allows, in the colors of its painted picture. Hands have a palm and fingers. The wrists should follow the line of the forearms when aiming. Use a few broad planes for the thumb, with a visible bend and a flat nail. Give guns weight through the way the hands move, with a short kick and a slower return to the sights.
 - **Every animation of the player is checked in first person before it is merged**, to make sure it looks good there.
 - When the player changes direction, the body turns there with moving legs. It never snaps round.
 - **Weapons are shown as big as they really are**, next to each other: in the hotbar, the inventory, the gun panel and the admin menu, and pistols in the player's hands too. A small pistol must look small, not be scaled up to the size of the others. In the hands, all weapons are exaggerated by the same 25%, for looks only.
 - **Guns are stylized pixel art made from real photos**, with our own tool that mixes AI and code ([`tools/gun-art/`](../tools/gun-art/README.md)). There will be many, so they must look like one set. Mark picked the look: repainted by AI, at a resolution halfway between the 96 and 56 pixel wide tests (`painted-medium`). The hammer gets the same look, with its handle on the left, its head on the right and the striking face down.
 - The player has walking, running and dying animations, and holds its arms to suit what is in hand: a gun in both hands, a one-handed melee weapon, or nothing.
-- **Reloading is animated:** one general reload for pistols with a magazine, and one for rifles with a magazine in the middle of the weapon.
+- **Keep both hands moving naturally through a reload.** The gun hand follows a shallow arc as the other hand changes magazines. Avoid repeated bobbing towards the camera or holding the gun rigid. Let the hands speed up and slow down at different times, with a distinct push as the magazine seats and a snap as the slide or bolt closes.
 - A gun must not bob quickly or in an obvious loop while running.
 - **Trees have branches and real foliage**, never one shape for a whole crown. They stay simple models that are quick to draw, and look decent from eye level.
 - Trees vary in kind, height and size, and each grows its own way from its seed.
@@ -45,7 +45,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The game is played in first person, and only that.** It began as a joke of a mode in a game seen from above, and Mark liked it so much that he moved the whole game to it. Design and judge everything from eye level. Rules here that speak of the view from above are older.
 - **Walls never move or drop to show what is behind them.**
 - **The player's shoulders never show**, whether swinging, reloading or just holding something, and a melee weapon stays on the screen for the whole swing.
-- **The arms and the gun stay with the view.** They may trail it a little, but not move away from it when the player looks around quickly. The left hand stays on the gun, and the gun bobs only a little during a reload.
+- **The arms and the gun stay with the view.** They may trail it a little, but not move away from it when the player looks around quickly. The left hand stays on the gun until it reaches for the magazine. Running adds very little movement to a reload.
 - **Every animation of the player is checked in first person** before it goes in, to make sure that it looks good from there. Look at all of it: standing and running, looking up, level and down, on a wide screen and a phone's.
 
 ## Map
@@ -250,8 +250,9 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Detection radius, in meters: fat man 6.5, fat woman 7, man 7.5, woman 8, muscular man 11, muscular woman 11.5, crawler 14. It follows how fast the type runs. All are less than the 18 m from which the quietest gun is heard.
 - 15% of standard zombies run, at about 4.7 m/s, and 8% of fat ones, at about 3.9. Whether one does shows only once it is after the player: to a noise they walk.
 - The player starts with the Bobcat. It kills a male zombie in four hits and a female in two. The M1911 takes two and one. The Glock 19 takes three and two, and a full one kills the most before reloading. Ammo type does nothing yet.
-- The Ruger 10/22 does 12 damage to the Bobcat's 9: a male zombie takes three hits instead of four, and a female two with either. It holds 10 rounds, has a standing accuracy of 9, and otherwise fires, reloads and sounds like the Bobcat. It comes only from the admin menu.
-- The slide of a pistol and the bolt of the rifle do not move yet when shooting or reloading.
+- The Ruger 10/22 does 12 damage to the Bobcat's 9: a male zombie takes three hits instead of four, and a female two with either. It holds 10 rounds, has a standing accuracy of 9, and fires and sounds like the Bobcat. It comes only from the admin menu.
+- During a reload the grip leads the muzzle into the turn. The wrist yields when the magazine seats, then the slide or bolt handle springs forward ahead of the hand. These parts stay fixed during a shot.
+- Default reloads take 1.6 seconds on the Bobcat, 1.7 on the Glock 19, 1.8 on the M1911 and 2.0 on the Ruger 10/22. The admin site can change them.
 - A rifle takes 5x2 cells, so of what can be worn only a backpack has room for one. It is held at the shoulder, and across the chest while sprinting until the player shoots.
 - Zombies hear the Bobcat from 18 m, and the other two pistols from 25 m, because a .22 is quieter.
 - From above nobody can aim up or down, so shots are meant for the top of the chest and hit the head when they stray up enough: about one in six from the M1911 at 4 to 10 m. A shot never misses by going over a zombie. In first person the crosshair decides. A headshot draws more blood; nothing else shows it. Melee has no headshots.
