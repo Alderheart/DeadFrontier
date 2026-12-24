@@ -172,9 +172,12 @@ func _tuck_shoulder(skeleton: Skeleton3D, view: Transform3D) -> void:
 		held = Transform3D(held.basis.orthonormalized().slerp(path.basis, swinging), held.origin.lerp(path.origin, swinging))
 	var from := arm.origin.lerp(hidden, tucked)
 	var reach := held.origin - from
-	# Where a swing goes farther than the arm is long, the shoulder follows, out of sight.
-	var beyond := maxf(reach.length() - (upper_length + lower_length) * 0.998, 0.0) * swinging
-	from += reach.normalized() * beyond
+	# Where a swing goes farther than the arm is long, the shoulder follows to the side,
+	# where it stays out of view, and never ahead of the eyes.
+	var ahead := reach.project(view.basis.z.normalized())
+	var beside := reach - ahead
+	var most := sqrt(maxf(pow((upper_length + lower_length) * 0.998, 2.0) - ahead.length_squared(), 0.0))
+	from += beside.normalized() * maxf(beside.length() - most, 0.0) * swinging
 	reach = held.origin - from
 	var length := clampf(reach.length(), absf(upper_length - lower_length) + 0.01, (upper_length + lower_length) * 0.998)
 	reach = reach.normalized()

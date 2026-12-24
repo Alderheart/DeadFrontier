@@ -72,7 +72,7 @@ const BARREL_DOWN := 0.02
 ## or behind the hotbar. The left arm stays down unless it holds the gun too.
 const RAISED := {
 	"gun": Vector3(0.09, 0.15, -0.02), "rifle": Vector3(0.05, 0.08, -0.02),
-	"melee": Vector3(0.02, 0.29, -0.2), "empty": Vector3.ZERO,
+	"melee": Vector3(0.02, 0.33, -0.2), "empty": Vector3.ZERO,
 }
 ## The same while a magazine is changed, which has to be seen, and then while the left arm
 ## reaches over the gun, which would fill the screen as high as that.
