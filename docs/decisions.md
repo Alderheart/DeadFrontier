@@ -68,6 +68,12 @@ Mark wants a bullet that strikes the head to do more damage. From above, all sho
 
 A gun with accuracy 10 therefore never hits the head from above. A miss over the head still counts as a body hit, or guns would have become weaker for a reason nobody can see.
 
+## 2026-12-24: The map streams in by small steps, with a little more work in all
+
+Mark saw large lag spikes when new map parts loaded. In the browser, one step could take over 200 ms, and the first drawing of a pool 400 ms. Threads would have been the other way, but the web build has none: turning them on needs special headers from the site and was not tried.
+
+So everything is cut into steps of a few milliseconds. A chunk's navmesh is baked in four parts, which makes about a tenth more polygons, as one bake cannot be paused. All materials are drawn once at the start, which makes loading a little longer.
+
 ## 2026-12-24: Garages are never made-up buildings
 
 Mark saw many garages standing apart from houses that could have held one, and asked for no made-up buildings: the garage is a room of the house, or a small building the map already has near a larger home.

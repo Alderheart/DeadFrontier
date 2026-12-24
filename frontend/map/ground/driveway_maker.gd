@@ -146,9 +146,13 @@ func make(world: WorldMap, tile_rect: Rect2, names: Dictionary, edge_buildings: 
 	_budget = budget
 	_names = names
 	for street in streets:
+		if _budget:
+			await _budget.check()
 		if street.level != "tunnel":
 			_file_road(street.points, street.half, "street" if STREETS.has(street.kind) and street.level != "bridge" else "main")
 	for lane in lanes:
+		if _budget:
+			await _budget.check()
 		if lane.level != "tunnel":
 			_file_road(lane.points, lane.half, "alley" if lane.service == "alley" else "lane")
 			if lane.service == "driveway" and lane.points.size() > 1:
@@ -158,8 +162,12 @@ func make(world: WorldMap, tile_rect: Rect2, names: Dictionary, edge_buildings: 
 		for i in range(1, path.size()):
 			SidewalkMaker._file(_path_grid, _paths.size(), path[i - 1], path[i])
 			_paths.append(PackedVector2Array([path[i - 1], path[i]]))
+		if _budget:
+			await _budget.check()
 	for outline in edge_buildings:
 		_file_outline(outline)
+		if _budget:
+			await _budget.check()
 	var small := PackedInt32Array()
 	for id: int in names:
 		_file_outline(world.buildings[id])
@@ -536,19 +544,24 @@ func _sort_small(small: PackedInt32Array) -> void:
 	# The biggest first, as a small house may have a garage too, and those that the map
 	# calls garages last.
 	var sure := {}
+	# Lists sort by what they start with, many times faster than with a function.
+	var order: Array[Array] = []
 	for id in small:
+		if _budget:
+			await _budget.check()
 		areas[id] = WorldMap._area(_world.buildings[id])
 		if GARAGE_CLASSES.has(_world.facts_of(id).class):
 			sure[id] = true
-	var order := Array(small)
-	order.sort_custom(func(p: int, q: int) -> bool: return areas[p] > areas[q] if sure.has(p) == sure.has(q) else sure.has(q))
+		order.append([int(sure.has(id)), -areas[id], id])
+	order.sort()
 	var bigger := func(home: int, area: float) -> bool:
 		if not areas.has(home):
 			areas[home] = WorldMap._area(_world.buildings[home])
 		return areas[home] > area
-	for id: int in order:
+	for entry in order:
 		if _budget:
 			await _budget.check()
+		var id: int = entry[2]
 		var middle := _world.bounds[id].get_center()
 		var area: float = areas[id]
 		var by_alley := false

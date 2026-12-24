@@ -127,14 +127,18 @@ func make(world: WorldMap, tile_rect: Rect2, streets: Array[Dictionary], mapped:
 	for i in edge_buildings.size():
 		var box := WorldMap._bounds_of(edge_buildings[i])
 		_file(_edge_grid, i, box.position, box.end)
+		if _budget:
+			await _budget.check()
 	_budget = budget
 	await _trace_streets(streets, crossings, mapped)
-	_tie_loose_ends()
+	await _tie_loose_ends()
 	await _adopt(mapped)
 	for line in _loose_paths:
 		for i in range(1, line.size()):
 			_file(_mapped_grid, _mapped.size(), line[i - 1], line[i])
 			_mapped.append([line[i - 1], line[i]])
+		if _budget:
+			await _budget.check()
 	var seeds := PackedInt32Array()
 	for crossing in crossings:
 		if not _line_up(crossing, crossings, seeds):
@@ -142,15 +146,15 @@ func make(world: WorldMap, tile_rect: Rect2, streets: Array[Dictionary], mapped:
 				_land(crossing, side, seeds)
 		if _budget:
 			await _budget.check()
-	for crossing in _unpainted(mapped, crossings):
+	for crossing in await _unpainted(mapped, crossings):
 		for side: float in [-1.0, 1.0]:
 			_land_path(crossing, side)
 		if _budget:
 			await _budget.check()
 	await _grow(seeds)
-	_trim()
-	_run_to_kerbs()
-	_draw_lines()
+	await _trim()
+	await _run_to_kerbs()
+	await _draw_lines()
 
 
 # --- Where sidewalks could go ---
@@ -162,12 +166,18 @@ func _trace_streets(streets: Array[Dictionary], crossings: Array[Dictionary], ma
 	for crossing in crossings:
 		for cell in _cells(Rect2(crossing.at, Vector2.ZERO).grow(REACH + CELL)):
 			near[cell] = true
+		if _budget:
+			await _budget.check()
 	for line in mapped:
 		for i in range(1, line.size()):
 			for cell in _cells(Rect2(line[i - 1], Vector2.ZERO).expand(line[i]).grow(CELL)):
 				near[cell] = true
+		if _budget:
+			await _budget.check()
 	var walked: Array[Array] = []
 	for street in streets:
+		if _budget:
+			await _budget.check()
 		if street.level == "tunnel":
 			continue
 		if street.kind == "service":
@@ -198,6 +208,8 @@ func _trace_streets(streets: Array[Dictionary], crossings: Array[Dictionary], ma
 		if _budget:
 			await _budget.check()
 	for bend: Array in bends.values():
+		if _budget:
+			await _budget.check()
 		var at: Vector2 = bend.pop_front()
 		if bend.size() < 2:
 			continue # a dead end; sidewalks do not go round it
@@ -297,6 +309,8 @@ func _tie_loose_ends() -> void:
 	for n in _nodes.size():
 		if _links[n].size() != 1:
 			continue
+		if _budget:
+			await _budget.check()
 		var best := LOOSE_ENDS
 		var other := -1
 		for k in _near(loose, Rect2(_nodes[n], Vector2.ZERO).grow(LOOSE_ENDS)):
@@ -321,6 +335,8 @@ func _adopt(mapped: Array[PackedVector2Array]) -> void:
 			if k > n:
 				_file(grid, pairs.size(), _nodes[n], _nodes[k])
 				pairs.append(Vector2i(n, k))
+		if _budget:
+			await _budget.check()
 	var rest: Array[PackedVector2Array] = []
 	for line in mapped:
 		var run := PackedVector2Array()
@@ -339,20 +355,24 @@ func _adopt(mapped: Array[PackedVector2Array]) -> void:
 			rest.append(run)
 		if _budget:
 			await _budget.check()
-	_fill_gaps()
-	_drop_scraps()
+	await _fill_gaps()
+	await _drop_scraps()
 	for n: int in _adopted_nodes:
 		_anchored[n] = true
 		if not _has_room(n):
 			_squeeze(n)
 			_room[n] = Room.OPEN
+		if _budget:
+			await _budget.check()
 	if _budget:
 		await _budget.check()
 	var kept := {}
 	for i in pairs.size():
 		if _adopted.has(pairs[i]):
 			_file(kept, i, _nodes[pairs[i].x], _nodes[pairs[i].y])
-	for line in _chain_up(rest):
+		if _budget:
+			await _budget.check()
+	for line in await _chain_up(rest, _budget):
 		_add_loose(line, pairs, kept)
 		if _budget:
 			await _budget.check()
@@ -397,6 +417,8 @@ func _adopt_link(a: int, b: int) -> void:
 ## between them, which turn corners but never cross a street.
 func _fill_gaps() -> void:
 	for start: int in _adopted_nodes.keys():
+		if _budget:
+			await _budget.check()
 		if _kept[start].size() != 1:
 			continue
 		var from := { start: -1 }
@@ -424,6 +446,8 @@ func _fill_gaps() -> void:
 func _drop_scraps() -> void:
 	var seen := {}
 	for start: int in _adopted_nodes.keys():
+		if _budget:
+			await _budget.check()
 		if seen.has(start):
 			continue
 		seen[start] = true
@@ -465,14 +489,18 @@ func _squeeze(n: int) -> void:
 
 
 ## Puts lines that share an end together, the two straightest where more meet.
-static func _chain_up(lines: Array[PackedVector2Array]) -> Array[PackedVector2Array]:
+static func _chain_up(lines: Array[PackedVector2Array], budget: FrameBudget = null) -> Array[PackedVector2Array]:
 	var ends := {}
 	for i in lines.size():
+		if budget:
+			await budget.check()
 		for last: bool in [false, true]:
 			var at := lines[i][-1] if last else lines[i][0]
 			ends.get_or_add(Vector2i((at * 4.0).round()), []).append([i, last])
 	var next := {} # [line, at its last point] -> the same of the line that follows
 	for meeting: Array in ends.values():
+		if budget:
+			await budget.check()
 		while meeting.size() > 1:
 			var best := 0.2
 			var pick := []
@@ -492,6 +520,8 @@ static func _chain_up(lines: Array[PackedVector2Array]) -> Array[PackedVector2Ar
 	var found: Array[PackedVector2Array] = []
 	for ends_only: bool in [true, false]: # then rings
 		for i in lines.size():
+			if budget:
+				await budget.check()
 			for last: bool in [false, true]:
 				if used.has(i) or ends_only and next.has([i, last]):
 					continue
@@ -598,6 +628,8 @@ func _unpainted(mapped: Array[PackedVector2Array], crossings: Array[Dictionary])
 				if not taken:
 					found.append({ "at": at, "along": along, "width": piece[2] * 2.0 })
 					grid.get_or_add(_cell(at), []).append(found[-1])
+		if _budget:
+			await _budget.check()
 	return found
 
 
@@ -776,7 +808,7 @@ func _grow(seeds: PackedInt32Array) -> void:
 	while at < queue.size():
 		var n := queue[at]
 		at += 1
-		if at % 16 == 0 and _budget:
+		if at % 4 == 0 and _budget:
 			await _budget.check()
 		for k in _links[n]:
 			if _adopted.has(Vector2i(mini(n, k), maxi(n, k))):
@@ -807,7 +839,11 @@ func _trim() -> void:
 			var before: int = _kept[n][0]
 			_unkeep(n, before)
 			n = before
+		if _budget:
+			await _budget.check()
 	for n: int in _kept.keys():
+		if _budget:
+			await _budget.check()
 		if _kept[n].size() != 1 or _anchored.has(n):
 			continue
 		var tail := PackedInt32Array([n, _kept[n][0]])
@@ -828,6 +864,8 @@ func _may_end(n: int) -> bool:
 ## Takes a sidewalk that ends facing a street, as at a side street, on to its kerb.
 func _run_to_kerbs() -> void:
 	for n: int in _kept:
+		if _budget:
+			await _budget.check()
 		if _kept[n].size() != 1:
 			continue
 		var way := (_nodes[n] - _nodes[_kept[n][0]]).normalized()
@@ -852,6 +890,8 @@ func _run_to_kerbs() -> void:
 func _draw_lines() -> void:
 	var next := {} # [from, node] -> the node after it
 	for n: int in _kept:
+		if _budget:
+			await _budget.check()
 		var ends: Array = Array(_kept[n])
 		while ends.size() > 1:
 			var best := INF
@@ -881,13 +921,19 @@ func _draw_lines() -> void:
 					here = to
 					to = next.get([before, here], -1)
 				_add_chain(way)
+				if _budget:
+					await _budget.check()
 	for line in _loose_paths:
 		mapped_walks.append(line)
 	chains.sort_custom(func(one: Dictionary, other: Dictionary) -> bool: return one.length > other.length)
 	for line in joins:
 		chains.append({ "line": line, "made": true })
-	for line in _chain_up(_loose_paths):
+	for line in await _chain_up(_loose_paths, _budget):
 		chains.append({ "line": _straighten(line), "made": false })
+		if _budget:
+			await _budget.check()
+	if _budget:
+		await _budget.empty(next)
 
 
 ## One sidewalk, by its nodes: whole for the slabs, and in mapped and made-up parts.

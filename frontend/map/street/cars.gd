@@ -173,7 +173,12 @@ static func mesh_of(some: Array) -> ArrayMesh:
 	return mesh
 
 
-static func _part(kind: String) -> Array:
+## Reads the model file, unless that is done. Town.warm_up() does it before play starts.
+static func load_parts() -> void:
 	if _parts.is_empty():
 		_parts = StreetObjects.read_parts("res://map/street/cars.glb")
+
+
+static func _part(kind: String) -> Array:
+	load_parts()
 	return _parts[kind]
