@@ -195,6 +195,8 @@ var _chunk_clues := {}
 ## Chunk -> street objects standing in it, and crosswalks (see StreetObjects).
 var _chunk_objects := {}
 var _chunk_crossings := {}
+## Chunk -> lines painted along its streets, cut to fit it (see LaneLines).
+var _chunk_lane_lines := {}
 ## Chunk -> places where a made-up bench or trash can may stand, and those that
 ## turned out to have room (see StreetFurniture).
 var _chunk_furniture_places := {}
@@ -444,6 +446,14 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 			_add_road(line, SidewalkMaker.WIDTH, true, true, "join")
 		paths.append_array(maker.walks)
 		paths.append_array(maker.joins)
+	var street := mapped
+	if not street: # its roads and junctions are known all the same
+		street = StreetObjects.new()
+		await street.place(self, [], tile, at, budget)
+	var lane_lines := LaneLines.new()
+	await lane_lines.make(street, tile_rect, budget)
+	for line in lane_lines.lines:
+		_add_lane_line(line)
 	# Before the driveways, which need to know what is a house.
 	for row: Dictionary in medical.get("places", []):
 		var spot := _lon_lat(row.c)
@@ -762,6 +772,20 @@ func _add_street_objects(at: Vector2i, tile: VectorTile, rows: Array, budget: Fr
 	for crossing in street.crossings:
 		_chunk_crossings.get_or_add(chunk_of(crossing.at), []).append(crossing)
 	return street
+
+
+func _add_lane_line(line: Dictionary) -> void:
+	if not line.solid: # a dash is short, and stays whole
+		_chunk_lane_lines.get_or_add(chunk_of(_middle(line.points)), []).append(line)
+		return
+	for chunk in chunks_in(_bounds_of(line.points)):
+		for piece in Geometry2D.intersect_polyline_with_polygon(line.points, _rect_polygon(chunk_rect(chunk))):
+			if piece.size() >= 2:
+				_chunk_lane_lines.get_or_add(chunk, []).append({ "points": piece, "yellow": line.yellow, "solid": true })
+
+
+func lane_lines_in(chunk: Vector2i) -> Array:
+	return _chunk_lane_lines.get(chunk, [])
 
 
 ## Traffic lights, hydrants and so on in a chunk, and the things in backyards: { "kind", "at", "turn", "reach", "bounds" }.

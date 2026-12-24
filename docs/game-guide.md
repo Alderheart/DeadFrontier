@@ -74,6 +74,7 @@ To try it on one computer: `frontend/tools/export_web.sh`, then run the backend 
 | `Furniture` | Furnishes one building's rooms, once it has a plan. Which furniture may go in which rooms is in `FurnitureRules` |
 | `RoofMaker` | Makes one building's roof from its outline: pitched, or flat for shops and the like |
 | `StreetObjects` | Turns the map's points for traffic lights, stop signs, crosswalks, benches and so on into objects at the kerb, a tile at a time |
+| `LaneLines` | Makes up the lines painted along streets, a tile at a time. Its rules are at the top of the file |
 | `StreetFurniture` | Makes up benches along city streets and trash cans at some of their intersections. Its rules are at the top of the file |
 | `SidewalkMaker` | Makes up sidewalks that join crosswalks where the map has none, a tile at a time. Its rules are at the top of the file |
 | `DrivewayMaker` | Makes up driveways from houses to the street where the map has none, a tile at a time, and decides which garage each leads to. Its rules are at the top of the file |
@@ -298,7 +299,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | Windows | `KINDS` in `windows.gd` against the pictures `make_textures.gd` draws, and `test_windows`. The camera looks down so steeply that anything sticking out of a wall above one, such as an eave, hides about twice its own depth |
 | The shape, height or overhang of roofs | `Town.sight_angle()`, the camera's `near` (`RoofMaker.HIGHEST`), and `test_roofs`. A new kind of tile goes in `ROOF_TILES` in `make_textures.gd`, `RoofMaker.Cover` and `COLORS`, and `kinds` in `roof.gdshader` |
 | The floors or stairs of a house | `HousePlan.height_at()` for the living and `solid_floors()` for dead bodies |
-| Where streets, mapped sidewalks or crosswalks are drawn | `SidewalkMaker`, which lines up with all three, and `test_made_sidewalks` |
+| Where streets, mapped sidewalks or crosswalks are drawn | `SidewalkMaker`, which lines up with all three, and `test_made_sidewalks`. `LaneLines` stops for junctions and crosswalks as `StreetObjects` finds them (`test_lane_lines`) |
 | Something flat on the ground, or something tall | Flat things lie millimetres apart, at the heights in `MapChunk._add_roads()` and `_add_street_objects()`; give each its own or they flicker. Indoors, from the bottom: a room's floor, rugs (`Furniture.RUG_HEIGHT`), then blood (`Blood.INDOORS`). The camera's `near` is 4 m to keep them apart, so nothing may come that close to it. That also limits how tall buildings can be: a fifth floor would reach it |
 | A kind of street object | Its class in `overture.js`, its mesh in `make_street_objects.gd`, and `KINDS`, `SOLIDS`, `REACH`, `KERB_GAP`, `WALL_GAP` and `LOW` in `street_objects.gd` |
 | A kind of car | Its mesh in `make_cars.gd`, broken and clean, and `KINDS` and `SOLIDS` in `cars.gd` |
