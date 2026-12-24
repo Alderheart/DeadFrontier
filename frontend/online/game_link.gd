@@ -390,7 +390,10 @@ func _hear_of(kind: int, told: Dictionary) -> void:
 		Wire.FromServer.GIVEN:
 			given.emit(Belongings.read_place(told.place))
 		Wire.FromServer.STAGGERED:
-			player.stagger(told.seconds, Wire.place(told.push))
+			if id == my_id:
+				player.stagger(told.seconds, Wire.place(told.push))
+			elif others.has(id):
+				others[id].show_hit(told.seconds, Wire.place(told.push))
 		Wire.FromServer.SHOTS:
 			var to := Wire.place(told.to)
 			if others.has(id):

@@ -79,6 +79,10 @@ func _ready() -> void:
 	first_person.changed.connect(_fit_screen)
 	hud.add_child(first_person)
 	hud.move_child(first_person, 0)
+	var flash := HitFlash.new()
+	hud.add_child(flash)
+	hud.move_child(flash, 0)
+	player.was_hit.connect(flash.show_hit)
 	hud.actions = ActionButtons.new()
 	hud.actions.name = "Actions"
 	hud.actions.player = player

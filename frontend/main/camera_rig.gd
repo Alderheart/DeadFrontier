@@ -32,6 +32,8 @@ const EYES_NEAR := 0.07
 ## How high the eyes of someone dead end up, and how far the head rolls over, in radians.
 const FALLEN_HEIGHT := 0.4
 const FALLEN_ROLL := 1.1
+## How much of what a hit does to the body the eyes go along with. All of it would be sickening.
+const EYES_THROWN := 0.2
 
 @export var target: Node3D
 @export var follow_speed := 8.0
@@ -102,6 +104,9 @@ func _look_through_eyes(player: Player, delta: float) -> void:
 	var down := smoothstep(0.3, 1.0, _fallen)
 	var look := player.look
 	rotation = Vector3(lerpf(look.y, 0.0, down), look.x, -FALLEN_ROLL * down)
+	var thrown := player.model.thrown() * EYES_THROWN
+	if not thrown.is_zero_approx():
+		basis = Basis(thrown.normalized(), thrown.length()) * basis
 	var at := player.get_global_transform_interpolated().origin
 	at.y += lerpf(Player.EYE_HEIGHT, FALLEN_HEIGHT, down)
 	global_position = at + Vector3.FORWARD.rotated(Vector3.UP, look.x) * EYES_AHEAD
