@@ -20,7 +20,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - **Pixel art, in higher definition than Minecraft.** Pixels are visible and crisp, but much finer than Minecraft's.
 - **All text is in Departure Mono**, a pixel font, in the game and on the admin site. Anything new uses it too.
-- **Pixels are the same size on everything in the world**: ground, trees, buildings, cars, furniture, the player and zombies. The size is the player's, 33 pixels to a world unit.
+- **Pixels are the same size on everything in the world**: ground, trees, buildings, cars, furniture, the player and zombies. The size is the player's, 33 pixels to a world unit. The one exception is what is right before the eyes in first person: weapons in the hand, hands and forearms are as fine as the painted pictures.
 - **Rooms have wooden floorboards, tiles or carpet**, whichever suits the room.
 - **Models are angular.** Use flat faces at whatever angles are needed. No curves, and no bodies built from boxes like a Minecraft player.
 - **Ground textures tile without showing it.** Tiles blend into each other and are turned all four ways to hide the repeat.
@@ -29,6 +29,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Streets have painted lines:** down the middle of two-way ones, and between lanes where a street is wide enough for more. They are made up from the width of the street, and only whether it is one-way comes from the map.
 - **Streets have curbs.** Asphalt must not just blend into the grass.
 - Tree leaves and trunks are textured too.
+- **Weapons in the hand are detailed, and so are the hands.** Each gun is a model of its own that comes as close to the real gun as the style allows, in the colors of its painted picture. Hands have a palm and fingers.
+- **Every animation of the player is checked in first person before it is merged**, to make sure it looks good there.
 - When the player changes direction, the body turns there with moving legs. It never snaps round.
 - **Weapons are shown as big as they really are**, next to each other: in the hotbar, the inventory, the gun panel and the admin menu, and pistols in the player's hands too. A small pistol must look small, not be scaled up to the size of the others. In the hands, all weapons are exaggerated by the same 25%, for looks only.
 - **Guns are stylized pixel art made from real photos**, with our own tool that mixes AI and code ([`tools/gun-art/`](../tools/gun-art/README.md)). There will be many, so they must look like one set. Mark picked the look: repainted by AI, at a resolution halfway between the 96 and 56 pixel wide tests (`painted-medium`). The hammer gets the same look, with its handle on the left, its head on the right and the striking face down.
@@ -227,6 +229,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - 15% of standard zombies run, at about 4.7 m/s, and 8% of fat ones, at about 3.9. Whether one does shows only once it is after the player: to a noise they walk.
 - The player starts with the Bobcat. It kills a male zombie in four hits and a female in two. The M1911 takes two and one. The Glock 19 takes three and two, and a full one kills the most before reloading. Ammo type does nothing yet.
 - The Ruger 10/22 does 12 damage to the Bobcat's 9: a male zombie takes three hits instead of four, and a female two with either. It holds 10 rounds, has accuracy 9, and otherwise fires, reloads and sounds like the Bobcat. It comes only from the admin menu.
+- The slide of a pistol and the bolt of the rifle do not move yet when shooting or reloading.
 - A rifle takes 5x2 cells, so of what can be worn only a backpack has room for one. It is held at the shoulder, and across the chest while sprinting until the player shoots.
 - Zombies hear the Bobcat from 18 m, and the other two pistols from 25 m, because a .22 is quieter.
 - From above nobody can aim up or down, so shots are meant for the top of the chest and hit the head when they stray up enough: about one in six from the M1911 at 4 to 10 m. A shot never misses by going over a zombie. In first person the crosshair decides. A headshot draws more blood; nothing else shows it. Melee has no headshots.
