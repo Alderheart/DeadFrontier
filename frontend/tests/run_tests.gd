@@ -3922,6 +3922,11 @@ func test_weapon_sizes() -> void:
 	var size_in_hand := func(gun: Gun) -> float:
 		model.hold(gun)
 		return model._pistol.skin.get_bind_pose(0).basis.get_scale().x
+	check(is_equal_approx(size_in_hand.call(m1911), 1.25), "everything in the hand is a quarter larger than life")
+	for thing: Array in [["Rifle", "res://guns/ruger1022.tres"], ["Hammer", "res://items/hammer.tres"], ["Knife", "res://items/pocket_knife.tres"]]:
+		model.hold(load(thing[1]))
+		var shown: MeshInstance3D = model.get_node("Model/Skeleton3D/" + thing[0])
+		check(shown.visible and is_equal_approx(shown.skin.get_bind_pose(0).basis.get_scale().x, 1.25), "and so is the %s" % thing[0].to_lower())
 	check(is_equal_approx(size_in_hand.call(bobcat) / size_in_hand.call(m1911), bobcat.real_length() / m1911.real_length()), "a smaller pistol is smaller in the hand")
 	game.free()
 
