@@ -4,10 +4,12 @@ render_mode cull_disabled;
 // most, tinted by the vertex colour. Where a crown sits between the camera and
 // the player, it thins out in a dither pattern so the player stays in view.
 
+#include "res://map/pixel_size.gdshaderinc"
+
 // Read as plain numbers, not as colour, so every renderer sees the same values.
-uniform sampler2D albedo_texture : filter_nearest, repeat_enable;
-uniform float tile_size = 3.0;
-uniform float texture_pixels = 64.0;
+uniform sampler2D albedo_texture : filter_linear_mipmap_anisotropic, repeat_enable;
+// Pixels across the texture.
+uniform float texture_pixels = 128.0;
 // The texture's brightest pixel, as stored; it gets the colour at full strength.
 uniform float brightest = 0.3;
 uniform bool clear_view = true;
@@ -41,9 +43,9 @@ void fragment() {
 	}
 	vec3 n = abs(world_normal);
 	vec2 at = n.y > max(n.x, n.z) ? world_pos.xz : (n.x > n.z ? vec2(world_pos.z, -world_pos.y) : vec2(world_pos.x, -world_pos.y));
-	at /= tile_size;
-	vec2 texel = (floor(at * texture_pixels) + 0.5) / texture_pixels;
-	vec3 colour = texture(albedo_texture, texel).rgb;
+	at *= PIXELS_PER_UNIT;
+	vec2 texel = crisp(at) / texture_pixels;
+	vec3 colour = read_crisp(albedo_texture, texel, dFdx(at) / texture_pixels, dFdy(at) / texture_pixels).rgb;
 	float light = dot(colour, vec3(0.3, 0.59, 0.11));
 	ALBEDO = COLOR.rgb * mix(0.5, 1.25, clamp(light / brightest, 0.0, 1.0));
 	ROUGHNESS = 0.9;

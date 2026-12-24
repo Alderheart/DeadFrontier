@@ -4,6 +4,14 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: One pixel size, and it is the player's
+
+Mark wanted the ground and trees as fine as the models and furniture, and the same pixel size on people too. The ground had 13 pixels to a world unit, trees 21, roofs 18, fences 27, people and furniture 33, and cars and street objects 40.
+
+Everything went to 33, because the player, most zombies and the furniture had it already. Going to 40 would have put a pixel of the ground close to one pixel of a small screen, where it can no longer be seen and starts to sparkle. Cars and street objects got slightly coarser, which made the download smaller even with the larger ground.
+
+Finer textures sparkle more when the camera moves, so shaders blend the edges of pixels over one pixel of the screen, and read smaller copies of the textures far away.
+
 ## 2026-12-23: Friends get in by a link and a name, four at most
 
 Accounts were the alternative. They would let a player carry things to another device, but everyone would have to sign up before the first game. Claude picked the link and the limit of four, and Mark has not ruled on either. Four is one number (`GameServer.MAX_PLAYERS`), and accounts can still be put on top.

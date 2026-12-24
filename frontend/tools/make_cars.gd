@@ -512,7 +512,7 @@ func _sports_car(s: Sculptor, wear: float) -> void:
 			[1.75, 1.25, 0.24, 1.06], [2.65, 1.18, 0.3, 1.0], [2.88, 1.08, 0.36, 0.84]], func(p: Vector3, n: Vector3, noise: float) -> Color:
 		# Vents in the hood, and air intakes ahead of the rear wheels.
 		if n.y > 0.5 and absf(absf(p.x) - 0.3) < 0.1 and p.z > -1.7 and p.z < -1.25:
-			return _shade(TRIM, 0.2 if posmod(floori(p.z * Sculptor.PIXELS_PER_METER), 4) < 2 else 0.8, noise)
+			return _shade(TRIM, 0.2 if posmod(floori(p.z * PixelSize.PER_UNIT), 4) < 2 else 0.8, noise)
 		if absf(n.x) > 0.6 and p.z > 0.85 and p.z < 1.12 and absf(p.y - 0.66) < 0.12:
 			return _shade(TRIM, 0.1, noise)
 		return plain.call(p, n, noise))
@@ -542,7 +542,7 @@ func _front(p: Vector3, noise: float, y: float, inner: float, wear: float) -> Co
 			return _shade(TRIM, 0.1, noise) # smashed
 		return _shade(LAMP, 0.65, noise, 0.6)
 	if up < 0.13 and absf(p.x) < inner - 0.06:
-		return _shade(STEEL, 0.5, noise) if posmod(floori(p.y * Sculptor.PIXELS_PER_METER), 3) == 0 else _shade(TRIM, 0.2, noise)
+		return _shade(STEEL, 0.5, noise) if posmod(floori(p.y * PixelSize.PER_UNIT), 3) == 0 else _shade(TRIM, 0.2, noise)
 	return _body(p, Vector3.FORWARD, noise, wear)
 
 
@@ -550,7 +550,7 @@ func _rear(p: Vector3, noise: float, y: float, inner: float, wear: float) -> Col
 	if absf(p.y - y) < 0.12 and absf(p.x) > inner:
 		return _shade(RED, 0.6, noise, 0.6)
 	if absf(p.y - y) < 0.09 and absf(p.x) < 0.22:
-		return _shade(TRIM, 0.4, noise) if absf(p.y - y) < 0.04 and absf(p.x) < 0.17 and posmod(floori(p.x * Sculptor.PIXELS_PER_METER), 3) != 0 else _shade(PLATE, 0.7, noise)
+		return _shade(TRIM, 0.4, noise) if absf(p.y - y) < 0.04 and absf(p.x) < 0.17 and posmod(floori(p.x * PixelSize.PER_UNIT), 3) != 0 else _shade(PLATE, 0.7, noise)
 	return _body(p, Vector3.BACK, noise, wear)
 
 
