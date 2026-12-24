@@ -9,7 +9,7 @@ node server.js            # the game's part on 127.0.0.1:8070, the admin site on
 | Route | What it returns |
 | --- | --- |
 | `GET /api/health` | `{ "ok": true }` |
-| `GET /api/guns` | `{ "guns": [...] }`, each with `id`, `name`, `type`, `damage`, `magazine_size`, `power`, `standing_accuracy` and `moving_accuracy` (all 1 to 10), `vertical_recoil` and `horizontal_recoil` (degrees), `ammo_type`, `fire_interval` and `reload_time` (seconds) and `hearing_range` (meters) |
+| `GET /api/guns` | `{ "guns": [...] }`, each with `id`, `name`, `type`, `damage`, `magazine_size`, `power`, `standing_accuracy` and `moving_accuracy` (all 1 to 10), `vertical_recoil` and `horizontal_recoil` and `sway` (degrees), `ammo_type`, `fire_interval` and `reload_time` (seconds) and `hearing_range` (meters) |
 | `GET /api/melee` | `{ "melee": [...] }`, each with `id`, `name`, `type`, `damage`, `power` (1 to 10), `length` (meters), `weight` (kilograms), `speed` (1 is what its weight gives), `damage_type` (`blunt` or `sharp`) and `hearing_range` (meters) |
 | `GET /api/gear` | `{ "gear": [...] }`, each with `id`, `name`, `type` (where it is worn) and `protection` (percent less damage) |
 | `GET /api/zombies` | `{ "zombies": [...] }`, one for each type, with `id`, `name` and the stats in `zombies.js` |
