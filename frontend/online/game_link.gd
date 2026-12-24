@@ -266,11 +266,12 @@ func _tell() -> void:
 	_socket.send(out.data_array)
 
 
-func _on_fired(with: Gun, to: Vector3, zombie: Zombie) -> void:
+func _on_fired(with: Gun, to: Vector3, zombie: Zombie, in_head: bool) -> void:
 	var shot := { "gun": with.id, "to": Wire.list(to) }
 	if zombie and zombie.remote:
 		shot.zombie = zombie.remote.id
 		shot.at = Wire.list(to)
+		shot.head = in_head
 	_say_with_version(Wire.FromPhone.SHOT, shot)
 
 
@@ -400,7 +401,7 @@ func _hear_of(kind: int, told: Dictionary) -> void:
 			if others.has(id):
 				others[id].show_shot(to, told.power, told.reach)
 				if told.hit and Blood.current:
-					Blood.current.shot(to, others[id].global_position.direction_to(to), told.power)
+					Blood.current.shot(to, others[id].global_position.direction_to(to), told.power * (Gun.HEADSHOT if told.head else 1.0))
 		Wire.FromServer.BLOWS:
 			_show_blows(id, told)
 		Wire.FromServer.WATCH:

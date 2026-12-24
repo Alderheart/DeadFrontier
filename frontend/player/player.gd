@@ -8,7 +8,8 @@ signal was_hit(push: Vector3)
 ## Dies in a vehicle, and is about to fall beside it.
 signal falls_out
 ## Shot a round that flew to `to`, and hit `zombie` or nobody.
-signal fired(with: Gun, to: Vector3, zombie: Zombie)
+## A shot ended at `to`, in `zombie` if that is not null, and perhaps in its head.
+signal fired(with: Gun, to: Vector3, zombie: Zombie, in_head: bool)
 ## Did something with what they carry, or began a swing: see ServerPlayer.act().
 signal acted(what: Dictionary)
 ## The game server gave the player other things than they had.
@@ -26,6 +27,10 @@ const RANGE := 30.0
 ## How high the model holds the gun.
 const MUZZLE_HEIGHT := 1.6
 const HIT_MASK := 0b101 # world and zombies
+## From above nobody can aim up or down, so shots are meant for the top of the chest,
+## this far below the middle of the head, in meters. How far they stray up decides
+## whether they hit the head.
+const BELOW_HEAD := 0.24
 ## Seen through the player's eyes. Shots that go up or down also stop at the floors of buildings.
 const EYE_HEIGHT := 1.9
 const EYES_HIT_MASK := HIT_MASK | 0b1000
@@ -520,22 +525,44 @@ func shoot() -> void:
 	var query := PhysicsRayQueryParameters3D.create(from, to, EYES_HIT_MASK if first_person else HIT_MASK)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	var zombie: Zombie = null
+	var way := from.direction_to(to)
 	if hit:
 		to = hit.position
-		if hit.collider is Zombie:
-			zombie = hit.collider
-			var way := from.direction_to(to)
-			to = hit.collider.hit_spot(to)
-			hit.collider.take_damage(gun.damage, way * gun.knockback(), to, self)
-			if Blood.current:
-				Blood.current.shot(to, way, gun.power)
+		zombie = hit.collider as Zombie
+	var in_head := Vector3.INF
+	if first_person:
+		# A head can stick out of the body that shots are tested against.
+		for other: Zombie in get_tree().get_nodes_in_group("zombies"):
+			var spot := other.head_hit(from, to + way * Zombie.RADIUS * 2.0 if other == zombie else to)
+			if spot.is_finite() and (not in_head.is_finite() or from.distance_to(spot) < from.distance_to(in_head)):
+				in_head = spot
+				zombie = other
+	elif zombie:
+		in_head = zombie.head_hit(from, _strays_up_to(from, way, zombie))
+	if zombie:
+		to = in_head if in_head.is_finite() else zombie.hit_spot(to)
+		zombie.take_damage(gun.damage_to(in_head.is_finite()), way * gun.knockback(), to, self)
+		if Blood.current:
+			Blood.current.shot(to, way, gun.splash(in_head.is_finite()))
 	# The shot is tested from the body, so it cannot start inside a wall, but drawn from the barrel.
 	var muzzle := model.muzzle() if first_person else from.move_toward(to, gun.muzzle_reach())
 	muzzle_flash.flash(muzzle, from.direction_to(to), gun.power, EYES_FLASH if first_person else 1.0)
 	_trails[_next_trail].fly(muzzle, to, gun.power)
 	_next_trail = (_next_trail + 1) % TRAIL_COUNT
 	_make_noise(gun.hearing_range)
-	fired.emit(gun, to, zombie)
+	fired.emit(gun, to, zombie, in_head.is_finite())
+
+
+## Where a level shot at a zombie really goes: at the top of its chest, and up or down from
+## there by as much as the gun strays. It hits the body even if that is over the head,
+## because a miss like that could not be seen from above.
+func _strays_up_to(from: Vector3, way: Vector3, zombie: Zombie) -> Vector3:
+	var head := zombie.model.head()
+	var away := Vector2(head.x - from.x, head.z - from.z).length()
+	var flat := Vector3(way.x, 0.0, way.z).normalized()
+	var there := from + flat * away
+	there.y = head.y - BELOW_HEAD + away * tan(gun.stray(body.keeps("accuracy")))
+	return there + from.direction_to(there) * Zombie.RADIUS
 
 
 ## The same for someone looking through the player's eyes: where the crosshair points,
