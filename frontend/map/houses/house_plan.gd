@@ -258,13 +258,14 @@ func solid_floors() -> Array[Shape3D]:
 	return _solid
 
 
-## A floor with its top at `height`, 0.3 m thick, or reaching down to `foot`.
+## A floor with its top at `height`, or reaching down to `foot`. It is thicker than the
+## drawn one, or a body that falls into the stairwell can end up hanging in its edge.
 static func _slab(outline: PackedVector2Array, height: Callable, foot := INF) -> ConvexPolygonShape3D:
 	var points := PackedVector3Array()
 	for corner in outline:
 		var top: float = height.call(corner)
 		points.append(Vector3(corner.x, top, corner.y))
-		points.append(Vector3(corner.x, minf(top, foot) - 0.3, corner.y))
+		points.append(Vector3(corner.x, minf(top, foot) - 1.0, corner.y))
 	var shape := ConvexPolygonShape3D.new()
 	shape.points = points
 	return shape
