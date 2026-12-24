@@ -580,13 +580,16 @@ func _add_plants(materials: Dictionary) -> void:
 	_plants = null
 
 
-## Traffic lights, benches and so on, and crosswalks. Like fences, the objects
+## Traffic lights, benches and so on, crosswalks and lane lines. Like fences, the objects
 ## stop people but not bullets.
 func _add_street_objects(world: WorldMap, materials: Dictionary) -> void:
 	var paint := MeshBuilder.new()
 	for crossing: Dictionary in world.crossings_in(chunk):
 		StreetObjects.paint_crossing(paint, crossing)
-	var paint_mesh := _add_mesh("Crossings", paint.commit(), materials.road_paint, false)
+	for line: Dictionary in world.lane_lines_in(chunk):
+		# A little lower, for a crosswalk of the next tile that no line stopped for.
+		LaneLines.paint(paint, line, -0.002)
+	var paint_mesh := _add_mesh("RoadPaint", paint.commit(), materials.road_paint, false)
 	if paint_mesh:
 		paint_mesh.position.y = 0.016
 	var objects := world.objects_in(chunk)
