@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: Trees are grown from their seed, with leaves on flat cards
+
+From eye level, the old crowns of a few big facets looked like umbrellas. A fixed set of finished tree models would have been the cheapest to place, but Mark wanted each to vary by its seed. So every tree grows its own trunk and branches, and only the clumps of leaves are ready-made. Copying a clump is one call per array, which keeps a tree at about 0.3 ms on a desktop. Solid leafy shapes instead of cards would be cheaper to draw but look like lumps again.
+
+Drawing the leaves into the shadow map cost as much as drawing the rest of the woods, because every pixel there has to look up whether it is a hole. Plain shapes cast the shadow instead, and leaves receive none.
+
 ## 2026-12-24: A swing in first person follows a path of its own
 
 The clip of the swing is made for a body seen from outside, and takes the weapon up behind the head. From the eyes it was off the screen for most of the wind-up and again at the end. A second clip in the player's model would have been the usual way, but its hand would still move with a chest that turns far round. So in first person `PlayerJoints` puts the hand on a path given from the eyes (`EyeSwing`) and bends the arm to reach it. Friends still see the clip.

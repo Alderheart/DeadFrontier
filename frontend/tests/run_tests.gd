@@ -615,7 +615,7 @@ func test_real_map() -> void:
 
 
 func test_trees() -> void:
-	print("Trees are built from parts, and the map's canopy sets how many grow")
+	print("Trees grow from their seeds, and the map's canopy sets how many grow")
 	var heights := 0.0
 	var count := 0
 	for kind: String in TreeKit.MIX:
@@ -632,7 +632,8 @@ func test_trees() -> void:
 	for species: String in TreeKit.SPECIES:
 		var trunks := MeshBuilder.new()
 		var crowns := MeshBuilder.new()
-		TreeKit.build({ "at": Vector2.ZERO, "species": species, "height": 7.0, "radius": 2.5, "seed": 5 }, trunks, crowns)
+		var shade := MeshBuilder.new()
+		TreeKit.build({ "at": Vector2.ZERO, "species": species, "height": 7.0, "radius": 2.5, "seed": 5 }, trunks, crowns, shade)
 		var top := 0.0
 		for v in crowns.vertices:
 			top = maxf(top, v.y)
@@ -646,9 +647,32 @@ func test_trees() -> void:
 	rng_a.seed = 77
 	var rng_b := RandomNumberGenerator.new()
 	rng_b.seed = 77
-	TreeKit.build(TreeKit.grow(Vector2(4, 4), "park", rng_a), MeshBuilder.new(), a)
-	TreeKit.build(TreeKit.grow(Vector2(4, 4), "park", rng_b), MeshBuilder.new(), b)
+	TreeKit.build(TreeKit.grow(Vector2(4, 4), "park", rng_a), MeshBuilder.new(), a, MeshBuilder.new())
+	TreeKit.build(TreeKit.grow(Vector2(4, 4), "park", rng_b), MeshBuilder.new(), b, MeshBuilder.new())
 	check(a.vertices == b.vertices, "the same place grows the same tree")
+
+	# Mark plays on a phone, so trees must stay cheap, and leaves must not hide zombies.
+	var most := 0
+	var lowest := INF
+	var widest := 0.0
+	for species: String in TreeKit.SPECIES:
+		var recipe: Dictionary = TreeKit.SPECIES[species]
+		var shapes := {}
+		for i in 30:
+			var wood := MeshBuilder.new()
+			var leaves := MeshBuilder.new()
+			var radius := lerpf(recipe.width[0], recipe.width[1], i / 29.0)
+			TreeKit.build({ "at": Vector2.ZERO, "species": species, "height": lerpf(recipe.height[0], recipe.height[1], i / 29.0), "radius": radius, "seed": i }, wood, leaves, MeshBuilder.new())
+			most = maxi(most, (wood.vertices.size() + leaves.vertices.size()) / 3)
+			shapes[[wood.vertices.size(), leaves.vertices]] = true
+			for v in leaves.vertices:
+				lowest = minf(lowest, v.y)
+				widest = maxf(widest, Vector2(v.x, v.z).length() - radius)
+		check(shapes.size() == 30, "every seed grows its own kind of %s" % species)
+	check(most < 1200, "no tree takes more than 1,200 triangles (%d at most)" % most)
+	# A card's corners hang lower than the leaves drawn on it.
+	check(lowest > 1.5, "leaves hang above the zombies' heads (%.1f at the lowest)" % lowest)
+	check(widest < 0.9, "crowns keep to their size (at most %.1f beyond it)" % widest)
 
 	var world := WorldMap.new(40.7945, -80.1365)
 	var at := Vector2i(WorldMap.tile_position(40.7945, -80.1365).floor())
@@ -1487,10 +1511,11 @@ func test_outdoors() -> void:
 	var worst_meshes := 0
 	var worst_plants := 0
 	for chunk: Vector2i in busy.slice(0, 12):
-		# The game makes tree meshes ahead, in idle frames, one chunk a frame.
+		# The game grows tree meshes ahead, over several idle frames.
 		var ahead := Time.get_ticks_usec()
-		world.prepare_tree_meshes(chunk)
-		worst_meshes = maxi(worst_meshes, Time.get_ticks_usec() - ahead)
+		while world.prepare_tree_meshes(chunk, Time.get_ticks_usec() + Town.BUILD_BUDGET_USEC):
+			worst_meshes = maxi(worst_meshes, Time.get_ticks_usec() - ahead)
+			ahead = Time.get_ticks_usec()
 		# Plants are grown ahead too, over several frames.
 		ahead = Time.get_ticks_usec()
 		while world.prepare_plants(chunk, Time.get_ticks_usec() + Town.BUILD_BUDGET_USEC):
@@ -1504,7 +1529,7 @@ func test_outdoors() -> void:
 		piece.release_navigation()
 		piece.free()
 	print("     slowest busy chunk built in %.1f ms, its trees made ahead in %.1f ms" % [worst / 1000.0, worst_meshes / 1000.0])
-	check(worst_meshes < 16000, "a chunk's trees are made within one idle frame")
+	check(worst_meshes < 16000, "a chunk's trees never hold up a frame")
 	check(worst_plants < 16000, "low plants grow a bit each frame (%.1f ms at most)" % (worst_plants / 1000.0))
 	game.free()
 
@@ -5144,6 +5169,10 @@ func test_pixel_size() -> void:
 		"plants": Town.PLANTS.get_width() / PlantBed.SHEET.x / PlantBed.PICTURE,
 		"windows": Windows.PIXELS, "rugs": FurnitureRules.RUG_PIXELS / Furniture.SIZE,
 	}
+	for kind: String in Foliage.PLACES:
+		var spray: Array = Foliage.clump(kind, 0) if kind != "needles" else Foliage.bough(3.0, 0)
+		var across: float = absf(spray[2][1].x - spray[2][0].x) * Foliage.SHEET.x
+		sizes[kind + " on trees"] = across / spray[0][0].distance_to(spray[0][1])
 	for part: String in ["privacy", "picket", "chain", "railing"]:
 		var place: Rect2i = YardArt.PLACES[part]
 		sizes[part + " fences across"] = place.size.x / YardArt.PANEL

@@ -29,6 +29,7 @@ func _init() -> void:
 	_save("ground/concrete", _concrete(), [Color("6e6a62"), Color("7a766d"), Color("858178"), Color("8f8b82"), Color("9a968c")])
 	_save("ground/sidewalk", _sidewalk(), [Color("6e6a62"), Color("7a766d"), Color("858178"), Color("8f8b82"), Color("9a968c"), Color("a5a197")])
 	_save("trees/leaves", _leaves(), [Color("1c2a16"), Color("2c4222"), Color("3b5a2c"), Color("4c7036"), Color("5e8540"), Color("7a9e52")])
+	_save_foliage()
 	_save("trees/bark", _bark(), [Color("2a2018"), Color("3a2c20"), Color("4a3a2c"), Color("5a4734"), Color("6b573f")])
 	quit()
 
@@ -165,6 +166,87 @@ func _leaves() -> PackedFloat32Array:
 				var turned: Vector2i = [Vector2i(x, y), Vector2i(3 - x, y), Vector2i(x, 3 - y), Vector2i(3 - x, 3 - y)][way]
 				values[posmod(at.y + turned.y, LEAVES) * LEAVES + posmod(at.x + turned.x, LEAVES)] = light + (0.07 if part == "2" else -0.07)
 	return values
+
+
+## The sprays of leaves that tree crowns are put together from (see Foliage). Red is how
+## light a pixel is, and the tree gives the color. Around the leaves it is see-through.
+func _save_foliage() -> void:
+	var sheet := Image.create(int(Foliage.SHEET.x), int(Foliage.SHEET.y), false, Image.FORMAT_RGBA8)
+	for kind: String in Foliage.PLACES:
+		for i in Foliage.PLACES[kind].size():
+			var place: Rect2i = Foliage.PLACES[kind][i]
+			var picture := Image.create(place.size.x, place.size.y, false, Image.FORMAT_RGBA8)
+			var rng := RandomNumberGenerator.new()
+			rng.seed = hash([kind, i])
+			match kind:
+				"broad":
+					_draw_spray(picture, rng, 215, [["  32", " 332", "3321", "221 "], [" 33 ", "3322", "2221", " 21 "], ["33  ", "3322", " 221", "  1 "]])
+				"fine":
+					_draw_spray(picture, rng, 250, [["32", "21"], ["33 ", " 21"], [" 3", "32", "1 "]])
+				"needles":
+					_draw_bough(picture, rng)
+			sheet.blit_rect(picture, Rect2i(Vector2i.ZERO, place.size), place.position)
+	_write(sheet, "trees/foliage")
+
+
+## Leaves strewn over a round patch, thick in the middle and ragged at the edge. Those
+## at the back come first and are the darkest.
+func _draw_spray(picture: Image, rng: RandomNumberGenerator, count: int, leaves: Array) -> void:
+	var size := picture.get_width()
+	var bumps := PackedFloat32Array()
+	for i in 9:
+		bumps.append(rng.randf_range(0.5, 1.0))
+	for i in count:
+		var depth := float(i) / count
+		var angle := rng.randf()
+		var bump := lerpf(bumps[int(angle * 9.0)], bumps[(int(angle * 9.0) + 1) % 9], fposmod(angle * 9.0, 1.0))
+		var out := Vector2.from_angle(angle * TAU) * sqrt(rng.randf()) * bump * (size / 2.0 - 4.0)
+		var at := Vector2i((out + Vector2.ONE * size / 2.0).round()) - Vector2i(2, 2)
+		# Lit from above, like the whole crown.
+		var light := 0.14 + depth * 0.46 - out.y / size * 0.3 + rng.randf_range(-0.08, 0.08)
+		_draw_leaf(picture, at, leaves[rng.randi() % leaves.size()], light, rng.randf() < 0.5, rng.randf() < 0.3)
+
+
+func _draw_leaf(picture: Image, at: Vector2i, leaf: Array, light: float, flipped: bool, upside_down: bool) -> void:
+	for y in leaf.size():
+		var row: String = leaf[leaf.size() - 1 - y if upside_down else y]
+		for x in row.length():
+			var part := row[row.length() - 1 - x if flipped else x]
+			if part != " ":
+				_dab(picture, at + Vector2i(x, y), light + (int(part) - 2) * 0.13)
+
+
+## One pixel of a leaf, in one of a few shades so that it stays pixel art.
+func _dab(picture: Image, at: Vector2i, light: float) -> void:
+	# The edge stays clear, or a leaf would show on the picture beside it.
+	if Rect2i(Vector2i.ZERO, picture.get_size()).grow(-1).has_point(at):
+		var shade := clampf(snappedf(light, 0.125), 0.0, 1.0)
+		picture.set_pixelv(at, Color(shade, shade, shade))
+
+
+## A bough of a conifer seen from above. It grows from the left, and its twigs and needles
+## get shorter towards the tip on the right.
+func _draw_bough(picture: Image, rng: RandomNumberGenerator) -> void:
+	var size := picture.get_size()
+	var middle := size.y / 2
+	for layer in 2:
+		for x in range(0, size.x - 10, 5):
+			var along := float(x) / size.x
+			for side: int in [-1, 1]:
+				var length := (size.y / 2.0 - 1.0) * minf(1.0, (1.0 - along) * 1.9 + 0.12) * rng.randf_range(0.7, 1.05) * (1.0 if layer == 0 else 0.8)
+				for step in int(length):
+					var twig := Vector2i(x + int(step * 0.65) + layer * 2, middle + side * step)
+					var light := (0.2 if layer == 0 else 0.45) + step / length * 0.25 + rng.randf_range(-0.08, 0.08)
+					_dab(picture, twig, light)
+					_dab(picture, twig + Vector2i(1, 0), light + 0.1)
+					if step % 2 == 0:
+						for needle in rng.randi_range(2, 3):
+							_dab(picture, twig + Vector2i(needle + 1, 0), light + 0.05)
+							_dab(picture, twig + Vector2i(needle / 2, side * needle), light)
+	for x in size.x - 4:
+		_dab(picture, Vector2i(x, middle), 0.12)
+		if x % 3:
+			_dab(picture, Vector2i(x + 1, middle - 1), 0.6)
 
 
 ## Bark: ridges running up the trunk, with darker cracks between them.
