@@ -39,6 +39,7 @@ const RETRY_TIME := 5.0
 const MAX_FAILURES := 3
 const WALLS_SHADER := preload("res://map/houses/building_walls.gdshader")
 const FLOOR_SHADER := preload("res://map/houses/building_floor.gdshader")
+const FLOORS := preload("res://map/houses/floors.png")
 const ROOF_SHADER := preload("res://map/houses/roof.gdshader")
 const ROOF_TILES := preload("res://map/houses/roof_tiles.png")
 const DARKNESS_SHADER := preload("res://map/houses/building_darkness.gdshader")
@@ -167,6 +168,8 @@ func _ready() -> void:
 	windows_material.shader = WINDOWS_SHADER
 	windows_material.set_shader_parameter("albedo_texture", WINDOWS)
 	floors_material.shader = FLOOR_SHADER
+	floors_material.set_shader_parameter("pictures", FLOORS)
+	floors_material.set_shader_parameter("pictures_light", FLOORS)
 	roofs_material.shader = ROOF_SHADER
 	roofs_material.set_shader_parameter("tiles", ROOF_TILES)
 	roofs_material.set_shader_parameter("tiles_light", ROOF_TILES)

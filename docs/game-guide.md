@@ -227,7 +227,7 @@ Generated files; change the script, not the output:
 | `make_street_objects.gd`, with `model_sculptor.gd` | `map/street/street_objects.glb` and its `.png`: one texture for every kind, so a chunk draws all its objects at once |
 | `make_cars.gd`, with `model_sculptor.gd` | `map/street/cars.glb` and its `.png`. Bodywork is grey with half its alpha, which `car.gdshader` tints with each car's color. Also `clean_cars.glb` and its `.png`, for vehicles that work (`Vehicle`). Their wheels are separate nodes, and `car.gdshader`'s `paint` colors them |
 | `make_furniture.gd`, with `model_sculptor.gd` | `map/houses/furniture.glb` and its `.png`. Cloth is painted pale and tinted in the game |
-| `make_textures.gd` | `map/ground/*.png`, `map/trees/*.png`, `map/plants/plants.png`, `map/yards/yard.png`, `map/houses/rugs.png` and `map/houses/roof_tiles.png`, which holds numbers for `roof.gdshader` and not colors |
+| `make_textures.gd` | `map/ground/*.png`, `map/trees/*.png`, `map/plants/plants.png`, `map/yards/yard.png`, `map/houses/rugs.png`, and `map/houses/roof_tiles.png` and `map/houses/floors.png`, which hold numbers for `roof.gdshader` and `building_floor.gdshader` and not colors |
 | `make_controls.gd` | `gear/*.png`, and `ui/*.png`: the sticks, sprint and reload buttons, the icons of the player's bars, slots, bag, body and the minimap's frame and marks |
 | `make_interactions.gd` | `interactions/*.png`: the lock, its tools, the ignition and the car key |
 
@@ -321,6 +321,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | A melee weapon's stats | `backend/melee.json` and its `.tres` file must agree (`test_melee_stats`). A new stat goes in `STATS` in `melee.js`, `MeleeWeapon` and `MeleeWeapon.use_stats()` |
 | A piece of gear | `backend/gear.json` and its `.tres` file must agree (`test_gear_stats`). Its icon is made in `make_controls.gd`, pale if it is dyed. Its id must also be in `PlayerModel.LOOKS`. Its pockets must fit the screen (`ROOM_COLUMNS` in `inventory.gd`). A new stat goes in `STATS` in `gear.js`, `Gear` and `Gear.use_stats()` |
 | How much bigger a model is drawn than it is made (`ZombieModel.SCALE` and `HEIGHTS`, `Furniture.SIZE`) | Its pixels grow with it. Make its texture again, and run `test_pixel_size` |
+| The kinds of floor | `RoomFloors.Kind` and `COLORS`, `_save_floors()` in `make_textures.gd`, `KINDS` and `VARIED` in `building_floor.gdshader`, and `test_floors` |
 | The rows or columns of `plants.png`, or the number of grass tiles | `make_textures.gd` against `PlantBed.SHEET` and its rows, and `Town.GRASS_TILES` |
 | Health, energy, thirst or hunger, or a new one | `backend/vitals.json` and the numbers in `condition.gd` and `body_health.gd` must agree (`test_vitals`). A new part of the body also goes in `PARTS` in both `vitals.js` and `BodyHealth`, in `BODY` in `make_controls.gd`, and in `inventory.gd`. A new one also goes in `IDS` in `vitals.js`, `Condition.VITALS` and `VitalBars.BARS`, with an icon in `make_controls.gd` |
 | The map layers read | `WorldMap.LAYERS`; layers not listed are never decoded |
