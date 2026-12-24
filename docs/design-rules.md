@@ -151,6 +151,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Every menu must be easy to close with a thumb.
 - The touch controls are pixel art like the rest of the game, see-through but easy to make out, with icons and no text.
 - The admin menu can give the player any item in the game.
+- **The player can aim down the sights of every gun.**
 - In first person the left thumb moves, the right one looks around, and a button fires. The settings have a slider for how fast looking around goes.
 - From before first person, and not in use since: touch controls came in styles to experiment with. In **Two sticks**, the right thumb aims with a stick that has two tiers: pushing it aims without firing, and only a push all the way fires. A thin red band in its art shows where. While it aims without firing, a line shows where the player is aiming: solid, thin and turning smoothly with the stick. Aim assist stays, and the line shows what it picked. It is about a third bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction. The stick only starts in a small area in the bottom left corner; a tap anywhere else on the left shoots too. Nothing is drawn for the taps: no hint, and no mark under the finger.
 
@@ -196,6 +197,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 
 - Buildings are siding, brick, stucco or concrete blocks outside, by their kind and place, and one color of paint with baseboards inside. Kitchens and foyers have tiles or boards, bathrooms small tiles, and bedrooms carpet or boards.
 - In first person a button fires, instead of a stick that aims. Look speed goes from 40% to 250%, for thumbs and the mouse alike, and each device remembers it. Shots go up and down with the crosshair, and with thumbs they snap to a zombie 3.5 degrees beside it. The player can turn all through a swing there, because a view that locks up feels broken. Haze hides everything past 62 m, where the built streets end.
+- Aiming down the sights: hold the right mouse button, or tap a button left of the fire button to bring the gun up and again to bring it down. It takes 0.18 seconds. Shots stray half as far, the player walks at 60% speed and cannot sprint. Things look 1.35 times nearer with a pistol and 1.8 times with a rifle, looking around is as much slower, and the help for thumbs reaches less far. The crosshair goes away, and shots land where the sights point. A reload or a hit that staggers lowers the gun until it is over. On a phone, pressing sprint or taking something else in hand lowers it for good.
 - Changes on the admin site count once they are saved, and for each player from their next run. Only Mark can sign in.
 - Zombies that hear a shot walk to where it was fired, and chase only once they see the player. Sound goes through walls.
 - Once a zombie is chasing, it never gives up.
@@ -235,7 +237,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - A rifle takes 5x2 cells, so of what can be worn only a backpack has room for one. It is held at the shoulder, and across the chest while sprinting until the player shoots.
 - Zombies hear the Bobcat from 18 m, and the other two pistols from 25 m, because a .22 is quieter.
 - From above nobody can aim up or down, so shots are meant for the top of the chest and hit the head when they stray up enough: about one in six from the M1911 at 4 to 10 m. A shot never misses by going over a zombie. In first person the crosshair decides. A headshot draws more blood; nothing else shows it. Melee has no headshots.
-- Accuracy goes from 1 to 10 and sets how far a shot can stray to either side of the aim; at 10 it never does. Mark had misses made 10% stronger, by how far shots stray and not by the guns' numbers. The Bobcat has 5, for its short barrel, the M1911 6 and the Glock 19 7: none misses up close. Moving, sprinting and firing fast do not change it.
+- Accuracy goes from 1 to 10 and sets how far a shot can stray to either side of the aim; at 10 it never does. Mark had misses made 10% stronger, by how far shots stray and not by the guns' numbers. The Bobcat has 5, for its short barrel, the M1911 6 and the Glock 19 7: none misses up close. Moving, sprinting and firing fast do not change it; aiming down the sights does.
 - A swing is started the way a shot is, in both touch styles, and holding on swings again after each recovery. Once the strike starts, the player cannot turn until it is over, and the player walks slowly throughout.
 - Energy does not refill during swings. A player who runs out must rest before swinging or sprinting again.
 - Thirst and hunger run down with time, a full bar in 25 and 40 minutes. For now nothing happens when they are empty, and there is nothing to eat or drink.

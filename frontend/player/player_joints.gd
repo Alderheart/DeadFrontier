@@ -64,6 +64,12 @@ var raised_left := Vector3.ZERO
 var swinging := 0.0
 var swing_kind := "melee"
 var swing_point := 0.0
+## From 0 to 1, how much the arms hold the gun so that the eye looks down its sights, where
+## the right wrist is then, seen from the camera, and which way the camera looks, round
+## and up, from where the skeleton does.
+var sights := 0.0
+var sighted := Transform3D.IDENTITY
+var look := Vector2.ZERO
 ## How far the magazine of the gun has passed into the left hand, from 0 to 1, and where
 ## it is there, as MAGAZINE_HELD.
 var magazine_out := 0.0
@@ -146,8 +152,18 @@ func _follow_eyes(skeleton: Skeleton3D) -> void:
 		arm.origin += tilt * turn * SWING_LEFT * swinging
 		skeleton.set_bone_global_pose(bone, arm)
 	var view := Transform3D(tilt * turn, camera)
-	_tuck_shoulder(skeleton, "R", view)
-	_tuck_shoulder(skeleton, "L", view)
+	var right := skeleton.get_bone_global_pose(skeleton.find_bone("hand_R")).orthonormalized()
+	var left := skeleton.get_bone_global_pose(skeleton.find_bone("hand_L")).orthonormalized()
+	if sights > 0.0:
+		var turned := Basis(Vector3.UP, look.x)
+		var seen := Transform3D(turned * Basis(Vector3.RIGHT, look.y), middle + turned * Vector3.FORWARD * ahead.length())
+		view = view.interpolate_with(seen, sights)
+		# The left hand stays where it was on the gun.
+		var on_gun := right.affine_inverse() * left
+		right = right.interpolate_with(seen * sighted, sights)
+		left = right * on_gun
+	_tuck_shoulder(skeleton, "R", view, right)
+	_tuck_shoulder(skeleton, "L", view, left)
 	# On a run the body leans, which would bring the face in front of the eyes.
 	var head := skeleton.find_bone("head")
 	var straight := skeleton.get_bone_global_rest(head)
@@ -157,18 +173,18 @@ func _follow_eyes(skeleton: Skeleton3D) -> void:
 
 
 ## Moves a shoulder out of view of the camera, which is at `view`, and bends the arm so that
-## the hand stays where it is on the screen, or follows EyeSwing in a swing. Out of reach,
+## the hand is at `held`, or follows EyeSwing in a swing. Out of reach,
 ## the shoulder comes along as far as it must, or the hands would lose what they hold.
-func _tuck_shoulder(skeleton: Skeleton3D, side: String, view: Transform3D) -> void:
+func _tuck_shoulder(skeleton: Skeleton3D, side: String, view: Transform3D, held: Transform3D) -> void:
 	var upper := skeleton.find_bone("upper_arm_" + side)
 	var lower := skeleton.find_bone("forearm_" + side)
 	var hand := skeleton.find_bone("hand_" + side)
 	var arm := skeleton.get_bone_global_pose(upper)
 	var elbow := skeleton.get_bone_global_pose(lower)
-	var held := skeleton.get_bone_global_pose(hand)
+	var wrist := skeleton.get_bone_global_pose(hand).origin
 	var upper_length := arm.origin.distance_to(elbow.origin)
-	var lower_length := elbow.origin.distance_to(held.origin)
-	var forearm := held.origin - elbow.origin
+	var lower_length := elbow.origin.distance_to(wrist)
+	var forearm := wrist - elbow.origin
 	var swung := swinging if side == "R" else 0.0
 	if swung > 0.0:
 		var path := view * EyeSwing.wrist_at(swing_kind, swing_point)

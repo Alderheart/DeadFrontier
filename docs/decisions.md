@@ -12,6 +12,12 @@ Mark wanted every decoration and world object in one place, with a way to make v
 - **Saved versions are only a choice of what a model already allows.** They are in the database and `/api/variations` serves them, but nothing places them yet: the current map stays as it is, and the areas made for each run will pick from them.
 - **Models that no script makes have a folder of their own**, as scripts overwrite the big model files.
 
+## 2026-12-24: The real sights are lined up, by code
+
+Aiming could have been a zoom with the crosshair left on, or a clip for each gun. The guns are modelled after real ones with sights that work, so the gun is moved until the line over its two sights is the middle of the screen. That is computed from where the sights are, so it is exact for every gun, looking up or down and while turning, and a new gun needs only two points. The arms then reach for it as they do in a swing.
+
+On a phone a tap turns it on and another off. A button to hold would have taken the thumb that looks around and fires.
+
 ## 2026-12-24: Windows are holes in the walls
 
 In first person a picture of a window looks like one, and Mark chose that sight and bullets go through both ways. So the wall is cut round each window that is not boarded up, with a frame as deep as the wall and a see-through pane. Which windows are open follows from the place alone, so the game server cuts the same holes.
