@@ -57,6 +57,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Every kind of car also has a clean model that is not broken, to use for vehicles later.
 - **What is made up stays put.** Trees, plants, sidewalks, cars and the like are the same at a place wherever the run started and from whichever way the player comes.
 - **The first place to get right is the First Christian Church in Erwin, Tennessee**, and runs start there. It should match the real one, with its door in the right place and walkways up to the building, and its white columns, front steps, steeple and stained-glass windows.
+- **The whole block around that church should match the real one** (Mark, 2026-12-24): both sides of its street, building by building.
 - **What we build for one real building must be reusable for others** (Mark, 2026-12-24, about the parts of that church). So a part is a detail that can be picked for any building, and is never made for one alone.
 - **Extra detail must not make the map slow to load.** It is streamed in with the map, and only what differs from the map data is stored.
 - A door someone put by hand comes before all of this. Otherwise doors go where the map data suggests: a marked entrance, then the end of a driveway or path, then the side facing the street.

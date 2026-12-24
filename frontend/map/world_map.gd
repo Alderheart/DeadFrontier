@@ -388,6 +388,7 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 				# After each one: a single feature can hold all the houses of a town.
 				if budget:
 					await budget.check()
+	_add_missing_buildings(picked.get("building_shapes", {}), names, edge_buildings, tile_rect)
 	var streets: Array[Dictionary] = []
 	var lanes: Array[Dictionary] = [] # driveways, alleys and car parks
 	var paved: Array[PackedVector2Array] = []
@@ -618,6 +619,26 @@ func _add_building(outline: PackedVector2Array) -> int:
 			_chunk_buildings[chunk] = PackedInt32Array()
 		_chunk_buildings[chunk].append(id)
 	return id
+
+
+## Adds the buildings that the map lacks and someone outlined by hand. Once the map has one
+## too, the map's stays and the rest of what was picked goes to it. `names` holds this
+## tile's own buildings and `edges` its neighbors', so which tile was read first is no matter.
+func _add_missing_buildings(shapes: Dictionary, names: Dictionary, edges: Array[PackedVector2Array], tile_rect: Rect2) -> void:
+	for row: Variant in shapes.get("buildings", []):
+		var points: Variant = BuildingDetails.read(row).get("outline")
+		if points == null or not BuildingDetails._is_spot(row.get("c")):
+			continue
+		var outline := _tidy(PackedVector2Array(points.map(_lon_lat)))
+		if outline.size() < 3 or not tile_rect.has_point(_middle(outline)):
+			continue
+		var others := _overlapping(outline)
+		if others.any(func(id: int) -> bool: return names.has(id)) or edges.any(func(edge: PackedVector2Array) -> bool:
+			return not Geometry2D.intersect_polygons(outline, edge).is_empty()):
+			continue # already there
+		for id in others.filter(func(other: int) -> bool: return _traced.has(other)):
+			_drop_building(id)
+		names[_add_building(outline)] = [row.c]
 
 
 ## The buildings that an outline runs into.
@@ -1112,6 +1133,8 @@ func facts_of(id: int) -> Dictionary:
 		found.class = type.class
 		found.subtype = type.subtype
 		found.medical = type.get("medical", "")
+	if shape.has("floors"):
+		found.floors = BuildingDetails.FLOORS[shape.floors].count
 	if _settled(owners[id]):
 		_facts[id] = found
 	return found

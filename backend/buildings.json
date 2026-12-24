@@ -20,9 +20,281 @@
     "at": [-82.419109, 36.143475],
     "details": {
       "material": "siding",
+      "color": "green",
       "type": "house",
+      "floors": "two",
+      "garage": "none",
       "door": [-82.4190638, 36.1434479],
+      "walkway": "narrow",
+      "steps": "brick"
+    }
+  },
+  {
+    "name": "The church's classrooms, behind it",
+    "at": [-82.419235, 36.143777],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "school",
+      "floors": "two",
+      "door": [-82.4191602, 36.1437967],
+      "walkway": "narrow",
+      "windows": "plain"
+    }
+  },
+  {
+    "name": "The low white house on Main Avenue",
+    "at": [-82.419259, 36.14336],
+    "details": {
+      "material": "siding",
+      "color": "white",
+      "type": "house",
+      "floors": "one",
+      "garage": "none",
+      "door": [-82.419193, 36.1432936],
       "walkway": "narrow"
+    }
+  },
+  {
+    "name": "The tall green house on Main Avenue",
+    "at": [-82.419417, 36.143234],
+    "details": {
+      "material": "siding",
+      "color": "green",
+      "type": "house",
+      "floors": "two",
+      "garage": "none",
+      "door": [-82.4193231, 36.1431853],
+      "walkway": "narrow"
+    }
+  },
+  {
+    "name": "The painted brick house on Main Avenue",
+    "at": [-82.419403, 36.142662],
+    "details": {
+      "material": "brick",
+      "color": "white",
+      "type": "house",
+      "floors": "one",
+      "garage": "none",
+      "door": [-82.4194555, 36.1427008],
+      "walkway": "narrow"
+    }
+  },
+  {
+    "name": "The church hall across the street",
+    "at": [-82.418976, 36.143015],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "church",
+      "floors": "one",
+      "door": [-82.4190541, 36.1430705],
+      "walkway": "wide",
+      "windows": "plain"
+    }
+  },
+  {
+    "name": "The long brick house on Catawba Street",
+    "at": [-82.418807, 36.14281],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "house",
+      "floors": "one",
+      "garage": "none",
+      "door": [-82.418843, 36.1427828],
+      "walkway": "narrow"
+    }
+  },
+  {
+    "name": "The red workshop on Vinton Avenue",
+    "at": [-82.41863, 36.142913],
+    "details": {
+      "material": "blocks",
+      "color": "red",
+      "type": "warehouse",
+      "floors": "one",
+      "door": [-82.4186002, 36.1428944],
+      "walkway": "narrow",
+      "windows": "plain"
+    }
+  },
+  {
+    "name": "The white house on Vinton Avenue",
+    "at": [-82.418507, 36.143026],
+    "details": {
+      "material": "siding",
+      "color": "white",
+      "type": "house",
+      "floors": "one",
+      "garage": "none"
+    }
+  },
+  {
+    "name": "The house with the porch on Iona Street",
+    "at": [-82.418445, 36.143138],
+    "details": {
+      "material": "siding",
+      "color": "tan",
+      "type": "house",
+      "floors": "two",
+      "garage": "none",
+      "door": [-82.4183617, 36.1431547],
+      "walkway": "narrow",
+      "steps": "brick",
+      "columns": "two"
+    }
+  },
+  {
+    "name": "The white house on the corner",
+    "at": [-82.418625, 36.143873],
+    "details": {
+      "material": "siding",
+      "color": "white",
+      "type": "house",
+      "floors": "two",
+      "garage": "none",
+      "door": [-82.4185455, 36.1438602],
+      "walkway": "narrow"
+    }
+  },
+  {
+    "name": "The cream house on Iona Street",
+    "at": [-82.419171, 36.144173],
+    "details": {
+      "material": "siding",
+      "color": "cream",
+      "type": "house",
+      "floors": "two",
+      "garage": "none",
+      "door": [-82.4192433, 36.1441238],
+      "walkway": "narrow",
+      "steps": "concrete"
+    }
+  },
+  {
+    "name": "The other brick church, on Love Street",
+    "at": [-82.41823, 36.143554],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "church",
+      "floors": "two",
+      "door": [-82.4181047, 36.143718],
+      "walkway": "wide",
+      "steps": "concrete",
+      "windows": "stained"
+    }
+  },
+  {
+    "name": "The old hotel with columns",
+    "at": [-82.418311, 36.144154],
+    "details": {
+      "material": "brick",
+      "type": "apartments",
+      "floors": "three",
+      "door": [-82.4182141, 36.1440625],
+      "walkway": "wide",
+      "steps": "brick",
+      "columns": "six"
+    }
+  },
+  {
+    "name": "The gray house with the porch on Main Avenue",
+    "at": [-82.419616, 36.143013],
+    "details": {
+      "material": "siding",
+      "color": "gray",
+      "type": "house",
+      "floors": "two",
+      "garage": "none",
+      "door": [-82.4195864, 36.1429609],
+      "walkway": "narrow",
+      "steps": "brick",
+      "columns": "four"
+    }
+  },
+  {
+    "name": "The low brick house on Main Avenue",
+    "at": [-82.419808, 36.142933],
+    "details": {
+      "material": "brick",
+      "color": "tan",
+      "type": "house",
+      "floors": "one",
+      "garage": "none",
+      "door": [-82.4197056, 36.1428841],
+      "walkway": "narrow"
+    }
+  },
+  {
+    "name": "The white house with the screened porch on Main Avenue",
+    "at": [-82.419888, 36.142797],
+    "details": {
+      "material": "siding",
+      "color": "white",
+      "type": "house",
+      "floors": "two",
+      "garage": "none",
+      "door": [-82.4198203, 36.1427458],
+      "walkway": "narrow",
+      "steps": "brick",
+      "columns": "four"
+    }
+  },
+  {
+    "name": "The big white house on the corner of Catawba Street",
+    "at": [-82.419215, 36.142811],
+    "details": {
+      "material": "siding",
+      "color": "white",
+      "type": "house",
+      "floors": "two",
+      "garage": "none",
+      "door": [-82.4192919, 36.1428139],
+      "walkway": "narrow",
+      "steps": "concrete",
+      "outline": [[-82.4193164, 36.1427941], [-82.4191941, 36.1428932], [-82.4191133, 36.1428278], [-82.4192356, 36.1427287]]
+    }
+  },
+  {
+    "name": "The narrow blue house on Main Avenue",
+    "at": [-82.419535, 36.142532],
+    "details": {
+      "material": "siding",
+      "color": "blue",
+      "type": "house",
+      "floors": "two",
+      "garage": "none",
+      "door": [-82.4196124, 36.1425775],
+      "walkway": "narrow",
+      "steps": "concrete"
+    }
+  },
+  {
+    "name": "The white house beside the blue one",
+    "at": [-82.419666, 36.142442],
+    "details": {
+      "material": "siding",
+      "color": "white",
+      "type": "house",
+      "floors": "two",
+      "garage": "none",
+      "door": [-82.4197318, 36.1424813],
+      "walkway": "narrow",
+      "steps": "concrete",
+      "columns": "two"
+    }
+  },
+  {
+    "name": "The white shed behind them",
+    "at": [-82.41934, 36.142447],
+    "details": {
+      "material": "siding",
+      "color": "white",
+      "type": "shed",
+      "outline": [[-82.4193879, 36.1424515], [-82.4193459, 36.1424861], [-82.4192911, 36.1424424], [-82.4193331, 36.1424078]]
     }
   }
 ]

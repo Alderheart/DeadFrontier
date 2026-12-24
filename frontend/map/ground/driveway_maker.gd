@@ -6,7 +6,7 @@ extends RefCounted
 ##
 ## 1. Only houses get one, and not all of them (CHANCE). A house that the map gives
 ##    a driveway or a car park keeps that one alone (_is_served). Flats get one only
-##    to a garage that the map shows.
+##    to a garage that the map shows. One can be told to have none (BuildingDetails).
 ## 2. It always ends at the door of a garage, and that is never a building the map
 ##    lacks. It is a small building near the home if a driveway can reach it
 ##    (_sort_small, _to_garage), and otherwise a room of the house (GarageMaker.fit).
@@ -187,6 +187,8 @@ func make(world: WorldMap, tile_rect: Rect2, names: Dictionary, edge_buildings: 
 		# Always drawn, so that what one house gets never changes its other luck.
 		var luck := { "has": rng.randf() < CHANCE, "right": rng.randf() < 0.5,
 				"paved": "concrete" if rng.randf() < 0.6 else "asphalt", "tag": rng.randf_range(0.0, 97.0) }
+		if world.shape_of(id).get("garage", "") == "none":
+			continue
 		if _is_served(id):
 			_at_mapped_driveway(id, luck)
 		elif not _at_mapped_alley_garage(id, luck) and luck.has:

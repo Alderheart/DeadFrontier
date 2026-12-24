@@ -51,7 +51,7 @@ test('details of a building are kept, changed and taken back', (t) => {
 
 test('what a building cannot be is refused', (t) => {
   const { buildings } = setUp(t);
-  const wrong = [null, {}, { at: AT }, { at: AT, change: {} }, { at: AT, change: { type: 'castle' } }, { at: AT, change: { color: 'red' } },
+  const wrong = [null, {}, { at: AT }, { at: AT, change: {} }, { at: AT, change: { type: 'castle' } }, { at: AT, change: { smell: 'red' } },
     { at: AT, change: { constructor: null } }, { at: AT, change: [] }, { at: [1], change: { type: 'shop' } }, { at: ['1', 2], change: { type: 'shop' } }, { at: [0, 89], change: { type: 'shop' } }];
   for (const sent of wrong) assert.throws(() => buildings.change(sent), Error, JSON.stringify(sent));
   assert.equal(buildings.tile(...TILE).available, false);
@@ -126,7 +126,8 @@ test('places made by hand come with the code, and what is picked counts instead'
 
 test('every place in buildings.json makes sense', () => {
   for (const { name, at, details } of require('../buildings.json')) {
-    const points = [details.door || at, ...(details.paths || []).flat(), ...(details.sidewalks || []).flat()];
+    const points = [details.door || at, ...(details.paths || []).flat(), ...(details.sidewalks || []).flat(), ...(details.outline || [])];
+    if (details.outline) assert.ok(details.outline.length >= 3, `${name}: outline`);
     for (const point of points) assert.ok(point.length === 2 && point.every((degrees, i) => Math.abs(degrees - at[i]) < 2e-3), name);
     for (const [field, value] of Object.entries(details)) {
       assert.ok(FIELDS[field], `${name}: ${field}`);

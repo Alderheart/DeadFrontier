@@ -31,6 +31,28 @@ const MATERIALS := {
 	"stucco": { "name": "Stucco", "kind": WallFinishes.Kind.STUCCO },
 	"blocks": { "name": "Blocks", "kind": WallFinishes.Kind.BLOCKS },
 }
+## The colors that any of those can have, instead of one that the game picks.
+const PAINTS := {
+	"white": { "name": "White", "color": Color("d9d6cc") },
+	"cream": { "name": "Cream", "color": Color("d3c9ad") },
+	"tan": { "name": "Tan", "color": Color("bfae92") },
+	"yellow": { "name": "Yellow", "color": Color("c9b56f") },
+	"gray": { "name": "Gray", "color": Color("9d9f9d") },
+	"blue": { "name": "Blue", "color": Color("6f8a99") },
+	"green": { "name": "Green", "color": Color("7d9a90") },
+	"red": { "name": "Red", "color": Color("9c4437") },
+	"brown": { "name": "Brown", "color": Color("7a5a45") },
+}
+## How many floors a building has.
+const FLOORS := {
+	"one": { "name": "One", "count": 1 },
+	"two": { "name": "Two", "count": 2 },
+	"three": { "name": "Three", "count": 3 },
+}
+## A house can be kept from getting a made-up garage and driveway.
+const GARAGES := {
+	"none": { "name": "None" },
+}
 ## What the map calls a facade -> the closest of those. Glass has none.
 const MATERIAL_OF_FACADE := {
 	"brick": "brick", "wood": "siding", "timber_framing": "siding", "plastic": "siding", "metal": "siding",
@@ -69,10 +91,14 @@ const WINDOWS := {
 ## Every detail, in the order of the admin menu -> what it can be, and whether walls or the
 ## ground around them depend on it. Those that do are the same for everyone in a game, and
 ## show only in the next one. A "spot" is a point, [lon, lat], and "lines" are paths or
-## sidewalks that the map lacks, each a list of points, which the admin menu does not have.
+## sidewalks that the map lacks, each a list of points. A "ring" goes around a building that
+## the map lacks. The admin menu has neither.
 const FIELDS := {
 	"material": { "values": MATERIALS, "shapes": false },
 	"type": { "values": TYPES, "shapes": true },
+	"color": { "values": PAINTS, "shapes": false },
+	"floors": { "values": FLOORS, "shapes": true },
+	"garage": { "values": GARAGES, "shapes": true },
 	"door": { "spot": true, "shapes": true },
 	"walkway": { "values": WALKWAYS, "shapes": true },
 	"steps": { "values": STEPS, "shapes": true },
@@ -81,6 +107,7 @@ const FIELDS := {
 	"windows": { "values": WINDOWS, "shapes": true },
 	"paths": { "lines": true, "shapes": true },
 	"sidewalks": { "lines": true, "shapes": true },
+	"outline": { "ring": true, "shapes": true },
 }
 
 
@@ -115,6 +142,8 @@ static func _allows(field: Dictionary, value: Variant) -> bool:
 		return _is_spot(value)
 	if field.has("lines"):
 		return value is Array and value.all(func(line: Variant) -> bool: return line is Array and line.size() >= 2 and line.all(_is_spot))
+	if field.has("ring"):
+		return value is Array and value.size() >= 3 and value.all(_is_spot)
 	return value is String and field.values.has(value)
 
 
