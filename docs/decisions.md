@@ -28,15 +28,11 @@ Mark asked for the fog's distance as a setting.
 - **The usual distance stayed at 62 m,** so nobody's phone has more to do than before. Past 64 m the second ring is built, for about a third more to draw. Near fog draws less than usual, which helps a slow phone.
 - **Far streets have no zombies yet.** Filling them would use up the most zombies a phone can have, and leave too few near the player.
 
-## 2026-12-24: Ctrl is pressed to crouch, not held
+## 2026-12-24: One light is both the sun and the moon
 
-Mark asked for Ctrl to crouch. In a browser, Ctrl and W close the tab, and a page is not allowed to stop that. Holding Ctrl while walking would end the game all the time. So one press crouches and the next one stands up, and W is then pressed alone. If the two do meet while the mouse is caught, the page has the browser ask before it closes (`head_include` in `export_presets.cfg`). Tried in Chromium with real key presses.
+A second light with shadows would double the cost of shadows on a phone, also while it is faint. So the same light goes out at sunset and comes back in the east as the moon. The sky and the haze carry the rest of the night.
 
-Asking alone would have interrupted every walk in a crouch. Locking the keyboard, which lets a page have Ctrl and W, only works in full screen and not in every browser.
-
-## 2026-12-24: A jump does not move the player's place
-
-`Player.global_position` stays on the ground during a jump, and `Player.lift` says how high the feet are. The height of that place says which floor of a house someone is on, for walls, zombies, furniture and the server, and none of them should think that a jumping player has left it. The price is that a jump gets nobody over anything. That would need to know how high each fence and piece of furniture is, on the phone and on the server.
+Nobody can switch on a lamp yet, so nights are a dark blue in which streets and rooms can still be made out, and not black. They pass twice as fast as days, in 12 minutes, and a game always begins by day. Mark has not ruled on these three.
 
 ## 2026-12-24: Places shrank to fit the people in them
 
@@ -48,6 +44,16 @@ Places were drawn at 2.2 times life size, and people and furniture at about 1.2.
 - **Sizes in world units that measure the map** (sidewalks, curbs, painted lines, gates, what a minimap pixel covers) shrank by the same share. Those that measure people, cars, trees, walls or how far zombies notice did not.
 
 The price is that about two thirds more houses stand near the player, so there is more to load and draw at once.
+
+## 2026-12-24: Ctrl is pressed to crouch, not held
+
+Mark asked for Ctrl to crouch. In a browser, Ctrl and W close the tab, and a page is not allowed to stop that. Holding Ctrl while walking would end the game all the time. So one press crouches and the next one stands up, and W is then pressed alone. If the two do meet while the mouse is caught, the page has the browser ask before it closes (`head_include` in `export_presets.cfg`). Tried in Chromium with real key presses.
+
+Asking alone would have interrupted every walk in a crouch. Locking the keyboard, which lets a page have Ctrl and W, only works in full screen and not in every browser.
+
+## 2026-12-24: A jump does not move the player's place
+
+`Player.global_position` stays on the ground during a jump, and `Player.lift` says how high the feet are. The height of that place says which floor of a house someone is on, for walls, zombies, furniture and the server, and none of them should think that a jumping player has left it. The price is that a jump gets nobody over anything. That would need to know how high each fence and piece of furniture is, on the phone and on the server.
 
 ## 2026-12-24: The minimap turns as a finished picture
 
