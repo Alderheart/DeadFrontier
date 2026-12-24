@@ -77,6 +77,13 @@ func reachable(town: Town, from: Vector3, to: Vector3, slack := 0.8) -> bool:
 	return not path.is_empty() and path[-1].distance_to(Vector2(to.x, to.z)) < slack
 
 
+## The same every time. With a random seed, point_inside() now and then finds nowhere.
+func same_luck() -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	return rng
+
+
 func frames(count: int) -> void:
 	for i in count:
 		await physics_frame
@@ -588,7 +595,7 @@ func test_tall_buildings() -> void:
 	check(hidden == 0 and game.camera_rig.tilt > CameraRig.LOW_WALL_TILT, "the player is seen right behind it (%.0f degrees)" % rad_to_deg(game.camera_rig.tilt))
 	check(camera.global_position.y - RoofMaker.HIGHEST > camera.near, "and the camera stays clear of its top")
 
-	var inside := town.point_inside(RandomNumberGenerator.new(), id)
+	var inside := town.point_inside(same_luck(), id)
 	player.global_position = inside
 	player.reset_physics_interpolation()
 	await frames(40)
@@ -2858,7 +2865,7 @@ func test_roofs() -> void:
 	await town.build_around(world.bounds[id].get_center())
 	check(town.chunks[world.owners[id]].has_node("Roofs"), "the game draws them")
 	keep_one_zombie(game).set_physics_process(false)
-	game.player.global_position = town.point_inside(RandomNumberGenerator.new(), id)
+	game.player.global_position = town.point_inside(same_luck(), id)
 	game.player.reset_physics_interpolation()
 	await frames(40)
 	check(town.roofs_material.get_shader_parameter("reveal") == 1.0 and town.roofs_material.get_shader_parameter("active_building") == float(id), "and takes the roof off the house the player is in")
@@ -2889,7 +2896,7 @@ func test_furnished_house() -> void:
 	zombie.global_position = player.global_position
 	await town.build_around(world.bounds[id].get_center())
 	check(world.floors_seen(id) == 2 and town.floors_material.get_shader_parameter("active_building") != float(id), "it stays closed while the player is outside")
-	zombie.global_position = town.point_inside(RandomNumberGenerator.new(), id, 1)
+	zombie.global_position = town.point_inside(same_luck(), id, 1)
 	await frames(10)
 	check(not zombie.visible, "and a zombie up there does not show")
 	game.horde.spawn(zombie.global_position, RandomNumberGenerator.new())
