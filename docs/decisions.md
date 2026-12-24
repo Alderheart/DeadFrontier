@@ -4,6 +4,20 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: Windows are holes in the walls
+
+In first person a picture of a window looks like one, and Mark chose that sight and bullets go through both ways. So the wall is cut round each window that is not boarded up, with a frame as deep as the wall and a see-through pane. Which windows are open follows from the place alone, so the game server cuts the same holes.
+
+- **No breaking glass yet.** Panes would have to be kept by the game server and told to everyone. Until then a shot goes through and leaves the glass whole.
+- **People, claws and blows are stopped by layers of their own** (`MapChunk.PANE_LAYER`), as a zombie at a window would otherwise hit a player who cannot reach the door in time.
+- **Rooms are furnished within 28 m, not in every closed building.** Glass darkens with distance before that, as real glass does when it mirrors the sky, so empty rooms never show and phones are spared a street full of beds.
+
+## 2026-12-24: Trees are grown from their seed, with leaves on flat cards
+
+From eye level, the old crowns of a few big facets looked like umbrellas. A fixed set of finished tree models would have been the cheapest to place, but Mark wanted each to vary by its seed. So every tree grows its own trunk and branches, and only the clumps of leaves are ready-made. Copying a clump is one call per array, which keeps a tree at about 0.3 ms on a desktop. Solid leafy shapes instead of cards would be cheaper to draw but look like lumps again.
+
+Drawing the leaves into the shadow map cost as much as drawing the rest of the woods, because every pixel there has to look up whether it is a hole. Plain shapes cast the shadow instead, and leaves receive none.
+
 ## 2026-12-24: A swing in first person follows a path of its own
 
 The clip of the swing is made for a body seen from outside, and takes the weapon up behind the head. From the eyes it was off the screen for most of the wind-up and again at the end. A second clip in the player's model would have been the usual way, but its hand would still move with a chest that turns far round. So in first person `PlayerJoints` puts the hand on a path given from the eyes (`EyeSwing`) and bends the arm to reach it. Friends still see the clip.
@@ -81,6 +95,8 @@ A phone that loses the server stands still instead of playing on with zombies of
 ## 2026-12-23: Windows are drawn on the wall, not cut into it
 
 The camera looks down so steeply that through a real opening mostly the sill would show. A frame with a picture of the glass reads better, costs few triangles, and leaves the walls' seams alone. It also leaves seeing and shooting through windows for later: that changes how safe a house is, and glass that breaks has to be kept by the game server, so it is Mark's to decide.
+
+2026-12-24: undone, see "Windows are holes in the walls".
 
 ## 2026-12-23: Paintings only hang where the camera sees them
 

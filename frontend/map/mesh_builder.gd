@@ -285,16 +285,42 @@ func add_all(other: MeshBuilder) -> void:
 	uv2s.append_array(other.uv2s)
 
 
+## A flat side without UVs, for the many small ones of branches. Like add_piece(), it
+## leaves out the second UV.
+func add_side(a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3) -> void:
+	vertices.append_array([a, b, c, a, c, d])
+	for i in 6:
+		normals.append(normal)
+		colors.append(color)
+		uvs.append(Vector2.ZERO)
+
+
+## Adds a ready-made piece, moved and turned into place, in the present color. That is much
+## quicker than adding its triangles one by one. It has no second UV, so a builder must
+## hold only such pieces or none.
+func add_piece(points: PackedVector3Array, directions: PackedVector3Array, places: PackedVector2Array, where: Transform3D) -> void:
+	vertices.append_array(where * points)
+	normals.append_array(Transform3D(where.basis, Vector3.ZERO) * directions)
+	uvs.append_array(places)
+	var tint := PackedColorArray()
+	tint.resize(points.size())
+	tint.fill(color)
+	colors.append_array(tint)
+
+
 func commit() -> ArrayMesh:
 	if vertices.is_empty():
 		return null
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = colors
-	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	arrays[Mesh.ARRAY_TEX_UV2] = uv2s
+	# Shapes that only cast a shadow are points alone.
+	if not normals.is_empty():
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_COLOR] = colors
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+	if not uv2s.is_empty():
+		arrays[Mesh.ARRAY_TEX_UV2] = uv2s
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh

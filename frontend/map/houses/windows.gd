@@ -160,6 +160,16 @@ static func _lined_up(middle: Vector2, along: Vector2, below: Array, at: float) 
 	return at + move
 
 
+## The windows without an inner wall right along them. There is one where a room's side
+## strays from the outline of the house, and it would fill the hole.
+static func uncovered(windows: Array, walls: Array) -> Array:
+	var inner := walls.filter(func(wall: Dictionary) -> bool: return not wall.has("miters"))
+	return windows.filter(func(window: Dictionary) -> bool:
+		var middle: Vector2 = (window.a + window.b) / 2.0
+		return not inner.any(func(wall: Dictionary) -> bool:
+			return Geometry2D.get_closest_point_to_segment(middle, wall.a, wall.b).distance_to(middle) < MapChunk.WALL_THICKNESS + 0.05))
+
+
 ## Gives each window of a floor its look, and says which are holes in the wall. Behind
 ## boards the wall stays whole, and so it does on floors without `rooms` to look into.
 static func dress(windows: Array, level: int, seed_value: int, rooms: bool) -> Array:

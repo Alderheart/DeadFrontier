@@ -40,6 +40,7 @@ const MAX_FAILURES := 3
 const WALLS_SHADER := preload("res://map/houses/building_walls.gdshader")
 const FLOOR_SHADER := preload("res://map/houses/building_floor.gdshader")
 const FLOORS := preload("res://map/houses/floors.png")
+const WALLS := preload("res://map/houses/walls.png")
 const ROOF_SHADER := preload("res://map/houses/roof.gdshader")
 const ROOF_TILES := preload("res://map/houses/roof_tiles.png")
 const DARKNESS_SHADER := preload("res://map/houses/building_darkness.gdshader")
@@ -58,6 +59,7 @@ const ASPHALT := preload("res://map/ground/asphalt.png")
 const CONCRETE := preload("res://map/ground/concrete.png")
 const SIDEWALK := preload("res://map/ground/sidewalk.png")
 const SIDEWALK_SHADER := preload("res://map/ground/sidewalk.gdshader")
+const FOLIAGE_SHADER := preload("res://map/trees/foliage.gdshader")
 const LEAVES := preload("res://map/trees/leaves.png")
 const BARK := preload("res://map/trees/bark.png")
 const PLANT_SHADER := preload("res://map/plants/plants.gdshader")
@@ -93,7 +95,8 @@ var first_person := false:
 	set(value):
 		first_person = value
 		# From above, these thin out over the player.
-		crown_material.set_shader_parameter("clear_view", not value)
+		for material: ShaderMaterial in [crown_material, foliage_material]:
+			material.set_shader_parameter("clear_view", not value)
 		for material: ShaderMaterial in [street_objects_material, cars_material, yards_material]:
 			material.set_shader_parameter("clear_radius", 0.001 if value else CLEAR_RADIUS)
 		get_tree().set_group(MapChunk.CEILINGS, "visible", value)
@@ -112,6 +115,7 @@ var glass_material := ShaderMaterial.new()
 var floors_material := ShaderMaterial.new()
 var roofs_material := ShaderMaterial.new()
 var crown_material := ShaderMaterial.new()
+var foliage_material := ShaderMaterial.new()
 var darkness_material := ShaderMaterial.new()
 var street_objects_material := ShaderMaterial.new()
 var cars_material := ShaderMaterial.new()
@@ -145,7 +149,7 @@ var _reveal := 0.0
 var _hide_timer := 0.0
 var _level_fade: Tween
 ## The furniture of buildings nearby, seen through their windows in first person:
-## building -> { "waits": the floors still to do, "drawn": [MeshInstance3D] }.
+## building -> { "waits": what is still to do, twice each floor number, "drawn": [MeshInstance3D] }.
 var _nearby := {}
 var _nearby_timer := 0.0
 ## The furniture of the building the player is in, a mesh for each floor.
@@ -174,6 +178,9 @@ func _ready() -> void:
 		nav_maps.append(map)
 	nav_map = nav_maps[0]
 	walls_material.shader = WALLS_SHADER
+	walls_material.set_shader_parameter("pictures", WALLS)
+	walls_material.set_shader_parameter("pictures_light", WALLS)
+	walls_material.set_shader_parameter("floor_height", HousePlan.FLOOR_HEIGHT)
 	windows_material.shader = WINDOWS_SHADER
 	windows_material.set_shader_parameter("albedo_texture", WINDOWS)
 	glass_material.shader = GLASS_SHADER
@@ -216,6 +223,11 @@ func _ready() -> void:
 	crown_material.set_shader_parameter("albedo_texture", LEAVES)
 	crown_material.set_shader_parameter("texture_pixels", float(LEAVES.get_width()))
 	crown_material.set_shader_parameter("brightest", _brightest(LEAVES))
+	foliage_material.shader = FOLIAGE_SHADER
+	foliage_material.set_shader_parameter("albedo_texture", Foliage.PICTURE)
+	# Never seen, only its shadow.
+	var leaf_shade := StandardMaterial3D.new()
+	leaf_shade.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var sidewalk := ShaderMaterial.new()
 	sidewalk.shader = SIDEWALK_SHADER
 	sidewalk.set_shader_parameter("slab_texture", SIDEWALK)
@@ -243,7 +255,7 @@ func _ready() -> void:
 	var curb := ShaderMaterial.new()
 	curb.shader = CURB_SHADER
 	_materials = { "walls": walls_material, "windows": windows_material, "glass": glass_material, "darkness": darkness_material, "floors": floors_material, "roofs": roofs_material, "asphalt": asphalt, "paving": paving,
-			"land": land, "water": water, "trunk": trunk, "crown": crown_material, "sidewalk": sidewalk, "driveway": driveway,
+			"land": land, "water": water, "trunk": trunk, "crown": crown_material, "foliage": foliage_material, "leaf_shade": leaf_shade, "sidewalk": sidewalk, "driveway": driveway,
 			"street_objects": street_objects_material, "cars": cars_material, "road_paint": road_paint, "curb": curb, "plants": plants, "yards": yards_material, "pools": pools }
 
 	# The ground goes on forever. It is one big square that follows the player.
@@ -418,7 +430,7 @@ func _prepare_around(chunk: Vector2i) -> bool:
 	for x in range(-LOAD_RING - 1, LOAD_RING + 2):
 		for y in range(-LOAD_RING - 1, LOAD_RING + 2):
 			var next := chunk + Vector2i(x, y)
-			if not chunks.has(next) and (world.prepare_tree_meshes(next) or world.prepare_plants(next, Time.get_ticks_usec() + BUILD_BUDGET_USEC)):
+			if not chunks.has(next) and (world.prepare_tree_meshes(next, Time.get_ticks_usec() + BUILD_BUDGET_USEC) or world.prepare_plants(next, Time.get_ticks_usec() + BUILD_BUDGET_USEC)):
 				return true
 	return false
 
@@ -578,6 +590,7 @@ func _physics_process(delta: float) -> void:
 		_change_level(level)
 	var player_drawn := player.get_global_transform_interpolated().origin
 	crown_material.set_shader_parameter("player_pos", player_drawn)
+	foliage_material.set_shader_parameter("player_pos", player_drawn)
 	street_objects_material.set_shader_parameter("player_pos", player_drawn)
 	cars_material.set_shader_parameter("player_pos", player_drawn)
 	yards_material.set_shader_parameter("player_pos", player_drawn)
@@ -882,7 +895,8 @@ func _add_furnishing(called: String, picture: Texture2D) -> MeshInstance3D:
 	return drawn
 
 
-## Furnishes the buildings around the player, one floor at a time, nearest first, and
+## Furnishes the buildings around the player, nearest first, and one floor's furniture
+## or rugs at a time, as each can take a phone several milliseconds. It also
 ## clears those left behind. Glass darkens before FURNISHED_TO (see window_glass.gdshader).
 func _furnish_nearby(delta: float) -> void:
 	_nearby_timer -= delta
@@ -902,7 +916,7 @@ func _furnish_nearby(delta: float) -> void:
 				_nearby.erase(id)
 		for id: int in wanted:
 			if not _nearby.has(id):
-				_nearby[id] = { "waits": range(world.plan_of(id).levels.size()), "drawn": [] }
+				_nearby[id] = { "waits": range(world.plan_of(id).levels.size() * 2), "drawn": [] }
 			_nearby[id].away = wanted[id]
 	var next := -1
 	for id: int in _nearby:
@@ -910,14 +924,15 @@ func _furnish_nearby(delta: float) -> void:
 			next = id
 	if next < 0:
 		return
-	var level: int = _nearby[next].waits.pop_front()
+	var job: int = _nearby[next].waits.pop_front()
 	var furniture := world.furniture_of(next)
-	for part: Array in [["Nearby", furniture.mesh_of(level), FURNITURE], ["NearbyRugs", furniture.rugs_of(level), Furniture.RUG_PICTURE]]:
-		if part[1]:
-			var drawn := _add_furnishing(part[0], part[2])
-			drawn.mesh = part[1]
-			drawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			_nearby[next].drawn.append(drawn)
+	var rugs := job % 2 == 1
+	var mesh := furniture.rugs_of(job / 2) if rugs else furniture.mesh_of(job / 2)
+	if mesh:
+		var drawn := _add_furnishing("Nearby", Furniture.RUG_PICTURE if rugs else FURNITURE)
+		drawn.mesh = mesh
+		drawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_nearby[next].drawn.append(drawn)
 
 
 ## Shows the furniture of the floor shown and those below it, which can be seen
