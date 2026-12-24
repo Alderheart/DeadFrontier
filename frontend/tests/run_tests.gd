@@ -17,7 +17,7 @@ func _run() -> void:
 	check(FirstPerson.wanted, "a player sees the game in first person")
 	# Most of these were written for the view from above, and test what both share.
 	FirstPerson.wanted = false
-	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
+	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_sneaking", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_escape_menu", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_holds_steady", "test_sights", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
@@ -253,9 +253,11 @@ func test_zombies_idle_until_close() -> void:
 	var player: Player = game.player
 	player.global_position = Vector3.ZERO
 	zombie.global_position = Vector3(0, 0, zombie.type.notice_range + 0.5)
+	zombie.rotation.y = 0.0 # towards the player
 	await frames(30)
 	check(zombie.state == Zombie.State.IDLE, "just out of range, it stays idle")
 	zombie.global_position = Vector3(0, 0, zombie.type.notice_range - 0.5)
+	zombie.rotation.y = 0.0
 	await frames(2)
 	check(zombie.state == Zombie.State.CHASING and zombie.alert_mark.visible, "in range, it notices")
 	await frames(60 * 40)
@@ -270,6 +272,50 @@ func test_zombies_idle_until_close() -> void:
 	await frames(60 * 4)
 	check(zombie.global_position.distance_to(game.player.global_position) < start - 4.0, "and it finds its way to you")
 	check(not zombie.alert_mark.visible, "the alert mark goes away")
+	game.free()
+
+
+func test_sneaking() -> void:
+	var game := await new_game()
+	var zombie := keep_one_zombie(game)
+	var player: Player = game.player
+	player.global_position = Vector3.ZERO
+	var knife: MeleeWeapon = load("res://items/pocket_knife.tres")
+	# Whether it notices the player from `away` meters, turned `degrees` away from them.
+	var notices := func(away: float, degrees: float) -> bool:
+		zombie.state = Zombie.State.IDLE
+		zombie.global_position = Vector3(0, 0, away)
+		zombie.rotation.y = deg_to_rad(degrees)
+		zombie._idle_turn = 0.0
+		await frames(2)
+		return zombie.state == Zombie.State.CHASING
+	var edge := zombie.type.view_angle / 2.0
+	check(await notices.call(8.0, edge - 5.0) and await notices.call(8.0, 5.0 - edge), "it notices the player to either side ahead")
+	check(not await notices.call(8.0, edge + 5.0) and not await notices.call(8.0, -edge - 5.0), "but not further round")
+	check(await notices.call(Zombie.TOUCH_RANGE - 0.05, 180.0), "touching it from behind gives the player away")
+	var reach := knife.reach() + Zombie.RADIUS - 0.05
+	check(reach > Zombie.TOUCH_RANGE + 0.2 and not await notices.call(reach, 180.0), "but a knife reaches it before that")
+	player.aim_at(zombie.global_position)
+	check(player.strike(knife) == 1 and zombie.state == Zombie.State.CHASING, "and the blow wakes it")
+	game.free()
+
+	# How often one turns round on a player who takes three seconds to walk up behind it.
+	game = await new_game()
+	zombie = keep_one_zombie(game)
+	game.player.global_position = Vector3(0, 0, 40)
+	zombie.global_position = Vector3.ZERO
+	var caught := 0
+	var turned := 0.0
+	for attempt in 40:
+		zombie.rotation.y = 0.0
+		zombie._idle_turn = 0.0
+		var most := 0.0
+		for step in 180:
+			zombie._idle(1.0 / 60.0)
+			most = maxf(most, absf(zombie.rotation.y))
+		caught += int(most > deg_to_rad(180.0 - edge))
+		turned = maxf(turned, most)
+	check(caught <= 2 and turned > 0.2, "it looks round now and then, but seldom right behind it (%d of 40)" % caught)
 	game.free()
 
 
@@ -7282,6 +7328,8 @@ func test_minimap_met() -> void:
 	await frames(30)
 	check(not zombie.visible and not zombie.met, "nor one waiting in a dark house")
 	zombie.global_position = Vector3(9, 0, 0)
+	zombie.rotation.y = -PI / 2.0 # away from the player
+	zombie._idle_turn = 0.0
 	await frames(60)
 	check(zombie.state == Zombie.State.IDLE and zombie.met, "one on screen has")
 	zombie.global_position = Vector3(0, 0, -28)

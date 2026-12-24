@@ -94,7 +94,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - The animations zombies have are written down in [zombies.md](zombies.md), so that a new type gets them all. Keep it up to date.
 - **Dead zombies lie about as decoration**, placed from the run's seed: three ways of lying, and two of sitting against a wall. A few of them get up, by chance, with an animation. Until then nothing gives them away, least of all the minimap.
 - The backend holds each type's stats, as it does the guns'.
-- They see within one radius, and hear gunshots within another, larger one.
+- They see ahead of them within one radius, and hear gunshots within another, larger one.
+- **They do not notice a player behind them**, so the player can sneak up on them. They see farther ahead than they did in the view from above.
 - They ragdoll when they die, and stop being physics objects once they lie still, to keep the game fast.
 - **A zombie hit with a melee weapon staggers**, with an animation of its own.
 - **Zombies attack as the player swings**: they wind up, strike and recover. Being close to one does not hurt by itself. If the player hits a zombie in the middle of its attack, the attack is cancelled.
@@ -206,6 +207,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Aiming down the sights: hold the right mouse button, or tap a button left of the fire button to bring the gun up and again to bring it down. It takes 0.18 seconds. Shots stray half as far, the player walks at 60% speed and cannot sprint. Things look 1.35 times nearer with a pistol and 1.8 times with a rifle, looking around is as much slower, and the help for thumbs reaches less far. The crosshair goes away, and shots land where the sights point. A reload or a hit that staggers lowers the gun until it is over. On a phone, pressing sprint or taking something else in hand lowers it for good.
 - Changes on the admin site count once they are saved, and for each player from their next run. Only Mark can sign in.
 - Zombies that hear a shot walk to where it was fired, and chase only once they see the player. Sound goes through walls.
+- A zombie sees 65 degrees to either side of straight ahead: a standard one 12 m far, a crawler 17.5. That is less than the quietest gun is heard. Outside that it notices the player only when they touch. Every weapon reaches it before that. How a player moves makes no noise, so sprinting up behind one works as well as walking. Idle ones stand still and only now and then turn to look another way. How wide and how far each type sees can be changed on the admin site.
 - Once a zombie is chasing, it never gives up.
 - A zombie counts as encountered once it has been on screen in the open or in the player's building, or has come after the player. From then on the minimap shows it whenever no wall is between it and the player's eyes, even behind their back, up to 43 m away.
 - Three in ten dead zombies can get up. They stir when the player is within 3 to 6.5 m and in plain view, up to 1.5 seconds later, and take 2.4 seconds to stand. Shots do not wake them, and lying bodies cannot be hit. One that is getting up can be, but does not stagger.
