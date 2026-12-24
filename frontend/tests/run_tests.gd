@@ -19,6 +19,7 @@ func _run() -> void:
 			"test_day_clock", "test_daylight",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
+			"test_pixel_size",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
@@ -4955,6 +4956,56 @@ func test_models() -> void:
 	await frames(50)
 	check(clips.assigned_animation == "attack", "and claws at the player in reach")
 	game.free()
+
+
+## Pixels of a model's texture to each of its own meters.
+func pixels_per_meter(instance: MeshInstance3D, texture: Texture2D) -> float:
+	var arrays := instance.mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var order: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var size := texture.get_size()
+	var surface := 0.0
+	var painted := 0.0
+	for i in range(0, order.size(), 3):
+		surface += (points[order[i + 1]] - points[order[i]]).cross(points[order[i + 2]] - points[order[i]]).length()
+		painted += absf(((uvs[order[i + 1]] - uvs[order[i]]) * size).cross((uvs[order[i + 2]] - uvs[order[i]]) * size))
+	return sqrt(painted / surface)
+
+
+func test_pixel_size() -> void:
+	print("Pixels are the same size on everything")
+	var sizes := {
+		"ground tiles": Town.GRASS.get_width() / float(Town.GRASS_TILES.x) / Town.GROUND_TILE,
+		"roads": Town.ASPHALT.get_width() / Town.GROUND_TILE, "paths": Town.CONCRETE.get_width() / Town.GROUND_TILE,
+		"plants": Town.PLANTS.get_width() / PlantBed.SHEET.x / PlantBed.PICTURE,
+		"windows": Windows.PIXELS, "rugs": FurnitureRules.RUG_PIXELS / Furniture.SIZE,
+	}
+	for part: String in ["privacy", "picket", "chain", "railing"]:
+		var place: Rect2i = YardArt.PLACES[part]
+		sizes[part + " fences across"] = place.size.x / YardArt.PANEL
+		sizes[part + " fences up"] = place.size.y / WorldMap.FENCE_SHAPES[part][0]
+	var shared := FileAccess.get_file_as_string("res://map/pixel_size.gdshaderinc")
+	sizes["what shaders draw"] = shared.get_slice("PIXELS_PER_UNIT = ", 1).to_float()
+	# How many times its size each model is drawn.
+	var models := { "res://player/player.glb": ZombieModel.SCALE, "res://map/houses/furniture.glb": Furniture.SIZE,
+			"res://map/street/cars.glb": 1.0, "res://map/street/clean_cars.glb": 1.0, "res://map/street/street_objects.glb": 1.0 }
+	for kind: Zombie.Kind in ZombieModel.BODIES:
+		models[ZombieModel.BODIES[kind].resource_path] = ZombieModel.SCALE * ZombieModel.HEIGHTS[kind]
+	for path: String in models:
+		var scene: Node = load(path).instantiate()
+		for part: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+			# Those drawn by a shader of the game have no texture of their own, but it lies beside them.
+			var material := part.mesh.surface_get_material(0) as BaseMaterial3D
+			var texture: Texture2D = material.albedo_texture if material and material.albedo_texture else load(path.get_basename() + ".png")
+			sizes["%s in %s" % [part.name, path.get_file()]] = pixels_per_meter(part, texture) / models[path]
+			# Pistols are drawn at the size of the real ones, and this is the M1911's.
+			if part.name in ["Pistol", "Rifle", "Hammer", "Knife"]:
+				sizes["%s in %s" % [part.name, path.get_file()]] /= PlayerModel.HELD_SCALE
+		scene.free()
+	var off := sizes.keys().filter(func(what: String) -> bool: return absf(sizes[what] / PixelSize.PER_UNIT - 1.0) > 0.05)
+	check(sizes.size() > 60 and off.is_empty(), "%d kinds of thing have %.0f pixels to a unit%s" % [sizes.size(), PixelSize.PER_UNIT,
+			"" if off.is_empty() else ", but not " + ", ".join(off.map(func(what: String) -> String: return "%s (%.1f)" % [what, sizes[what]]))])
 
 
 func test_zombie_kinds() -> void:

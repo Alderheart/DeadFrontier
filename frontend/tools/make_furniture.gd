@@ -19,6 +19,7 @@ extends SceneTree
 ## each part is at x = 0 and it reaches towards +X.
 
 const Sculptor := preload("res://tools/model_sculptor.gd")
+const PIXELS_PER_METER := PixelSize.PER_UNIT * Furniture.SIZE
 
 # Pixel-art palettes, dark to light.
 const WOOD := ["5d3f27", "755034", "8d6340", "a5784f", "b98c61"]
@@ -53,6 +54,7 @@ func _init() -> void:
 	_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	_noise.frequency = 0.25
 	var s := Sculptor.new()
+	s.pixels_per_meter = PIXELS_PER_METER
 	s.atlas_width = 512
 	s.see_through = true
 	var names: Array[String] = []
@@ -458,8 +460,8 @@ func _shower(s: Sculptor) -> void:
 	# Glass is mostly holes, with every fourth pixel and a few streaks left in.
 	var glass := func(p: Vector3, n: Vector3, noise: float) -> Color:
 		var along := p.x if absf(n.z) > 0.8 else p.z
-		var x := floori(along * Sculptor.PIXELS_PER_METER)
-		var y := floori(p.y * Sculptor.PIXELS_PER_METER)
+		var x := floori(along * PIXELS_PER_METER)
+		var y := floori(p.y * PIXELS_PER_METER)
 		if posmod(x + y, 26) < 3:
 			return _shade(MIRROR, 0.95, noise, 0.1)
 		return _shade(MIRROR, 0.7, noise, 0.1) if posmod(x, 2) == 0 and posmod(y, 2) == 0 else Color.TRANSPARENT
