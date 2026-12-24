@@ -4,9 +4,11 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
-## 2026-12-24: Departure Mono for all text
+## 2026-12-24: Trees are grown from their seed, with leaves on flat cards
 
-Mark picked it from seven pixel fonts; the others were Pixelify Sans, Jersey 20, Jersey 10, VT323, DotGothic16 and Handjet. Its license, the SIL Open Font License, asks that the license goes along with it, so there is a copy beside each font file. Its edges are smoothed, because phones rarely draw our text at a whole multiple of 11 pixels, and without smoothing some strokes would come out thicker than others.
+From eye level, the old crowns of a few big facets looked like umbrellas. A fixed set of finished tree models would have been the cheapest to place, but Mark wanted each to vary by its seed. So every tree grows its own trunk and branches, and only the clumps of leaves are ready-made. Copying a clump is one call per array, which keeps a tree at about 0.3 ms on a desktop. Solid leafy shapes instead of cards would be cheaper to draw but look like lumps again.
+
+Drawing the leaves into the shadow map cost as much as drawing the rest of the woods, because every pixel there has to look up whether it is a hole. Plain shapes cast the shadow instead, and leaves receive none.
 
 ## 2026-12-24: A swing in first person follows a path of its own
 
@@ -45,6 +47,10 @@ Mark saw many garages standing apart from houses that could have held one, and a
 On city blocks many of the real garages had been missed. Those of two-flats were left empty, as only houses had garages, and the bigger ones were laid out as tiny houses. Now flats count as homes too, and the map's own word for a garage comes before the guess from size and place. A small building at an alley is a garage even on a corner lot, where it stands closer to a street than its home does.
 
 It costs few driveways, as nearly every house has room for a garage inside. A real coach house or a small cottage behind a bigger house now becomes a garage or a shed. The map cannot tell them apart, and a garage is the likelier.
+
+## 2026-12-24: Departure Mono for all text
+
+Mark picked it from seven pixel fonts; the others were Pixelify Sans, Jersey 20, Jersey 10, VT323, DotGothic16 and Handjet. Its license, the SIL Open Font License, asks that the license goes along with it, so there is a copy beside each font file. Its edges are smoothed, because phones rarely draw our text at a whole multiple of 11 pixels, and without smoothing some strokes would come out thicker than others.
 
 ## 2026-12-23: Friends get in by a link and a name, four at most
 
