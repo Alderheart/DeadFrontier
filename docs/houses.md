@@ -64,7 +64,7 @@ They keep clear of corners, doorways and inner walls, and there is none where an
 
 Each has a look: bare glass, curtains, blinds, smashed or boarded up. All but the boarded ones are holes in the wall, on floors that have rooms.
 
-Shops, offices and schools have none yet.
+Shops, offices, schools and churches have none, unless plain windows or stained glass are picked for one in the admin menu. Stained glass goes in every room, in tall pointed windows: one on each side of the front door, and a row along the other walls.
 
 ## Walls and floors
 

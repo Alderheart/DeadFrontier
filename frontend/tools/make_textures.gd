@@ -484,7 +484,8 @@ func _save_rugs() -> void:
 
 ## Every kind of window in every look, for Windows. A white frame with a bar across
 ## or up the middle, and behind the glass what the house has: nothing, curtains or
-## blinds. Some have been smashed or boarded up since. Its alpha is how much glass hides
+## blinds. Some have been smashed or boarded up since. Pointed ones have stained
+## glass instead. Its alpha is how much glass hides
 ## of what is behind it. A hole keeps a little, or the import would change its color.
 func _save_windows() -> void:
 	var picture := Image.create(int(Windows.PICTURE_SIZE.x), int(Windows.PICTURE_SIZE.y), false, Image.FORMAT_RGBA8)
@@ -516,11 +517,13 @@ func _window(kind: String, look: String, at: Vector2i, size: Vector2i) -> Color:
 	for bar in bars:
 		if absi(at.x - bar) <= 1:
 			return WHITE if at.x <= bar else SHADE
-	var slides := kind != "wide" or at.x < bars[0] or at.x > bars[1]
+	var slides := kind != "pointed" and (kind != "wide" or at.x < bars[0] or at.x > bars[1])
 	if slides and absi(at.y - size.y / 2) <= 1:
 		return WHITE if at.y <= size.y / 2 else SHADE
 	if look == "broken":
 		return _broken_glass(at, size)
+	if kind == "pointed":
+		return _stained_glass(Windows.LOOKS.find(look) % 3, at, size)
 	# Glass: the night sky, with a paler streak across it.
 	var glass := Color("33475a").lerp(Color("1f2c3a"), float(at.y) / size.y)
 	glass.a = 0.2
@@ -537,6 +540,52 @@ func _window(kind: String, look: String, at: Vector2i, size: Vector2i) -> Color:
 		glass.a = maxf(solid, 0.34)
 	# The frame's shadow along the top.
 	return glass.darkened(0.35) if at.y < FRAME + 2 else glass
+
+
+## Colored panes in lead, in one of three designs: a border, a lattice of diamonds in two
+## halves, and something in the middle of it, a cross, a flower or a star.
+func _stained_glass(design: int, at: Vector2i, size: Vector2i) -> Color:
+	const LEAD := Color("17181b")
+	const PANES := [
+		[Color("27509a"), Color("3a6db8"), Color("1d3f7d"), Color("5a8fcb")],
+		[Color("2f7a55"), Color("48976a"), Color("235f45"), Color("7fb37a")],
+		[Color("6a3a8c"), Color("8453a4"), Color("50307a"), Color("a77dbb")],
+	]
+	const BORDERS := [Color("b8322f"), Color("c98a2b"), Color("b8322f")]
+	const GOLD := Color("e6b740")
+	const RUBY := Color("c23a34")
+	var from_side := mini(at.x, size.x - 1 - at.x)
+	var from_middle := Vector2(at.x - (size.x - 1) / 2.0, at.y - size.y * 0.46)
+	var shade := lerpf(0.86, 1.14, _hash(at.x / 2, at.y / 2, 91))
+	# The picture in the middle.
+	var far := from_middle.length()
+	if far < 13.0:
+		if far > 11.4:
+			return LEAD
+		var spot := from_middle.abs()
+		var shown := (spot.x < 2.0 and spot.y < 9.0) or (absf(from_middle.y + 3.0) < 2.0 and spot.x < 6.5)
+		if design == 1:
+			shown = far < 3.0 or far < 9.5 and absf(sin(from_middle.angle() * 3.0)) > 0.45
+		elif design == 2:
+			shown = spot.x + spot.y * 0.42 < 4.4 or spot.y + spot.x * 0.42 < 4.4
+		if shown:
+			return (GOLD if design != 1 or far >= 3.0 else RUBY) * Color(shade, shade, shade)
+		return (Color("f0e3bd") if design == 1 else RUBY) * Color(shade, shade, shade)
+	# The border, in short panes.
+	var edge := mini(from_side, size.y - 1 - at.y)
+	if edge < 9:
+		if edge == 8 or at.y % 10 == 0:
+			return LEAD
+		var other: Color = BORDERS[design] if (at.y / 10) % 2 == 0 else GOLD
+		return other * Color(shade, shade, shade)
+	if absf(from_middle.x) < 1.0:
+		return LEAD
+	var one := at.x + at.y
+	var two := at.x - at.y + 400
+	if one % 11 == 0 or two % 11 == 0:
+		return LEAD
+	var pane: Color = PANES[design][int(_hash(one / 11, two / 11, 92 + design) * 3.99)]
+	return pane * Color(shade, shade, shade)
 
 
 ## A dark hole with what is left of the glass around it.

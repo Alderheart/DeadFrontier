@@ -42,6 +42,30 @@ const WALKWAYS := {
 	"narrow": { "name": "Narrow", "width": 1.2 },
 	"wide": { "name": "Wide", "width": 3.6 },
 }
+## What leads up to the front door, how many columns stand before it with a gable on them
+## (see Porch), and the color of the spire on the roof (see Steeple).
+const STEPS := {
+	"none": { "name": "None" },
+	"brick": { "name": "Brick" },
+	"concrete": { "name": "Concrete" },
+}
+const COLUMNS := {
+	"none": { "name": "None", "count": 0 },
+	"two": { "name": "Two", "count": 2 },
+	"four": { "name": "Four", "count": 4 },
+	"six": { "name": "Six", "count": 6 },
+}
+const STEEPLES := {
+	"none": { "name": "None", "color": Color.TRANSPARENT },
+	"green": { "name": "Green spire", "color": Color("6f9a86") },
+	"gray": { "name": "Gray spire", "color": Color("5d636b") },
+	"white": { "name": "White spire", "color": Color("d6d2c6") },
+}
+const WINDOWS := {
+	"none": { "name": "None" },
+	"plain": { "name": "Plain" },
+	"stained": { "name": "Stained glass" },
+}
 ## Every detail, in the order of the admin menu -> what it can be, and whether walls or the
 ## ground around them depend on it. Those that do are the same for everyone in a game, and
 ## show only in the next one. A "spot" is a point, [lon, lat], and "lines" are paths or
@@ -51,6 +75,10 @@ const FIELDS := {
 	"type": { "values": TYPES, "shapes": true },
 	"door": { "spot": true, "shapes": true },
 	"walkway": { "values": WALKWAYS, "shapes": true },
+	"steps": { "values": STEPS, "shapes": true },
+	"columns": { "values": COLUMNS, "shapes": true },
+	"steeple": { "values": STEEPLES, "shapes": true },
+	"windows": { "values": WINDOWS, "shapes": true },
 	"paths": { "lines": true, "shapes": true },
 	"sidewalks": { "lines": true, "shapes": true },
 }

@@ -190,6 +190,9 @@ var _chunk_shapes := {}
 var _chunk_details := {}
 ## Chunk -> pieces of walkways that lead to buildings.
 var _chunk_walkways := {}
+## Chunk -> the porches that reach into it, and building -> its own.
+var _chunk_porches := {}
+var _porches := {}
 ## Building id -> its newest details, once matched or changed here.
 var _saved_details := {}
 ## Chunk -> what the map says buildings are made of outside: { "at", "facade" }.
@@ -530,6 +533,12 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 		var spot := _lon_lat(row.c)
 		_chunk_medical.get_or_add(chunk_of(spot), []).append({ "at": spot, "kind": str(row.kind), "name": str(row.n) })
 	# Before the driveways, which keep off them.
+	for spot in made_up:
+		var id := building_at(spot)
+		var porch := Porch.of(self, id) if id >= 0 else null
+		if porch:
+			_add_porch(id, porch)
+			paths.append(porch.middle_line())
 	var walkway_maker := WalkwayMaker.new()
 	await walkway_maker.make(self, made_up, streets, maker.mapped_walks + maker.walks, budget)
 	for walkway in walkway_maker.walkways:
@@ -684,6 +693,36 @@ func _add_walkway(walkway: Dictionary) -> void:
 	for piece: Dictionary in walkway.pieces:
 		for chunk in chunks_in(piece.bounds):
 			_chunk_walkways.get_or_add(chunk, []).append(piece)
+
+
+func _add_porch(id: int, porch: Porch) -> void:
+	_porches[id] = porch
+	# So that nothing grows or is put there.
+	_add_road(porch.middle_line(), porch.half * 2.0, true, false, "porch")
+	for chunk in chunks_in(porch.bounds.grow(2.0)):
+		_chunk_porches.get_or_add(chunk, []).append(porch)
+
+
+## What stands before a building's front door, or null.
+func porch_of(id: int) -> Porch:
+	return _porches.get(id)
+
+
+func porches_near(rect: Rect2) -> Array[Porch]:
+	var found: Array[Porch] = []
+	for chunk in chunks_in(rect):
+		for porch: Porch in _chunk_porches.get(chunk, []):
+			if porch.bounds.intersects(rect, true) and not found.has(porch):
+				found.append(porch)
+	return found
+
+
+## How high above the ground a porch lifts someone at a spot.
+func porch_height(spot: Vector2) -> float:
+	var height := 0.0
+	for porch: Porch in _chunk_porches.get(chunk_of(spot), []):
+		height = maxf(height, porch.height_at(spot))
+	return height
 
 
 ## Straight pieces of the walkways that reach into a chunk, as WalkwayMaker makes them.
@@ -1841,6 +1880,8 @@ func walls_of(id: int) -> Array[Dictionary]:
 				wall.front = n == 0
 				wall.door_at = a + (b - a) / length * along
 				wall.door_width = width
+				if n == 0 and picked[n].clue == BY_HAND and porch_of(id):
+					wall.door_top = MapChunk.DOOR_TOP + porch_of(id).height
 		if i == garage_edge:
 			wall.door = true
 			wall.front = false
@@ -2114,11 +2155,14 @@ func windows_on(id: int, level: int) -> Array:
 	if not cache.has(id):
 		var floors := []
 		var plan := plan_of(id)
-		if plan and not plan.windows.is_empty():
+		var style: String = shape_of(id).get("windows", "")
+		if style == "none":
+			pass
+		elif plan and not plan.windows.is_empty() and style != "stained":
 			floors = plan.windows.map(func(windows: Array) -> Array: return Windows.facing_out(windows, buildings[id]))
-		elif is_house(id) and not fixed_plans.has(id):
+		elif (is_house(id) or not style.is_empty()) and not fixed_plans.has(id):
 			for i in floors_seen(id):
-				floors.append(Windows.place(self, id, i, shell_on(id, i), floors[0] if i > 0 else []) if i == 0 or has_rooms_on(id, i) else floors[0])
+				floors.append(Windows.place(self, id, i, shell_on(id, i), floors[0] if i > 0 else [], style) if i == 0 or has_rooms_on(id, i) else floors[0])
 		# Floors that are only seen from outside repeat the ground floor's.
 		var dressed := []
 		for i in maxi(floors_seen(id), plan.levels.size() if plan else 1) if not floors.is_empty() else 0:

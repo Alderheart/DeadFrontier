@@ -26,6 +26,10 @@ const FIELDS = {
   type: { values: ['house', 'apartments', 'shop', 'office', 'school', 'church', 'warehouse', 'hospital', 'clinic', 'garage', 'shed'], shapes: true },
   door: { spot: true, shapes: true },
   walkway: { values: ['none', 'narrow', 'wide'], shapes: true },
+  steps: { values: ['none', 'brick', 'concrete'], shapes: true },
+  columns: { values: ['none', 'two', 'four', 'six'], shapes: true },
+  steeple: { values: ['none', 'green', 'gray', 'white'], shapes: true },
+  windows: { values: ['none', 'plain', 'stained'], shapes: true },
   paths: { lines: true, shapes: true },
   sidewalks: { lines: true, shapes: true },
 };

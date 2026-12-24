@@ -56,7 +56,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Broken-down cars stand about at random: sedans, pickup trucks, SUVs, minivans and sports cars, and crashed sedans, pickups and SUVs. How common each kind and color is follows real roads.
 - Every kind of car also has a clean model that is not broken, to use for vehicles later.
 - **What is made up stays put.** Trees, plants, sidewalks, cars and the like are the same at a place wherever the run started and from whichever way the player comes.
-- **The first place to get right is the First Christian Church in Erwin, Tennessee**, and runs start there. It should match the real one, with its door in the right place and walkways up to the building.
+- **The first place to get right is the First Christian Church in Erwin, Tennessee**, and runs start there. It should match the real one, with its door in the right place and walkways up to the building, and its white columns, front steps, steeple and stained-glass windows.
+- **What we build for one real building must be reusable for others** (Mark, 2026-12-24, about the parts of that church). So a part is a detail that can be picked for any building, and is never made for one alone.
 - **Extra detail must not make the map slow to load.** It is streamed in with the map, and only what differs from the map data is stored.
 - A door someone put by hand comes before all of this. Otherwise doors go where the map data suggests: a marked entrance, then the end of a driveway or path, then the side facing the street.
 - Sidewalks must not sit right up against the houses.
@@ -283,7 +284,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - A clinic inside a school, church or home does not turn that building into a clinic.
 - Family rooms are furnished like living rooms. A big house may have one of each, so at most two rooms with a couch and a TV.
 - The most of each kind of room in a house, in `HouseRules.LIMITS`, is Claude's choice, and so is where stools and round tables stand.
-- **Sight and bullets go through windows, both ways** (Mark, 2026-12-24). Claude's choices: boards stop both, blinds stop sight but not bullets, and nobody climbs, hits or claws through one. Shot glass does not break yet. Most houses have either curtains, blinds or bare glass; about one window in ten is smashed and one in fourteen is boarded up. Which ones is the same in every run.
+- **Sight and bullets go through windows, both ways** (Mark, 2026-12-24). Claude's choices: boards stop both, blinds and stained glass stop sight but not bullets, and nobody climbs, hits or claws through one. Shot glass does not break yet. Most houses have either curtains, blinds or bare glass; about one window in ten is smashed and one in fourteen is boarded up. Which ones is the same in every run.
 - Areas you leave are emptied of zombies and filled again when you return.
 - The 10% more zombies covers streets, buildings and the dead ones lying about. The limit on how many are there at once went from 45 to 50.
 - Only working cars open interactions so far. The wrecks on the street and all doors stay as they were. Both minigames can also be tried from Minigames in the admin menu.

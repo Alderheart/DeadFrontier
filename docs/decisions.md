@@ -4,6 +4,15 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: Parts of buildings are details, made in code
+
+Mark wants the church in Erwin to have its columns, steps, steeple and stained glass, from parts that other buildings can use too. One model of the church would look closest, but would fit nothing else and have to be loaded. So each part is a detail like the walkway, one word for each building, and the phone works out its size from the wall and roof it is on.
+
+- **The floor inside stays on the ground.** Real steps lead up to a raised floor. Raising it would move every wall, window, roof, stair and piece of furniture of that building, and its other doors would need steps as well. Instead two small steps go down again behind the door.
+- **Three steps, not the real six,** because of that: more would be a pit behind the door.
+- **They need a front door that was put by hand,** like walkways. Others can still move while the map comes in. Picking one in the admin menu keeps the door where it is.
+- **They show in the next run,** also the steeple, as everyone in a game must see the same.
+
 ## 2026-12-24: Places made by hand are a file in the repo
 
 Mark picked a church in Erwin, Tennessee as the first place to match, with its door and walkways. Saving it in the live database would have been the least code, but then it is in no version of the game that can be gone back to, and tests and other machines do not have it. So it is in `backend/buildings.json`, and what is picked in the game is laid over it.

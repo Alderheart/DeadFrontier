@@ -803,19 +803,26 @@ func contains(building: int, point: Vector3, margin := 0.0) -> bool:
 	return world.contains(building, Vector2(point.x, point.z), margin)
 
 
-## How high someone at a point stands: on the ground, an upper floor or the stairs.
+## How high someone at a point stands: on the ground, an upper floor, the stairs or a porch.
 func height_at(point: Vector3) -> float:
 	var home := building_at(point)
 	var plan := world.plan_of(home) if home >= 0 else null
-	return plan.height_at(point) if plan else 0.0
+	var height := plan.height_at(point) if plan else 0.0
+	# Not for those on a floor above the door.
+	return height if point.y > HousePlan.FLOOR_HEIGHT / 2.0 else maxf(height, world.porch_height(Vector2(point.x, point.z)))
 
 
 ## What a body dying at a point can land on besides the ground: the stairs and
-## upper floors of the house it is in.
+## upper floors of the house it is in, and porches.
 func solid_floors_at(point: Vector3) -> Array[Shape3D]:
 	var home := building_at(point)
 	var plan := world.plan_of(home) if home >= 0 else null
-	return plan.solid_floors() if plan else ([] as Array[Shape3D])
+	var floors: Array[Shape3D] = []
+	if plan:
+		floors.append_array(plan.solid_floors())
+	for porch in world.porches_near(Rect2(point.x, point.z, 0, 0).grow(4.0)):
+		floors.append_array(porch.solid())
+	return floors
 
 
 ## A path for a zombie, seen from above, up and down stairs if need be. Empty

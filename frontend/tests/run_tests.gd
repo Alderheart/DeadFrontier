@@ -23,7 +23,7 @@ func _run() -> void:
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
-			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_building_page",
+			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_church_parts", "test_building_page",
 			"test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs"]:
 		if only.is_empty() or only.has(test):
@@ -2068,6 +2068,135 @@ func test_walkways() -> void:
 	check(not south.awaits_rebuild(0), "what is built needs no rebuild")
 	south.save_details(0, south.shape_of(0).merged({ "walkway": "narrow" }, true))
 	check(south.awaits_rebuild(0), "another walkway does")
+
+
+func test_porches() -> void:
+	print("Steps, columns, a steeple and stained glass fit any building")
+	var make := func(size: Vector2, picked: Dictionary) -> WorldMap:
+		var world := WorldMap.new(40.7945, -80.1365)
+		world._add_building(WorldMap._rect_polygon(Rect2(Vector2.ZERO, size)))
+		picked = picked.merged({ "c": world.place_of(0), "door": world._lon_lat_of(Vector2(size.x / 2.0, size.y)) })
+		world._file_details({ "buildings": [picked] }, world._chunk_shapes)
+		var porch := Porch.of(world, 0)
+		if porch:
+			world._add_porch(0, porch)
+		world.fixed = true
+		return world
+	var world: WorldMap = make.call(Vector2(24, 20), { "type": "church", "steps": "brick", "columns": "four", "steeple": "green", "windows": "stained" })
+	var porch := world.porch_of(0)
+	var top := porch.height
+	check(is_equal_approx(world.porch_height(Vector2(12, 21)), top) and top > 0.4, "one stands on top of the porch")
+	check(world.porch_height(Vector2(12, 20)) == top and world.porch_height(Vector2(12, 18)) == 0.0, "also in the doorway, but not farther in")
+	var last := top
+	var even := true
+	for i in 60:
+		var here := world.porch_height(Vector2(12, 20.0 + i * 0.1))
+		even = even and here <= last and last - here < 0.05
+		last = here
+	check(even and last == 0.0, "and the steps lead down to the ground")
+	check(world.porch_height(Vector2(1, 23)) == 0.0, "beside it is the ground")
+	var door: Dictionary = world.walls_of(0).filter(func(wall: Dictionary) -> bool: return wall.get("front", false))[0]
+	check(is_equal_approx(door.door_top, MapChunk.DOOR_TOP + top), "the doorway is as much higher")
+	check(porch.columns.size() == 4 and Array(porch.columns).all(func(at: Vector2) -> bool: return absf(at.x - 12.0) > porch.step_half + Porch.COLUMN), "no column stands before the steps")
+	check(not world._room_for_tree(Vector2(12, 22), 0.2), "nothing grows on it")
+	var windows := world.windows_on(0, 0)
+	check(windows.size() >= 6 and windows.all(func(window: Dictionary) -> bool: return window.kind == "pointed"), "every window has stained glass (%d)" % windows.size())
+	check(make.call(Vector2(24, 20), { "type": "church" }).windows_on(0, 0).is_empty(), "without it a church has none")
+	check(not make.call(Vector2(24, 20), { "type": "shop", "windows": "plain" }).windows_on(0, 0).is_empty(), "a shop can have plain ones")
+	check(make.call(Vector2(24, 20), { "type": "house", "windows": "none" }).windows_on(0, 0).is_empty(), "and a house none")
+	var odd := []
+	for type: String in BuildingDetails.TYPES:
+		for size: Vector2 in [Vector2(9, 7), Vector2(24, 20), Vector2(40, 60)]:
+			for columns: String in BuildingDetails.COLUMNS:
+				var other: WorldMap = make.call(size, { "type": type, "steps": "concrete", "columns": columns, "steeple": "gray" })
+				var made := other.porch_of(0)
+				var walls := MeshBuilder.new()
+				var roofs := MeshBuilder.new()
+				var roof := RoofMaker.new(other, 0)
+				var finish := WallFinishes.outside_of(other, 0)
+				if made == null or made.columns.size() != BuildingDetails.COLUMNS[columns].count or made.half > size.x / 2.0 + 0.2:
+					odd.append([type, size, columns])
+					continue
+				made.draw(walls, roofs, roof, finish)
+				var steps := walls.vertices.size()
+				Steeple.draw(other, 0, walls, roof, finish)
+				var highest := 0.0
+				for corner in walls.vertices:
+					highest = maxf(highest, corner.y if corner.is_finite() else INF)
+				if walls.vertices.size() == steps or highest < roof.walls_top() + 8.0 or highest > 40.0 or walls.vertices.size() > 12000:
+					odd.append([type, size, columns, highest, walls.vertices.size()])
+	check(odd.is_empty(), "all of it fits every type and size (%s)" % [odd.slice(0, 4)])
+
+
+func test_church_parts() -> void:
+	print("A church with steps, columns and stained glass in the game")
+	var plain := await fixture_world()
+	var near := func(id: int) -> float: return plain.bounds[id].get_center().length()
+	var homes := range(plain.buildings.size()).filter(func(id: int) -> bool: return plain.is_house(id) and plain.front_door(id).is_finite() and near.call(id) < 60.0)
+	homes.sort_custom(func(one: int, two: int) -> bool: return near.call(one) < near.call(two))
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
+	var rows := homes.map(func(id: int) -> Dictionary: return { "c": plain.place_of(id), "type": "church", "door": plain._lon_lat_of(plain.front_door(id)),
+			"steps": "brick", "columns": "two", "steeple": "white", "windows": "stained" })
+	var world := WorldMap.new(40.7945, -80.1365)
+	await world.add_tile(Vector2i(4544, 6155), tile, null, [], {}, {}, {}, { "building_shapes": { "available": true, "buildings": rows } })
+	world.fixed = true
+	var game := await new_game(7, world)
+	game._clear_zombies()
+	var town: Town = game.town
+	var player: Player = game.player
+	var space: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+	var ways := 0
+	var walked := 0
+	var solid := 0
+	var railed := 0
+	var glass := 0
+	var wrong := 0
+	var stopped := func(from: Vector3, to: Vector3, mask: int) -> bool: return not space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, mask)).is_empty()
+	for id: int in homes:
+		var porch := world.porch_of(id)
+		if porch == null or not town.chunks.has(world.owners[id]):
+			continue
+		ways += 1
+		var foot := porch.spot(0.0, porch.deep + 2.0)
+		var inside := porch.spot(0.0, -1.6)
+		walked += int(reachable(town, Vector3(foot.x, 0, foot.y), Vector3(inside.x, 0, inside.y)))
+		var at := func(t: float, s: float, height: float) -> Vector3: return Vector3(porch.spot(t, s).x, height, porch.spot(t, s).y)
+		var column := porch.columns[0]
+		var beside: float = (column - porch.at).dot(porch.along)
+		solid += int(stopped.call(at.call(beside, porch.deep + 1.0, 2.0), at.call(beside, porch.deep - 1.0, 2.0), Player.HIT_MASK))
+		railed += int(stopped.call(at.call(porch.half + 0.5, 1.2, 0.5), at.call(porch.half - 0.5, 1.2, 0.5), player.collision_mask))
+		for window: Dictionary in world.windows_on(id, 0):
+			var middle: Vector2 = (window.a + window.b) / 2.0
+			if world.buildings_near(Rect2(middle, Vector2.ZERO).grow(0.6)).size() > 1:
+				continue # a wall next door may be in the way
+			var out := Vector3(window.out.x, 0, window.out.y) * 0.25
+			var spot := Vector3(middle.x, 1.8, middle.y)
+			# The corner of the hole beside the point is wall.
+			var above := Vector3(window.a.x, 3.0, window.a.y).lerp(Vector3(middle.x, 3.0, middle.y), 0.2)
+			glass += 1
+			wrong += int(stopped.call(spot + out, spot - out, Player.HIT_MASK) != (window.look == "boarded"))
+			wrong += int(stopped.call(spot + out, spot - out, Zombie.SIGHT_MASK) != (window.look != "broken"))
+			wrong += int(not stopped.call(above + out, above - out, Player.HIT_MASK))
+	check(ways >= 2 and walked == ways, "zombies find the way up the steps and in (%d of %d)" % [walked, ways])
+	check(solid == ways and railed == ways, "columns stop bullets and railings people (%d, %d of %d)" % [solid, railed, ways])
+	check(glass > 4 and wrong == 0, "bullets go through stained glass, and sight only where it is broken (%d wrong of %d)" % [wrong, glass])
+	# Up the steps and through the door, on foot.
+	var home: int = homes.filter(func(id: int) -> bool: return world.porch_of(id) != null and town.chunks.has(world.owners[id]))[0]
+	var porch := world.porch_of(home)
+	var start := porch.spot(0.0, porch.deep + 2.5)
+	player.global_position = Vector3(start.x, 0, start.y)
+	var highest := 0.0
+	for i in 240:
+		player.velocity = Vector3(-porch.out.x, 0, -porch.out.y) * 3.0
+		player.move_and_slide()
+		player.global_position.y = town.height_at(player.global_position)
+		highest = maxf(highest, player.global_position.y)
+		await physics_frame
+		if (Vector2(player.global_position.x, player.global_position.z) - porch.at).dot(porch.out) < -1.7:
+			break
+	check(is_equal_approx(highest, porch.height) and player.global_position.y == 0.0 and town.active_building == home, "a player walks up, in, and down to the floor (%.2f)" % highest)
+	game.free()
 
 
 func test_building_page() -> void:
