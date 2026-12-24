@@ -19,6 +19,8 @@ const CHUNK_MARGIN := 44.0
 const DOOR_WIDTH := 1.35
 ## Shorter walls cannot hold a doorway.
 const MIN_DOOR_WALL := 1.9
+## Counts for more than every clue there is.
+const BY_HAND := 10000.0
 ## Bigger buildings get a second door.
 const SECOND_DOOR_AREA := 250.0
 ## Sheds and kiosks smaller than this are left out.
@@ -186,6 +188,8 @@ var _chunk_medical := {}
 ## the newest, which can have changed since.
 var _chunk_shapes := {}
 var _chunk_details := {}
+## Chunk -> pieces of walkways that lead to buildings.
+var _chunk_walkways := {}
 ## Building id -> its newest details, once matched or changed here.
 var _saved_details := {}
 ## Chunk -> what the map says buildings are made of outside: { "at", "facade" }.
@@ -434,6 +438,12 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 						_add_road(piece, ROAD_WIDTHS[kind] * SCALE, FOOTPATHS.has(kind))
 				if budget:
 					await budget.check()
+	var made_up: Array[Vector2] = [] # buildings with something picked for them
+	for row: Variant in picked.get("building_shapes", {}).get("buildings", []):
+		if row is Dictionary and BuildingDetails._is_spot(row.get("c")):
+			made_up.append(_lon_lat(row.c))
+			for line: Array in BuildingDetails.read(row).get("sidewalks", []):
+				paved.append(PackedVector2Array(line.map(_lon_lat)))
 	for layer_name: String in ["landcover", "landuse", "park", "water"]:
 		if not tile.layers.has(layer_name):
 			continue
@@ -519,6 +529,12 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 	for row: Dictionary in medical.get("places", []):
 		var spot := _lon_lat(row.c)
 		_chunk_medical.get_or_add(chunk_of(spot), []).append({ "at": spot, "kind": str(row.kind), "name": str(row.n) })
+	# Before the driveways, which keep off them.
+	var walkway_maker := WalkwayMaker.new()
+	await walkway_maker.make(self, made_up, streets, maker.mapped_walks + maker.walks, budget)
+	for walkway in walkway_maker.walkways:
+		_add_walkway(walkway)
+		paths.append(walkway.points)
 	var driveway_maker := DrivewayMaker.new()
 	await driveway_maker.make(self, tile_rect, names, edge_buildings, streets, lanes, paths, budget)
 	for id in driveway_maker.outbuildings:
@@ -661,6 +677,18 @@ func _drop_driveway(driveway: Dictionary) -> void:
 	for chunk in chunks_in(driveway.bounds):
 		_chunk_driveways[chunk].erase(driveway)
 		_chunk_roads[chunk] = roads_in(chunk).filter(func(road: Dictionary) -> bool: return not is_same(road.get("driveway"), driveway))
+
+
+func _add_walkway(walkway: Dictionary) -> void:
+	_add_road(walkway.points, walkway.width, true, false, "walkway")
+	for piece: Dictionary in walkway.pieces:
+		for chunk in chunks_in(piece.bounds):
+			_chunk_walkways.get_or_add(chunk, []).append(piece)
+
+
+## Straight pieces of the walkways that reach into a chunk, as WalkwayMaker makes them.
+func walkways_in(chunk: Vector2i) -> Array:
+	return _chunk_walkways.get(chunk, [])
 
 
 ## Adds a made-up driveway, unless a building of a tile read before is in its way.
@@ -1038,7 +1066,7 @@ func facts_of(id: int) -> Dictionary:
 	var facade := _filed_in(id, _chunk_facades)
 	if not facade.is_empty():
 		found.facade = facade.facade
-	var shape: Dictionary = _filed_in(id, _chunk_shapes).get("details", {})
+	var shape := shape_of(id)
 	if shape.has("type"):
 		var type: Dictionary = BuildingDetails.TYPES[shape.type]
 		found.type = shape.type
@@ -1047,6 +1075,27 @@ func facts_of(id: int) -> Dictionary:
 		found.medical = type.get("medical", "")
 	if _settled(owners[id]):
 		_facts[id] = found
+	return found
+
+
+## What was picked for a building that decides where walls and walkways are, as this game
+## is built with it. The rest of BuildingDetails is in saved_details().
+func shape_of(id: int) -> Dictionary:
+	return _filed_in(id, _chunk_shapes).get("details", {})
+
+
+## The point of a building's outline nearest to a spot: { "at", "edge", "out" }, where
+## `edge` is the number of the corner at the wall's end and `out` the way outdoors.
+func on_outline(id: int, spot: Vector2) -> Dictionary:
+	var outline := buildings[id]
+	var found := { "at": spot, "edge": 0, "out": Vector2.ZERO }
+	var nearest := INF
+	for i in outline.size():
+		var on_wall := Geometry2D.get_closest_point_to_segment(spot, outline[i - 1], outline[i])
+		if on_wall.distance_to(spot) < nearest:
+			nearest = on_wall.distance_to(spot)
+			var out := (outline[i] - outline[i - 1]).orthogonal().normalized()
+			found = { "at": on_wall, "edge": i, "out": -out if Geometry2D.is_point_in_polygon(on_wall + out * 0.1, outline) else out }
 	return found
 
 
@@ -1085,7 +1134,10 @@ func save_details(id: int, details: Dictionary) -> void:
 
 ## True when something was picked that only a new run can show, as walls depend on it.
 func awaits_rebuild(id: int) -> bool:
-	return saved_details(id).get("type", "") != facts_of(id).type
+	var saved := saved_details(id)
+	var built := shape_of(id)
+	return BuildingDetails.FIELDS.keys().any(func(field: String) -> bool:
+		return BuildingDetails.FIELDS[field].shapes and saved.get(field) != built.get(field))
 
 
 ## A building's use, from the list of hospitals and clinics or else Overture:
@@ -1669,6 +1721,7 @@ func is_open(spot: Vector2, margin: float) -> bool:
 ## "door_width" on walls with a door. A garage's door also has "garage", the number of
 ## its paint, and "closed", which is true when nobody and nothing gets through it.
 ## Other doors go, best first:
+## 0. where someone put the front door by hand (see BuildingDetails),
 ## 1. where OpenStreetMap marks an entrance,
 ## 2. where a driveway or footpath ends at the building,
 ## 3. on a long wall facing the nearest road.
@@ -1709,6 +1762,9 @@ func walls_of(id: int) -> Array[Dictionary]:
 			if away < nearest:
 				nearest = away
 				found.edge = i
+	var by_hand := {}
+	if shape_of(id).has("door"):
+		by_hand = on_outline(id, _lon_lat(shape_of(id).door))
 	var choices: Array[Dictionary] = []
 	for i in outline.size():
 		var a := outline[i - 1]
@@ -1732,6 +1788,9 @@ func walls_of(id: int) -> Array[Dictionary]:
 			if strength > clue:
 				clue = strength
 				door_at = on_wall
+		if by_hand.get("edge", -1) == i:
+			clue = BY_HAND
+			door_at = by_hand.at
 		choices.append({ "edge": i, "score": length * 0.3 - _distance_to_road(outside) + clue,
 				"clue": clue, "at": door_at, "normal": normal })
 	choices.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return p.score > q.score)
@@ -1953,6 +2012,23 @@ func place_of(id: int) -> Array:
 				most = _area(part)
 				inside = _middle(part)
 	return _lon_lat_of(inside)
+
+
+## Where a building's front door is, or INF.
+func front_door(id: int) -> Vector2:
+	for wall in walls_of(id):
+		if wall.get("front", false):
+			return wall.door_at
+	return Vector2.INF
+
+
+## The nearest front door that someone put by hand, or INF.
+func picked_door_near(spot: Vector2, reach: float) -> Vector2:
+	var best := Vector2.INF
+	for id in buildings_near(Rect2(spot, Vector2.ZERO).grow(reach)):
+		if shape_of(id).has("door") and front_door(id).distance_to(spot) < minf(reach, best.distance_to(spot)):
+			best = front_door(id)
+	return best
 
 
 ## Every wall on one floor of a building, inner and outer.

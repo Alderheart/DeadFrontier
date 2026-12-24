@@ -1,7 +1,8 @@
 class_name BuildingDetails
 ## What is known about single buildings better than the map knows it, as picked in the
 ## admin menu (BuildingPage) and kept by the backend (its buildings.js). They come with
-## each map tile, as { "c": [lon, lat], "type", "material" } with only what was picked.
+## each map tile, as { "c": [lon, lat], "type", "material", ... } with only what was picked
+## or is in the backend's buildings.json, which has places made by hand.
 ##
 ## To add a detail, put it in FIELDS and in the backend's, and read it where it counts:
 ## from WorldMap.facts_of() if walls depend on it, or else from WorldMap.saved_details().
@@ -35,11 +36,23 @@ const MATERIAL_OF_FACADE := {
 	"brick": "brick", "wood": "siding", "timber_framing": "siding", "plastic": "siding", "metal": "siding",
 	"plaster": "stucco", "clay": "stucco", "concrete": "blocks", "cement_block": "blocks", "stone": "blocks",
 }
-## Every detail, in the order of the admin menu -> what it can be, and whether walls depend on it. Those that do are the
-## same for everyone in a game, and show only in the next one.
+## How wide the way from the street to the front door is, in real meters.
+const WALKWAYS := {
+	"none": { "name": "None", "width": 0.0 },
+	"narrow": { "name": "Narrow", "width": 1.2 },
+	"wide": { "name": "Wide", "width": 3.6 },
+}
+## Every detail, in the order of the admin menu -> what it can be, and whether walls or the
+## ground around them depend on it. Those that do are the same for everyone in a game, and
+## show only in the next one. A "spot" is a point, [lon, lat], and "lines" are paths or
+## sidewalks that the map lacks, each a list of points, which the admin menu does not have.
 const FIELDS := {
 	"material": { "values": MATERIALS, "shapes": false },
 	"type": { "values": TYPES, "shapes": true },
+	"door": { "spot": true, "shapes": true },
+	"walkway": { "values": WALKWAYS, "shapes": true },
+	"paths": { "lines": true, "shapes": true },
+	"sidewalks": { "lines": true, "shapes": true },
 }
 
 
@@ -64,6 +77,18 @@ static func material_of(world: WorldMap, id: int) -> String:
 static func read(row: Variant) -> Dictionary:
 	var details := {}
 	for field: String in FIELDS:
-		if row is Dictionary and row.get(field) is String and FIELDS[field].values.has(row[field]):
+		if row is Dictionary and row.has(field) and _allows(FIELDS[field], row[field]):
 			details[field] = row[field]
 	return details
+
+
+static func _allows(field: Dictionary, value: Variant) -> bool:
+	if field.has("spot"):
+		return _is_spot(value)
+	if field.has("lines"):
+		return value is Array and value.all(func(line: Variant) -> bool: return line is Array and line.size() >= 2 and line.all(_is_spot))
+	return value is String and field.values.has(value)
+
+
+static func _is_spot(value: Variant) -> bool:
+	return value is Array and value.size() == 2 and value.all(func(degrees: Variant) -> bool: return degrees is float or degrees is int)

@@ -4,6 +4,14 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: Places made by hand are a file in the repo
+
+Mark picked a church in Erwin, Tennessee as the first place to match, with its door and walkways. Saving it in the live database would have been the least code, but then it is in no version of the game that can be gone back to, and tests and other machines do not have it. So it is in `backend/buildings.json`, and what is picked in the game is laid over it.
+
+- **Positions come from our own map data and public aerial photos** (USGS, which are free to use). Google Maps is only for looking at what is there, as its terms do not allow tracing or copying it.
+- **Only a few points are stored for each building.** How a walkway is laid is worked out on the phone, so it costs nearly nothing to load.
+- **Walkways appear only where one was picked.** Giving every house one is possible, but nobody has asked for it.
+
 ## 2026-12-24: Details of buildings travel with the map tile
 
 Mark wants real buildings corrected by hand, with more and more detail, served fast. Asking the backend when the player walks into a building would be simplest, but walls are seen from down the street and rooms are planned ahead. Changing the stored map data itself would be lost at the next monthly update. So the backend stores only what was changed, by tile, and sends it as one more part of each tile, which browsers keep. A tile nobody touched costs no request, and one with 3,000 changed buildings takes the backend about 3 ms.
