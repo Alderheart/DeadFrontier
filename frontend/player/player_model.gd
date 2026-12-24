@@ -74,8 +74,6 @@ const RAISED := {
 	"gun": Vector3(0.08, 0.141, -0.012), "rifle": Vector3(0.046, 0.08, -0.02),
 	"melee": Vector3(0.02, 0.33, -0.2), "empty": Vector3.ZERO,
 }
-## Bring the underside of the gun into view for the magazine change.
-const RAISED_RELOADING := {"gun": Vector3(0.018, 0.146, -0.023), "rifle": Vector3(0.014, 0.117, -0.04)}
 ## How much narrower the streak of a swing is in first person.
 const TRAIL_SEEN_CLOSE := 0.4
 const ARM_BONES := ["upper_arm_R", "forearm_R", "hand_R", "upper_arm_L", "forearm_L", "hand_L"]
@@ -373,8 +371,6 @@ func _process(delta: float) -> void:
 	# Only compensate for the low carry while that pose is actually playing.
 	var low_carry := running * (1.0 - _aim) * (1.0 - _joints.reloading)
 	raised.y += lerpf(0.065, 0.093, _grips.rifle) * low_carry * with_left
-	var lift := smoothstep(0.025, 0.18, _reload_point) * (1.0 - smoothstep(0.69, 0.95, _reload_point))
-	raised = raised.lerp(RAISED_RELOADING[_reload_grip], lift * _reload_shown)
 	_joints.with_view = float(first_person)
 	_joints.look = _look_from_hips()
 	_joints.on_gun = _on_gun.gun.interpolate_with(_on_gun.rifle, _grips.rifle)
@@ -536,13 +532,13 @@ func _show_fingers(delta: float) -> void:
 		# Open on approach and peel away before returning to the grip.
 		if _reload_point < 0.085:
 			left = "empty"
-		elif _reload_point < PlayerJoints.MAGAZINE_IN:
+		elif _reload_point < PlayerJoints.MAGAZINE_IN + 0.025:
 			left = "magazine"
 		elif _reload_point < PlayerJoints.RACK_START - 0.05:
 			left = "empty"
 		elif _reload_point < PlayerJoints.RACK_RELEASE:
 			left = "rack"
-		elif _reload_point < 0.89:
+		elif _reload_point < 0.915:
 			left = "empty"
 	_fingers.close(right, left, delta, _reload_point >= 0.0 and _reload_point < 0.92)
 

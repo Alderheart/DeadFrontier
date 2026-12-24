@@ -35,7 +35,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Weapons are shown as big as they really are**, next to each other: in the hotbar, the inventory, the gun panel and the admin menu, and pistols in the player's hands too. A small pistol must look small, not be scaled up to the size of the others. In the hands, all weapons are exaggerated by the same 25%, for looks only.
 - **Guns are stylized pixel art made from real photos**, with our own tool that mixes AI and code ([`tools/gun-art/`](../tools/gun-art/README.md)). There will be many, so they must look like one set. Mark picked the look: repainted by AI, at a resolution halfway between the 96 and 56 pixel wide tests (`painted-medium`). The hammer gets the same look, with its handle on the left, its head on the right and the striking face down.
 - The player has walking, running and dying animations, and holds its arms to suit what is in hand: a gun in both hands, a one-handed melee weapon, or nothing.
-- **Reloading is animated:** one general reload for pistols with a magazine, and one for rifles with a magazine in the middle of the weapon.
+- **Keep the gun hand steady during a reload.** Turn the wrist without bobbing the gun towards and away from the camera. Vary the pace so the magazine seating and the slide or bolt snapping shut each have a distinct beat.
 - A gun must not bob quickly or in an obvious loop while running.
 - **Trees have branches and real foliage**, never one shape for a whole crown. They stay simple models that are quick to draw, and look decent from eye level.
 - Trees vary in kind, height and size, and each grows its own way from its seed.
@@ -45,7 +45,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The game is played in first person, and only that.** It began as a joke of a mode in a game seen from above, and Mark liked it so much that he moved the whole game to it. Design and judge everything from eye level. Rules here that speak of the view from above are older.
 - **Walls never move or drop to show what is behind them.**
 - **The player's shoulders never show**, whether swinging, reloading or just holding something, and a melee weapon stays on the screen for the whole swing.
-- **The arms and the gun stay with the view.** They may trail it a little, but not move away from it when the player looks around quickly. The left hand stays on the gun, and the gun bobs only a little during a reload.
+- **The arms and the gun stay with the view.** They may trail it a little, but not move away from it when the player looks around quickly. The left hand stays on the gun until it reaches for the magazine. Running adds very little movement to a reload.
 - **Every animation of the player is checked in first person** before it goes in, to make sure that it looks good from there. Look at all of it: standing and running, looking up, level and down, on a wide screen and a phone's.
 
 ## Map

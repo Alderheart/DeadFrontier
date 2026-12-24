@@ -5092,9 +5092,12 @@ func test_first_person_reload() -> void:
 	var right := skeleton.find_bone("hand_R")
 	var left := skeleton.find_bone("hand_L")
 	var travel := {}
+	var camera := root.get_camera_3d()
 	model._joints.modification_processed.connect(func() -> void:
 		var grip := skeleton.get_bone_global_pose(right)
 		var mag := skeleton.get_bone_global_pose(magazine)
+		var into := camera.get_camera_transform().affine_inverse() * skeleton.get_global_transform_interpolated()
+		travel.depth = -(into * grip.origin).z
 		travel.out = mag.origin.distance_to(grip.origin)
 		travel.in_hand = mag.origin.distance_to(skeleton.get_bone_global_pose(left).origin)
 		travel.back = skeleton.get_bone_pose_position(slide).y)
@@ -5108,13 +5111,25 @@ func test_first_person_reload() -> void:
 		var at_belt := false
 		var pulled := 0.0
 		var in_order := true
+		var nearest := INF
+		var farthest := -INF
+		var seated := -1
+		var first_pull := -1
 		for i in duration + 4:
 			await physics_frame
 			at_belt = at_belt or (travel.out > 0.25 and travel.in_hand < 0.16)
+			nearest = minf(nearest, travel.depth)
+			farthest = maxf(farthest, travel.depth)
+			if at_belt and seated < 0 and travel.out < 0.001:
+				seated = i
+			if first_pull < 0 and travel.back > 0.001:
+				first_pull = i
 			pulled = maxf(pulled, travel.back)
 			if travel.back > 0.001:
 				in_order = in_order and at_belt and travel.out < 0.001
+		check(farthest - nearest < 0.01, "%s stays at one depth during the reload (%.1f mm)" % [id, (farthest - nearest) * 1000.0])
 		check(at_belt, "%s carries the magazine to the belt" % id)
+		check(seated >= 0 and first_pull - seated > duration * 0.10, "%s leaves a beat between seating and pulling" % id)
 		check(pulled > 0.025 and in_order, "%s works the action after seating the magazine (%.1f mm)" % [id, pulled * 1000.0])
 		check(travel.back < 0.001 and travel.out < 0.001 and not player.is_reloading(), "%s returns to battery on time" % id)
 	player.ammo = 1

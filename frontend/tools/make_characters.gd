@@ -1537,67 +1537,71 @@ func _player_swing_pose(t: float) -> Dictionary:
 		[1.45, landing, 1.5], [2.0, through, 0.7], [2.15, sunk, 0.6], [2.4, sunk, 1.0], [3.0, guard, 0.8], [4.0, guard, 1.0]])
 
 
-## Wrist position and pitch, yaw and roll in degrees at the magazine change.
-## The last two distances are the magazine pull and the travel of the slide.
+## The gun hand lifts and turns about the grip. Only the support hand
+## moves in and out. Heights and travel are in metres, angles in degrees.
 const RELOADS := {
-	"bobcat": {"at": Vector3(0.061, 1.327, -0.330), "turn": Vector3(27, 27, -35), "pull": 0.117, "travel": 0.029},
-	"g19": {"at": Vector3(0.073, 1.328, -0.352), "turn": Vector3(21, 33, -42), "pull": 0.146, "travel": 0.042},
-	"m1911": {"at": Vector3(0.076, 1.316, -0.372), "turn": Vector3(18, 36, -48), "pull": 0.152, "travel": 0.048},
-	"ruger1022": {"at": Vector3(0.105, 1.302, -0.285), "turn": Vector3(12, 27, -46), "pull": 0.101, "travel": 0.055, "rifle": true},
+	"bobcat": {"lift": 0.061, "turn": Vector3(27, 27, -35), "roll_end": 0.115, "pull": 0.117, "travel": 0.029},
+	"g19": {"lift": 0.060, "turn": Vector3(21, 33, -42), "roll_end": 0.13, "pull": 0.146, "travel": 0.042},
+	"m1911": {"lift": 0.052, "turn": Vector3(18, 36, -48), "roll_end": 0.145, "pull": 0.152, "travel": 0.048},
+	"ruger1022": {"lift": 0.059, "turn": Vector3(12, 27, -46), "roll_end": 0.16, "pull": 0.101, "travel": 0.055, "rifle": true},
 }
 
 
-## Briefly hold at full travel so the peak survives the 30 Hz import.
+## Hold at the rear stop for one key, then let the spring drive the slide
+## home in a single interval. The importer samples the one-second clip at 30 Hz.
+const ACTION_STEP := 1.0 / 30.0
+
+
 func _slide_pull(t: float) -> float:
-	return smoothstep(Joints.RACK_START, Joints.RACK_RELEASE - 0.02, t)
+	return smoothstep(Joints.RACK_START, Joints.RACK_RELEASE - ACTION_STEP, t)
+
+
+func _slide_return(t: float) -> float:
+	return smoothstep(Joints.RACK_RELEASE, Joints.RACK_RELEASE + ACTION_STEP, t)
 
 
 func _reload_clip(profile: Dictionary) -> Animation:
-	var clip := _animate(1.0, _player_reload_pose.bind(profile), 100, UPPER_BONES)
+	# Four keys per imported sample keep the hands and slide in sync.
+	const KEYS := 120
+	var clip := _animate(1.0, _player_reload_pose.bind(profile), KEYS, UPPER_BONES)
 	var slide := clip.add_track(Animation.TYPE_POSITION_3D)
 	clip.track_set_path(slide, "Skeleton3D:slide")
-	# Pull with the hand, then spring home while the hand continues back.
-	for i in 101:
-		var t := i / 100.0
-		var pull := _slide_pull(t)
-		var snap := smoothstep(Joints.RACK_RELEASE, Joints.RACK_RELEASE + 0.035, t)
-		clip.position_track_insert_key(slide, t, Vector3.UP * profile.travel * (pull - snap))
+	for i in KEYS + 1:
+		var t := float(i) / KEYS
+		clip.position_track_insert_key(slide, t, Vector3.UP * profile.travel * (_slide_pull(t) - _slide_return(t)))
 	return clip
 
 
-## The grip leads each change of direction. Let the muzzle follow a little
-## later, and let the support arm move freely between the points of contact.
 func _player_reload_pose(t: float, profile: Dictionary) -> Dictionary:
 	var rifle: bool = profile.get("rifle", false)
 	var kind := "rifle" if rifle else "gun"
 	var pose := _with_rifle(0.0, _player_idle_pose, true) if rifle else _player_idle_pose(0.0)
 	var ready: Vector3 = pose.arms.R.at
 	var rest: Basis = pose.arms.R.turn * _pointing_hand().inverse()
-	var dip := smoothstep(0.0, 0.048, t) - smoothstep(0.048, 0.13, t)
-	var lift := smoothstep(0.035, 0.165, t)
-	var roll := smoothstep(0.055, 0.205, t)
-	var strip := smoothstep(Joints.MAGAZINE_TAKEN + Joints.MAGAZINE_PASSES, 0.265, t)
-	var drift := smoothstep(0.26, 0.46, t) - smoothstep(0.46, 0.59, t)
-	var seat := smoothstep(0.58, 0.615, t) - smoothstep(0.615, 0.685, t)
-	var turn := smoothstep(0.635, Joints.RACK_START, t)
+	# A quick presentation, then a quiet target for the fresh magazine.
+	var lift := smoothstep(0.0, profile.roll_end - 0.015, t)
+	var roll := smoothstep(0.025, profile.roll_end, t)
+	var strip := smoothstep(Joints.MAGAZINE_TAKEN + Joints.MAGAZINE_PASSES, 0.24, t)
+	var contact := Joints.MAGAZINE_IN - Joints.MAGAZINE_PASSES
+	# The push ends at contact. The wrist reacts after it, before turning
+	# over for the rack. Leave the grip at the same depth throughout.
+	var seat := smoothstep(contact, Joints.MAGAZINE_IN, t) - smoothstep(Joints.MAGAZINE_IN, 0.65, t)
+	var turn := smoothstep(0.645, 0.73, t)
 	var draw := _slide_pull(t)
-	var extend := smoothstep(Joints.RACK_RELEASE, 0.955, t)
-	var settle := smoothstep(0.855, 0.945, t) - smoothstep(0.945, 1.0, t)
-	var wrist := ready.lerp(profile.at, lift)
-	wrist += Vector3(0.015, -0.021, 0.028) * dip
-	wrist += Vector3(-0.012, 0.017, -0.012) * (strip - smoothstep(0.265, 0.38, t))
-	wrist += Vector3(0.024, -0.018, 0.029) * drift
+	var snap := _slide_return(t)
+	var extend := smoothstep(0.885, 1.0, t)
+	var wrist := ready + Vector3(-0.03 if rifle else 0.0, profile.lift, 0.0) * lift
+	wrist.y += 0.009 * seat
+	wrist += Vector3(-0.022, -0.015, 0) * turn
+	wrist = wrist.lerp(ready, extend)
 	var angle: Vector3 = profile.turn
-	angle += Vector3(10, 4, -8) * (lift - smoothstep(0.16, 0.32, t))
-	angle += Vector3(-4, -5, 9) * drift + Vector3(4, 1, -5) * seat
-	angle = angle.lerp(Vector3(8, 11, 23) if rifle else Vector3(11, 17, 21), turn)
-	angle += Vector3(4, -2, -3) * draw
+	angle += Vector3(6, 0, -7) * seat
+	angle = angle.lerp(Vector3(7, 12, 21) if rifle else Vector3(10, 16, 22), turn)
+	# Load against the pull, flick back as the action closes, then hold
+	# that follow-through until the supporting fingers are clear.
+	angle += Vector3(-4, 2, 5) * draw + Vector3(8, -3, -9) * snap
 	var gun := rest.slerp(_turn(angle.x, angle.y, angle.z), roll)
-	wrist += gun * Vector3(0, 0.023, -0.009) * seat
-	wrist = wrist.lerp(ready + Vector3(-0.012, 0.033, 0.052), turn)
-	wrist += Vector3(0.017, -0.012, 0.029) * draw
-	wrist = wrist.lerp(ready, extend) + Vector3(-0.009, -0.012, -0.023) * settle
-	gun = gun.slerp(rest, smoothstep(0.835, 0.975, t)) * _turn(-3.0 * settle - 5.0 * dip, 0, 4.0 * settle)
+	gun = gun.slerp(rest, smoothstep(0.88, 0.985, t))
 	var hand := gun * _pointing_hand()
 	var on_gun: Dictionary = pose.arms.L.duplicate()
 	on_gun.at = wrist + gun * rest.inverse() * (on_gun.at - ready)
@@ -1606,22 +1610,24 @@ func _player_reload_pose(t: float, profile: Dictionary) -> Dictionary:
 	# Pull straight out of the well, swing to the belt, then slow to line up
 	# the fresh magazine before the final short, quick push.
 	var out := Vector3.DOWN if rifle else Vector3(0, -0.94, 0.34)
-	var distance := strip - 0.42 * smoothstep(0.46, 0.555, t) - 0.58 * smoothstep(0.545, Joints.MAGAZINE_IN - Joints.MAGAZINE_PASSES, t)
+	var align := smoothstep(0.445, 0.5, t)
+	var push := smoothstep(0.53, contact, t)
+	var distance := strip - 0.32 * align - 0.68 * push
 	var mag := {"at": wrist - hand * Joints.MAGAZINE_HELD[kind] + gun * out * profile.pull * distance,
 		"pole": Vector3(-0.65, -1, 0.25), "turn": hand}
 	if t < Joints.MAGAZINE_IN:
 		left = _mix(on_gun, mag, smoothstep(0.03, 0.14, t))
 		var belt := _hand(Vector3(-0.255, 0.968, -0.18), Vector3(-0.8, 0, 1), Vector3(0.16, -0.6, -0.8), Vector3(0.1, 0.8, -0.6))
-		left = _mix(left, belt, smoothstep(0.26, 0.37, t) - smoothstep(0.40, 0.53, t))
+		left = _mix(left, belt, smoothstep(0.24, 0.325, t) - smoothstep(0.375, 0.475, t))
 	else:
 		# Clear the near side of the frame before the fingers hook over it.
-		var reach := smoothstep(0.65, Joints.RACK_START, t)
-		var off := smoothstep(Joints.RACK_RELEASE, 0.96, t)
+		var reach := smoothstep(0.635, Joints.RACK_START - 0.015, t)
+		var off := smoothstep(0.86, 0.975, t)
 		var catch := Vector3(-0.067, 0.14, -0.183) if rifle else Vector3(-0.078, 0.115, -0.038)
 		catch.z += profile.travel * draw + 0.036 * smoothstep(Joints.RACK_RELEASE, 0.89, t)
 		var over := _hand(wrist + gun * catch, Vector3(-1, -0.35, 0.2), gun * Vector3(1, -0.08, -0.51), gun * Vector3.BACK)
 		left = _mix(_mix(mag, over, reach), on_gun, off)
-		var around := smoothstep(Joints.MAGAZINE_IN, 0.66, t) - smoothstep(0.69, Joints.RACK_START, t)
+		var around := smoothstep(0.625, 0.665, t) - smoothstep(0.67, Joints.RACK_START - 0.015, t)
 		left.at += gun * Vector3(-0.122, 0.009, 0.028) * (around + sin(PI * off))
 	var chest := _turn(-7.0, -20.0 if rifle else -9.0)
 	pose.chest_turn = pose.chest_turn.slerp(chest, lift - extend)

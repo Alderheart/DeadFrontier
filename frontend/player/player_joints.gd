@@ -37,13 +37,13 @@ const SWING_ELBOW := Vector3(0.5, -1.0, 0.2)
 ## pull, and when the new one is all the way in. make_characters.gd times the hands by
 ## these.
 const MAGAZINE_TAKEN := 0.15
-const MAGAZINE_IN := 0.62
+const MAGAZINE_IN := 0.60
 ## Seconds of a reload, as a share of it, that the magazine takes to pass between the gun
 ## and the hand. The two are in the same place then, or nearly for a small pistol.
 const MAGAZINE_PASSES := 0.03
 ## The support hand takes hold, pulls back and lets go of the slide or bolt.
-const RACK_START := 0.755
-const RACK_RELEASE := 0.84
+const RACK_START := 0.74
+const RACK_RELEASE := 25.0 / 30.0
 ## Where the magazine of each kind of gun is in the left hand, seen from where it would be
 ## in the right one, which holds the gun. The hand is as far from the gun the other way
 ## when it takes the magazine.
