@@ -4,6 +4,10 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: The minimap turns as a finished picture
+
+Mark wanted the way the player looks at the top. Drawing the map anew at each angle would keep its pixels upright, but every edge would crawl whenever the player looks around, which in first person is always. So the map is still drawn with north up, in whole pixels, and only the finished picture is turned. The price is that its pixels stand at a slant.
+
 ## 2026-12-24: The admin site draws the models itself, from what each build writes
 
 Mark wanted every decoration and world object in one place, with a way to make versions of each. Pictures, as for the zombies, cannot show a color or shape somebody just picked, and get out of date. Running the game itself in the page would look exactly right, but it is a download of many megabytes and cannot fill a page with small pictures. So each build writes the meshes out, and a small WebGL viewer without packages draws them with copies of the game's shaders. Those copies are the price: a change to how a shader colors things has to be made in both.

@@ -4952,6 +4952,19 @@ func test_first_person() -> void:
 	player.look = Vector2.ZERO
 	await frames(20)
 	check(zombie.met, "but one in plain view is")
+	check(Minimap.shows(zombie), "and the minimap marks it")
+	player.look = Vector2(PI, 0)
+	await frames(20)
+	check(Minimap.shows(zombie), "even behind the player's back")
+	player.global_position = Vector3(-6, 0, -10)
+	await frames(20)
+	check(zombie.met and not Minimap.shows(zombie), "but not through a wall")
+	var minimap: Minimap = game.hud.get_node("Minimap")
+	player.look = Vector2(PI / 2.0, 0)
+	await frames(3)
+	await process_frame
+	var ahead: Vector2 = minimap._from_middle(minimap._on_map(player) + Vector2.LEFT)
+	check(ahead.normalized().distance_to(Vector2.UP) < 0.01, "looking west, west is at the top of the minimap (%s)" % ahead)
 
 	player.global_position = Vector3.ZERO
 	await see_first_person(game, false)
