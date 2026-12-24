@@ -65,8 +65,6 @@ const RAISED := {
 	"gun": Vector3(0.09, 0.15, -0.02), "rifle": Vector3(0.05, 0.08, -0.02),
 	"melee": Vector3(0.02, 0.36, -0.16), "empty": Vector3.ZERO,
 }
-## The same during a swing, whose arm would pass right before the eyes if it were as high.
-const RAISED_SWINGING := Vector3(0.12, 0.08, -0.3)
 const ARM_BONES := ["upper_arm_R", "forearm_R", "hand_R", "upper_arm_L", "forearm_L", "hand_L"]
 ## The dying animation takes this long. In between these times it falls from the
 ## knees to the ground.
@@ -322,10 +320,9 @@ func _process(delta: float) -> void:
 			_tree.set("parameters/arms_%s/blend_position" % grip, way.length() + running)
 		raised = raised.lerp(RAISED[grip], _grips[grip])
 		with_left = lerpf(with_left, float(grip == "rifle"), _grips[grip])
-	if _swing >= 0.0:
-		raised = raised.lerp(RAISED_SWINGING, smoothstep(0.0, SWING_IN, _swing) * (1.0 - smoothstep(2.0 + SWING_OUT, 3.0, _swing)))
 	_joints.raised_right = raised
 	_joints.raised_left = raised * with_left
+	_joints.tucked = _grips.melee
 	# A gun carried at the chest drifts about slowly, out of step with the legs.
 	_joints.drift = running * (1.0 - _aim) * float(_grip in ["gun", "rifle"])
 	_show_stagger(delta)
@@ -367,10 +364,12 @@ func _show_swing() -> void:
 	_trail.striking = _swing > 1.0 and _swing < 2.0
 	if _swing < 0.0:
 		_tree.set("parameters/swing/blend_amount", 0.0)
+		_joints.swinging = 0.0
 		return
 	var point := lerpf(_swing_before, _swing, Engine.get_physics_interpolation_fraction())
 	_tree.set("parameters/swing_seek/seek_request", point)
-	_tree.set("parameters/swing/blend_amount", smoothstep(0.0, SWING_IN, point) * (1.0 - smoothstep(2.0 + SWING_OUT, 3.0, point)))
+	_joints.swinging = smoothstep(0.0, SWING_IN, point) * (1.0 - smoothstep(2.0 + SWING_OUT, 3.0, point))
+	_tree.set("parameters/swing/blend_amount", _joints.swinging)
 
 
 ## Shows an item in the player's hand, and holds the arms to suit it. Null is

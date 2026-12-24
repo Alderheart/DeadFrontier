@@ -37,6 +37,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The sun moves with the time of day, and every shadow turns with it.** Around sunrise and sunset the whole picture gets a soft orange filter. There is only daytime for now; Mark wants to do night later.
 - **Walls never move or drop to show what is behind them.** When the player is behind a wall that runs across the screen, the camera tilts to look more straight down instead.
 - **There is a first-person mode, just for fun.** The view from above stays the usual one, and the one things are designed for.
+- **In first person the player's shoulder never shows** when a melee weapon is used. The swing seen from above stays as it is.
 - **The camera keeps still for walls that run up and down the screen, and for doorways.** Mark found it disorienting there.
 
 ## Map
