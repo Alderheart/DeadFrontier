@@ -23,6 +23,7 @@ const MOST_WHEEL := 0.65
 const WHEEL_SPEED := 4.0
 ## The tires hold this much, in m/s², so a fast car turns less tightly.
 const GRIP := 21.0
+const STICK_CURVE := 1.5
 
 var top: float
 var pull: float
@@ -62,7 +63,24 @@ func most_wheel() -> float:
 	return minf(MOST_WHEEL, atan(WHEELBASE * GRIP / maxf(speed * speed, 0.01)))
 
 
-## The pedals and the wheel for a thumb that points where the car should go, as [gas,
+## The pedals and the wheel for the thumb of someone who sees the road ahead, as [gas,
+## steer]. The stick is as on the screen, so up is ahead. The further it is pushed, the
+## faster; pulling it down brakes and then goes back, and `brake` does so at once.
+func by_stick(stick: Vector2, brake: bool) -> Array[float]:
+	# Small pushes to the side turn little, so that a thumb can keep to a lane.
+	var steer := -signf(stick.x) * pow(absf(stick.x), STICK_CURVE)
+	if brake:
+		return [-1.0, steer]
+	if stick.y > absf(stick.x) * 0.6:
+		return [-stick.length(), steer]
+	if stick == Vector2.ZERO:
+		return [0.0, 0.0]
+	# Slower with a thumb out to the side.
+	var wanted := top * stick.length() * lerpf(1.0, 0.45, absf(stick.x))
+	return [clampf((wanted - speed) / 1.5, -0.5 if speed > 0.0 else 0.0, 1.0), steer]
+
+
+## The same for a thumb that points where the car should go, as [gas,
 ## steer]. `off` is how far that is to the left of the car's nose, in radians, and `push`
 ## how far the stick is pushed, from 0 to 1: the further, the faster. With `back`, the car
 ## brakes, and then its tail goes where the thumb points.

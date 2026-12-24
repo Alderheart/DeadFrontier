@@ -120,7 +120,9 @@ To try it on one computer: `frontend/tools/export_web.sh`, then run the backend 
 - **Cars:** `Cars.places()` collects a tile's candidates when it is read, and `WorldMap.cars_in(chunk)` keeps those with room once the tiles around are in. A car lies wholly on its street, so nothing beside the road has to make room for it.
 - **No network:** the game falls back to a small walled yard with one house, from `offline_house.txt`. Most tests run there.
 
-### The camera: `camera_rig.gd`
+### The camera from above: `camera_rig.gd`
+
+Players never get it any more: for them the same rig sits at their eyes, see below.
 
 It follows the player and looks north. Each frame it asks `Town.sight_angle()` how steeply it must look down to see the player over the walls to the south, and eases there, between `USUAL_TILT` and `MOST_TILT` (`LOW_WALL_TILT` for a wall one floor high). Only walls within 45 degrees of running across the screen count. Doorways are gaps, although the piece above a door covers the player for a step. The one exception is a building of more than one floor seen from outside: beside a wall that runs up and down the screen, the camera tilts just enough to show head and shoulders, if they would be hidden. Other things do not count: tree crowns, cars and street objects thin out in their shaders.
 
@@ -128,12 +130,14 @@ So the camera's angle can change at any moment. Work from the camera as it is, a
 
 ### First person: `first_person.gd`
 
-`FirstPerson` decides when the game is seen through the player's eyes, and sets `first_person` on everything that then works differently: `CameraRig`, `Player`, `PlayerModel`, `Town` and `TouchControls`. It also brings the sky and the haze, which hides where the built streets end. Everything is made for the view from above, so check a new thing in first person too:
+`FirstPerson` decides when the game is seen through the player's eyes, and sets `first_person` on everything that then works differently: `CameraRig`, `Player`, `PlayerModel`, `Town` and `TouchControls`. It also brings the sky and the haze, which hides where the built streets end. This is how the game is played. The view from above is still in the code, behind `FirstPerson.wanted`, until Mark says it can go, and most tests turn it on. Much was made for that view, so look at what you change from eye level:
 
 - **Buildings** stay whole: only `building_darkness.gdshader` and the furniture still follow the building the player is in. Each chunk has ceilings, which are hidden from above. A shader that fades something with `active_building`, or thins it out over the player, needs a way to stop (`Town.first_person`).
 - **Hiding zombies** is up to the walls, so `Town.shows()` is always true. A zombie is met only once nothing is between it and the camera.
 - **The way the player looks** is `Player.look`, not the camera or the mouse. Thumbs and the mouse both change it through `turn_head()`. Shots start at the eyes instead of the chest; the game server knows nothing of it, and checks them as always.
-- **The arms** are those of the usual model. `PlayerJoints` turns the upper body around the eyes and keeps the head behind them, and `PlayerModel.RAISED` lifts the arms into view for each way of holding something. With a melee weapon in hand, `PlayerJoints` keeps the right shoulder behind the camera and bends the arm to reach the hand from there, also during a swing.
+- **The arms** are those of the usual model. `PlayerJoints` turns the upper body around the eyes and keeps the head behind them, and `PlayerModel.RAISED` lifts the arms into view for each way of holding something. With a melee weapon in hand, `PlayerJoints` keeps the right shoulder behind the camera and bends the arm to reach the hand from there. During a swing the hand follows a path of `EyeSwing`, which has one for each kind of weapon, and not the clip, which is for friends who see it from outside.
+- **In a car** the camera is at the driver's eyes in `Cockpit`, the inside of the car, which only the car seen from within has. `car.gdshader` leaves out the glass then, which it knows by its colors in `make_cars.gd`. `Player.look` is from straight ahead there, and eases back to it when nobody looks around.
+- **Watching a friend** goes through their eyes (`OtherPlayer.first_person`). How far up they look is not sent, so the view stays level.
 - **The mouse** is caught by a click, as browsers demand, and let go by Escape or a menu.
 
 ### Time of day: `day_clock.gd` and `daylight.gd`
@@ -159,7 +163,7 @@ What is seen of a shot is only for show: `MuzzleFlash` on the gun and a `BulletT
 
 **Melee:** a `MeleeWeapon` in hand turns the same press into a swing. `player.gd` runs it through winding up, striking and recovering (`Swing`); partway into the strike, `strike()` hits the zombies in front all at once and everything about the swing pauses for a moment. How long each part takes, the reach, the energy and what it does to a zombie are all worked out in `melee_weapon.gd` from its power, length, weight, speed and damage type. A hit that does not kill calls `Zombie.stagger()`, which overrides whatever state the zombie is in until it ends. A hit is also heard, like a shot, within the weapon's `hearing_range`. `SwingTrail` draws the streak, only for show.
 
-`touch_controls.gd` sets `touch_mode`, the sticks and the taps on the player. It has several styles, listed in `STYLES`; the settings show a button for each, and the choice is kept on the device. A style also says where on screen the player is drawn (`CameraRig.place_player()`; `Camera3D.project_ray_normal()` ignores this, so use `Player._under_screen()` to find what is under a finger) and where the sprint and reload buttons go. Both are a `TouchButton`; extend it for another round button. In touch mode the "shoot" action is ignored, because Godot also turns taps into clicks.
+`touch_controls.gd` sets `touch_mode`, the sticks and the taps on the player. In first person a finger on the right looks around (`FirstPerson.look_speed` is the slider in the settings) and a button fires. The styles in `STYLES` are for the view from above, and nothing on the screen picks them any more. A style also says where on screen the player is drawn (`CameraRig.place_player()`; `Camera3D.project_ray_normal()` ignores this, so use `Player._under_screen()` to find what is under a finger) and where the sprint and reload buttons go. Both are a `TouchButton`; extend it for another round button. In touch mode the "shoot" action is ignored, because Godot also turns taps into clicks.
 
 Anything that can be carried is an `Item`: a `.tres` file in one of `Item.FOLDERS`. `Gun` and `MeleeWeapon` extend it. The player carries copies, kept in `Player.belongings` (`Belongings`), which has all the rules about what may go where. It has nine slots (`Player.items`): two for weapons and two hands, which are the hotbar, and one for each kind of `Gear`. Worn gear has `pockets`, grids of cells that do not connect, and each piece keeps its own `contents`, also when taken off. Things take several cells (`Item.bag_size()`, for guns by type in `Gun.BAG_SIZES`) and can be `turned`. `Hotbar` picks which slot is in hand (`Player.hold()`), and `Inventory` only draws, follows fingers and asks `Belongings`. `Player.held` is that item or null, while `Player.gun` stays the last gun held, so check `holding_gun` before firing. Each carried gun keeps its own `ammo`. The admin menu lists every item by looking in the folders, and `Hotbar.give()` hands it over. A new run, or going to another place, starts with `Player.gun`, `Player.melee` and `Player.OUTFIT`. `Player._new_item()` makes every copy, and gives gear its color (`Gear.dye_it()`, kept in `Item.tint`). `Belongings.outfit()` lists what is worn with its color, for the player's model, and `Belongings.protection()` is what `Player.take_damage()` takes off.
 
@@ -259,13 +263,13 @@ Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/REA
 
 ### Working cars: `vehicles/`
 
-`Vehicles` holds the cars that work, finds the one the player is beside, and tells `ActionButtons` what can be done: pick the lock, get in, start, get out. It also turns the controls into pedals and steering, and points the camera. A `Vehicle` is one car: it moves, stops at walls and finds the zombies it runs into. `VehicleState` holds what it allows and `CarDrive` how it speeds up and turns, both without a world, screen or controls.
+`Vehicles` holds the cars that work, finds the one the player is beside, and tells `ActionButtons` what can be done: pick the lock, get in, start, get out. It also turns the controls into pedals and steering (`CarDrive.by_stick()` for a thumb; `toward()` is for the view from above), and points the camera from above. A `Vehicle` is one car: it moves, stops at walls and finds the zombies it runs into. `VehicleState` holds what it allows and `CarDrive` how it speeds up and turns, both without a world, screen or controls.
 
 - **With a game server,** `ServerVehicles` has the cars. The phone asks for everything with `GameLink.ask_car()`, and the server tells everyone how a car is now with one message, `CAR`. Only the driver's phone moves a car. It sends where its driver sits, as the player's own place with `Pose.SEATED`, and the server and the other phones work out the car from that. Without a server, `Vehicles` does it all.
 - **Being seated** is one value, `Player.seated`, and `Player.driving` says that the engine runs too. Ask `Player.is_occupied()` before letting the player do anything with their hands or feet.
 - **Running over** a zombie follows the rule for shots: the driver's phone says who was hit, and the server checks it. A zombie that is sure to die falls on that phone at once.
 - **A car that stands** goes through `Town.park()`, which keeps it in `WorldMap.parked` for the run and bakes the navmeshes around it again, so that zombies walk round it. `Town.unpark()` undoes that when it is started. Each takes some milliseconds, so never call them while it drives.
-- **A new kind of car** needs a clean model, an entry in `Vehicle.KINDS`, `CarDrive.KINDS` and `Cars.SOLIDS`.
+- **A new kind of car** needs a clean model, an entry in `Vehicle.KINDS`, `Cockpit.CABINS`, `CarDrive.KINDS` and `Cars.SOLIDS`.
 - **Something else to do with a thing close by** gets an entry in `ActionButtons.ACTIONS`.
 
 ## Backend
