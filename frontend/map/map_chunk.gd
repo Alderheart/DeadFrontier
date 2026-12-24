@@ -18,7 +18,7 @@ const WATER_LAYER := 16
 ## bullets. Zombies cannot see through blinds.
 const PANE_LAYER := 0b1_0000_0000
 const BLINDS_LAYER := 0b10_0000_0000
-const AGENT_RADIUS := 0.66
+const AGENT_RADIUS := 0.54
 ## The navmesh is baked a little past the chunk's edges, then cut back to them,
 ## so neighbouring navmeshes meet edge to edge.
 const NAV_BORDER := 1.0
@@ -1059,13 +1059,13 @@ const MINIMAP_CRATE := Color(0.55, 0.42, 0.28)
 const MINIMAP_CAR := Color(0.17, 0.18, 0.21)
 const MINIMAP_TREE := Color(0.27, 0.50, 0.20, 0.6)
 ## Smaller trees are drawn this big, or they would be lone pixels.
-const MINIMAP_TREE_RADIUS := 3.4
+const MINIMAP_TREE_RADIUS := 2.2
 ## Stands out from every building color. Not orange, which at this size looks
 ## like the red of a chasing zombie.
 const MINIMAP_DOOR := Color(0.58, 0.16, 0.95)
 ## Drawn bigger than life, so that a door always covers a few of the minimap's pixels.
-const MINIMAP_DOOR_LENGTH := 6.0
-const MINIMAP_DOOR_THICKNESS := 4.0
+const MINIMAP_DOOR_LENGTH := 3.8
+const MINIMAP_DOOR_THICKNESS := 2.6
 ## Buildings on the minimap are tinted by use, where Overture knows it.
 const MINIMAP_USES := {
 	"house": Color(0.82, 0.78, 0.70), "residential": Color(0.82, 0.78, 0.70),

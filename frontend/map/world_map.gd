@@ -11,14 +11,14 @@ const ZOOM := 14
 ## Real places are drawn this many times bigger than life, so buildings and
 ## streets look roomy next to the player. Sizes below are real meters unless
 ## they say otherwise.
-const SCALE := 2.2
+const SCALE := 1.4
 const CHUNK_SIZE := 64.0
 ## Tiles this far around a chunk must be read before it is built, so buildings
 ## crossing into it and the roads their doors face are known.
 const CHUNK_MARGIN := 44.0
-const DOOR_WIDTH := 2.1
+const DOOR_WIDTH := 1.35
 ## Shorter walls cannot hold a doorway.
-const MIN_DOOR_WALL := 3.0
+const MIN_DOOR_WALL := 1.9
 ## Bigger buildings get a second door.
 const SECOND_DOOR_AREA := 250.0
 ## Sheds and kiosks smaller than this are left out.
@@ -29,7 +29,7 @@ const TRACED_REACH := 60.0
 const SIMPLIFY := 0.35
 ## How far from a building a door looks for a road to face. Farther ones count
 ## as this far.
-const ROAD_SEARCH := 66.0
+const ROAD_SEARCH := 42.0
 const ROAD_WIDTHS := {
 	"motorway": 14.0, "trunk": 12.0, "primary": 10.0, "secondary": 9.0, "tertiary": 8.0,
 	"minor": 7.0, "service": 4.5, "track": 3.0, "path": 1.8, "raceway": 8.0, "busway": 7.0,
@@ -54,7 +54,7 @@ const PATH_END_REACH := 6.0
 const BACK_DOOR_AREA := 40.0
 ## Buildings this big get a wide front entrance. Real square meters.
 const BIG_ENTRANCE_AREA := 600.0
-const WIDE_DOOR := 3.4
+const WIDE_DOOR := 2.4
 const CREDIT := "© OpenStreetMap contributors, OpenFreeMap, Overture Maps Foundation"
 const LAYERS := ["building", "transportation", "landcover", "landuse", "park", "water", "waterway"]
 ## Outdoor ground drawn from the map. Water stops people walking (bridges and
@@ -76,7 +76,7 @@ const STREET_TREE_CHANCE := 0.715
 const STREET_TREE_GAP := 6.0
 ## Where trees are mapped one by one, no street trees are made up this close to
 ## one. World units.
-const MAPPED_TREE_REACH := 32.0
+const MAPPED_TREE_REACH := 20.0
 ## Tree canopy from the map (the share of ground under trees, see canopy_at)
 ## only ever adds to those chances: an area up to CANOPY_TYPICAL keeps them, and
 ## a leafier one gets more, up to CANOPY_HIGHEST times them at CANOPY_FULL.

@@ -30,8 +30,8 @@ const CITY_AROUND := WorldMap.CHUNK_MARGIN # further away may not be read yet
 const CITY_BUILDINGS := 2
 ## Real square meters. Smaller ones are sheds and kiosks.
 const CITY_AREA := 60.0
-const SIDEWALK_REACH := 4.0
-const DOOR_GAP := 4.0
+const SIDEWALK_REACH := 2.6
+const DOOR_GAP := 2.8
 ## Made-up ones keep this far from each other, and a bench from a mapped one.
 const APART := 9.0
 const BENCHES_APART := 40.0
