@@ -41,7 +41,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Trees vary in kind, height and size, and each grows its own way from its seed.
 - **Small tufts of grass, bushes and a few flowers grow on open ground.** Flowers stay sparing.
 - The grass has many different ground tiles, so that lawns do not all look alike.
-- **The sun moves with the time of day, and every shadow turns with it.** Around sunrise and sunset the whole picture gets a soft orange filter. There is only daytime for now; Mark wants to do night later.
+- **The sun moves with the time of day, and every shadow turns with it.** Around sunrise and sunset the whole picture gets a soft orange filter. Night follows day. The time can be changed in the game.
 - **The game is played in first person, and only that.** It began as a joke of a mode in a game seen from above, and Mark liked it so much that he moved the whole game to it. Design and judge everything from eye level. Rules here that speak of the view from above are older.
 - **Walls never move or drop to show what is behind them.**
 - **The player's shoulders never show**, whether swinging, reloading or just holding something, and a melee weapon stays on the screen for the whole swing.

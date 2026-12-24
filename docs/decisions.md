@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: One light is both the sun and the moon
+
+A second light with shadows would double the cost of shadows on a phone, also while it is faint. So the same light goes out at sunset and comes back in the east as the moon. The sky and the haze carry the rest of the night.
+
+Nobody can switch on a lamp yet, so nights are a dark blue in which streets and rooms can still be made out, and not black. They pass twice as fast as days, in 12 minutes, and a game always begins by day. Mark has not ruled on these three.
+
 ## 2026-12-24: Places shrank to fit the people in them
 
 Places were drawn at 2.2 times life size, and people and furniture at about 1.2. From above that gave room to see and aim. At eye level a bedroom had the floor of a small hall, with a normal bed lost in it. Mark asked for about one scale for everything.

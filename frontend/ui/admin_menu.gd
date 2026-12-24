@@ -16,6 +16,9 @@ signal interaction_picked(make: Callable)
 ## `kind` is one of Vehicle.KINDS.
 signal vehicle_picked(kind: String)
 
+## Times of day with a button of their own.
+const HOURS := { "Sunrise": 6.5, "Noon": 12.0, "Sunset": 17.5, "Midnight": 0.0 }
+
 ## Survives restarts and teleports.
 static var invincible := false
 ## The category shown last, which survives them too.
@@ -35,6 +38,8 @@ var vehicle_buttons := {}
 var item_buttons := {}
 ## Category -> the button that shows it.
 var category_buttons := {}
+## One of HOURS -> its button.
+var hour_buttons := {}
 
 ## How tall the pictures of items can be. Enough for every weapon at its real size.
 const PICTURE_HEIGHT := 48.0
@@ -227,14 +232,26 @@ func _add_world(page: VBoxContainer) -> void:
 	_hour_label = heading("Time of day")
 	page.add_child(_hour_label)
 	_hour = HSlider.new()
-	_hour.min_value = DayClock.SUNRISE
-	_hour.max_value = DayClock.SUNSET
+	_hour.max_value = 23.75
 	_hour.step = 0.25
 	_hour.custom_minimum_size.y = 40
 	_hour.value_changed.connect(func(value: float) -> void:
-		hour_picked.emit(minf(value, DayClock.SUNSET - 0.01)) # sunset itself is the next sunrise
+		hour_picked.emit(value)
 		_show_time())
 	page.add_child(_hour)
+	var hours := GridContainer.new()
+	hours.columns = 2
+	hours.add_theme_constant_override("h_separation", 6)
+	hours.add_theme_constant_override("v_separation", 6)
+	page.add_child(hours)
+	for title: String in HOURS:
+		var pick := button(title)
+		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pick.pressed.connect(func() -> void:
+			hour_picked.emit(HOURS[title])
+			_show_time())
+		hours.add_child(pick)
+		hour_buttons[title] = pick
 	_info = heading("")
 	page.add_child(_info)
 
@@ -326,7 +343,7 @@ func _update_info() -> void:
 func _show_time() -> void:
 	_hour.editable = clock != null
 	if clock:
-		_hour_label.text = "Time of day, for you only: %s" % DayClock.words(clock.hour())
+		_hour_label.text = "Time for everyone: %s" % DayClock.words(clock.hour())
 		_hour.set_value_no_signal(clock.hour())
 
 

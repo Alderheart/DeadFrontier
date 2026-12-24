@@ -994,12 +994,20 @@ func test_day_clock() -> void:
 	var clock := DayClock.new(7)
 	check(is_equal_approx(clock.hour(), DayClock.new(7).hour()) and absf(DayClock.new(8).hour() - clock.hour()) > 0.01, "it comes from the game's seed")
 	clock.set_hour(9.0)
-	var ahead := wrapf(DayClock.new(7, DayClock.SECONDS_PER_HOUR).hour() - DayClock.new(7).hour(), 0.0, DayClock.SUNSET - DayClock.SUNRISE)
-	check(absf(ahead - 1.0) < 0.01, "someone who joins later sees the time it has become")
+	var ahead := DayClock.new(7, 60.0).hour() - DayClock.new(7).hour()
+	check(absf(ahead - 60.0 / DayClock.DAY_HOUR) < 0.01, "someone who joins later sees the time it has become")
+	check(range(50).all(func(i: int) -> bool: return DayClock.is_day(DayClock.new(i).hour())), "a game always begins by day")
 	OS.delay_msec(1200)
 	check(absf(clock.hour() - 9.01) < 0.005, "it goes on by itself")
-	clock.set_hour(DayClock.SUNSET + 0.5)
-	check(absf(clock.hour() - DayClock.SUNRISE - 0.5) < 0.01, "sunrise follows sunset")
+	for hour: float in [0.0, 5.9, 6.0, 12.0, 17.9, 18.0, 23.9]:
+		clock.set_hour(hour)
+		check(absf(wrapf(clock.hour() - hour, -12.0, 12.0)) < 0.01, "it can be set to %s" % DayClock.words(hour))
+	clock.set_hour(DayClock.SUNSET - 0.001)
+	clock._made -= 1000
+	check(clock.hour() > DayClock.SUNSET and not DayClock.is_day(clock.hour()), "night follows sunset")
+	clock._made -= int(DayClock.NIGHT * 1000.0)
+	check(DayClock.is_day(clock.hour()) and clock.hour() < DayClock.SUNRISE + 0.1, "and sunrise the night")
+	check(DayClock.is_hour(0.0) and not DayClock.is_hour(24.0) and not DayClock.is_hour(NAN) and not DayClock.is_hour("7"), "nonsense is no time")
 	check(DayClock.words(7.5) == "7:30" and DayClock.words(14.0) == "14:00", "it is written as a time")
 	var game := ServedGame.new()
 	var sent := '{"id":"2x4egf7mq7","seed":1,"lat":40.5,"lon":-80.5%s}'
@@ -1025,10 +1033,23 @@ func test_daylight() -> void:
 	daylight.set_hour(17.0)
 	check(sun.global_basis.z.y < noon * 0.7, "they are longer when the sun is low")
 	check(daylight._filter.visible and daylight._filter.color.a > 0.05 and daylight.layer < game.hud.layer, "towards sunset the picture turns orange, and the bars do not")
-	check(Daylight.sunlight(DayClock.SUNRISE) == 0.0 and Daylight.sunlight(DayClock.SUNSET) == 0.0, "the sun is out while it goes back to the east")
-	check(is_equal_approx(Daylight.glow(DayClock.SUNRISE), Daylight.glow(DayClock.SUNSET)), "and sunset passes into sunrise without a jump")
+	check(Daylight.strength(DayClock.SUNRISE) == 0.0 and Daylight.strength(DayClock.SUNSET) == 0.0, "the light is out while sun and moon change over")
+	var by_day := daylight.sky.ambient_light_energy
+	daylight.set_hour(0.0)
+	check(sun.visible and sun.light_energy > 0.1 and sun.light_energy < 0.5 and sun.global_basis.z.y > 0.5, "at midnight the moon stands high and shines faintly")
+	check(daylight.sky.ambient_light_energy < by_day * 0.6 and daylight.sky.fog_light_color.get_luminance() < 0.15, "and it is dark, the haze too")
+	check(not daylight._filter.visible and daylight.sky_material.get_shader_parameter("night") == 1.0, "with stars and nothing orange")
+	var jumps := 0
+	var last := 0.0
+	for i in 24 * 60:
+		var dark := Daylight.darkness(i / 60.0) + Daylight.glow(i / 60.0) + Daylight.strength(i / 60.0)
+		jumps += int(i > 0 and absf(dark - last) > 0.1)
+		last = dark
+	check(jumps == 0, "it never gets dark or light all at once")
 	game.admin._hour.value = 10.0
 	check(absf(game.clock.hour() - 10.0) < 0.01, "the admin menu can change the time")
+	game.admin.hour_buttons.Midnight.pressed.emit()
+	check(game.clock.hour() < 0.01 and game.admin._hour_label.text.contains("0:00"), "to midnight with one tap")
 	game.free()
 
 
@@ -7465,6 +7486,19 @@ func test_game_server() -> void:
 	theirs.pose.at = stood
 	theirs.body.global_position = stood
 
+	# The admin menu's time is everyone's.
+	check(absf(game.clock.hour() - server.clock.hour()) < 0.05, "both have the server's time")
+	game.admin.hour_buttons.Midnight.pressed.emit()
+	check(await wait_until(func() -> bool: friend.poll(); return server.clock.hour() < 0.1), "who changes the time changes it for the game")
+	friend.send(Wire.json(Wire.FromPhone.TIME, { "hour": 15.0 }))
+	check(await wait_until(func() -> bool: friend.poll(); return absf(game.clock.hour() - 15.0) < 0.1), "and for everyone in it")
+	friend.send(Wire.json(Wire.FromPhone.TIME, { "hour": "late" }))
+	friend.send(Wire.json(Wire.FromPhone.TIME, { "hour": 99 }))
+	for i in 20:
+		friend.poll()
+		await physics_frame
+	check(absf(server.clock.hour() - 15.0) < 0.1, "nonsense changes nothing")
+
 	# Leaving, and coming back with the same key.
 	say.call(stood, Wire.Pose.DEAD, 1)
 	check(await wait_until(func() -> bool: friend.poll(); return other._dead), "someone who dies falls")
@@ -7509,6 +7543,7 @@ func _new_online_game(server: GameServer) -> Node3D:
 		zombie.free()
 	GameLink._key = ""
 	game.link = GameLink.new()
+	game.link.time_told.connect(game.daylight.set_hour) # as main.gd does
 	game.add_child(game.link)
 	game.link.open_at("ws://127.0.0.1:%d" % server.port, game.player)
 	check(await game.link.join(5.0), "the phone gets in")

@@ -15,8 +15,8 @@ class_name Wire
 ## [{ "zombie", "at" }] }, by the car the player drives. START comes before the first
 ## MOVED of each connection: { "condition", "carries", "hand" }, how the player is, for a
 ## server that does not know. ACT: see ServerPlayer.act(). GIVE: { "id" }, an item from the
-## admin menu.
-enum FromPhone { HELLO, MOVED, LOOK, SHOT, BLOW, CLEAR, CAR, RAN_OVER, START, ACT, GIVE }
+## admin menu. TIME: { "hour" }, which is the admin menu's too.
+enum FromPhone { HELLO, MOVED, LOOK, SHOT, BLOW, CLEAR, CAR, RAN_OVER, START, ACT, GIVE, TIME }
 ## From the server. WELCOME: { "id", "risen", "friends", "at" }: where bodies that got up had been
 ## lying, whether anyone else is there, and where the player is to begin, if the server has a
 ## place for them. OTHERS: the time and everyone else's Pose.
@@ -32,7 +32,8 @@ enum FromPhone { HELLO, MOVED, LOOK, SHOT, BLOW, CLEAR, CAR, RAN_OVER, START, AC
 ## VehicleState.tell(), with the driver by their number.
 ## CONDITION: { "health", "energy", "thirst", "hunger", "tired" }, now and then. CARRIED:
 ## { "version", "carries", "reload" }, what the player really has. GIVEN: { "id", "place" }.
-enum FromServer { WELCOME, OTHERS, LOOKS, LEFT, PUT_BACK, ZOMBIE, ZOMBIES, GONE, DIED, RISEN, HURT, STAGGERED, SHOTS, BLOWS, WATCH, OVER, CAR, CONDITION, CARRIED, GIVEN }
+## TIME: { "hour" }, when someone changed it. WELCOME has the hour as well.
+enum FromServer { WELCOME, OTHERS, LOOKS, LEFT, PUT_BACK, ZOMBIE, ZOMBIES, GONE, DIED, RISEN, HURT, STAGGERED, SHOTS, BLOWS, WATCH, OVER, CAR, CONDITION, CARRIED, GIVEN, TIME }
 
 ## Times a second that phones and server tell each other who is where.
 const RATE := 20.0
