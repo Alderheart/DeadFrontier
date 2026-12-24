@@ -40,7 +40,7 @@ var _low := {}
 ## makes them.
 func make(street: StreetObjects, paths: Array[PackedVector2Array], driveways: Array[Dictionary], tile_rect: Rect2, budget: FrameBudget = null) -> void:
 	_street = street
-	_find_streets()
+	await _find_streets(budget)
 	for path in paths:
 		var from := path[0]
 		for i in range(1, path.size()):
@@ -56,6 +56,8 @@ func make(street: StreetObjects, paths: Array[PackedVector2Array], driveways: Ar
 	for driveway in driveways:
 		for n in _crossed(driveway.points[0], driveway.points[-1], 1.0):
 			_low.get_or_add(n, []).append(driveway.outline)
+		if budget:
+			await budget.check()
 	var raised: Array[PackedVector2Array] = []
 	var lowered: Array[PackedVector2Array] = []
 	var near_tile := tile_rect.grow(WIDTH)
@@ -66,21 +68,25 @@ func make(street: StreetObjects, paths: Array[PackedVector2Array], driveways: Ar
 		_edge_of(n, raised, lowered)
 		if budget:
 			await budget.check()
-	for line in _joined(lowered):
+	for line in await _joined(lowered, budget):
 		_add(line, LOWERED, LOWERED, tile_rect)
-	for line in _joined(raised):
+		if budget:
+			await budget.check()
+	for line in await _joined(raised, budget):
 		_add_raised(line, tile_rect)
 		if budget:
 			await budget.check()
 
 
 ## Notes which stretches of street are near each cell of the grid.
-func _find_streets() -> void:
+func _find_streets(budget: FrameBudget) -> void:
 	for piece in _street._pieces:
 		var road: Dictionary = _street._roads[piece[2]]
 		if LaneLines.KINDS.has(road.kind):
 			for cell in StreetObjects._cells(Rect2(piece[0], Vector2.ZERO).expand(piece[1]).grow(road.half + SidewalkMaker.WIDTH)):
 				_streets.get_or_add(cell, []).append(piece)
+		if budget:
+			await budget.check()
 
 
 ## Lowers the curbs that a stretch of path crosses.
@@ -171,10 +177,12 @@ func _cover_of(n: int) -> Array:
 
 ## Lines that meet end to end made into one, so that a curb goes on where the map
 ## cuts its street in two, and round the corner of a junction.
-static func _joined(lines: Array[PackedVector2Array]) -> Array[PackedVector2Array]:
+static func _joined(lines: Array[PackedVector2Array], budget: FrameBudget = null) -> Array[PackedVector2Array]:
 	var ends := {} # cell -> numbers of the lines that end in it
 	var chains: Array[PackedVector2Array] = []
 	for line in lines:
+		if budget:
+			await budget.check()
 		if LaneLines._length(line) < 0.1:
 			continue
 		# Until nothing more meets it.

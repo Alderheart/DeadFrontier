@@ -23,6 +23,9 @@ const AGENT_RADIUS := 0.66
 ## so neighbouring navmeshes meet edge to edge.
 const NAV_BORDER := 1.0
 const NAV_CELL := 0.05
+## A chunk's navmesh is baked in this many parts along each side, one at a time, since
+## the whole at once would hold up the game.
+const NAV_PARTS := 2
 ## How often to try a bake, and how much further from walls each new try keeps.
 const NAV_TRIES := 6
 const NAV_NUDGE := 0.01
@@ -37,6 +40,8 @@ const RAIL_COLOR := Color("9a7a55")
 const CEILING_COLOR := Color(0.72, 0.7, 0.66)
 ## The name and group of a chunk's ceilings, which Town shows only in first person.
 const CEILINGS := "Ceilings"
+
+static var _painted: StandardMaterial3D
 
 var chunk: Vector2i
 var nav_region := RID()
@@ -53,6 +58,8 @@ var bushes := PackedVector2Array()
 
 
 var _jobs: Array[Callable] = []
+## The parts of the navmesh made so far: Vector2i(column, row) -> NavigationPolygon.
+var _nav_parts := {}
 var _walls := MeshBuilder.new()
 var _windows := MeshBuilder.new()
 var _glass := MeshBuilder.new()
@@ -79,7 +86,9 @@ func start(world: WorldMap, at: Vector2i, materials: Dictionary, nav_maps: Array
 		if world.owners[id] == chunk:
 			_jobs.append(_add_building.bind(world, id))
 	_jobs.append(_finish_buildings.bind(materials))
-	_jobs.append(_add_navigation.bind(world, nav_maps[0]))
+	for part in _nav_places():
+		_jobs.append(_bake_part.bind(world, part))
+	_jobs.append(_add_navigation.bind(nav_maps[0]))
 	_jobs.append(_add_upper_navigation.bind(world, nav_maps))
 	_jobs.append(_add_minimap.bind(world))
 
@@ -296,17 +305,12 @@ func _add_furniture(world: WorldMap, id: int, level: int) -> void:
 		_furniture_body.add_child(shape)
 
 
+## Each mesh is a job of its own, as they are big.
 func _finish_buildings(materials: Dictionary) -> void:
-	_add_mesh("Walls", _walls.commit(), materials.walls, true)
-	_add_mesh("Windows", _windows.commit(), materials.windows, false)
-	_add_mesh("Glass", _glass.commit(), materials.glass, false)
-	_add_mesh("Roofs", _roofs.commit(), materials.roofs, true)
-	_add_mesh("Floors", _floors.commit(), materials.floors, false)
-	_add_mesh("Darkness", _darkness.commit(), materials.darkness, false)
-	var ceilings := _add_mesh(CEILINGS, _ceilings.commit(), materials.floors, false)
-	if ceilings:
-		ceilings.add_to_group(CEILINGS)
-		ceilings.hide()
+	for part: Array in [["Walls", _walls, materials.walls, true], ["Windows", _windows, materials.windows, false], ["Glass", _glass, materials.glass, false],
+			["Roofs", _roofs, materials.roofs, true], ["Floors", _floors, materials.floors, false],
+			["Darkness", _darkness, materials.darkness, false], [CEILINGS, _ceilings, materials.floors, false]]:
+		_jobs.push_front(_finish_mesh.bindv(part))
 	_walls = null
 	_windows = null
 	_glass = null
@@ -314,6 +318,13 @@ func _finish_buildings(materials: Dictionary) -> void:
 	_ceilings = null
 	_floors = null
 	_darkness = null
+
+
+func _finish_mesh(called: String, builder: MeshBuilder, material: Material, shadows: bool) -> void:
+	var made := _add_mesh(called, builder.commit(), material, shadows)
+	if made and called == CEILINGS:
+		made.add_to_group(CEILINGS)
+		made.hide()
 
 
 func _add_body(body_name: String, layer: int) -> StaticBody3D:
@@ -721,9 +732,7 @@ func _add_fences(world: WorldMap) -> void:
 			shape.position = Vector3(centre.x, height / 2.0, centre.y)
 			shape.rotation.y = -(b - a).angle()
 			body.add_child(shape)
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	_add_mesh("Fences", boxes.commit(), material, true)
+	_add_mesh("Fences", boxes.commit(), painted(), true)
 
 
 static func _add_strip(builder: MeshBuilder, points: PackedVector2Array, half_width: float, height: float) -> void:
@@ -756,13 +765,29 @@ func _add_crates(world: WorldMap) -> void:
 		shape.shape = box
 		shape.position = Vector3(middle.x, height / 2.0, middle.y)
 		body.add_child(shape)
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	_add_mesh("Crates", boxes.commit(), material, true)
+	_add_mesh("Crates", boxes.commit(), painted(), true)
 
 
-func _add_navigation(world: WorldMap, nav_map: RID) -> void:
-	var rect := WorldMap.chunk_rect(chunk)
+## The material of plain boxes, which bring their own colors.
+static func painted() -> StandardMaterial3D:
+	if not _painted:
+		_painted = StandardMaterial3D.new()
+		_painted.vertex_color_use_as_albedo = true
+	return _painted
+
+
+static func _nav_places() -> Array[Vector2i]:
+	var places: Array[Vector2i] = []
+	for x in NAV_PARTS:
+		for y in NAV_PARTS:
+			places.append(Vector2i(x, y))
+	return places
+
+
+## Bakes one part of the ground's navmesh, for _add_navigation() to put together.
+func _bake_part(world: WorldMap, part: Vector2i) -> void:
+	var size := WorldMap.CHUNK_SIZE / NAV_PARTS
+	var rect := Rect2(WorldMap.chunk_rect(chunk).position + Vector2(part) * size, Vector2.ONE * size)
 	# The bake leaves out a border inside its rectangle, so grow it by that much.
 	var bake_rect := rect.grow(NAV_BORDER)
 	var area := bake_rect.grow(AGENT_RADIUS * 2.0).intersection(world.limits)
@@ -800,9 +825,35 @@ func _add_navigation(world: WorldMap, nav_map: RID) -> void:
 	polygon.border_size = NAV_BORDER
 	_bake(polygon, source)
 	_line_up_edges(polygon, rect, world)
-	nav_polygon = polygon
+	_nav_parts[part] = polygon
+
+
+## Puts the parts of the ground's navmesh together and hands it to the zombies.
+func _add_navigation(nav_map: RID) -> void:
+	if _nav_parts.is_empty():
+		return
+	var start := WorldMap.chunk_rect(chunk).position
+	for part: Vector2i in _nav_parts:
+		for axis in 2:
+			var next := part + (Vector2i.RIGHT if axis == 0 else Vector2i.DOWN)
+			if _nav_parts.has(next):
+				_match_sides(_nav_parts[part], _nav_parts[next], axis, start[axis] + next[axis] * WorldMap.CHUNK_SIZE / NAV_PARTS)
+	# Points that two parts share are in it twice. The navigation server goes by where
+	# they are, so it joins them all the same.
+	var vertices := PackedVector2Array()
+	nav_polygon = NavigationPolygon.new()
+	for polygon: NavigationPolygon in _nav_parts.values():
+		var from := vertices.size()
+		vertices.append_array(polygon.get_vertices())
+		for i in polygon.get_polygon_count():
+			var corners := polygon.get_polygon(i)
+			for k in corners.size():
+				corners[k] += from
+			nav_polygon.add_polygon(corners)
+	nav_polygon.vertices = vertices
+	_nav_parts.clear()
 	nav_region = NavigationServer2D.region_create()
-	NavigationServer2D.region_set_navigation_polygon(nav_region, polygon)
+	NavigationServer2D.region_set_navigation_polygon(nav_region, nav_polygon)
 	NavigationServer2D.region_set_map(nav_region, nav_map)
 
 
@@ -812,7 +863,9 @@ func bake_again(world: WorldMap, nav_map: RID) -> void:
 	if nav_region.is_valid():
 		NavigationServer2D.free_rid(nav_region)
 		nav_region = RID()
-	_add_navigation(world, nav_map)
+	for part in _nav_places():
+		_bake_part(world, part)
+	_add_navigation(nav_map)
 
 
 ## How far outside a chunk something can stand and still be in the way of its navmesh.
@@ -926,31 +979,39 @@ static func _line_up_edges(polygon: NavigationPolygon, rect: Rect2, world: World
 ## runs along `line` on `axis`. A wall that only just reaches it can leave a point in
 ## one navmesh that the other lacks, and edges that differ are closed to zombies.
 static func join(a: MapChunk, b: MapChunk, axis: int, line: float) -> void:
-	var in_a := a._points_on(axis, line)
-	var in_b := b._points_on(axis, line)
-	a._split_edges(axis, line, in_b)
-	b._split_edges(axis, line, in_a)
+	if a.nav_polygon == null or b.nav_polygon == null:
+		return
+	var changed := _match_sides(a.nav_polygon, b.nav_polygon, axis, line)
+	for i in 2:
+		if changed[i]:
+			var one: MapChunk = [a, b][i]
+			NavigationServer2D.region_set_navigation_polygon(one.nav_region, one.nav_polygon)
 
 
-## The places along one side where this chunk's navmesh has points.
-func _points_on(axis: int, line: float) -> PackedFloat32Array:
+## Does what join() does to two navmeshes, and says of each whether it changed.
+static func _match_sides(a: NavigationPolygon, b: NavigationPolygon, axis: int, line: float) -> Array[bool]:
+	var in_a := _points_on(a, axis, line)
+	var in_b := _points_on(b, axis, line)
+	return [_split_edges(a, axis, line, in_b), _split_edges(b, axis, line, in_a)]
+
+
+## The places along one side where a navmesh has points.
+static func _points_on(polygon: NavigationPolygon, axis: int, line: float) -> PackedFloat32Array:
 	var found := PackedFloat32Array()
-	if nav_polygon:
-		for v in nav_polygon.get_vertices():
-			if v[axis] == line and not found.has(v[1 - axis]):
-				found.append(v[1 - axis])
+	for v in polygon.get_vertices():
+		if v[axis] == line and not found.has(v[1 - axis]):
+			found.append(v[1 - axis])
 	return found
 
 
-## Adds the points in `at` that lie in the middle of this navmesh's edges on a side.
-func _split_edges(axis: int, line: float, at: PackedFloat32Array) -> void:
-	if nav_polygon == null:
-		return
-	var vertices := nav_polygon.get_vertices()
+## Adds the points in `at` that lie in the middle of a navmesh's edges on a side. True
+## if there were any.
+static func _split_edges(polygon: NavigationPolygon, axis: int, line: float, at: PackedFloat32Array) -> bool:
+	var vertices := polygon.get_vertices()
 	var polygons: Array[PackedInt32Array] = []
 	var changed := false
-	for i in nav_polygon.get_polygon_count():
-		var corners := nav_polygon.get_polygon(i)
+	for i in polygon.get_polygon_count():
+		var corners := polygon.get_polygon(i)
 		var made := PackedInt32Array()
 		for k in corners.size():
 			made.append(corners[k])
@@ -971,13 +1032,12 @@ func _split_edges(axis: int, line: float, at: PackedFloat32Array) -> void:
 				vertices.append(point)
 				changed = true
 		polygons.append(made)
-	if not changed:
-		return
-	nav_polygon.clear_polygons()
-	nav_polygon.vertices = vertices
-	for corners in polygons:
-		nav_polygon.add_polygon(corners)
-	NavigationServer2D.region_set_navigation_polygon(nav_region, nav_polygon)
+	if changed:
+		polygon.clear_polygons()
+		polygon.vertices = vertices
+		for corners in polygons:
+			polygon.add_polygon(corners)
+	return changed
 
 
 ## Minimap colors carry in their alpha what they are, so that

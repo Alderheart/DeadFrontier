@@ -115,11 +115,13 @@ func make(world: WorldMap, lots: DrivewayMaker, tile_rect: Rect2, fences: Array[
 	_inside = tile_rect.grow(-DrivewayMaker.TILE_GAP)
 	for fence in fences:
 		_file_fence(fence)
-	for id in lots._homes:
-		if not world.is_house(id):
-			continue
 		if budget:
 			await budget.check()
+	for id in lots._homes:
+		if budget:
+			await budget.check()
+		if not world.is_house(id):
+			continue
 		var name: Variant = lots._names[id]
 		var rng := PlaceSeed.rng(name, "backyard")
 		# Always drawn, so that what one part gets never changes the others.

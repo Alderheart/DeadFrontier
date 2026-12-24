@@ -19,7 +19,7 @@ func _run() -> void:
 	FirstPerson.wanted = false
 	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
-			"test_day_clock", "test_daylight",
+			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
 			"test_first_person_hides_the_shoulders",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
@@ -892,9 +892,15 @@ func test_served_game() -> void:
 	game.free()
 	var parts := { "tile": PackedByteArray([1]), "entrances": '{"available":true,"points":[[1,2,"yes"],[3]]}'.to_utf8_buffer(),
 			"canopy": '{"available":true,"grid":30}'.to_utf8_buffer() }
-	var extras := MapLoader.read_extras(parts)
+	var extras := await MapLoader.read_extras(parts)
 	check(extras.entrances.size() == 1 and extras.canopy.grid == 30.0 and not extras.has("overture") and not extras.has("tile"), "and so are the extras of a tile")
-	check(MapLoader.read_extras({ "tile": PackedByteArray() }).entrances == [], "which can all be missing")
+	check((await MapLoader.read_extras({ "tile": PackedByteArray() })).entrances == [], "which can all be missing")
+	var rows := []
+	for i in 450:
+		rows.append({ "c": [i, -0.5], "g": { "type": "Polygon", "coordinates": [[[i, 1], [2, 3]]] }, "n": ["Joe's", "A \"},{\" B", "}],\"places\":[{", "end}]}"][i % 4] })
+	for lists: Array in [[rows, []], [[], rows], [rows, rows.slice(0, 100)], [rows.slice(0, 1), rows.slice(0, 3)]]:
+		var long := JSON.stringify({ "available": true, "buildings": lists[0], "fences": [], "places": lists[1] }, "", false)
+		check(await MapLoader.read_json(long) == JSON.parse_string(long), "long lists of %d and %d are read the same bit by bit" % [lists[0].size(), lists[1].size()])
 
 
 func test_day_clock() -> void:
@@ -1024,7 +1030,7 @@ func test_curbs() -> void:
 	check(seen > 20 and blocked == 0, "it is lowered at driveways (%d of %d are not)" % [blocked, seen])
 	# Two halves of one street, as the map often has them.
 	var halves: Array[PackedVector2Array] = [PackedVector2Array([Vector2(0, 0), Vector2(20, 0)]), PackedVector2Array([Vector2(40, 0), Vector2(20.05, 0)])]
-	check(CurbMaker._joined(halves).size() == 1, "and goes on where the map cuts a street in two")
+	check((await CurbMaker._joined(halves)).size() == 1, "and goes on where the map cuts a street in two")
 
 
 func test_made_sidewalks() -> void:
@@ -1450,6 +1456,7 @@ func made_backyards(houses: Array, name: String) -> Array[Dictionary]:
 func test_door_clues() -> void:
 	# A 10 x 8 m house (real meters) north of an east-west road.
 	var world := WorldMap.new(40.0, -80.0)
+	world.fixed = true
 	var k := WorldMap.SCALE
 	var house := PackedVector2Array([Vector2(0, 0), Vector2(10, 0), Vector2(10, 8), Vector2(0, 8)])
 	for i in house.size():
@@ -2710,6 +2717,14 @@ func test_no_empty_navmesh() -> void:
 		var piece := MapChunk.new()
 		piece.build(world, at, town._materials, town.nav_maps)
 		check(piece.nav_polygon.get_polygon_count() > 10, "zombies have paths on square %s" % at)
+		# It is baked in parts, and every edge between two of them must be there from both sides.
+		var inner := 0
+		var single := 0
+		for along in 2:
+			var found := _seam_edges(piece, along, WorldMap.chunk_rect(at).get_center()[along])
+			inner += found.size()
+			single += found.filter(func(edge: Vector2) -> bool: return found.count(edge) != 2).size()
+		check(inner > 0 and single == 0, "and its parts join (%d of %d edges do not)" % [single, inner])
 		var edges := 0
 		var unmatched := 0
 		for way: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
@@ -2897,6 +2912,64 @@ func test_streaming() -> void:
 	await frames(30)
 	check(not zombie.frozen, "and wakes when the player comes back")
 	game.free()
+
+
+## Reading a tile a little each frame gives the same streets as reading it at once, and
+## nothing worked out half way is kept.
+func test_map_is_loaded() -> void:
+	var town := Town.new()
+	root.add_child(town)
+	var loader := TileAtOnce.new()
+	root.add_child(loader)
+	for lost: bool in [false, true]:
+		loader.lost = lost
+		town.loader = null
+		town.open(WorldMap.new(40.7945, -80.1365), loader)
+		check(await town.read_around(Vector2.ZERO, 1.0) != lost, "a run learns that its map %s" % ("could not be loaded" if lost else "is loaded, however long clearing up takes"))
+		await wait_until(func() -> bool: return not town._reading)
+		loader.tile_loaded.disconnect(town._on_tile_loaded)
+	town.free()
+	loader.free()
+
+
+## Gives every tile without a download.
+class TileAtOnce extends MapLoader:
+	var lost := false
+
+	func request(at: Vector2i, _urgent := false) -> void:
+		var bytes := PackedByteArray() if lost else FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+		tile_loaded.emit.call_deferred(at, bytes, not lost, {})
+
+
+func test_read_in_steps() -> void:
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var at := Vector2i(4544, 6155)
+	var worlds: Array[WorldMap] = []
+	for steps: bool in [false, true]:
+		var world := WorldMap.new(40.7945, -80.1365)
+		var budget := FrameBudget.new(self, 0.2) if steps else null
+		var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS), budget)
+		var done := [false]
+		var read := func() -> void:
+			await world.add_tile(at, tile, budget)
+			done[0] = true
+		read.call()
+		var waited := 0
+		while not done[0]:
+			waited += 1
+			# Somebody looks at houses that are not finished yet.
+			for id in mini(world.buildings.size(), 3):
+				world.walls_of(id)
+			await process_frame
+		if steps:
+			check(waited > 100, "a tile is read over many frames (%d)" % waited)
+		world.fixed = true
+		worlds.append(world)
+	var same := func(what: Callable) -> bool: return var_to_bytes(what.call(worlds[0])) == var_to_bytes(what.call(worlds[1]))
+	check(same.call(func(world: WorldMap) -> Variant: return world.buildings), "and has the same buildings")
+	check(same.call(func(world: WorldMap) -> Variant: return [world._chunk_roads, world._chunk_areas, world._chunk_driveways]), "the same roads and lawns")
+	check(same.call(func(world: WorldMap) -> Variant: return world._chunk_car_places), "the same cars")
+	check(same.call(func(world: WorldMap) -> Variant: return range(3).map(func(id: int) -> Array: return world.walls_of(id))), "and the same doors, even where someone looked early")
 
 
 func test_admin_menu() -> void:

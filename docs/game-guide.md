@@ -99,6 +99,9 @@ To try it on one computer: `frontend/tools/export_web.sh`, then run the backend 
 - **Seams:** neighbouring chunks' navmeshes join only where their edges match exactly, so points on a shared edge go through `WorldMap.seam_point()`. A mismatch in a hall cuts a house in two for zombies.
 - **Failed bakes:** Godot cannot bake about one square in 500 as it is, and would leave it without paths. `MapChunk._bake()` tries again a centimeter further from everything, so bake navmeshes through it.
 - **Owners:** a building can cross chunks. The chunk holding its middle builds it (`owners`).
+- **No freezes:** the browser build has no threads, so anything slow stops the picture. A loop over a whole tile in `add_tile()` or one of its makers checks the `FrameBudget` after every item, and a big list is emptied with `FrameBudget.empty()`, because even letting go of one takes long. A chunk is built from many small jobs, a step a frame, so give a new part a job of its own. The navmesh is baked in four parts (`NAV_PARTS`), which join like chunks do.
+- **Not settled yet:** what is worked out about a chunk before the tiles around it are in may still change. `WorldMap` keeps it in the `_..._for_now` caches until the next tile has been read. Without them, a big building at the edge is planned and furnished again at every question about it.
+- **First drawing:** WebGL prepares a shader when it is first drawn, which can take 0.4 seconds. `Town.warm_up()` draws every material in `_materials` once while the game loads, so put a new one there. Other effects go in `WarmUp` in `main.tscn`. Things in either need `extra_cull_margin`, or a camera that looks elsewhere skips them.
 - **Building ids:** a building's id is its index in `WorldMap.buildings`. It is also written into the mesh (`UV.y`), which is how the shaders know which building the player is in.
 - **Houses:** `WorldMap.plan_of(id)` gives a building's plan, or null when it is one open space, and `kind_of(id)` says which layout it gets. `walls_of()` gives only the outer walls; `walls_on(id, level)` gives all of a floor's. Planning is slow, so it is done ahead of the player, a bit each frame. See [houses.md](houses.md).
 - **Hospitals and clinics:** the backend has real lists of them (`backend/medical/`), with a point inside each building. `WorldMap.facts_of(id).medical` is `"hospital"`, `"clinic"` or empty, and `name` is the real name. The list wins over what the map calls a building. They are laid out like offices for now.
@@ -194,7 +197,7 @@ stateDiagram-v2
 - `met` is set by `Town` once a zombie is on screen, and by `alert()`. The minimap and `ZombiePointer` leave out the others.
 - `frozen` stops them while the ground under them is not built.
 - They go after the nearest of `survivors`, and stay with that one until they are dead or gone.
-- `Horde` spawns them, out of sight of every survivor, and removes those in chunks left behind, except chasing ones. It runs on the phone of someone alone, or else on the game server.
+- `Horde` spawns them, out of sight of every survivor, and removes those in chunks left behind, except chasing ones. It runs on the phone of someone alone, or else on the game server. When a chunk is built, its zombies and bodies are added one a frame.
 
 ### Corpses: `corpse.gd`
 
