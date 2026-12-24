@@ -94,7 +94,7 @@ const NO_SWITCH := ["stairs", "closet"]
 const HIDES_SWITCH := ["Fridge", "Shower", "WallCabinet", "Hood", "Microwave", "BedDouble"]
 
 ## [piece, length, width, chairs on each long side, chairs at the ends]
-const TABLES := [["Table8", 3.0, 1.2, 3, 1], ["Table6", 2.2, 1.1, 2, 1], ["Table4", 1.5, 1.0, 1, 1], ["Table4", 1.5, 1.0, 1, 0]]
+const TABLES := [["Table8", 3.0, 1.2, 3, 1], ["Table6", 2.2, 1.1, 2, 1], ["Table4", 1.5, 1.0, 1, 1], ["Table4", 1.5, 1.0, 1, 0], ["Table4", 1.5, 1.0, 0, 1]]
 const ROUND_TABLE := ["TableRound", 1.2, 1.2, 1, 1]
 ## How many of the tables are round, by room, and how many of those have stools
 ## around them instead of chairs.

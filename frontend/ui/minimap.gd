@@ -17,7 +17,7 @@ const RIM := 5
 const PIXEL := TouchControls.PIXEL
 const SIZE := FRAME * PIXEL
 ## World meters to one pixel of the map.
-const METERS := 2.0
+const METERS := 1.3
 const CORNER := Vector2(12, 14)
 ## The width of another player's arrow, and of a compass letter's plate, in pixels.
 const ARROW := 13

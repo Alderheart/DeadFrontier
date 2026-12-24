@@ -50,32 +50,32 @@ const PATIO_DEPTH := Vector2(2.7, 3.8) * WorldMap.SCALE
 const POOLS := [Vector2(8.0, 4.0) * WorldMap.SCALE, Vector2(6.6, 3.5) * WorldMap.SCALE, Vector2(5.2, 3.0) * WorldMap.SCALE]
 
 ## The rest are world units, as people are. Wide enough to walk through.
-const WALK := 1.7
-const BUILDING_GAP := 1.6
+const WALK := 1.4
+const BUILDING_GAP := 1.1
 const PATH_GAP := 0.5
 const DRIVEWAY_GAP := 0.4
 const ALLEY_GAP := 1.0
 ## From a street, whose sidewalk may be drawn in its verge.
-const STREET_GAP := 5.0
+const STREET_GAP := 3.2
 const WATER_GAP := 1.0
 ## Kept free before a garage's door.
-const GARAGE_WAY := 9.0
+const GARAGE_WAY := 7.5
 ## Two buildings closer than this are one row.
 const ALONE_GAP := 0.5 * WorldMap.SCALE
-const GATE := 2.4
+const GATE := 1.6
 ## Kept free on both sides of a gate.
-const GATE_WAY := 2.6
+const GATE_WAY := 1.8
 ## A fence this close along another is the same fence.
 const SHARED := 0.7
 ## How far from the corner of the house its fence meets it. Doors keep further away.
 const CORNER := 0.15
-const RAILING_GAP := 2.8
+const RAILING_GAP := 1.8
 ## The stone around a pool.
 const RIM := 0.7
 const BED := Vector2(2.6, 1.2)
 const TABLE_REACH := 1.4
 const TREE_ROOM := 1.2
-const LEAST_DOOR_WALL := 3.4
+const LEAST_DOOR_WALL := 2.2
 
 ## Results: { "house": id, "name": what PlaceSeed calls that, "outline", "bounds", "door_at", "patio", "pool", "fences",
 ## "things" }.
