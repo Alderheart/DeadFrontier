@@ -1266,18 +1266,18 @@ func _fit_rooms(drawn: Dictionary, view: Dictionary, level: int) -> Array[Dictio
 	return rooms
 
 
-## Whether a room's outer edge lies more than `most` inside an outline somewhere. Rooms
-## are square, so on a slanted wall an edge can also cross to the outside. A wall there
-## would stick out through the face of the house, so that takes a wide gap.
-static func _ends_inside(edge: Dictionary, outline: PackedVector2Array, most: float) -> bool:
+## Whether a room's outer edge lies more than `most` from an outline somewhere. Rooms
+## are square, so along a slanted wall an edge can also cross to the outside. A wall there
+## would stick out through the face of the house, so it is left out unless the gap would show.
+static func _strays(edge: Dictionary, outline: PackedVector2Array, most: float) -> bool:
 	var off := 0.0
 	var steps := ceili(edge.a.distance_to(edge.b) / 0.5)
 	for i in steps + 1:
 		var spot: Vector2 = edge.a.lerp(edge.b, float(i) / steps)
-		if Geometry2D.is_point_in_polygon(spot, outline):
-			off = maxf(off, _outline_distance(spot, outline))
-		elif _outline_distance(spot, outline) > 0.01:
-			most = 0.3
+		var distance := _outline_distance(spot, outline)
+		off = maxf(off, distance)
+		if distance > 0.01 and not Geometry2D.is_point_in_polygon(spot, outline):
+			most = 0.16
 	return off > most
 
 
@@ -1334,12 +1334,12 @@ func _add_level(half: Dictionary) -> void:
 		# Walls for the few places where a room ends well inside the outline.
 		var shape: PackedVector2Array = view.frame * upper_outline
 		for edge: Dictionary in edges.outer:
-			if _ends_inside(edge, shape, 0.06 if rooms[edge.room].type == "stairs" else 0.1):
+			if _strays(edge, shape, 0.06 if rooms[edge.room].type == "stairs" else 0.1):
 				add_wall.call(edge.a, edge.b)
 	else:
 		# Where the outline bulges out beside the stairs, a wall closes the gap.
 		for edge: Dictionary in edges.outer:
-			if rooms[edge.room].type == "stairs" and _ends_inside(edge, view.outline, 0.06):
+			if rooms[edge.room].type == "stairs" and _strays(edge, view.outline, 0.06):
 				add_wall.call(edge.a, edge.b)
 		_clear_outside_doors(walls, _outer_walls)
 	for room in rooms:
