@@ -25,6 +25,18 @@ const TUCKED_SHOULDER := Vector3(0.26, -0.23, 0.0)
 ## the eyes, and this many radians higher, so that the weapon crosses the screen.
 const SWINGS_FROM := Vector3(0.2, -0.35, -0.15)
 const SWING_LIFT := 0.5
+## How far a reload is, from 0 to 1, when the left hand has the old magazine and starts to
+## pull, and when the new one is all the way in. make_characters.gd times the hands by
+## these.
+const MAGAZINE_TAKEN := 0.17
+const MAGAZINE_IN := 0.68
+## Seconds of a reload, as a share of it, that the magazine takes to pass between the gun
+## and the hand. The two are in the same place then, or nearly for a small pistol.
+const MAGAZINE_PASSES := 0.04
+## Where the magazine of each kind of gun is in the left hand, seen from where it would be
+## in the right one, which holds the gun. The hand is as far from the gun the other way
+## when it takes the magazine.
+const MAGAZINE_HELD := {"gun": Vector3(0.0, 0.0, -0.075), "rifle": Vector3(0.0, 0.1235, -0.051)}
 const LEGS := [["thigh_R", "shin_R", "foot_R"], ["thigh_L", "shin_L", "foot_L"]]
 
 ## How far the upper body is turned from the hips, in radians.
@@ -49,6 +61,10 @@ var raised_left := Vector3.ZERO
 var swinging := 0.0
 ## From 0 to 1, how far the right shoulder is moved out of view.
 var tucked := 0.0
+## How far the magazine of the gun has passed into the left hand, from 0 to 1, and where
+## it is there, as MAGAZINE_HELD.
+var magazine_out := 0.0
+var magazine_held := Vector3.ZERO
 ## True while the player stands still.
 var standing := true
 ## Steps taken to turn on the spot.
@@ -87,6 +103,11 @@ func _process_modification_with_delta(delta: float) -> void:
 		_turn(skeleton, skeleton.find_bone("chest"), by)
 	if eyes > 0.0:
 		_follow_eyes(skeleton)
+
+	if magazine_out > 0.0:
+		var in_gun := skeleton.get_bone_global_pose(skeleton.find_bone("hand_R"))
+		var in_hand := skeleton.get_bone_global_pose(skeleton.find_bone("hand_L")).translated_local(magazine_held)
+		skeleton.set_bone_global_pose(skeleton.find_bone("magazine"), in_gun.interpolate_with(in_hand, magazine_out))
 
 	if standing and _planted == 0.0:
 		for i in 2:
