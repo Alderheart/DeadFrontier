@@ -19,6 +19,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 ## Look
 
 - **Pixel art, in higher definition than Minecraft.** Pixels are visible and crisp, but much finer than Minecraft's.
+- **All text is in Departure Mono**, a pixel font, in the game and on the admin site. Anything new uses it too.
 - **Models are angular.** Use flat faces at whatever angles are needed. No curves, and no bodies built from boxes like a Minecraft player.
 - **Ground textures tile without showing it.** Tiles blend into each other and are turned all four ways to hide the repeat.
 - **Sidewalks are slabs that follow the sidewalk** and turn with it, not a grid laid over the map.

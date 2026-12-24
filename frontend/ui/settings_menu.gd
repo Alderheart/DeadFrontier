@@ -85,7 +85,6 @@ func _ready() -> void:
 func _add_friends() -> void:
 	settings.rows.add_child(Sidebar.heading("Play with friends"))
 	var outcome := Sidebar.heading("")
-	outcome.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	outcome.hide()
 	name_field.placeholder_text = "Your name"
 	name_field.text = PlayerName.get_own()
@@ -107,7 +106,7 @@ func _add_friends() -> void:
 ## There is nobody to invite to a game that only this phone has.
 func can_invite(can: bool) -> void:
 	invite_button.disabled = not can
-	invite_button.text = "Invite a friend" if can else "You are playing on your own"
+	invite_button.text = "Invite a friend" if can else "Playing on your own"
 
 
 func _add_controls() -> void:

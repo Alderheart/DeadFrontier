@@ -2699,6 +2699,9 @@ func test_admin_menu() -> void:
 	var settings: SettingsMenu = game.settings
 	var admin: AdminMenu = game.admin
 	check(not settings.is_open() and settings.open_button.is_visible_in_tree(), "the settings start closed, with the gear showing")
+	var fonts := [admin._go, admin._status, game.hud.message].map(func(c: Control) -> String: return c.get_theme_font("font").get_font_name())
+	check(fonts == ["Departure Mono", "Departure Mono", "Departure Mono"], "all text is in Departure Mono")
+	check(not (admin.get_theme_default_font() as FontFile).data.is_empty(), "whose file can be handed to the page")
 	var minimap: Minimap = game.hud.get_node("Minimap")
 	var screen := Rect2(Vector2.ZERO, game.hud.get_viewport().get_visible_rect().size)
 	var map_rect := minimap.get_global_rect()
