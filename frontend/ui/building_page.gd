@@ -44,7 +44,7 @@ func _init() -> void:
 	add_child(_picks)
 	_picks.add_child(rebuild_button)
 	for field: String in BuildingDetails.FIELDS:
-		if not BuildingDetails.FIELDS[field].has("lines"):
+		if not BuildingDetails.FIELDS[field].has("lines") and not BuildingDetails.FIELDS[field].has("ring"):
 			_add_field(field)
 	rebuild_button.pressed.connect(_rebuild)
 	visibility_changed.connect(refresh)

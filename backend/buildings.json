@@ -199,5 +199,102 @@
       "steps": "brick",
       "columns": "six"
     }
+  },
+  {
+    "name": "The gray house with the porch on Main Avenue",
+    "at": [-82.419616, 36.143013],
+    "details": {
+      "material": "siding",
+      "color": "gray",
+      "type": "house",
+      "floors": "two",
+      "garage": "none",
+      "door": [-82.4195864, 36.1429609],
+      "walkway": "narrow",
+      "steps": "brick",
+      "columns": "four"
+    }
+  },
+  {
+    "name": "The low brick house on Main Avenue",
+    "at": [-82.419808, 36.142933],
+    "details": {
+      "material": "brick",
+      "color": "tan",
+      "type": "house",
+      "floors": "one",
+      "garage": "none",
+      "door": [-82.4197056, 36.1428841],
+      "walkway": "narrow"
+    }
+  },
+  {
+    "name": "The white house with the screened porch on Main Avenue",
+    "at": [-82.419888, 36.142797],
+    "details": {
+      "material": "siding",
+      "color": "white",
+      "type": "house",
+      "floors": "two",
+      "garage": "none",
+      "door": [-82.4198203, 36.1427458],
+      "walkway": "narrow",
+      "steps": "brick",
+      "columns": "four"
+    }
+  },
+  {
+    "name": "The big white house on the corner of Catawba Street",
+    "at": [-82.419215, 36.142811],
+    "details": {
+      "material": "siding",
+      "color": "white",
+      "type": "house",
+      "floors": "two",
+      "garage": "none",
+      "door": [-82.4192919, 36.1428139],
+      "walkway": "narrow",
+      "steps": "concrete",
+      "outline": [[-82.4193164, 36.1427941], [-82.4191941, 36.1428932], [-82.4191133, 36.1428278], [-82.4192356, 36.1427287]]
+    }
+  },
+  {
+    "name": "The narrow blue house on Main Avenue",
+    "at": [-82.419535, 36.142532],
+    "details": {
+      "material": "siding",
+      "color": "blue",
+      "type": "house",
+      "floors": "two",
+      "garage": "none",
+      "door": [-82.4196124, 36.1425775],
+      "walkway": "narrow",
+      "steps": "concrete"
+    }
+  },
+  {
+    "name": "The white house beside the blue one",
+    "at": [-82.419666, 36.142442],
+    "details": {
+      "material": "siding",
+      "color": "white",
+      "type": "house",
+      "floors": "two",
+      "garage": "none",
+      "door": [-82.4197318, 36.1424813],
+      "walkway": "narrow",
+      "steps": "concrete",
+      "columns": "two"
+    }
+  },
+  {
+    "name": "The white shed behind them",
+    "at": [-82.41934, 36.142447],
+    "details": {
+      "material": "siding",
+      "color": "white",
+      "type": "shed",
+      "outline": [[-82.4193879, 36.1424515], [-82.4193459, 36.1424861], [-82.4192911, 36.1424424], [-82.4193331, 36.1424078]]
+    }
   }
 ]

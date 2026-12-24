@@ -126,7 +126,8 @@ test('places made by hand come with the code, and what is picked counts instead'
 
 test('every place in buildings.json makes sense', () => {
   for (const { name, at, details } of require('../buildings.json')) {
-    const points = [details.door || at, ...(details.paths || []).flat(), ...(details.sidewalks || []).flat()];
+    const points = [details.door || at, ...(details.paths || []).flat(), ...(details.sidewalks || []).flat(), ...(details.outline || [])];
+    if (details.outline) assert.ok(details.outline.length >= 3, `${name}: outline`);
     for (const point of points) assert.ok(point.length === 2 && point.every((degrees, i) => Math.abs(degrees - at[i]) < 2e-3), name);
     for (const [field, value] of Object.entries(details)) {
       assert.ok(FIELDS[field], `${name}: ${field}`);

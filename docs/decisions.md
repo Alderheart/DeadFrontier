@@ -9,7 +9,7 @@ A small choice that belongs to one function is better as a comment there.
 Matching the church's block needed three things the map does not know: what color walls are, how many floors a house has, and that it has no garage. The game made these up, and a yellow house with a garage stood beside the church where a green one stands.
 
 - **Nine colors with names,** instead of any color. They fit the style, are easy to pick on a phone, and one works on every material.
-- **Buildings the map lacks stay missing.** At least three houses on that block are not in our map data. Adding one needs an outline, which these details do not have.
+- **A building the map lacks can be outlined in `buildings.json`.** One house on the block is in neither OpenStreetMap nor Overture, and we measured it on a USGS aerial photo. Once the map has it, the map's outline wins and the details carry over. The admin menu cannot draw one, as that takes a photo to measure on.
 
 ## 2026-12-24: Parts of buildings are details, made in code
 

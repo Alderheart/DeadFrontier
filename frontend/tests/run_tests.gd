@@ -2020,6 +2020,24 @@ func test_building_details() -> void:
 	check(not changed.garages.has(with_garages[0]) and changed.garages.has(with_garages[1]), "only the house told to have no garage lost it")
 	check(changed.floors_of(with_garages[0]) == 3, "it has the floors picked for it")
 	check(WallFinishes.outside_of(changed, with_garages[0]).color == BuildingDetails.PAINTS.red.color and WallFinishes.outside_of(changed, with_garages[0]).kind == WallFinishes.outside_of(plain, with_garages[0]).kind, "and the color, on the walls it had")
+	# A house drawn by hand where the map has none, another on top of one it has, and one
+	# traced from imagery where the first is.
+	var ring := func(id: int, aside: Vector2) -> Array:
+		return Array(plain.buildings[id]).map(func(point: Vector2) -> Array: return plain._lon_lat_of(point + aside))
+	var aside := Vector2.ZERO
+	while not plain._overlapping(PackedVector2Array(Array(plain.buildings[homes[0]]).map(func(point: Vector2) -> Vector2: return point + aside))).is_empty():
+		aside.y += 5.0
+	var spot: Array = plain._lon_lat_of(plain._lon_lat(plain.place_of(homes[0])) + aside)
+	var drawn := { "available": true, "buildings": [{ "c": spot, "type": "house", "floors": "two", "outline": ring.call(homes[0], aside) },
+			{ "c": plain.place_of(homes[1]), "floors": "three", "outline": ring.call(homes[1], Vector2(1, 1)) }] }
+	var traced := { "available": true, "buildings": [{ "c": spot, "o": false, "g": { "type": "Polygon", "coordinates": [ring.call(homes[0], aside + Vector2(1, 1))] } }] }
+	var filled := WorldMap.new(40.7945, -80.1365)
+	await filled.add_tile(Vector2i(4544, 6155), tile, null, [], traced, {}, {}, { "building_shapes": drawn })
+	filled.fixed = true
+	check(filled.buildings.size() == plain.buildings.size() + 1, "a building the map lacks is added once, and none where it has one")
+	var added := filled.buildings_near(Rect2(filled._lon_lat(spot), Vector2.ZERO))
+	check(added.size() == 1 and filled.is_house(added[0]) and filled.floors_of(added[0]) == 2 and filled.front_door(added[0]).is_finite(), "it is a house like any other, with what was picked for it")
+	check(filled.floors_of(homes[1]) == 3, "what was picked for one the map has by now still counts")
 	for type: String in BuildingDetails.TYPES:
 		var one := WorldMap.new(40.7945, -80.1365)
 		one._add_building(PackedVector2Array([Vector2(0, 0), Vector2(30, 0), Vector2(30, 24), Vector2(0, 24)]))
