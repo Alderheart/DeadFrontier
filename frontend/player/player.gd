@@ -350,6 +350,7 @@ func _physics_process(delta: float) -> void:
 		if ammo == 0:
 			reload()
 
+	model.reload_at(reload_point())
 	if held is MeleeWeapon:
 		_update_swing(held, firing, delta)
 	_was_firing = firing
@@ -443,6 +444,11 @@ func is_reloading() -> bool:
 ## From 0 to 1.
 func reload_progress() -> float:
 	return 1.0 - _reload_left / gun.reload_time if is_reloading() else 0.0
+
+
+## How far the reload is, as PlayerModel.reload_at() takes it.
+func reload_point() -> float:
+	return clampf(reload_progress(), 0.0, 1.0) if is_reloading() else -1.0
 
 
 ## Turns the head by this much, seen on the screen: to the right and down.
