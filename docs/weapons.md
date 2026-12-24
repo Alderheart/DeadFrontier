@@ -58,7 +58,7 @@ Weakest first. Mark placed both.
 | --- | --- |
 | Ammo that runs out, with weight and cost | Ammo is unlimited. `ammo_type` is stored but does nothing, and nothing has a weight or a price |
 | Suppressors and other modifications | None. Noise is `hearing_range` on each gun, which a suppressor could lower |
-| Range | `accuracy` makes far shots miss more, but a hit does the same damage at any distance, and every gun reaches 30 m |
+| Range | Standing and moving accuracy make far shots miss more, but a hit does the same damage at any distance, and every gun reaches 30 m |
 | Bullets that go through bodies | A shot stops at the first thing it hits |
 | Several pellets a shot, for shotguns | One ray a shot |
 | Stopping power | `power` throws the body of a killed zombie. It does nothing to a living one: a shot of any power only breaks off an attack. A melee weapon's `power` also pushes back a zombie that lives |

@@ -138,7 +138,7 @@ func is_alive() -> bool:
 func show_shot(to: Vector3, power: float, reach: float) -> void:
 	var from := global_position + Vector3.UP * Player.MUZZLE_HEIGHT
 	var muzzle := model.muzzle() if first_person else from.move_toward(to, reach)
-	model.fired(power)
+	model.fired(power) # how hard their gun recoils is not told, and this is close
 	_flash.flash(muzzle, from.direction_to(to), power)
 	_trails[_next_trail].fly(muzzle, to, power)
 	_next_trail = (_next_trail + 1) % _trails.size()

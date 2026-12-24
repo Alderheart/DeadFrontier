@@ -92,6 +92,11 @@ class Store {
     if (!this.db.prepare('PRAGMA table_info(games)').all().some((column) => column.name === 'next')) {
       this.db.exec('ALTER TABLE games ADD COLUMN next TEXT');
     }
+    // Accuracy was one number before it was split into standing and moving.
+    this.db.exec(`
+      UPDATE OR IGNORE tuned_stats SET stat = 'standing_accuracy' WHERE stat = 'accuracy';
+      UPDATE tuning_changes SET stat = 'standing_accuracy' WHERE stat = 'accuracy';
+    `);
     this.statements = {
       tile: this.db.prepare('SELECT data, fetched_at FROM tiles WHERE z = ? AND x = ? AND y = ?'),
       putTile: this.db.prepare('INSERT OR REPLACE INTO tiles VALUES (?, ?, ?, ?, ?)'),
