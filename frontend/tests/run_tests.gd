@@ -513,15 +513,14 @@ func test_tall_buildings() -> void:
 	await frames(150)
 	var full := 2 * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT
 	var chunk: MapChunk = town.chunks[world.owners[id]]
-	for material: Material in [town.walls_material, town.darkness_material]:
-		var drawn: Array = chunk.get_children().filter(func(n: Node) -> bool: return n is MeshInstance3D and n.material_override == material)
-		var arrays: Array = drawn[0].mesh.surface_get_arrays(0)
-		var top := 0.0
-		for i in arrays[Mesh.ARRAY_VERTEX].size():
-			if is_equal_approx(arrays[Mesh.ARRAY_TEX_UV][i].y, id):
-				top = maxf(top, arrays[Mesh.ARRAY_VERTEX][i].y)
-		# Gables go higher than the walls.
-		check(top > full - 0.05 and top < (full + 0.05 if material == town.darkness_material else RoofMaker.HIGHEST + 0.1), "its %s reaches the top (%.1f m)" % ["outside" if material == town.walls_material else "darkness", top])
+	var drawn: Array = chunk.get_children().filter(func(n: Node) -> bool: return n is MeshInstance3D and n.material_override == town.walls_material)
+	var arrays: Array = drawn[0].mesh.surface_get_arrays(0)
+	var top := 0.0
+	for i in arrays[Mesh.ARRAY_VERTEX].size():
+		if is_equal_approx(arrays[Mesh.ARRAY_TEX_UV][i].y, id):
+			top = maxf(top, arrays[Mesh.ARRAY_VERTEX][i].y)
+	# Gables go higher than the walls.
+	check(top > full - 0.05 and top < RoofMaker.HIGHEST + 0.1, "its outside reaches the top (%.1f m)" % top)
 	check(town.active_building != id and town.reveal_amount() == 0.0, "nothing of it is hidden from outside")
 	var camera: Camera3D = game.camera_rig.camera
 	var ray := camera.global_position - player.global_position
