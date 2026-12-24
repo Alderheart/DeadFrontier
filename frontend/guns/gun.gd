@@ -41,6 +41,9 @@ const ZOOMS := {"pistol": 1.35, "rifle": 1.8}
 ## the left or right.
 @export_range(0.0, 15.0) var vertical_recoil := 2.0
 @export_range(0.0, 15.0) var horizontal_recoil := 0.6
+## How far the sights drift from the middle while the player looks down them standing
+## still, at most, in degrees.
+@export_range(0.0, 5.0) var sway := 0.7
 @export var ammo_type := ""
 
 ## Seconds from one shot to the next.
@@ -99,6 +102,12 @@ static func stray(most: float) -> Vector2:
 	return Vector2.from_angle(randf() * TAU) * randf() * most
 
 
+## Where a swaying gun points at this many seconds, to the left and up, at most 1 from the
+## middle. Waves that never line up the same way twice, so that nobody can learn it.
+static func sway_at(time: float) -> Vector2:
+	return Vector2(sin(time * 1.7) * 0.6 + sin(time * 2.9 + 1.0) * 0.4, sin(time * 2.3 + 2.0) * 0.6 + sin(time * 4.1) * 0.4) / sqrt(2.0)
+
+
 ## How far one shot makes the aim jump, in radians: to the left, and up.
 func recoil() -> Vector2:
 	return Vector2(deg_to_rad(randf_range(-horizontal_recoil, horizontal_recoil)), deg_to_rad(vertical_recoil))
@@ -126,3 +135,5 @@ func use_stats(stats: Dictionary) -> void:
 	for key: String in ["vertical_recoil", "horizontal_recoil"]:
 		if stats.get(key) is float:
 			set(key, clampf(stats[key], 0.0, 15.0))
+	if stats.get("sway") is float:
+		sway = clampf(stats.sway, 0.0, 5.0)

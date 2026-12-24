@@ -23,10 +23,11 @@ const SHOULDERS := 1.6
 ## before they are looked up again.
 const CLOSE_WALLS := 9.0
 const CLOSE_WALLS_STEP := 3.0
-## Chunks this many steps from the player's chunk are built...
+## Chunks this many steps from the player's chunk are built, unless someone wants to see
+## farther (see load_ring)...
 const LOAD_RING := 1
-## ...and kept until the player is this many steps away.
-const KEEP_RING := 2
+## ...and kept until the player is this many steps farther away than that.
+const KEEP_MORE := 1
 ## Tiles this close to the player are downloaded ahead of time.
 const PREFETCH := 300.0
 ## Milliseconds a frame spent reading tiles while playing.
@@ -79,6 +80,9 @@ const ROAD_PAINT_SHADER := preload("res://map/ground/road_paint.gdshader")
 const CURB_SHADER := preload("res://map/ground/curb.gdshader")
 
 var world: WorldMap
+## How many steps of chunks are built around the player. FirstPerson raises it for who wants
+## to see far.
+var load_ring := LOAD_RING
 var loader: MapLoader
 ## The one whose screen this is. The game server has none.
 var player: Node3D:
@@ -260,7 +264,8 @@ func _ready() -> void:
 	_ground.name = "Ground"
 	_ground.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(240, 240)
+	# Reaches past the farthest fog.
+	plane.size = Vector2(280, 280)
 	var grass := _ground_material(GRASS, GRASS_TILES)
 	plane.material = grass
 	_ground_materials = [asphalt, paving, land, grass]
@@ -363,13 +368,14 @@ func read_around(point: Vector2, reach: float) -> bool:
 
 
 
-## Builds every chunk around a point now, and waits until zombies can find paths there.
+## Builds the chunks nearest to a point now, and waits until zombies can find paths there.
+## Any farther ones follow during play.
 func build_around(point: Vector2) -> void:
 	if _building:
 		_building.release_navigation()
 		_building.free()
 		_building = null
-	for chunk in _chunks_wanted([WorldMap.chunk_of(point)]):
+	for chunk in _chunks_wanted([WorldMap.chunk_of(point)], LOAD_RING):
 		if not chunks.has(chunk) and world.chunk_ready(chunk):
 			_build(chunk)
 	await settle(point)
@@ -417,11 +423,30 @@ func settle(point: Vector2) -> void:
 
 
 func _process(delta: float) -> void:
+	stream(delta)
+
+
+## How far from the player everything is built, in meters.
+func built_to() -> float:
+	var spot := _spot_of(player)
+	var here := WorldMap.chunk_of(spot)
+	var nearest := (load_ring + 1) * WorldMap.CHUNK_SIZE
+	for x in range(-load_ring, load_ring + 1):
+		for y in range(-load_ring, load_ring + 1):
+			var chunk := here + Vector2i(x, y)
+			if not chunks.has(chunk):
+				var rect := WorldMap.chunk_rect(chunk)
+				nearest = minf(nearest, spot.distance_to(spot.clamp(rect.position, rect.end)))
+	return nearest
+
+
+## Builds the map around everyone followed a little further.
+func stream(delta: float) -> void:
 	if world == null or followed.is_empty():
 		return
 	if player:
 		_ground.position = Vector3(snappedf(player.global_position.x, 8.0), 0, snappedf(player.global_position.z, 8.0))
-	var here := _chunks_followed()
+	var here := chunks_followed()
 	_plan_timer -= delta
 	if here != _planned_from or _plan_timer <= 0.0:
 		_plan(here)
@@ -446,13 +471,13 @@ func _process(delta: float) -> void:
 
 ## Gets one thing ready for chunks about to be built. False when all of it is.
 func _prepare_around(chunk: Vector2i) -> bool:
-	for x in range(-LOAD_RING - 1, LOAD_RING + 2):
-		for y in range(-LOAD_RING - 1, LOAD_RING + 2):
+	for x in range(-load_ring - 1, load_ring + 2):
+		for y in range(-load_ring - 1, load_ring + 2):
 			if world.prepare(chunk + Vector2i(x, y)):
 				return true
 	# Then the tree meshes of the chunks just past those built.
-	for x in range(-LOAD_RING - 1, LOAD_RING + 2):
-		for y in range(-LOAD_RING - 1, LOAD_RING + 2):
+	for x in range(-load_ring - 1, load_ring + 2):
+		for y in range(-load_ring - 1, load_ring + 2):
 			var next := chunk + Vector2i(x, y)
 			if not chunks.has(next) and (world.prepare_tree_meshes(next, Time.get_ticks_usec() + BUILD_BUDGET_USEC) or world.prepare_plants(next, Time.get_ticks_usec() + BUILD_BUDGET_USEC)):
 				return true
@@ -464,9 +489,9 @@ func _plan(here: Array[Vector2i]) -> void:
 	_planned_from = here
 	_plan_timer = 0.25
 	_wanted = _chunks_wanted(here)
-	world.drop_greenery_beyond(here, LOAD_RING + 2)
+	world.drop_greenery_beyond(here, load_ring + 2)
 	for chunk: Vector2i in chunks.keys():
-		if WorldMap.steps_to_nearest(chunk, here) > KEEP_RING and not _wanted.has(chunk):
+		if WorldMap.steps_to_nearest(chunk, here) > load_ring + KEEP_MORE and not _wanted.has(chunk):
 			chunks[chunk].queue_free()
 			chunks.erase(chunk)
 			chunk_freed.emit(chunk)
@@ -487,11 +512,11 @@ func _plan(here: Array[Vector2i]) -> void:
 
 ## The chunks around those the players are in, nearest first, plus the chunks owning
 ## buildings that reach into them.
-func _chunks_wanted(here: Array[Vector2i]) -> Array[Vector2i]:
+func _chunks_wanted(here: Array[Vector2i], ring := load_ring) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	var steps: Array[Vector2i] = []
-	for x in range(-LOAD_RING, LOAD_RING + 1):
-		for y in range(-LOAD_RING, LOAD_RING + 1):
+	for x in range(-ring, ring + 1):
+		for y in range(-ring, ring + 1):
 			steps.append(Vector2i(x, y))
 	steps.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.length_squared() < b.length_squared())
 	for step in steps:
@@ -518,6 +543,20 @@ func _add_chunk(node: MapChunk) -> void:
 		ceilings.visible = first_person
 	_join_sides(node.chunk)
 	chunk_built.emit(node.chunk)
+
+
+## Draws a building's walls anew, once something about how they look has changed. They are
+## one mesh with those of its whole chunk, so all of these are made again, a bit each
+## frame, also while the game is paused. Nothing solid changes.
+func repaint(id: int) -> void:
+	var chunk := world.owners[id]
+	var spare := MapChunk.new()
+	spare.start_walls(world, chunk)
+	while not spare.work(world, Time.get_ticks_usec() + BUILD_BUDGET_USEC):
+		await get_tree().process_frame
+	if chunks.has(chunk):
+		chunks[chunk].take_walls(spare)
+	spare.free()
 
 
 func _join_sides(chunk: Vector2i) -> void:
@@ -579,7 +618,7 @@ func _read_next() -> void:
 	var tile: VectorTile = await VectorTile.decode(job[1], PackedStringArray(WorldMap.LAYERS), budget)
 	budget.usec = int(_read_ms * 1000.0)
 	var map := world # in case another is opened meanwhile
-	await map.add_tile(job[0], tile, budget, job[2].get("entrances", []), job[2].get("overture", {}), job[2].get("canopy", {}), job[2].get("medical", {}))
+	await map.add_tile(job[0], tile, budget, job[2].get("entrances", []), job[2].get("overture", {}), job[2].get("canopy", {}), job[2].get("medical", {}), job[2])
 	# In the same frame as the tile is finished, or read_around() takes it for a failure.
 	_loaded_count += 1
 	await map.clear_up(budget)
@@ -598,7 +637,7 @@ static func _spot_of(someone: Node3D) -> Vector2:
 
 
 ## The chunks players are in, each once.
-func _chunks_followed() -> Array[Vector2i]:
+func chunks_followed() -> Array[Vector2i]:
 	var found: Array[Vector2i] = []
 	for someone in followed:
 		var chunk := WorldMap.chunk_of(_spot_of(someone))
@@ -657,7 +696,7 @@ func _in_sight(zombie: Zombie) -> bool:
 	if camera == null:
 		return false
 	var middle := zombie.global_position + Vector3.UP
-	if camera.global_position.distance_to(middle) > FirstPerson.HAZE_TO * 0.7:
+	if camera.global_position.distance_to(middle) > camera.far * 0.7:
 		return false
 	var query := PhysicsRayQueryParameters3D.create(camera.global_position, middle, Zombie.WALL_MASK)
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
@@ -764,19 +803,26 @@ func contains(building: int, point: Vector3, margin := 0.0) -> bool:
 	return world.contains(building, Vector2(point.x, point.z), margin)
 
 
-## How high someone at a point stands: on the ground, an upper floor or the stairs.
+## How high someone at a point stands: on the ground, an upper floor, the stairs or a porch.
 func height_at(point: Vector3) -> float:
 	var home := building_at(point)
 	var plan := world.plan_of(home) if home >= 0 else null
-	return plan.height_at(point) if plan else 0.0
+	var height := plan.height_at(point) if plan else 0.0
+	# Not for those on a floor above the door.
+	return height if point.y > HousePlan.FLOOR_HEIGHT / 2.0 else maxf(height, world.porch_height(Vector2(point.x, point.z)))
 
 
 ## What a body dying at a point can land on besides the ground: the stairs and
-## upper floors of the house it is in.
+## upper floors of the house it is in, and porches.
 func solid_floors_at(point: Vector3) -> Array[Shape3D]:
 	var home := building_at(point)
 	var plan := world.plan_of(home) if home >= 0 else null
-	return plan.solid_floors() if plan else ([] as Array[Shape3D])
+	var floors: Array[Shape3D] = []
+	if plan:
+		floors.append_array(plan.solid_floors())
+	for porch in world.porches_near(Rect2(point.x, point.z, 0, 0).grow(4.0)):
+		floors.append_array(porch.solid())
+	return floors
 
 
 ## A path for a zombie, seen from above, up and down stairs if need be. Empty

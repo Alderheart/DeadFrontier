@@ -31,6 +31,11 @@ const SEAT := 0.78
 const ARM := 0.2
 const COUCH_DEPTH := 0.95
 const TV_DEPTH := 0.42
+const PEW_SEAT := 1.2
+const PEW_END := 0.08
+const PEW_DEPTH := 0.62
+## From the back of the cross to the wall's middle line.
+const CROSS_OFF := MapChunk.WALL_THICKNESS / 2.0 / SIZE
 ## From the middle of a wall to where furniture may start.
 const WALL_GAP := 0.18 / SIZE
 ## How far into the room a doorway is kept clear.
@@ -79,6 +84,8 @@ var _inner: Rect2
 ## Kept clear for doorways, and where someone stands who comes in by each.
 var _clear: Array[Rect2] = []
 var _entries: PackedVector2Array
+## The way into the room through the building's front door, or zero without it.
+var _way_in := Vector2.ZERO
 ## The floor in front of each window, where nothing tall should stand.
 var _lit: Array[Rect2] = []
 var _solids: Array[Rect2] = []
@@ -220,6 +227,7 @@ func _look_at(room: Dictionary, level: int) -> bool:
 	_shape = PackedVector2Array()
 	_clear.clear()
 	_entries = PackedVector2Array()
+	_way_in = Vector2.ZERO
 	_solids.clear()
 	_rug_spots.clear()
 	_table_spot = []
@@ -245,6 +253,8 @@ func _look_at(room: Dictionary, level: int) -> bool:
 			var half: float = (wall.get("door_width", WorldMap.DOOR_WIDTH) / 2.0 + 0.15) / SIZE
 			var along := out.orthogonal() * half
 			_keep_clear(at, along, out * side)
+			if wall.get("front", false):
+				_way_in = out * side
 	# So is the foot of the stairs, which may be in the foyer.
 	for flight in _plan.stairs:
 		var foot: Vector2 = ((flight.foot_a + flight.foot_b) / 2.0).rotated(-_turn) / SIZE
@@ -821,6 +831,136 @@ static func _couch_gap(deep: float, off_wall: float) -> float:
 		return most if most >= LEAST_GAP and most <= MOST_GAP else 0.0
 	# With room to walk behind it.
 	return off_wall if most - off_wall >= LANE else 0.0
+
+
+## How far the lectern stands from the wall behind it, and the first pew. The rows are
+## far enough apart for people, and zombies, to walk between them.
+const LECTERN_GAP := 1.6
+const PEWS_FROM := 4.0
+## Kept free behind the last row, which leaves room for steps inside the front door.
+const PEWS_BEHIND := 1.4
+const PEW_PITCH := PEW_DEPTH + 1.1
+const CHURCH_AISLE := 1.8
+## Where the cross may hang, as shares of half the wall.
+const CROSS_SLIDES := [0.0, -0.1, 0.1, -0.2, 0.2, -0.3, 0.3, -0.4, 0.4, -0.55, 0.55]
+
+
+## The main room of a church: a cross on the wall across from the front door, a lectern
+## before it, and rows of pews facing them, with aisles between and around.
+func _place_pews(_type: String) -> Array:
+	var ways := []
+	for quarter in 4:
+		var ahead := Vector2.UP.rotated(quarter * PI / 2.0).round()
+		var rows := floori((_reach(ahead).y - PEWS_FROM - PEWS_BEHIND) / PEW_PITCH)
+		var slide := _cross_slide(ahead)
+		# People rather come in behind the pews than beside the lectern.
+		var cost := (1.0 - ahead.dot(_way_in)) * 1.5 + maxi(0, 4 - rows) * 0.8 + (0.0 if is_finite(slide) else 2.0)
+		ways.append([cost + _rng.randf() * 0.1, ahead, slide])
+	ways.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var cushions := _rng.randf() < FurnitureRules.PEW_CUSHIONS
+	var wood := _any(FurnitureRules.PEW_WOODS)
+	for way: Array in ways:
+		var ahead: Vector2 = way[1]
+		var hung := is_finite(way[2])
+		var slide: float = way[2] if hung else 0.0
+		var stand := _place_lectern(ahead, slide, wood)
+		if stand.is_empty():
+			continue
+		var rows := _pew_rows(ahead, cushions, wood)
+		if rows.is_empty() and way != ways[-1]:
+			_solids.pop_back()
+			continue
+		if hung:
+			stand.append(_piece("Cross", _at_wall(-ahead, slide) + ahead * (WALL_GAP - CROSS_OFF), -ahead, Vector2.ZERO, 0.0, wood))
+		return stand + rows
+	return []
+
+
+## How far along the wall ahead the cross hangs, as near its middle as doors and windows
+## let it, or INF.
+func _cross_slide(ahead: Vector2) -> float:
+	var room := Transform2D(_turn, Vector2.ZERO).scaled(Vector2.ONE * SIZE) * _shape
+	var out := -ahead.rotated(_turn)
+	for share: float in CROSS_SLIDES:
+		var slide := share * _reach(ahead).x / 2.0
+		var middle := _at_wall(-ahead, slide) + ahead * WALL_GAP
+		if [-0.44, -0.22, 0.0, 0.22, 0.44].all(func(off: float) -> bool:
+				var spot := (middle + ahead.orthogonal() * off).rotated(_turn) * SIZE
+				var behind: Array = _walls[_level].filter(func(wall: Dictionary) -> bool: return Geometry2D.get_closest_point_to_segment(spot, wall.a, wall.b).distance_to(spot) < 0.05)
+				return not behind.is_empty() and behind.all(func(wall: Dictionary) -> bool: return _wall_is_free(wall, spot, out, room))):
+			return slide
+	return INF
+
+
+## The lectern before the wall ahead, with room for the pastor behind it.
+func _place_lectern(ahead: Vector2, slide: float, wood: Color) -> Array:
+	const HALF := Vector2(0.38, 0.3)
+	for off: float in [0.0, -1.0, 1.0, -2.0, 2.0]:
+		for gap: float in [LECTERN_GAP, LECTERN_GAP + 0.5, LANE + HALF.y]:
+			var at := _at_wall(-ahead, slide + off) - ahead * gap
+			if _put([_box(at, -ahead, -HALF, HALF)] as Array[Rect2]):
+				return [_piece("Lectern", at, -ahead, Vector2.ZERO, 0.0, wood), _piece("LecternThings", at, -ahead, Vector2.ZERO)]
+	return []
+
+
+## Rows of pews facing `ahead`. Everything between them is wide enough to walk through, so
+## _can_walk(), too coarse for this in a big hall, is not asked.
+func _pew_rows(ahead: Vector2, cushions: bool, wood: Color) -> Array:
+	var reach := _reach(ahead)
+	var wide := reach.x - LANE * 2.0
+	# An even number of blocks leaves an aisle down the middle.
+	var blocks := 1
+	for more: int in [2, 4]:
+		var each := _pew_seats((wide - CHURCH_AISLE * (more - 1)) / more)
+		if more <= FurnitureRules.PEW_BLOCKS and each >= 2 and (blocks == 1 or _pew_seats((wide - CHURCH_AISLE) / 2.0) > FurnitureRules.PEW_LONGEST + 1):
+			blocks = more
+	var most := mini(_pew_seats((wide - CHURCH_AISLE * (blocks - 1)) / blocks), FurnitureRules.PEW_LONGEST)
+	var long := most * PEW_SEAT + PEW_END * 2.0
+	var rows := mini(floori((reach.y - PEWS_FROM - PEW_DEPTH - PEWS_BEHIND) / PEW_PITCH) + 1, FurnitureRules.PEW_ROWS)
+	var pieces := []
+	for row in rows:
+		for block in blocks:
+			var middle := (block - (blocks - 1) / 2.0) * (long + CHURCH_AISLE)
+			# Shorter beside a doorway, at the end where it is in the way.
+			var placed := false
+			for seats in range(most, 0, -1):
+				for end: float in [-1.0, 1.0] if seats < most else [0.0]:
+					var at := _at_wall(-ahead, -(middle + end * (most - seats) * PEW_SEAT / 2.0)) - ahead * (PEWS_FROM + PEW_DEPTH / 2.0 + row * PEW_PITCH)
+					var half := Vector2(seats * PEW_SEAT / 2.0 + PEW_END, PEW_DEPTH / 2.0)
+					var solid := _box(at, ahead, -half, half)
+					if placed or not _fits(solid) or not _has_room_around(solid):
+						continue
+					placed = true
+					_solids.append(solid)
+					var books := range(seats).map(func(_i: int) -> bool: return _rng.randf() < FurnitureRules.PEW_BOOKS)
+					pieces.append_array(_pew(at, ahead, books, cushions, wood, _tints.cloth))
+	return pieces
+
+
+static func _pew_seats(room: float) -> int:
+	return floori((room - PEW_END * 2.0) / PEW_SEAT)
+
+
+## True when people can walk all round it without leaving this part of the room.
+func _has_room_around(solid: Rect2) -> bool:
+	var around := solid.grow(LANE - 0.02)
+	return [around.position, around.end, Vector2(around.position.x, around.end.y), Vector2(around.end.x, around.position.y)].all(
+			func(corner: Vector2) -> bool: return Geometry2D.is_point_in_polygon(corner, _shape))
+
+
+## A pew put together from its parts, with a stretch for each of `books`, which says
+## whether there are hymn books behind it.
+static func _pew(spot: Vector2, ahead: Vector2, books: Array, cushions: bool, wood: Color, cloth: Color) -> Array:
+	var long := books.size() * PEW_SEAT + PEW_END * 2.0
+	var pieces := [_piece("PewEnd", spot, ahead, Vector2(-long / 2.0, 0), 0.0, wood), _piece("PewEnd", spot, ahead, Vector2(long / 2.0 - PEW_END, 0), 0.0, wood)]
+	for i in books.size():
+		var from := Vector2(-long / 2.0 + PEW_END + PEW_SEAT * i, 0)
+		pieces.append(_piece("PewSeat", spot, ahead, from, 0.0, wood))
+		if cushions:
+			pieces.append(_piece("PewCushion", spot, ahead, from, 0.0, cloth))
+		if books[i]:
+			pieces.append(_piece("PewBooks", spot, ahead, from))
+	return pieces
 
 
 ## A TV against a wall and a couch facing it: against the wall across from it, or

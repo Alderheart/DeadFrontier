@@ -17,13 +17,22 @@ const THUMB_TURN := 0.0062
 ## Thumbs look up and down less than round.
 const THUMB_TILT := 0.7
 const SKY_SHADER := preload("res://main/sky.gdshader")
-## Also the color of the sky just above the street, so that the end of the built
-## streets goes over into it.
+## The haze by day. The sky just above the street has the same color, so that the end of
+## the built streets goes over into it. Daylight sets both, darker by night.
 const HAZE := Color(0.52, 0.56, 0.58)
-## Where the haze starts, in meters, and where it hides everything. Chunks are sure to
-## be built only this far (see Town.LOAD_RING).
-const HAZE_FROM := 18.0
-const HAZE_TO := 62.0
+## The nearest and farthest that a player can put the fog, in meters: where it hides
+## everything. It starts at FOG_STARTS of the way there.
+const FOG_NEAREST := 30.0
+const FOG_FARTHEST := 126.0
+## Where it is until the player moves it, which takes no more chunks than walking about does.
+const FOG_USUAL := 62.0
+const FOG_STARTS := 0.29
+## How fast it moves to where the player put it, and back when streets there are not built
+## yet, in meters a second.
+const FOG_SPEED := 40.0
+## How high the sky is hazy, from 0 at the horizon to 1 overhead, with the fog farthest and
+## nearest. Houses stick up higher out of near fog, and would be cut out against a blue sky.
+const SKY_HAZE := Vector2(0.03, 0.35)
 
 ## The slowest and fastest that a player can make looking around, as a share of the above.
 const SLOWEST := 0.4
@@ -47,13 +56,18 @@ const WAYS := 24
 ## the screen turns it off.
 static var wanted := true
 ## How fast this player looks around. Kept on this device. Change it with set_look_speed().
-static var look_speed := _saved_look_speed()
+static var look_speed := _saved("look_speed", 1.0, SLOWEST, FASTEST)
+## How far this player wants to see, in meters. Kept on this device. Change it with
+## set_fog_distance().
+static var fog_distance := _saved("fog_distance", FOG_USUAL, FOG_NEAREST, FOG_FARTHEST)
 
 var town: Town
 var player: Player
 var rig: CameraRig
 var touch: TouchControls
 var environment: Environment
+## Draws the sky. Daylight sets the time of day in it.
+var sky_material := ShaderMaterial.new()
 ## Whether it is shown now.
 var on := false
 ## True from the click that catches the mouse until the button is let go, so that
@@ -69,6 +83,10 @@ var _sights := 0.0
 ## The radius of the circle it was drawn with, in units of the screen.
 var _circle := 0.0
 var _sky := Sky.new()
+## Where the fog is now.
+var _fog := 0.0
+## How far the camera draws from above.
+var _far := 0.0
 ## True if the game had the mouse when last looked.
 var _had_mouse := false
 
@@ -78,10 +96,11 @@ func _init() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS # to let go of the mouse in a menu
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var material := ShaderMaterial.new()
-	material.shader = SKY_SHADER
-	material.set_shader_parameter("haze", HAZE)
-	_sky.sky_material = material
+	sky_material.shader = SKY_SHADER
+	sky_material.set_shader_parameter("haze", HAZE)
+	_sky.sky_material = sky_material
+	# It changes every second. This spreads what that costs over frames.
+	_sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	# Only seen, never lit by, so the smallest there is will do.
 	_sky.radiance_size = Sky.RADIANCE_SIZE_32
 
@@ -95,17 +114,26 @@ func _exit_tree() -> void:
 
 static func set_look_speed(speed: float) -> void:
 	look_speed = clampf(speed, SLOWEST, FASTEST)
+	_save("look_speed", look_speed)
+
+
+static func set_fog_distance(meters: float) -> void:
+	fog_distance = clampf(meters, FOG_NEAREST, FOG_FARTHEST)
+	_save("fog_distance", fog_distance)
+
+
+static func _save(what: String, value: float) -> void:
 	var settings := ConfigFile.new()
 	settings.load(TouchControls.SETTINGS) # keeps whatever else is in it
-	settings.set_value("view", "look_speed", look_speed)
+	settings.set_value("view", what, value)
 	settings.save(TouchControls.SETTINGS)
 
 
-static func _saved_look_speed() -> float:
+static func _saved(what: String, usual: float, least: float, most: float) -> float:
 	var settings := ConfigFile.new()
 	settings.load(TouchControls.SETTINGS)
-	var speed: Variant = settings.get_value("view", "look_speed", 1.0)
-	return clampf(speed, SLOWEST, FASTEST) if speed is float else 1.0
+	var value: Variant = settings.get_value("view", what, usual)
+	return clampf(value, least, most) if value is float else usual
 
 
 ## Call this when something it depends on has changed.
@@ -121,6 +149,8 @@ func refresh() -> void:
 		_seen.first_person = wanted
 	if wanted and not on:
 		player.look = Vector2(player.global_rotation.y, 0.0)
+	if _far == 0.0:
+		_far = rig.camera.far
 	on = wanted
 	rig.first_person = on
 	player.first_person = on
@@ -131,19 +161,44 @@ func refresh() -> void:
 	environment.sky = _sky if on else null
 	environment.fog_enabled = on
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
-	environment.fog_light_color = HAZE
 	environment.fog_light_energy = 1.0
 	environment.fog_density = 1.0
 	environment.fog_sky_affect = 0.0
-	environment.fog_depth_begin = HAZE_FROM
-	environment.fog_depth_end = HAZE_TO
-	if not on:
+	if on:
+		_put_fog(minf(fog_distance, FOG_USUAL))
+	else:
+		town.load_ring = Town.LOAD_RING
+		rig.camera.far = _far
 		_let_go()
 	changed.emit()
 
 
+## Moves the fog to where the player wants it, but not past streets that are still to be
+## built, so nobody sees them appear.
+func _move_fog(delta: float) -> void:
+	town.load_ring = ceili(fog_distance / WorldMap.CHUNK_SIZE)
+	if get_tree().paused and fog_distance > _fog:
+		town.stream(delta) # to show what the slider does behind the settings
+	var goal := fog_distance
+	if goal > FOG_USUAL:
+		goal = clampf(town.built_to() - 1.0, FOG_USUAL, goal)
+	if goal != _fog:
+		_put_fog(move_toward(_fog, goal, FOG_SPEED * delta))
+
+
+func _put_fog(meters: float) -> void:
+	_fog = meters
+	environment.fog_depth_begin = meters * FOG_STARTS
+	environment.fog_depth_end = meters
+	# What it hides need not be drawn, which is what near fog saves a slow phone.
+	rig.camera.far = meters + 1.0
+	(_sky.sky_material as ShaderMaterial).set_shader_parameter("hazy_to", clampf(remap(meters, FOG_USUAL, FOG_NEAREST, SKY_HAZE.x, SKY_HAZE.y), SKY_HAZE.x, SKY_HAZE.y))
+
+
 func _process(delta: float) -> void:
 	_look_ahead(delta)
+	if on:
+		_move_fog(delta)
 	visible = _in_play()
 	if not visible or player.touch_mode:
 		_let_go()
@@ -175,8 +230,8 @@ func face_open() -> void:
 	var clear: Array[float] = []
 	for i in WAYS:
 		var way := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / WAYS)
-		var hit := player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + way * HAZE_TO, Player.WALL_MASK))
-		clear.append(from.distance_to(hit.position) if hit else HAZE_TO)
+		var hit := player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + way * FOG_USUAL, Player.WALL_MASK))
+		clear.append(from.distance_to(hit.position) if hit else FOG_USUAL)
 	var best := 0
 	var most := 0.0
 	for i in WAYS:
@@ -186,6 +241,12 @@ func face_open() -> void:
 			most = seen
 			best = i
 	player.look = Vector2(wrapf(TAU * best / WAYS, -PI, PI), 0.0)
+
+
+## Turns the player to a spot.
+func face(spot: Vector2) -> void:
+	var way := spot - Vector2(player.global_position.x, player.global_position.z)
+	player.look = Vector2(atan2(-way.x, -way.y), 0.0)
 
 
 func _look_ahead(delta: float) -> void:

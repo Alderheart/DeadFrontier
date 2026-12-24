@@ -15,6 +15,7 @@ standing_accuracy = 9.0
 moving_accuracy = 4.0
 vertical_recoil = 0.5
 horizontal_recoil = 0.2
+sway = 0.35
 ammo_type = ".22 LR"
 icon = ExtResource("2")
 fire_interval = 0.22

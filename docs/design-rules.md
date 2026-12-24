@@ -41,7 +41,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Trees vary in kind, height and size, and each grows its own way from its seed.
 - **Small tufts of grass, bushes and a few flowers grow on open ground.** Flowers stay sparing.
 - The grass has many different ground tiles, so that lawns do not all look alike.
-- **The sun moves with the time of day, and every shadow turns with it.** Around sunrise and sunset the whole picture gets a soft orange filter. There is only daytime for now; Mark wants to do night later.
+- **The sun moves with the time of day, and every shadow turns with it.** Around sunrise and sunset the whole picture gets a soft orange filter. Night follows day. The time can be changed in the game.
 - **The game is played in first person, and only that.** It began as a joke of a mode in a game seen from above, and Mark liked it so much that he moved the whole game to it. Design and judge everything from eye level. Rules here that speak of the view from above are older.
 - **Walls never move or drop to show what is behind them.**
 - **The player's shoulders never show**, whether swinging, reloading or just holding something, and a melee weapon stays on the screen for the whole swing.
@@ -56,7 +56,11 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Broken-down cars stand about at random: sedans, pickup trucks, SUVs, minivans and sports cars, and crashed sedans, pickups and SUVs. How common each kind and color is follows real roads.
 - Every kind of car also has a clean model that is not broken, to use for vehicles later.
 - **What is made up stays put.** Trees, plants, sidewalks, cars and the like are the same at a place wherever the run started and from whichever way the player comes.
-- Doors go where the map data suggests: a marked entrance, then the end of a driveway or path, then the side facing the street.
+- **The first place to get right is the First Christian Church in Erwin, Tennessee**, and runs start there. It should match the real one, with its door in the right place and walkways up to the building, and its white columns, front steps, steeple and stained-glass windows.
+- **The whole block around that church should match the real one** (Mark, 2026-12-24): both sides of its street, building by building.
+- **What we build for one real building must be reusable for others** (Mark, 2026-12-24, about the parts of that church). So a part is a detail that can be picked for any building, and is never made for one alone.
+- **Extra detail must not make the map slow to load.** It is streamed in with the map, and only what differs from the map data is stored.
+- A door someone put by hand comes before all of this. Otherwise doors go where the map data suggests: a marked entrance, then the end of a driveway or path, then the side facing the street.
 - Sidewalks must not sit right up against the houses.
 - **Sidewalks are made up where the map lacks them.** They must connect crosswalks, must not overlap a building, and run along roads. Mark asked for more rules like these; all of them are listed in [`sidewalk_maker.gd`](../frontend/map/ground/sidewalk_maker.gd).
 - **Houses have driveways where it makes sense, always joined to a road.** They come from the seed of the place. The rules are listed in [`driveway_maker.gd`](../frontend/map/ground/driveway_maker.gd).
@@ -71,6 +75,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **There are light switches near doorways where it makes sense**, as a small texture for decoration.
 - There are floor lamps, tables with a lamp, and vases in different colors. Claude chose which rooms they stand in.
 - Houses can have a foyer, with a sitting bench and a shoe rack.
+- **Churches have pews, a stand for the pastor and a cross on the wall.** Pieces made for one real building are made to be used in others too.
 - Each kind of furniture lists the room types it can stand in, and rooms are laid out procedurally from the seed. Couches come in many variations. Other kinds of room stay empty for now.
 - **Nothing dims the rooms of a building the player is not in.** Only window glass still darkens with distance, as it mirrors the sky. Mark had asked for dim insides for the view from above, and had them removed once the game was first person.
 - **Hospitals and medical clinics are the real ones.** They come from outside lists of addresses, kept in the backend and placed on the game's map, not from what the map data calls a building.
@@ -78,6 +83,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Every house has a roof that follows its shape.** Not all may be a plain upside-down V: a roof has at least one turn, unless the house really is that simple. They need not be complicated.
 - **Roofs are covered in tiles that vary in color and size.**
 - **Buildings have windows.** Houses came first; Mark found them the easiest to design for.
+- **Real buildings can be corrected by hand.** In a building, the admin menu picks its type and what it is made of outside, with what the map data says picked at first. More details will follow, and they must stream in with the map and never be a lot to load.
 - OpenFreeMap is the base map, with Overture's details layered on top.
 - For testing, Illinois and North Carolina are loaded ahead of time.
 
@@ -94,7 +100,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - The animations zombies have are written down in [zombies.md](zombies.md), so that a new type gets them all. Keep it up to date.
 - **Dead zombies lie about as decoration**, placed from the run's seed: three ways of lying, and two of sitting against a wall. A few of them get up, by chance, with an animation. Until then nothing gives them away, least of all the minimap.
 - The backend holds each type's stats, as it does the guns'.
-- They see within one radius, and hear gunshots within another, larger one.
+- They see ahead of them within one radius, and hear gunshots within another, larger one.
+- **They do not notice a player behind them**, so the player can sneak up on them. They see farther ahead than they did in the view from above.
 - They ragdoll when they die, and stop being physics objects once they lie still, to keep the game fast.
 - **A zombie hit with a melee weapon staggers**, with an animation of its own.
 - **Zombies attack as the player swings**: they wind up, strike and recover. Being close to one does not hurt by itself. If the player hits a zombie in the middle of its attack, the attack is cancelled.
@@ -108,7 +115,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 ## Guns
 
 - Weapons come in seven categories, each filling a niche: pistols, melee, shotguns, rifles, SMGs, snipers and machine guns. Melee is there from the start, shotguns and rifles come in the early game, and SMGs, snipers and machine guns mid-game. The plan, and what is not built yet, is in [weapons.md](weapons.md).
-- The backend holds each gun's stats and serves them to the game: name, type, damage, magazine size, power, accuracy, recoil and ammo type. How fast it fires and reloads and how far it is heard are there too, since the admin site.
+- The backend holds each gun's stats and serves them to the game: name, type, damage, magazine size, power, accuracy, recoil, sway and ammo type. How fast it fires and reloads and how far it is heard are there too, since the admin site.
 - The guns so far are three pistols, the Beretta 21A Bobcat (.22 LR, power 1), the M1911 (.45, power 3) and the Glock 19 (9mm, power 2), and one rifle, the Ruger 10/22 (.22 LR, power 1). Magazines are the size of the real ones. Mark will come back to damage.
 - **The Bobcat is the first pistol on the tier list**, the cheap and common one. The list is in [weapons.md](weapons.md#pistol-tiers).
 - **The Ruger 10/22 is the first rifle.** It fires the same cartridge as the Bobcat and does a little more damage, because its barrel is long.
@@ -149,7 +156,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Pistols take 2x2 cells of that room, and the hammer 1x3.
 - **The player starts with a pocket knife as the second weapon.** It comes before the hammer: short reach, little damage, fast.
 - The sprint button is on the right side, and so is a reload button.
-- Top left: the minimap. **It is a circle and turns so that the way the player looks is up. Nothing marks the player in the middle.** It shows a zombie only once the player has encountered it, and never through a wall. It marks the doors of buildings, and has N, E, S and W on its border, which go round as it turns. It is textured pixel art, to match the touch controls.
+- Top left: the minimap. **It is a circle and turns so that the way the player looks is up. A small cross marks the middle, lies over the map and never turns.** No arrow there. It shows a zombie only once the player has encountered it, and never through a wall. It marks the doors of buildings, and has only an N on its border, no E, S or W, which goes round as it turns. It is textured pixel art, to match the touch controls.
 - Right of the minimap: the held gun's icon with its magazine, current / maximum. No card behind it.
 - **Escape opens a small menu in the middle of the screen.** On a phone, the gear button just under the minimap opens it.
 - The settings open from that menu. There is no Admin button.
@@ -157,7 +164,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Every menu must be easy to close with a thumb.
 - The touch controls are pixel art like the rest of the game, see-through but easy to make out, with icons and no text.
 - The admin menu can give the player any item in the game.
-- **The player can aim down the sights of every gun.**
+- **The player can aim down the sights of every gun.** Every shot then goes exactly where the sights point, but the gun sways. How much is a stat of each gun, `sway`, on the admin site.
+- **Space jumps and Ctrl crouches.** Space does not shoot. Crouching, walking in a crouch and jumping each have an animation of their own.
 - In first person the left thumb moves, the right one looks around, and a button fires. The settings have a slider for how fast looking around goes.
 - From before first person, and not in use since: touch controls came in styles to experiment with. In **Two sticks**, the right thumb aims with a stick that has two tiers: pushing it aims without firing, and only a push all the way fires. A thin red band in its art shows where. While it aims without firing, a line shows where the player is aiming: solid, thin and turning smoothly with the stick. Aim assist stays, and the line shows what it picked. It is about a third bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction. The stick only starts in a small area in the bottom left corner; a tap anywhere else on the left shoots too. Nothing is drawn for the taps: no hint, and no mark under the finger.
 
@@ -178,7 +186,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Tabs at the top switch between the types of weapon, so only one type shows at a time. Zombies show their model.
 - Every card starts collapsed, showing only bars with its stats.
 - **Every decoration and world object can be seen in one place there, in groups**, and different versions of each can be made. Weapons are not part of this.
-- The global map stays as it is. New models and decorations need not be added to it.
+- New models and decorations need not be added to the whole map. Mark is narrowing the game to a smaller part of the real world with more made by hand.
 
 ## Size and speed
 
@@ -202,10 +210,14 @@ Mark tuned these by eye. Do not change them as a side effect.
 Made while building, and mentioned to Mark, who has not ruled on them:
 
 - Buildings are siding, brick, stucco or concrete blocks outside, by their kind and place, and one color of paint with baseboards inside. Kitchens and foyers have tiles or boards, bathrooms small tiles, and bedrooms carpet or boards.
-- In first person a button fires, instead of a stick that aims. Look speed goes from 40% to 250%, for thumbs and the mouse alike, and each device remembers it. Shots go up and down with the crosshair, and with thumbs they snap to a zombie 3.5 degrees beside it. The player can turn all through a swing there, because a view that locks up feels broken. Haze hides everything past 62 m, where the built streets end.
-- Aiming down the sights: hold the right mouse button, or tap a button left of the fire button to bring the gun up and again to bring it down. It takes 0.18 seconds. Shots stray half as far, the player walks at 60% speed and cannot sprint. Things look 1.35 times nearer with a pistol and 1.8 times with a rifle, looking around is as much slower, and the help for thumbs reaches less far. The crosshair goes away, and shots land where the sights point. A reload or a hit that staggers lowers the gun until it is over. On a phone, pressing sprint or taking something else in hand lowers it for good.
+- In first person a button fires, instead of a stick that aims. Look speed goes from 40% to 250%, for thumbs and the mouse alike, and each device remembers it. Shots go up and down with the crosshair, and with thumbs they snap to a zombie 3.5 degrees beside it. The player can turn all through a swing there, because a view that locks up feels broken. **How far you see before the fog is a slider in the settings** (Mark, 2026-12-24). It goes from 30 to 126 m, starts at 62 m, and each device remembers it.
+- Ctrl is pressed once to crouch and again to stand up, not held, because Ctrl and W together close a browser's tab. Sprinting gets up too. A crouch is about half a meter lower and half as fast. Zombies see and hear a crouching player as well as a standing one, and a crouch does nothing for accuracy, except that walking slowly spoils it less.
+- A jump goes 0.75 m high, takes 0.62 seconds and costs no energy. It gets the player over nothing: fences and furniture still stop them. Phones have a button for jumping and one for crouching, left of the fire button.
+- Aiming down the sights: hold the right mouse button, or tap a button left of the fire button to bring the gun up and again to bring it down. It takes 0.18 seconds. The player walks at 60% speed and cannot sprint. Things look 1.35 times nearer with a pistol and 1.8 times with a rifle, and looking around is as much slower. Shots do not snap to zombies for thumbs there, as that would undo the sway. The crosshair goes away, and shots land where the sights point. A reload or a hit that staggers lowers the gun until it is over. On a phone, pressing sprint or taking something else in hand lowers it for good.
+- Sway moves the gun on the screen and leaves the view still. It drifts slowly, at most this many degrees from the middle: Ruger 0.35, Glock 19 0.6, M1911 0.7, Bobcat 0.8. A head 10 m away is about 0.75 degrees from its middle to its edge. Walking makes it up to twice as far, and lost arms twice.
 - Changes on the admin site count once they are saved, and for each player from their next run. Only Mark can sign in.
 - Zombies that hear a shot walk to where it was fired, and chase only once they see the player. Sound goes through walls.
+- A zombie sees 65 degrees to either side of straight ahead: a standard one 12 m far, a crawler 17.5. That is less than the quietest gun is heard. Outside that it notices the player only when they touch. Every weapon reaches it before that. How a player moves makes no noise, so sprinting up behind one works as well as walking. Idle ones stand still and only now and then turn to look another way. How wide and how far each type sees can be changed on the admin site.
 - Once a zombie is chasing, it never gives up.
 - A zombie counts as encountered once it has been on screen in the open or in the player's building, or has come after the player. From then on the minimap shows it whenever no wall is between it and the player's eyes, even behind their back, up to 43 m away.
 - Three in ten dead zombies can get up. They stir when the player is within 3 to 6.5 m and in plain view, up to 1.5 seconds later, and take 2.4 seconds to stand. Shots do not wake them, and lying bodies cannot be hit. One that is getting up can be, but does not stagger.
@@ -275,7 +287,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - A clinic inside a school, church or home does not turn that building into a clinic.
 - Family rooms are furnished like living rooms. A big house may have one of each, so at most two rooms with a couch and a TV.
 - The most of each kind of room in a house, in `HouseRules.LIMITS`, is Claude's choice, and so is where stools and round tables stand.
-- **Sight and bullets go through windows, both ways** (Mark, 2026-12-24). Claude's choices: boards stop both, blinds stop sight but not bullets, and nobody climbs, hits or claws through one. Shot glass does not break yet. Most houses have either curtains, blinds or bare glass; about one window in ten is smashed and one in fourteen is boarded up. Which ones is the same in every run.
+- **Sight and bullets go through windows, both ways** (Mark, 2026-12-24). Claude's choices: boards stop both, blinds and stained glass stop sight but not bullets, and nobody climbs, hits or claws through one. Shot glass does not break yet. Most houses have either curtains, blinds or bare glass; about one window in ten is smashed and one in fourteen is boarded up. Which ones is the same in every run.
 - Areas you leave are emptied of zombies and filled again when you return.
 - The 10% more zombies covers streets, buildings and the dead ones lying about. The limit on how many are there at once went from 45 to 50.
 - Only working cars open interactions so far. The wrecks on the street and all doors stay as they were. Both minigames can also be tried from Minigames in the admin menu.
@@ -300,6 +312,9 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - The small menu and the settings pause the game for someone alone, as the inventory does. A tap on the game or Escape goes back to the game from either, without stopping at the menu on the way.
 - Losing the mouse any other way, such as by switching windows, opens the small menu too.
 - "Clear zombies" in the Admin menu leaves no bodies.
+- What a building is made of changes on the screen at once. Its type changes with the next run, as other walls would have to move under people's feet, and a button starts one there. After stepping outside, the menu stays with the building just left, so that its walls can be seen while picking.
+- Only a device that opened a link from the admin site can save changes to buildings, because they count for everyone from then on.
+- The outside can be siding, brick, stucco or blocks. The map's wood, metal and plastic count as siding, and its concrete and stone as blocks.
 - Blood is red, and stays on the ground for 14 seconds. The pool under a body stays as long as the body. A shot sprays out of the zombie's back. A blunt blow bursts wide and coarse, and a sharp one throws a fine arc along the swing. A death spatters all the way round.
 - Blood nearly stands still for the moment a melee blow lands, along with the swing. A player who is hit bleeds a little too, whatever the health lost.
 - Lane lines have North American colors everywhere: yellow between the two ways, white between lanes. Side streets get dashes down the middle and bigger ones two solid lines. Lines stop at junctions and crosswalks. Alleys, driveways and car parks have none.

@@ -26,6 +26,7 @@ const ITEMS := {
 	"bed": { "place": "bed", "rooms": { "main_bedroom": [1.0, 1], "bedroom": [1.0, 1] } },
 	"kitchen counters": { "place": "counters", "rooms": { "kitchen": [1.0, 1] } },
 	"desk": { "place": "desk", "rooms": { "office": [1.0, 4, 65.0], "bedroom": [0.25, 1], "main_bedroom": [0.15, 1] } },
+	"pews": { "place": "pews", "rooms": { "assembly": [1.0, 1] } },
 	"bench": { "place": "wall", "biggest": true, "rooms": { "foyer": [1.0, 1] }, "kinds": [
 			{ "size": Vector2(1.15, 0.38), "pieces": [["BenchLong", "wood"], ["BenchPadLong", "cloth"]] },
 			{ "size": Vector2(0.85, 0.38), "pieces": [["BenchShort", "wood"], ["BenchPadShort", "cloth"]] },
@@ -100,6 +101,17 @@ const ROUND_TABLE := ["TableRound", 1.2, 1.2, 1, 1]
 ## around them instead of chairs.
 const ROUND := { "dining": 0.3, "kitchen": 0.55 }
 const ROUND_WITH_STOOLS := 0.5
+## The most stretches in one pew, rows, and blocks of pews side by side. The biggest halls
+## keep open floor at the back.
+const PEW_LONGEST := 4
+const PEW_ROWS := 14
+const PEW_BLOCKS := 4
+## What pews, the lectern and the cross are tinted with. The darker woods turn a room full
+## of them black.
+const PEW_WOODS := ["ffffff", "d8b48c", "f0d9b8"]
+## How many churches have cushions on their pews, and how many stretches have hymn books.
+const PEW_CUSHIONS := 0.6
+const PEW_BOOKS := 0.6
 ## [length, stools]
 const ISLANDS := [[2.1, 3], [1.4, 2]]
 ## Each part of a row of kitchen counters: how wide it is, and its pieces.

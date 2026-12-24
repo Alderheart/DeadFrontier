@@ -100,6 +100,8 @@ var combat: ServerCombat
 var vehicles: ServerVehicles
 ## The game everyone goes on to once all are dead: { "next", "same_map" }.
 var ended := {}
+## What time of day it is, for everyone.
+var clock: DayClock
 
 var _game: ServedGame
 var _ending := false
@@ -135,6 +137,8 @@ func listen() -> bool:
 func use_world(map: WorldMap, run_seed: int, loader: MapLoader = null) -> void:
 	town.open(map, loader)
 	has_world = true
+	if clock == null:
+		clock = DayClock.new(run_seed)
 	combat.begin(run_seed)
 
 
@@ -157,6 +161,7 @@ func load_game(id: String) -> bool:
 	if not await game.join(id):
 		return false
 	_game = game
+	clock = DayClock.new(game.run_seed, game.age)
 	var map := WorldMap.new(game.lat, game.lon)
 	map.begin_run(game.run_seed)
 	var loader := MapLoader.new()
@@ -249,6 +254,11 @@ func _hear(guest: Guest, message: PackedByteArray) -> bool:
 			combat.blow(guest, Wire.read_json(message))
 		Wire.FromPhone.CLEAR:
 			combat.horde.clear()
+		Wire.FromPhone.TIME:
+			var hour: Variant = Wire.read_json(message).get("hour")
+			if clock and DayClock.is_hour(hour):
+				clock.set_hour(hour)
+				tell_others(guest, Wire.json(Wire.FromServer.TIME, { "hour": hour }))
 		Wire.FromPhone.CAR:
 			vehicles.asked(guest, Wire.read_json(message))
 		Wire.FromPhone.RAN_OVER:
@@ -291,6 +301,8 @@ func _greet(guest: Guest, hello: Dictionary) -> bool:
 	guest.look = OtherPlayer.clean_look(hello.get("look"))
 	guest.begins_at = _place_for(guest)
 	var welcome := { "id": guest.id, "risen": combat.horde.risen_at.map(Wire.list), "friends": guests.any(func(other: Guest) -> bool: return other != guest and not other.key.is_empty()) }
+	if clock:
+		welcome.hour = clock.hour()
 	if guest.begins_at.is_finite():
 		welcome.at = Wire.list(guest.begins_at)
 	guest.send(Wire.json(Wire.FromServer.WELCOME, welcome))

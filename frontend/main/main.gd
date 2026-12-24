@@ -10,7 +10,7 @@ enum State { PLAYING, DEAD }
 @export var run_seed := 0
 ## Latitude and longitude where a run starts. A page address can override it
 ## with ?lat=...&lon=..., and the admin menu can send the player anywhere.
-@export var location := Vector2(40.7945, -80.1365) # Zelienople, Pennsylvania
+@export var location := Vector2(36.143413, -82.418815) # Erwin, Tennessee, before the church
 ## Skips downloading, for tests. Set `world` to use a ready-made world instead.
 @export var offline := false
 var world: WorldMap
@@ -47,6 +47,8 @@ var _over := false
 ## How long the start of a run waits for the game server, in seconds. It may have to start,
 ## but does so while the map loads.
 const JOINING_TIME := 10.0
+## A run that starts this close to a door put there by hand begins looking at it.
+const FACE_DOOR_WITHIN := 40.0
 ## The dead need not wait for the server's word longer than this, in seconds, if there is
 ## nobody to watch.
 const OVER_AFTER := 40.0
@@ -62,6 +64,7 @@ signal map_ready
 
 
 func _ready() -> void:
+	var unlocked := AdminKey.take_from_page()
 	get_window().size_changed.connect(_fit_screen)
 	touch.touch_mode_changed.connect(_fit_screen.unbind(1))
 	touch.style_changed.connect(_fit_screen)
@@ -97,6 +100,7 @@ func _ready() -> void:
 	settings.name = "Settings"
 	hud.add_child(settings)
 	admin = settings.admin
+	admin.building.town = town
 	admin.info = _admin_info
 	admin.go_to.connect(_go_to)
 	admin.clear_zombies.connect(_clear_zombies)
@@ -113,6 +117,8 @@ func _ready() -> void:
 	touch.blockers.append(touch.sprint_button)
 	touch.blockers.append(touch.reload_button)
 	touch.blockers.append(touch.aim_button)
+	touch.blockers.append(touch.jump_button)
+	touch.blockers.append(touch.crouch_button)
 	_fit_screen()
 	first_person.refresh()
 	player.set_physics_process(false)
@@ -141,9 +147,10 @@ func _ready() -> void:
 	daylight.clock = clock
 	daylight.sun = $Sun
 	daylight.sky = $Environment.environment
+	daylight.sky_material = first_person.sky_material
 	add_child(daylight)
 	admin.clock = clock
-	admin.hour_picked.connect(daylight.set_hour)
+	admin.hour_picked.connect(_set_hour)
 	if world == null:
 		world = WorldMap.offline_yard(rng)
 		world.begin_run(run_seed)
@@ -155,6 +162,7 @@ func _ready() -> void:
 		link = GameLink.new()
 		link.name = "GameLink"
 		link.said.connect(hud.show_message)
+		link.time_told.connect(daylight.set_hour)
 		add_child(link)
 		link.open(game_id, player)
 	var start := world.start_near(Vector2.ZERO)
@@ -180,6 +188,9 @@ func _ready() -> void:
 		await _begin_at(link.begins_at)
 	await get_tree().physics_frame # until the walls around the player can be felt
 	first_person.face_open()
+	var door := world.picked_door_near(start, FACE_DOOR_WITHIN)
+	if door.is_finite():
+		first_person.face(door)
 	player.set_physics_process(true)
 	player.died.connect(_on_player_died)
 	hud.restart_pressed.connect(restart)
@@ -215,6 +226,8 @@ func _ready() -> void:
 	if not player.touch_mode:
 		hud.key_help.show()
 		get_tree().create_timer(20.0).timeout.connect(hud.key_help.hide)
+	if unlocked:
+		hud.show_message("This device can change buildings now.", 6.0)
 	started = true
 	map_ready.emit()
 
@@ -393,6 +406,13 @@ func _clear_zombies() -> void:
 		link.clear_zombies()
 	else:
 		horde.clear()
+
+
+## Changes the time for everyone in the game.
+func _set_hour(hour: float) -> void:
+	daylight.set_hour(hour)
+	if link:
+		link.set_hour(hour)
 
 
 func _give_item(item: Item) -> void:

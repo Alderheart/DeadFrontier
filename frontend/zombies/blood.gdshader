@@ -14,6 +14,9 @@ uniform float drag = 5.0;
 uniform vec3 fresh : source_color = vec3(0.50, 0.03, 0.04);
 uniform vec3 dried : source_color = vec3(0.23, 0.035, 0.045);
 
+// How much of the light of its own it gives now, less at night (see Daylight).
+global uniform float own_light;
+
 const float SPLASH = 0.0;
 const float MIST = 1.0;
 const float SPECK = 2.0;
@@ -164,6 +167,6 @@ void fragment() {
 		NORMAL = -NORMAL;
 	}
 	ALBEDO = color;
-	EMISSION = color * glow; // so that it shows in shadows too
+	EMISSION = color * glow * own_light; // so that it shows in shadows too
 	ROUGHNESS = 0.9;
 }

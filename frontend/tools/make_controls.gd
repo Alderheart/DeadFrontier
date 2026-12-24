@@ -36,6 +36,46 @@ const RUNNER: Array[String] = [
 	"............##....",
 ]
 
+## For the jump and crouch buttons.
+const JUMPER: Array[String] = [
+	"........###.......",
+	"........####......",
+	".##.....####...##.",
+	"..##.....##...##..",
+	"...###.#####.##...",
+	"....##########....",
+	"......######......",
+	"......#####.......",
+	"......#####.......",
+	".....#######......",
+	"...####..####.....",
+	"..###......###....",
+	"..##......###.....",
+	"...##....###......",
+	"....##............",
+	"..................",
+	"......#####.......",
+	"...###########....",
+]
+const CROUCHER: Array[String] = [
+	".........###......",
+	".........####.....",
+	".........####.....",
+	"......##..##......",
+	"....######........",
+	"...##########.....",
+	"..######..######..",
+	"..#####......###..",
+	"..#####...........",
+	"..############....",
+	"..#############...",
+	"...#####....###...",
+	"....####....##....",
+	"..#####.....##....",
+	".####.......##....",
+	".###........####..",
+]
+
 ## A car's brake.
 const PEDAL: Array[String] = [
 	"......####......",
@@ -298,12 +338,7 @@ const JACKET := [
 	[Color("37475a"), [Vector2(20, 9), Vector2(16, 3), Vector2(12, 4), Vector2(18, 14), Vector2(18, 37), Vector2(20, 37)]],
 	[Color("37475a"), [Vector2(16, 26), Vector2(11, 26), Vector2(11, 33), Vector2(16, 33)]],
 ]
-const LETTERS := {
-	"N": ["#...#", "##..#", "#.#.#", "#..##", "#...#"],
-	"E": ["#####", "#....", "####.", "#....", "#####"],
-	"S": [".####", "#....", ".###.", "....#", "####."],
-	"W": ["#...#", "#...#", "#.#.#", "##.##", "#...#"],
-}
+const NORTH: Array[String] = ["#...#", "##..#", "#.#.#", "#..##", "#...#"]
 const WATER := Color("4fa8e8") # as the thirst bar
 ## As the hunger bar.
 const BROWN := Color("c47a45")
@@ -353,6 +388,13 @@ func _init() -> void:
 	_stamp(sprint, RUNNER, YELLOW)
 	_outline(sprint, [YELLOW])
 	_save("sprint", sprint)
+
+	for drawing: Array in [["jump", JUMPER, ICON], ["crouch", CROUCHER, ICON], ["crouch_on", CROUCHER, YELLOW]]:
+		var stance := _canvas(40)
+		_knob(stance)
+		_stamp(stance, drawing[1], drawing[2])
+		_outline(stance, [drawing[2]])
+		_save(drawing[0], stance)
 
 	var brake := _canvas(40)
 	_knob(brake)
@@ -430,7 +472,8 @@ func _init() -> void:
 	_save("close", cross)
 
 	_save("minimap_frame", _minimap_frame())
-	_save("minimap_letters", _minimap_letters())
+	_save("minimap_north", _minimap_north())
+	_save("minimap_cross", _minimap_cross())
 	_save("minimap_friend", _minimap_friend())
 	for blip: Array in [["minimap_zombie_idle", Color("8cd973")], ["minimap_zombie_awake", Color("ff4d40")]]:
 		var dot := _canvas(5)
@@ -661,20 +704,22 @@ func _minimap_frame() -> Image:
 	return image
 
 
-## The compass letters side by side, each on a plate. Round ones, as they move along a round frame.
-func _minimap_letters() -> Image:
-	const WIDTH := Minimap.PLATE
-	var strip := Image.create(WIDTH * Minimap.LETTERS.length(), WIDTH, false, Image.FORMAT_RGBA8)
-	for i in Minimap.LETTERS.length():
-		var letter := Minimap.LETTERS[i]
-		var plate := _canvas(WIDTH)
-		for ring: Array in [[5.6, OUTLINE], [4.6, STEEL[2]], [3.7, STEEL[0]]]:
-			_paint(plate, ring[1], func(at: Vector2) -> bool: return at.length() < ring[0])
-		var rows: Array[String] = []
-		rows.assign(LETTERS[letter])
-		_stamp(plate, rows, YELLOW if letter == "N" else ICON)
-		strip.blit_rect(plate, Rect2i(0, 0, WIDTH, WIDTH), Vector2i(i * WIDTH, 0))
-	return strip
+## The N on its plate. A round one, as it moves along a round frame.
+func _minimap_north() -> Image:
+	var plate := _canvas(Minimap.PLATE)
+	for ring: Array in [[5.6, OUTLINE], [4.6, STEEL[2]], [3.7, STEEL[0]]]:
+		_paint(plate, ring[1], func(at: Vector2) -> bool: return at.length() < ring[0])
+	_stamp(plate, NORTH, YELLOW)
+	return plate
+
+
+## Marks the middle of the map.
+func _minimap_cross() -> Image:
+	var cross := _canvas(Minimap.CROSS)
+	_paint(cross, ICON, func(at: Vector2) -> bool:
+		return minf(absf(at.x), absf(at.y)) < 0.5 and maxf(absf(at.x), absf(at.y)) < 2.5)
+	_outline(cross, [ICON])
+	return cross
 
 
 ## Another player's arrow, pointing up.

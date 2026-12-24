@@ -48,6 +48,15 @@ const RACK_RELEASE := 25.0 / 30.0
 ## in the right one, which holds the gun. The hand is as far from the gun the other way
 ## when it takes the magazine.
 const MAGAZINE_HELD := {"gun": Vector3(0.033, -0.030, -0.073), "rifle": Vector3(0.046, 0.135, -0.025)}
+## How much lower the hips are in a crouch than standing, in the skeleton's meters. The
+## clips are made by this too, so after changing it, make the model again.
+const CROUCH := 0.42
+## How far the back leans forward in a crouch, in radians, and how much of that the chest
+## takes back, so that a gun still points ahead. The player's own eyes do not see it.
+const CROUCH_LEAN := 0.45
+const CROUCH_UPRIGHT := 0.85
+## How high an ankle is over the ground.
+const ANKLE := 0.09
 const LEGS := [["thigh_R", "shin_R", "foot_R"], ["thigh_L", "shin_L", "foot_L"]]
 
 ## How far the upper body is turned from the hips, in radians.
@@ -64,6 +73,8 @@ var jolt := Vector3.ZERO
 ## or else 0. The upper body then turns around them by `pitch` radians, so that the arms
 ## stay where they are on the screen, and the head stays behind them.
 var eyes := 0.0
+## How far down in a crouch the body is, from 0 to 1. The eyes go down with the hips.
+var lowered := 0.0
 var pitch := 0.0
 ## How far each arm then moves to show what is in hand, in the skeleton's space.
 var raised_right := Vector3.ZERO
@@ -100,6 +111,8 @@ var cant := 0.0
 ## it is there, as MAGAZINE_HELD.
 var magazine_out := 0.0
 var magazine_held := Vector3.ZERO
+## False during a jump.
+var on_ground := true
 ## True while the player stands still.
 var standing := true
 ## Steps taken to turn on the spot.
@@ -127,6 +140,9 @@ func _process_modification_with_delta(delta: float) -> void:
 	var bend := Basis(Vector3.UP, twist / 2.0) * Basis(Vector3.BACK, lean / 2.0)
 	for bone: String in ["spine", "chest"]:
 		_turn(skeleton, skeleton.find_bone(bone), bend)
+	if lowered > 0.0 and eyes == 0.0:
+		_turn(skeleton, skeleton.find_bone("spine"), Basis(Vector3.RIGHT, -CROUCH_LEAN * lowered))
+		_turn(skeleton, skeleton.find_bone("chest"), Basis(Vector3.RIGHT, CROUCH_LEAN * CROUCH_UPRIGHT * lowered))
 	if not jolt.is_zero_approx():
 		var bent := jolt.length() * (CameraRig.EYES_THROWN if eyes > 0.0 else 1.0)
 		for bone: String in ["spine", "chest", "head"]:
@@ -146,6 +162,8 @@ func _process_modification_with_delta(delta: float) -> void:
 		var in_hand := skeleton.get_bone_global_pose(skeleton.find_bone("hand_L")).translated_local(magazine_held)
 		skeleton.set_bone_global_pose(skeleton.find_bone("magazine"), in_gun.interpolate_with(in_hand, magazine_out))
 
+	if lowered > 0.0 and on_ground:
+		_keep_above_ground(skeleton)
 	if standing and _planted == 0.0:
 		for i in 2:
 			_feet[i].place = _feet_now(skeleton, i)
@@ -160,7 +178,8 @@ func _process_modification_with_delta(delta: float) -> void:
 func _steady_reload(skeleton: Skeleton3D) -> void:
 	var spine := skeleton.find_bone("spine")
 	var hips := skeleton.get_bone_global_pose(skeleton.get_bone_parent(spine))
-	var held := Transform3D(hips_still.basis, hips_still.origin.lerp(hips.origin, RELOAD_BOB))
+	var still := hips_still.origin + Vector3.DOWN * CROUCH * lowered
+	var held := Transform3D(hips_still.basis, still.lerp(hips.origin, RELOAD_BOB))
 	skeleton.set_bone_global_pose(spine, hips.interpolate_with(held, reloading) * skeleton.get_bone_pose(spine))
 
 
@@ -168,7 +187,7 @@ func _follow_eyes(skeleton: Skeleton3D) -> void:
 	var chest := skeleton.find_bone("chest")
 	var pose := skeleton.get_bone_global_pose(chest)
 	var turn := Basis(Vector3.UP, twist)
-	var middle := Vector3(0, eyes, 0)
+	var middle := Vector3(0, eyes - CROUCH * lowered, 0)
 	var tilt := Basis(turn * Vector3.RIGHT, pitch)
 	# The camera is ahead of the eyes and stays there as it tilts. The arms turn around it,
 	# so that they look the same up, level and down.
@@ -224,7 +243,7 @@ func _follow_eyes(skeleton: Skeleton3D) -> void:
 	# On a run the body leans, which would bring the face in front of the eyes.
 	var head := skeleton.find_bone("head")
 	var straight := skeleton.get_bone_global_rest(head)
-	straight.origin = middle + view.basis * (straight.origin - middle)
+	straight.origin = middle + view.basis * (straight.origin - Vector3(0, eyes, 0))
 	straight.basis = view.basis * straight.basis
 	skeleton.set_bone_global_pose(head, straight)
 
@@ -278,6 +297,15 @@ func _tuck_shoulder(skeleton: Skeleton3D, side: String, view: Transform3D, held:
 func _feet_now(skeleton: Skeleton3D, side: int) -> Transform3D:
 	var at := skeleton.get_global_transform_interpolated() * skeleton.get_bone_global_pose(skeleton.find_bone(LEGS[side][2]))
 	return at.orthonormalized()
+
+
+## Halfway between standing and a crouch, the blended legs are longer than the hips are high.
+func _keep_above_ground(skeleton: Skeleton3D) -> void:
+	for leg: Array in LEGS:
+		var foot := skeleton.get_bone_global_pose(skeleton.find_bone(leg[2]))
+		if foot.origin.y < ANKLE - 0.005:
+			foot.origin.y = ANKLE
+			_reach(skeleton, leg, foot)
 
 
 func _step(skeleton: Skeleton3D, delta: float) -> void:

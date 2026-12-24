@@ -14,6 +14,9 @@
 //                   they differ from guns.json and the like (tuning.js)
 //   tuning_changes  every such change ever made
 //   model_variations versions of models made on the admin site (variations.js)
+//   building_details what was changed about single buildings in the game's admin menu
+//                   (buildings.js), per tile, and building_changes, each change made
+//   admin_keys      hashes of the keys that let a device do that (keys.js)
 //   overture_rows   Overture buildings, fences, places and street objects, per tile
 //   overture_areas  the tile ranges Overture rows cover, once complete
 //   overture_extras kinds of row added since the first areas were stored, and
@@ -66,6 +69,15 @@ class Store {
         id INTEGER PRIMARY KEY, owner TEXT, stat TEXT, before TEXT, after TEXT, made_at INTEGER);
       CREATE TABLE IF NOT EXISTS model_variations (
         id TEXT PRIMARY KEY, data TEXT, made_at INTEGER) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS building_details (
+        tx INTEGER, ty INTEGER, lon REAL, lat REAL, data TEXT,
+        PRIMARY KEY (tx, ty, lon, lat)) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS building_changes (
+        id INTEGER PRIMARY KEY, tx INTEGER, ty INTEGER, lon REAL, lat REAL,
+        field TEXT, before TEXT, after TEXT, made_at INTEGER);
+      CREATE INDEX IF NOT EXISTS building_changes_tile ON building_changes (tx, ty, made_at);
+      CREATE TABLE IF NOT EXISTS admin_keys (
+        hash TEXT PRIMARY KEY, made_at INTEGER) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS overture_rows (
         tx INTEGER, ty INTEGER, kind TEXT, data TEXT);
       CREATE INDEX IF NOT EXISTS overture_rows_tile ON overture_rows (tx, ty);
@@ -118,6 +130,16 @@ class Store {
       variations: this.db.prepare('SELECT id, data FROM model_variations ORDER BY made_at, id'),
       putVariation: this.db.prepare('INSERT INTO model_variations VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET data = excluded.data'),
       dropVariation: this.db.prepare('DELETE FROM model_variations WHERE id = ?'),
+      buildingDetails: this.db.prepare('SELECT lon, lat, data FROM building_details WHERE tx = ? AND ty = ?'),
+      putBuildingDetails: this.db.prepare('INSERT OR REPLACE INTO building_details VALUES (?, ?, ?, ?, ?)'),
+      dropBuildingDetails: this.db.prepare('DELETE FROM building_details WHERE tx = ? AND ty = ? AND lon = ? AND lat = ?'),
+      addBuildingChange: this.db.prepare('INSERT INTO building_changes (tx, ty, lon, lat, field, before, after, made_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
+      buildingChangesInGame: this.db.prepare(`SELECT DISTINCT c.field FROM game_tiles g JOIN building_changes c ON c.tx = g.x AND c.ty = g.y
+        WHERE g.game = ? AND g.part = 'tile' AND c.made_at >= ?`),
+      adminKey: this.db.prepare('SELECT 1 FROM admin_keys WHERE hash = ?'),
+      putAdminKey: this.db.prepare('INSERT INTO admin_keys VALUES (?, ?)'),
+      countAdminKeys: this.db.prepare('SELECT count(*) AS n FROM admin_keys'),
+      dropAdminKeys: this.db.prepare('DELETE FROM admin_keys'),
       overture: this.db.prepare('SELECT kind, data FROM overture_rows WHERE tx = ? AND ty = ?'),
       area: this.db.prepare('SELECT * FROM overture_areas WHERE ? BETWEEN x0 AND x1 AND ? BETWEEN y0 AND y1 ORDER BY (x1 - x0) LIMIT 1'),
       areas: this.db.prepare('SELECT * FROM overture_areas ORDER BY name'),
@@ -227,6 +249,11 @@ class Store {
     });
   }
 
+  // Adds one part by itself, unless it is there. `data` makes what is behind it.
+  putMapPart(hash, data) {
+    if (!this.statements.mapPart.get(hash)) this.statements.putMapPart.run(hash, data());
+  }
+
   mapPart(hash) {
     const row = this.statements.mapPart.get(hash);
     return row ? Buffer.from(row.data) : null;
@@ -302,6 +329,44 @@ class Store {
 
   dropVariation(id) {
     return this.statements.dropVariation.run(id).changes > 0;
+  }
+
+  // [{ at: [lon, lat], details }] for a tile.
+  buildingDetails(x, y) {
+    return this.statements.buildingDetails.all(x, y).map((row) => ({ at: [row.lon, row.lat], details: JSON.parse(row.data) }));
+  }
+
+  // Keeps a building's details, or drops them when there are none left. `changes` is
+  // [{ field, before, after }].
+  putBuildingDetails(x, y, [lon, lat], details, changes) {
+    this.together(() => {
+      if (Object.keys(details).length) this.statements.putBuildingDetails.run(x, y, lon, lat, JSON.stringify(details));
+      else this.statements.dropBuildingDetails.run(x, y, lon, lat);
+      for (const { field, before, after } of changes) {
+        this.statements.addBuildingChange.run(x, y, lon, lat, field, JSON.stringify(before), JSON.stringify(after), Date.now());
+      }
+    });
+  }
+
+  // The fields changed of any building on a game's map, since the game was made.
+  buildingChangesInGame({ id, made_at }) {
+    return this.statements.buildingChangesInGame.all(id, made_at).map((row) => row.field);
+  }
+
+  hasAdminKey(hash) {
+    return Boolean(this.statements.adminKey.get(hash));
+  }
+
+  putAdminKey(hash) {
+    this.statements.putAdminKey.run(hash, Date.now());
+  }
+
+  countAdminKeys() {
+    return Number(this.statements.countAdminKeys.get().n);
+  }
+
+  dropAdminKeys() {
+    this.statements.dropAdminKeys.run();
   }
 
   // The Overture area holding a tile, or null when none has been made.

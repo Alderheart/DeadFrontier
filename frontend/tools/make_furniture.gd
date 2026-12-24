@@ -2,7 +2,7 @@ extends SceneTree
 ## Makes the furniture in res://map/houses/furniture.glb: dining tables and chairs,
 ## beds, nightstands, the parts couches are put together from, TV stands, desks,
 ## bookshelves, coffee tables, stools, what is in foyers, and what is in bathrooms
-## and kitchens. Run:
+## and kitchens, and pews, a lectern and a cross for churches. Run:
 ##   tools/godot.sh --script res://tools/make_furniture.gd
 ##   tools/godot.sh --import
 ##
@@ -16,7 +16,8 @@ extends SceneTree
 ## So are kitchen cabinets and worktops. Whatever keeps its own colours, such as
 ## the books on a shelf, is a piece of its own at the same spot.
 ## A couch is CouchArm, CouchSeat, ..., CouchArm in a line along X. The end of
-## each part is at x = 0 and it reaches towards +X.
+## each part is at x = 0 and it reaches towards +X. A pew is PewEnd, PewSeat, ...,
+## PewEnd in the same way.
 
 const Sculptor := preload("res://tools/model_sculptor.gd")
 const PIXELS_PER_METER := PixelSize.PER_UNIT * Furniture.SIZE
@@ -46,6 +47,7 @@ const SHELVES_LOW := [0.1, 0.52, 0.94]
 const NONE := {}
 const SEAT_WIDTH := 0.78
 const COUCH_DEPTH := 0.95
+const PEW_SEAT := 1.2
 
 var _noise := FastNoiseLite.new()
 
@@ -85,6 +87,8 @@ func _init() -> void:
 		"BenchLong": _bench.bind(1.15), "BenchPadLong": _bench_pad.bind(1.15), "BenchShort": _bench.bind(0.85), "BenchPadShort": _bench_pad.bind(0.85),
 		"ShoeRackLong": _shoe_rack.bind(0.95), "ShoesLong": _shoes.bind(0.95, 1), "ShoeRackShort": _shoe_rack.bind(0.65), "ShoesShort": _shoes.bind(0.65, 2),
 		"ShoeRackNarrow": _shoe_rack.bind(0.42), "ShoesNarrow": _shoes.bind(0.42, 5), "BenchNarrow": _bench.bind(0.6), "BenchPadNarrow": _bench_pad.bind(0.6),
+		"PewEnd": _pew_end, "PewSeat": _pew_seat, "PewCushion": _pew_cushion, "PewBooks": _pew_books,
+		"Lectern": _lectern, "LecternThings": _lectern_things, "Cross": _cross,
 	})
 	for style in 3:
 		pieces["CouchArm%d" % style] = _couch_arm.bind(style)
@@ -939,6 +943,118 @@ func _shoes(s: Sculptor, length: float, seed_value: int) -> void:
 				# The heel stands higher, with a dark opening.
 				_box(s, Vector3(x - 0.037, y + 0.06, -0.02), Vector3(x + 0.037, y + 0.11, 0.11),
 						func(_p: Vector3, n: Vector3, _noise: float) -> Color: return Color(PLASTIC[0]) if n.y > 0.8 else color)
+
+
+# --- Churches ---
+
+## The upright board at either end of a pew, with an armrest cut into its shape.
+func _pew_end(s: Sculptor) -> void:
+	var side := PackedVector2Array([Vector2(-0.27, 0.0), Vector2(-0.3, 0.1), Vector2(-0.24, 0.2), Vector2(-0.24, 0.5), Vector2(-0.31, 0.58), Vector2(-0.28, 0.66),
+			Vector2(0.05, 0.68), Vector2(0.13, 0.76), Vector2(0.17, 0.98), Vector2(0.24, 1.02), Vector2(0.31, 0.98), Vector2(0.25, 0.5), Vector2(0.26, 0.1), Vector2(0.3, 0.0)])
+	var board := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		# A sunken panel, drawn as a line round it.
+		if absf(n.x) > 0.8:
+			var off := maxf(absf(p.z) - 0.15, absf(p.y - 0.33) - 0.19)
+			if absf(off) < 0.014:
+				return Color(WOOD[0])
+		return _wood(1, 0.42).call(p, n, noise)
+	s.plate(side, 0.04, 0.04, 0.012, NONE, board)
+
+
+## A stretch of pew without its ends: the seat, the back and the rack for books behind it.
+func _pew_seat(s: Sculptor) -> void:
+	var w := PEW_SEAT
+	_box(s, Vector3(0, 0.39, -0.27), Vector3(w, 0.45, 0.17), _wood(0, 0.55, 0.22))
+	_box(s, Vector3(0, 0.29, -0.2), Vector3(w, 0.39, -0.17), _wood(0, 0.32))
+	_box(s, Vector3(w / 2.0 - 0.03, 0, -0.17), Vector3(w / 2.0 + 0.03, 0.39, 0.15), _wood(1, 0.3))
+	var back := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if absf(n.z) > 0.8 and fposmod(p.x + 0.013, w / 4.0) < 0.026:
+			return Color(WOOD[0])
+		return _wood(1, 0.48).call(p, n, noise)
+	_box(s, Vector3(0, 0.12, 0.15), Vector3(w, 0.9, 0.19), back, Vector3(0, 0, 0.07))
+	_box(s, Vector3(0, 0.88, 0.2), Vector3(w, 0.95, 0.28), _wood(0, 0.62))
+	_box(s, Vector3(0.12, 0.56, 0.2), Vector3(w - 0.12, 0.59, 0.31), _wood(0, 0.4), Vector3.ZERO, true)
+	_box(s, Vector3(0.12, 0.59, 0.29), Vector3(w - 0.12, 0.66, 0.31), _wood(0, 0.5))
+
+
+func _pew_cushion(s: Sculptor) -> void:
+	_box(s, Vector3(0, 0.45, -0.26), Vector3(PEW_SEAT, 0.5, 0.16), _cloth(0.6))
+
+
+## Hymn books in the rack of a pew.
+func _pew_books(s: Sculptor) -> void:
+	for book: Array in [[0.2, 0], [0.42, 1], [0.83, 0]]:
+		var cover := Color(BOOKS[book[1]])
+		var paint := func(p: Vector3, n: Vector3, noise: float) -> Color:
+			if n.y > 0.8:
+				return Color(SHEET[1])
+			if absf(n.z) > 0.8 and absf(p.x - book[0] - 0.08) < 0.03 and absf(p.y - 0.73) < 0.014:
+				return Color(BOOKS[3])
+			return cover.darkened(noise * 0.2)
+		_box(s, Vector3(book[0], 0.59, 0.245), Vector3(book[0] + 0.16, 0.79, 0.285), paint)
+
+
+## The stand a pastor speaks from. The pastor is on its +Z side, where the top slopes down to.
+func _lectern(s: Sculptor) -> void:
+	var front := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.z < -0.8:
+			# A cross in lighter wood, in a panel.
+			if (absf(p.x) < 0.028 and absf(p.y - 0.64) < 0.2) or (absf(p.y - 0.71) < 0.028 and absf(p.x) < 0.12):
+				return Color(WOOD[4])
+			if absf(maxf(absf(p.x) - 0.2, absf(p.y - 0.6) - 0.34)) < 0.014:
+				return Color(WOOD[0])
+		return _wood(1, 0.36).call(p, n, noise)
+	_block(s, Vector3(-0.36, 0.0, -0.27), Vector3(0.36, 0.1, 0.27), 0.05, 0.025, _wood(0, 0.3))
+	_block(s, Vector3(-0.28, 0.1, -0.2), Vector3(0.28, 1.06, 0.2), 0.04, 0.0, front)
+	_block(s, Vector3(-0.33, 1.0, -0.25), Vector3(0.33, 1.06, 0.24), 0.04, 0.0, _wood(0, 0.5))
+	var from := s.mark()
+	_block(s, Vector3(-0.38, 0.0, -0.3), Vector3(0.38, 0.05, 0.28), 0.03, 0.01, _wood(0, 0.58, 0.24))
+	_box(s, Vector3(-0.34, 0.05, 0.24), Vector3(0.34, 0.08, 0.27), _wood(0, 0.35)) # keeps the book from sliding off
+	s.transform_from(from, LECTERN_TOP)
+
+
+## Where the sloping top of the lectern lies.
+const LECTERN_TOP := Transform3D(Basis(Vector3(1, 0, 0), Vector3(0, 0.9689, 0.2474), Vector3(0, -0.2474, 0.9689)), Vector3(0, 1.1, 0))
+
+
+## An open Bible with a ribbon, and a microphone.
+func _lectern_things(s: Sculptor) -> void:
+	var from := s.mark()
+	_box(s, Vector3(-0.21, 0.05, -0.12), Vector3(0.21, 0.065, 0.18), _plain(PLASTIC, 0.5))
+	var page := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.y > 0.8:
+			if absf(p.x) < 0.013:
+				return Color(SHEET[0])
+			if absf(p.x - 0.03) < 0.013:
+				return Color(PAPER[0])
+			if absf(absf(p.x) - 0.1) < 0.065 and absf(p.z - 0.03) < 0.11 and fposmod(p.z, 0.05) < 0.025:
+				return Color("8b9298")
+		return _shade(SHEET, 0.85, noise, 0.15)
+	for side: float in [-1.0, 1.0]:
+		_box(s, Vector3(minf(0.0, side * 0.195), 0.065, -0.105), Vector3(maxf(0.0, side * 0.195), 0.09, 0.165), page)
+	_leg(s, Vector3(0.28, 0.05, -0.22), Vector3(0.24, 0.3, -0.12), 0.02, _plain(PLASTIC, 0.6), 1.0)
+	_leg(s, Vector3(0.24, 0.28, -0.13), Vector3(0.21, 0.36, -0.06), 0.05, _plain(METAL, 0.3), 0.8)
+	s.transform_from(from, LECTERN_TOP)
+
+
+## A wooden cross that hangs on a wall, which is at z = 0, with bevelled edges.
+func _cross(s: Sculptor) -> void:
+	const HALF := 0.075
+	var arm := 0.44
+	var low := 1.2
+	var cross := 2.2
+	var high := 2.62
+	var shape := PackedVector2Array([Vector2(-HALF, low), Vector2(HALF, low), Vector2(HALF, cross - HALF), Vector2(arm, cross - HALF), Vector2(arm, cross + HALF), Vector2(HALF, cross + HALF),
+			Vector2(HALF, high), Vector2(-HALF, high), Vector2(-HALF, cross + HALF), Vector2(-arm, cross + HALF), Vector2(-arm, cross - HALF), Vector2(-HALF, cross - HALF)])
+	var beams := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		# The plate is made on its side, so across is along Z here. The grain follows each beam.
+		var across := absf(p.z) > HALF
+		if absf(n.x) > 0.8 and absf(absf(p.z) - HALF) < 0.013 and absf(p.y - cross) < HALF:
+			return Color(WOOD[0])
+		return _wood(2 if across else 1, 0.5).call(p, n, noise)
+	var from := s.mark()
+	s.plate(shape, 0.045, 0.045, 0.02, NONE, beams)
+	s.transform_from(from, Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3.ZERO))
 
 
 func _save(names: Array[String], meshes: Array[ArrayMesh], image: Image) -> void:

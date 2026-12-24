@@ -12,6 +12,18 @@ extends Node3D
 const WALK_LENGTH := 0.8 / 0.32 * 1.21
 ## The same for the run, whose feet are planted for 0.25 of it and pass over 0.96 m.
 const RUN_LENGTH := 0.96 / 0.25 * 1.21
+## The same for walking in a crouch: planted for 0.48 of it, over 0.7 m.
+const CROUCH_LENGTH := 0.7 / 0.48 * 1.21
+## What the clips for crouching move, and those for jumping. The upper body goes on with
+## whatever it does.
+const LEG_BONES := ["thigh_R", "shin_R", "foot_R", "thigh_L", "shin_L", "foot_L"]
+## The feet are this high off the ground, in meters, once the legs are all the way in the
+## clip for jumping.
+const JUMP_IN := 0.16
+## In first person the arms are thrown about by jumping and landing as if they hung on
+## springs: how strongly, and how quickly they come to rest.
+const JUMP_THROW := 0.3
+const JUMP_SETTLE := 14.0
 ## At and above this speed the walk is played in full; below, it eases into standing.
 const FULL_WALK_SPEED := 2.0
 ## How fast the legs follow a change of speed.
@@ -151,6 +163,21 @@ var _reload_before := -1.0
 ## How far the sights are up to the eye, from 0 to 1. Drawn as the swing is.
 var _sights := 0.0
 var _sights_before := 0.0
+var _sway := Vector2.ZERO
+var _sway_before := Vector2.ZERO
+## How high the feet are off the ground, in meters, and how far down in a crouch the body is,
+## from 0 to 1. Drawn as the swing is.
+var _lift := 0.0
+var _lift_before := 0.0
+var _lowered := 0.0
+var _lowered_before := 0.0
+var _lift_speed := 0.0
+## How far the arms are thrown up by that, and how fast they move.
+var _tossed := 0.0
+var _tossed_before := 0.0
+var _toss_speed := 0.0
+## How far through falling over a death began, from 0 to 1, because the player was crouching.
+var fell_from := 0.0
 ## The kind of gun that is or was last reloaded, and how far the arms are in it.
 var _reload_grip := "gun"
 var _reload_shown := 0.0
@@ -229,6 +256,12 @@ func _ready() -> void:
 			continue
 		root.add_node("arms_" + grip, _arms(grip))
 		root.connect_node(grip, 1, "arms_" + grip)
+	# The legs alone, under all of that.
+	root.add_node("crouch_ways", _ways("", "crouch_walk", "crouch_idle"))
+	root.add_node("crouch", _laid_over(["hips"] + LEG_BONES))
+	root.add_node("jump_clip", _clip("jump"))
+	root.add_node("jump_seek", AnimationNodeTimeSeek.new())
+	root.add_node("jump", _laid_over(LEG_BONES))
 	root.add_node("pace", AnimationNodeTimeScale.new())
 	# Laid over everything else. How far a reload or a swing is, is set anew for each frame.
 	_reload_clip.animation = "reload_g19"
@@ -248,6 +281,7 @@ func _ready() -> void:
 		swing.set_filter_path(NodePath("Skeleton3D:" + bone), true)
 	root.add_node("swing", swing)
 	root.add_node("die", _clip("die"))
+	root.add_node("die_seek", AnimationNodeTimeSeek.new())
 	var state := AnimationNodeTransition.new()
 	state.add_input("alive")
 	state.add_input("dying")
@@ -256,15 +290,21 @@ func _ready() -> void:
 	root.connect_node("rifle", 0, "running")
 	root.connect_node("melee", 0, "rifle")
 	root.connect_node("empty", 0, "melee")
-	root.connect_node("pace", 0, "empty")
+	root.connect_node("crouch", 0, "empty")
+	root.connect_node("crouch", 1, "crouch_ways")
+	root.connect_node("pace", 0, "crouch")
+	root.connect_node("jump_seek", 0, "jump_clip")
+	root.connect_node("jump", 0, "pace")
+	root.connect_node("jump", 1, "jump_seek")
 	root.connect_node("swing_seek", 0, "swing_clip")
 	root.connect_node("reload_seek", 0, "reload_clip")
-	root.connect_node("reload", 0, "pace")
+	root.connect_node("reload", 0, "jump")
 	root.connect_node("reload", 1, "reload_seek")
 	root.connect_node("swing", 0, "reload")
 	root.connect_node("swing", 1, "swing_seek")
 	root.connect_node("state", 0, "swing")
-	root.connect_node("state", 1, "die")
+	root.connect_node("die_seek", 0, "die")
+	root.connect_node("state", 1, "die_seek")
 	root.connect_node("output", 0, "state")
 	_tree.tree_root = root
 	_tree.anim_player = NodePath("../Model/AnimationPlayer")
@@ -294,7 +334,7 @@ func _physics_process(delta: float) -> void:
 	_chest = clampf(chest.x, _hips - MAX_TWIST, _hips + MAX_TWIST)
 	_chest_speed = chest.y
 	_joints.twist = _chest - _hips
-	_joints.standing = standing
+	_joints.standing = standing and _lift == 0.0
 	_joints.pitch = pitch
 	# Through the eyes, the arms would tip and the view would not.
 	var lean := 0.0 if standing or aiming or first_person else clampf(_hips_speed * LEAN, -MAX_LEAN, MAX_LEAN)
@@ -312,8 +352,8 @@ static func _ease_turn(angle: float, speed: float, goal: float, quickness: float
 
 
 func _place() -> void:
-	var jumped := global_position.distance_to(_player.global_position) > 1.0
-	global_position = _player.global_position
+	var jumped := global_position.distance_to(_player.global_position) > 1.0 + _lift
+	global_position = _player.global_position + Vector3.UP * _lift
 	rotation = Vector3(0, _hips, 0)
 	if jumped:
 		reset_physics_interpolation()
@@ -365,6 +405,7 @@ func _process(delta: float) -> void:
 			_tree.set("parameters/arms_%s/blend_position" % grip, way.length() + running)
 		raised = raised.lerp(RAISED[grip], _grips[grip])
 		with_left = lerpf(with_left, float(grip == "rifle"), _grips[grip])
+	_show_stance(way)
 	_show_reload(delta)
 	_show_sights()
 	_joints.reloading = smoothstep(0.0, 1.0, _reload_shown)
@@ -375,6 +416,7 @@ func _process(delta: float) -> void:
 	_joints.look = _look_from_hips()
 	_joints.on_gun = _on_gun.gun.interpolate_with(_on_gun.rifle, _grips.rifle)
 	_joints.gripping = with_left * (1.0 - _joints.reloading)
+	raised.y += lerpf(_tossed_before, _tossed, Engine.get_physics_interpolation_fraction())
 	_joints.raised_right = raised
 	_joints.raised_left = raised * maxf(with_left, _reload_shown)
 	# A gun carried at the chest drifts about slowly, out of step with the legs.
@@ -383,7 +425,7 @@ func _process(delta: float) -> void:
 	_show_stagger(delta)
 	_show_swing()
 	_show_fingers(delta)
-	_tree.set("parameters/pace/scale", maxf(speed / lerpf(WALK_LENGTH, RUN_LENGTH, running), 0.5))
+	_tree.set("parameters/pace/scale", maxf(speed / lerpf(lerpf(WALK_LENGTH, RUN_LENGTH, running), CROUCH_LENGTH, _joints.lowered), 0.5))
 
 
 ## Throws the hands back, by the gun's vertical recoil. Player moves the aim itself. A braced
@@ -437,6 +479,42 @@ func _carry(delta: float) -> void:
 			_impulse = 0.0
 
 
+## Shows the feet this high off the ground, in meters, and the body this far down in a
+## crouch, from 0 to 1. Called each physics step.
+func stand_at(lift: float, lowered: float) -> void:
+	var delta := get_physics_process_delta_time()
+	_lift_before = _lift
+	_lift = lift
+	_lowered_before = _lowered
+	_lowered = lowered
+	var speed := (_lift - _lift_before) / delta
+	_toss_speed -= (speed - _lift_speed) * JUMP_THROW
+	_lift_speed = speed
+	_toss_speed -= (JUMP_SETTLE * JUMP_SETTLE * _tossed + 2.0 * JUMP_SETTLE * _toss_speed) * delta
+	_tossed_before = _tossed
+	_tossed += _toss_speed * delta
+
+
+## How high the eyes are above the ground in the frame being drawn.
+func eye_height() -> float:
+	var part := Engine.get_physics_interpolation_fraction()
+	return Player.eyes_over(lerpf(_lift_before, _lift, part), lerpf(_lowered_before, _lowered, part))
+
+
+func _show_stance(way: Vector2) -> void:
+	var part := Engine.get_physics_interpolation_fraction()
+	var lift := lerpf(_lift_before, _lift, part)
+	_joints.lowered = lerpf(_lowered_before, _lowered, part)
+	_joints.on_ground = lift == 0.0
+	_tree.set("parameters/crouch_ways/blend_position", way)
+	_tree.set("parameters/crouch/blend_amount", _joints.lowered)
+	# The first half of the clip goes up and the second comes down, so nobody has to
+	# tell the time. The feet are where the ground is at both ends.
+	var high := clampf(lift / Player.JUMP_HEIGHT, 0.0, 1.0)
+	_tree.set("parameters/jump_seek/seek_request", high / 2.0 if _lift_speed > 0.0 else 1.0 - high / 2.0)
+	_tree.set("parameters/jump/blend_amount", smoothstep(0.0, JUMP_IN, lift))
+
+
 ## Shows a swing at this point: 0 to 1 winding up, to 2 striking, to 3 recovering,
 ## and below 0 none. Called each physics step.
 func swing_at(point: float) -> void:
@@ -469,9 +547,11 @@ func _show_reload(delta: float) -> void:
 	_joints.magazine_held = PlayerJoints.MAGAZINE_HELD[_grip]
 
 
-## Shows the sights of the gun in hand this far up to the eye, from 0 to 1. Called each
-## physics step.
-func sights_at(point: float) -> void:
+## Shows the sights of the gun in hand this far up to the eye, from 0 to 1, and
+## swaying this far, as Player.sway. Called each physics step.
+func sights_at(point: float, sway: Vector2) -> void:
+	_sway_before = _sway
+	_sway = sway
 	_sights_before = _sights
 	_sights = point
 
@@ -486,7 +566,9 @@ func sights_shown() -> float:
 func _show_sights() -> void:
 	_joints.sights = sights_shown() if first_person and Sights.PLACES.has(_weapon) else 0.0
 	if _joints.sights > 0.0:
-		_joints.sighted = Sights.wrist(_weapon)
+		# Turned about the eye, so that the sights stay in line with each other.
+		var sway := _sway_before.lerp(_sway, Engine.get_physics_interpolation_fraction())
+		_joints.sighted = Transform3D(Basis.from_euler(Vector3(sway.y, sway.x, 0.0)), Vector3.ZERO) * Sights.wrist(_weapon)
 
 
 ## Which way the camera looks in the frame being drawn, round and up, from where the hips
@@ -705,6 +787,17 @@ func _mesh(part: String) -> MeshInstance3D:
 ## the hips faced, on ground that rises by `slope` radians that way.
 func die(turn: float, slope: float) -> void:
 	_dying = 0.0
+	if _lowered > 0.0:
+		# Someone crouching is partly down already. This finds when the fall gets there,
+		# the other way round from CameraRig, which eases down by smoothstep(0.3, 1.0).
+		var down := Player.CROUCH_DROP * _lowered / (Player.EYE_HEIGHT - CameraRig.FALLEN_HEIGHT)
+		fell_from = lerpf(0.3, 1.0, 0.5 - sin(asin(1.0 - 2.0 * down) / 3.0))
+		_dying = fell_from * TOPPLE_END
+		_tree.set("parameters/die_seek/seek_request", _dying)
+	_lowered = 0.0
+	_lowered_before = 0.0
+	_joints.lowered = 0.0
+	_joints.on_ground = true
 	_joints.pitch = 0.0
 	_trail.striking = false
 	_joints.magazine_out = 0.0
@@ -725,6 +818,11 @@ func die(turn: float, slope: float) -> void:
 ## slope as it goes down.
 func _topple(delta: float) -> void:
 	_dying += delta
+	# Whoever dies in a jump still has to come down.
+	_lift_speed -= Player.FALL * delta
+	_lift = maxf(_lift + _lift_speed * delta, 0.0)
+	_lift_before = _lift
+	global_position.y = _player.global_position.y + _lift
 	rotation.y = _fall_from + _fall_turn * smoothstep(0.0, TOPPLE_END, _dying)
 	var straighten := 1.0 - exp(-12.0 * delta)
 	_joints.twist = lerpf(_joints.twist, 0.0, straighten)
@@ -736,15 +834,25 @@ func _topple(delta: float) -> void:
 
 
 ## Standing in the middle, and one clip for each way around it.
-func _ways(hold: String, gait: String) -> AnimationNodeBlendSpace2D:
+func _ways(hold: String, gait: String, idle := "idle") -> AnimationNodeBlendSpace2D:
 	var ways := AnimationNodeBlendSpace2D.new()
 	ways.sync = true
-	ways.add_blend_point(_clip(hold + "idle"), Vector2.ZERO, -1, "idle")
+	ways.add_blend_point(_clip(hold + idle), Vector2.ZERO, -1, "idle")
 	for i in 8:
 		var way := deg_to_rad(i * 45.0)
 		var clip := "%s%s_%d" % [hold, gait, i * 45]
 		ways.add_blend_point(_clip(clip), Vector2(sin(way), cos(way)), -1, clip)
 	return ways
+
+
+## Lays a clip over some of the bones.
+func _laid_over(bones: Array) -> AnimationNodeBlend2:
+	var laid := AnimationNodeBlend2.new()
+	laid.sync = true
+	laid.filter_enabled = true
+	for bone: String in bones:
+		laid.set_filter_path(NodePath("Skeleton3D:" + bone), true)
+	return laid
 
 
 ## The arms alone, from standing (0) through walking (1) to running (2).

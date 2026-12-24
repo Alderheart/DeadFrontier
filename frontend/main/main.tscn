@@ -27,6 +27,7 @@ background_color = Color(0.05, 0.06, 0.08, 1)
 ambient_light_source = 2
 ambient_light_color = Color(0.55, 0.62, 0.8, 1)
 ambient_light_energy = 0.5
+fog_light_color = Color(0.52, 0.56, 0.58, 1)
 
 [sub_resource type="ShaderMaterial" id="street_object"]
 shader = ExtResource("street_object")

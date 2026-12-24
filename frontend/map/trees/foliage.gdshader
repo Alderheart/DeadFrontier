@@ -11,6 +11,9 @@ render_mode cull_disabled, shadows_disabled;
 // Read as plain numbers, not as color: red is how light a pixel is.
 uniform sampler2D albedo_texture : filter_linear_mipmap, repeat_disable;
 
+// How much of the light of its own it gives now, less at night (see Daylight).
+global uniform float own_light;
+
 varying vec3 world_pos;
 varying vec3 crown_normal;
 
@@ -39,6 +42,6 @@ void fragment() {
 	NORMAL = normalize(crown_normal);
 	ALBEDO = COLOR.rgb * mix(0.42, 1.5, leaf.r);
 	// Leaves let some light through, so the shaded side is never black.
-	EMISSION = ALBEDO * 0.25;
+	EMISSION = ALBEDO * 0.25 * own_light;
 	ROUGHNESS = 0.9;
 }

@@ -64,7 +64,7 @@ They keep clear of corners, doorways and inner walls, and there is none where an
 
 Each has a look: bare glass, curtains, blinds, smashed or boarded up. All but the boarded ones are holes in the wall, on floors that have rooms.
 
-Shops, offices and schools have none yet.
+Shops, offices, schools and churches have none, unless plain windows or stained glass are picked for one in the admin menu. Stained glass goes in every room, in tall pointed windows: one on each side of the front door, and a row along the other walls.
 
 ## Walls and floors
 
@@ -89,6 +89,7 @@ Rooms not named here stay empty for now.
 
 - **Office:** a desk with a computer and an office chair, against a wall or looking out into the room, and usually bookshelves. Shops, offices and schools get the same, with more desks in big rooms.
 - **Kitchen:** a row of counters with a fridge, a stove and a sink, along one wall, round a corner or on two walls. Bigger kitchens get more counters, and most of those with room get an island with stools or a small table.
+- **Church:** a wooden cross on the wall across from the front door, the pastor's stand before it, and rows of pews facing both, with an aisle down the middle and at the sides. The cross and the stand move along the wall when a doorway is in the middle. If the front door is on a side that leaves room for only a few rows, the pews may face another way. Rows are further apart than in a real church, so that people and zombies can walk between them. Some churches have cushions on the pews, and there are hymn books in the racks behind them.
 - **Foyer:** a sitting bench and a rack of shoes, in the biggest size that leaves the doors and stairs free. A few have doors on every side and room for only one of them, or none.
 - **Round tables:** some dining rooms and most small kitchen tables, with chairs or stools around them.
 - **Coffee tables** stand in front of most couches.
