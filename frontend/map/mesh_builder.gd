@@ -31,20 +31,24 @@ func add_triangle_uvs(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, ua: V
 
 
 ## A strip along a line on the ground, with rounded joints. UV.x runs from -1 to
-## 1 across it and UV.y holds its half width, for shaders that soften its sides.
-func add_strip(points: PackedVector2Array, half_width: float, height: float) -> void:
+## 1 across it and UV.y holds its half width, for shaders that soften its sides. With
+## `even` they are told it is so wide that they leave the sides alone, and its joints
+## are rounder, to fit a curb.
+func add_strip(points: PackedVector2Array, half_width: float, height: float, even := false) -> void:
+	var told := 1000.0 if even else half_width
+	var corners := 20 if even else 10
 	var at := func(p: Vector2) -> Vector3: return Vector3(p.x, height, p.y)
 	for i in points.size():
 		var middle := points[i]
-		for k in 10:
-			var p := middle + Vector2.from_angle(TAU * k / 10.0) * half_width
-			var q := middle + Vector2.from_angle(TAU * (k + 1) / 10.0) * half_width
-			add_triangle_uvs(at.call(middle), at.call(q), at.call(p), Vector3.UP, Vector2(0, half_width), Vector2(1, half_width), Vector2(1, half_width))
+		for k in corners:
+			var p := middle + Vector2.from_angle(TAU * k / corners) * half_width
+			var q := middle + Vector2.from_angle(TAU * (k + 1) / corners) * half_width
+			add_triangle_uvs(at.call(middle), at.call(q), at.call(p), Vector3.UP, Vector2(0, told), Vector2(1, told), Vector2(1, told))
 		if i > 0:
 			var a := points[i - 1]
 			var side := (middle - a).orthogonal().normalized() * half_width
-			var left := Vector2(-1, half_width)
-			var right := Vector2(1, half_width)
+			var left := Vector2(-1, told)
+			var right := Vector2(1, told)
 			add_triangle_uvs(at.call(a - side), at.call(middle - side), at.call(middle + side), Vector3.UP, left, left, right)
 			add_triangle_uvs(at.call(a - side), at.call(middle + side), at.call(a + side), Vector3.UP, left, right, right)
 

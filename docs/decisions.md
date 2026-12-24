@@ -16,6 +16,20 @@ Mark tried first person, which began as a joke, and asked to pivot completely to
 
 The code for the view from above stays until Mark says to delete it. Most tests still use it, as they check what both views share.
 
+## 2026-12-24: From above, luck decides on headshots
+
+Mark wants a bullet that strikes the head to do more damage. From above, all shots fly level at about the height of a woman's head. Testing that line against the head would have made every close shot at a woman a headshot, and none at a crawler. Counting only how near a shot is to the middle would have made nearly every shot up close a headshot, as aiming is assisted. So shots are meant for each zombie's chest, and stray up and down by the gun's accuracy as they do sideways.
+
+A gun with accuracy 10 therefore never hits the head from above. A miss over the head still counts as a body hit, or guns would have become weaker for a reason nobody can see.
+
+## 2026-12-24: Garages are never made-up buildings
+
+Mark saw many garages standing apart from houses that could have held one, and asked for no made-up buildings: the garage is a room of the house, or a small building the map already has near a larger home.
+
+On city blocks many of the real garages had been missed. Those of two-flats were left empty, as only houses had garages, and the bigger ones were laid out as tiny houses. Now flats count as homes too, and the map's own word for a garage comes before the guess from size and place. A small building at an alley is a garage even on a corner lot, where it stands closer to a street than its home does.
+
+It costs few driveways, as nearly every house has room for a garage inside. A real coach house or a small cottage behind a bigger house now becomes a garage or a shed. The map cannot tell them apart, and a garage is the likelier.
+
 ## 2026-12-23: Friends get in by a link and a name, four at most
 
 Accounts were the alternative. They would let a player carry things to another device, but everyone would have to sign up before the first game. Claude picked the link and the limit of four, and Mark has not ruled on either. Four is one number (`GameServer.MAX_PLAYERS`), and accounts can still be put on top.
@@ -189,6 +203,8 @@ They are worked out when a tile is read, like sidewalks, so that everything plac
 ## 2026-12-23: The driveway decides where the garage goes, not the floor plan
 
 Mark wanted every driveway to end at a garage. At first the plan of a house picked its rooms, so the room behind a driveway was only sometimes a garage. Planning every house when its tile is read, to know where the garage is, would take far too long. So it is the other way round: `DrivewayMaker` cuts the garage out of the outline with a few checks, and the plan later divides what is left.
+
+*The next paragraph was replaced on 2026-12-24 by [garages are never made-up buildings](#2026-12-24-garages-are-never-made-up-buildings).*
 
 Where the map shows no separate garage and the house has no room for one, a small building is made up behind the house or at the alley. Dropping those driveways instead would have left old, narrow streets with few. A house where nothing fits loses its driveway, because a garage without one looks odder than a house without either.
 

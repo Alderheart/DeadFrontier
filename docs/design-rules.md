@@ -24,6 +24,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Sidewalks are slabs that follow the sidewalk** and turn with it, not a grid laid over the map.
 - **Crosswalks look like real ones:** straight, evenly spaced lines square to the road, nearly from kerb to kerb, with light wear. Nothing on the ground may flicker or poke through something else.
 - **Streets have painted lines:** down the middle of two-way ones, and between lanes where a street is wide enough for more. They are made up from the width of the street, and only whether it is one-way comes from the map.
+- **Streets have curbs.** Asphalt must not just blend into the grass.
 - Tree leaves and trunks are textured too.
 - When the player changes direction, the body turns there with moving legs. It never snaps round.
 - **Weapons are shown as big as they really are**, next to each other: in the hotbar, the inventory, the gun panel and the admin menu, and pistols in the player's hands too. A small pistol must look small, not be scaled up to the size of the others. In the hands, all weapons are exaggerated by the same 25%, for looks only.
@@ -50,7 +51,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Sidewalks must not sit right up against the houses.
 - **Sidewalks are made up where the map lacks them.** They must connect crosswalks, must not overlap a building, and run along roads. Mark asked for more rules like these; all of them are listed in [`sidewalk_maker.gd`](../frontend/map/ground/sidewalk_maker.gd).
 - **Houses have driveways where it makes sense, always joined to a road.** They come from the seed of the place. The rules are listed in [`driveway_maker.gd`](../frontend/map/ground/driveway_maker.gd).
-- **A driveway always leads to a garage.** The garage is a big room of the house with space for one or two cars, or stands apart from it, as many do in Chicago. Small houses get one for a single car. A house without a driveway needs none. Garage doors are open or closed at random.
+- **A driveway always leads to a garage.** The garage is a big room of the house with space for one or two cars, or stands apart from it, as many do in Chicago. **One that stands apart is always a building the map has.** No building is ever made up for it. Instead, a small building near a larger home is taken to be its garage, and any other house has the garage inside. Small houses get one for a single car. A house without a driveway needs none. Garage doors are open or closed at random.
 - **Houses that stand alone have backyards where it makes sense, not townhouses.** A backyard can have a garden, a fence, a patio or porch, and a pool. The rules are listed in [`backyard_maker.gd`](../frontend/map/yards/backyard_maker.gd).
 - Trees grow on ordinary streets as well as in parks. Use mapped trees where there are any. How many grow follows map data on real tree cover.
 - Houses get rooms from a set of rules drawn from real houses, written so more can be added. Rooms suit the size and use of the building, and every building with more than one floor gets stairs. Stairs are objects the player walks up to reach another floor. The rules are in [houses.md](houses.md).
@@ -101,6 +102,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The Bobcat is the first pistol on the tier list**, the cheap and common one. The list is in [weapons.md](weapons.md#pistol-tiers).
 - **The Ruger 10/22 is the first rifle.** It fires the same cartridge as the Bobcat and does a little more damage, because its barrel is long.
 - Power goes from 1 to 10. It is how hard a shot knocks zombies back, and also how big the muzzle flash is and how thick the bullet trail is. The trail varies only slightly: none may look thick.
+- **A bullet that strikes a zombie's head is a headshot and does 50% more damage.**
 - A shot has two parts: a muzzle flash at the gun, and a trail that flies ahead as a short moving line. The trail is not a ray across the screen, and not a physics object.
 - Weapons and ammo can be found, and also bought with a currency. Neither is built, and Mark has yet to design the progression system.
 
@@ -189,7 +191,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Dead zombies lie outdoors and in buildings of every kind. None sit on the north side of a wall, where the camera could not see them.
 - Water blocks walking, but bullets fly over it. Streams can be waded. Roads and paths cross water as bridges.
 - Not every house has a driveway: about one in eight with room for one goes without, and so do those the map already gives one. Three in five are light concrete slabs and the rest asphalt. They are empty: cars stand in the garage.
-- A house with no room for a garage, in it, behind it or at its alley, gets no driveway. Garages that stand apart are made up where the map has none.
+- A house with no small building that a driveway can reach, and no room for a garage inside, gets no driveway. A small building at the back that no car can reach is a shed. Blocks of flats have garages only where the map shows small buildings by them.
 - Half the garage doors are closed. Nobody opens or closes them. A closed one stops people, bullets and zombies' sight, and the way in is through the house or a side door.
 - Cars in garages are never crashed, but as old and rusty as those on the street. The clean models are kept for vehicles that drive. One in four of the garages for one car is empty, and about one in seven of those for two. Sports cars are commoner there than on the street.
 - About one in seven standalone houses with room for a backyard goes without, and semi-detached houses get none. Of the yards, two in three have a fence, four in five a patio or a porch, two in five a garden and one in five a pool, where there is room. A yard with none of these gets a fence.
@@ -217,6 +219,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - The Ruger 10/22 does 12 damage to the Bobcat's 9: a male zombie takes three hits instead of four, and a female two with either. It holds 10 rounds, has accuracy 9, and otherwise fires, reloads and sounds like the Bobcat. It comes only from the admin menu.
 - A rifle takes 5x2 cells, so of what can be worn only a backpack has room for one. It is held at the shoulder, and across the chest while sprinting until the player shoots.
 - Zombies hear the Bobcat from 18 m, and the other two pistols from 25 m, because a .22 is quieter.
+- From above nobody can aim up or down, so shots are meant for the top of the chest and hit the head when they stray up enough: about one in six from the M1911 at 4 to 10 m. A shot never misses by going over a zombie. In first person the crosshair decides. A headshot draws more blood; nothing else shows it. Melee has no headshots.
 - Accuracy goes from 1 to 10 and sets how far a shot can stray to either side of the aim; at 10 it never does. Mark had misses made 10% stronger, by how far shots stray and not by the guns' numbers. The Bobcat has 5, for its short barrel, the M1911 6 and the Glock 19 7: none misses up close. Moving, sprinting and firing fast do not change it.
 - A swing is started the way a shot is, in both touch styles, and holding on swings again after each recovery. Once the strike starts, the player cannot turn until it is over, and the player walks slowly throughout.
 - Energy does not refill during swings. A player who runs out must rest before swinging or sprinting again.
@@ -273,3 +276,4 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Blood is red, and stays on the ground for 14 seconds. The pool under a body stays as long as the body. A shot sprays out of the zombie's back. A blunt blow bursts wide and coarse, and a sharp one throws a fine arc along the swing. A death spatters all the way round.
 - Blood nearly stands still for the moment a melee blow lands, along with the swing. A player who is hit bleeds a little too, whatever the health lost.
 - Lane lines have North American colors everywhere: yellow between the two ways, white between lanes. Side streets get dashes down the middle and bigger ones two solid lines. Lines stop at junctions and crosswalks. Alleys, driveways and car parks have none.
+- Curbs run along every street, highways too, but not along alleys, car parks and driveways. They are lowered where a sidewalk, path or driveway comes out. They are only drawn: nobody trips on them, and cars drive over them.
