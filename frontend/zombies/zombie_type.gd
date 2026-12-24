@@ -25,8 +25,10 @@ extends Resource
 @export var stagger := 0.35
 ## How close it must be to attack, in meters, from middle to middle.
 @export var attack_range := 1.45
-## How far off it sees the player, in meters.
-@export var notice_range := 7.5
+## How far ahead it sees the player, in meters.
+@export var notice_range := 12.0
+## How wide it sees, from its far left to its far right, in degrees.
+@export var view_angle := 130.0
 ## Seconds between noticing something and going after it.
 @export var reaction_time := 0.4
 ## How often it turns up, next to the other types' shares.
@@ -58,5 +60,7 @@ func use_stats(stats: Dictionary) -> void:
 	for key: String in ["run_chance", "damage", "stagger", "notice_range", "reaction_time", "share"]:
 		if stats.get(key) is float and stats[key] >= 0.0:
 			set(key, stats[key])
+	if stats.get("view_angle") is float:
+		view_angle = clampf(stats.view_angle, 0.0, 360.0)
 	if stats.get("speed_variation") is float:
 		speed_variation = clampf(stats.speed_variation, 0.0, 90.0)
