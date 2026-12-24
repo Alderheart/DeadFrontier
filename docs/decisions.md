@@ -4,15 +4,13 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
-## 2026-12-24: Ctrl is pressed to crouch, not held
+## 2026-12-24: Places made by hand are a file in the repo
 
-Mark asked for Ctrl to crouch. In a browser, Ctrl and W close the tab, and a page is not allowed to stop that. Holding Ctrl while walking would end the game all the time. So one press crouches and the next one stands up, and W is then pressed alone. If the two do meet while the mouse is caught, the page has the browser ask before it closes (`head_include` in `export_presets.cfg`). Tried in Chromium with real key presses.
+Mark picked a church in Erwin, Tennessee as the first place to match, with its door and walkways. Saving it in the live database would have been the least code, but then it is in no version of the game that can be gone back to, and tests and other machines do not have it. So it is in `backend/buildings.json`, and what is picked in the game is laid over it.
 
-Asking alone would have interrupted every walk in a crouch. Locking the keyboard, which lets a page have Ctrl and W, only works in full screen and not in every browser.
-
-## 2026-12-24: A jump does not move the player's place
-
-`Player.global_position` stays on the ground during a jump, and `Player.lift` says how high the feet are. The height of that place says which floor of a house someone is on, for walls, zombies, furniture and the server, and none of them should think that a jumping player has left it. The price is that a jump gets nobody over anything. That would need to know how high each fence and piece of furniture is, on the phone and on the server.
+- **Positions come from our own map data and public aerial photos** (USGS, which are free to use). Google Maps is only for looking at what is there, as its terms do not allow tracing or copying it.
+- **Only a few points are stored for each building.** How a walkway is laid is worked out on the phone, so it costs nearly nothing to load.
+- **Walkways appear only where one was picked.** Giving every house one is possible, but nobody has asked for it.
 
 ## 2026-12-24: Details of buildings travel with the map tile
 
@@ -29,6 +27,16 @@ Mark asked for the fog's distance as a setting.
 - **Two rings of chunks at most.** 126 m is as far as two rings are sure to reach. A third would be 49 chunks around the player instead of 25, all to be built and kept in memory.
 - **The usual distance stayed at 62 m,** so nobody's phone has more to do than before. Past 64 m the second ring is built, for about a third more to draw. Near fog draws less than usual, which helps a slow phone.
 - **Far streets have no zombies yet.** Filling them would use up the most zombies a phone can have, and leave too few near the player.
+
+## 2026-12-24: Ctrl is pressed to crouch, not held
+
+Mark asked for Ctrl to crouch. In a browser, Ctrl and W close the tab, and a page is not allowed to stop that. Holding Ctrl while walking would end the game all the time. So one press crouches and the next one stands up, and W is then pressed alone. If the two do meet while the mouse is caught, the page has the browser ask before it closes (`head_include` in `export_presets.cfg`). Tried in Chromium with real key presses.
+
+Asking alone would have interrupted every walk in a crouch. Locking the keyboard, which lets a page have Ctrl and W, only works in full screen and not in every browser.
+
+## 2026-12-24: A jump does not move the player's place
+
+`Player.global_position` stays on the ground during a jump, and `Player.lift` says how high the feet are. The height of that place says which floor of a house someone is on, for walls, zombies, furniture and the server, and none of them should think that a jumping player has left it. The price is that a jump gets nobody over anything. That would need to know how high each fence and piece of furniture is, on the phone and on the server.
 
 ## 2026-12-24: Places shrank to fit the people in them
 

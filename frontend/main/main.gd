@@ -10,7 +10,7 @@ enum State { PLAYING, DEAD }
 @export var run_seed := 0
 ## Latitude and longitude where a run starts. A page address can override it
 ## with ?lat=...&lon=..., and the admin menu can send the player anywhere.
-@export var location := Vector2(40.7945, -80.1365) # Zelienople, Pennsylvania
+@export var location := Vector2(36.143413, -82.418815) # Erwin, Tennessee, before the church
 ## Skips downloading, for tests. Set `world` to use a ready-made world instead.
 @export var offline := false
 var world: WorldMap
@@ -47,6 +47,8 @@ var _over := false
 ## How long the start of a run waits for the game server, in seconds. It may have to start,
 ## but does so while the map loads.
 const JOINING_TIME := 10.0
+## A run that starts this close to a door put there by hand begins looking at it.
+const FACE_DOOR_WITHIN := 40.0
 ## The dead need not wait for the server's word longer than this, in seconds, if there is
 ## nobody to watch.
 const OVER_AFTER := 40.0
@@ -184,6 +186,9 @@ func _ready() -> void:
 		await _begin_at(link.begins_at)
 	await get_tree().physics_frame # until the walls around the player can be felt
 	first_person.face_open()
+	var door := world.picked_door_near(start, FACE_DOOR_WITHIN)
+	if door.is_finite():
+		first_person.face(door)
 	player.set_physics_process(true)
 	player.died.connect(_on_player_died)
 	hud.restart_pressed.connect(restart)

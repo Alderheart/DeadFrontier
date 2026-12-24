@@ -241,6 +241,12 @@ func face_open() -> void:
 	player.look = Vector2(wrapf(TAU * best / WAYS, -PI, PI), 0.0)
 
 
+## Turns the player to a spot.
+func face(spot: Vector2) -> void:
+	var way := spot - Vector2(player.global_position.x, player.global_position.z)
+	player.look = Vector2(atan2(-way.x, -way.y), 0.0)
+
+
 func _look_ahead(delta: float) -> void:
 	_looked = 0.0 if touch.is_looking() else _looked + delta
 	if player.driving and _looked > LOOK_BACK_AFTER and absf(player.car.motion.speed) > LOOK_BACK_FROM:

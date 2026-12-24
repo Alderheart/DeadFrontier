@@ -447,6 +447,9 @@ func _is_clear(driveway: Dictionary, gap := WALL_GAP) -> bool:
 			return false
 	if not _is_clear_of_corners(driveway):
 		return false
+	for chunk in WorldMap.chunks_in(box):
+		if _world.walkways_in(chunk).any(func(walkway: Dictionary) -> bool: return _touch(shape, walkway.outline)):
+			return false
 	for fence: Dictionary in _world.fences_near(box.grow(1.0)):
 		if not Geometry2D.intersect_polyline_with_polygon(fence.points, _strip(line[0], line[1], driveway.half + FENCE_GAP)).is_empty():
 			return false

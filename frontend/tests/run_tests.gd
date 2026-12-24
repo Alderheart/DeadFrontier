@@ -23,7 +23,7 @@ func _run() -> void:
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
-			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_building_page",
+			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_building_page",
 			"test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs"]:
 		if only.is_empty() or only.has(test):
@@ -77,6 +77,13 @@ func fixture_world() -> WorldMap:
 func reachable(town: Town, from: Vector3, to: Vector3, slack := 0.8) -> bool:
 	var path := town.find_path(from, to)
 	return not path.is_empty() and path[-1].distance_to(Vector2(to.x, to.z)) < slack
+
+
+## The same every time. With a random seed, point_inside() now and then finds nowhere.
+func same_luck() -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	return rng
 
 
 func frames(count: int) -> void:
@@ -746,7 +753,7 @@ func test_tall_buildings() -> void:
 	check(hidden == 0 and game.camera_rig.tilt > CameraRig.LOW_WALL_TILT, "the player is seen right behind it (%.0f degrees)" % rad_to_deg(game.camera_rig.tilt))
 	check(camera.global_position.y - RoofMaker.HIGHEST > camera.near, "and the camera stays clear of its top")
 
-	var inside := town.point_inside(RandomNumberGenerator.new(), id)
+	var inside := town.point_inside(same_luck(), id)
 	player.global_position = inside
 	player.reset_physics_interpolation()
 	await frames(40)
@@ -1955,9 +1962,12 @@ func test_building_details() -> void:
 	print("What is picked for a building counts instead of the map")
 	var script := FileAccess.get_file_as_string("res://../backend/buildings.js")
 	for field: String in BuildingDetails.FIELDS:
-		var line := script.get_slice("\n  %s: { values: [" % field, 1)
-		var values := Array(line.get_slice("]", 0).replace("'", "").split(", "))
-		check(values == BuildingDetails.FIELDS[field].values.keys(), "the backend knows the same values of %s" % field)
+		var line := script.get_slice("\n  %s: { " % field, 1).get_slice("\n", 0)
+		if BuildingDetails.FIELDS[field].has("values"):
+			var values := Array(line.get_slice("values: [", 1).get_slice("]", 0).replace("'", "").split(", "))
+			check(values == BuildingDetails.FIELDS[field].values.keys(), "the backend knows the same values of %s" % field)
+		else:
+			check(line.begins_with("%s: true" % BuildingDetails.FIELDS[field].keys()[0]), "the backend knows what %s is" % field)
 		check(line.get_slice("shapes: ", 1).begins_with(str(BuildingDetails.FIELDS[field].shapes)), "and whether walls depend on it")
 	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
 	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
@@ -1991,6 +2001,54 @@ func test_building_details() -> void:
 		check((BuildingDetails.TYPE_OF_KIND.get(kind) == type) or kind == HouseRules.KIND_OF_USE.medical and type in ["hospital", "clinic"] or kind.is_empty() and type in ["garage", "shed"], "and laid out as that (%s)" % kind)
 
 
+func test_walkways() -> void:
+	print("A door and walkways can be put where the real ones are")
+	# A lot of 24 x 20 with a street 30 m south of it, and a sidewalk on the way there.
+	var make := func(shape: Dictionary) -> WorldMap:
+		var world := WorldMap.new(40.7945, -80.1365)
+		world._add_building(PackedVector2Array([Vector2(0, 0), Vector2(24, 0), Vector2(24, 20), Vector2(0, 20)]))
+		for field: String in ["door"]:
+			if shape.has(field):
+				shape[field] = world._lon_lat_of(shape[field])
+		if shape.has("paths"):
+			shape.paths = shape.paths.map(func(line: Array) -> Array: return line.map(world._lon_lat_of))
+		world._file_details({ "buildings": [shape.merged({ "c": world.place_of(0) })] }, world._chunk_shapes)
+		world.fixed = true
+		return world
+	var street := PackedVector2Array([Vector2(-60, 50), Vector2(80, 50)])
+	var streets: Array[Dictionary] = [{ "points": street, "bounds": WorldMap._bounds_of(street).grow(10.0), "half": 5.0, "level": "" }]
+	var walks: Array[PackedVector2Array] = [PackedVector2Array([Vector2(-60, 42), Vector2(80, 42)])]
+	var none: Array[PackedVector2Array] = []
+	var lay := func(world: WorldMap, beside: Array[PackedVector2Array]) -> Array[Dictionary]:
+		var maker := WalkwayMaker.new()
+		var spots: Array[Vector2] = [Vector2(12, 10)]
+		await maker.make(world, spots, streets, beside)
+		return maker.walkways
+	var south: WorldMap = make.call({ "door": Vector2(6, 20.4), "walkway": "wide" })
+	check(south.front_door(0).distance_to(Vector2(6, 20)) < 0.05, "the front door is where it was put")
+	var made: Array[Dictionary] = await lay.call(south, walks)
+	check(made.size() == 1 and made[0].points.size() == 2 and made[0].points[1].distance_to(Vector2(6, 42)) < 0.05, "the walkway goes straight to the sidewalk")
+	check(is_equal_approx(made[0].width, 3.6 * WorldMap.SCALE), "and is as wide as was picked")
+	made = await lay.call(south, none)
+	check(made.size() == 1 and made[0].points[1].distance_to(Vector2(6, 46)) < 0.05, "without one, to just under the street")
+	var east: WorldMap = make.call({ "door": Vector2(24, 10), "walkway": "narrow" })
+	made = await lay.call(east, walks)
+	check(made.size() == 1 and made[0].points.size() == 3 and absf(made[0].points[2].y - 42.0) < 0.05, "from a side door it turns towards the sidewalk")
+	var pieces: Array = made[0].pieces
+	check(pieces.size() == 2 and Geometry2D.intersect_polygons(pieces[0].outline, pieces[1].outline).all(func(bit: PackedVector2Array) -> bool: return WorldMap._area(bit) < 0.05), "and its pieces do not overlap")
+	var north: WorldMap = make.call({ "door": Vector2(12, 0), "walkway": "wide" })
+	check((await lay.call(north, walks)).is_empty(), "none goes through the building")
+	check((await lay.call(make.call({ "door": Vector2(6, 20), "walkway": "none" }), walks)).is_empty(), "none is laid where none is wanted")
+	made = await lay.call(make.call({ "paths": [[Vector2(-3, 0), Vector2(-3, 20)]] }), walks)
+	check(made.size() == 1 and made[0].points[-1].distance_to(Vector2(-3, 42)) < 0.05, "a path drawn by hand goes on to the sidewalk")
+	south._add_walkway((await lay.call(south, walks))[0])
+	check(not south._room_for_tree(Vector2(6, 32), 0.5), "nothing grows on a walkway")
+	south.save_details(0, south.shape_of(0).duplicate())
+	check(not south.awaits_rebuild(0), "what is built needs no rebuild")
+	south.save_details(0, south.shape_of(0).merged({ "walkway": "narrow" }, true))
+	check(south.awaits_rebuild(0), "another walkway does")
+
+
 func test_building_page() -> void:
 	print("The admin menu changes the building the player is in")
 	var world := await fixture_world()
@@ -2022,6 +2080,18 @@ func test_building_page() -> void:
 	check(not page.rebuild_button.visible and not page.back_buttons.type.visible, "and nothing to undo")
 	await page.change("material", "blocks")
 	check(admin._status.text.contains("online") and pressed.call("material") == [was], "without a backend nothing is saved, and it says so")
+	admin._status.text = ""
+	var stood: Vector3 = game.player.global_position
+	var middle := world.bounds[home].get_center()
+	game.player.global_position = Vector3(middle.x, 0, middle.y) + Vector3(100, 0, 0)
+	await page.put_door()
+	check(admin._status.text.contains("closer"), "a door cannot be put far from a wall")
+	var by_wall: Vector2 = world.on_outline(home, middle).at
+	game.player.global_position = Vector3(by_wall.x, 0, by_wall.y)
+	await page.put_door()
+	check(admin._status.text.contains("online"), "but it can at one")
+	game.player.global_position = stood
+	await frames(2)
 
 	var chunk: MapChunk = town.chunks[world.owners[home]]
 	var of_blocks := func() -> int:
@@ -2953,7 +3023,7 @@ func test_roofs() -> void:
 	await town.build_around(world.bounds[id].get_center())
 	check(town.chunks[world.owners[id]].has_node("Roofs"), "the game draws them")
 	keep_one_zombie(game).set_physics_process(false)
-	game.player.global_position = town.point_inside(RandomNumberGenerator.new(), id)
+	game.player.global_position = town.point_inside(same_luck(), id)
 	game.player.reset_physics_interpolation()
 	await frames(40)
 	check(town.roofs_material.get_shader_parameter("reveal") == 1.0 and town.roofs_material.get_shader_parameter("active_building") == float(id), "and takes the roof off the house the player is in")
@@ -2984,7 +3054,7 @@ func test_furnished_house() -> void:
 	zombie.global_position = player.global_position
 	await town.build_around(world.bounds[id].get_center())
 	check(world.floors_seen(id) == 2 and town.floors_material.get_shader_parameter("active_building") != float(id), "it stays closed while the player is outside")
-	zombie.global_position = town.point_inside(RandomNumberGenerator.new(), id, 1)
+	zombie.global_position = town.point_inside(same_luck(), id, 1)
 	await frames(10)
 	check(not zombie.visible, "and a zombie up there does not show")
 	game.horde.spawn(zombie.global_position, RandomNumberGenerator.new())

@@ -516,7 +516,7 @@ func _add_roads(world: WorldMap, materials: Dictionary) -> void:
 	var roads := MeshBuilder.new()
 	var paths := MeshBuilder.new()
 	for road: Dictionary in world.roads_in(chunk):
-		if road.made == "driveway":
+		if road.made == "driveway" or road.made == "walkway":
 			continue # drawn below, as its shape is more than a strip
 		if road.slabs:
 			continue # drawn by _add_sidewalks()
@@ -531,6 +531,7 @@ func _add_roads(world: WorldMap, materials: Dictionary) -> void:
 	if path_mesh:
 		path_mesh.position.y = 0.006
 	_add_driveways(world, materials)
+	_add_walkways(world, materials)
 
 
 ## Slabs whose middle is in this chunk. No two overlap, so all lie at one height.
@@ -575,6 +576,18 @@ func _add_driveways(world: WorldMap, materials: Dictionary) -> void:
 			mesh.position.y = 0.005
 
 
+## Walkways to buildings, of concrete slabs. They lie under sidewalks and streets.
+func _add_walkways(world: WorldMap, materials: Dictionary) -> void:
+	var box := WorldMap._rect_polygon(WorldMap.chunk_rect(chunk))
+	var builder := MeshBuilder.new()
+	for walkway: Dictionary in world.walkways_in(chunk):
+		for piece in Geometry2D.intersect_polygons(walkway.outline, box):
+			_add_slabs(builder, walkway, piece, maxi(1, roundi(walkway.width / SidewalkMaker.WIDTH)))
+	var mesh := _add_mesh("Walkways", builder.commit(), materials.driveway, false)
+	if mesh:
+		mesh.position.y = 0.006
+
+
 ## The backyards whose middle is in this chunk, which draws all of each but its fence.
 func _own_yards(world: WorldMap) -> Array:
 	return world.backyards_in(chunk).filter(func(yard: Dictionary) -> bool: return WorldMap.chunk_of(yard.bounds.get_center()) == chunk)
@@ -601,11 +614,10 @@ func _add_yards(world: WorldMap, materials: Dictionary) -> void:
 
 ## A piece of a driveway in square slabs that run with it, one or two side by
 ## side. The wider part at the kerb is cut from the next slabs over.
-static func _add_slabs(builder: MeshBuilder, driveway: Dictionary, piece: PackedVector2Array) -> void:
+static func _add_slabs(builder: MeshBuilder, driveway: Dictionary, piece: PackedVector2Array, count := 2 if driveway.width > DrivewayMaker.WIDTH * 1.4 else 1) -> void:
 	var start: Vector2 = driveway.points[0]
 	var out: Vector2 = driveway.out
 	var across := out.orthogonal()
-	var count := 2 if driveway.width > DrivewayMaker.WIDTH * 1.4 else 1
 	var half: float = driveway.width / count / 2.0
 	for i in range(-1, count + 1):
 		var middle: Vector2 = start + across * ((i * 2 + 1) * half - driveway.width / 2.0)
