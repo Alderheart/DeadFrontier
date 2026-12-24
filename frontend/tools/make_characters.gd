@@ -133,6 +133,13 @@ func _init() -> void:
 	quit()
 
 
+## `height` is how many times its size it is drawn, on top of how people are.
+func _sculptor(height := 1.0) -> Sculptor:
+	var s := Sculptor.new()
+	s.pixels_per_meter = PixelSize.for_scale(ZombieModel.SCALE * height)
+	return s
+
+
 # --- Painting ---
 
 ## Picks a colour from a palette: 0 is darkest and 1 lightest, plus some grain.
@@ -176,13 +183,13 @@ func _between(a: String, b: String) -> Dictionary:
 ## heights of a layer's rings where they are in the one below, so that both bend the
 ## same and nothing pokes through.
 func _player() -> void:
-	var gun := Sculptor.new()
+	var gun := _sculptor(PlayerModel.HELD_SCALE)
 	_pistol(gun)
-	var rifle := Sculptor.new()
+	var rifle := _sculptor(PlayerModel.HELD_SCALE)
 	_rifle(rifle)
-	var hammer := Sculptor.new()
+	var hammer := _sculptor(PlayerModel.HELD_SCALE)
 	_hammer(hammer)
-	var knife := Sculptor.new()
+	var knife := _sculptor(PlayerModel.HELD_SCALE)
 	_knife(knife)
 	var parts := {"Woman": _woman(), "Pants": _pants(), "Jeans": _jeans(), "Cargo_pants": _cargo_pants(), "Boots": _boots(),
 		"Tshirt": _tshirt(), "Jacket": _jacket(), "Vest": _vest(),
@@ -221,7 +228,7 @@ func _player() -> void:
 
 
 func _man() -> Sculptor:
-	var s := Sculptor.new()
+	var s := _sculptor()
 	var torso := func(p: Vector3, n: Vector3, noise: float) -> Color:
 		if p.y < 0.955:
 			return _shade(WAISTBAND, 0.5, noise) if p.y > 0.925 else _shade(UNDERWEAR, 0.45, noise)
@@ -264,7 +271,7 @@ func _man() -> Sculptor:
 
 
 func _woman() -> Sculptor:
-	var s := Sculptor.new()
+	var s := _sculptor()
 	var torso := func(p: Vector3, n: Vector3, noise: float) -> Color:
 		if p.y < 0.975:
 			return _shade(WAISTBAND, 0.5, noise) if p.y > 0.945 else _shade(UNDERWEAR, 0.45, noise)
@@ -331,7 +338,7 @@ func _bare_limbs(s: Sculptor, arms: float, legs: float, hands: float, hem: float
 
 
 func _pants() -> Sculptor:
-	var s := Sculptor.new()
+	var s := _sculptor()
 	_seat(s, func(p: Vector3, n: Vector3, noise: float) -> Color:
 		if p.y > 0.95:
 			return _shade(METAL, 0.9, noise) if n.z < -0.5 and absf(p.x) < 0.02 else _shade(LEATHER, 0.4, noise) # belt
@@ -349,7 +356,7 @@ func _pants() -> Sculptor:
 
 ## Worn with any trousers, since there is no slot for shoes.
 func _boots() -> Sculptor:
-	var s := Sculptor.new()
+	var s := _sculptor()
 	for side: String in SIDES:
 		var boot := func(p: Vector3, _n: Vector3, noise: float) -> Color:
 			if p.y < 0.03:
@@ -366,7 +373,7 @@ func _seat(s: Sculptor, paint: Callable) -> void:
 
 ## Worn pale down the front of the thighs, with hems that fall over the boots.
 func _jeans() -> Sculptor:
-	var s := Sculptor.new()
+	var s := _sculptor()
 	_seat(s, func(p: Vector3, n: Vector3, noise: float) -> Color:
 		if p.y > 0.955:
 			return _shade(PALE, 0.05 if absf(absf(p.x) - 0.10) < 0.013 else 0.6, noise) # belt loops
@@ -396,7 +403,7 @@ func _jeans() -> Sculptor:
 
 ## Loose, tucked into the boots, with a bulging pocket on each thigh.
 func _cargo_pants() -> Sculptor:
-	var s := Sculptor.new()
+	var s := _sculptor()
 	_seat(s, func(p: Vector3, _n: Vector3, noise: float) -> Color:
 		return _shade(PALE, 0.15 if p.y > 0.955 else 0.6, noise))
 	for side: String in SIDES:
@@ -433,7 +440,7 @@ func _cargo_pants() -> Sculptor:
 
 
 func _tshirt() -> Sculptor:
-	var s := Sculptor.new()
+	var s := _sculptor()
 	_torso(s, [[0.86, 0.178, 0.123, 0.137], [0.96, 0.166, 0.114, 0.113], [1.08, 0.145, 0.099, 0.095],
 		[1.24, 0.179, 0.124, 0.110], [1.36, 0.193, 0.118, 0.110], [1.43, 0.128, 0.079, 0.090], [1.455, 0.090, 0.066, 0.075]], func(p: Vector3, _n: Vector3, noise: float) -> Color:
 		if p.y > 1.445 or p.y < 0.88:
@@ -452,7 +459,7 @@ func _tshirt() -> Sculptor:
 
 
 func _jacket() -> Sculptor:
-	var s := Sculptor.new()
+	var s := _sculptor()
 	var jacket := func(p: Vector3, n: Vector3, noise: float) -> Color:
 		if p.y < 0.92:
 			return _shade(JACKET_TRIM, 0.5, noise)
@@ -478,7 +485,7 @@ func _jacket() -> Sculptor:
 
 ## A canvas vest with pouches, over whatever else is worn.
 func _vest() -> Sculptor:
-	var s := Sculptor.new()
+	var s := _sculptor()
 	var chest := _on("chest")
 	_torso(s, [[0.98, 0.186, 0.132, 0.126], [1.08, 0.170, 0.124, 0.114], [1.24, 0.196, 0.146, 0.128], [1.36, 0.206, 0.139, 0.128], [1.44, 0.130, 0.090, 0.104]],
 		func(p: Vector3, n: Vector3, noise: float) -> Color:
@@ -499,7 +506,7 @@ func _vest() -> Sculptor:
 
 
 func _backpack() -> Sculptor:
-	var s := Sculptor.new()
+	var s := _sculptor()
 	var strap := func(_p: Vector3, _n: Vector3, noise: float) -> Color: return _shade(LEATHER, 0.6, noise)
 	# Deep enough to reach the body with or without a jacket and vest under them.
 	for x: float in [-0.115, 0.115]:
@@ -691,7 +698,7 @@ func _dead_face(palette: Array, wound: float, p: Vector3, n: Vector3, noise: flo
 
 ## A balding man in a torn, bloodied shirt and jeans, with one shoe left.
 func _zombie_male() -> void:
-	var s := Sculptor.new()
+	var s := _sculptor(ZombieModel.HEIGHTS[Zombie.Kind.MALE])
 	var shirt := func(p: Vector3, n: Vector3, noise: float) -> Color:
 		# Torn open over the ribs on one side of the front, and at one shoulder blade.
 		var tear := Vector2(p.x + 0.075, (p.y - 1.17) * 0.75).length()
@@ -757,7 +764,7 @@ func _zombie_male() -> void:
 
 ## A slighter woman with long matted hair, in a torn blouse and leggings, barefoot.
 func _zombie_female() -> void:
-	var s := Sculptor.new()
+	var s := _sculptor(ZombieModel.HEIGHTS[Zombie.Kind.FEMALE])
 	var blouse := func(p: Vector3, n: Vector3, noise: float) -> Color:
 		# Bitten open at the waist, with one shoulder bare.
 		var bite := Vector2(p.x - 0.085, p.y - 1.06).length()
@@ -827,7 +834,7 @@ func _zombie_female() -> void:
 ## A starved thing that goes on all fours: bald, all spine and ribs, with the rags of a
 ## hospital gown round its hips. Its back is what the camera sees.
 func _zombie_crawler() -> void:
-	var s := Sculptor.new()
+	var s := _sculptor(ZombieModel.HEIGHTS[Zombie.Kind.CRAWLER])
 	var torso := func(p: Vector3, n: Vector3, noise: float) -> Color:
 		if p.y < 0.93 + (noise - 0.5) * 0.05:
 			return _shade(BLOOD, 0.4, noise) if _spattered(p, Vector3(0.10, 0.86, 0.10), 0.08, noise) else _shade(GOWN, 0.55, noise)
@@ -901,7 +908,7 @@ func _long_claw(s: Sculptor, side: String, paint: Callable) -> void:
 ## A bald man whose belly hangs out from under a work shirt with braces, split
 ## open on one side.
 func _zombie_fat_male() -> void:
-	var s := Sculptor.new()
+	var s := _sculptor(ZombieModel.HEIGHTS[Zombie.Kind.FAT_MALE])
 	var shirt := func(p: Vector3, n: Vector3, noise: float) -> Color:
 		var split := Vector2(p.x + 0.13, (p.y - 1.0) * 0.8)
 		if n.z < 0.2 and p.z < 0.0 and split.length() < 0.085 + noise * 0.02:
@@ -954,7 +961,7 @@ func _zombie_fat_male() -> void:
 
 ## A grey-haired woman in a torn house dress, with one slipper left.
 func _zombie_fat_female() -> void:
-	var s := Sculptor.new()
+	var s := _sculptor(ZombieModel.HEIGHTS[Zombie.Kind.FAT_FEMALE])
 	var dress := func(p: Vector3, n: Vector3, noise: float) -> Color:
 		var bite := Vector2(p.x - 0.14, p.y - 1.02).length()
 		if n.z < 0.2 and p.z < 0.0 and bite < 0.075 + noise * 0.025:
@@ -1027,7 +1034,7 @@ func _jowls(s: Sculptor, paint: Callable) -> void:
 
 ## A huge man, bare-chested, in torn tracksuit trousers, with a strip of hair.
 func _zombie_muscular_male() -> void:
-	var s := Sculptor.new()
+	var s := _sculptor(ZombieModel.HEIGHTS[Zombie.Kind.MUSCULAR_MALE])
 	var torso := func(p: Vector3, n: Vector3, noise: float) -> Color:
 		if p.y < 0.90:
 			return _shade(PIPING, 0.4, noise) if p.y > 0.87 else _shade(TRACKSUIT, 0.5, noise)
@@ -1076,7 +1083,7 @@ func _zombie_muscular_male() -> void:
 
 ## A tall athlete in a sports top and shorts, with a high ponytail.
 func _zombie_muscular_female() -> void:
-	var s := Sculptor.new()
+	var s := _sculptor(ZombieModel.HEIGHTS[Zombie.Kind.MUSCULAR_FEMALE])
 	var torso := func(p: Vector3, n: Vector3, noise: float) -> Color:
 		if p.y < 0.93:
 			return _shade(PIPING, 0.5, noise) if p.y > 0.90 else _shade(LYCRA, 0.5, noise)

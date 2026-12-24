@@ -165,7 +165,10 @@ func _tuck_shoulder(skeleton: Skeleton3D, view: Transform3D) -> void:
 	var lower_length := elbow.origin.distance_to(held.origin)
 	var forearm := held.origin - elbow.origin
 	if swinging > 0.0:
-		var path := view.orthonormalized() * EyeSwing.wrist_at(swing_kind, swing_point)
+		# The camera is a little ahead of the middle that the body turns around.
+		var camera := view.orthonormalized()
+		camera.origin += Basis(Vector3.UP, twist) * Vector3.FORWARD * CameraRig.EYES_AHEAD / skeleton.global_basis.get_scale().y
+		var path := camera * EyeSwing.wrist_at(swing_kind, swing_point)
 		held = Transform3D(held.basis.orthonormalized().slerp(path.basis, swinging), held.origin.lerp(path.origin, swinging))
 	var from := arm.origin.lerp(hidden, tucked)
 	var reach := held.origin - from
