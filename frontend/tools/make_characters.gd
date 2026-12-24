@@ -20,6 +20,7 @@ const PART_FOLDERS := {
 }
 
 const Sculptor := preload("res://tools/model_sculptor.gd")
+const Joints := preload("res://player/player_joints.gd")
 
 ## name: [parent, position at rest]. Every bone is unrotated at rest, with arms
 ## and legs hanging straight down. ".R" is the character's right, +X.
@@ -41,6 +42,9 @@ const BONES := {
 	"shin.L": ["thigh.L", Vector3(-0.095, 0.49, 0)],
 	"foot.L": ["shin.L", Vector3(-0.095, 0.09, 0)],
 }
+## The player's alone. It holds the magazine of the gun, and is the right hand until
+## PlayerJoints puts it in the left one.
+const MAGAZINE := {"magazine": ["hand.R", Vector3(0.21, 0.84, 0)]}
 const ARM_BONES := ["upper_arm.R", "forearm.R", "hand.R", "upper_arm.L", "forearm.L", "hand.L"]
 const UPPER_BONES := ["spine", "chest", "head"] + ARM_BONES
 const SIDES := {"R": 1.0, "L": -1.0}
@@ -115,6 +119,7 @@ var _build := {"shoulders": 0.0, "hips": 0.0, "belly": 0.0, "girth": 0.0}
 func _init() -> void:
 	for bone: String in BONES:
 		_ids[bone] = _ids.size()
+	_ids.magazine = _ids.size()
 	_player()
 	_zombie_male()
 	_zombie_female()
@@ -208,8 +213,11 @@ func _player() -> void:
 	# One second for each part of a swing: winding up, striking and recovering.
 	# PlayerModel plays each at the pace of the weapon in hand.
 	animations["melee_swing"] = _animate(3.0, _player_swing_pose, 60, UPPER_BONES)
+	# How far a reload is, and not seconds: PlayerModel plays it as fast as the gun reloads.
+	animations["reload_gun"] = _animate(1.0, _player_reload_pose.bind(false), 75, UPPER_BONES)
+	animations["reload_rifle"] = _animate(1.0, _player_reload_pose.bind(true), 75, UPPER_BONES)
 	animations["die"] = _animate(DYING_SECONDS, _player_dying_pose, 40)
-	_save("player", _man(), animations, parts, "res://player")
+	_save("player", _man(), animations, parts, "res://player", MAGAZINE)
 
 
 func _man() -> Sculptor:
@@ -543,6 +551,7 @@ func _pistol(s: Sculptor) -> void:
 	var grip := func(_p: Vector3, _n: Vector3, noise: float) -> Color: return _shade(LEATHER, 0.35, noise)
 	s.loft([[Sculptor.hexagon(Vector3(0, -0.055, -0.060), 0.022, 0.030), hand],
 		[Sculptor.hexagon(Vector3(0, 0.040, -0.095), 0.022, 0.032), hand]], grip)
+	_magazine(s, Vector3(0, -0.066, -0.057), Vector3(0, 0.035, -0.093), 0.015, 0.023)
 	var wrist := Transform3D(Basis(), BONES["hand.R"][1])
 	s.transform_from(0, wrist * Transform3D(_pointing_hand().inverse(), Vector3.ZERO))
 
@@ -570,7 +579,22 @@ func _rifle(s: Sculptor) -> void:
 	# The front sight.
 	s.loft([[section.call(-0.665, 0.080, 0.086, 0.005), hand], [section.call(-0.680, 0.080, 0.102, 0.005), hand],
 		[section.call(-0.692, 0.080, 0.102, 0.005), hand]], metal)
+	# Ahead of the trigger. Only its floor shows until it is taken out.
+	_magazine(s, Vector3(0, -0.022, -0.150), Vector3(0, 0.050, -0.157), 0.017, 0.036)
 	s.transform_from(0, Transform3D(Basis(), BONES["hand.R"][1]) * Transform3D(_pointing_hand().inverse(), Vector3.ZERO))
+
+
+## The magazine of a gun, from its floor up to the round on top, on a bone of its own.
+func _magazine(s: Sculptor, floor_at: Vector3, top: Vector3, half_width: float, half_depth: float) -> void:
+	var on := _on("magazine")
+	var steel := func(_p: Vector3, _n: Vector3, noise: float) -> Color: return _shade(STEEL, 0.45, noise)
+	var base := func(_p: Vector3, _n: Vector3, noise: float) -> Color: return _shade(METAL, 0.6, noise)
+	var brass := func(_p: Vector3, _n: Vector3, noise: float) -> Color: return _shade(CANVAS, 0.85, noise)
+	var up := (top - floor_at).normalized()
+	s.loft([[Sculptor.hexagon(floor_at, half_width * 1.25, half_depth * 1.2), on],
+		[Sculptor.hexagon(floor_at + up * 0.013, half_width * 1.25, half_depth * 1.2), on]], base)
+	s.loft([[Sculptor.hexagon(floor_at + up * 0.013, half_width, half_depth), on], [Sculptor.hexagon(top, half_width, half_depth), on]], steel)
+	s.loft([[Sculptor.hexagon(top, half_width * 0.6, half_depth * 0.8), on], [Sculptor.hexagon(top + up * 0.010, half_width * 0.5, half_depth * 0.6), on]], brass)
 
 
 ## A claw hammer, drawn in the hanging right hand: the handle points forward out
@@ -1535,6 +1559,55 @@ func _player_swing_pose(t: float) -> Dictionary:
 		[1.45, landing, 1.5], [2.0, through, 0.7], [2.15, sunk, 0.6], [2.4, sunk, 1.0], [3.0, guard, 0.8], [4.0, guard, 1.0]])
 
 
+## The gun is drawn in and tipped, so that its underside faces the left hand and the
+## camera. The left hand pulls the magazine out, takes it to the belt, brings a full one,
+## pushes it home, and works the slide or the bolt. The hand is still when PlayerJoints
+## passes the magazine to it and back. `t` is how far it is, from 0 to 1.
+func _player_reload_pose(t: float, rifle: bool) -> Dictionary:
+	var holding := _with_rifle(0.0, _player_idle_pose, true) if rifle else _player_idle_pose(0.0)
+	var kind := "rifle" if rifle else "gun"
+	# With the gun at `wrist`, turned by `gun`, and the left hand as `left` says.
+	var with := func(wrist: Vector3, gun: Basis, left: Callable) -> Dictionary:
+		var pose := holding.duplicate(true)
+		pose.chest_turn = _turn(-7, -20 if rifle else -8)
+		pose.head_turn = _turn(-16, 8)
+		pose.arms = {
+			"R": {"at": wrist, "pole": Vector3(0.9, -1, 0.3), "turn": gun * _pointing_hand()},
+			"L": left.call(wrist, gun)}
+		return pose
+	# On the magazine, or this far below its place in the gun, and then also out to the
+	# side, where the head does not hide it from above.
+	var on_magazine := func(below: float) -> Callable:
+		return func(wrist: Vector3, gun: Basis) -> Dictionary:
+			var hand := gun * _pointing_hand()
+			# A pistol's magazine leans as its grip does.
+			var out := Vector3(0, -1, 0) if rifle else Vector3(0, -0.94, 0.34)
+			return {"at": wrist - hand * Joints.MAGAZINE_HELD[kind] + (gun * out + Vector3(-0.45, 0, -0.55)) * below, "pole": Vector3(-0.8, -1, 0.3), "turn": hand}
+	var at_belt := func(_wrist: Vector3, _gun: Basis) -> Dictionary:
+		return _hand(Vector3(-0.27, 0.98, -0.13), Vector3(-0.8, 0, 1), Vector3(0.1, -0.8, -0.6), Vector3(0.1, 0.6, -0.8))
+	# Over the top of the gun, this far ahead of the right wrist, to pull back.
+	var on_top := func(ahead: float) -> Callable:
+		return func(wrist: Vector3, gun: Basis) -> Dictionary:
+			return _hand(wrist + gun * Vector3(-0.065, 0.125, -ahead), Vector3(-1, -0.3, 0.2), gun * Vector3(1, -0.45, -0.1), gun * Vector3.BACK)
+	var wrist := Vector3(0.15, 1.24, -0.30) if rifle else Vector3(0.11, 1.28, -0.41)
+	var tipped := _turn(14, 22, -70) if rifle else _turn(20, 20, -75)
+	var level := _turn(6, 18, -10) if rifle else _turn(6, 14, -12)
+	var bump := Vector3(0.012, 0.022, 0)
+	var ahead := 0.17 if rifle else 0.13
+	return _between_poses(t, [[0.0, holding, 1.0],
+		[0.13, with.call(wrist, tipped, on_magazine.call(0.0)), 0.7],
+		[Joints.MAGAZINE_TAKEN + Joints.MAGAZINE_PASSES, with.call(wrist, tipped, on_magazine.call(0.0)), 1.0],
+		[0.29, with.call(wrist, tipped, on_magazine.call(0.19)), 1.4],
+		[0.41, with.call(wrist, tipped, at_belt), 0.8],
+		[0.46, with.call(wrist, tipped, at_belt), 1.0],
+		[0.57, with.call(wrist, tipped, on_magazine.call(0.19)), 0.8],
+		[Joints.MAGAZINE_IN - Joints.MAGAZINE_PASSES, with.call(wrist, tipped, on_magazine.call(0.0)), 1.5],
+		[Joints.MAGAZINE_IN, with.call(wrist + bump, tipped, on_magazine.call(0.0)), 0.6],
+		[0.79, with.call(wrist, level, on_top.call(ahead)), 0.8],
+		[0.87, with.call(wrist, level, on_top.call(ahead - 0.09)), 0.7],
+		[1.0, holding, 0.8]])
+
+
 ## The player is knocked back, buckles onto the knees, then topples forward and
 ## lies face down with the gun still in hand.
 func _player_dying_pose(t: float) -> Dictionary:
@@ -2191,18 +2264,19 @@ func _bone_name(bone: String) -> String:
 	return bone.replace(".", "_")
 
 
-func _save(model_name: String, body: Sculptor, animations: Dictionary, extras := {}, folder := "res://zombies") -> void:
+func _save(model_name: String, body: Sculptor, animations: Dictionary, extras := {}, folder := "res://zombies", more_bones := {}) -> void:
 	var scene := Node3D.new()
 	scene.name = model_name.capitalize()
 	var skeleton := Skeleton3D.new()
 	skeleton.name = "Skeleton3D"
 	scene.add_child(skeleton)
 	skeleton.owner = scene
-	for bone: String in BONES:
+	var bones := BONES.merged(more_bones)
+	for bone: String in bones:
 		skeleton.add_bone(_bone_name(bone))
-	for bone: String in BONES:
-		var parent: String = BONES[bone][0]
-		var place: Vector3 = _rest(bone)
+	for bone: String in bones:
+		var parent: String = bones[bone][0]
+		var place: Vector3 = bones[bone][1] if more_bones.has(bone) else _rest(bone)
 		if parent != "":
 			skeleton.set_bone_parent(_ids[bone], _ids[parent])
 			place -= _rest(parent)

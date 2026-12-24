@@ -28,6 +28,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Weapons are shown as big as they really are**, next to each other: in the hotbar, the inventory and the gun panel, and pistols in the player's hands too. A small pistol must look small, not be scaled up to the size of the others.
 - **Guns are stylized pixel art made from real photos**, with our own tool that mixes AI and code ([`tools/gun-art/`](../tools/gun-art/README.md)). There will be many, so they must look like one set. Mark picked the look: repainted by AI, at a resolution halfway between the 96 and 56 pixel wide tests (`painted-medium`). The hammer gets the same look, with its handle on the left, its head on the right and the striking face down.
 - The player has walking, running and dying animations, and holds its arms to suit what is in hand: a gun in both hands, a one-handed melee weapon, or nothing.
+- **Reloading is animated:** one general reload for pistols with a magazine, and one for rifles with a magazine in the middle of the weapon.
 - A gun must not bob quickly or in an obvious loop while running.
 - Trees vary in kind, height and size, and are put together from parts that can be mixed and matched.
 - **Small tufts of grass, bushes and a few flowers grow on open ground.** Flowers stay sparing.
