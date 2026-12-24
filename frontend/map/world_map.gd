@@ -206,6 +206,8 @@ var _chunk_objects := {}
 var _chunk_crossings := {}
 ## Chunk -> lines painted along its streets, cut to fit it (see LaneLines).
 var _chunk_lane_lines := {}
+## Chunk -> curbs along its streets, cut to fit it (see CurbMaker).
+var _chunk_curbs := {}
 ## Chunk -> places where a made-up bench or trash can may stand, and those that
 ## turned out to have room (see StreetFurniture).
 var _chunk_furniture_places := {}
@@ -220,6 +222,8 @@ var _chunk_garage_cars := {}
 ## Building -> its garage, as GarageMaker makes them: a room of a house, or the whole
 ## building.
 var garages := {}
+## Small buildings that belong to a home nearby: its garage, or else a shed.
+var outbuildings := {}
 ## House -> its made-up backyard, as BackyardMaker makes them.
 var backyards := {}
 ## Chunk -> backyards that reach into it.
@@ -498,6 +502,8 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 		_chunk_medical.get_or_add(chunk_of(spot), []).append({ "at": spot, "kind": str(row.kind), "name": str(row.n) })
 	var driveway_maker := DrivewayMaker.new()
 	await driveway_maker.make(self, tile_rect, names, edge_buildings, streets, lanes, paths, budget)
+	for id in driveway_maker.outbuildings:
+		outbuildings[id] = true
 	for garage in driveway_maker.garages:
 		_add_garage(garage)
 		if budget:
@@ -506,7 +512,13 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 		_add_driveway(driveway)
 		if budget:
 			await budget.check()
-	# After those, which have first pick of the lot.
+	var curb_maker := CurbMaker.new()
+	await curb_maker.make(roads, paths, driveway_maker.driveways, tile_rect, budget)
+	for curb in curb_maker.curbs:
+		_add_curb(curb)
+		if budget:
+			await budget.check()
+	# After the driveways and garages, which have first pick of the lot.
 	var fences: Array[PackedVector2Array] = []
 	for row: Dictionary in overture.get("fences", []):
 		fences.append_array(_geo_lines(row.get("g")))
@@ -537,7 +549,7 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 	# Only now, so nothing builds on a half-read tile.
 	_finish_tile(at)
 	if budget:
-		for done: Object in [backyard_maker, driveway_maker, lane_lines, roads]:
+		for done: Object in [backyard_maker, driveway_maker, lane_lines, curb_maker, roads]:
 			await budget.let_go_of(done)
 
 
@@ -620,7 +632,7 @@ func _keep_driveways_out(outline: PackedVector2Array, rect: Rect2) -> void:
 func _drop_driveway(driveway: Dictionary) -> void:
 	for chunk in chunks_in(driveway.bounds):
 		_chunk_driveways[chunk].erase(driveway)
-		_chunk_roads[chunk] = roads_in(chunk).filter(func(road: Dictionary) -> bool: return road.get("house", -1) != driveway.house)
+		_chunk_roads[chunk] = roads_in(chunk).filter(func(road: Dictionary) -> bool: return not is_same(road.get("driveway"), driveway))
 
 
 ## Adds a made-up driveway, unless a building of a tile read before is in its way.
@@ -636,20 +648,13 @@ func _add_driveway(driveway: Dictionary) -> void:
 			for piece in Geometry2D.intersect_polyline_with_polygon(part[0], _rect_polygon(chunk_rect(chunk))):
 				if piece.size() >= 2:
 					_chunk_roads.get_or_add(chunk, []).append({ "points": piece, "width": part[1], "footpath": false, "slabs": false,
-							"made": "driveway", "house": driveway.house })
+							"made": "driveway", "driveway": driveway })
 
 
 ## Adds a garage as DrivewayMaker makes them: a room of a house, a mapped building or
 ## one that is made up.
 func _add_garage(garage: Dictionary) -> void:
-	if garage.building < 0:
-		# None of its own tile are in the way, but one of the next may have been traced
-		# into it.
-		for id in buildings_near(_bounds_of(garage.shape)):
-			if not Geometry2D.intersect_polygons(garage.shape, buildings[id]).is_empty():
-				return
-		garage.building = _add_building(garage.shape)
-	elif garage.attached:
+	if garage.attached:
 		buildings[garage.building] = GarageMaker.with_corners(buildings[garage.building], garage.shape)
 	garages[garage.building] = garage
 	for car: Dictionary in garage.cars:
@@ -665,7 +670,7 @@ func driveways_near(rect: Rect2) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	for chunk in chunks_in(rect):
 		for driveway: Dictionary in driveways_in(chunk):
-			if driveway.bounds.intersects(rect) and not found.any(func(other: Dictionary) -> bool: return other.house == driveway.house):
+			if driveway.bounds.intersects(rect) and not found.any(func(other: Dictionary) -> bool: return is_same(other, driveway)):
 				found.append(driveway)
 	return found
 
@@ -844,6 +849,33 @@ func _add_lane_line(line: Dictionary) -> void:
 				_chunk_lane_lines.get_or_add(chunk, []).append({ "points": piece, "yellow": line.yellow, "solid": true })
 
 
+func _add_curb(curb: Dictionary) -> void:
+	if curb.from != curb.to: # a slope is short, and stays whole
+		_chunk_curbs.get_or_add(chunk_of(_middle(curb.points)), []).append(curb)
+		return
+	for chunk in chunks_in(_bounds_of(curb.points)):
+		for piece in Geometry2D.intersect_polyline_with_polygon(curb.points, _rect_polygon(chunk_rect(chunk))):
+			if piece.size() >= 2:
+				_chunk_curbs.get_or_add(chunk, []).append({ "points": piece, "from": curb.from, "to": curb.to })
+
+
+## The curbs in a chunk, as CurbMaker makes them but without what lies in a building,
+## where it would stick through the floor.
+func curbs_in(chunk: Vector2i) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for curb: Dictionary in _chunk_curbs.get(chunk, []):
+		var rect := _bounds_of(curb.points).grow(CurbMaker.WIDTH)
+		var pieces: Array[PackedVector2Array] = [curb.points]
+		for id in buildings_near(rect):
+			if bounds[id].intersects(rect):
+				for outline in Geometry2D.offset_polygon(buildings[id], CurbMaker.WIDTH / 2.0):
+					pieces = CurbMaker._without(pieces, outline)
+		for piece in pieces:
+			if piece.size() >= 2:
+				found.append({ "points": piece, "from": curb.from, "to": curb.to })
+	return found
+
+
 func lane_lines_in(chunk: Vector2i) -> Array:
 	return _chunk_lane_lines.get(chunk, [])
 
@@ -979,7 +1011,7 @@ func use_of(id: int) -> String:
 	var facts := facts_of(id)
 	if not facts.medical.is_empty():
 		return "medical"
-	if garages.has(id) and not garages[id].attached:
+	if outbuildings.has(id):
 		return "outbuilding"
 	if HOUSE_CLASSES.has(facts.class) and facts.class != "residential":
 		return "house"
@@ -1760,8 +1792,8 @@ func is_house(id: int) -> bool:
 	var real_area := _area(buildings[id]) / (SCALE * SCALE)
 	if use == "house":
 		return true
-	if HouseRules.KIND_OF_CLASS.get(facts_of(id).class, "") == "flats":
-		return false # however small
+	if HouseRules.KIND_OF_CLASS.has(facts_of(id).class):
+		return false # flats however small, and garages however big
 	return (use.is_empty() or use == "residential") and real_area >= HouseRules.HOUSE_AREA.x and real_area <= HouseRules.HOUSE_AREA.y
 
 
@@ -1789,7 +1821,7 @@ func kind_of(id: int) -> String:
 ## or else from its footprint.
 func floors_of(id: int) -> int:
 	var facts := facts_of(id)
-	if garages.has(id) and not garages[id].attached:
+	if outbuildings.has(id):
 		return 1
 	if not is_house(id):
 		if facts.floors > 0:

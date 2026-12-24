@@ -117,9 +117,11 @@ func make(world: WorldMap, lots: DrivewayMaker, tile_rect: Rect2, fences: Array[
 		_file_fence(fence)
 		if budget:
 			await budget.check()
-	for id in lots._houses:
+	for id in lots._homes:
 		if budget:
 			await budget.check()
+		if not world.is_house(id):
+			continue
 		var name: Variant = lots._names[id]
 		var rng := PlaceSeed.rng(name, "backyard")
 		# Always drawn, so that what one part gets never changes the others.
@@ -138,7 +140,7 @@ func _stands_alone(id: int) -> bool:
 	var outline := _world.buildings[id]
 	var box := _world.bounds[id].grow(ALONE_GAP)
 	var around := PackedVector2Array()
-	for other in SidewalkMaker._near(_lots._house_grid, box):
+	for other in SidewalkMaker._near(_lots._home_grid, box):
 		if other != id and box.intersects(_world.bounds[other]):
 			if around.is_empty():
 				around = Geometry2D.offset_polygon(outline, ALONE_GAP)[0]
@@ -228,7 +230,7 @@ func _fit(id: int, door: Vector2, depth: float) -> Rect2:
 	var high := Vector2(house.end.x + ASIDE, house.end.y + depth)
 	var reach := WorldMap._bounds_of(_frame * WorldMap._rect_polygon(Rect2(low, high - low)))
 	# Halfway to the houses beside it and behind it.
-	for other in SidewalkMaker._near(_lots._house_grid, reach.grow(ASIDE)):
+	for other in SidewalkMaker._near(_lots._home_grid, reach.grow(ASIDE)):
 		if other == id:
 			continue
 		var box := WorldMap._bounds_of(_world.buildings[other] * _frame)

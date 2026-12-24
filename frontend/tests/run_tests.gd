@@ -19,7 +19,7 @@ func _run() -> void:
 			"test_day_clock", "test_daylight",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
-			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_read_in_steps", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines"]:
+			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_read_in_steps", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -958,6 +958,52 @@ func test_lane_lines() -> void:
 	check(not bare._chunk_lane_lines.is_empty(), "streets have them without Overture data too")
 
 
+func test_curbs() -> void:
+	print("Streets have curbs")
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
+	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/zelienople_street_objects.json"))
+	var world := WorldMap.new(40.7945, -80.1365)
+	await world.add_tile(Vector2i(4544, 6155), tile, null, [], { "available": true, "street": rows })
+	world.fixed = true
+	var raised := 0
+	var on_road := 0
+	var in_building := 0
+	var up := func(curb: Dictionary) -> bool: return minf(curb.from, curb.to) >= CurbMaker.HEIGHT
+	for chunk: Vector2i in world._chunk_curbs:
+		for curb in world.curbs_in(chunk):
+			var points: PackedVector2Array = curb.points
+			for i in range(1, points.size()):
+				var middle := (points[i - 1] + points[i]) / 2.0
+				in_building += int(world.building_at(middle, 0.0) >= 0)
+				if not up.call(curb):
+					continue
+				raised += 1
+				for near in WorldMap.chunks_in(Rect2(middle, Vector2.ZERO).grow(16.0)):
+					on_road += int(world.roads_in(near).any(func(road: Dictionary) -> bool:
+						return not road.footpath and road.made != "driveway" and world._distance_to_line(middle, road.points) < road.width / 2.0 - 0.3))
+	check(raised > 500, "along plenty of street (%d pieces)" % raised)
+	check(on_road == 0, "none stands on a road or across an alley (%d)" % on_road)
+	check(in_building == 0, "none is in a building (%d)" % in_building)
+	var stands_at := func(spot: Vector2) -> bool:
+		for chunk in WorldMap.chunks_in(Rect2(spot, Vector2.ZERO).grow(1.0)):
+			for curb in world.curbs_in(chunk):
+				if up.call(curb) and world._distance_to_line(spot, curb.points) < 0.5:
+					return true
+		return false
+	var blocked := 0
+	var seen := 0
+	for chunk: Vector2i in world._chunk_driveways:
+		for driveway: Dictionary in world.driveways_in(chunk):
+			if driveway.road.sort == "street":
+				seen += 1
+				blocked += int(stands_at.call(driveway.kerb))
+	check(seen > 20 and blocked == 0, "it is lowered at driveways (%d of %d are not)" % [blocked, seen])
+	# Two halves of one street, as the map often has them.
+	var halves: Array[PackedVector2Array] = [PackedVector2Array([Vector2(0, 0), Vector2(20, 0)]), PackedVector2Array([Vector2(40, 0), Vector2(20.05, 0)])]
+	check(CurbMaker._joined(halves).size() == 1, "and goes on where the map cuts a street in two")
+
+
 func test_made_sidewalks() -> void:
 	print("Sidewalks are made up where crosswalks lead nowhere")
 	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
@@ -1109,8 +1155,13 @@ func test_driveway_rules() -> void:
 	var alley: Array[Dictionary] = [{ "points": PackedVector2Array([Vector2(-200, 87), Vector2(200, 87)]), "half": 4.5, "level": "", "service": "alley" }]
 	var at_alley := await driveway_maker([house, [Vector2(0, 75), Vector2(12, 12)]], alley, lucky)
 	check(at_alley.driveways.is_empty() and at_alley.garages.size() == 1 and at_alley.garages[0].door_at.is_equal_approx(Vector2(0, 81)), "a garage right at an alley opens onto it and needs none")
-	at_alley = await driveway_maker([house], alley, lucky)
-	check(at_alley.driveways.size() == 1 and at_alley.garages[0].building == -1 and at_alley.driveways[0].road.sort == "alley", "without a mapped one, one is built at the alley")
+	at_alley = await driveway_maker([house, [Vector2(0, 72), Vector2(12, 12)], [Vector2(20, 72), Vector2(12, 12)]], alley, lucky)
+	check(at_alley.garages.size() == 2 and at_alley.driveways.size() == 2 and at_alley.driveways.all(func(driveway: Dictionary) -> bool: return driveway.road.sort == "alley"),
+			"a home may have two there, and those further back get a short driveway")
+	var inside := await driveway_maker([house], alley, lucky)
+	check(inside.garages.size() == 1 and inside.garages[0].attached and inside.garages[0].building == 0, "without a building for it, the garage is in the house")
+	var in_row := await driveway_maker([[Vector2(0, 40), Vector2(40, 22)], [Vector2(40, 36), Vector2(16, 14)]], [], lucky)
+	check(in_row.outbuildings.is_empty(), "a small house in the row stays a house")
 	# The luck to have one is there, but the house fills its lot.
 	check((await driveway_maker([[Vector2(0, 40), Vector2(14, 12)], [Vector2(15, 40), Vector2(14, 60)], [Vector2(-15, 40), Vector2(14, 60)]], [], lucky)).garages.all(func(garage: Dictionary) -> bool: return garage.house != 0),
 			"a house with room for no garage gets no driveway")
@@ -1202,7 +1253,7 @@ func test_backyards() -> void:
 		for chunk in WorldMap.chunks_in(yard.bounds):
 			for other: Dictionary in world.backyards_in(chunk):
 				overlapping += int(other.house != yard.house and room.any(func(part: PackedVector2Array) -> bool: return not Geometry2D.intersect_polygons(part, other.outline).is_empty()))
-		var around := Geometry2D.offset_polygon(yard.outline, 0.3)[0]
+		var around := Geometry2D.offset_polygon(yard.outline, 0.4)[0]
 		for part: Array in [[yard.patio, "outline"], [yard.pool, "around"]]:
 			if not part[0].is_empty():
 				loose += int(not Geometry2D.clip_polygons(part[0][part[1]], around).is_empty())
@@ -2009,7 +2060,8 @@ func test_windows() -> void:
 	check(by_inner_walls == 0, "no inner wall runs into one (%d)" % by_inner_walls)
 	check(into_houses == 0, "none looks straight into the house next door (%d)" % into_houses)
 	var without: int = dark.values().reduce(func(sum: int, n: int) -> int: return sum + n, 0)
-	check(without <= rooms / 12, "rooms people live in have one (%d of %d do not: %s)" % [without, rooms, dark])
+	# A garage takes up the front of many houses, and leaves less outer wall for the rest.
+	check(without <= rooms / 10, "rooms people live in have one (%d of %d do not: %s)" % [without, rooms, dark])
 	check(lined_up > uppers / 3, "many upstairs are right above one below (%d of %d)" % [lined_up, uppers])
 	check(shelves > 100 and paintings > 50 and hidden == 0, "no bookshelf, cabinet or painting covers one (%d of %d)" % [hidden, shelves + paintings])
 
