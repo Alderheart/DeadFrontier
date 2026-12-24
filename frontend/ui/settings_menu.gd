@@ -1,22 +1,30 @@
 class_name SettingsMenu
 extends Control
-## The gear button under the minimap, and the sidebar it opens at the right edge
-## of the screen. Its Admin tab opens a second one, AdminMenu, to the right of the
-## first, which moves over. The game shows beside them, and waits until they are
-## closed.
+## The gear button under the minimap and the small EscapeMenu that it or Escape
+## opens. From there the settings open, a sidebar at the right edge of the screen.
+## Its Admin tab opens a second one, AdminMenu, to the right of the first, which
+## moves over. The game shows beside them, and waits until all are closed.
 ##
-## Close, the gear, a tap on the game or Escape closes them. The ` key goes
-## straight to Admin.
+## Close, the gear, a tap on the game or Escape goes back to the game from any of
+## them. The ` key goes straight to Admin.
 
 signal opened_changed(open: bool)
+## Somebody clicked to go on playing. Browsers only give the mouse away on a click.
+signal back_clicked
 
 const WIDTH := 280.0
 ## Made by tools/make_controls.gd.
 const GEAR := preload("res://ui/gear.png")
 ## Between the minimap and the gear.
 const GEAR_GAP := 6.0
+## Over the game while the small menu is open.
+const DIM := Color(0, 0, 0, 0.35)
+## An Escape this soon after the browser let go of the mouse, in milliseconds, is
+## the one that did it, and must not close the menu that it opened.
+const SAME_PRESS := 300
 
 var open_button := TextureButton.new()
+var menu := EscapeMenu.new()
 var settings := Sidebar.new("Settings", WIDTH)
 var admin := AdminMenu.new()
 var admin_tab := Sidebar.button("Admin")
@@ -27,10 +35,12 @@ var invite_button := Sidebar.button("Invite a friend")
 var invitation := Invitation.new()
 
 var _sidebars := HBoxContainer.new()
-## The game beside the sidebars. A tap on it closes them.
+var _dim := ColorRect.new()
+## The game beside the menu and sidebars. A tap on it closes them.
 var _outside := Button.new()
 ## Fingers on the screen, by index.
 var _fingers := {}
+var _mouse_lost_at := -SAME_PRESS
 
 
 func _ready() -> void:
@@ -38,11 +48,16 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+	_dim.color = DIM
+	_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dim.hide()
+	add_child(_dim)
 	_outside.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_outside.focus_mode = Control.FOCUS_NONE
 	for state: String in ["normal", "hover", "pressed"]:
 		_outside.add_theme_stylebox_override(state, StyleBoxEmpty.new())
-	_outside.pressed.connect(close)
+	_outside.pressed.connect(_go_back)
 	_outside.hide()
 	add_child(_outside)
 
@@ -67,7 +82,11 @@ func _ready() -> void:
 	_sidebars.add_child(settings)
 	_sidebars.add_child(admin)
 	admin.hide()
-	settings.close_pressed.connect(close)
+	add_child(menu)
+	menu.hide()
+	menu.back_button.pressed.connect(_go_back)
+	menu.settings_button.pressed.connect(open)
+	settings.close_pressed.connect(_go_back)
 	admin.close_pressed.connect(show_admin.bind(false))
 
 	_add_friends()
@@ -121,23 +140,46 @@ func _add_controls() -> void:
 	settings.rows.add_child(look_speed)
 
 
+## True while the small menu or the settings are open.
 func is_open() -> bool:
-	return _sidebars.visible
+	return menu.visible or _sidebars.visible
 
 
 func toggle() -> void:
 	if is_open():
 		close()
 	else:
-		open()
+		open_menu()
 
 
-func open() -> void:
+## Opens the small menu.
+func open_menu() -> void:
 	if is_open():
 		return
-	_sidebars.show()
+	menu.show()
+	_dim.show()
 	_outside.show()
 	opened_changed.emit(true)
+
+
+## In a browser, Escape takes the mouse back from the game, and most browsers keep
+## the key itself. So losing the mouse has to count as pressing it.
+func on_mouse_lost() -> void:
+	_mouse_lost_at = Time.get_ticks_msec()
+	open_menu()
+
+
+## Opens the settings, in place of the small menu.
+func open() -> void:
+	if _sidebars.visible:
+		return
+	var was_open := is_open()
+	menu.hide()
+	_dim.hide()
+	_sidebars.show()
+	_outside.show()
+	if not was_open:
+		opened_changed.emit(true)
 
 
 func close() -> void:
@@ -145,9 +187,16 @@ func close() -> void:
 		return
 	show_admin(false)
 	name_field.release_focus()
+	menu.hide()
+	_dim.hide()
 	_sidebars.hide()
 	_outside.hide()
 	opened_changed.emit(false)
+
+
+func _go_back() -> void:
+	close()
+	back_clicked.emit()
 
 
 ## Opens or closes the second sidebar.
@@ -170,13 +219,15 @@ func _input(event: InputEvent) -> void:
 	if not others:
 		return
 	var ways := { open_button: toggle, settings.close_button: close, admin.close_button: show_admin.bind(false),
-			admin_tab: func() -> void: show_admin(not admin.visible) }
+			admin_tab: func() -> void: show_admin(not admin.visible),
+			menu.back_button: close, menu.settings_button: open }
 	for button: BaseButton in ways:
 		if button.is_visible_in_tree() and button.get_global_rect().has_point(event.position):
 			ways[button].call()
 			get_viewport().set_input_as_handled()
 			return
-	if is_open() and not _sidebars.get_global_rect().has_point(event.position):
+	var shown: Control = menu if menu.visible else _sidebars
+	if is_open() and not shown.get_global_rect().has_point(event.position):
 		close()
 		get_viewport().set_input_as_handled()
 
@@ -188,10 +239,12 @@ func _notification(what: int) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_ESCAPE and is_open():
-			close()
+		# The gear is away while the inventory is open, and then Escape closes that.
+		if event.physical_keycode == KEY_ESCAPE and open_button.visible:
+			if Time.get_ticks_msec() - _mouse_lost_at >= SAME_PRESS:
+				toggle()
 		elif event.physical_keycode == KEY_QUOTELEFT:
-			if is_open():
+			if _sidebars.visible:
 				close()
 			else:
 				open()

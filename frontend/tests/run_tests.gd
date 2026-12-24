@@ -18,9 +18,9 @@ func _run() -> void:
 	# Most of these were written for the view from above, and test what both share.
 	FirstPerson.wanted = false
 	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_sneaking", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
-			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_escape_menu", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
-			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_sights", "test_sights_by_touch",
+			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_holds_steady", "test_sights", "test_sights_by_touch",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
 			"test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
@@ -3174,6 +3174,7 @@ func test_lock_picking() -> void:
 	menu.finished.connect(func(subject: Variant, solved: bool) -> void: ends.append([subject, solved]))
 	game.touch._set_touch_mode(true)
 	await tap(game.settings.open_button)
+	await tap(game.settings.menu.settings_button)
 	await tap(game.settings.admin_tab)
 	game.admin.show_category("Minigames")
 	await frames(2)
@@ -3399,6 +3400,7 @@ func test_vehicles() -> void:
 		await frames(2)
 	game.touch._set_touch_mode(true)
 	await tap(game.settings.open_button)
+	await tap(game.settings.menu.settings_button)
 	await tap(game.settings.admin_tab)
 	game.admin.show_category("Cars")
 	await frames(2)
@@ -3856,12 +3858,30 @@ func test_settings_by_touch() -> void:
 		game.touch._set_touch_mode(true)
 		var settings: SettingsMenu = game.settings
 		var admin: AdminMenu = game.admin
+		var menu := settings.menu
 		var screen: Rect2 = game.hud.get_viewport().get_visible_rect()
 		var camera := root.get_camera_3d()
 		var player_at := camera.unproject_position(game.camera_rig.global_position)
 		await tap(settings.open_button)
 		check(camera.unproject_position(game.camera_rig.global_position).is_equal_approx(player_at), "the settings do not move the view")
-		check(settings.is_open() and not admin.is_visible_in_tree() and paused and not game.touch.enabled, "a tap on the gear opens the settings at %s" % shape)
+		check(menu.visible and not settings.settings.is_visible_in_tree() and paused and not game.touch.enabled, "a tap on the gear opens the small menu at %s" % shape)
+		var middle := menu.get_global_rect()
+		check(middle.get_center().distance_to(screen.get_center()) < 2.0 and middle.size.x < screen.size.x / 2.0 and middle.size.y < screen.size.y / 2.0, "in the middle of the screen")
+		for button: Button in [menu.back_button, menu.settings_button]:
+			check(button.get_global_rect().size.y >= 44.0, "with buttons big enough for a thumb")
+		await tap_at(middle.position + Vector2(8, 8))
+		check(menu.visible, "a tap between its buttons does nothing")
+		await tap(menu.back_button)
+		check(not settings.is_open() and not paused and game.touch.enabled, "Back to game closes it")
+		await tap(settings.open_button)
+		await tap_at(Vector2(200, 400))
+		check(not settings.is_open() and not paused, "so does a tap on the game")
+		await tap(settings.open_button)
+		await tap(settings.open_button)
+		check(not settings.is_open() and not paused, "and the gear")
+		await tap(settings.open_button)
+		await tap(menu.settings_button)
+		check(settings.settings.is_visible_in_tree() and not menu.visible and not admin.is_visible_in_tree() and paused, "Settings opens the settings in its place")
 		var first := settings.settings.get_global_rect()
 		check(is_equal_approx(first.end.x, screen.end.x) and is_equal_approx(first.size.y, screen.size.y), "along the whole right edge")
 		await tap(settings.admin_tab)
@@ -3878,14 +3898,18 @@ func test_settings_by_touch() -> void:
 		await tap(settings.settings.close_button)
 		check(not settings.is_open() and not paused and game.touch.enabled, "their own Close goes back to the game")
 		await tap(settings.open_button)
+		await tap(menu.settings_button)
 		await tap(settings.admin_tab)
 		await tap(settings.open_button)
 		check(not settings.is_open() and not admin.is_visible_in_tree() and not paused, "the gear closes both")
 		await tap(settings.open_button)
+		await tap(menu.settings_button)
 		await tap_at(Vector2(200, 400))
 		check(not settings.is_open() and not paused, "so does a tap on the game")
 		await tap(settings.open_button)
-		check(settings.is_open() and not admin.is_visible_in_tree(), "it opens on the settings again")
+		check(menu.visible, "the gear opens the small menu again")
+		await tap(menu.settings_button)
+		check(settings.settings.is_visible_in_tree() and not admin.is_visible_in_tree(), "and that the settings, without Admin")
 		await tap_at(settings.settings.get_global_rect().position + Vector2(30, 300))
 		check(settings.is_open(), "a tap between its buttons does nothing")
 		settings.close()
@@ -3893,7 +3917,12 @@ func test_settings_by_touch() -> void:
 		touch(0, Vector2(100, 400), true)
 		await frames(2)
 		await tap(settings.open_button, 1)
-		check(settings.is_open(), "it opens with a thumb on the stick")
+		check(menu.visible, "it opens with a thumb on the stick")
+		await tap(menu.back_button, 1)
+		check(not settings.is_open(), "goes back")
+		await tap(settings.open_button, 1)
+		await tap(menu.settings_button, 1)
+		check(settings.settings.is_visible_in_tree(), "and opens the settings")
 		await tap(settings.admin_tab, 1)
 		check(admin.is_visible_in_tree(), "Admin too")
 		await tap(admin.close_button, 1)
@@ -3914,6 +3943,43 @@ func test_settings_by_touch() -> void:
 		paused = false
 		game.free()
 	root.size = before
+
+
+## Escape opens the small menu, unless something else is there for it to close.
+func test_escape_menu() -> void:
+	FirstPerson.wanted = true
+	var game := await new_game()
+	keep_one_zombie(game).set_physics_process(false)
+	var settings: SettingsMenu = game.settings
+	var escape := func() -> void:
+		press_key(KEY_ESCAPE, true)
+		press_key(KEY_ESCAPE, false)
+		await frames(2)
+	await escape.call()
+	check(settings.menu.visible and paused, "Escape opens the menu and pauses the game")
+	await escape.call()
+	check(not settings.is_open() and not paused, "and closes it again")
+	await escape.call()
+	settings.menu.settings_button.pressed.emit()
+	await escape.call()
+	check(not settings.is_open() and not paused, "Escape goes back to the game from the settings too")
+	game.hud.inventory.open()
+	await escape.call()
+	check(not game.hud.inventory.is_open() and not settings.is_open(), "with the inventory open it only closes that")
+	game.interactions.open(CarKey.new(), null, false)
+	await escape.call()
+	check(not game.interactions.is_open() and not settings.is_open(), "and so with an interaction")
+	# A browser takes the mouse back on Escape, and may or may not pass on the key.
+	game.first_person._had_mouse = true
+	await frames(2)
+	check(settings.menu.visible and paused, "losing the mouse opens the menu")
+	await escape.call()
+	check(settings.menu.visible, "which the same press does not close")
+	settings._mouse_lost_at -= SettingsMenu.SAME_PRESS
+	await escape.call()
+	check(not settings.is_open(), "but the next one does")
+	game.free()
+	FirstPerson.wanted = false
 
 
 ## Presses a button with a finger. Waits for drawn frames, which is when input arrives.
@@ -4194,6 +4260,13 @@ func test_shot_effects() -> void:
 	check(not player.muzzle_flash.visible and not strong.visible, "a pause leaves neither hanging in the air")
 	check(not player._aim_line.visible, "nor the aiming line")
 	paused = false
+	for effect: Node in player._trails + [player.muzzle_flash]:
+		effect.process_mode = Node.PROCESS_MODE_DISABLED
+	for i in Player.TRAIL_COUNT:
+		player.shoot()
+	await frames(30)
+	await process_frame
+	check(not player.muzzle_flash.visible and not player._trails.any(func(t: BulletTrail) -> bool: return t.visible), "nor do they hang when their nodes get no _process()")
 	game.free()
 
 
@@ -5121,6 +5194,79 @@ func test_first_person_grip() -> void:
 		check(before.angle_to(barrel[0]) < 0.001, "%s settles back on target" % id)
 		Input.action_release("aim")
 		await frames(20)
+	await see_first_person(game, false)
+	game.free()
+
+
+## The arms go with the view and not with the chest, which turns later, the left hand
+## stays on the gun, and a reload does not swing about with the legs.
+func test_first_person_holds_steady() -> void:
+	print("Steady arms in first person")
+	var game := await new_game()
+	game._clear_zombies()
+	var player: Player = game.player
+	await see_first_person(game)
+	player.look = Vector2.ZERO
+	await frames(3)
+	var model := player.model
+	var camera := root.get_camera_3d()
+	var skeleton: Skeleton3D = model.get_node("Model/Skeleton3D")
+	# As drawn: where the right hand is, seen from the camera, where it points, and where
+	# the left one is, seen from it. Outside of this signal, the bones are as in the clips.
+	var drawn := [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
+	model._joints.modification_processed.connect(func() -> void:
+		var into := camera.get_camera_transform().affine_inverse() * skeleton.get_global_transform_interpolated()
+		var right := into * skeleton.get_bone_global_pose(skeleton.find_bone("hand_R"))
+		var left := into * skeleton.get_bone_global_pose(skeleton.find_bone("hand_L"))
+		drawn[0] = right.origin
+		drawn[1] = -right.basis.y.normalized()
+		drawn[2] = right.orthonormalized().affine_inverse() * left.origin)
+	player.set_physics_process(false)
+	for id: String in ["m1911", "ruger1022"]:
+		model.hold(load("res://guns/%s.tres" % id))
+		var still := []
+		for case: Array in [["standing", 0.0, 0.0, 0.0, false], ["looking around", 0.0, 0.0, 1.0, false],
+				["looking around on a walk", model.walk_speed, 0.0, 1.0, false], ["starting to run", model.run_speed, 0.0, 0.0, false],
+				["shooting on the run", model.run_speed, 0.0, 0.0, true], ["stopping", 0.0, 0.0, 0.0, false]]:
+			model.aiming = case[4]
+			var moved := 0.0
+			var turned := 0.0
+			var slid := 0.0
+			for i in 70:
+				# Up to 9 radians a second.
+				player.look = Vector2(sin(i * 0.1) * 1.5, sin(i * 0.07) * 0.5) * case[3]
+				player.global_rotation.y = player.look.x
+				model.pitch = player.look.y
+				model.velocity = Vector3.FORWARD.rotated(Vector3.UP, player.look.x + case[2]) * case[1]
+				await frames(1)
+				await process_frame
+				if case[0] == "standing":
+					still = drawn.duplicate()
+				moved = maxf(moved, drawn[0].distance_to(still[0]))
+				turned = maxf(turned, rad_to_deg(drawn[1].angle_to(still[1])))
+				slid = maxf(slid, drawn[2].distance_to(still[2]))
+			if case[3] > 0.0:
+				check(moved < 0.05 and turned < 4.0, "%s, the %s stays put on the screen (%.1f cm, %.1f degrees)" % [case[0], id, moved * 100.0, turned])
+			check(slid < 0.005, "%s, the left hand stays on the %s (%.1f cm)" % [case[0], id, slid * 100.0])
+		model.aiming = false
+		# The same moments of a reload, standing and on the move.
+		var stood := []
+		for case: Array in [["standing", 0.0, 0.0], ["walking", model.walk_speed, 0.0], ["stepping sideways", model.walk_speed, PI / 2.0], ["running", model.run_speed, 0.0]]:
+			player.look = Vector2.ZERO
+			player.global_rotation.y = 0.0
+			model.velocity = Vector3.FORWARD.rotated(Vector3.UP, case[2]) * case[1]
+			await frames(30)
+			var off := 0.0
+			for i in 61:
+				model.reload_at(i / 60.0)
+				await frames(1)
+				await process_frame
+				if case[0] == "standing":
+					stood.append(drawn[0])
+				elif i > 10:
+					off = maxf(off, drawn[0].distance_to(stood[i]))
+			model.reload_at(-1.0)
+			check(off < 0.03, "%s, a reload of the %s bobs little (%.1f cm)" % [case[0], id, off * 100.0])
 	await see_first_person(game, false)
 	game.free()
 
