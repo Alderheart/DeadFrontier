@@ -18,9 +18,11 @@ const PLANT_SPEED := 12.0
 const LOST := 0.7
 ## The most a gun carried on the run drifts to either side, in radians.
 const DRIFT := 0.07
-## Where the right shoulder is tucked away, from the eyes: behind the camera, whichever way
-## the player looks, and near where the body has it, or the sleeve would be stretched.
-const TUCKED_SHOULDER := Vector3(0.26, -0.23, 0.0)
+## Where the right shoulder is tucked away in first person, seen from the camera, and
+## where the left one is: behind it, and near where the body has them, or the sleeves would
+## be stretched.
+const TUCKED_SHOULDER := Vector3(0.26, -0.23, 0.12)
+const TUCKED_SHOULDER_LEFT := Vector3(-0.2, -0.28, 0.12)
 ## How far a swing moves the left arm out of the way.
 const SWING_LEFT := Vector3(-0.15, -0.5, 0.2)
 ## Which way the elbow points during a swing.
@@ -62,8 +64,6 @@ var raised_left := Vector3.ZERO
 var swinging := 0.0
 var swing_kind := "melee"
 var swing_point := 0.0
-## From 0 to 1, how far the right shoulder is moved out of view.
-var tucked := 0.0
 ## How far the magazine of the gun has passed into the left hand, from 0 to 1, and where
 ## it is there, as MAGAZINE_HELD.
 var magazine_out := 0.0
@@ -127,7 +127,11 @@ func _follow_eyes(skeleton: Skeleton3D) -> void:
 	var turn := Basis(Vector3.UP, twist)
 	var middle := Vector3(0, eyes, 0)
 	var tilt := Basis(turn * Vector3.RIGHT, pitch)
-	pose.origin = middle + tilt * (pose.origin - middle)
+	# The camera is ahead of the eyes and stays there as it tilts. The arms turn around it,
+	# so that they look the same up, level and down.
+	var ahead := turn * Vector3.FORWARD * CameraRig.EYES_AHEAD * eyes / Player.EYE_HEIGHT
+	var camera := middle + ahead
+	pose.origin = camera + tilt * (pose.origin - camera)
 	pose.basis = tilt * pose.basis
 	skeleton.set_bone_global_pose(chest, pose)
 	for arm: Array in [["upper_arm_R", raised_right], ["upper_arm_L", raised_left]]:
@@ -141,8 +145,9 @@ func _follow_eyes(skeleton: Skeleton3D) -> void:
 		var arm := skeleton.get_bone_global_pose(bone)
 		arm.origin += tilt * turn * SWING_LEFT * swinging
 		skeleton.set_bone_global_pose(bone, arm)
-	if tucked > 0.0:
-		_tuck_shoulder(skeleton, Transform3D(tilt * turn, middle))
+	var view := Transform3D(tilt * turn, camera)
+	_tuck_shoulder(skeleton, "R", view)
+	_tuck_shoulder(skeleton, "L", view)
 	# On a run the body leans, which would bring the face in front of the eyes.
 	var head := skeleton.find_bone("head")
 	var straight := skeleton.get_bone_global_rest(head)
@@ -151,47 +156,38 @@ func _follow_eyes(skeleton: Skeleton3D) -> void:
 	skeleton.set_bone_global_pose(head, straight)
 
 
-## Moves the right shoulder out of view, seen from `view`, and bends the arm so that the
-## hand stays where it is on the screen.
-func _tuck_shoulder(skeleton: Skeleton3D, view: Transform3D) -> void:
-	var upper := skeleton.find_bone("upper_arm_R")
-	var lower := skeleton.find_bone("forearm_R")
-	var hand := skeleton.find_bone("hand_R")
+## Moves a shoulder out of view of the camera, which is at `view`, and bends the arm so that
+## the hand stays where it is on the screen, or follows EyeSwing in a swing. Out of reach,
+## the shoulder comes along as far as it must, or the hands would lose what they hold.
+func _tuck_shoulder(skeleton: Skeleton3D, side: String, view: Transform3D) -> void:
+	var upper := skeleton.find_bone("upper_arm_" + side)
+	var lower := skeleton.find_bone("forearm_" + side)
+	var hand := skeleton.find_bone("hand_" + side)
 	var arm := skeleton.get_bone_global_pose(upper)
-	var hidden := view * TUCKED_SHOULDER
 	var elbow := skeleton.get_bone_global_pose(lower)
 	var held := skeleton.get_bone_global_pose(hand)
 	var upper_length := arm.origin.distance_to(elbow.origin)
 	var lower_length := elbow.origin.distance_to(held.origin)
 	var forearm := held.origin - elbow.origin
-	if swinging > 0.0:
-		# The camera is a little ahead of the middle that the body turns around.
-		var camera := view.orthonormalized()
-		camera.origin += Basis(Vector3.UP, twist) * Vector3.FORWARD * CameraRig.EYES_AHEAD / skeleton.global_basis.get_scale().y
-		var path := camera * EyeSwing.wrist_at(swing_kind, swing_point)
-		held = Transform3D(held.basis.orthonormalized().slerp(path.basis, swinging), held.origin.lerp(path.origin, swinging))
-	var from := arm.origin.lerp(hidden, tucked)
-	var reach := held.origin - from
-	# Where a swing goes farther than the arm is long, the shoulder follows to the side,
-	# where it stays out of view, and never ahead of the eyes.
-	var ahead := reach.project(view.basis.z.normalized())
-	var beside := reach - ahead
-	var most := sqrt(maxf(pow((upper_length + lower_length) * 0.998, 2.0) - ahead.length_squared(), 0.0))
-	from += beside.normalized() * maxf(beside.length() - most, 0.0) * swinging
-	reach = held.origin - from
+	var swung := swinging if side == "R" else 0.0
+	if swung > 0.0:
+		var path := view * EyeSwing.wrist_at(swing_kind, swing_point)
+		held = Transform3D(held.basis.orthonormalized().slerp(path.basis, swung), held.origin.lerp(path.origin, swung))
+	var hidden := view * (TUCKED_SHOULDER if side == "R" else TUCKED_SHOULDER_LEFT)
+	var reach := held.origin - hidden
 	var length := clampf(reach.length(), absf(upper_length - lower_length) + 0.01, (upper_length + lower_length) * 0.998)
+	hidden = held.origin - reach.normalized() * length
 	reach = reach.normalized()
 	# The elbow keeps to the side it was on, and hangs below the hand in a swing.
-	var out := (elbow.origin - from).slide(reach).normalized()
-	out = out.lerp((view.basis * SWING_ELBOW).slide(reach).normalized(), swinging).normalized()
+	var out := (elbow.origin - hidden).slide(reach).normalized()
+	if swung > 0.0:
+		out = out.lerp((view.basis * SWING_ELBOW).slide(reach).normalized(), swung).normalized()
 	var along := (upper_length * upper_length - lower_length * lower_length + length * length) / (2.0 * length)
-	var bent := from + reach * along + out * sqrt(maxf(upper_length * upper_length - along * along, 0.0))
-	var wrist := from + reach * length
-	arm.basis = Basis(Quaternion((elbow.origin - arm.origin).normalized(), (bent - from).normalized())) * arm.basis
-	arm.origin = from
-	elbow.basis = Basis(Quaternion(forearm.normalized(), (wrist - bent).normalized())) * elbow.basis
+	var bent := hidden + reach * along + out * sqrt(maxf(upper_length * upper_length - along * along, 0.0))
+	arm.basis = Basis(Quaternion((elbow.origin - arm.origin).normalized(), (bent - hidden).normalized())) * arm.basis
+	arm.origin = hidden
+	elbow.basis = Basis(Quaternion(forearm.normalized(), (held.origin - bent).normalized())) * elbow.basis
 	elbow.origin = bent
-	held.origin = wrist
 	skeleton.set_bone_global_pose(upper, arm)
 	skeleton.set_bone_global_pose(lower, elbow)
 	skeleton.set_bone_global_pose(hand, held)

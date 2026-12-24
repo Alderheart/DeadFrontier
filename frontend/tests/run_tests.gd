@@ -20,7 +20,7 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight",
-			"test_first_person_hides_the_shoulder",
+			"test_first_person_hides_the_shoulders",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
 			"test_pixel_size", "test_floors",
@@ -4697,8 +4697,8 @@ func test_first_person() -> void:
 	game.free()
 
 
-## Swinging turns the chest, which brought the shoulder right before the eyes.
-func test_first_person_hides_the_shoulder() -> void:
+## Swings and reloads reach far, which brought the shoulders right before the eyes.
+func test_first_person_hides_the_shoulders() -> void:
 	var game := await new_game()
 	keep_one_zombie(game).set_physics_process(false)
 	var player: Player = game.player
@@ -4706,16 +4706,15 @@ func test_first_person_hides_the_shoulder() -> void:
 	var camera := root.get_camera_3d()
 	player.global_position = Vector3.ZERO
 	await see_first_person(game)
-	player.set_physics_process(false) # it would end the swing
+	player.set_physics_process(false) # it would end the swing or the reload
 	var skeleton: Skeleton3D = model.get_node("Model/Skeleton3D")
 	var ahead := [-INF]
 	var reach := [0.0]
 	model._joints.modification_processed.connect(func() -> void:
 		var into := camera.get_camera_transform().affine_inverse() * skeleton.global_transform
-		var shoulder := into * skeleton.get_bone_global_pose(skeleton.find_bone("upper_arm_R")).origin
-		var hand := into * skeleton.get_bone_global_pose(skeleton.find_bone("hand_R")).origin
-		ahead[0] = maxf(ahead[0], -shoulder.z)
-		reach[0] = maxf(reach[0], -hand.z))
+		for side: String in ["R", "L"]:
+			ahead[0] = maxf(ahead[0], -(into * skeleton.get_bone_global_pose(skeleton.find_bone("upper_arm_" + side)).origin).z)
+		reach[0] = maxf(reach[0], -(into * skeleton.get_bone_global_pose(skeleton.find_bone("hand_R")).origin).z))
 	# On a computer's screen, which is less wide than a phone's.
 	var upward := tan(deg_to_rad(camera.fov / 2.0))
 	for turn: Array in [["melee", 0.0, 0.0], ["melee", 0.0, -0.9], ["melee", 5.0, 0.9], ["knife", 0.0, 0.0], ["knife", 5.0, -0.9]]:
@@ -4737,7 +4736,19 @@ func test_first_person_hides_the_shoulder() -> void:
 			var tip := camera.get_camera_transform().affine_inverse() * model._trail.tip.global_position
 			seen += int(tip.z < 0.0 and absf(tip.y / tip.z) < upward and absf(tip.x / tip.z) < upward * 16.0 / 9.0)
 		check(seen >= 28, "the %s stays on the screen for a whole swing (%d of 32, looking %.1f)" % [turn[0], seen, tilt])
-		check(ahead[0] < 0.0 and reach[0] > 0.2, "a swing leaves the shoulder behind the eyes (speed %.0f, looking %.1f: %.2f m ahead, hand %.2f m)" % [speed, tilt, ahead[0], reach[0]])
+		check(ahead[0] < CameraRig.EYES_NEAR and reach[0] > 0.2, "a swing leaves the shoulders nearer than the camera draws (speed %.0f, looking %.1f: %.2f m ahead, hand %.2f m)" % [speed, tilt, ahead[0], reach[0]])
+	for turn: Array in [["gun", 0.0, 0.0], ["gun", 5.0, 0.0], ["gun", 0.0, -0.9], ["rifle", 0.0, 0.0], ["rifle", 5.0, 0.9]]:
+		model.hold_kind(turn[0])
+		player.look = Vector2(0.0, turn[2])
+		model.pitch = turn[2]
+		model.velocity = Vector3.FORWARD * turn[1]
+		await frames(30)
+		ahead[0] = -INF
+		for i in 32:
+			model.reload_at(i / 30.0 if i <= 30 else -1.0)
+			await physics_frame
+			await process_frame
+		check(ahead[0] < CameraRig.EYES_NEAR, "so does reloading a %s (speed %.0f, looking %.1f: %.2f m ahead)" % [turn[0], turn[1], turn[2], ahead[0]])
 	await see_first_person(game, false)
 	game.free()
 

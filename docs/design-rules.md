@@ -43,8 +43,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The sun moves with the time of day, and every shadow turns with it.** Around sunrise and sunset the whole picture gets a soft orange filter. There is only daytime for now; Mark wants to do night later.
 - **The game is played in first person, and only that.** It began as a joke of a mode in a game seen from above, and Mark liked it so much that he moved the whole game to it. Design and judge everything from eye level. Rules here that speak of the view from above are older.
 - **Walls never move or drop to show what is behind them.**
-- **The player's shoulder never shows** when a melee weapon is used, and the weapon stays on the screen for the whole swing.
-- **Every animation of the player is checked in first person** before it goes in, to make sure that it looks good from there.
+- **The player's shoulders never show**, whether swinging, reloading or just holding something, and a melee weapon stays on the screen for the whole swing.
+- **Every animation of the player is checked in first person** before it goes in, to make sure that it looks good from there. Look at all of it: standing and running, looking up, level and down, on a wide screen and a phone's.
 
 ## Map
 
