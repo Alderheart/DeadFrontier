@@ -78,7 +78,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Every house has a roof that follows its shape.** Not all may be a plain upside-down V: a roof has at least one turn, unless the house really is that simple. They need not be complicated.
 - **Roofs are covered in tiles that vary in color and size.**
 - **Buildings have windows.** Houses came first; Mark found them the easiest to design for.
-- **Real buildings can be corrected by hand.** In a building, the admin menu picks its type and what it is made of outside, with what the map data says picked at first. More details will follow, so it has to stay fast.
+- **Real buildings can be corrected by hand.** In a building, the admin menu picks its type and what it is made of outside, with what the map data says picked at first. More details will follow, and they must stream in with the map and never be a lot to load.
 - OpenFreeMap is the base map, with Overture's details layered on top.
 - For testing, Illinois and North Carolina are loaded ahead of time.
 
