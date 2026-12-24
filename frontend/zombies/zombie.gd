@@ -467,6 +467,12 @@ func hit_spot(at: Vector3) -> Vector3:
 	return at
 
 
+## Where a bullet flying from one point to the other enters its head, or INF if it misses that.
+func head_hit(from: Vector3, to: Vector3) -> Vector3:
+	var hit := Geometry3D.segment_intersects_sphere(from, to, model.head(), model.head_radius())
+	return hit[0] if hit else Vector3.INF
+
+
 func is_staggered() -> bool:
 	return _stagger_left > 0.0
 

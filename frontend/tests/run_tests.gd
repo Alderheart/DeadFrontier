@@ -15,7 +15,7 @@ func _run() -> void:
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	FirstPerson.wanted = false
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
-			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_together", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_together", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
@@ -4168,6 +4168,8 @@ func test_accuracy() -> void:
 	# High above the yard, so that nothing else is in the way.
 	player.global_position = Vector3(0, 50, 0)
 	var hits := {}
+	var landed := [0]
+	player.fired.connect(func(_gun: Gun, _to: Vector3, hit: Zombie, _in_head: bool) -> void: landed[0] += int(hit != null))
 	for far: float in [4.0, 20.0]:
 		var zombie := dummy(game, Vector3(0, 50, -far))
 		await frames(2)
@@ -4175,9 +4177,10 @@ func test_accuracy() -> void:
 		for accuracy: float in [10.0, 6.0, 1.0]:
 			player.gun.accuracy = accuracy
 			zombie.health = 1.0e6
+			landed[0] = 0
 			for i in 200:
 				player.shoot()
-			hits[[far, accuracy]] = roundi((1.0e6 - zombie.health) / player.gun.damage)
+			hits[[far, accuracy]] = landed[0]
 		zombie.free()
 	print("     hits out of 200 by [distance, accuracy]: %s" % hits)
 	check(hits[[4.0, 10.0]] == 200 and hits[[20.0, 10.0]] == 200, "accuracy 10 never misses")
@@ -4185,6 +4188,65 @@ func test_accuracy() -> void:
 	check(hits[[20.0, 6.0]] < 190 and hits[[20.0, 6.0]] > 80, "but sometimes does from far off")
 	check(hits[[20.0, 1.0]] < hits[[20.0, 6.0]] - 30, "and a less accurate gun misses more")
 	AdminMenu.invincible = false
+	game.free()
+
+
+func test_headshots() -> void:
+	var game := await new_game()
+	game._clear_zombies()
+	var player: Player = game.player
+	player.set_physics_process(false)
+	player.global_position = Vector3(0, 50, 0)
+	var heads := [0]
+	player.fired.connect(func(_gun: Gun, _to: Vector3, _zombie: Zombie, in_head: bool) -> void: heads[0] += int(in_head))
+	seed(12)
+
+	# From above, how far a shot strays up decides.
+	var shares := {}
+	for kind: Zombie.Kind in Zombie.Kind.values():
+		for far: float in [4.0, 10.0]:
+			var zombie := dummy(game, Vector3(0, 50, -far), kind)
+			zombie.set_physics_process(false)
+			await frames(3)
+			player.aim_at(zombie.global_position)
+			player.gun.accuracy = 6.0
+			zombie.health = 1.0e6
+			heads[0] = 0
+			var landed := 0
+			var before := zombie.health
+			for i in 200:
+				player.shoot()
+				landed += int(zombie.health < before)
+				before = zombie.health
+			shares[[Zombie.Kind.keys()[kind], far]] = heads[0]
+			check(is_equal_approx(1.0e6 - zombie.health, player.gun.damage * (landed + heads[0] * 0.5)), "headshots do half as much again")
+			player.gun.accuracy = 10.0
+			heads[0] = 0
+			player.shoot()
+			check(heads[0] == 0, "a shot that does not stray hits the chest")
+			zombie.free()
+	print("     headshots out of 200 from above: %s" % shares)
+	check(shares.values().all(func(count: int) -> bool: return count > 8 and count < 80), "some shots hit the head, of any kind of zombie")
+
+	# Through the player's eyes, the crosshair decides.
+	await see_first_person(game)
+	player.touch_mode = false
+	for kind: Zombie.Kind in Zombie.Kind.values():
+		var zombie := dummy(game, Vector3(0, 50, -4), kind)
+		zombie.set_physics_process(false)
+		await frames(3)
+		var eyes := player.global_position + Vector3.UP * Player.EYE_HEIGHT
+		var radius := zombie.model.head_radius()
+		for try: Array in [[Vector3.ZERO, true], [Vector3.UP * radius * 0.8, true], [Vector3.DOWN * radius * 1.3, false], [Vector3.RIGHT * radius * 1.3, false]]:
+			var way := eyes.direction_to(zombie.model.head() + try[0])
+			player.look = Vector2(atan2(-way.x, -way.z), asin(way.y))
+			zombie.health = 1.0e6
+			heads[0] = 0
+			player.shoot()
+			check(heads[0] == int(try[1]) and (not try[1] or is_equal_approx(1.0e6 - zombie.health, player.gun.damage * 1.5)),
+				"%s: a shot %.2f m from the middle of its head %s" % [Zombie.Kind.keys()[kind], try[0].length(), "is a headshot" if try[1] else "is not"])
+		zombie.free()
+	await see_first_person(game, false)
 	game.free()
 
 
@@ -4477,7 +4539,7 @@ func test_first_person() -> void:
 
 	# Shots go up and down with the crosshair.
 	var landed := [Vector3.ZERO, null]
-	player.fired.connect(func(_gun: Gun, to: Vector3, hit: Zombie) -> void:
+	player.fired.connect(func(_gun: Gun, to: Vector3, hit: Zombie, _in_head: bool) -> void:
 		landed[0] = to
 		landed[1] = hit)
 	zombie.global_position = Vector3(3, 0, 0)
@@ -6363,6 +6425,16 @@ func test_served_zombies() -> void:
 	link._hear_of(Wire.FromServer.STAGGERED, { "id": 99, "seconds": 0.5, "push": [0.0, 0.0, 4.0] })
 	check(friend.model._reel_time == 0.5 and not player.is_staggered(), "a friend who is hit is seen to reel")
 	link._forget(99)
+
+	# Hitting it in the head. The phone says so, if that can be.
+	zombie.health = 1.0e6
+	var gun: Gun = server.guests[0].me.belongings.slots[0]
+	for claim: Array in [[zombie.model.head(), true, 1.5], [zombie.model.head(), false, 1.0], [zombie.global_position + Vector3.UP * 0.5, true, 1.0]]:
+		await frames(60)
+		var before := zombie.health
+		player.fired.emit(player.gun, Vector3(shown.global_position.x, claim[0].y, shown.global_position.z), shown, claim[1])
+		check(await wait_until(func() -> bool: return zombie.health < before) and is_equal_approx(before - zombie.health, gun.damage * claim[2]),
+			"a shot %.1f m up that the phone %s a headshot does x%.1f" % [claim[0].y - zombie.global_position.y, "calls" if claim[1] else "does not call", claim[2]])
 
 	# Someone in the way of the one it is after.
 	var blocker := StandIn.new()
