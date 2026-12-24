@@ -20,6 +20,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - **Pixel art, in higher definition than Minecraft.** Pixels are visible and crisp, but much finer than Minecraft's.
 - **All text is in Departure Mono**, a pixel font, in the game and on the admin site. Anything new uses it too.
+- **Pixels are the same size on everything in the world**: ground, trees, buildings, cars, furniture, the player and zombies. The size is the player's, 33 pixels to a world unit.
 - **Models are angular.** Use flat faces at whatever angles are needed. No curves, and no bodies built from boxes like a Minecraft player.
 - **Ground textures tile without showing it.** Tiles blend into each other and are turned all four ways to hide the repeat.
 - **Sidewalks are slabs that follow the sidewalk** and turn with it, not a grid laid over the map.
@@ -40,6 +41,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The sun moves with the time of day, and every shadow turns with it.** Around sunrise and sunset the whole picture gets a soft orange filter. There is only daytime for now; Mark wants to do night later.
 - **Walls never move or drop to show what is behind them.** When the player is behind a wall that runs across the screen, the camera tilts to look more straight down instead.
 - **There is a first-person mode, just for fun.** The view from above stays the usual one, and the one things are designed for.
+- **In first person the player's shoulder never shows** when a melee weapon is used. The swing seen from above stays as it is.
 - **The camera keeps still for walls that run up and down the screen, and for doorways.** Mark found it disorienting there.
 
 ## Map
@@ -62,6 +64,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Rooms are furnished by what they are: a table and chairs in a dining room, a bed and nightstand in a bedroom, a couch and a TV on its stand in a living room, a sink and toilet in a half bath, and a shower as well in a full one. A home office has a desk with a computer and an office chair. A kitchen has a full set: counters, an island, a stovetop and a sink. Bookshelves decorate home offices, bedrooms and living rooms.
 - Rugs in bedrooms and living rooms are flat sprites on the ground, not models. So are paintings on walls, for performance.
 - **A house has a limited number of each kind of room.** It never has three living rooms, for example.
+- **There are light switches near doorways where it makes sense**, as a small texture for decoration.
+- There are floor lamps, tables with a lamp, and vases in different colors. Claude chose which rooms they stand in.
 - Houses can have a foyer, with a sitting bench and a shoe rack.
 - Each kind of furniture lists the room types it can stand in, and rooms are laid out procedurally from the seed. Couches come in many variations. Other kinds of room stay empty for now.
 - **The inside of a building is noticeably dim, not black, until the player goes in.** Zombies in there cannot be seen. Mark asked for this before there were roofs. Now the roof covers the rooms, and the dimness shows only through doors.

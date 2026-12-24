@@ -17,8 +17,10 @@ func _run() -> void:
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_together", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight",
+			"test_first_person_hides_the_shoulder",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
+			"test_pixel_size",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
@@ -2190,6 +2192,10 @@ func test_furniture() -> void:
 	var rugs_out := 0
 	var paintings := {}
 	var badly_hung := 0
+	var vases := {}
+	var rooms := 0
+	var switches := 0
+	var bad_switches := 0
 	for id in range(0, world.buildings.size(), 11):
 		var plan := world.plan_of(id)
 		if plan == null:
@@ -2220,6 +2226,19 @@ func test_furniture() -> void:
 				var half: Vector2 = FurnitureRules.RUGS[rug.kind].size / FurnitureRules.RUG_PIXELS / 2.0 * Furniture.SIZE
 				for corner in Furniture.outline({ "at": rug.at, "half": half, "turn": rug.turn }):
 					rugs_out += int(not plan.room_at(corner, level).get("type", "") in ["living", "family", "bedroom", "main_bedroom"])
+			for piece: Dictionary in furniture.levels[level].pieces:
+				if piece.kind.begins_with("VaseFloor"):
+					vases[piece.tint] = true
+			rooms += plan.levels[level].rooms.filter(func(room: Dictionary) -> bool: return not room.type in FurnitureRules.NO_SWITCH).size()
+			for switch: Dictionary in furniture.levels[level].switches:
+				switches += 1
+				var facing := Vector2(0, -1).rotated(-switch.turn)
+				var foot: Vector2 = switch.at - facing * Furniture.PAINTING_OFF
+				var beside := walls.any(func(wall: Dictionary) -> bool:
+					if not wall.door or wall.door_at.distance_to(foot) > wall.get("door_width", WorldMap.DOOR_WIDTH) / 2.0 + 0.8:
+						return false
+					return MapChunk.wall_pieces(wall).any(func(piece: Dictionary) -> bool: return not piece.lintel and Geometry2D.get_closest_point_to_segment(foot, piece.a, piece.b).distance_to(foot) < 0.02))
+				bad_switches += int(not beside)
 			for painting: Dictionary in furniture.levels[level].paintings:
 				paintings[painting.kind] = paintings.get(painting.kind, 0) + 1
 				var out := Vector2(0, -1).rotated(-painting.turn)
@@ -2245,7 +2264,7 @@ func test_furniture() -> void:
 					"office": whole = all.contains("Desk") and all.contains("Computer") and all.contains("OfficeChair")
 					"kitchen": whole = all.contains("Fridge") and all.contains("Stove") and all.contains("WorktopSink")
 					"foyer": whole = all.contains("Bench") or all.contains("ShoeRack") # the doors may leave no room for both
-				for kind in ["Bookshelf", "Island", "Bench", "ShoeRack", "CoffeeTable", "TableRound", "Stool"]:
+				for kind in ["Bookshelf", "Island", "Bench", "ShoeRack", "CoffeeTable", "TableRound", "Stool", "FloorLamp", "LampTable", "VaseFloor", "VaseTable"]:
 					if all.contains(kind):
 						extras[kind + " in " + room.type] = extras.get(kind + " in " + room.type, 0) + 1
 				furnished[room.type] = furnished.get(room.type, 0) + int(whole)
@@ -2257,7 +2276,9 @@ func test_furniture() -> void:
 	check(in_walls == 0 and outside == 0 and overlaps == 0, "furniture stands clear of walls and other furniture (%d in walls, %d outside, %d overlap, of %d)" % [in_walls, outside, overlaps, solids])
 	check(in_doorways == 0, "and of doorways (%d in one)" % in_doorways)
 	check(["Bookshelf in office", "Bookshelf in bedroom", "Bookshelf in living", "Island in kitchen"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "bookshelves and islands turn up where they may (%s)" % extras)
-	check(["Bench in foyer", "ShoeRack in foyer", "CoffeeTable in living", "TableRound in dining", "TableRound in kitchen", "Stool in bedroom"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "so do benches, shoe racks, coffee tables, round tables and stools")
+	check(["Bench in foyer", "ShoeRack in foyer", "CoffeeTable in living", "TableRound in dining", "TableRound in kitchen", "Stool in bedroom", "FloorLamp in living", "LampTable in living", "VaseFloor in living", "VaseTable in dining"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "so do benches, shoe racks, coffee tables, round tables, stools, lamps and vases")
+	check(vases.size() == FurnitureRules.VASES.size(), "vases come in every color (%d)" % vases.size())
+	check(switches >= rooms * 0.9 and bad_switches == 0, "nearly every room has a light switch on the wall by a doorway (%d of %d, %d badly placed)" % [switches, rooms, bad_switches])
 	check(paintings.size() == 3 and paintings.values().min() > 20 and badly_hung == 0, "all three paintings hang on walls, away from doorways, where the camera sees them (%s, %d do not)" % [paintings, badly_hung])
 	check(rugs.size() == 3 and rugs.values().min() > 20 and rugs_out == 0, "all three rugs lie within bedrooms and living rooms (%s, %d corners outside)" % [rugs, rugs_out])
 	check(couches.size() >= 10, "couches come in many shapes (%d)" % couches.size())
@@ -2619,6 +2640,9 @@ func test_stairs() -> void:
 	check(zombie.health < zombie_health, "a shot down the stairs hits")
 	zombie.global_position = Vector3(999, 0, 999)
 
+	# The zombie's last hit may still be pushing the player back.
+	await frames(60)
+	player.global_position = Vector3(top.x, HousePlan.FLOOR_HEIGHT, top.y)
 	player.move_stick = -up
 	await frames(100)
 	player.move_stick = Vector2.ZERO
@@ -4550,6 +4574,44 @@ func test_first_person() -> void:
 	game.free()
 
 
+## Swinging turns the chest, which brought the shoulder right before the eyes.
+func test_first_person_hides_the_shoulder() -> void:
+	var game := await new_game()
+	keep_one_zombie(game).set_physics_process(false)
+	var player: Player = game.player
+	var model := player.model
+	var camera := root.get_camera_3d()
+	player.global_position = Vector3.ZERO
+	await see_first_person(game)
+	model.hold_kind("melee")
+	player.set_physics_process(false) # it would end the swing
+	var skeleton: Skeleton3D = model.get_node("Model/Skeleton3D")
+	var ahead := [-INF]
+	var reach := [0.0]
+	model._joints.modification_processed.connect(func() -> void:
+		var into := camera.get_camera_transform().affine_inverse() * skeleton.global_transform
+		var shoulder := into * skeleton.get_bone_global_pose(skeleton.find_bone("upper_arm_R")).origin
+		var hand := into * skeleton.get_bone_global_pose(skeleton.find_bone("hand_R")).origin
+		ahead[0] = maxf(ahead[0], -shoulder.z)
+		reach[0] = maxf(reach[0], -hand.z))
+	for speed: float in [0.0, 5.0]:
+		for tilt: float in [0.0, -0.9, 0.9]:
+			player.look = Vector2(0.0, tilt)
+			player.global_rotation.y = 0.0
+			model.pitch = tilt
+			model.velocity = Vector3.FORWARD * speed
+			await frames(30)
+			ahead[0] = -INF
+			reach[0] = 0.0
+			for i in 32:
+				model.swing_at(i / 10.0 if i < 30 else -1.0)
+				await physics_frame
+				await process_frame
+			check(ahead[0] < 0.0 and reach[0] > 0.2, "a swing leaves the shoulder behind the eyes (speed %.0f, looking %.1f: %.2f m ahead, hand %.2f m)" % [speed, tilt, ahead[0], reach[0]])
+	await see_first_person(game, false)
+	game.free()
+
+
 func test_first_person_by_touch() -> void:
 	var game := await new_game()
 	var player: Player = game.player
@@ -4936,6 +4998,56 @@ func test_models() -> void:
 	await frames(50)
 	check(clips.assigned_animation == "attack", "and claws at the player in reach")
 	game.free()
+
+
+## Pixels of a model's texture to each of its own meters.
+func pixels_per_meter(instance: MeshInstance3D, texture: Texture2D) -> float:
+	var arrays := instance.mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var order: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var size := texture.get_size()
+	var surface := 0.0
+	var painted := 0.0
+	for i in range(0, order.size(), 3):
+		surface += (points[order[i + 1]] - points[order[i]]).cross(points[order[i + 2]] - points[order[i]]).length()
+		painted += absf(((uvs[order[i + 1]] - uvs[order[i]]) * size).cross((uvs[order[i + 2]] - uvs[order[i]]) * size))
+	return sqrt(painted / surface)
+
+
+func test_pixel_size() -> void:
+	print("Pixels are the same size on everything")
+	var sizes := {
+		"ground tiles": Town.GRASS.get_width() / float(Town.GRASS_TILES.x) / Town.GROUND_TILE,
+		"roads": Town.ASPHALT.get_width() / Town.GROUND_TILE, "paths": Town.CONCRETE.get_width() / Town.GROUND_TILE,
+		"plants": Town.PLANTS.get_width() / PlantBed.SHEET.x / PlantBed.PICTURE,
+		"windows": Windows.PIXELS, "rugs": FurnitureRules.RUG_PIXELS / Furniture.SIZE,
+	}
+	for part: String in ["privacy", "picket", "chain", "railing"]:
+		var place: Rect2i = YardArt.PLACES[part]
+		sizes[part + " fences across"] = place.size.x / YardArt.PANEL
+		sizes[part + " fences up"] = place.size.y / WorldMap.FENCE_SHAPES[part][0]
+	var shared := FileAccess.get_file_as_string("res://map/pixel_size.gdshaderinc")
+	sizes["what shaders draw"] = shared.get_slice("PIXELS_PER_UNIT = ", 1).to_float()
+	# How many times its size each model is drawn.
+	var models := { "res://player/player.glb": ZombieModel.SCALE, "res://map/houses/furniture.glb": Furniture.SIZE,
+			"res://map/street/cars.glb": 1.0, "res://map/street/clean_cars.glb": 1.0, "res://map/street/street_objects.glb": 1.0 }
+	for kind: Zombie.Kind in ZombieModel.BODIES:
+		models[ZombieModel.BODIES[kind].resource_path] = ZombieModel.SCALE * ZombieModel.HEIGHTS[kind]
+	for path: String in models:
+		var scene: Node = load(path).instantiate()
+		for part: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+			# Those drawn by a shader of the game have no texture of their own, but it lies beside them.
+			var material := part.mesh.surface_get_material(0) as BaseMaterial3D
+			var texture: Texture2D = material.albedo_texture if material and material.albedo_texture else load(path.get_basename() + ".png")
+			sizes["%s in %s" % [part.name, path.get_file()]] = pixels_per_meter(part, texture) / models[path]
+			# Pistols are drawn at the size of the real ones, and this is the M1911's.
+			if part.name in ["Pistol", "Rifle", "Hammer", "Knife"]:
+				sizes["%s in %s" % [part.name, path.get_file()]] /= PlayerModel.HELD_SCALE
+		scene.free()
+	var off := sizes.keys().filter(func(what: String) -> bool: return absf(sizes[what] / PixelSize.PER_UNIT - 1.0) > 0.05)
+	check(sizes.size() > 60 and off.is_empty(), "%d kinds of thing have %.0f pixels to a unit%s" % [sizes.size(), PixelSize.PER_UNIT,
+			"" if off.is_empty() else ", but not " + ", ".join(off.map(func(what: String) -> String: return "%s (%.1f)" % [what, sizes[what]]))])
 
 
 func test_zombie_kinds() -> void:

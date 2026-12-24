@@ -47,6 +47,12 @@ const ITEMS := {
 	"coffee table": { "place": "coffee_table", "rooms": { "living": [0.8, 1], "family": [0.7, 1] } },
 	"stool": { "place": "wall", "corner": true, "rooms": { "main_bedroom": [0.35, 1], "bedroom": [0.3, 1], "living": [0.25, 1], "family": [0.25, 1], "office": [0.2, 1], "foyer": [0.25, 1] },
 			"kinds": [{ "size": Vector2(0.52, 0.52), "pieces": [["StoolLegs", "wood"], ["StoolPad", "cloth"]] }, { "size": Vector2(0.42, 0.42), "pieces": [["StoolWood", "wood"]] }] },
+	"lamp table": { "place": "lamp_table", "rooms": { "living": [0.6, 1], "family": [0.5, 1], "foyer": [0.3, 1], "office": [0.25, 1] },
+			"kinds": [{ "size": Vector2(0.5, 0.5), "pieces": [["LampTable", "wood"], ["TableLampFoot", "vase"], ["TableLamp", ""]] }] },
+	"floor lamp": { "place": "wall", "corner": true, "rooms": { "living": [0.5, 1], "family": [0.45, 1], "main_bedroom": [0.35, 1], "bedroom": [0.25, 1], "office": [0.45, 1] },
+			"kinds": [{ "size": Vector2(0.44, 0.44), "pieces": [["FloorLamp", ""]] }] },
+	"vase": { "place": "wall", "corner": true, "rooms": { "foyer": [0.4, 1], "living": [0.4, 1], "family": [0.3, 1], "dining": [0.45, 1], "main_bedroom": [0.25, 1], "office": [0.2, 1] },
+			"kinds": [{ "size": Vector2(0.4, 0.4), "pieces": [["VaseFloor", "vase"], ["VaseBranches", ""]] }, { "size": Vector2(0.36, 0.36), "pieces": [["VaseFloor", "vase"]] }] },
 	"bookshelf": { "place": "wall", "corner": true, "tall": true,
 			"rooms": { "office": [0.95, 4, 13.0], "living": [0.65, 2, 40.0], "family": [0.5, 2, 40.0], "bedroom": [0.4, 1], "main_bedroom": [0.4, 2, 45.0] },
 			"kinds": [{ "size": Vector2(1.0, 0.36), "pieces": [["Bookshelf", "wood"], ["BooksA", ""]] }, { "size": Vector2(1.0, 0.36), "pieces": [["Bookshelf", "wood"], ["BooksB", ""]] },
@@ -65,6 +71,10 @@ const CLOTH := ["8c3b32", "3f5f7d", "56704a", "b08a4a", "6b4c70", "7d7468", "a9a
 const WOODS := ["ffffff", "d8b48c", "b58a68", "8a6a55", "f0d9b8"]
 const CABINETS := ["ffffff", "ece3d0", "a3b39c", "7389a3", "c99c6c", "8a5f45", "68747e"]
 const WORKTOPS := ["ffffff", "6d7074", "c9a27c", "b9b2a6"]
+## Vases and the feet of table lamps. Each gets one of its own.
+const VASES := ["f2efe6", "2f5f8f", "3f8a86", "b5533c", "d9a441", "4f7a4a", "7a3f5e", "3a3f46"]
+## How many dining tables have a vase of flowers in the middle.
+const FLOWERS := 0.5
 
 ## Each rug's place in rugs.png, in pixels. They are as many meters as furniture is,
 ## so 40 pixels to a unit. tools/make_textures.gd draws them.
@@ -75,7 +85,13 @@ const PAINTINGS := { "lake": Rect2(0, 270, 56, 42), "flowers": Rect2(58, 270, 34
 ## How high the middle of a painting hangs, and the furniture that reaches so high
 ## that none may hang behind it.
 const PAINTING_HEIGHT := 1.72
-const TALL := ["Bookshelf", "BookshelfLow", "TvBig", "TvSmall", "Nightstand", "Computer"]
+const TALL := ["Bookshelf", "BookshelfLow", "TvBig", "TvSmall", "Nightstand", "Computer", "FloorLamp", "TableLamp", "VaseBranches"]
+## A light switch, in the same picture, and how high it is.
+const SWITCH := Rect2(100, 96, 6, 8)
+const SWITCH_HEIGHT := 1.15
+## Rooms without one, and what else would hide one.
+const NO_SWITCH := ["stairs", "closet"]
+const HIDES_SWITCH := ["Fridge", "Shower", "WallCabinet", "Hood", "Microwave", "BedDouble"]
 
 ## [piece, length, width, chairs on each long side, chairs at the ends]
 const TABLES := [["Table8", 3.0, 1.2, 3, 1], ["Table6", 2.2, 1.1, 2, 1], ["Table4", 1.5, 1.0, 1, 1], ["Table4", 1.5, 1.0, 1, 0]]
