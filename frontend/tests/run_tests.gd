@@ -4537,6 +4537,15 @@ func test_first_person() -> void:
 	zombie.health = zombie.max_health
 	player.global_position = Vector3.ZERO
 	await see_first_person(game)
+	player.global_position = Vector3(0, 0, -7.0) # just outside the front wall, which is north
+	await frames(2)
+	player.look = Vector2.ZERO
+	game.first_person.face_open()
+	check(absf(player.look.x) > 1.0, "a run does not begin facing a wall (%.1f)" % player.look.x)
+	player.look = Vector2.ZERO
+	player.global_position = Vector3.ZERO
+	await frames(3)
+	await process_frame
 	check(camera.global_position.distance_to(player.global_position + Vector3.UP * Player.EYE_HEIGHT) < 0.3, "the camera is at the player's eyes")
 	check(game.town.shows(zombie.global_position), "walls hide zombies now, and not the rule for closed buildings")
 
@@ -4598,6 +4607,7 @@ func test_first_person() -> void:
 	player.global_position = Vector3(0, 0, -10)
 	await frames(40)
 	check(town.active_building == 0 and town.walls_material.get_shader_parameter("active_building") == -1.0, "a house stays whole around the player")
+	check(town.roofs_material.get_shader_parameter("indoors") == 0.0, "but for eaves that hang into a room")
 	check(get_nodes_in_group(MapChunk.CEILINGS).size() > 0 and get_nodes_in_group(MapChunk.CEILINGS).all(func(c: Node3D) -> bool: return c.visible), "and has ceilings")
 	# The front wall is at z = -8, with the door in the middle.
 	zombie.met = false

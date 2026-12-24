@@ -95,6 +95,7 @@ var first_person := false:
 			material.set_shader_parameter("clear_radius", 0.001 if value else CLEAR_RADIUS)
 		get_tree().set_group(MapChunk.CEILINGS, "visible", value)
 		_set_active(_shown_building)
+		roofs_material.set_shader_parameter("indoors", float(active_building) if value else -1.0)
 		_hide_timer = 0.0
 ## Everyone whose surroundings are kept built.
 var followed: Array[Node3D] = []
@@ -173,6 +174,8 @@ func _ready() -> void:
 	roofs_material.shader = ROOF_SHADER
 	roofs_material.set_shader_parameter("tiles", ROOF_TILES)
 	roofs_material.set_shader_parameter("tiles_light", ROOF_TILES)
+	roofs_material.set_shader_parameter("floor_height", HousePlan.FLOOR_HEIGHT)
+	roofs_material.set_shader_parameter("wall_height", MapChunk.WALL_HEIGHT)
 	darkness_material.shader = DARKNESS_SHADER
 	_set_active(-1)
 	_set_level(0)
@@ -828,6 +831,7 @@ func _enter(building: int) -> void:
 	if building >= 0:
 		_fade.tween_method(_set_open, 0.0, 1.0, FADE_TIME)
 	active_building = building
+	roofs_material.set_shader_parameter("indoors", float(building) if first_person else -1.0)
 
 
 ## Shows another floor of the house. A higher one fades in over the one below, and
