@@ -35,7 +35,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Weapons are shown as big as they really are**, next to each other: in the hotbar, the inventory, the gun panel and the admin menu, and pistols in the player's hands too. A small pistol must look small, not be scaled up to the size of the others. In the hands, all weapons are exaggerated by the same 25%, for looks only.
 - **Guns are stylized pixel art made from real photos**, with our own tool that mixes AI and code ([`tools/gun-art/`](../tools/gun-art/README.md)). There will be many, so they must look like one set. Mark picked the look: repainted by AI, at a resolution halfway between the 96 and 56 pixel wide tests (`painted-medium`). The hammer gets the same look, with its handle on the left, its head on the right and the striking face down.
 - The player has walking, running and dying animations, and holds its arms to suit what is in hand: a gun in both hands, a one-handed melee weapon, or nothing.
-- **Keep the gun hand steady during a reload.** Turn the wrist without bobbing the gun towards and away from the camera. Vary the pace so the magazine seating and the slide or bolt snapping shut each have a distinct beat.
+- **Keep both hands moving naturally through a reload.** The gun hand follows a shallow arc as the other hand changes magazines. Avoid repeated bobbing towards the camera or holding the gun rigid. Let the hands speed up and slow down at different times, with a distinct push as the magazine seats and a snap as the slide or bolt closes.
 - A gun must not bob quickly or in an obvious loop while running.
 - **Trees have branches and real foliage**, never one shape for a whole crown. They stay simple models that are quick to draw, and look decent from eye level.
 - Trees vary in kind, height and size, and each grows its own way from its seed.
@@ -239,7 +239,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - 15% of standard zombies run, at about 4.7 m/s, and 8% of fat ones, at about 3.9. Whether one does shows only once it is after the player: to a noise they walk.
 - The player starts with the Bobcat. It kills a male zombie in four hits and a female in two. The M1911 takes two and one. The Glock 19 takes three and two, and a full one kills the most before reloading. Ammo type does nothing yet.
 - The Ruger 10/22 does 12 damage to the Bobcat's 9: a male zombie takes three hits instead of four, and a female two with either. It holds 10 rounds, has a standing accuracy of 9, and fires and sounds like the Bobcat. It comes only from the admin menu.
-- During a reload the grip leads the muzzle into the turn. Let the weight settle as the magazine seats, then let the slide or bolt handle spring forward ahead of the hand. These parts stay fixed during a shot.
+- During a reload the grip leads the muzzle into the turn. The wrist yields when the magazine seats, then the slide or bolt handle springs forward ahead of the hand. These parts stay fixed during a shot.
 - Default reloads take 1.6 seconds on the Bobcat, 1.7 on the Glock 19, 1.8 on the M1911 and 2.0 on the Ruger 10/22. The admin site can change them.
 - A rifle takes 5x2 cells, so of what can be worn only a backpack has room for one. It is held at the shoulder, and across the chest while sprinting until the player shoots.
 - Zombies hear the Bobcat from 18 m, and the other two pistols from 25 m, because a .22 is quieter.

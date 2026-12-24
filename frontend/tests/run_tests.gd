@@ -5191,7 +5191,7 @@ func test_first_person_reload() -> void:
 		var grip := skeleton.get_bone_global_pose(right)
 		var mag := skeleton.get_bone_global_pose(magazine)
 		var into := camera.get_camera_transform().affine_inverse() * skeleton.get_global_transform_interpolated()
-		travel.depth = -(into * grip.origin).z
+		travel.grip = into * grip.origin
 		travel.out = mag.origin.distance_to(grip.origin)
 		travel.in_hand = mag.origin.distance_to(skeleton.get_bone_global_pose(left).origin)
 		travel.back = skeleton.get_bone_pose_position(slide).y)
@@ -5205,15 +5205,22 @@ func test_first_person_reload() -> void:
 		var at_belt := false
 		var pulled := 0.0
 		var in_order := true
-		var nearest := INF
-		var farthest := -INF
+		var last_z: float = travel.grip.z
+		var depth_travel := 0.0
+		var leftmost := INF
+		var rightmost := -INF
 		var seated := -1
 		var first_pull := -1
 		for i in duration + 4:
 			await physics_frame
 			at_belt = at_belt or (travel.out > 0.25 and travel.in_hand < 0.16)
-			nearest = minf(nearest, travel.depth)
-			farthest = maxf(farthest, travel.depth)
+			# Accumulate the whole path to catch repeated bobbing even when
+			# the hand ends up back where it began.
+			depth_travel += absf(travel.grip.z - last_z)
+			last_z = travel.grip.z
+			if model._reload_point > 0.20 and model._reload_point < 0.53:
+				leftmost = minf(leftmost, travel.grip.x)
+				rightmost = maxf(rightmost, travel.grip.x)
 			if at_belt and seated < 0 and travel.out < 0.001:
 				seated = i
 			if first_pull < 0 and travel.back > 0.001:
@@ -5221,7 +5228,8 @@ func test_first_person_reload() -> void:
 			pulled = maxf(pulled, travel.back)
 			if travel.back > 0.001:
 				in_order = in_order and at_belt and travel.out < 0.001
-		check(farthest - nearest < 0.01, "%s stays at one depth during the reload (%.1f mm)" % [id, (farthest - nearest) * 1000.0])
+		check(depth_travel < 0.08, "%s makes one shallow draw and return (%.1f mm total)" % [id, depth_travel * 1000.0])
+		check(rightmost - leftmost > 0.025, "%s keeps moving as the other hand changes magazines (%.1f mm)" % [id, (rightmost - leftmost) * 1000.0])
 		check(at_belt, "%s carries the magazine to the belt" % id)
 		check(seated >= 0 and first_pull - seated > duration * 0.10, "%s leaves a beat between seating and pulling" % id)
 		check(pulled > 0.025 and in_order, "%s works the action after seating the magazine (%.1f mm)" % [id, pulled * 1000.0])
