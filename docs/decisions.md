@@ -56,6 +56,10 @@ On city blocks many of the real garages had been missed. Those of two-flats were
 
 It costs few driveways, as nearly every house has room for a garage inside. A real coach house or a small cottage behind a bigger house now becomes a garage or a shed. The map cannot tell them apart, and a garage is the likelier.
 
+## 2026-12-24: Departure Mono for all text
+
+Mark picked it from seven pixel fonts; the others were Pixelify Sans, Jersey 20, Jersey 10, VT323, DotGothic16 and Handjet. Its license, the SIL Open Font License, asks that the license goes along with it, so there is a copy beside each font file. Its edges are smoothed, because phones rarely draw our text at a whole multiple of 11 pixels, and without smoothing some strokes would come out thicker than others.
+
 ## 2026-12-23: Friends get in by a link and a name, four at most
 
 Accounts were the alternative. They would let a player carry things to another device, but everyone would have to sign up before the first game. Claude picked the link and the limit of four, and Mark has not ruled on either. Four is one number (`GameServer.MAX_PLAYERS`), and accounts can still be put on top.

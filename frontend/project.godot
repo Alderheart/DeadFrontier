@@ -18,6 +18,10 @@ window/handheld/orientation=4
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
+[gui]
+
+theme/custom_font="res://ui/departure_mono.otf"
+
 [rendering]
 
 textures/vram_compression/import_etc2_astc=true
