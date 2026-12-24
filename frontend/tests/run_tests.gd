@@ -1001,7 +1001,7 @@ func test_curbs() -> void:
 	check(seen > 20 and blocked == 0, "it is lowered at driveways (%d of %d are not)" % [blocked, seen])
 	# Two halves of one street, as the map often has them.
 	var halves: Array[PackedVector2Array] = [PackedVector2Array([Vector2(0, 0), Vector2(20, 0)]), PackedVector2Array([Vector2(40, 0), Vector2(20.05, 0)])]
-	check(CurbMaker._joined(halves).size() == 1, "and goes on where the map cuts a street in two")
+	check((await CurbMaker._joined(halves)).size() == 1, "and goes on where the map cuts a street in two")
 
 
 func test_made_sidewalks() -> void:
@@ -5925,7 +5925,6 @@ func test_ragdolls_on_stairs() -> void:
 	var game := await new_game(7, await fixture_world())
 	for zombie: Zombie in get_nodes_of_type(game):
 		zombie.free()
-	seed(3)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 3
 	var world: WorldMap = game.world
@@ -5944,6 +5943,7 @@ func test_ragdolls_on_stairs() -> void:
 			zombie.free()
 		for spot: Vector2 in [middle, top]:
 			var height := HousePlan.FLOOR_HEIGHT * (0.5 if spot == middle else 1.0)
+			seed(houses) # so that nothing else in the game changes how it falls
 			game.horde.spawn(Vector3(spot.x, height, spot.y), rng)
 			var zombie: Zombie = get_nodes_in_group("zombies")[-1]
 			var before := Time.get_ticks_usec()
