@@ -4,6 +4,10 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: The minimap turns as a finished picture
+
+Mark wanted the way the player looks at the top. Drawing the map anew at each angle would keep its pixels upright, but every edge would crawl whenever the player looks around, which in first person is always. So the map is still drawn with north up, in whole pixels, and only the finished picture is turned. The price is that its pixels stand at a slant.
+
 ## 2026-12-24: Closed buildings are no longer dimmed
 
 A see-through layer over every building took half the light from its rooms until the player went in. That was for the view from above, where rooms lay open to the camera. At eye level it only made a room behind a window or a door change brightness as the player walked in, so Mark had it removed. It was taken out of the view from above as well, which nobody plays any more. Light from windows and lamps is a separate matter, for later.

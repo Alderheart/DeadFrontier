@@ -128,6 +128,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Top middle: four narrow bars, for health, energy, thirst and hunger.** The backend keeps track of all four.
 - Bottom middle: the hotbar. Two weapon slots, one above the other; to their right two slots called **Hands**, for things that are **not** weapons; to the right of those a bag, drawn without a background, that opens the inventory.
 - The inventory is laid out like Tarkov's, and has no background. Tabs at the top: Inventory and Health. The body is an outline in Tarkov's style, not a filled grey figure. Below it are energy, thirst and hunger, as an icon with the number left of the most, not as bars.
+- No text in the inventory explains how to drag or turn things.
 - **The player is a man or a woman, and what is worn shows on the body.** With nothing on, he is in underwear and she in a bra and shorts.
 - Jeans come in any shade from light blue through blue to black, cargo pants in dark green, gray and black, and T-shirts in any color.
 - **Health is kept for each part of the body**, each with a bar of its own: head 25, arms 30, torso 50 and legs 35, 140 in all. The two arms count as one part, and so do the legs.
@@ -144,7 +145,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Pistols take 2x2 cells of that room, and the hammer 1x3.
 - **The player starts with a pocket knife as the second weapon.** It comes before the hammer: short reach, little damage, fast.
 - The sprint button is on the right side, and so is a reload button.
-- Top left: the minimap. It shows a zombie only once the player has encountered it. It marks the doors of buildings, and has N, E, S and W on its borders. It is textured pixel art, to match the touch controls.
+- Top left: the minimap. **It is a circle and turns so that the way the player looks is up. Nothing marks the player in the middle.** It shows a zombie only once the player has encountered it, and never through a wall. It marks the doors of buildings, and has N, E, S and W on its border, which go round as it turns. It is textured pixel art, to match the touch controls.
 - Right of the minimap: the held gun's icon with its magazine, current / maximum. No card behind it.
 - **Escape opens a small menu in the middle of the screen.** On a phone, the gear button just under the minimap opens it.
 - The settings open from that menu. There is no Admin button.
@@ -202,7 +203,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Changes on the admin site count once they are saved, and for each player from their next run. Only Mark can sign in.
 - Zombies that hear a shot walk to where it was fired, and chase only once they see the player. Sound goes through walls.
 - Once a zombie is chasing, it never gives up.
-- A zombie counts as encountered once it has been on screen in the open or in the player's building, or has come after the player. It stays on the minimap from then on.
+- A zombie counts as encountered once it has been on screen in the open or in the player's building, or has come after the player. From then on the minimap shows it whenever no wall is between it and the player's eyes, even behind their back, up to 43 m away.
 - Three in ten dead zombies can get up. They stir when the player is within 3 to 6.5 m and in plain view, up to 1.5 seconds later, and take 2.4 seconds to stand. Shots do not wake them, and lying bodies cannot be hit. One that is getting up can be, but does not stagger.
 - Dead zombies lie outdoors and in buildings of every kind. None sit on the north side of a wall, where the camera could not see them.
 - Water blocks walking, but bullets fly over it. Streams can be waded. Roads and paths cross water as bridges.
