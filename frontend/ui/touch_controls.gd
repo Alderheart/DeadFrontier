@@ -45,6 +45,9 @@ const PIXEL := 2.0
 ## finger has to land.
 const FIRE_AT := Vector2(-110, -120)
 const FIRE_RADIUS := 56.0
+## The middle of the button for the sights, which is left of the fire button. Only first
+## person has it.
+const AIM_AT := Vector2(-222, -85)
 ## How solid a control looks while no thumb is on it.
 const RESTING := 0.75
 
@@ -55,6 +58,7 @@ static var style := _saved_style()
 @onready var gun_panel: GunPanel = $"../GunPanel"
 @onready var sprint_button: SprintButton = $Sprint
 @onready var reload_button: ReloadButton = $Reload
+@onready var aim_button: AimButton = $Aim
 
 ## Off while a menu is open, so thumbs can reach its buttons.
 var enabled := true:
@@ -64,6 +68,7 @@ var enabled := true:
 			sprint_button.visible = value
 			sprint_button.queue_redraw() # it may be the brake now, or no longer
 			reload_button.visible = value and not player.driving
+			aim_button.visible = value and first_person and not player.seated
 		_release_all()
 
 ## Seen through the player's eyes, a finger on the right turns the head, and a button
@@ -72,6 +77,7 @@ var first_person := false:
 	set(value):
 		first_person = value
 		_place_buttons()
+		aim_button.visible = enabled and value and not player.seated
 		_release_all()
 
 # Finger index -> { "left": bool, "origin": Vector2, "now": Vector2, "fires": bool }
@@ -83,6 +89,7 @@ static var last_touch_msec := -1000
 
 
 func _ready() -> void:
+	aim_button.hide() # until first person shows it
 	texture_filter = TEXTURE_FILTER_NEAREST # the buttons inherit this
 	_place_buttons()
 	_set_touch_mode(_is_phone_or_tablet())
@@ -169,6 +176,7 @@ func set_style(id: String) -> void:
 func _place_buttons() -> void:
 	sprint_button.center_offset = layout(first_person).sprint_at
 	reload_button.center_offset = layout(first_person).reload_at
+	aim_button.center_offset = AIM_AT
 
 
 ## The one of STYLES that says where buttons go. In first person they are where the style

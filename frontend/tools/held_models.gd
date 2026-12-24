@@ -14,8 +14,8 @@ const MM := 0.001 * PlayerModel.HELD_SCALE
 const PIXELS := 1.0 / Item.METERS_PER_PIXEL / PlayerModel.HELD_SCALE
 ## Where a pistol's and a rifle's zero is, from the right wrist, with the hand pointing
 ## forward.
-const PISTOL_AT := Vector3(0.006, 0.034, -0.040)
-const RIFLE_AT := Vector3(-0.014, 0.030, -0.070)
+const PISTOL_AT := Sights.PISTOL_AT
+const RIFLE_AT := Sights.RIFLE_AT
 
 # The colors of tools/gun-art/styles.py, dark to light.
 const STEEL := ["14161b", "1d1f24", "2b2e35", "3d424b", "5a606b", "7d8590", "a9b0b8", "d6dadd"]

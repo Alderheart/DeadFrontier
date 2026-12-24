@@ -55,6 +55,8 @@ var catching := false
 var _seen: Node3D
 ## Seconds since a driver last looked around.
 var _looked := 0.0
+## How far the sights were up when the crosshair was last drawn.
+var _sights := 0.0
 var _sky := Sky.new()
 
 
@@ -135,6 +137,9 @@ func _process(delta: float) -> void:
 	if not Input.is_action_pressed("shoot"):
 		catching = false
 	player.trigger_free = not catching
+	if player.model.sights_shown() != _sights:
+		_sights = player.model.sights_shown()
+		queue_redraw()
 
 
 ## Turns the player to where there is most to see, so that a run does not begin in front
@@ -180,7 +185,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and _in_play() and not player.touch_mode \
+	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT] and event.pressed and _in_play() and not player.touch_mode \
 			and not TouchControls.just_touched(event) and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		# Browsers only give the mouse away on a click, and Escape takes it back.
 		catching = true
@@ -192,6 +197,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _draw() -> void:
 	if player.seated:
 		return # there is nothing to aim
+	# The sights take its place, before they are all the way up.
+	var solid := 1.0 - smoothstep(0.2, 0.7, _sights)
+	if solid <= 0.0:
+		return
 	var pixel := TouchControls.PIXEL
 	var middle := (size / 2.0 / pixel).round() * pixel
 	var parts: Array[Rect2] = [Rect2(-0.5, -0.5, 1, 1)]
@@ -200,6 +209,6 @@ func _draw() -> void:
 		var to := way * 6.5
 		parts.append(Rect2(from.min(to), (to - from).abs()).grow(0.5))
 	for part in parts:
-		draw_rect(Rect2(middle + part.grow(1).position * pixel, part.grow(1).size * pixel), Color(0, 0, 0, 0.35))
+		draw_rect(Rect2(middle + part.grow(1).position * pixel, part.grow(1).size * pixel), Color(0, 0, 0, 0.35 * solid))
 	for part in parts:
-		draw_rect(Rect2(middle + part.position * pixel, part.size * pixel), Color("ece7d8"))
+		draw_rect(Rect2(middle + part.position * pixel, part.size * pixel), Color(Color("ece7d8"), solid))

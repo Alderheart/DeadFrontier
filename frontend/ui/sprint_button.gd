@@ -17,3 +17,5 @@ func _is_useful() -> bool:
 
 func _on_held(held: bool) -> void:
 	player.sprint_held = held
+	if held:
+		player.aim_on = false # nobody runs with the gun at the eye

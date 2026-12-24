@@ -38,6 +38,11 @@ const EYES_HIT_MASK := HIT_MASK | 0b1000
 const MOST_PITCH := 1.45
 ## With thumbs, a shot that would pass this close to a zombie hits it, in degrees.
 const EYES_ASSIST_DEGREES := 3.5
+## Looking down the sights: how many seconds they take to come up, how far shots then
+## stray and how fast the player walks, as shares of the usual.
+const SIGHTS_TIME := 0.18
+const SIGHTS_STRAY := 0.5
+const SIGHTS_SPEED := 0.6
 ## The muzzle flash is this much smaller there, as it is so close.
 const EYES_FLASH := 0.3
 const AIM_ASSIST_DEGREES := 12.0
@@ -116,6 +121,11 @@ var look := Vector2.ZERO
 var trigger_free := true
 ## True while a thumb is on the fire button, which first person has instead of an aim stick.
 var fire_held := false
+## True while a player with thumbs wants to look down the sights. See AimButton. With a
+## mouse, its right button is held for that.
+var aim_on := false
+## How far the sights are up, from 0 to 1.
+var sights := 0.0
 ## True while the player sits in a vehicle, which carries them: see Vehicles. They are
 ## not drawn.
 var seated := false:
@@ -276,8 +286,11 @@ func _physics_process(delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
 	var yaw := look.x if first_person else camera.global_rotation.y if camera else 0.0
 	_update_stagger(delta)
+	sights = move_toward(sights, float(is_using_sights()), delta / SIGHTS_TIME)
+	model.sights_at(sights)
 	_update_sprint(input != Vector2.ZERO, delta)
 	var wanted := Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw) * speed * body.keeps("move_speed")
+	wanted *= lerpf(1.0, SIGHTS_SPEED, sights)
 	if sprinting:
 		wanted *= sprint_boost
 	if is_staggered():
@@ -336,7 +349,7 @@ func _physics_process(delta: float) -> void:
 	# The gun stays up a moment after a shot, or a single tap would hardly raise it.
 	model.tracking = first_person or not touch_mode
 	var aiming := firing or (touch_mode and aim_stick != Vector2.ZERO)
-	model.aiming = can_fire and holding_gun and (aiming or _cooldown > -GUN_UP_TIME)
+	model.aiming = can_fire and holding_gun and (aiming or sights > 0.0 or _cooldown > -GUN_UP_TIME)
 
 	if is_staggered():
 		pass # a reload waits too
@@ -419,6 +432,7 @@ func hold(slot: int) -> void:
 		acted.emit({ "do": "hold", "slot": slot })
 	if items[slot] != held:
 		_break_off_swing()
+		aim_on = false
 	held = items[slot]
 	holding_gun = held is Gun
 	if held != gun:
@@ -457,9 +471,23 @@ func reload_point() -> float:
 	return clampf(reload_progress(), 0.0, 1.0) if is_reloading() else -1.0
 
 
-## Turns the head by this much, seen on the screen: to the right and down.
+## True while the player wants to look down the sights, and nothing keeps them from it.
+## A reload brings the gun down, and it comes up again after.
+func is_using_sights() -> bool:
+	var wanted := aim_on if touch_mode else Input.is_action_pressed("aim")
+	return wanted and first_person and holding_gun and can_fire and not is_occupied() and not is_staggered() and not is_reloading()
+
+
+## How many times nearer things look now than with the gun down.
+func zoom() -> float:
+	return lerpf(1.0, gun.zoom(), model.sights_shown())
+
+
+## Turns the head by this much, seen on the screen: to the right and down. Things that
+## look nearer pass no faster.
 func turn_head(by: Vector2) -> void:
 	if is_alive():
+		by /= zoom()
 		look = Vector2(wrapf(look.x - by.x, -PI, PI), clampf(look.y - by.y, -MOST_PITCH, MOST_PITCH))
 
 
@@ -522,10 +550,11 @@ func _aim_along(direction: Vector3) -> void:
 func shoot() -> void:
 	var from := global_position + Vector3.UP * (EYE_HEIGHT if first_person else MUZZLE_HEIGHT)
 	var to := _looked_to(from) if first_person else _aimed_to(from)
-	to = from + (to - from).rotated(Vector3.UP, gun.stray(body.keeps("accuracy")))
+	var share := lerpf(1.0, SIGHTS_STRAY, sights)
+	to = from + (to - from).rotated(Vector3.UP, gun.stray(body.keeps("accuracy")) * share)
 	if first_person:
 		# From above, up or down would not show.
-		to = from + (to - from).rotated(global_basis.x, gun.stray(body.keeps("accuracy")))
+		to = from + (to - from).rotated(global_basis.x, gun.stray(body.keeps("accuracy")) * share)
 		if to.y < 0.0:
 			to = from.lerp(to, from.y / (from.y - to.y)) # the ground has no collider
 	var query := PhysicsRayQueryParameters3D.create(from, to, EYES_HIT_MASK if first_person else HIT_MASK)
@@ -583,7 +612,7 @@ func _looked_to(from: Vector3) -> Vector3:
 	var ahead := space.intersect_ray(query)
 	if ahead and ahead.collider is Zombie:
 		return to
-	var best := deg_to_rad(EYES_ASSIST_DEGREES)
+	var best := deg_to_rad(EYES_ASSIST_DEGREES) / zoom()
 	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
 		# The nearest part of its body to where the shot would pass.
 		var feet := zombie.global_position
@@ -895,7 +924,7 @@ func vitals() -> Dictionary:
 
 func _update_sprint(moving: bool, delta: float) -> void:
 	var asked := sprint_held if touch_mode else Input.is_action_pressed("sprint")
-	sprinting = asked and moving and condition.can_sprint() and not is_swinging() and not is_staggered()
+	sprinting = asked and moving and condition.can_sprint() and not is_swinging() and not is_staggered() and not is_using_sights()
 	condition.pass_time(delta, sprinting, is_swinging())
 
 
