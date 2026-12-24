@@ -1,7 +1,7 @@
 class_name SwingTrail
 extends MeshInstance3D
-## The pale streak a melee weapon leaves through the air as it strikes. From high
-## up the weapon itself is only a few pixels, and this is what shows the swing.
+## The pale streak a melee weapon leaves through the air as it strikes. On a
+## friend the weapon itself is only a few pixels, and this is what shows the swing.
 ## It is only for show.
 
 ## Seconds until a point of the streak has faded to nothing.
@@ -13,6 +13,8 @@ const TAIL := Color(0.72, 0.76, 0.76)
 
 ## Where the end of the weapon is. The streak follows it.
 var tip: Node3D
+## How many times WIDTH it is. Less from up close, or it would hide the weapon.
+var breadth := 1.0
 ## True while the weapon strikes.
 var striking := false
 ## [where the tip was, which way the weapon pointed, how long ago in seconds], newest last.
@@ -51,5 +53,5 @@ func _process(delta: float) -> void:
 ## The two sides of the streak at a point, and then its color.
 func _edges(point: Array) -> Array:
 	var left: float = 1.0 - point[2] / TIME
-	var side: Vector3 = point[1] * WIDTH / 2.0 * left
+	var side: Vector3 = point[1] * WIDTH * breadth / 2.0 * left
 	return [point[0] - side, point[0] + side, TAIL.lerp(HEAD, left)]

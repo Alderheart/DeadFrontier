@@ -10,6 +10,11 @@ uniform sampler2D albedo_texture : source_color, filter_nearest;
 uniform vec3 paint : source_color = vec3(1.0);
 uniform vec3 player_pos;
 uniform float clear_radius = 1.7;
+// For whoever sits in it: the glass is left out. Its colors are GLASS and SHINE in
+// tools/make_cars.gd.
+uniform bool from_inside = false;
+const vec3 GLASS[6] = vec3[6](vec3(16.0, 23.0, 28.0), vec3(24.0, 35.0, 42.0), vec3(34.0, 50.0, 59.0),
+		vec3(50.0, 71.0, 82.0), vec3(93.0, 120.0, 132.0), vec3(134.0, 160.0, 170.0));
 
 varying vec3 world_pos;
 
@@ -31,6 +36,18 @@ void fragment() {
 		discard;
 	}
 	vec4 colour = texture(albedo_texture, UV);
+	if (from_inside && colour.a > 0.75) {
+		// Browsers get the colors as they are in the picture, and other renderers linear ones.
+		vec3 shown = colour.rgb;
+		if (!OUTPUT_IS_SRGB) {
+			shown = mix(shown * 12.92, 1.055 * pow(shown, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, shown));
+		}
+		for (int i = 0; i < 6; i++) {
+			if (distance(shown * 255.0, GLASS[i]) < 2.5) {
+				discard;
+			}
+		}
+	}
 	ALBEDO = colour.a < 0.75 ? colour.rgb * COLOR.rgb * paint : colour.rgb;
 	ROUGHNESS = 0.9;
 }
