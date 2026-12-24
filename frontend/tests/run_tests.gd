@@ -7188,6 +7188,8 @@ func test_minimap_met() -> void:
 	await frames(30)
 	check(not zombie.visible and not zombie.met, "nor one waiting in a dark house")
 	zombie.global_position = Vector3(9, 0, 0)
+	zombie.rotation.y = -PI / 2.0 # away from the player
+	zombie._idle_turn = 0.0
 	await frames(60)
 	check(zombie.state == Zombie.State.IDLE and zombie.met, "one on screen has")
 	zombie.global_position = Vector3(0, 0, -28)
