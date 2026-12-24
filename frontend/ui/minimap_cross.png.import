@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://qhelirg4dh02"
-path="res://.godot/imported/minimap_letters.png-6737d26c6fe78ccb4342897d26fa320f.ctex"
+uid="uid://brobrrftvyp2a"
+path="res://.godot/imported/minimap_cross.png-c4ab48bd3ec08b22f4342704903be5e4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://ui/minimap_letters.png"
-dest_files=["res://.godot/imported/minimap_letters.png-6737d26c6fe78ccb4342897d26fa320f.ctex"]
+source_file="res://ui/minimap_cross.png"
+dest_files=["res://.godot/imported/minimap_cross.png-c4ab48bd3ec08b22f4342704903be5e4.ctex"]
 
 [params]
 
