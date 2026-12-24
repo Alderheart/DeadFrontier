@@ -24,7 +24,7 @@ func _run() -> void:
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
 			"test_pixel_size", "test_floors", "test_wall_finishes",
-			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs"]:
+			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -2160,6 +2160,86 @@ func test_windows() -> void:
 	check(without <= rooms / 10, "rooms people live in have one (%d of %d do not: %s)" % [without, rooms, dark])
 	check(lined_up > uppers / 3, "many upstairs are right above one below (%d of %d)" % [lined_up, uppers])
 	check(shelves > 100 and paintings > 50 and hidden == 0, "no bookshelf, cabinet or painting covers one (%d of %d)" % [hidden, shelves + paintings])
+
+
+func test_through_windows() -> void:
+	print("Bullets and sight go through windows, and people do not")
+	var game := await new_game(7, await fixture_world())
+	var town: Town = game.town
+	var world: WorldMap = town.world
+	var space: PhysicsDirectSpaceState3D = game.player.get_world_3d().direct_space_state
+	var zombie := keep_one_zombie(game)
+	zombie.set_physics_process(false)
+	await frames(2)
+	var masks := { "bullets": Player.HIT_MASK, "sight": Zombie.SIGHT_MASK, "blows": Player.BLOW_MASK, "claws": Zombie.REACH_MASK, "people": game.player.collision_mask }
+	var wrong := {}
+	var counts := {}
+	var covered := 0
+	var filled := 0
+	var walls := {}
+	for chunk: MapChunk in town.chunks.values():
+		for id in world.buildings_in(chunk.chunk):
+			if world.owners[id] != chunk.chunk or not chunk.has_node("Walls"):
+				continue
+			if not walls.has(chunk):
+				var drawn := chunk.find_children("*", "MeshInstance3D", false, false).filter(func(one: MeshInstance3D) -> bool: return one.material_override == town.walls_material)
+				walls[chunk] = drawn[0].mesh.generate_triangle_mesh()
+			for level in maxi(world.floors_seen(id), world.plan_of(id).levels.size() if world.plan_of(id) else 1):
+				for window: Dictionary in world.windows_on(id, level):
+					var kind: Dictionary = Windows.KINDS[window.kind]
+					var middle: Vector2 = (window.a + window.b) / 2.0
+					var at := Vector3(middle.x, level * HousePlan.FLOOR_HEIGHT + (kind.bottom + kind.top) / 2.0, middle.y)
+					var out := Vector3(window.out.x, 0, window.out.y) * 0.25
+					var along: Vector3 = Vector3(window.b.x - window.a.x, 0, window.b.y - window.a.y) / 2.0
+					var hit: bool = not walls[chunk].intersect_segment(at + out, at - out).is_empty()
+					covered += int(hit and window.open)
+					# Just above, below and beside it the wall is whole.
+					for off: Vector3 in [Vector3.UP * (kind.top - kind.bottom + 0.1) / 2.0, Vector3.DOWN * (kind.top - kind.bottom + 0.1) / 2.0, along * 1.05, along * -1.05] + ([Vector3.ZERO] if not window.open else []):
+						filled += int(not walls[chunk].intersect_segment(at + off + out, at + off - out).is_empty())
+						counts.around = counts.get("around", 0) + 1
+					if level > 0 and not world.has_rooms_on(id, level):
+						continue
+					counts[window.look] = counts.get(window.look, 0) + 1
+					for what: String in masks:
+						var stopped := not space.intersect_ray(PhysicsRayQueryParameters3D.create(at + out, at - out, masks[what])).is_empty()
+						var stops: bool = what in ["blows", "claws", "people"] or window.look == "boarded" or what == "sight" and window.look == "blinds"
+						if stopped != stops:
+							wrong[what] = wrong.get(what, 0) + 1
+	print("  ", counts)
+	check(counts.size() == Windows.LOOKS.size() + 1, "there are windows of every look")
+	check(covered == 0, "every open window is a hole in the wall as drawn (%d are not)" % covered)
+	check(filled == counts.around, "and the wall is whole around them, and behind boards (%d of %d)" % [filled, counts.around])
+	check(wrong.is_empty(), "bullets go through all but boards, sight not through blinds either, and blows, claws and people through none (%s)" % wrong)
+
+	# Someone at a window, seen from outside.
+	var found := {}
+	for id in world.buildings_near(Rect2(Vector2(game.player.global_position.x, game.player.global_position.z), Vector2.ZERO).grow(60.0)):
+		for window: Dictionary in world.windows_on(id, 0) if town.is_built(Vector3(world.bounds[id].get_center().x, 0, world.bounds[id].get_center().y)) else []:
+			var middle: Vector2 = (window.a + window.b) / 2.0
+			if window.look == "plain" and window.kind == "sash" and world.is_open(middle + window.out * 2.5, 0.9) and town.is_free_inside(id, 0, middle - window.out * 1.5, 0.7):
+				found = { "in": middle - window.out * 1.5, "out": middle + window.out * 2.5, "id": id }
+	check(not found.is_empty(), "a window with room on both sides")
+	if not found.is_empty():
+		var player: Player = game.player
+		player.global_position = Vector3(found.out.x, 0, found.out.y)
+		zombie.global_position = Vector3(found["in"].x, 0, found["in"].y)
+		await frames(4)
+		check(zombie._can_see(player), "a zombie indoors sees the player through it")
+		check(not zombie._can_see(player, Zombie.REACH_MASK), "but cannot claw through it")
+		see_first_person(game, true)
+		var way := zombie.global_position - player.global_position
+		player.look = Vector2(atan2(-way.x, -way.z), -0.05)
+		var health := zombie.health
+		await frames(3)
+		player.shoot()
+		check(zombie.health < health, "and the player shoots it through the glass")
+		for i in 40:
+			await frames(1)
+			if town._nearby.has(found.id) and town._nearby[found.id].waits.is_empty():
+				break
+		check(town._nearby.has(found.id) and not town._nearby[found.id].drawn.is_empty(), "the rooms behind it are furnished before anyone goes in")
+		see_first_person(game, false)
+	game.free()
 
 
 ## True when something with its middle there is right in front of a window.

@@ -1,10 +1,10 @@
 class_name Windows
 ## Where a house's windows go, and how any building's are drawn. They depend only on
-## the building and its place, never on the run. They are only for show: the wall
-## behind each one is whole, so people, bullets and sight stop there as before.
+## the building and its place, never on the run. Those that are open are holes in the
+## wall with glass in them: nobody gets through, but bullets and sight do.
 ##
 ## A window is { "a", "b": its two ends on the middle line of an outer wall, "kind":
-## one of KINDS, "out": the way out of the building }. A HousePlan that lists its own
+## one of KINDS, "out": the way out of the building, "look": one of LOOKS, "open" }. A HousePlan that lists its own
 ## in `windows`, without "out", keeps those; houses get theirs from ROOMS. Read them all with
 ## WorldMap.windows_on().
 
@@ -42,11 +42,15 @@ const BOARDED := 0.07
 const PIXELS := 32.0
 const COLUMN := 96
 const PICTURE_SIZE := Vector2(480, 148)
-## How far the frame and the sill stand out from the wall.
+## How far the frame and the sill stand out from the wall, and how wide the frame is.
 const FRAME_OUT := 0.06
+const FRAME_WIDTH := 0.125
+const PANE_OUT := 0.04
 const SILL_OUT := 0.17
 const SILL_HEIGHT := 0.1
 const SILL_PAST := 0.08
+## The vertex color that tells windows.gdshader to leave out the glass.
+const SEEN_THROUGH := Color.BLACK
 
 
 ## The windows of one floor of a house, along `walls`, its outer walls there.
@@ -156,61 +160,141 @@ static func _lined_up(middle: Vector2, along: Vector2, below: Array, at: float) 
 	return at + move
 
 
-## Draws the windows of one floor on both faces of their walls. The floor and the
-## building's number go in UV, as for walls, and the place in windows.png in UV2.
-static func draw(builder: MeshBuilder, windows: Array, id: int, level: int, seed_value: int) -> void:
+## The windows without an inner wall right along them. There is one where a room's side
+## strays from the outline of the house, and it would fill the hole.
+static func uncovered(windows: Array, walls: Array) -> Array:
+	var inner := walls.filter(func(wall: Dictionary) -> bool: return not wall.has("miters"))
+	return windows.filter(func(window: Dictionary) -> bool:
+		var middle: Vector2 = (window.a + window.b) / 2.0
+		return not inner.any(func(wall: Dictionary) -> bool:
+			return Geometry2D.get_closest_point_to_segment(middle, wall.a, wall.b).distance_to(middle) < MapChunk.WALL_THICKNESS + 0.05))
+
+
+## Gives each window of a floor its look, and says which are holes in the wall. Behind
+## boards the wall stays whole, and so it does on floors without `rooms` to look into.
+static func dress(windows: Array, level: int, seed_value: int, rooms: bool) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([seed_value, "windows"])
 	# One household, so mostly one taste.
 	var usual := rng.randi_range(0, 2)
 	rng.seed = hash([seed_value, "windows", level])
-	var floor_at := level * HousePlan.FLOOR_HEIGHT
-	var tag := Vector2(level, id)
-	for window: Dictionary in windows:
+	return windows.map(func(window: Dictionary) -> Dictionary:
 		var luck := rng.randf()
 		var other := rng.randi_range(0, 2)
 		var look := 4 if luck < BOARDED else 3 if luck < BOARDED + BROKEN else usual if luck < 0.75 else other
+		return window.merged({ "look": LOOKS[look], "open": rooms and LOOKS[look] != "boarded" }))
+
+
+## The holes in a piece of a wall on one floor, from its start to its end, as { "a", "b",
+## "bottom", "top", "look" }.
+static func holes_in(windows: Array, start: Vector2, end: Vector2, level: int) -> Array:
+	var along := start.direction_to(end)
+	var length := start.distance_to(end)
+	var holes := []
+	for window: Dictionary in windows:
+		var from: float = (window.a - start).dot(along)
+		var to: float = (window.b - start).dot(along)
+		if not window.open or absf((window.a - start).cross(along)) > 0.02 or absf((window.b - start).cross(along)) > 0.02 \
+				or minf(from, to) < 0.0 or maxf(from, to) > length:
+			continue
+		var kind: Dictionary = KINDS[window.kind]
+		var floor_at := level * HousePlan.FLOOR_HEIGHT
+		holes.append({ "a": start + along * minf(from, to), "b": start + along * maxf(from, to), "from": minf(from, to),
+				"bottom": floor_at + kind.bottom, "top": floor_at + kind.top, "look": window.look })
+	holes.sort_custom(func(one: Dictionary, two: Dictionary) -> bool: return one.from < two.from)
+	return holes
+
+
+## Draws the windows of one floor. The floor and the building's number go in UV, as for
+## walls, and the place in windows.png in UV2. Closed ones are a picture on both faces of
+## the wall. Open ones have a frame as deep as the wall, and their panes go in `glass`.
+static func draw(builder: MeshBuilder, glass: MeshBuilder, windows: Array, id: int, level: int) -> void:
+	var floor_at := level * HousePlan.FLOOR_HEIGHT
+	var tag := Vector2(level, id)
+	for window: Dictionary in windows:
 		var kind: Dictionary = KINDS[window.kind]
 		var size := Vector2(kind.width, kind.top - kind.bottom) * PIXELS
-		var picture := Rect2(Vector2(look * COLUMN, kind.row) / PICTURE_SIZE, size / PICTURE_SIZE)
+		var picture := Rect2(Vector2(LOOKS.find(window.look) * COLUMN, kind.row) / PICTURE_SIZE, size / PICTURE_SIZE)
 		var bottom: float = floor_at + kind.bottom
 		var top: float = floor_at + kind.top
+		if window.open:
+			_add_frame(builder, window, bottom, top, tag, picture)
+			var normal := Vector3(window.out.x, 0, window.out.y)
+			# Off the middle of the wall, where what dims the inside is drawn (see building_darkness.gdshader).
+			var pane := _upright(window.a + window.out * PANE_OUT, window.b + window.out * PANE_OUT, bottom, top)
+			var ends := _ends(picture)
+			builder.color = SEEN_THROUGH
+			_add_quad(builder, pane, normal, tag, ends)
+			builder.color = Color.WHITE
+			if window.look != "blinds":
+				_add_quad(glass, pane, normal, tag, ends)
 		for side: float in [1.0, -1.0]:
 			var out: Vector2 = window.out * side
-			_add_face(builder, window.a, window.b, out, bottom, top, tag, picture)
+			if not window.open:
+				_add_face(builder, window.a, window.b, out, bottom, top, tag, picture)
 			_add_sill(builder, window.a, window.b, out, bottom, tag, picture)
+
+
+## A frame round a hole in the wall, standing out from both of its faces.
+static func _add_frame(builder: MeshBuilder, window: Dictionary, bottom: float, top: float, tag: Vector2, picture: Rect2) -> void:
+	var along: Vector2 = window.a.direction_to(window.b)
+	var deep := Vector3(window.out.x, 0, window.out.y) * (MapChunk.WALL_THICKNESS / 2.0 + FRAME_OUT)
+	# A hair past the hole, or light shows between the two.
+	var outer := _upright(window.a - along * 0.01, window.b + along * 0.01, bottom - 0.01, top + 0.01)
+	var inner := _upright(window.a + along * FRAME_WIDTH, window.b - along * FRAME_WIDTH, bottom + FRAME_WIDTH, top - FRAME_WIDTH)
+	var across := Vector3(along.x, 0, along.y)
+	var ways := [Vector3.DOWN, across, Vector3.UP, -across]
+	var paint := _paint(picture)
+	for i in 4:
+		var j := (i + 1) % 4
+		for side: float in [1.0, -1.0]:
+			var out := deep * side
+			_add_quad(builder, [outer[i] + out, outer[j] + out, inner[j] + out, inner[i] + out], out.normalized(), tag, paint)
+		_add_quad(builder, [outer[i] + deep, outer[j] + deep, outer[j] - deep, outer[i] - deep], ways[i], tag, paint)
+		_add_quad(builder, [inner[i] + deep, inner[j] + deep, inner[j] - deep, inner[i] - deep], -ways[i], tag, paint)
+
+
+## The corners of an upright rectangle: along the bottom and back along the top.
+static func _upright(a: Vector2, b: Vector2, bottom: float, top: float) -> Array:
+	return [Vector3(a.x, bottom, a.y), Vector3(b.x, bottom, b.y), Vector3(b.x, top, b.y), Vector3(a.x, top, a.y)]
+
+
+## The places in windows.png that go with those corners.
+static func _ends(picture: Rect2) -> Array:
+	return [Vector2(picture.position.x, picture.end.y), picture.end, Vector2(picture.end.x, picture.position.y), picture.position]
+
+
+## The same for something all in the color of the frame, that of the picture's first pixel.
+static func _paint(picture: Rect2) -> Array:
+	var spot := picture.position + Vector2(1.5, 1.5) / PICTURE_SIZE
+	return [spot, spot, spot, spot]
 
 
 static func _add_face(builder: MeshBuilder, a: Vector2, b: Vector2, out: Vector2, bottom: float, top: float, tag: Vector2, picture: Rect2) -> void:
 	var face := MapChunk.WALL_THICKNESS / 2.0
-	var near := [a + out * face, b + out * face]
-	var far := [a + out * (face + FRAME_OUT), b + out * (face + FRAME_OUT)]
-	var normal := Vector3(out.x, 0, out.y)
-	var low := [Vector3(far[0].x, bottom, far[0].y), Vector3(far[1].x, bottom, far[1].y)]
-	var high := [Vector3(far[0].x, top, far[0].y), Vector3(far[1].x, top, far[1].y)]
-	var ends := [Vector2(picture.position.x, picture.end.y), picture.end, Vector2(picture.end.x, picture.position.y), picture.position]
-	_add_quad(builder, [low[0], low[1], high[1], high[0]], normal, tag, ends)
-	# The frame's top and sides, all in the color of its first pixel.
-	var paint := picture.position + Vector2(1.5, 1.5) / PICTURE_SIZE
-	var plain := [paint, paint, paint, paint]
-	_add_quad(builder, [high[0], high[1], Vector3(near[1].x, top, near[1].y), Vector3(near[0].x, top, near[0].y)], Vector3.UP, tag, plain)
-	for i in 2:
-		var side := (b - a).normalized() * (i * 2 - 1)
-		_add_quad(builder, [low[i], high[i], Vector3(near[i].x, top, near[i].y), Vector3(near[i].x, bottom, near[i].y)], Vector3(side.x, 0, side.y), tag, plain)
+	var near := _upright(a + out * face, b + out * face, bottom, top)
+	var far := _upright(a + out * (face + FRAME_OUT), b + out * (face + FRAME_OUT), bottom, top)
+	var along := a.direction_to(b)
+	_add_quad(builder, far, Vector3(out.x, 0, out.y), tag, _ends(picture))
+	# The frame's top and sides.
+	_add_quad(builder, [far[3], far[2], near[2], near[3]], Vector3.UP, tag, _paint(picture))
+	_add_quad(builder, [far[0], far[3], near[3], near[0]], Vector3(-along.x, 0, -along.y), tag, _paint(picture))
+	_add_quad(builder, [far[1], far[2], near[2], near[1]], Vector3(along.x, 0, along.y), tag, _paint(picture))
 
 
 static func _add_sill(builder: MeshBuilder, a: Vector2, b: Vector2, out: Vector2, top: float, tag: Vector2, picture: Rect2) -> void:
-	var paint := picture.position + Vector2(1.5, 1.5) / PICTURE_SIZE
 	var past := (b - a).normalized() * SILL_PAST
 	var near := out * MapChunk.WALL_THICKNESS / 2.0
 	var far := near + out * SILL_OUT
-	builder.add_block([a - past + far, b + past + far, b + past + near, a - past + near], top - SILL_HEIGHT, top, tag, paint)
+	builder.add_block([a - past + far, b + past + far, b + past + near, a - past + near], top - SILL_HEIGHT, top, tag, _paint(picture)[0])
 
 
+## A flat piece facing along `normal`, whichever way round its corners are.
 static func _add_quad(builder: MeshBuilder, corners: Array, normal: Vector3, tag: Vector2, uv2s: Array) -> void:
-	for i: int in [0, 1, 2, 0, 2, 3]:
+	var turned: bool = (corners[1] - corners[0]).cross(corners[2] - corners[0]).dot(normal) > 0.0
+	for i: int in [0, 2, 1, 0, 3, 2] if turned else [0, 1, 2, 0, 2, 3]:
 		builder.vertices.append(corners[i])
 		builder.normals.append(normal)
-		builder.colors.append(Color.WHITE)
+		builder.colors.append(builder.color)
 		builder.uvs.append(tag)
 		builder.uv2s.append(uv2s[i])

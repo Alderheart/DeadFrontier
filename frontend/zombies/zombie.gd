@@ -57,6 +57,10 @@ const STAGGER_REST := 0.35
 const PUSH_FADE := 7.0
 ## Building walls block a zombie's view. Crates are low enough to see over.
 const WALL_MASK := 0b1000
+## Zombies see through windows, but not through blinds.
+const SIGHT_MASK := WALL_MASK | MapChunk.BLINDS_LAYER
+## Nor can they reach through a window.
+const REACH_MASK := WALL_MASK | MapChunk.PANE_LAYER
 ## How high up a zombie looks from.
 const EYES := 1.65
 ## How close to a gunshot's spot counts as having got there.
@@ -269,7 +273,7 @@ func _choose_target() -> void:
 
 
 func _in_reach(one: Survivor) -> bool:
-	return global_position.distance_to(one.global_position) <= type.attack_range and _can_see(one)
+	return global_position.distance_to(one.global_position) <= type.attack_range and _can_see(one, REACH_MASK)
 
 
 func _is_there(one: Variant) -> bool:
@@ -319,7 +323,7 @@ func _strike() -> void:
 	toward.y = 0.0
 	var ahead := -global_basis.z
 	if climb > STRIKE_CLIMB or toward.length() > type.attack_range + STRIKE_SLACK \
-			or ahead.angle_to(toward) > deg_to_rad(STRIKE_ARC) or not _can_see_target():
+			or ahead.angle_to(toward) > deg_to_rad(STRIKE_ARC) or not _can_see(target, REACH_MASK):
 		return
 	target.take_damage(type.damage)
 	target.stagger(type.stagger, ahead * type.push())
@@ -424,13 +428,9 @@ func _notices(one: Survivor) -> bool:
 	return global_position.distance_to(one.global_position) <= type.notice_range and _can_see(one)
 
 
-func _can_see_target() -> bool:
-	return _can_see(target)
-
-
-func _can_see(one: Survivor) -> bool:
+func _can_see(one: Survivor, mask := SIGHT_MASK) -> bool:
 	var eyes := Vector3.UP * EYES
-	var query := PhysicsRayQueryParameters3D.create(global_position + eyes, one.global_position + eyes, WALL_MASK)
+	var query := PhysicsRayQueryParameters3D.create(global_position + eyes, one.global_position + eyes, mask)
 	return get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 

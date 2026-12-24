@@ -263,7 +263,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - A clinic inside a school, church or home does not turn that building into a clinic.
 - Family rooms are furnished like living rooms. A big house may have one of each, so at most two rooms with a couch and a TV.
 - The most of each kind of room in a house, in `HouseRules.LIMITS`, is Claude's choice, and so is where stools and round tables stand.
-- Windows are only for show: walls stop people, bullets and zombies' sight there too. Most houses have either curtains, blinds or bare glass; about one window in ten is smashed and one in fourteen is boarded up. Which ones is the same in every run.
+- **Sight and bullets go through windows, both ways** (Mark, 2026-12-24). Claude's choices: boards stop both, blinds stop sight but not bullets, and nobody climbs, hits or claws through one. Shot glass does not break yet. Most houses have either curtains, blinds or bare glass; about one window in ten is smashed and one in fourteen is boarded up. Which ones is the same in every run.
 - Areas you leave are emptied of zombies and filled again when you return.
 - The 10% more zombies covers streets, buildings and the dead ones lying about. The limit on how many are there at once went from 45 to 50.
 - Only working cars open interactions so far. The wrecks on the street and all doors stay as they were. Both minigames can also be tried from Minigames in the admin menu.
