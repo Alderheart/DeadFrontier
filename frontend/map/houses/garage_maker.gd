@@ -26,13 +26,13 @@ const SNAP := 0.7
 const OUTER_REACH := 1.5
 
 ## The rest are world units, as cars and doors are.
-const DOOR_WIDTHS := [0.0, 5.3, 10.8] # for one car and for two
-const LEAST_DOOR := 4.0
+const DOOR_WIDTHS := [0.0, 3.7, 7.0] # for one car and for two
+const LEAST_DOOR := 3.2
 ## Between a garage door and the corners beside it.
-const DOOR_SIDE := 0.6
+const DOOR_SIDE := 0.35
 ## The widest car, and what is left clear beside and behind one, to walk around it.
 const CAR_WIDTH := 2.7
-const WALK := 1.45
+const WALK := 1.15
 const FRONT_GAP := 0.6
 
 const CLOSED_CHANCE := 0.5

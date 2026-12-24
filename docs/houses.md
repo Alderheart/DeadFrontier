@@ -1,6 +1,6 @@
 # How buildings are laid out
 
-Every house gets rooms, and stairs if it has more than one floor. The rules come from how American houses are really planned: center-hall and side-hall colonials, ranches, foursquares and small cottages. The numbers live in [`house_rules.gd`](../frontend/map/houses/house_rules.gd), and `house_plan.gd` applies them. All sizes there are real meters; the game draws them 2.2 times as big (`WorldMap.SCALE`).
+Every house gets rooms, and stairs if it has more than one floor. The rules come from how American houses are really planned: center-hall and side-hall colonials, ranches, foursquares and small cottages. The numbers live in [`house_rules.gd`](../frontend/map/houses/house_rules.gd), and `house_plan.gd` applies them. All sizes there are real meters; the game draws them 1.4 times as big (`WorldMap.SCALE`).
 
 ## The rules
 

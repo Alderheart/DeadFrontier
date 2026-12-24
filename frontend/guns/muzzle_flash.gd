@@ -25,12 +25,6 @@ func _init() -> void:
 		_shape = _make_shape()
 	mesh = _shape
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# For the same reason as BulletTrail.
-	process_mode = Node.PROCESS_MODE_ALWAYS
-
-
-func _ready() -> void:
-	set_process(false)
 
 
 static func size_for(power: float) -> float:
@@ -47,16 +41,18 @@ func flash(at: Vector3, way: Vector3, power: float, times := 1.0) -> void:
 	# Or it would slide over from where the last shot left it.
 	reset_physics_interpolation()
 	show()
-	set_process(true)
+	# For the same reasons as in BulletTrail.
+	if not get_tree().process_frame.is_connected(_burn):
+		get_tree().process_frame.connect(_burn)
 
 
-func _process(delta: float) -> void:
+func _burn() -> void:
 	# Taken off after drawing, so that it shows for a frame on a slow device too.
 	if _left <= 0.0:
 		hide()
-		set_process(false)
+		get_tree().process_frame.disconnect(_burn)
 		return
-	_left -= delta
+	_left -= get_process_delta_time()
 
 
 ## The unlit material that the flash and the bullet trail share.
