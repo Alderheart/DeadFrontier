@@ -11,8 +11,6 @@ extends Control
 signal touch_style_picked(id: String)
 signal view_picked(first_person: bool)
 signal opened_changed(open: bool)
-## The sidebars take up more or less of the screen.
-signal resized_sidebars
 
 const WIDTH := 280.0
 ## Made by tools/make_controls.gd.
@@ -79,7 +77,6 @@ func _ready() -> void:
 
 	_add_friends()
 	_add_controls()
-	_add_placeholders()
 	admin_tab.toggle_mode = true
 	admin_tab.toggled.connect(show_admin)
 	settings.bottom.add_child(admin_tab)
@@ -142,22 +139,6 @@ func _add_choice(title: String, names: Dictionary, picked: Signal) -> Dictionary
 	return buttons
 
 
-## Settings the game has nothing behind yet. Mark asked for them, to see the menu
-## take shape. Replace each with a real one as it comes.
-func _add_placeholders() -> void:
-	for group: Array in [["Sound", ["Music", "Effects"]], ["Graphics", ["Detail", "Blood"]], ["Game", ["Screen shake", "Units"]]]:
-		settings.rows.add_child(Sidebar.heading(group[0]))
-		for what: String in group[1]:
-			var row := HBoxContainer.new()
-			row.modulate.a = 0.5
-			var label := Label.new()
-			label.text = what
-			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			row.add_child(label)
-			row.add_child(Sidebar.heading("Coming later"))
-			settings.rows.add_child(row)
-
-
 func is_open() -> bool:
 	return _sidebars.visible
 
@@ -192,14 +173,7 @@ func close() -> void:
 ## Opens or closes the second sidebar.
 func show_admin(on: bool) -> void:
 	admin_tab.set_pressed_no_signal(on)
-	if admin.visible != on:
-		admin.visible = on
-		resized_sidebars.emit()
-
-
-## How much of the screen's width the sidebars cover.
-func covered() -> float:
-	return _sidebars.get_combined_minimum_size().x if is_open() else 0.0
+	admin.visible = on
 
 
 ## Godot turns only the first finger into clicks. With a thumb still on a stick,
