@@ -17,8 +17,8 @@ const THUMB_TURN := 0.0062
 ## Thumbs look up and down less than round.
 const THUMB_TILT := 0.7
 const SKY_SHADER := preload("res://main/sky.gdshader")
-## Also the color of the sky just above the street, so that the end of the built
-## streets goes over into it.
+## The haze by day. The sky just above the street has the same color, so that the end of
+## the built streets goes over into it. Daylight sets both, darker by night.
 const HAZE := Color(0.52, 0.56, 0.58)
 ## The nearest and farthest that a player can put the fog, in meters: where it hides
 ## everything. It starts at FOG_STARTS of the way there.
@@ -66,6 +66,8 @@ var player: Player
 var rig: CameraRig
 var touch: TouchControls
 var environment: Environment
+## Draws the sky. Daylight sets the time of day in it.
+var sky_material := ShaderMaterial.new()
 ## Whether it is shown now.
 var on := false
 ## True from the click that catches the mouse until the button is let go, so that
@@ -94,10 +96,11 @@ func _init() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS # to let go of the mouse in a menu
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var material := ShaderMaterial.new()
-	material.shader = SKY_SHADER
-	material.set_shader_parameter("haze", HAZE)
-	_sky.sky_material = material
+	sky_material.shader = SKY_SHADER
+	sky_material.set_shader_parameter("haze", HAZE)
+	_sky.sky_material = sky_material
+	# It changes every second. This spreads what that costs over frames.
+	_sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	# Only seen, never lit by, so the smallest there is will do.
 	_sky.radiance_size = Sky.RADIANCE_SIZE_32
 
@@ -158,7 +161,6 @@ func refresh() -> void:
 	environment.sky = _sky if on else null
 	environment.fog_enabled = on
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
-	environment.fog_light_color = HAZE
 	environment.fog_light_energy = 1.0
 	environment.fog_density = 1.0
 	environment.fog_sky_affect = 0.0

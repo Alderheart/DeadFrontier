@@ -150,10 +150,11 @@ So the camera's angle can change at any moment. Work from the camera as it is, a
 
 ### Time of day: `day_clock.gd` and `daylight.gd`
 
-`DayClock` says what hour it is, from the game's seed and how long ago the backend made the game (`age`), so everyone in it has the same time without telling each other. It counts real time, also while the game is paused. It knows nothing of the screen; `Daylight` shows it, by turning the one `Sun` and laying the orange filter under the Hud. The slider in the admin menu changes the time on that screen only.
+`DayClock` says what hour it is, from the game's seed and how long ago the backend made the game (`age`), so everyone in it has the same time. It counts real time, also while the game is paused. It knows nothing of the screen; `Daylight` shows it. The admin menu changes the time for everyone: the server has a clock too, and tells the others (`TIME`) and whoever joins later.
 
+- **What `Daylight` sets:** the one `Sun`, which is the moon by night, the light of the sky, the color of the haze, the sky itself (`sky.gdshader`) and the orange filter under the Hud. Where the haze begins and ends is up to `FirstPerson`.
+- **Things that glow:** a shader with `EMISSION` of its own that is not a lamp or a flash must multiply it by `own_light`, a value `Daylight` sets for all shaders, or it shines at night.
 - **Shadows on the ground:** the meshes of roads, sidewalks and driveways face down. A new shader for such a mesh must use `sunlit.gdshaderinc`, or no shadow falls on it and it does not follow the light of the day.
-- **Night:** after `SUNSET` comes `SUNRISE`, and the sun is faded out while it goes back. Night goes in between those two.
 
 ### Player and guns
 

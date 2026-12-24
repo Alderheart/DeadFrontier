@@ -145,9 +145,10 @@ func _ready() -> void:
 	daylight.clock = clock
 	daylight.sun = $Sun
 	daylight.sky = $Environment.environment
+	daylight.sky_material = first_person.sky_material
 	add_child(daylight)
 	admin.clock = clock
-	admin.hour_picked.connect(daylight.set_hour)
+	admin.hour_picked.connect(_set_hour)
 	if world == null:
 		world = WorldMap.offline_yard(rng)
 		world.begin_run(run_seed)
@@ -159,6 +160,7 @@ func _ready() -> void:
 		link = GameLink.new()
 		link.name = "GameLink"
 		link.said.connect(hud.show_message)
+		link.time_told.connect(daylight.set_hour)
 		add_child(link)
 		link.open(game_id, player)
 	var start := world.start_near(Vector2.ZERO)
@@ -402,6 +404,13 @@ func _clear_zombies() -> void:
 		link.clear_zombies()
 	else:
 		horde.clear()
+
+
+## Changes the time for everyone in the game.
+func _set_hour(hour: float) -> void:
+	daylight.set_hour(hour)
+	if link:
+		link.set_hour(hour)
 
 
 func _give_item(item: Item) -> void:
