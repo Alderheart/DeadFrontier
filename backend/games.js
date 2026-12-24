@@ -34,16 +34,20 @@ function hashOf(data) {
 class Games {
   // `sources` gives the newest map data of a tile: `tile(x, y)` a gzipped vector tile
   // or null, and `extras`, a function for each other part, whose answer counts only
-  // when it says `available: true`.
-  constructor(store, sources, { extraWait = EXTRA_WAIT_MS } = {}) {
+  // when it says `available: true`. `live` is the same for parts that are not fixed: a
+  // game under way gets the newest, so nothing that everyone must agree on belongs there.
+  // `hasChanged(game)` says whether a game's map is out of date on purpose.
+  constructor(store, sources, { extraWait = EXTRA_WAIT_MS, hasChanged = () => false } = {}) {
     this.store = store;
     this.sources = sources;
     this.extraWait = extraWait;
+    this.hasChanged = hasChanged;
     this.fixing = new Map();
   }
 
   // Starts a game at { lat, lon }. `after` is the game the player comes from: at the
-  // same place it keeps that game's map, so the phone need not read it all again.
+  // same place it keeps that game's map, so the phone need not read it all again, unless
+  // someone has changed a building there since.
   // With `ended`, everyone in that game goes on to this one, and so do those who come later
   // with an invitation to it. Null when what was sent makes no sense.
   create(sent) {
@@ -51,7 +55,7 @@ class Games {
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > MAX_LAT || Math.abs(lon) > 180) return null;
     const game = { id: newId(), seed: crypto.randomInt(1, MAX_SEED + 1), lat, lon };
     const last = typeof after === 'string' && ID.test(after) ? this.store.game(after) : null;
-    const same_map = last !== null && last.lat === lat && last.lon === lon;
+    const same_map = last !== null && last.lat === lat && last.lon === lon && !this.hasChanged(last);
     this.store.putGame(game, same_map ? last.id : null);
     if (last && ended === true) this.store.setNextGame(last.id, game.id);
     return { ...game, age: 0, same_map };
@@ -80,14 +84,30 @@ class Games {
   }
 
   // { tile, entrances, overture, ... }: the hash of each part of a tile, the same
-  // for everyone in the game. An extra there was nothing of is null. Null when the
-  // tile itself cannot be had yet.
+  // for everyone in the game but for the live ones. An extra there was nothing of is
+  // null. Null when the tile itself cannot be had yet.
   async parts(id, x, y) {
-    const fixed = this.store.gameTile(id, x, y);
-    if (fixed) return fixed;
     const key = `${id}/${x}/${y}`;
-    if (!this.fixing.has(key)) this.fixing.set(key, this.fix(id, x, y).finally(() => this.fixing.delete(key)));
-    return this.fixing.get(key);
+    let fixed = this.store.gameTile(id, x, y);
+    if (!fixed) {
+      if (!this.fixing.has(key)) this.fixing.set(key, this.fix(id, x, y).finally(() => this.fixing.delete(key)));
+      fixed = await this.fixing.get(key);
+    }
+    return fixed && { ...fixed, ...this.live(x, y) };
+  }
+
+  // Kept under a hash like the fixed parts, so that phones download each version once.
+  live(x, y) {
+    const parts = {};
+    for (const [name, source] of Object.entries(this.sources.live || {})) {
+      const found = source(x, y);
+      parts[name] = null;
+      if (!found.available) continue;
+      const plain = Buffer.from(JSON.stringify(found));
+      parts[name] = hashOf(plain);
+      this.store.putMapPart(parts[name], () => zlib.gzipSync(plain));
+    }
+    return parts;
   }
 
   async fix(id, x, y) {

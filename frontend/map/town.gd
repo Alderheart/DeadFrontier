@@ -520,6 +520,20 @@ func _add_chunk(node: MapChunk) -> void:
 	chunk_built.emit(node.chunk)
 
 
+## Draws a building's walls anew, once something about how they look has changed. They are
+## one mesh with those of its whole chunk, so all of these are made again, a bit each
+## frame, also while the game is paused. Nothing solid changes.
+func repaint(id: int) -> void:
+	var chunk := world.owners[id]
+	var spare := MapChunk.new()
+	spare.start_walls(world, chunk)
+	while not spare.work(world, Time.get_ticks_usec() + BUILD_BUDGET_USEC):
+		await get_tree().process_frame
+	if chunks.has(chunk):
+		chunks[chunk].take_walls(spare)
+	spare.free()
+
+
 func _join_sides(chunk: Vector2i) -> void:
 	for axis in 2:
 		var step := Vector2i.RIGHT if axis == 0 else Vector2i.DOWN
@@ -579,7 +593,7 @@ func _read_next() -> void:
 	var tile: VectorTile = await VectorTile.decode(job[1], PackedStringArray(WorldMap.LAYERS), budget)
 	budget.usec = int(_read_ms * 1000.0)
 	var map := world # in case another is opened meanwhile
-	await map.add_tile(job[0], tile, budget, job[2].get("entrances", []), job[2].get("overture", {}), job[2].get("canopy", {}), job[2].get("medical", {}))
+	await map.add_tile(job[0], tile, budget, job[2].get("entrances", []), job[2].get("overture", {}), job[2].get("canopy", {}), job[2].get("medical", {}), job[2])
 	# In the same frame as the tile is finished, or read_around() takes it for a failure.
 	_loaded_count += 1
 	await map.clear_up(budget)

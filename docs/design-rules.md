@@ -78,6 +78,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Every house has a roof that follows its shape.** Not all may be a plain upside-down V: a roof has at least one turn, unless the house really is that simple. They need not be complicated.
 - **Roofs are covered in tiles that vary in color and size.**
 - **Buildings have windows.** Houses came first; Mark found them the easiest to design for.
+- **Real buildings can be corrected by hand.** In a building, the admin menu picks its type and what it is made of outside, with what the map data says picked at first. More details will follow, so it has to stay fast.
 - OpenFreeMap is the base map, with Overture's details layered on top.
 - For testing, Illinois and North Carolina are loaded ahead of time.
 
@@ -175,7 +176,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Tabs at the top switch between the types of weapon, so only one type shows at a time. Zombies show their model.
 - Every card starts collapsed, showing only bars with its stats.
 - **Every decoration and world object can be seen in one place there, in groups**, and different versions of each can be made. Weapons are not part of this.
-- The global map stays as it is. New models and decorations need not be added to it.
+- New models and decorations need not be added to the whole map. Mark is narrowing the game to a smaller part of the real world with more made by hand.
 
 ## Size and speed
 
@@ -295,6 +296,9 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - The small menu and the settings pause the game for someone alone, as the inventory does. A tap on the game or Escape goes back to the game from either, without stopping at the menu on the way.
 - Losing the mouse any other way, such as by switching windows, opens the small menu too.
 - "Clear zombies" in the Admin menu leaves no bodies.
+- What a building is made of changes on the screen at once. Its type changes with the next run, as other walls would have to move under people's feet, and a button starts one there. After stepping outside, the menu stays with the building just left, so that its walls can be seen while picking.
+- Only a device that opened a link from the admin site can save changes to buildings, because they count for everyone from then on.
+- The outside can be siding, brick, stucco or blocks. The map's wood, metal and plastic count as siding, and its concrete and stone as blocks.
 - Blood is red, and stays on the ground for 14 seconds. The pool under a body stays as long as the body. A shot sprays out of the zombie's back. A blunt blow bursts wide and coarse, and a sharp one throws a fine arc along the swing. A death spatters all the way round.
 - Blood nearly stands still for the moment a melee blow lands, along with the swing. A player who is hit bleeds a little too, whatever the health lost.
 - Lane lines have North American colors everywhere: yellow between the two ways, white between lanes. Side streets get dashes down the middle and bigger ones two solid lines. Lines stop at junctions and crosswalks. Alleys, driveways and car parks have none.

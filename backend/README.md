@@ -18,13 +18,14 @@ node server.js            # the game's part on 127.0.0.1:8070, the admin site on
 | `PUT /api/players/{id}` | Saves `{ "health": { "head", "torso", "arms", "legs" }, "energy", "thirst", "hunger" }`. Health as one number up to 100, as it used to be, is still taken, and shared out over the parts |
 | `POST /api/games` | Makes a game at `{ "lat", "lon" }`: `{ "id", "seed", "lat", "lon", "age", "same_map" }`. With `"after"`, the id of a game at the same place, it gets that game's map, and `same_map` is true |
 | `GET /api/games/{id}` | The game, to join it, or 404. `age` is how many seconds ago it was made, which sets its time of day |
-| `GET /api/games/{id}/tiles/14/{x}/{y}.json` | The hash of each part of a tile (`tile`, `entrances`, `overture`, `canopy`, `medical`), the same for everyone in the game. Null for a part there was nothing of |
+| `GET /api/games/{id}/tiles/14/{x}/{y}.json` | The hash of each part of a tile (`tile`, `entrances`, `overture`, `canopy`, `medical`, `building_shapes`), the same for everyone in the game, and of `building_details`, which is always the newest. Null for a part there was nothing of |
 | WebSocket `/api/games/{id}/play` | The game's own server, which is started if need be (`rooms.js`). 503 when it cannot run, and then phones play on alone. `node tools/join-game.js <address>` checks that it works |
+| `PUT /api/buildings` | Changes what is known about one building: `{ "at": [lon, lat], "change": { "type", "material" } }`, with only the fields to change, and null for what the map says. Answers `{ "building" }`. Needs `Authorization: Bearer` and a key from the admin site, or it answers 403 |
 | `GET /api/map/{hash}` | That part, as the routes below give it. The game gets its map through these |
 | `GET /api/tiles/14/{x}/{y}.pbf` | An OpenStreetMap vector tile with buildings and roads (zoom 14 only), gzipped |
 | `GET /api/geocode?q=...` | `{ "lat", "lon", "name" }` for an address, or 404 |
 | `GET /api/entrances/14/{x}/{y}.json` | Doors and single trees marked in OpenStreetMap, from Overpass |
-| `GET /api/overture/14/{x}/{y}.json` | Overture buildings (use, height, floors; outlines of ones OpenStreetMap lacks), fences, businesses, and street objects (`street`) |
+| `GET /api/overture/14/{x}/{y}.json` | Overture buildings (use, height, floors; outlines of ones OpenStreetMap lacks), fences, businesses, street objects (`street`), and what a few buildings are made of (`facades`) |
 | `GET /api/medical/14/{x}/{y}.json` | Buildings in the tile that are hospitals or clinics: a point inside each, `kind` (`hospital` or `clinic`), `type` and name |
 | `GET /api/medical?state=IL&city=Springfield&kind=hospital` | `{ "places": [...] }`, every hospital and clinic on the lists, with name, type, address and building. Leave out what you do not want to filter by |
 | `GET /api/canopy/14/{x}/{y}.json` | Percent tree canopy on a 30 x 30 grid over the tile (USFS NLCD Tree Canopy Cover, contiguous US only), which sets how many trees grow |
@@ -70,6 +71,7 @@ A page in `admin/` with a slider for every stat of weapons, gear and zombies, se
 - Each `type` of weapon has a tab once there is a weapon of it; `WEAPON_TYPES` in `admin/admin.js` gives the tabs' names and order.
 - The zombies on the cards are pictures, made from the game's models by `../frontend/tools/draw_zombies.gd`. Run it again after changing a model or adding a type.
 - **Models** shows every decoration and world object in 3D (`admin/models.js`, `admin/model_viewer.js`) and saves versions of them (`variations.js`). The models come from a build. In a checkout, run `../frontend/tools/godot.sh --script res://tools/export_library.gd` first.
+- **Buildings** makes a link that lets the device that opens it change buildings in the game (`keys.js`), and takes that back from all of them. `GAME_URL` is where the link leads. The changes themselves are in `building_details`, and each one ever made in `building_changes`, to be able to undo it.
 - `tuning.js` keeps what differs from the `.json` files in the database, so a new build does not undo it, and a new number in a `.json` file does nothing for a stat that was changed on the site until it is reset there. Every change is kept in `tuning_changes`, and the page lists the last 50.
 - The game's own copies do not follow. They count only when the backend cannot be reached.
 
