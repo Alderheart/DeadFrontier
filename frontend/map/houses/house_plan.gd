@@ -23,7 +23,7 @@ extends RefCounted
 ## World units. The next floor's walkway is this far above the last.
 const FLOOR_HEIGHT := 3.6
 ## Rooms sharing less wall than this (real meters) cannot have a doorway.
-const DOOR_ROOM := 1.2
+const DOOR_ROOM := 1.15
 const TOUCH := 0.03
 ## How far off a flight people walk before turning, to clear its railing. World units.
 const END_CLEAR := 1.0

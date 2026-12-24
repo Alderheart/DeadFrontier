@@ -27,10 +27,10 @@ const ROOMS := {
 ## For the few houses that are one open space inside.
 const NO_ROOMS := ["sash", 4.0, 4]
 ## Wall kept free at a corner, beside a doorway, and beside an inner wall.
-const CORNER_GAP := 0.4
+const CORNER_GAP := 0.35
 const ROOM_GAP := 0.25
 ## An upstairs window this close to being right above one below moves there.
-const LINE_UP := 1.3
+const LINE_UP := 0.9
 const STEP := 0.2
 
 ## The columns of windows.png, and how common each is among a house's windows. The
@@ -80,6 +80,8 @@ static func place(world: WorldMap, id: int, level: int, walls: Array[Dictionary]
 			var room: float = stretch.to - stretch.from
 			if kind == "wide" and room < KINDS.wide.width:
 				kind = "sash"
+			if kind == "sash" and room < KINDS.sash.width:
+				kind = "small"
 			var width: float = KINDS[kind].width
 			if room < width:
 				continue

@@ -21,19 +21,19 @@ const DASHED_MIDDLE: Array[String] = ["minor"]
 ## The narrowest a lane may be. Real lanes are 2.7 to 3.7 m, but these streets are
 ## drawn a little narrow. World units.
 const LANE := 2.5 * WorldMap.SCALE
-const LINE_WIDTH := 0.3
+const LINE_WIDTH := 0.2
 ## Between the middles of the two yellow lines.
-const DOUBLE_GAP := 0.66
-const DASH := 3.6
+const DOUBLE_GAP := 0.44
+const DASH := 3.0
 ## From the start of one dash to the next.
-const DASH_STEP := 10.0
+const DASH_STEP := 8.0
 ## How far lines stay from a crosswalk's paint and from the street they meet.
-const CROSSING_GAP := 1.0
-const JUNCTION_GAP := 1.0
+const CROSSING_GAP := 0.7
+const JUNCTION_GAP := 0.7
 ## What is left of a line between two things it stops for has to be this long.
-const SHORTEST := 4.0
+const SHORTEST := 2.6
 ## How far a junction or crosswalk may be from the middle of its street.
-const ON_STREET := 1.3
+const ON_STREET := 0.9
 
 ## Results: { "points", "yellow", "solid" }, whole within the tile.
 var lines: Array[Dictionary] = []

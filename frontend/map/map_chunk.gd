@@ -18,7 +18,7 @@ const WATER_LAYER := 16
 ## bullets. Zombies cannot see through blinds.
 const PANE_LAYER := 0b1_0000_0000
 const BLINDS_LAYER := 0b10_0000_0000
-const AGENT_RADIUS := 0.66
+const AGENT_RADIUS := 0.54
 ## The navmesh is baked a little past the chunk's edges, then cut back to them,
 ## so neighbouring navmeshes meet edge to edge.
 const NAV_BORDER := 1.0
