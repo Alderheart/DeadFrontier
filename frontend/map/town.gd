@@ -71,6 +71,7 @@ const WINDOWS := preload("res://map/houses/windows.png")
 const FURNITURE_SHADER := preload("res://map/houses/furniture.gdshader")
 const FURNITURE := preload("res://map/houses/furniture.png")
 const ROAD_PAINT_SHADER := preload("res://map/ground/road_paint.gdshader")
+const CURB_SHADER := preload("res://map/ground/curb.gdshader")
 
 var world: WorldMap
 var loader: MapLoader
@@ -221,9 +222,11 @@ func _ready() -> void:
 	plants.set_shader_parameter("average", _average_light(GRASS))
 	var road_paint := ShaderMaterial.new()
 	road_paint.shader = ROAD_PAINT_SHADER
+	var curb := ShaderMaterial.new()
+	curb.shader = CURB_SHADER
 	_materials = { "walls": walls_material, "windows": windows_material, "darkness": darkness_material, "floors": floors_material, "roofs": roofs_material, "asphalt": asphalt, "paving": paving,
 			"land": land, "water": water, "trunk": trunk, "crown": crown_material, "sidewalk": sidewalk, "driveway": driveway,
-			"street_objects": street_objects_material, "cars": cars_material, "road_paint": road_paint, "plants": plants, "yards": yards_material, "pools": pools }
+			"street_objects": street_objects_material, "cars": cars_material, "road_paint": road_paint, "curb": curb, "plants": plants, "yards": yards_material, "pools": pools }
 
 	# The ground goes on forever. It is one big square that follows the player.
 	_ground = MeshInstance3D.new()

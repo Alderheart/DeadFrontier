@@ -521,6 +521,28 @@ func _pieces_near(spot: Vector2, reach: float) -> PackedInt32Array:
 	return found
 
 
+## Cells of the grid within `reach` of road number `n`.
+func cells_along(n: int, reach: float) -> Array:
+	var points: PackedVector2Array = _roads[n].points
+	var cells := {}
+	for i in range(1, points.size()):
+		for cell in _cells(Rect2(points[i - 1], Vector2.ZERO).expand(points[i]).grow(reach)):
+			cells[cell] = true
+	return cells.keys()
+
+
+## Numbers of the other roads whose middle may come within `reach` of that of road
+## number `n`. Some are further off.
+func roads_near(n: int, reach: float) -> Array[int]:
+	var found: Array[int] = []
+	for cell: Vector2i in cells_along(n, reach):
+		for piece: int in _grid.get(cell, []):
+			var other: int = _pieces[piece][2]
+			if other != n and not found.has(other):
+				found.append(other)
+	return found
+
+
 func _placed_near(spot: Vector2, reach: float) -> Array:
 	var found := []
 	for cell in _cells(Rect2(spot, Vector2.ZERO).grow(reach)):

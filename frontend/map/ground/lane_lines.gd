@@ -158,16 +158,10 @@ func _is_dead_end(spot: Vector2, road: int) -> bool:
 ## over or under them.
 func _drawn_over(n: int) -> Array[PackedVector2Array]:
 	var road: Dictionary = _street._roads[n]
-	var near := {}
-	for i in range(1, road.points.size()):
-		var reach := Rect2(road.points[i - 1], Vector2.ZERO).expand(road.points[i]).grow(road.half + WorldMap.ROAD_WIDTHS.motorway * WorldMap.SCALE / 2.0)
-		for cell in StreetObjects._cells(reach):
-			for other: int in _street._grid.get(cell, []):
-				near[_street._pieces[other][2]] = true
 	var bounds := WorldMap._bounds_of(road.points).grow(road.half)
 	var found: Array[PackedVector2Array] = []
-	for other: int in near:
-		if other != n and KINDS.has(_street._roads[other].kind) and _outranks(other, n):
+	for other in _street.roads_near(n, road.half + WorldMap.ROAD_WIDTHS.motorway * WorldMap.SCALE / 2.0):
+		if KINDS.has(_street._roads[other].kind) and _outranks(other, n):
 			for cover in _cover_of(other):
 				if bounds.intersects(WorldMap._bounds_of(cover)):
 					found.append(cover)
@@ -185,18 +179,19 @@ func _outranks(a: int, b: int) -> bool:
 
 func _cover_of(n: int) -> Array[PackedVector2Array]:
 	if not _covers.has(n):
-		_covers[n] = _strip(_street._roads[n].points, _street._roads[n].half)
+		# Its ends are cut off square, so that one street going on as another does not
+		# count as lying over it.
+		_covers[n] = strip(_street._roads[n].points, _street._roads[n].half, Geometry2D.JOIN_MITER, Geometry2D.END_BUTT)
 	return _covers[n]
 
 
-## The ground a street covers. Its ends are cut off square, so that one street
-## going on as another does not count as lying over it.
-static func _strip(points: PackedVector2Array, half: float) -> Array[PackedVector2Array]:
-	var outlines := Geometry2D.offset_polyline(points, half, Geometry2D.JOIN_MITER, Geometry2D.END_BUTT)
+## The ground that a line covers `half` to each side, as outlines without holes.
+static func strip(points: PackedVector2Array, half: float, join: Geometry2D.PolyJoinType, end: Geometry2D.PolyEndType) -> Array[PackedVector2Array]:
+	var outlines := Geometry2D.offset_polyline(points, half, join, end)
 	# One that goes round in a ring has a hole in it. Two halves have none.
 	if points.size() > 2 and outlines.any(func(outline: PackedVector2Array) -> bool: return Geometry2D.is_polygon_clockwise(outline)):
 		var middle := points.size() / 2
-		return _strip(points.slice(0, middle + 1), half) + _strip(points.slice(middle), half)
+		return strip(points.slice(0, middle + 1), half, join, end) + strip(points.slice(middle), half, join, end)
 	return outlines
 
 
