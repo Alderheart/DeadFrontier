@@ -4709,6 +4709,7 @@ func test_inventory() -> void:
 	touch(1, bar.bag.get_global_rect().get_center(), false)
 	await frames(2)
 	check(bag.is_open() and paused and player.move_stick == Vector2.ZERO, "a second finger on it opens the inventory, pauses and lets go of the stick")
+	check(bag._words.text.is_empty(), "it does not explain itself")
 	check(bag._slots.size() == 4 + 5 + 8, "it has the hotbar, five slots for gear, and the room in what is worn")
 	carried.add(load("res://gear/backpack.tres").duplicate())
 	carried.add(load("res://gear/vest.tres").duplicate())
@@ -4964,6 +4965,19 @@ func test_first_person() -> void:
 	player.look = Vector2.ZERO
 	await frames(20)
 	check(zombie.met, "but one in plain view is")
+	check(Minimap.shows(zombie), "and the minimap marks it")
+	player.look = Vector2(PI, 0)
+	await frames(20)
+	check(Minimap.shows(zombie), "even behind the player's back")
+	player.global_position = Vector3(-6, 0, -10)
+	await frames(20)
+	check(zombie.met and not Minimap.shows(zombie), "but not through a wall")
+	var minimap: Minimap = game.hud.get_node("Minimap")
+	player.look = Vector2(PI / 2.0, 0)
+	await frames(3)
+	await process_frame
+	var ahead: Vector2 = minimap._from_middle(minimap._on_map(player) + Vector2.LEFT)
+	check(ahead.normalized().distance_to(Vector2.UP) < 0.01, "looking west, west is at the top of the minimap (%s)" % ahead)
 
 	player.global_position = Vector3.ZERO
 	await see_first_person(game, false)

@@ -305,11 +305,12 @@ const LETTERS := {
 	"W": ["#...#", "#...#", "#.#.#", "##.##", "#...#"],
 }
 const WATER := Color("4fa8e8") # as the thirst bar
-const BLUE := Color("59b2ff")
 ## As the hunger bar.
 const BROWN := Color("c47a45")
-## The parts of the minimap's arrow furthest from the light.
-const BLUE_SHADE := Color("2f74c4")
+## Other players' arrows on the minimap, and the side of them away from the light. Green
+## would not show on grass.
+const FRIEND := Color("ffff45")
+const FRIEND_SHADE := Color("8dae3b")
 
 
 func _init() -> void:
@@ -429,7 +430,8 @@ func _init() -> void:
 	_save("close", cross)
 
 	_save("minimap_frame", _minimap_frame())
-	_save("minimap_player", _minimap_arrows())
+	_save("minimap_letters", _minimap_letters())
+	_save("minimap_friend", _minimap_friend())
 	for blip: Array in [["minimap_zombie_idle", Color("8cd973")], ["minimap_zombie_awake", Color("ff4d40")]]:
 		var dot := _canvas(5)
 		dot.fill_rect(Rect2i(1, 1, 3, 3), blip[1])
@@ -643,57 +645,48 @@ func _backpack() -> Image:
 	return image
 
 
-## A steel rim around a hole for the map, with a plate for each compass letter.
+## A round steel rim around a hole for the map.
 func _minimap_frame() -> Image:
 	var image := _canvas(Minimap.FRAME)
-	var last := Minimap.FRAME - 1
 	for y in Minimap.FRAME:
 		for x in Minimap.FRAME:
-			var inward := mini(mini(x, y), mini(last - x, last - y))
-			# Corners are cut at a slant, like those of the sticks.
-			var slant := mini(mini(x + y, last - x + y), mini(x + last - y, last - x + last - y)) - 4
-			inward = mini(inward, slant)
-			if inward < 0 or inward >= Minimap.RIM:
+			var at := Vector2(x + 0.5, y + 0.5) - Vector2.ONE * Minimap.FRAME / 2.0
+			var inward := Minimap.FRAME / 2.0 - at.length()
+			if inward < 0.0 or inward >= Minimap.RIM:
 				continue
-			if inward == 0 or inward == Minimap.RIM - 1:
+			if inward < 1.0 or inward >= Minimap.RIM - 1:
 				image.set_pixel(x, y, OUTLINE)
 			else:
-				var at := Vector2(x + 0.5, y + 0.5) - Vector2.ONE * Minimap.FRAME / 2.0
 				image.set_pixel(x, y, _steel(0.3 + _light(at) * 0.45 + (_grit(x, y) - 0.5) * 0.3, 1.0))
-	var middle := Minimap.FRAME / 2
-	for letter: String in LETTERS:
-		var at: Vector2i = { "N": Vector2i(middle, 5), "E": Vector2i(last - 5, middle), "S": Vector2i(middle, last - 5), "W": Vector2i(5, middle) }[letter]
-		var plate := Rect2i(at - Vector2i(5, 5), Vector2i(11, 11))
-		image.fill_rect(plate, OUTLINE)
-		image.fill_rect(plate.grow(-1), STEEL[2])
-		image.fill_rect(plate.grow(-2), STEEL[0])
-		var rows: Array = LETTERS[letter]
-		for y in 5:
-			for x in 5:
-				if rows[y][x] == "#":
-					image.set_pixelv(at + Vector2i(x - 2, y - 2), YELLOW if letter == "N" else ICON)
 	return image
 
 
-## The player's arrow in every direction side by side, clockwise from north.
-func _minimap_arrows() -> Image:
-	const WIDTH := Minimap.ARROW
-	var strip := Image.create(WIDTH * Minimap.ARROW_TURNS, WIDTH, false, Image.FORMAT_RGBA8)
-	for i in Minimap.ARROW_TURNS:
-		var ahead := Vector2.UP.rotated(TAU * i / Minimap.ARROW_TURNS)
-		var side := ahead.orthogonal()
-		var arrow := _canvas(WIDTH)
-		_paint(arrow, BLUE, func(at: Vector2) -> bool:
-			var along := at.dot(ahead)
-			var out := absf(at.dot(side))
-			# Long and narrow, or on a slant all three points look like the tip.
-			return out < (5.6 - along) * 0.36 and along > -3.6 - out * 0.3)
-		_paint(arrow, BLUE_SHADE, func(at: Vector2) -> bool:
-			var pixel := Vector2i((at + Vector2.ONE * WIDTH / 2.0).floor())
-			return arrow.get_pixelv(pixel).a > 0.0 and at.dot(side) * signf(side.dot(Vector2(1, 1)) + 0.01) > 0.4)
-		_outline(arrow, [BLUE, BLUE_SHADE])
-		strip.blit_rect(arrow, Rect2i(0, 0, WIDTH, WIDTH), Vector2i(i * WIDTH, 0))
+## The compass letters side by side, each on a plate. Round ones, as they move along a round frame.
+func _minimap_letters() -> Image:
+	const WIDTH := Minimap.PLATE
+	var strip := Image.create(WIDTH * Minimap.LETTERS.length(), WIDTH, false, Image.FORMAT_RGBA8)
+	for i in Minimap.LETTERS.length():
+		var letter := Minimap.LETTERS[i]
+		var plate := _canvas(WIDTH)
+		for ring: Array in [[5.6, OUTLINE], [4.6, STEEL[2]], [3.7, STEEL[0]]]:
+			_paint(plate, ring[1], func(at: Vector2) -> bool: return at.length() < ring[0])
+		var rows: Array[String] = []
+		rows.assign(LETTERS[letter])
+		_stamp(plate, rows, YELLOW if letter == "N" else ICON)
+		strip.blit_rect(plate, Rect2i(0, 0, WIDTH, WIDTH), Vector2i(i * WIDTH, 0))
 	return strip
+
+
+## Another player's arrow, pointing up.
+func _minimap_friend() -> Image:
+	var arrow := _canvas(Minimap.ARROW)
+	_paint(arrow, FRIEND, func(at: Vector2) -> bool:
+		return absf(at.x) < (5.6 + at.y) * 0.36 and at.y < 3.6 + absf(at.x) * 0.3)
+	_paint(arrow, FRIEND_SHADE, func(at: Vector2) -> bool:
+		var pixel := Vector2i((at + Vector2.ONE * Minimap.ARROW / 2.0).floor())
+		return arrow.get_pixelv(pixel).a > 0.0 and at.x > 0.4)
+	_outline(arrow, [FRIEND, FRIEND_SHADE])
+	return arrow
 
 
 func _stamp(image: Image, rows: Array[String], color: Color) -> void:

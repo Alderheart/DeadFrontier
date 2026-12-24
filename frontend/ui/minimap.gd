@@ -1,11 +1,13 @@
 class_name Minimap
 extends Control
-## A small north-up map in the top left corner: streets, buildings and their
-## doors, the player, other players and the zombies the player has met. Each chunk brings its own
-## flat meshes, so a frame costs a few draw calls.
+## A small round map in the top left corner, with the player in the middle and the way
+## they look at the top: streets, buildings and their doors, other players, and the
+## zombies the player has met and has no wall in front of. Each chunk brings its own flat
+## meshes, so a frame costs a few draw calls.
 ##
 ## The map is first drawn very small, one pixel for each pixel of the art, and
-## ui/minimap.gdshader then turns that picture into pixel art.
+## ui/minimap.gdshader then turns that picture into pixel art. Only the finished
+## picture is turned, so its pixels stay the same ones as the player looks around.
 
 ## Its width in pixels of the art, with the frame.
 const FRAME := 78
@@ -17,11 +19,11 @@ const SIZE := FRAME * PIXEL
 ## World meters to one pixel of the map.
 const METERS := 1.3
 const CORNER := Vector2(12, 14)
-## The arrow's width in pixels, and how many directions it is drawn in.
+## The width of another player's arrow, and of a compass letter's plate, in pixels.
 const ARROW := 13
-const ARROW_TURNS := 16
-## Turns the player's blue arrow yellow, for other players. Green would not show on grass.
-const FRIEND := Color(3.0, 1.5, 0.3)
+const PLATE := 11
+## The compass letters, clockwise, in the order they lie side by side in their picture.
+const LETTERS := "NESW"
 ## How far from the edge the arrow of a player beyond it stays, in pixels of the art.
 const EDGE := 5
 ## The map's width in pixels. One more on each side than fits in the frame, as
@@ -29,7 +31,8 @@ const EDGE := 5
 const MAP := FRAME - RIM * 2 + 2
 ## Made by tools/make_controls.gd.
 const FRAME_ART := preload("res://ui/minimap_frame.png")
-const PLAYER := preload("res://ui/minimap_player.png")
+const LETTERS_ART := preload("res://ui/minimap_letters.png")
+const FRIEND := preload("res://ui/minimap_friend.png")
 const ZOMBIE_AWAKE := preload("res://ui/minimap_zombie_awake.png")
 const ZOMBIE_IDLE := preload("res://ui/minimap_zombie_idle.png")
 
@@ -39,19 +42,24 @@ var player: Node3D
 var _viewport := SubViewport.new()
 ## Draws the flat map inside the viewport.
 var _flat := Node2D.new()
-## Shows the finished map, cut off at the frame.
+## Holds the finished map, inside the frame.
 var _window := Control.new()
 var _ground := TextureRect.new()
-## Drawn over the map: zombies, the player and the frame.
+## Drawn over the map: zombies and other players.
 var _over := Control.new()
+## Drawn over the frame, which they move along.
+var _letters := Control.new()
 ## The world place, in map pixels, of the map's first pixel.
 var _corner := Vector2.ZERO
+## How far the map is turned clockwise, in radians, to have the way the player looks at the top.
+var _turn := 0.0
 
 
 func _ready() -> void:
 	position = CORNER
 	size = Vector2.ONE * SIZE
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	process_priority = 1 # after the camera has turned
 	texture_filter = TEXTURE_FILTER_NEAREST
 
 	_viewport.size = Vector2i(MAP, MAP)
@@ -66,7 +74,6 @@ func _ready() -> void:
 
 	_window.position = Vector2.ONE * RIM * PIXEL
 	_window.size = size - _window.position * 2.0
-	_window.clip_contents = true
 	_window.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_window)
 	_ground.texture = _viewport.get_texture()
@@ -75,6 +82,8 @@ func _ready() -> void:
 	_ground.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var paint := ShaderMaterial.new()
 	paint.shader = preload("res://ui/minimap.gdshader")
+	# Its edge is hidden under the frame.
+	paint.set_shader_parameter("radius", FRAME / 2.0 - RIM + 0.5)
 	_ground.material = paint
 	_window.add_child(_ground)
 
@@ -88,6 +97,10 @@ func _ready() -> void:
 	frame.size = size
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(frame)
+	_letters.size = size
+	_letters.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_letters.draw.connect(_draw_letters)
+	add_child(_letters)
 
 
 func _process(_delta: float) -> void:
@@ -97,12 +110,35 @@ func _process(_delta: float) -> void:
 		return
 	# The map is only ever drawn at whole pixels, so shapes do not shimmer as
 	# they pass. The finished picture slides by what is left over.
-	var top_left := Vector2(player.global_position.x, player.global_position.z) / METERS - Vector2.ONE * MAP / 2.0
+	var top_left := _on_map(player) - Vector2.ONE * MAP / 2.0
 	_corner = top_left.round()
 	_ground.position = (_corner - top_left - Vector2.ONE) * PIXEL
+	# The camera and not the player, because in a car the view turns with both.
+	_turn = get_viewport().get_camera_3d().global_rotation.y
+	var middle := top_left + Vector2.ONE * MAP / 2.0 - _corner
+	_ground.pivot_offset = middle * PIXEL
+	_ground.rotation = _turn
 	_ground.material.set_shader_parameter("corner", _corner)
+	_ground.material.set_shader_parameter("middle", middle)
 	_flat.queue_redraw()
 	_over.queue_redraw()
+	_letters.queue_redraw()
+
+
+## Where someone is drawn now, in map pixels with north up.
+static func _on_map(someone: Node3D) -> Vector2:
+	var at := someone.get_global_transform_interpolated().origin
+	return Vector2(at.x, at.z) / METERS
+
+
+## How far right of the player and below them something at this place on the map is shown.
+func _from_middle(at: Vector2) -> Vector2:
+	return (at - _on_map(player)).rotated(_turn) * PIXEL
+
+
+## Whether the minimap marks this zombie.
+static func shows(zombie: Zombie) -> bool:
+	return zombie.visible and zombie.met and zombie.in_sight
 
 
 func _draw_flat() -> void:
@@ -119,32 +155,33 @@ func _draw_flat() -> void:
 
 
 func _draw_people() -> void:
-	var reach := Rect2(Vector2.ZERO, _over.size)
+	var middle := _over.size / 2.0
 	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
-		if not zombie.visible or not zombie.met:
+		if not shows(zombie):
 			continue
-		# On a whole pixel of the map, so one standing still never jitters.
-		var pixel := (Vector2(zombie.global_position.x, zombie.global_position.z) / METERS).floor() - _corner
+		# In the middle of a pixel of the map, so one standing still never jitters.
+		var off := _from_middle((Vector2(zombie.global_position.x, zombie.global_position.z) / METERS).floor() + Vector2(0.5, 0.5))
 		var art := ZOMBIE_AWAKE if zombie.state != Zombie.State.IDLE else ZOMBIE_IDLE
 		var extent := art.get_size() * PIXEL
-		var at := _ground.position + (pixel + Vector2(0.5, 0.5)) * PIXEL
-		if reach.has_point(at):
-			_over.draw_texture_rect(art, Rect2(at - extent / 2.0, extent), false)
+		if off.length() < middle.x:
+			_over.draw_texture_rect(art, Rect2(middle + off - extent / 2.0, extent), false)
 	for other: OtherPlayer in get_tree().get_nodes_in_group("other_players"):
 		if other == player:
-			continue # being watched, and so drawn in the middle
+			continue # being watched, and so in the middle
 		# One further off waits at the edge, so that friends can find each other.
-		var off := Vector2(other.global_position.x - player.global_position.x, other.global_position.z - player.global_position.z) / METERS * PIXEL
-		var most := _over.size / 2.0 - Vector2.ONE * EDGE * PIXEL
-		_draw_arrow(_over.size / 2.0 + off.clamp(-most, most), other.model.facing(), FRIEND)
-	_draw_arrow(_over.size / 2.0, player.model.facing(), Color.WHITE)
+		var off := _from_middle(_on_map(other)).limit_length(middle.x - EDGE * PIXEL)
+		var way := other.model.facing()
+		_over.draw_set_transform(middle + off, Vector2.UP.angle_to(Vector2(way.x, way.z)) + _turn)
+		_over.draw_texture_rect(FRIEND, Rect2(-Vector2.ONE * ARROW * PIXEL / 2.0, Vector2.ONE * ARROW * PIXEL), false)
+	_over.draw_set_transform(Vector2.ZERO)
 
 
-func _draw_arrow(at: Vector2, way: Vector3, tint: Color) -> void:
-	var turn := posmod(roundi(Vector2.UP.angle_to(Vector2(way.x, way.z)) / TAU * ARROW_TURNS), ARROW_TURNS)
-	var width := ARROW * PIXEL
-	_over.draw_texture_rect_region(PLAYER, Rect2(at - Vector2.ONE * width / 2.0, Vector2.ONE * width),
-			Rect2(turn * ARROW, 0, ARROW, ARROW), tint)
+## The letters go round with the map, but stay upright.
+func _draw_letters() -> void:
+	var extent := Vector2.ONE * PLATE * PIXEL
+	for i in LETTERS.length():
+		var at := size / 2.0 + Vector2.UP.rotated(_turn + TAU * i / LETTERS.length()) * (FRAME - PLATE) / 2.0 * PIXEL
+		_letters.draw_texture_rect_region(LETTERS_ART, Rect2(at - extent / 2.0, extent), Rect2(i * PLATE, 0, PLATE, PLATE))
 
 
 ## Where a flat mesh lies, in world meters.
