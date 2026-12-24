@@ -14,6 +14,14 @@ const NAMELESS := "A friend"
 const NAME_HEIGHT := 2.6
 
 var id := 0
+## The car they drive, or null.
+var car: Vehicle
+## True while they are watched through their own eyes. See FirstPerson.
+var first_person := false:
+	set(value):
+		first_person = value
+		model.first_person = value
+		_label.visible = not value
 ## What to call them in a message.
 var called := NAMELESS
 var model := PlayerModel.new()
@@ -129,7 +137,7 @@ func is_alive() -> bool:
 ## Shows a shot of theirs, from the barrel to where it went.
 func show_shot(to: Vector3, power: float, reach: float) -> void:
 	var from := global_position + Vector3.UP * Player.MUZZLE_HEIGHT
-	var muzzle := from.move_toward(to, reach)
+	var muzzle := model.muzzle() if first_person else from.move_toward(to, reach)
 	_flash.flash(muzzle, from.direction_to(to), power)
 	_trails[_next_trail].fly(muzzle, to, power)
 	_next_trail = (_next_trail + 1) % _trails.size()
