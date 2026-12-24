@@ -25,6 +25,8 @@ const EARLY := 0.8
 const SAVED_UP := 1.5
 ## See Player.WALL_MASK.
 const WALL_MASK := 0b1
+## See Player.BLOW_MASK.
+const BLOW_MASK := Player.BLOW_MASK
 
 var horde := Horde.new()
 var server: GameServer
@@ -174,7 +176,7 @@ func shot(guest: GameServer.Guest, sent: Dictionary) -> void:
 		return
 	guest.attack_time -= gun.fire_interval * EARLY
 	var here := guest.body.global_position
-	var zombie := _hit(guest, sent, Player.RANGE)
+	var zombie := _hit(guest, sent, Player.RANGE, WALL_MASK)
 	var in_head := zombie != null and _can_be_head(zombie, sent)
 	server.tell_others(guest, Wire.json(Wire.FromServer.SHOTS, {
 		"id": guest.id, "to": Wire.list(to), "power": gun.power, "reach": gun.muzzle_reach(), "hit": zombie != null, "head": in_head }))
@@ -197,7 +199,7 @@ func blow(guest: GameServer.Guest, sent: Dictionary) -> void:
 	var here := guest.body.global_position
 	var hits := []
 	for hit: Variant in sent.hits.slice(0, weapon.targets()):
-		var zombie := _hit(guest, hit, weapon.reach() + Zombie.RADIUS) if hit is Dictionary else null
+		var zombie := _hit(guest, hit, weapon.reach() + Zombie.RADIUS, BLOW_MASK) if hit is Dictionary else null
 		if zombie == null or hits.any(func(other: Dictionary) -> bool: return other.zombie == zombie):
 			continue
 		var at := Wire.place(hit.at)
@@ -221,7 +223,7 @@ func zombie_of(id: int) -> Zombie:
 
 
 ## The zombie a guest says they hit, if they can have. Else null.
-func _hit(guest: GameServer.Guest, sent: Dictionary, reach: float) -> Zombie:
+func _hit(guest: GameServer.Guest, sent: Dictionary, reach: float, mask: int) -> Zombie:
 	var at := Wire.place(sent.get("at"))
 	if not sent.get("zombie") is float or not at.is_finite():
 		return null
@@ -232,9 +234,13 @@ func _hit(guest: GameServer.Guest, sent: Dictionary, reach: float) -> Zombie:
 	var flat := Vector2(at.x - zombie.global_position.x, at.z - zombie.global_position.z)
 	if flat.length() > LATE or Vector2(at.x - from.x, at.z - from.z).length() > reach + GameServer.SLACK:
 		return null
+	var space := server.get_world_3d().direct_space_state
 	# As high as shots fly, since a crawler is hit lower down than that.
-	var query := PhysicsRayQueryParameters3D.create(from, Vector3(at.x, maxf(at.y, zombie.global_position.y + Player.MUZZLE_HEIGHT), at.z), WALL_MASK)
-	return zombie if server.get_world_3d().direct_space_state.intersect_ray(query).is_empty() else null
+	if space.intersect_ray(PhysicsRayQueryParameters3D.create(from, Vector3(at.x, maxf(at.y, zombie.global_position.y + Player.MUZZLE_HEIGHT), at.z), mask)).is_empty():
+		return zombie
+	# Or straight from the eyes, as a shot up or down through a window goes.
+	var eyes := guest.body.global_position + Vector3.UP * Player.EYE_HEIGHT
+	return zombie if space.intersect_ray(PhysicsRayQueryParameters3D.create(eyes, at, mask)).is_empty() else null
 
 
 ## Whether a hit can have been in the head, as the phone says. It was already checked that

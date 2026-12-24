@@ -217,6 +217,65 @@ func add_door_side(corners: PackedVector2Array, bottom: float, door_top: float, 
 		add_quad(low[3], low[2], low[1], low[0], Vector3.DOWN, uv, uv2)
 
 
+## A block like add_block() makes, with holes right through its two long sides: each
+## { "a", "b": the ends on its middle line, "bottom", "top" }, in order from the first
+## corner. Its ends are closed up to the heights in `closed`, or open where that is
+## `bottom`. Nothing lines the holes. Every corner is shared, so no specks show.
+func add_pierced(corners: PackedVector2Array, bottom: float, top: float, holes: Array, closed: Vector2, uv: Vector2, uv2: Vector2) -> void:
+	var along := (corners[1] - corners[0]).normalized()
+	var out := along.orthogonal()
+	var half := out * (corners[0] - corners[3]).dot(out) / 2.0
+	# Upright lines from one end to the other, each with the heights that need a corner.
+	var heights: Array[PackedFloat32Array] = []
+	for end: float in [closed.x, closed.y]:
+		heights.append(PackedFloat32Array([bottom, end, top]) if end > bottom and end < top else PackedFloat32Array([bottom, top]))
+	for i in holes.size():
+		for k in 2:
+			heights.insert(1 + i * 2 + k, PackedFloat32Array([bottom, holes[i].bottom, holes[i].top, top]))
+	for side: float in [1.0, -1.0]:
+		var line := PackedVector2Array([corners[0] if side > 0.0 else corners[3]])
+		for hole: Dictionary in holes:
+			line.append_array([hole.a + half * side, hole.b + half * side])
+		line.append(corners[1] if side > 0.0 else corners[2])
+		var normal := Vector3(out.x, 0, out.y) * side
+		for i in line.size() - 1:
+			var left := i if side > 0.0 else i + 1
+			var right := i + 1 if side > 0.0 else i
+			if i % 2 == 0:
+				_add_upright(line[left], heights[left], line[right], heights[right], normal, uv, uv2)
+			else:
+				var beside := heights[i]
+				_add_upright(line[left], beside.slice(0, 2), line[right], beside.slice(0, 2), normal, uv, uv2)
+				_add_upright(line[left], beside.slice(2), line[right], beside.slice(2), normal, uv, uv2)
+	for i in 2:
+		if closed[i] > bottom:
+			var p := corners[3 if i == 0 else 1]
+			var q := corners[0 if i == 0 else 2]
+			var ends := PackedFloat32Array([bottom, closed[i]])
+			_add_upright(p, ends, q, ends, Vector3(along.x, 0, along.y) * (i * 2 - 1), uv, uv2)
+	var flat := func(height: float) -> Array: return Array(corners).map(func(c: Vector2) -> Vector3: return Vector3(c.x, height, c.y))
+	var high: Array = flat.call(top)
+	add_quad(high[0], high[1], high[2], high[3], Vector3.UP, uv, uv2)
+	if bottom > 0.0:
+		var low: Array = flat.call(bottom)
+		add_quad(low[3], low[2], low[1], low[0], Vector3.DOWN, uv, uv2)
+
+
+## The piece of an upright face between two upright lines, using all the heights of both.
+func _add_upright(left: Vector2, lefts: PackedFloat32Array, right: Vector2, rights: PackedFloat32Array, normal: Vector3, uv: Vector2, uv2: Vector2) -> void:
+	var i := 0
+	var j := 0
+	while i < lefts.size() - 1 or j < rights.size() - 1:
+		var a := Vector3(left.x, lefts[i], left.y)
+		var b := Vector3(right.x, rights[j], right.y)
+		if i == lefts.size() - 1 or j < rights.size() - 1 and rights[j + 1] <= lefts[i + 1]:
+			j += 1
+			add_triangle(a, b, Vector3(right.x, rights[j], right.y), normal, uv, uv2)
+		else:
+			i += 1
+			add_triangle(a, b, Vector3(left.x, lefts[i], left.y), normal, uv, uv2)
+
+
 ## Adds everything another builder holds.
 func add_all(other: MeshBuilder) -> void:
 	vertices.append_array(other.vertices)

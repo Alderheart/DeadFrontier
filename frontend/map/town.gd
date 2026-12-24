@@ -68,7 +68,10 @@ const POOL_SHADER := preload("res://map/yards/pool.gdshader")
 const CAR_SHADER := preload("res://map/street/car.gdshader")
 const CARS := preload("res://map/street/cars.png")
 const WINDOWS_SHADER := preload("res://map/houses/windows.gdshader")
+const GLASS_SHADER := preload("res://map/houses/window_glass.gdshader")
 const WINDOWS := preload("res://map/houses/windows.png")
+## How near a building has to be for its furniture to be seen through its windows.
+const FURNISHED_TO := 28.0
 const FURNITURE_SHADER := preload("res://map/houses/furniture.gdshader")
 const FURNITURE := preload("res://map/houses/furniture.png")
 const ROAD_PAINT_SHADER := preload("res://map/ground/road_paint.gdshader")
@@ -105,6 +108,7 @@ var active_building := -1
 var active_level := 0
 var walls_material := ShaderMaterial.new()
 var windows_material := ShaderMaterial.new()
+var glass_material := ShaderMaterial.new()
 var floors_material := ShaderMaterial.new()
 var roofs_material := ShaderMaterial.new()
 var crown_material := ShaderMaterial.new()
@@ -140,6 +144,10 @@ var _fade: Tween
 var _reveal := 0.0
 var _hide_timer := 0.0
 var _level_fade: Tween
+## The furniture of buildings nearby, seen through their windows in first person:
+## building -> { "waits": the floors still to do, "drawn": [MeshInstance3D] }.
+var _nearby := {}
+var _nearby_timer := 0.0
 ## The furniture of the building the player is in, a mesh for each floor.
 var _furniture: Array[MeshInstance3D] = []
 ## The rugs under it, which have a picture of their own.
@@ -168,6 +176,8 @@ func _ready() -> void:
 	walls_material.shader = WALLS_SHADER
 	windows_material.shader = WINDOWS_SHADER
 	windows_material.set_shader_parameter("albedo_texture", WINDOWS)
+	glass_material.shader = GLASS_SHADER
+	glass_material.set_shader_parameter("albedo_texture", WINDOWS)
 	floors_material.shader = FLOOR_SHADER
 	floors_material.set_shader_parameter("pictures", FLOORS)
 	floors_material.set_shader_parameter("pictures_light", FLOORS)
@@ -232,7 +242,7 @@ func _ready() -> void:
 	road_paint.shader = ROAD_PAINT_SHADER
 	var curb := ShaderMaterial.new()
 	curb.shader = CURB_SHADER
-	_materials = { "walls": walls_material, "windows": windows_material, "darkness": darkness_material, "floors": floors_material, "roofs": roofs_material, "asphalt": asphalt, "paving": paving,
+	_materials = { "walls": walls_material, "windows": windows_material, "glass": glass_material, "darkness": darkness_material, "floors": floors_material, "roofs": roofs_material, "asphalt": asphalt, "paving": paving,
 			"land": land, "water": water, "trunk": trunk, "crown": crown_material, "sidewalk": sidewalk, "driveway": driveway,
 			"street_objects": street_objects_material, "cars": cars_material, "road_paint": road_paint, "curb": curb, "plants": plants, "yards": yards_material, "pools": pools }
 
@@ -570,6 +580,7 @@ func _physics_process(delta: float) -> void:
 	cars_material.set_shader_parameter("player_pos", player_drawn)
 	yards_material.set_shader_parameter("player_pos", player_drawn)
 
+	_furnish_nearby(delta)
 	_hide_timer -= delta
 	if _hide_timer <= 0.0:
 		_hide_timer = 0.1
@@ -853,7 +864,7 @@ func _change_level(level: int) -> void:
 
 func _set_level(level: int) -> void:
 	_shown_level = level
-	for material: ShaderMaterial in [walls_material, windows_material, floors_material, roofs_material, darkness_material]:
+	for material: ShaderMaterial in [walls_material, windows_material, glass_material, floors_material, roofs_material, darkness_material]:
 		material.set_shader_parameter("level", float(level))
 	_show_furniture()
 
@@ -867,6 +878,44 @@ func _add_furnishing(called: String, picture: Texture2D) -> MeshInstance3D:
 	drawn.material_override = material
 	add_child(drawn)
 	return drawn
+
+
+## Furnishes the buildings around the player, one floor at a time, nearest first, and
+## clears those left behind. Glass darkens before FURNISHED_TO (see window_glass.gdshader).
+func _furnish_nearby(delta: float) -> void:
+	_nearby_timer -= delta
+	if _nearby_timer <= 0.0:
+		_nearby_timer = 0.5
+		var spot := _spot_of(player)
+		var wanted := {}
+		for id in world.buildings_near(Rect2(spot, Vector2.ZERO).grow(FURNISHED_TO)) if first_person else PackedInt32Array():
+			var away := spot.distance_to(spot.clamp(world.bounds[id].position, world.bounds[id].end))
+			# Never plan one just for this: its chunk does that first.
+			if away < FURNISHED_TO and id != _shown_building and chunks.has(world.owners[id]) and world.plan_of(id) != null:
+				wanted[id] = away
+		for id: int in _nearby.keys():
+			if not wanted.has(id):
+				for drawn: MeshInstance3D in _nearby[id].drawn:
+					drawn.queue_free()
+				_nearby.erase(id)
+		for id: int in wanted:
+			if not _nearby.has(id):
+				_nearby[id] = { "waits": range(world.plan_of(id).levels.size()), "drawn": [] }
+			_nearby[id].away = wanted[id]
+	var next := -1
+	for id: int in _nearby:
+		if not _nearby[id].waits.is_empty() and (next < 0 or _nearby[id].away < _nearby[next].away):
+			next = id
+	if next < 0:
+		return
+	var level: int = _nearby[next].waits.pop_front()
+	var furniture := world.furniture_of(next)
+	for part: Array in [["Nearby", furniture.mesh_of(level), FURNITURE], ["NearbyRugs", furniture.rugs_of(level), Furniture.RUG_PICTURE]]:
+		if part[1]:
+			var drawn := _add_furnishing(part[0], part[2])
+			drawn.mesh = part[1]
+			drawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_nearby[next].drawn.append(drawn)
 
 
 ## Shows the furniture of the floor shown and those below it, which can be seen
@@ -887,14 +936,14 @@ func _show_furniture() -> void:
 
 func _set_level_open(amount: float) -> void:
 	_level_open = amount
-	for material: ShaderMaterial in [walls_material, windows_material, floors_material, roofs_material, darkness_material]:
+	for material: ShaderMaterial in [walls_material, windows_material, glass_material, floors_material, roofs_material, darkness_material]:
 		material.set_shader_parameter("level_open", amount)
 	_show_furniture()
 
 
 func _set_active(building: int) -> void:
 	_shown_building = building
-	for material: ShaderMaterial in [floors_material, walls_material, windows_material, roofs_material]:
+	for material: ShaderMaterial in [floors_material, walls_material, windows_material, glass_material, roofs_material]:
 		material.set_shader_parameter("active_building", -1.0 if first_person else float(building))
 	darkness_material.set_shader_parameter("active_building", float(building))
 	var furniture := world.furniture_of(building) if building >= 0 else null
@@ -906,7 +955,7 @@ func _set_active(building: int) -> void:
 
 func _set_open(amount: float) -> void:
 	_reveal = amount
-	for material: ShaderMaterial in [walls_material, windows_material, floors_material, roofs_material, darkness_material]:
+	for material: ShaderMaterial in [walls_material, windows_material, glass_material, floors_material, roofs_material, darkness_material]:
 		material.set_shader_parameter("reveal", amount)
 	_show_furniture()
 

@@ -2,7 +2,9 @@ shader_type spatial;
 render_mode cull_disabled;
 // Windows of every building. UV.x is their floor and UV.y their building's number,
 // and they come and go with the walls they are on, in the same dither pattern
-// (see building_walls.gdshader). UV2 is the place in the picture.
+// (see building_walls.gdshader). UV2 is the place in the picture, whose alpha is how much
+// of the view it takes. Black vertices belong to an open window, where only what is solid
+// is drawn here, and the panes by window_glass.gdshader.
 
 uniform sampler2D albedo_texture : source_color, filter_nearest;
 uniform float active_building = -1.0;
@@ -11,8 +13,10 @@ uniform float level_open = 1.0;
 uniform float reveal = 0.0;
 varying flat float fading;
 varying flat float above;
+varying flat float open;
 
 void vertex() {
+	open = 1.0 - COLOR.r;
 	bool here = abs(UV.y - active_building) < 0.5;
 	fading = here && UV.x > 0.5 && abs(UV.x - level) < 0.5 ? 1.0 : 0.0;
 	above = here && UV.x > level + 0.5 ? 1.0 : 0.0;
@@ -29,6 +33,10 @@ void fragment() {
 			discard;
 		}
 	}
-	ALBEDO = texture(albedo_texture, UV2).rgb;
+	vec4 colour = texture(albedo_texture, UV2);
+	if (open > 0.5 && colour.a < 0.95) {
+		discard;
+	}
+	ALBEDO = colour.rgb;
 	ROUGHNESS = 0.9;
 }

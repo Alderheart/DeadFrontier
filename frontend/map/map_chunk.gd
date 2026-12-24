@@ -10,9 +10,14 @@ const WALL_THICKNESS := 0.26
 const DOOR_TOP := 2.8
 ## Of a closed garage door, which is set back in its wall.
 const SHUT_DOOR_THICKNESS := 0.1
+const PANE_THICKNESS := 0.04
 const WALL_LAYER := 9 # world, plus house walls for zombie sight
 ## Water stops the player and zombies, but not bullets.
 const WATER_LAYER := 16
+## Windows stop people, and with the first of these also claws and blows, but not
+## bullets. Zombies cannot see through blinds.
+const PANE_LAYER := 0b1_0000_0000
+const BLINDS_LAYER := 0b10_0000_0000
 const AGENT_RADIUS := 0.66
 ## The navmesh is baked a little past the chunk's edges, then cut back to them,
 ## so neighbouring navmeshes meet edge to edge.
@@ -50,11 +55,14 @@ var bushes := PackedVector2Array()
 var _jobs: Array[Callable] = []
 var _walls := MeshBuilder.new()
 var _windows := MeshBuilder.new()
+var _glass := MeshBuilder.new()
 var _floors := MeshBuilder.new()
 var _roofs := MeshBuilder.new()
 var _ceilings := MeshBuilder.new()
 var _darkness := MeshBuilder.new()
 var _wall_body: StaticBody3D
+var _panes_body: StaticBody3D
+var _blinds_body: StaticBody3D
 var _rail_body: StaticBody3D
 var _furniture_body: StaticBody3D
 var _plants: PlantBed
@@ -217,8 +225,9 @@ func _add_building(world: WorldMap, id: int) -> void:
 ## leaves the rest for the next job.
 func _add_walls(world: WorldMap, id: int, level: int, from: int) -> void:
 	var walls := world.walls_on(id, level)
+	var windows := world.windows_on(id, level)
 	for wall in walls.slice(from, from + WALLS_AT_ONCE):
-		_add_wall(wall, id, level)
+		_add_wall(wall, id, level, windows if wall.has("miters") else [])
 	if from + WALLS_AT_ONCE < walls.size():
 		_jobs.push_front(_add_walls.bind(world, id, level, from + WALLS_AT_ONCE))
 
@@ -232,9 +241,9 @@ func _add_shell(world: WorldMap, id: int, level: int) -> void:
 					piece.get("first", false), piece.get("last", false))
 
 
-## One floor's windows. Only drawn: the walls behind them are whole.
+## One floor's windows. The holes for the open ones are left by _add_wall().
 func _add_windows(world: WorldMap, id: int, level: int) -> void:
-	Windows.draw(_windows, world.windows_on(id, level), id, level, world._place_seed(id))
+	Windows.draw(_windows, _glass, world.windows_on(id, level), id, level)
 
 
 func _add_roof(world: WorldMap, id: int) -> void:
@@ -281,6 +290,7 @@ func _add_furniture(world: WorldMap, id: int, level: int) -> void:
 func _finish_buildings(materials: Dictionary) -> void:
 	_add_mesh("Walls", _walls.commit(), materials.walls, true)
 	_add_mesh("Windows", _windows.commit(), materials.windows, false)
+	_add_mesh("Glass", _glass.commit(), materials.glass, false)
 	_add_mesh("Roofs", _roofs.commit(), materials.roofs, true)
 	_add_mesh("Floors", _floors.commit(), materials.floors, false)
 	_add_mesh("Darkness", _darkness.commit(), materials.darkness, false)
@@ -290,6 +300,7 @@ func _finish_buildings(materials: Dictionary) -> void:
 		ceilings.hide()
 	_walls = null
 	_windows = null
+	_glass = null
 	_roofs = null
 	_ceilings = null
 	_floors = null
@@ -307,7 +318,7 @@ func _add_body(body_name: String, layer: int) -> StaticBody3D:
 
 ## One wall of a building, drawn and solid. Its number and floor go in the UVs,
 ## for houses/building_walls.gdshader.
-func _add_wall(wall: Dictionary, id: int, level: int) -> void:
+func _add_wall(wall: Dictionary, id: int, level: int, windows: Array) -> void:
 	var base := level * HousePlan.FLOOR_HEIGHT
 	var foot := _wall_foot(level)
 	for piece in wall_pieces(wall):
@@ -323,6 +334,14 @@ func _add_wall(wall: Dictionary, id: int, level: int) -> void:
 		var corners := _drawn_corners(wall, piece)
 		var first: bool = piece.get("first", false)
 		var last: bool = piece.get("last", false)
+		var holes := Windows.holes_in(windows, p, q, level) if not piece.lintel else []
+		if not holes.is_empty():
+			var ends := Vector2(foot, foot)
+			if first != last:
+				ends[0 if last else 1] = base + DOOR_TOP
+			_walls.add_pierced(corners, bottom, top, holes, ends, Vector2(level, id), Vector2.ZERO)
+			_block_around(holes, p, q, bottom, top)
+			continue
 		if piece.lintel:
 			_walls.add_block(corners, bottom, top, Vector2(level, id), Vector2.ZERO, true, true)
 		elif first != last:
@@ -331,6 +350,31 @@ func _add_wall(wall: Dictionary, id: int, level: int) -> void:
 			_walls.add_block(corners, bottom, top, Vector2(level, id), Vector2.ZERO, wall.has("miters"), wall.has("miters"))
 		if not piece.lintel:
 			_add_blocker(_wall_body, p, q, bottom, top, WALL_THICKNESS)
+
+
+## Makes a wall with windows solid: whole below and above them, and in between only
+## beside them. What stops people there runs along all of it, as one piece.
+func _block_around(holes: Array, p: Vector2, q: Vector2, bottom: float, top: float) -> void:
+	var low: float = holes.map(func(hole: Dictionary) -> float: return hole.bottom).min()
+	var high: float = holes.map(func(hole: Dictionary) -> float: return hole.top).max()
+	_add_blocker(_wall_body, p, q, bottom, low, WALL_THICKNESS)
+	_add_blocker(_wall_body, p, q, high, top, WALL_THICKNESS)
+	var from := p
+	for hole: Dictionary in holes:
+		_add_blocker(_wall_body, from, hole.a, low, high, WALL_THICKNESS)
+		if hole.bottom > low:
+			_add_blocker(_wall_body, hole.a, hole.b, low, hole.bottom, WALL_THICKNESS)
+		if hole.top < high:
+			_add_blocker(_wall_body, hole.a, hole.b, hole.top, high, WALL_THICKNESS)
+		if hole.look == "blinds":
+			if _blinds_body == null:
+				_blinds_body = _add_body("Blinds", BLINDS_LAYER)
+			_add_blocker(_blinds_body, hole.a, hole.b, hole.bottom, hole.top, PANE_THICKNESS)
+		from = hole.b
+	_add_blocker(_wall_body, from, q, low, high, WALL_THICKNESS)
+	if _panes_body == null:
+		_panes_body = _add_body("Panes", WATER_LAYER | PANE_LAYER)
+	_add_blocker(_panes_body, p, q, low, high, WALL_THICKNESS)
 
 
 static func _add_blocker(body: StaticBody3D, p: Vector2, q: Vector2, bottom: float, top: float, thickness: float) -> void:
