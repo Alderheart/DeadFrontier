@@ -37,7 +37,7 @@ const LEFT := {
 		"index": [0, 48, 72, 32], "middle": [0, 53, 73, 32], "ring": [0, 56, 73, 32], "little": [0, 60, 72, 32]},
 	"rifle": {
 		"palm": Vector3(0, 0, 0), "at": Vector3(0, 0, 0),
-		"thumb": [Vector3(1, 96, 48), -10, 31],
+		"thumb": [Vector3(8, 89, 49), 15, 17],
 		"index": [0, 40, 50, 25], "middle": [0, 42, 50, 25], "ring": [0, 42, 50, 25], "little": [0, 42, 50, 25]},
 	"magazine": {
 		"palm": Vector3(0, 0, 0), "at": Vector3(0, 0, 0),
