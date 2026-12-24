@@ -101,6 +101,8 @@ func _process(delta: float) -> void:
 ## `seen` is a Player or an OtherPlayer.
 func _look_through_eyes(seen: Node3D, delta: float) -> void:
 	camera.transform = Transform3D.IDENTITY
+	var zoom: float = seen.zoom() if seen is Player else 1.0
+	camera.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(EYES_FOV / 2.0)) / zoom))
 	var body := seen.get_global_transform_interpolated()
 	# Nobody else says how far up they look.
 	var look: Vector2 = seen.look if seen is Player else Vector2(body.basis.get_euler().y, 0.0)

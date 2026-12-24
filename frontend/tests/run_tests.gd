@@ -20,7 +20,7 @@ func _run() -> void:
 	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight",
-			"test_first_person_hides_the_shoulders",
+			"test_first_person_hides_the_shoulders", "test_sights", "test_sights_by_touch",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
 			"test_pixel_size", "test_floors", "test_wall_finishes",
@@ -4905,6 +4905,155 @@ func test_first_person_hides_the_shoulders() -> void:
 			await physics_frame
 			await process_frame
 		check(ahead[0] < CameraRig.EYES_NEAR, "so does reloading a %s (speed %.0f, looking %.1f: %.2f m ahead)" % [turn[0], turn[1], turn[2], ahead[0]])
+	await see_first_person(game, false)
+	game.free()
+
+
+func test_sights() -> void:
+	var game := await new_game()
+	keep_one_zombie(game).set_physics_process(false)
+	var player: Player = game.player
+	var model := player.model
+	var camera := root.get_camera_3d()
+	player.global_position = Vector3.ZERO
+	await see_first_person(game)
+	player.touch_mode = false
+	var skeleton: Skeleton3D = model.get_node("Model/Skeleton3D")
+	# Where the two sights are on the screen, and how far ahead the shoulders are.
+	var off := [0.0]
+	var ahead := [-INF]
+	model._joints.modification_processed.connect(func() -> void:
+		if model.sights_shown() < 1.0 or not Sights.PLACES.has(model._weapon):
+			return
+		var into := camera.get_camera_transform().affine_inverse() * skeleton.get_global_transform_interpolated()
+		var place: Dictionary = Sights.PLACES[model._weapon]
+		for sight: Vector2 in [place.rear, place.front]:
+			var at: Vector3 = Basis(Vector3.RIGHT, -PI / 2.0) * (place.at + Vector3(0, sight.y, sight.x) * Sights.MM)
+			var seen := into * (skeleton.get_bone_global_pose(skeleton.find_bone("hand_R")) * at)
+			off[0] = maxf(off[0], rad_to_deg(seen.angle_to(Vector3.FORWARD)))
+		for side: String in ["R", "L"]:
+			ahead[0] = maxf(ahead[0], -(into * skeleton.get_bone_global_pose(skeleton.find_bone("upper_arm_" + side)).origin).z))
+	for id: String in PlayerModel.WEAPONS:
+		check(Sights.PLACES.has(id) == ResourceLoader.exists("res://guns/%s.tres" % id), "only guns have sights: %s" % id)
+	for id: String in Sights.PLACES:
+		player.items[0] = Belongings.new_item(load("res://guns/%s.tres" % id))
+		player.hold(0)
+		Input.action_press("aim")
+		await frames(30)
+		off[0] = 0.0
+		ahead[0] = -INF
+		for tilt: float in [0.0, 0.9, -0.9]:
+			player.look = Vector2(0.0, tilt)
+			await frames(10)
+			await process_frame
+		check(off[0] < 0.3, "%s: the sights are in the middle of the screen, looking up and down (%.2f degrees off)" % [id, off[0]])
+		Input.action_press("move_right")
+		for i in 20:
+			player.look.x += 0.05
+			await physics_frame
+			await process_frame
+		Input.action_release("move_right")
+		check(off[0] < 1.0, "%s: and while turning on the move (%.2f degrees off)" % [id, off[0]])
+		check(ahead[0] < CameraRig.EYES_NEAR, "%s: without a shoulder in view (%.2f m ahead)" % [id, ahead[0]])
+		player.look = Vector2.ZERO
+		player.global_position = Vector3.ZERO
+		Input.action_release("aim")
+		await frames(20)
+	check(player.sights == 0.0 and is_equal_approx(camera.fov, CameraRig.EYES_FOV), "letting go brings the gun down again")
+
+	# What it changes.
+	player.turn_head(Vector2(-0.1, 0.0))
+	var turned := player.look.x
+	Input.action_press("move_up")
+	Input.action_press("sprint")
+	await frames(20)
+	var ran := player.velocity.length()
+	check(player.sprinting, "the player sprints with the gun down")
+	Input.action_press("aim")
+	await frames(30)
+	check(not player.sprinting and is_equal_approx(player.velocity.length(), player.speed * Player.SIGHTS_SPEED) and ran > player.speed, "but walks slowly behind the sights")
+	Input.action_release("sprint")
+	Input.action_release("move_up")
+	check(camera.fov < CameraRig.EYES_FOV - 10.0, "things look nearer")
+	player.look = Vector2.ZERO
+	player.turn_head(Vector2(-0.1, 0.0))
+	check(is_equal_approx(player.look.x * player.gun.zoom(), turned), "and the head turns as much slower")
+	player.look = Vector2(0.0, 0.5)
+	player.gun.accuracy = 1.0
+	var way := Vector3.FORWARD.rotated(Vector3.RIGHT, 0.5)
+	var worst := [0.0]
+	player.fired.connect(func(_gun: Gun, to: Vector3, _zombie: Zombie, _in_head: bool) -> void:
+		worst[0] = maxf(worst[0], absf(asin((to - player.global_position - Vector3.UP * Player.EYE_HEIGHT).normalized().y) - asin(way.y))))
+	await frames(2)
+	seed(5)
+	for i in 200:
+		player.shoot()
+	var steady: float = worst[0]
+	player.sights = 0.0
+	worst[0] = 0.0
+	seed(5)
+	for i in 200:
+		player.shoot()
+	check(absf(steady / worst[0] - Player.SIGHTS_STRAY) < 0.05, "shots stray half as far (%.3f, %.3f)" % [steady, worst[0]])
+
+	# What brings the gun down.
+	player.sights = 1.0
+	player.ammo = 1
+	player.reload()
+	await frames(20)
+	check(player.is_reloading() and player.sights == 0.0, "a reload brings the gun down")
+	player._reload_left = 0.0
+	await frames(20)
+	check(player.sights == 1.0, "and up again after")
+	player.hold(1)
+	await frames(20)
+	check(player.sights == 0.0, "a hammer has no sights")
+	player.hold(0)
+	await frames(20)
+	player.take_damage(1000.0, "head")
+	await frames(60)
+	await process_frame
+	check(is_equal_approx(camera.fov, CameraRig.EYES_FOV), "the dead look down no sights")
+	Input.action_release("aim")
+	await see_first_person(game, false)
+	game.free()
+
+
+func test_sights_by_touch() -> void:
+	var game := await new_game()
+	keep_one_zombie(game).set_physics_process(false)
+	var player: Player = game.player
+	var button: AimButton = game.touch.aim_button
+	game.touch._set_touch_mode(true)
+	check(not button.visible, "the view from above has no button for the sights")
+	await see_first_person(game)
+	player.global_position = Vector3.ZERO
+	check(button.visible, "first person has one")
+	for other: Control in [game.touch.sprint_button, game.touch.reload_button, game.hud.hotbar, game.hud.gun_panel]:
+		check(not button.get_global_rect().intersects(other.get_global_rect()), "clear of %s" % other.name)
+	check(not button.get_global_rect().intersects(Rect2(game.touch.size + TouchControls.FIRE_AT, Vector2.ZERO).grow(TouchControls.FIRE_RADIUS)), "and of the fire button")
+	var middle := button.get_global_rect().get_center()
+	for on: bool in [true, false, true]:
+		touch(1, middle, true)
+		await frames(2)
+		touch(1, middle, false)
+		await frames(20)
+		check(player.sights == float(on) and not player.fire_held, "a tap brings the gun %s" % ("up" if on else "down"))
+	var sprint: Vector2 = game.touch.sprint_button.get_global_rect().get_center()
+	touch(1, sprint, true)
+	await frames(20)
+	check(player.sights == 0.0, "sprinting brings it down")
+	touch(1, sprint, false)
+	await frames(2)
+	check(not player.aim_on, "for good")
+	player.aim_on = true
+	game.hud.hotbar.select(1)
+	await frames(2)
+	touch(1, middle, true)
+	await frames(2)
+	touch(1, middle, false)
+	await frames(2)
+	check(not player.aim_on, "the button does nothing for a hammer")
 	await see_first_person(game, false)
 	game.free()
 

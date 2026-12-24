@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: The real sights are lined up, by code
+
+Aiming could have been a zoom with the crosshair left on, or a clip for each gun. The guns are modelled after real ones with sights that work, so the gun is moved until the line over its two sights is the middle of the screen. That is computed from where the sights are, so it is exact for every gun, looking up or down and while turning, and a new gun needs only two points. The arms then reach for it as they do in a swing.
+
+On a phone a tap turns it on and another off. A button to hold would have taken the thumb that looks around and fires.
+
 ## 2026-12-24: Windows are holes in the walls
 
 In first person a picture of a window looks like one, and Mark chose that sight and bullets go through both ways. So the wall is cut round each window that is not boarded up, with a frame as deep as the wall and a see-through pane. Which windows are open follows from the place alone, so the game server cuts the same holes.

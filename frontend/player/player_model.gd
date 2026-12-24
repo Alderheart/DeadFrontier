@@ -147,6 +147,9 @@ var _swing_before := -1.0
 ## How far a reload is, from 0 to 1, or below 0 when there is none. Drawn as the swing is.
 var _reload := -1.0
 var _reload_before := -1.0
+## How far the sights are up to the eye, from 0 to 1. Drawn as the swing is.
+var _sights := 0.0
+var _sights_before := 0.0
 ## The kind of gun that is or was last reloaded, and how far the arms are in it.
 var _reload_grip := "gun"
 var _reload_shown := 0.0
@@ -331,6 +334,7 @@ func muzzle() -> Vector3:
 func _process(delta: float) -> void:
 	if _dying >= 0.0:
 		_topple(delta)
+		_joints.sights = sights_shown()
 		return
 	# Smoothed in the world and then seen from the hips, so that turning swings the
 	# legs from one way of stepping to the next.
@@ -358,6 +362,7 @@ func _process(delta: float) -> void:
 	_show_reload(delta)
 	if _reload >= 0.0:
 		_racking = smoothstep(PlayerJoints.MAGAZINE_IN, PlayerJoints.MAGAZINE_IN + 0.1, _reload)
+	_show_sights()
 	raised = raised.lerp(RAISED_RELOADING[_reload_grip].lerp(RAISED_RACKING, _racking), _reload_shown)
 	_joints.raised_right = raised
 	_joints.raised_left = raised * maxf(with_left, _reload_shown)
@@ -398,6 +403,30 @@ func _show_reload(delta: float) -> void:
 	_joints.magazine_out = smoothstep(0.0, PlayerJoints.MAGAZINE_PASSES, point - PlayerJoints.MAGAZINE_TAKEN) \
 		* (1.0 - smoothstep(-PlayerJoints.MAGAZINE_PASSES, 0.0, point - PlayerJoints.MAGAZINE_IN))
 	_joints.magazine_held = PlayerJoints.MAGAZINE_HELD[_grip]
+
+
+## Shows the sights of the gun in hand this far up to the eye, from 0 to 1. Called each
+## physics step.
+func sights_at(point: float) -> void:
+	_sights_before = _sights
+	_sights = point
+
+
+## How far up they are in the frame being drawn. It eases in and out.
+func sights_shown() -> float:
+	if _dying >= 0.0:
+		return smoothstep(0.0, 1.0, _sights) * (1.0 - smoothstep(0.0, TOPPLE_START, _dying))
+	return smoothstep(0.0, 1.0, lerpf(_sights_before, _sights, Engine.get_physics_interpolation_fraction()))
+
+
+func _show_sights() -> void:
+	_joints.sights = sights_shown() if first_person and Sights.PLACES.has(_weapon) else 0.0
+	if _joints.sights > 0.0:
+		_joints.sighted = Sights.wrist(_weapon)
+		# Just as the camera is in this frame. The chest turns after it, and the sights
+		# would leave the middle of the screen.
+		var look: Vector2 = _player.look
+		_joints.look = Vector2(look.x - get_global_transform_interpolated().basis.get_euler().y, look.y)
 
 
 ## Closes the hands around what they hold.

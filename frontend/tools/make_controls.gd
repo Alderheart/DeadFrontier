@@ -373,6 +373,18 @@ func _init() -> void:
 	_outline(reload, [ICON, BRASS, COPPER])
 	_save("reload", reload)
 
+	# The sights of a gun as the eye lines them up: a post in a notch. Lit while in use.
+	for lit: bool in [false, true]:
+		var sights := _canvas(40)
+		_knob(sights)
+		var metal := YELLOW if lit else ICON
+		_paint(sights, metal, func(at: Vector2) -> bool:
+			var notch := absf(at.x) < 13.0 and at.y > -4.0 and at.y < 10.0 and not (absf(at.x) < 7.0 and at.y < 5.0)
+			return notch or (absf(at.x) < 3.0 and at.y > -4.0 and at.y < 5.0))
+		_paint(sights, RED, func(at: Vector2) -> bool: return Vector2(at.x, at.y + 9.0).length() < 3.2)
+		_outline(sights, [metal, RED])
+		_save("aim_on" if lit else "aim", sights)
+
 	for use: String in USES:
 		var plate := _canvas(40)
 		_knob(plate)
