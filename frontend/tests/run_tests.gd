@@ -23,7 +23,7 @@ func _run() -> void:
 			"test_first_person_hides_the_shoulders",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
-			"test_pixel_size", "test_floors", "test_wall_finishes",
+			"test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
@@ -5531,11 +5531,57 @@ func test_wall_finishes() -> void:
 			"the way out of a wall does not depend on which way round the outline goes")
 	var walls := MeshBuilder.new()
 	walls.add_box(square[0], square[1], 0.0, 3.0, 0.26, Vector2.ZERO, Vector2.ZERO)
-	WallFinishes.finish(walls, 0, Vector2.UP, { "kind": WallFinishes.Kind.BRICK, "color": Color.RED })
+	WallFinishes.finish(walls, 0, WorldMap.new(), -1, 0, square[0], square[1], Vector2.UP, { "kind": WallFinishes.Kind.BRICK, "color": Color.RED })
 	var right := true
 	for i in walls.vertices.size():
 		right = right and (walls.uv2s[i].y == WallFinishes.Kind.BRICK) == (walls.normals[i].z < -0.5)
 	check(right, "only the face to the outside is brick")
+
+
+func test_shared_walls() -> void:
+	print("Houses in a row share a wall, and neither shows on the other")
+	var world := await fixture_world()
+	# Four in a row, and one end of another row. Some have an upper floor or a flat roof.
+	var row := world.buildings_near(Rect2(-160, -360, 16, 160))
+	var chunk := MapChunk.new()
+	for id in row:
+		chunk._add_building(world, id)
+	while not chunk._jobs.is_empty():
+		(chunk._jobs.pop_front() as Callable).call()
+	var walls: MeshBuilder = chunk._walls
+	var shared := 0
+	for id in row:
+		for wall in world.walls_of(id):
+			var out := WallFinishes.way_out(wall.a, wall.b, world.buildings[id])
+			shared += int(not WallFinishes.covered_by_neighbours(world, id, 0, wall.a, wall.b, out).is_empty())
+	check(shared >= 4, "some of these %d buildings share walls (%d)" % [row.size(), shared])
+	# Faces that look different, in the same place and facing the same way, flicker.
+	var by_plane := {}
+	for i in range(0, walls.vertices.size(), 3):
+		var normal := walls.normals[i]
+		if absf(normal.y) < 0.5:
+			var key := Vector3i(roundi(normal.x * 50.0), roundi(normal.z * 50.0), roundi(normal.dot(walls.vertices[i]) * 200.0))
+			by_plane.get_or_add(key, []).append(i)
+	var flickers := 0.0
+	var where := []
+	for faces: Array in by_plane.values():
+		for i in faces.size():
+			for j in i:
+				var one: int = faces[i]
+				var two: int = faces[j]
+				if walls.colors[one] == walls.colors[two] and walls.uv2s[one].y == walls.uv2s[two].y:
+					continue
+				var along := walls.normals[one].cross(Vector3.UP)
+				var flat := func(k: int) -> PackedVector2Array:
+					return PackedVector2Array(Array(walls.vertices.slice(k, k + 3)).map(func(v: Vector3) -> Vector2: return Vector2(v.dot(along), v.y)))
+				for part in Geometry2D.intersect_polygons(flat.call(one), flat.call(two)):
+					var area := WorldMap._area(part)
+					flickers += area
+					if area > 0.05:
+						where.append([walls.vertices[one], walls.uvs[one], walls.uvs[two], snappedf(area, 0.01)])
+	chunk.free()
+	# Outlines with steps smaller than a wall is thick leave slivers.
+	check(flickers < 1.5, "no two faces lie in the same place (%.2f m2) %s" % [flickers, where.slice(0, 5)])
 
 
 func test_zombie_kinds() -> void:

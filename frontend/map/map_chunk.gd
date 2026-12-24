@@ -170,13 +170,15 @@ static func _drawn_corners(wall: Dictionary, piece: Dictionary) -> PackedVector2
 	var q: Vector2 = piece.b
 	# The same for every piece of a wall, so those around a doorway share their points.
 	var along: Vector2 = (wall.b - wall.a).normalized()
-	var side := along.orthogonal() * WALL_THICKNESS / 2.0
+	# Inner walls are a little thinner. Upstairs some lie along an outer one, and their
+	# face would flicker through the outside of it.
+	var side := along.orthogonal() * (WALL_THICKNESS / 2.0 - (0.0 if wall.has("miters") else 0.01))
 	var corners := PackedVector2Array([p + side, q + side, q - side, p - side])
 	if not wall.has("miters") and not piece.lintel:
-		# An inner wall reaches the outer face of the wall it ends at. A hair less,
-		# or its end shows through there as specks. Never beside a doorway, where it
-		# would leave a slot next to the piece above the door.
-		var back := along * 0.01
+		# An inner wall is told to reach the outer face of the wall it ends at. It stops in
+		# the middle, or its end shows through there, or in the house next door. Never
+		# beside a doorway, where it would leave a slot next to the piece above the door.
+		var back := along * WALL_THICKNESS / 2.0
 		if piece.get("first", false):
 			corners[0] += back
 			corners[3] += back
@@ -236,27 +238,36 @@ func _add_walls(world: WorldMap, id: int, level: int, from: int) -> void:
 	var walls := world.walls_on(id, level)
 	var windows := world.windows_on(id, level)
 	var outside := WallFinishes.outside_of(world, id)
+	var outline := _outline_on(world, id, level)
 	_walls.color = WallFinishes.paint_of(world._place_seed(id))
 	for wall in walls.slice(from, from + WALLS_AT_ONCE):
 		var start := _walls.vertices.size()
 		_add_wall(wall, id, level, windows if wall.has("miters") else [])
 		if wall.has("miters"): # an outer one
-			WallFinishes.finish(_walls, start, WallFinishes.way_out(wall.a, wall.b, world.buildings[id]), outside)
+			var out := WallFinishes.way_out(wall.a, wall.b, outline)
+			WallFinishes.finish(_walls, start, world, id, level, wall.a, wall.b, out, outside)
 	if from + WALLS_AT_ONCE < walls.size():
 		_jobs.push_front(_add_walls.bind(world, id, level, from + WALLS_AT_ONCE))
+
+
+## The outline of one floor of a building. Upper floors can be smaller.
+static func _outline_on(world: WorldMap, id: int, level: int) -> PackedVector2Array:
+	return world.plan_of(id).upper_outline if level > 0 and world.has_rooms_on(id, level) else world.buildings[id]
 
 
 ## The outside of a floor nobody can get to. Only drawn: there is nothing up
 ## there to stop.
 func _add_shell(world: WorldMap, id: int, level: int) -> void:
 	var outside := WallFinishes.outside_of(world, id)
+	var outline := _outline_on(world, id, level)
 	_walls.color = WallFinishes.paint_of(world._place_seed(id))
 	for wall in world.shell_on(id, level):
 		var start := _walls.vertices.size()
 		for piece in wall_pieces(wall):
 			_walls.add_block(_drawn_corners(wall, piece), _wall_foot(level), level * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT, Vector2(level, id), Vector2.ZERO,
 					piece.get("first", false), piece.get("last", false))
-		WallFinishes.finish(_walls, start, WallFinishes.way_out(wall.a, wall.b, world.buildings[id]), outside)
+		var out := WallFinishes.way_out(wall.a, wall.b, outline)
+		WallFinishes.finish(_walls, start, world, id, level, wall.a, wall.b, out, outside)
 
 
 ## One floor's windows. The holes for the open ones are left by _add_wall().

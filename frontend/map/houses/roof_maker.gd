@@ -21,6 +21,8 @@ const OVERHANG := 0.28
 const EDGE := 0.17
 ## The low wall round a flat roof.
 const PARAPET := 0.35
+## The color of the top of that wall.
+const COPING := Color("9f9b92")
 ## How steep roofs are: meters up for each meter in.
 const PITCH := Vector2(0.42, 0.62)
 const CHURCH_PITCH := 0.85
@@ -712,7 +714,11 @@ func _add_gable_piece(one: Vector2, two: Vector2, foot: Vector2, peak: Vector2, 
 			var way := Vector3(facing.x, 0.0, facing.y)
 			if (corners[1] - corners[0]).cross(corners[2] - corners[0]).dot(way) > 0.0:
 				corners.reverse()
+			var start := _walls.vertices.size()
 			_walls.add_quad(corners[0], corners[1], corners[2], corners[3], way, _uv, Vector2(0.0, _finish.kind))
+			# It stands above the outer face of the wall, half a wall outside its middle.
+			var middle := -facing * MapChunk.WALL_THICKNESS / 2.0
+			WallFinishes.finish(_walls, start, _world, _id, int(_uv.x), _to_world * part[0] + middle, _to_world * part[-1] + middle, facing, _finish)
 
 
 ## A flat roof with a low wall round it.
@@ -734,4 +740,41 @@ func _draw_flat(top: Dictionary) -> void:
 		var a := outline[i - 1]
 		var b := outline[i]
 		if a.distance_to(b) > 0.001:
-			_walls.add_block([a + one, b + two, b - two, a - one], _base - 0.1, _base + PARAPET, _uv, Vector2(0.0, _finish.kind), true, true)
+			_draw_parapet(a, b, one, two)
+
+
+## The low wall round a flat roof, along one side of it. `one` and `two` go from its ends
+## to its corners. Left out where a taller house stands against it.
+func _draw_parapet(a: Vector2, b: Vector2, one: Vector2, two: Vector2) -> void:
+	var level := int(_uv.x)
+	var out := WallFinishes.way_out(a, b, _world.buildings[_id])
+	var along := (b - a).normalized()
+	var side := along.orthogonal() * MapChunk.WALL_THICKNESS / 2.0
+	var length := a.distance_to(b)
+	# Measured from b if that is the end it starts from.
+	var backwards := along.dot(Vector2(-out.y, out.x)) < 0.0
+	for gap in WallFinishes.gaps_between(WallFinishes.covered_by_neighbours(_world, _id, level, a, b, out)):
+		var ends := Vector2(-gap.y, -gap.x) if backwards else gap
+		var from := maxf(ends.x, 0.0)
+		var to := minf(ends.y, length)
+		if to - from < 0.01:
+			continue
+		var corners := PackedVector2Array([a + along * from + side, a + along * to + side, a + along * to - side, a + along * from - side])
+		if from == 0.0:
+			corners[0] = a + one
+			corners[3] = a - one
+		if to == length:
+			corners[1] = b + two
+			corners[2] = b - two
+		var start := _walls.vertices.size()
+		_walls.add_block(corners, _base - 0.1, _base + PARAPET, _uv, Vector2(0.0, _finish.kind), true, true)
+		for j in range(start, _walls.vertices.size()):
+			var normal := _walls.normals[j]
+			if normal.y > 0.5:
+				# The same stone on top everywhere, since two houses in a row share one such wall.
+				_walls.colors[j] = COPING
+				_walls.uv2s[j].y = WallFinishes.Kind.STUCCO
+			elif normal.dot(Vector3(out.x, 0.0, out.y)) < -0.5:
+				# Not down into the room below, over the paint there.
+				_walls.vertices[j].y = maxf(_walls.vertices[j].y, _base)
+		WallFinishes.finish(_walls, start, _world, _id, level, a, b, out, _finish, true)
