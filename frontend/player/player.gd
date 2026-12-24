@@ -585,6 +585,7 @@ func shoot() -> void:
 	_trails[_next_trail].fly(muzzle, to, gun.power)
 	_next_trail = (_next_trail + 1) % TRAIL_COUNT
 	_make_noise(gun.hearing_range)
+	model.fired(gun.power)
 	fired.emit(gun, to, zombie, in_head.is_finite())
 
 

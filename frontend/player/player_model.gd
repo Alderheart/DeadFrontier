@@ -71,13 +71,13 @@ const BARREL_DOWN := 0.02
 ## How far the arms move in first person, or what is in hand would be below the screen
 ## or behind the hotbar. The left arm stays down unless it holds the gun too.
 const RAISED := {
-	"gun": Vector3(0.09, 0.15, -0.02), "rifle": Vector3(0.05, 0.08, -0.02),
+	"gun": Vector3(0.08, 0.141, -0.012), "rifle": Vector3(0.046, 0.08, -0.02),
 	"melee": Vector3(0.02, 0.33, -0.2), "empty": Vector3.ZERO,
 }
 ## The same while a magazine is changed, which has to be seen, and then while the left arm
 ## reaches over the gun, which would fill the screen as high as that.
-const RAISED_RELOADING := {"gun": Vector3(-0.03, 0.17, -0.07), "rifle": Vector3(0.0, 0.17, -0.07)}
-const RAISED_RACKING := Vector3(0.05, 0.08, -0.03)
+const RAISED_RELOADING := {"gun": Vector3(0.006, 0.155, -0.04), "rifle": Vector3(0.01, 0.145, -0.045)}
+const RAISED_RACKING := Vector3(0.036, 0.112, -0.048)
 ## How far a reload is when the left hand lets go of the top of the gun.
 const RACKED := 0.89
 ## How much narrower the streak of a swing is in first person.
@@ -134,6 +134,10 @@ var first_person := false:
 ## How far up the player looks then, in radians.
 var pitch := 0.0
 var _aim := 0.0
+var _draw := 0.0
+var _impulse := 0.0
+var _since_shot := 0.0
+var _carried_velocity := Vector3.ZERO
 ## What the arms are doing: "gun", "rifle", "melee" or "empty", and how far each of
 ## the others is blended in over the first.
 var _grip := "gun"
@@ -360,6 +364,8 @@ func _process(delta: float) -> void:
 			_tree.set("parameters/arms_%s/blend_position" % grip, way.length() + running)
 		raised = raised.lerp(RAISED[grip], _grips[grip])
 		with_left = lerpf(with_left, float(grip == "rifle"), _grips[grip])
+	# Keep the low carry just in sight as the grip comes back to the chest.
+	raised.y += lerpf(0.065, 0.093, _grips.rifle) * running * (1.0 - _aim) * with_left
 	_show_reload(delta)
 	if _reload >= 0.0:
 		_racking = smoothstep(PlayerJoints.MAGAZINE_IN, PlayerJoints.MAGAZINE_IN + 0.1, _reload)
@@ -369,10 +375,59 @@ func _process(delta: float) -> void:
 	_joints.raised_left = raised * maxf(with_left, _reload_shown)
 	# A gun carried at the chest drifts about slowly, out of step with the legs.
 	_joints.drift = running * (1.0 - _aim) * float(_grip in ["gun", "rifle"])
+	_carry(delta)
 	_show_stagger(delta)
 	_show_swing()
 	_show_fingers(delta)
 	_tree.set("parameters/pace/scale", maxf(speed / lerpf(WALK_LENGTH, RUN_LENGTH, running), 0.5))
+
+
+## Recoil is cosmetic. A braced stock absorbs more of the impulse than a pistol.
+func fired(power: float) -> void:
+	if first_person and _grip in ["gun", "rifle"]:
+		_draw = 0.0
+		_since_shot = 0.0
+		_impulse = clampf(0.052 + power * 0.024, 0.06, 0.18) * (0.42 if _grip == "rifle" else 1.0)
+
+
+## Let the arms lag acceleration and settle on a stop. At the sights, remove
+## travel completely. A shot still drives the wrists back, then lifts the muzzle.
+func _carry(delta: float) -> void:
+	var rifle := _grip == "rifle"
+	var rate := 7.0 if rifle else 10.0
+	_carried_velocity = _carried_velocity.lerp(_moving, 1.0 - exp(-rate * delta))
+	_joints.carry = Vector3.ZERO
+	_joints.kick = 0.0
+	_joints.cant = 0.0
+	if not first_person or not (rifle or _grip == "gun"):
+		_impulse = 0.0
+		_draw = 0.0
+		return
+	var lag := (_carried_velocity - _moving).rotated(Vector3.UP, -_chest).limit_length(3.0)
+	var loose := (1.0 - _joints.sights) * (1.0 - _reload_shown)
+	_joints.carry = Vector3(lag.x, -lag.length() * 0.65, lag.z) * 0.006 * loose
+	_joints.cant = -lag.x * 0.019 * loose
+	# Bring a newly equipped gun up from below the frame while the hands
+	# change grips. The stock takes a little longer to find the shoulder.
+	if _draw > 0.0:
+		var away := smoothstep(0.18, 1.0, _draw) * loose
+		var settle := sin(PI * clampf(_draw / 0.34, 0.0, 1.0)) * loose
+		_joints.carry += Vector3(0.04, -0.27, 0.04) * away
+		_joints.kick = -0.36 * away + 0.018 * settle
+		_joints.cant -= 0.22 * away
+		_draw = maxf(0.0, _draw - delta / (0.32 if rifle else 0.26))
+	if _impulse > 0.0:
+		_since_shot += delta
+		var t := _since_shot
+		# A damped arc passes just below neutral before the grip settles.
+		var lift := 2.3 * exp(-16.5 * t) * sin(24.0 * t)
+		var back := t * 34.0 * exp(1.0 - t * 34.0)
+		var strength := _impulse * (1.0 - 0.42 * _joints.sights)
+		_joints.kick = strength * lift
+		_joints.cant -= strength * lift * 0.22
+		_joints.carry += Vector3(0.024 * lift, 0.070 * lift, 0.26 * back) * strength
+		if t >= 0.4:
+			_impulse = 0.0
 
 
 ## Shows a swing at this point: 0 to 1 winding up, to 2 striking, to 3 recovering,
@@ -435,7 +490,13 @@ func _show_fingers(delta: float) -> void:
 	var right := _grip
 	var left: String = _grip if _grip in ["gun", "rifle"] else "empty"
 	if _reload >= 0.0:
-		left = "magazine" if _reload < PlayerJoints.MAGAZINE_IN + 0.04 else ("rack" if _reload < RACKED else left)
+		# Let go before closing around the magazine or reaching over the slide.
+		if _reload < 0.08 or (_reload > PlayerJoints.MAGAZINE_IN and _reload < 0.765):
+			left = "empty"
+		elif _reload <= PlayerJoints.MAGAZINE_IN:
+			left = "magazine"
+		elif _reload < RACKED:
+			left = "rack"
 	_fingers.close(right, left, delta)
 
 
@@ -504,7 +565,11 @@ static func weapon_of(item: Item) -> String:
 func hold_kind(kind: String, weapon := "") -> void:
 	# A knife is held as the hammer is.
 	_grip = "melee" if kind == "knife" else kind
-	_weapon = weapon if WEAPONS.has(weapon) else STAND_INS.get(kind, "")
+	var next: String = weapon if WEAPONS.has(weapon) else STAND_INS.get(kind, "")
+	if next != _weapon:
+		_draw = float(first_person and Sights.PLACES.has(next))
+		_impulse = 0.0
+	_weapon = next
 	for id: String in WEAPONS:
 		_mesh(WEAPONS[id]).visible = id == _weapon
 	if TIPS.has(kind):
@@ -598,6 +663,9 @@ func die(turn: float, slope: float) -> void:
 	_fall_turn = turn
 	_joints.standing = false
 	_joints.drift = 0.0
+	_joints.carry = Vector3.ZERO
+	_joints.kick = 0.0
+	_joints.cant = 0.0
 	_fall_slope = slope
 	# From here on it is moved every drawn frame, so physics must not smooth it again.
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
