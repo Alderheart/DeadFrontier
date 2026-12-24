@@ -20,7 +20,7 @@ func _run() -> void:
 	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_sneaking", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_escape_menu", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
-			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_holds_steady", "test_sights", "test_sights_by_touch",
+			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_holds_steady", "test_sights", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
 			"test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
@@ -45,11 +45,19 @@ func new_game(seed_value := 7, world: WorldMap = null) -> Node3D:
 	game.world = world
 	root.add_child(game)
 	game.player.mouse_aim = false
-	game.player.gun.accuracy = 10.0 # so that no test hangs on a lucky shot
+	make_exact(game.player.gun) # so that no test hangs on a lucky shot
 	if not game.started:
 		await game.map_ready
 	await frames(3)
 	return game
+
+
+## Makes a gun's shots go right where they are aimed, one after another.
+func make_exact(gun: Gun) -> void:
+	gun.standing_accuracy = 10.0
+	gun.moving_accuracy = 10.0
+	gun.vertical_recoil = 0.0
+	gun.horizontal_recoil = 0.0
 
 
 ## The map test tile is OpenStreetMap data, (c) OpenStreetMap contributors (ODbL).
@@ -4158,7 +4166,7 @@ func test_lost_limbs() -> void:
 		zombie.free()
 		await frames(3)
 	check(absf(float(times[1]) / times[0] - 2.0) < 0.1, "without arms a swing takes twice as long (%d and %d frames)" % [times[0], times[1]])
-	check(is_equal_approx(rad_to_deg(gun.max_stray(player.body.keeps("accuracy"))), (10.0 - gun.accuracy / 2.0) * Gun.STRAY_PER_POINT) and gun.max_stray() == steady, "and the gun is half as accurate, but not for good")
+	check(is_equal_approx(rad_to_deg(gun.max_stray(player.body.keeps("accuracy"))), (10.0 - gun.standing_accuracy / 2.0) * Gun.STRAY_PER_POINT) and gun.max_stray() == steady, "and the gun is half as accurate, but not for good")
 	game.free()
 
 
@@ -4619,15 +4627,15 @@ func test_gun_stats() -> void:
 	served.loaded.connect(player.refresh_gun)
 	served.read("<html>Bad gateway</html>")
 	check(player.gun.damage == 9.0 and player.ammo == 7, "a broken answer changes nothing")
-	served.read('{"guns": [{"id": "bobcat", "name": "Test gun", "type": "rifle", "damage": 40, "magazine_size": 20, "power": 6, "accuracy": 8, "ammo_type": ".308", "fire_interval": 0.1, "reload_time": 2.5, "hearing_range": 40}]}')
+	served.read('{"guns": [{"id": "bobcat", "name": "Test gun", "type": "rifle", "damage": 40, "magazine_size": 20, "power": 6, "standing_accuracy": 8, "moving_accuracy": 3, "vertical_recoil": 4, "horizontal_recoil": 2, "ammo_type": ".308", "fire_interval": 0.1, "reload_time": 2.5, "hearing_range": 40}]}')
 	await process_frame
 	await process_frame # the first one comes before the panel redraws
 	var gun := player.gun
-	check(gun.name == "Test gun" and gun.type == "rifle" and gun.damage == 40.0 and gun.power == 6.0 and gun.accuracy == 8.0 and gun.ammo_type == ".308" and gun.fire_interval == 0.1 and gun.reload_time == 2.5 and gun.hearing_range == 40.0, "the backend's stats are used")
+	check(gun.name == "Test gun" and gun.type == "rifle" and gun.damage == 40.0 and gun.power == 6.0 and gun.standing_accuracy == 8.0 and gun.moving_accuracy == 3.0 and gun.vertical_recoil == 4.0 and gun.horizontal_recoil == 2.0 and gun.ammo_type == ".308" and gun.fire_interval == 0.1 and gun.reload_time == 2.5 and gun.hearing_range == 40.0, "the backend's stats are used")
 	check(game.hud.gun_panel.ammo.text == "20 / 20", "a full magazine stays full at its new size")
 	player.ammo = 15
-	served.read('{"guns": [{"id": "bobcat", "damage": -5, "magazine_size": 10, "power": 99, "accuracy": -3, "reload_time": 0}]}')
-	check(player.ammo == 10 and gun.damage == 40.0 and gun.power == 10.0 and gun.accuracy == 1.0 and gun.reload_time == 2.5, "a smaller magazine holds less, and senseless numbers are not used")
+	served.read('{"guns": [{"id": "bobcat", "damage": -5, "magazine_size": 10, "power": 99, "standing_accuracy": -3, "vertical_recoil": -1, "reload_time": 0}]}')
+	check(player.ammo == 10 and gun.damage == 40.0 and gun.power == 10.0 and gun.standing_accuracy == 1.0 and gun.moving_accuracy == 3.0 and gun.vertical_recoil == 0.0 and gun.reload_time == 2.5, "a smaller magazine holds less, and senseless numbers are not used")
 	game.free()
 	game = await new_game()
 	check(game.player.gun.magazine_size == 10 and game.player.ammo == 10, "the next run starts with them")
@@ -4652,7 +4660,7 @@ func test_accuracy() -> void:
 		await frames(2)
 		player.aim_at(zombie.global_position)
 		for accuracy: float in [10.0, 6.0, 1.0]:
-			player.gun.accuracy = accuracy
+			player.gun.standing_accuracy = accuracy
 			zombie.health = 1.0e6
 			landed[0] = 0
 			for i in 200:
@@ -4686,7 +4694,7 @@ func test_headshots() -> void:
 			zombie.set_physics_process(false)
 			await frames(3)
 			player.aim_at(zombie.global_position)
-			player.gun.accuracy = 6.0
+			player.gun.standing_accuracy = 6.0
 			zombie.health = 1.0e6
 			heads[0] = 0
 			var landed := 0
@@ -4697,7 +4705,7 @@ func test_headshots() -> void:
 				before = zombie.health
 			shares[[Zombie.Kind.keys()[kind], far]] = heads[0]
 			check(is_equal_approx(1.0e6 - zombie.health, player.gun.damage * (landed + heads[0] * 0.5)), "headshots do half as much again")
-			player.gun.accuracy = 10.0
+			make_exact(player.gun)
 			heads[0] = 0
 			player.shoot()
 			check(heads[0] == 0, "a shot that does not stray hits the chest")
@@ -5202,9 +5210,9 @@ func test_first_person_grip() -> void:
 		var looking := player.look
 		player.shoot()
 		await frames(3)
-		check(barrel[0].y > before.y + 0.01 and player.look == looking, "%s lifts off the sights without pulling the camera" % id)
-		await frames(28)
-		check(before.angle_to(barrel[0]) < 0.001, "%s settles back on target" % id)
+		check(barrel[0].y > before.y + 0.01 and player.look.y > looking.y, "%s lifts off the sights, and the aim with it" % id)
+		await frames(90)
+		check(player.look.is_equal_approx(looking) and before.angle_to(barrel[0]) < 0.001, "%s settles back on target" % id)
 		Input.action_release("aim")
 		await frames(20)
 	await see_first_person(game, false)
@@ -5354,7 +5362,7 @@ func test_sights() -> void:
 	player.turn_head(Vector2(-0.1, 0.0))
 	check(is_equal_approx(player.look.x * player.gun.zoom(), turned), "and the head turns as much slower")
 	player.look = Vector2(0.0, 0.5)
-	player.gun.accuracy = 1.0
+	player.gun.standing_accuracy = 1.0
 	var way := Vector3.FORWARD.rotated(Vector3.RIGHT, 0.5)
 	var worst := [0.0]
 	player.fired.connect(func(_gun: Gun, to: Vector3, _zombie: Zombie, _in_head: bool) -> void:
@@ -5429,6 +5437,138 @@ func test_sights_by_touch() -> void:
 	touch(1, middle, false)
 	await frames(2)
 	check(not player.aim_on, "the button does nothing for a hammer")
+	await see_first_person(game, false)
+	game.free()
+
+
+func test_unsteady_aim() -> void:
+	var game := await new_game()
+	keep_one_zombie(game).set_physics_process(false)
+	var player: Player = game.player
+	for id: String in Sights.PLACES:
+		var each: Gun = load("res://guns/%s.tres" % id)
+		check(each.max_stray(1.0, 1.0) > each.max_stray() * 1.7, "%s is a lot less accurate on the move" % id)
+	player.gun.standing_accuracy = 8.0
+	player.gun.moving_accuracy = 2.0
+	await see_first_person(game)
+	player.global_position = Vector3.ZERO
+	await frames(30)
+	var still := player.gun.max_stray()
+	var moving := player.gun.max_stray(1.0, 1.0)
+	check(is_equal_approx(moving, still * 4.0) and is_equal_approx(player.max_stray(), still), "standing still, shots stray little")
+	Input.action_press("move_up")
+	await frames(6)
+	check(player.max_stray() > lerpf(still, moving, 0.2) and player.max_stray() < moving, "setting off does not spoil the aim at once")
+	await frames(24)
+	check(player.max_stray() > lerpf(still, moving, 0.98), "but within half a second")
+	Input.action_press("sprint")
+	await frames(20)
+	check(player.sprinting and player.max_stray() <= moving, "sprinting makes it no worse than walking")
+	Input.action_release("sprint")
+	Input.action_release("move_up")
+	await frames(6)
+	check(player.max_stray() < lerpf(still, moving, 0.8) and player.max_stray() > still, "stopping steadies it")
+	await frames(35)
+	check(player.max_stray() < lerpf(still, moving, 0.03), "just as soon")
+
+	# No shot leaves the circle, however far up the player looks.
+	var landed := [Vector3.ZERO]
+	player.fired.connect(func(_gun: Gun, to: Vector3, _zombie: Zombie, _in_head: bool) -> void: landed[0] = to)
+	player.set_physics_process(false)
+	for tilt: float in [0.0, 1.2]:
+		player.unsteady = 1.0
+		player.look = Vector2(0.0, tilt)
+		var eyes := player.global_position + Vector3.UP * Player.EYE_HEIGHT
+		var way := Vector3.FORWARD.rotated(Vector3.RIGHT, tilt)
+		var most := Vector2.ZERO
+		var worst := 0.0
+		seed(3)
+		for i in 300:
+			player.shoot()
+			var off: Vector3 = eyes.direction_to(landed[0])
+			worst = maxf(worst, off.angle_to(way))
+			most = most.max(Vector2(absf(off.x), absf(off.dot(way.cross(Vector3.RIGHT)))))
+		check(worst <= moving + 0.001 and worst > moving * 0.9, "at a tilt of %.1f, shots fill the circle and stay in it (%.3f of %.3f)" % [tilt, worst, moving])
+		check(most.x > moving * 0.8 and most.y > moving * 0.8, "as far across as up (%s)" % most)
+	await see_first_person(game, false)
+	game.free()
+
+
+func test_recoil() -> void:
+	var game := await new_game()
+	keep_one_zombie(game).set_physics_process(false)
+	var player: Player = game.player
+	await see_first_person(game)
+	player.global_position = Vector3.ZERO
+	player.look = Vector2.ZERO
+	player.gun.vertical_recoil = 4.0
+	player.shoot()
+	var top := 0.0
+	for i in 10:
+		await process_frame
+		top = maxf(top, player.look.y)
+	check(absf(rad_to_deg(top) - 4.0) < 0.05 and player.look.x == 0.0, "a shot makes the aim jump up (%.2f degrees)" % rad_to_deg(top))
+	await frames(120)
+	check(player.look == Vector2.ZERO, "and it settles back")
+
+	player.gun.vertical_recoil = 0.0
+	player.gun.horizontal_recoil = 3.0
+	seed(4)
+	var sides := Vector2.ZERO
+	for i in 40:
+		player.shoot()
+		for j in 6:
+			await process_frame
+			sides = Vector2(minf(sides.x, player.look.x), maxf(sides.y, player.look.x))
+		player.look = Vector2.ZERO
+		player._thrown_off = Vector2.ZERO
+	check(sides.x < -0.03 and sides.y > 0.03 and sides.x > -deg_to_rad(3.0) - 0.001 and sides.y < deg_to_rad(3.0) + 0.001, "or to either side (%s)" % sides)
+
+	player.gun.vertical_recoil = 4.0
+	player.gun.horizontal_recoil = 0.0
+	player.shoot()
+	await frames(4)
+	player.turn_head(Vector2(0.0, player.look.y)) # down, to where it was
+	check(absf(player.look.y) < 0.001, "the player can pull it down")
+	await frames(60)
+	check(absf(player.look.y) < 0.01, "and it does not settle below that")
+
+	player.look = Vector2.ZERO
+	player._thrown_off = Vector2.ZERO
+	var single := deg_to_rad(4.0)
+	for i in 6:
+		player.shoot()
+		await frames(13)
+	check(player.look.y > single * 0.4, "firing fast leaves the aim high")
+	await see_first_person(game, false)
+	game.free()
+
+
+func test_crosshair() -> void:
+	var game := await new_game()
+	keep_one_zombie(game).set_physics_process(false)
+	var player: Player = game.player
+	var eyes: FirstPerson = game.first_person
+	player.gun.standing_accuracy = 6.0
+	player.gun.moving_accuracy = 1.0
+	await see_first_person(game)
+	player.global_position = Vector3.ZERO
+	player.look = Vector2.ZERO
+	await frames(10)
+	await process_frame
+	var camera := root.get_camera_3d()
+	var at := camera.unproject_position(camera.global_position + Vector3.FORWARD.rotated(Vector3.UP, player.max_stray()) * 10.0)
+	var drawn := eyes._circle
+	check(absf(absf(at.x - root.get_visible_rect().size.x / 2.0) - drawn) < 0.5, "the crosshair is as wide as shots can stray (%.1f)" % drawn)
+	player.unsteady = 1.0
+	player.set_physics_process(false)
+	await process_frame
+	await process_frame
+	check(eyes._circle > drawn * 2.0, "and opens up on the move (%.1f)" % eyes._circle)
+	player.holding_gun = false
+	await process_frame
+	await process_frame
+	check(eyes._circle < drawn, "without a gun it is small")
 	await see_first_person(game, false)
 	game.free()
 
@@ -6652,7 +6792,7 @@ func test_zombie_attack() -> void:
 		check(hit.is_attacking(), "a zombie winds up")
 		var health := player.health
 		if weapon == "a shot":
-			player.gun.accuracy = 10.0
+			make_exact(player.gun)
 			player.shoot()
 		else:
 			player.strike(load("res://items/hammer.tres"))

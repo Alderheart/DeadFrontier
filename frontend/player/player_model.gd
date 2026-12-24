@@ -396,12 +396,13 @@ func _process(delta: float) -> void:
 	_tree.set("parameters/pace/scale", maxf(speed / lerpf(WALK_LENGTH, RUN_LENGTH, running), 0.5))
 
 
-## Recoil is cosmetic. A braced stock absorbs more of the impulse than a pistol.
-func fired(power: float) -> void:
+## Throws the hands back, by the gun's vertical recoil. Player moves the aim itself. A braced
+## stock absorbs more of the impulse than a pistol.
+func fired(recoil: float) -> void:
 	if first_person and _grip in ["gun", "rifle"]:
 		_draw = 0.0
 		_since_shot = 0.0
-		_impulse = clampf(0.052 + power * 0.024, 0.06, 0.18) * (0.42 if _grip == "rifle" else 1.0)
+		_impulse = clampf(0.052 + recoil * 0.024, 0.06, 0.18) * (0.42 if _grip == "rifle" else 1.0)
 
 
 ## Let the arms lag acceleration and settle on a stop. At the sights, remove

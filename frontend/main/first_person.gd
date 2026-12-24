@@ -33,6 +33,13 @@ const FASTEST := 2.5
 const LOOK_BACK_AFTER := 1.2
 const LOOK_BACK_SPEED := 3.5
 const LOOK_BACK_FROM := 3.0
+## The crosshair with thumbs, and the smaller one for a mouse, whose lines are half as thick.
+## Its ticks lie outside the circle that shots stay in, or inside it, and are this long, in
+## its own pixels. They come no closer to the middle than `gap`.
+const CROSSHAIR := { "pixel": TouchControls.PIXEL, "tick": 4.0, "gap": 2.0, "inside": false }
+const MOUSE_CROSSHAIR := { "pixel": TouchControls.PIXEL / 2.0, "tick": 5.0, "gap": 2.0, "inside": true }
+## The circle for hands without a gun, as wide as this many degrees to every side.
+const NO_GUN_CIRCLE := 1.0
 ## How many ways face_open() tries.
 const WAYS := 24
 
@@ -59,6 +66,8 @@ var _seen: Node3D
 var _looked := 0.0
 ## How far the sights were up when the crosshair was last drawn.
 var _sights := 0.0
+## The radius of the circle it was drawn with, in units of the screen.
+var _circle := 0.0
 var _sky := Sky.new()
 ## True if the game had the mouse when last looked.
 var _had_mouse := false
@@ -146,9 +155,17 @@ func _process(delta: float) -> void:
 	if not Input.is_action_pressed("shoot"):
 		catching = false
 	player.trigger_free = not catching
-	if player.model.sights_shown() != _sights:
+	var circle := crosshair_radius()
+	if player.model.sights_shown() != _sights or absf(circle - _circle) > 0.05:
 		_sights = player.model.sights_shown()
+		_circle = circle
 		queue_redraw()
+
+
+## How far from the middle of the screen a shot can land now, in units of the screen.
+func crosshair_radius() -> float:
+	var stray := player.max_stray() if player.holding_gun else deg_to_rad(NO_GUN_CIRCLE)
+	return size.y / 2.0 * tan(stray) / tan(deg_to_rad(rig.camera.fov / 2.0))
 
 
 ## Turns the player to where there is most to see, so that a run does not begin in front
@@ -209,7 +226,7 @@ func catch_mouse() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
-## Four ticks round a dot, in the pixels of the touch controls.
+## Four ticks round a dot. They mark the circle that shots stay in.
 func _draw() -> void:
 	if player.seated:
 		return # there is nothing to aim
@@ -217,13 +234,16 @@ func _draw() -> void:
 	var solid := 1.0 - smoothstep(0.2, 0.7, _sights)
 	if solid <= 0.0:
 		return
-	var pixel := TouchControls.PIXEL
+	var look: Dictionary = CROSSHAIR if player.touch_mode else MOUSE_CROSSHAIR
+	var pixel: float = look.pixel
 	var middle := (size / 2.0 / pixel).round() * pixel
+	var near := maxf(_circle / pixel - (look.tick if look.inside else 0.0), look.gap)
 	var parts: Array[Rect2] = [Rect2(-0.5, -0.5, 1, 1)]
 	for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-		var from := way * 3.5
-		var to := way * 6.5
-		parts.append(Rect2(from.min(to), (to - from).abs()).grow(0.5))
+		var side := way.orthogonal().abs() * 0.5
+		var from := way * near - side
+		var to: Vector2 = way * (near + look.tick) + side
+		parts.append(Rect2(from.min(to), (to - from).abs()))
 	for part in parts:
 		draw_rect(Rect2(middle + part.grow(1).position * pixel, part.grow(1).size * pixel), Color(0, 0, 0, 0.35 * solid))
 	for part in parts:

@@ -39,6 +39,14 @@ Mark wanted every decoration and world object in one place, with a way to make v
 - **Saved versions are only a choice of what a model already allows.** They are in the database and `/api/variations` serves them, but nothing places them yet: the current map stays as it is, and the areas made for each run will pick from them.
 - **Models that no script makes have a folder of their own**, as scripts overwrite the big model files.
 
+## 2026-12-24: Recoil moves the aim, and the crosshair is the real circle
+
+Mark asked for vertical and horizontal recoil, a standing and a moving accuracy, and a crosshair that shows the result. Until then a shot only threw the hands back and left the view alone. Recoil could have stayed in the hands, or only widened the crosshair, but then the numbers would mean little: how far the gun jumps has to be how far the next shot is off. So the view jumps with it. It settles back by itself, because thumbs are too coarse to pull it down after every shot.
+
+- **Shots land anywhere in a circle, no longer in a square**, so that the crosshair can show exactly where they may go. On average they stray as far as before.
+- **The crosshair on a computer is only drawn smaller**: thinner, with its lines inside the circle instead of round it. Shots are as accurate on both, so nobody in a shared game has the better gun.
+- **A change to the old accuracy made on the admin site counts as standing accuracy now.**
+
 ## 2026-12-24: The real sights are lined up, by code
 
 Aiming could have been a zoom with the crosshair left on, or a clip for each gun. The guns are modelled after real ones with sights that work, so the gun is moved until the line over its two sights is the middle of the screen. That is computed from where the sights are, so it is exact for every gun, looking up or down and while turning, and a new gun needs only two points. The arms then reach for it as they do in a swing.
