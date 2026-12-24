@@ -4,7 +4,7 @@ How the game fits together. For what it should be like, see [design-rules.md](de
 
 ## The short version
 
-You are dropped on a real street. The map streams in around you from OpenStreetMap and Overture data. Zombies stand about outdoors and wait unseen in dim buildings until they see you or hear your gun. When you die, the run is over.
+You are dropped on a real street. The map streams in around you from OpenStreetMap and Overture data. Zombies stand about outdoors and wait unseen in buildings until they see you or hear your gun. When you die, the run is over.
 
 ```mermaid
 flowchart LR
@@ -90,7 +90,7 @@ To try it on one computer: `frontend/tools/export_web.sh`, then run the backend 
 | `Grove` | Grows the meshes of one chunk's trees, a few trees at a time |
 | `PlantBed` | Grows one chunk's low plants: where they stand and what they look like, by the kind of ground (`GROUNDS`) |
 | `MapChunk` | Builds one 64 m square of it: meshes, colliders, navmeshes, minimap |
-| `Town` | Decides which chunks exist, reads tiles, darkens buildings, finds paths |
+| `Town` | Decides which chunks exist, reads tiles, furnishes buildings, finds paths |
 | `MeshBuilder` | Merges triangles into one mesh |
 | `FrameBudget` | Spreads slow work over frames |
 
@@ -108,7 +108,7 @@ To try it on one computer: `frontend/tools/export_web.sh`, then run the backend 
 - **Furniture:** `WorldMap.furniture_of(id)` gives the pieces and solid parts on each floor. Chunks make the colliders and navmesh holes. `Town` draws the meshes, and only for the building the player is in. `WorldMap.begin_run()` clears it for a new seed, because a restart keeps the map.
 - **Windows:** `WorldMap.windows_on(id, level)` gives them for any building. Houses get theirs from `Windows.ROOMS`; another kind of building fills `HousePlan.windows` while it is planned. They depend on the place and never on the run, so furniture and paintings make way for them and not the other way round. They are drawn on whole walls, with no hole or collider. Those with `open` are holes in the wall: `MapChunk._add_wall()` cuts them, and leaves a `Panes` body that stops people and blows, and a `Blinds` body that stops zombies' sight. Town furnishes the buildings within `FURNISHED_TO` so that their rooms can be seen from outside.
 - **Floors:** `level` 0 is the ground, and each one is `HousePlan.FLOOR_HEIGHT` higher. The floor is written into the mesh too (`UV.x`), and `Town` tells the shaders which one to show. The player and zombies take their height from `Town.height_at()` each step, not from gravity or by standing on colliders. From outside, a building shows every floor in `floors_seen()`: `shell_on()` gives the outer walls of each, which upstairs follow `HousePlan.upper_outline` (the real outline without its wings), so they stand exactly on the ones below; and `building_walls.gdshader` fades the floors above the player's away on the way in. An upper floor's collider is on layer 4 only, so it blocks zombies' sight and nothing else.
-- **Dim insides:** a see-through layer lies over every building (`building_darkness.gdshader`) and fades for the one the player is in. It hides nothing, so anything that must not be seen in a closed building has to ask `Town.shows()`, from the frame it appears. `Town` does this for zombies, ragdolls and corpses.
+- **Zombies in closed buildings:** seen from above, nothing covers them, so anything that must not be seen in a closed building has to ask `Town.shows()`, from the frame it appears. `Town` does this for zombies, ragdolls and corpses. In first person the walls hide them.
 - **Roofs:** `WorldMap.tops_of()` says which parts of a building are open at the top, and `RoofMaker` covers each. They are only drawn, with no colliders. A roof counts as one floor above what it covers (`UV.x`), so `roof.gdshader` fades it with the floors above the player. `Town.sight_angle()` knows how far eaves stick out. Slopes are flatter than the camera looks, so they hide nothing the eaves do not.
 - **Placing made-up things:** meters and chunks are counted from the starting place, so a seed or a rule that uses them gives another result when a run starts elsewhere. Find candidates for a whole tile in `add_tile()` with `PlaceSeed`, then check for room when a chunk asks, once the tiles around are in. `test_same_from_any_start` compares runs from three addresses.
 - **Any order:** phones in one game can read tiles in a different order, and must still build the same world. Never let the tile read first win. When two tiles disagree, pick by something both phones know, as `_gives_way()` does, and compare in `test_same_in_any_order`. A building's id is not the same on another phone; to name one, use the map tile and its outline.
@@ -137,7 +137,7 @@ So the camera's angle can change at any moment. Work from the camera as it is, a
 
 `FirstPerson` decides when the game is seen through the player's eyes, and sets `first_person` on everything that then works differently: `CameraRig`, `Player`, `PlayerModel`, `Town` and `TouchControls`. It also brings the sky and the haze, which hides where the built streets end. This is how the game is played. The view from above is still in the code, behind `FirstPerson.wanted`, until Mark says it can go, and most tests turn it on. Much was made for that view, so look at what you change from eye level:
 
-- **Buildings** stay whole: only `building_darkness.gdshader` and the furniture still follow the building the player is in. Each chunk has ceilings, which are hidden from above. A shader that fades something with `active_building`, or thins it out over the player, needs a way to stop (`Town.first_person`).
+- **Buildings** stay whole: only the furniture still follows the building the player is in. Each chunk has ceilings, which are hidden from above. A shader that fades something with `active_building`, or thins it out over the player, needs a way to stop (`Town.first_person`).
 - **Hiding zombies** is up to the walls, so `Town.shows()` is always true. A zombie is met only once nothing is between it and the camera.
 - **The way the player looks** is `Player.look`, not the camera or the mouse. Thumbs and the mouse both change it through `turn_head()`. Shots start at the eyes instead of the chest; the game server knows nothing of it, and checks them as always.
 - **The arms** are those of the usual model. `PlayerJoints` turns the upper body around the camera, so that the arms look the same up, level and down, keeps the head behind the eyes, and `PlayerModel.RAISED` lifts the arms into view for each way of holding something. It tucks the shoulders behind the camera and solves each elbow from there to the heel of the palm. The shoulder rolls back to make room for the elbow when the grip comes close to the eye. Hands farther than an arm's length pull the shoulder along, and into view if they go too far, so keep them near. During a swing the hand follows a path of `EyeSwing`, which has one for each kind of weapon, and not the clip, which is for friends who see it from outside.
