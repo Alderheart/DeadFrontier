@@ -16,8 +16,8 @@ const SHAPES := {
 ## The same for the thumb, which starts towards the palm and stands off to the front.
 const THUMB_AT := Vector3(-0.010, -0.022, -0.024)
 const THUMB_ALONG := Vector3(-0.30, -0.72, -0.62)
-const THUMB_LENGTHS := [0.045, 0.034, 0.029]
-const THUMB_THICK := 0.0122
+const THUMB_LENGTHS := [0.041, 0.030, 0.024]
+const THUMB_THICK := 0.0115
 
 
 ## The bones of one hand, as in make_characters.gd's BONES. The wrist is at `wrist`.
@@ -134,25 +134,46 @@ static func _digit(s: Sculptor, wrist: Vector3, base: Vector3, frame: Basis, len
 			points.append(wrist + (base + frame * (Vector3(c.x, 0, c.y * wide) * thick + Vector3(0, -along, 0))) * mirror)
 		rings.append([points, weights])
 	var thumb: bool = names[1] == "thumb1"
-	add.call(-0.018, 1.0, 0.80, 0.90, on.call(names[0] + suffix))
-	add.call(-0.009, 1.36 if thumb else 1.04, 1.0, 1.25, on.call(names[0] + suffix))
-	add.call(0.0, 1.48 if thumb else 1.06, 1.18, 1.52 if thumb else 0.95, half.call(names[0], names[1]))
-	var start := 0.0
-	for i in 3:
-		var long: float = lengths[i]
-		var bone: Dictionary = on.call(names[i + 1] + suffix)
-		var slim := 1.0 - 0.06 * i
-		if i < 2:
-			add.call(start + long * 0.5, (1.48 if thumb and i == 0 else 0.98) * slim, 0.92 * slim, (1.46 if thumb and i == 0 else 1.06) * slim, bone)
-			add.call(start + long - 0.006, 0.98 * slim, 1.0 * slim, 0.90 * slim, bone)
-			add.call(start + long, 1.04 * slim, 1.18 * slim, 0.90 * slim, half.call(names[i + 1], names[i + 2]))
-			start += long
-			add.call(start + 0.006, 0.97 * slim, 0.98 * slim, 0.90 * slim, on.call(names[i + 2] + suffix))
-		else:
-			add.call(start + long * 0.36, 1.02 * slim, 0.92 * slim, 1.03 * slim, bone)
-			add.call(start + long * 0.65, 0.97 * slim, 0.84 * slim, 1.10 * slim, bone)
-			add.call(start + long * 0.86, 0.80 * slim, 0.62 * slim, 0.84 * slim, bone)
-			add.call(start + long, 0.42 * slim, 0.22 * slim, 0.40 * slim, bone)
+	if thumb:
+		# A broad wedge at the palm, a narrow waist at the joint and a
+		# flat thumbnail above the pad. Keep the silhouette in a few planes.
+		var root: Dictionary = on.call(names[1] + suffix)
+		var knuckle: Dictionary = on.call(names[2] + suffix)
+		var tip: Dictionary = on.call(names[3] + suffix)
+		var base_joint: float = lengths[0]
+		var hinge: float = base_joint + lengths[1]
+		var end: float = hinge + lengths[2]
+		add.call(-0.014, 1.12, 0.83, 1.0, on.call(names[0] + suffix))
+		add.call(0.0, 1.63, 1.0, 1.60, half.call(names[0], names[1]))
+		add.call(base_joint * 0.48, 1.62, 1.08, 1.58, root)
+		add.call(base_joint - 0.008, 1.21, 1.0, 1.12, root)
+		add.call(base_joint, 1.14, 1.17, 0.95, half.call(names[1], names[2]))
+		add.call(base_joint + 0.009, 1.0, 0.91, 0.91, knuckle)
+		add.call(hinge - 0.006, 0.90, 0.79, 0.78, knuckle)
+		add.call(hinge, 0.96, 0.95, 0.74, half.call(names[2], names[3]))
+		add.call(hinge + 0.007, 0.90, 0.72, 0.93, tip)
+		add.call(end - 0.006, 0.86, 0.68, 0.98, tip)
+		add.call(end, 0.60, 0.46, 0.52, tip)
+	else:
+		add.call(-0.018, 1.0, 0.80, 0.90, on.call(names[0] + suffix))
+		add.call(-0.009, 1.04, 1.0, 1.25, on.call(names[0] + suffix))
+		add.call(0.0, 1.06, 1.18, 0.95, half.call(names[0], names[1]))
+		var start := 0.0
+		for i in 3:
+			var long: float = lengths[i]
+			var bone: Dictionary = on.call(names[i + 1] + suffix)
+			var slim := 1.0 - 0.06 * i
+			if i < 2:
+				add.call(start + long * 0.5, 0.98 * slim, 0.92 * slim, 1.06 * slim, bone)
+				add.call(start + long - 0.006, 0.98 * slim, 1.0 * slim, 0.90 * slim, bone)
+				add.call(start + long, 1.04 * slim, 1.18 * slim, 0.90 * slim, half.call(names[i + 1], names[i + 2]))
+				start += long
+				add.call(start + 0.006, 0.97 * slim, 0.98 * slim, 0.90 * slim, on.call(names[i + 2] + suffix))
+			else:
+				add.call(start + long * 0.36, 1.02 * slim, 0.92 * slim, 1.03 * slim, bone)
+				add.call(start + long * 0.65, 0.97 * slim, 0.84 * slim, 1.10 * slim, bone)
+				add.call(start + long * 0.86, 0.80 * slim, 0.62 * slim, 0.84 * slim, bone)
+				add.call(start + long, 0.42 * slim, 0.22 * slim, 0.40 * slim, bone)
 	var first: float = lengths[0] * 1000.0
 	var second: float = first + lengths[1] * 1000.0
 	var whole: float = second + lengths[2] * 1000.0
@@ -161,14 +182,23 @@ static func _digit(s: Sculptor, wrist: Vector3, base: Vector3, frame: Basis, len
 		var up := n.dot(frame.x)
 		var across := absf((p - base * 1000.0).dot(frame.z)) / (thick * 1000.0)
 		var tip := whole - along
+		if thumb and up > 0.48 and tip < 18.0:
+			var edge := maxf(across * 1.52, absf(tip - 9.5) / 7.6)
+			if edge < 0.95:
+				return 3.75 if tip < 6.0 else 3.05
+			return 1.85 if edge < 1.16 else 2.3
 		if up > 0.52 and tip < 18.0:
 			# A clipped nail with a crescent of shadow at the cuticle and a pale tip.
-			var length := 16.0 if thumb else 13.0
+			var length := 13.0
 			var rim := maxf(across * 1.59, absf(tip - length * 0.61) / (length * 0.51) + across * 0.38)
 			if rim < 0.86:
 				return 4.0 if tip < 5.0 else 3.35
 			if rim < 1.07:
 				return 1.55
+		if thumb:
+			if absf(along - second) < 1.6 and up < -0.25:
+				return 1.7
+			return 2.45 if up > 0.1 else 2.08
 		for joint: float in [0.0, first, second]:
 			var fold := along - joint + across * 2.5
 			if absf(up) > 0.48 and absf(fold) < 1.6:

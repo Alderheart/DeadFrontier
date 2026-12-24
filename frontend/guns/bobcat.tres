@@ -15,5 +15,5 @@ accuracy = 5.0
 ammo_type = ".22 LR"
 icon = ExtResource("2")
 fire_interval = 0.22
-reload_time = 1.2
+reload_time = 1.6
 hearing_range = 18.0

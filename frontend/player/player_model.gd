@@ -74,12 +74,8 @@ const RAISED := {
 	"gun": Vector3(0.08, 0.141, -0.012), "rifle": Vector3(0.046, 0.08, -0.02),
 	"melee": Vector3(0.02, 0.33, -0.2), "empty": Vector3.ZERO,
 }
-## The same while a magazine is changed, which has to be seen, and then while the left arm
-## reaches over the gun, which would fill the screen as high as that.
-const RAISED_RELOADING := {"gun": Vector3(0.006, 0.155, -0.04), "rifle": Vector3(0.01, 0.145, -0.045)}
-const RAISED_RACKING := Vector3(0.036, 0.112, -0.048)
-## How far a reload is when the left hand lets go of the top of the gun.
-const RACKED := 0.89
+## Bring the underside of the gun into view for the magazine change.
+const RAISED_RELOADING := {"gun": Vector3(0.018, 0.146, -0.023), "rifle": Vector3(0.014, 0.117, -0.04)}
 ## How much narrower the streak of a swing is in first person.
 const TRAIL_SEEN_CLOSE := 0.4
 const ARM_BONES := ["upper_arm_R", "forearm_R", "hand_R", "upper_arm_L", "forearm_L", "hand_L"]
@@ -158,9 +154,9 @@ var _sights_before := 0.0
 ## The kind of gun that is or was last reloaded, and how far the arms are in it.
 var _reload_grip := "gun"
 var _reload_shown := 0.0
-## How far the left hand has gone from the magazine to the top of the gun, and stays
-## there while the reload fades out.
-var _racking := 0.0
+var _reload_clip := AnimationNodeAnimation.new()
+## Interpolated clip time drives the fingers, magazine and arm lift together.
+var _reload_point := -1.0
 ## See wear().
 var _outfit := {
 	"shirt": { "look": "tshirt" }, "pants": { "look": "pants" },
@@ -232,14 +228,14 @@ func _ready() -> void:
 		root.connect_node(grip, 1, "arms_" + grip)
 	root.add_node("pace", AnimationNodeTimeScale.new())
 	# Laid over everything else. How far a reload or a swing is, is set anew for each frame.
-	root.add_node("reload_gun", _clip("reload_gun"))
-	root.add_node("reload_rifle", _clip("reload_rifle"))
-	root.add_node("reload_kind", AnimationNodeBlend2.new())
+	_reload_clip.animation = "reload_g19"
+	root.add_node("reload_clip", _reload_clip)
 	root.add_node("reload_seek", AnimationNodeTimeSeek.new())
 	var reload := AnimationNodeBlend2.new()
 	reload.filter_enabled = true
 	for bone: String in ARM_BONES + UPPER_BONES:
 		reload.set_filter_path(NodePath("Skeleton3D:" + bone), true)
+	reload.set_filter_path(NodePath("Skeleton3D:slide"), true)
 	root.add_node("reload", reload)
 	root.add_node("swing_clip", _clip("melee_swing"))
 	root.add_node("swing_seek", AnimationNodeTimeSeek.new())
@@ -259,9 +255,7 @@ func _ready() -> void:
 	root.connect_node("empty", 0, "melee")
 	root.connect_node("pace", 0, "empty")
 	root.connect_node("swing_seek", 0, "swing_clip")
-	root.connect_node("reload_kind", 0, "reload_gun")
-	root.connect_node("reload_kind", 1, "reload_rifle")
-	root.connect_node("reload_seek", 0, "reload_kind")
+	root.connect_node("reload_seek", 0, "reload_clip")
 	root.connect_node("reload", 0, "pace")
 	root.connect_node("reload", 1, "reload_seek")
 	root.connect_node("swing", 0, "reload")
@@ -367,10 +361,9 @@ func _process(delta: float) -> void:
 	# Keep the low carry just in sight as the grip comes back to the chest.
 	raised.y += lerpf(0.065, 0.093, _grips.rifle) * running * (1.0 - _aim) * with_left
 	_show_reload(delta)
-	if _reload >= 0.0:
-		_racking = smoothstep(PlayerJoints.MAGAZINE_IN, PlayerJoints.MAGAZINE_IN + 0.1, _reload)
 	_show_sights()
-	raised = raised.lerp(RAISED_RELOADING[_reload_grip].lerp(RAISED_RACKING, _racking), _reload_shown)
+	var lift := smoothstep(0.025, 0.18, _reload_point) * (1.0 - smoothstep(0.69, 0.95, _reload_point))
+	raised = raised.lerp(RAISED_RELOADING[_reload_grip], lift * _reload_shown)
 	_joints.raised_right = raised
 	_joints.raised_left = raised * maxf(with_left, _reload_shown)
 	# A gun carried at the chest drifts about slowly, out of step with the legs.
@@ -451,10 +444,11 @@ func _show_reload(delta: float) -> void:
 	_reload_shown = move_toward(_reload_shown, float(reloading), delta / RELOAD_FADE)
 	_tree.set("parameters/reload/blend_amount", smoothstep(0.0, 1.0, _reload_shown))
 	if not reloading:
+		_reload_point = -1.0
 		_joints.magazine_out = 0.0
 		return
 	var point := lerpf(_reload_before, _reload, Engine.get_physics_interpolation_fraction())
-	_tree.set("parameters/reload_kind/blend_amount", float(_grip == "rifle"))
+	_reload_point = point
 	_tree.set("parameters/reload_seek/seek_request", point)
 	_joints.magazine_out = smoothstep(0.0, PlayerJoints.MAGAZINE_PASSES, point - PlayerJoints.MAGAZINE_TAKEN) \
 		* (1.0 - smoothstep(-PlayerJoints.MAGAZINE_PASSES, 0.0, point - PlayerJoints.MAGAZINE_IN))
@@ -489,15 +483,19 @@ func _show_sights() -> void:
 func _show_fingers(delta: float) -> void:
 	var right := _grip
 	var left: String = _grip if _grip in ["gun", "rifle"] else "empty"
-	if _reload >= 0.0:
-		# Let go before closing around the magazine or reaching over the slide.
-		if _reload < 0.08 or (_reload > PlayerJoints.MAGAZINE_IN and _reload < 0.765):
+	if _reload_point >= 0.0:
+		# Open on approach and peel away before returning to the grip.
+		if _reload_point < 0.085:
 			left = "empty"
-		elif _reload <= PlayerJoints.MAGAZINE_IN:
+		elif _reload_point < PlayerJoints.MAGAZINE_IN:
 			left = "magazine"
-		elif _reload < RACKED:
+		elif _reload_point < PlayerJoints.RACK_START - 0.05:
+			left = "empty"
+		elif _reload_point < PlayerJoints.RACK_RELEASE:
 			left = "rack"
-	_fingers.close(right, left, delta)
+		elif _reload_point < 0.89:
+			left = "empty"
+	_fingers.close(right, left, delta, _reload_point >= 0.0 and _reload_point < 0.92)
 
 
 ## Throws the upper body the way a hit pushes, for some seconds. It works whatever
@@ -567,6 +565,11 @@ func hold_kind(kind: String, weapon := "") -> void:
 	_grip = "melee" if kind == "knife" else kind
 	var next: String = weapon if WEAPONS.has(weapon) else STAND_INS.get(kind, "")
 	if next != _weapon:
+		# A holstered gun can be partway through its slide travel. Never
+		# blend that pose into the next gun, even for the same grip.
+		_reload_shown = 0.0
+		if Sights.PLACES.has(next):
+			_reload_clip.animation = "reload_" + next
 		_draw = float(first_person and Sights.PLACES.has(next))
 		_impulse = 0.0
 	_weapon = next

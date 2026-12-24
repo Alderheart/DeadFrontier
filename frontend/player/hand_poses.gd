@@ -16,11 +16,11 @@ const RIGHT := {
 	"gun": {
 		"palm": Vector3(13, 0, -5), "at": Vector3(0.041, 0.003, 0.021),
 		"thumb": [Vector3(-68, 8, -84), -41, -24],
-		"index": [9, 5, 64, 35], "middle": [0, 57, 88, 29], "ring": [0, 60, 89, 31], "little": [0, 75, 77, 37]},
+		"index": [23, 4, 53, 38], "middle": [0, 57, 88, 29], "ring": [0, 60, 89, 31], "little": [0, 75, 77, 37]},
 	"rifle": {
 		"palm": Vector3(18, 0, -4), "at": Vector3(0.033, 0.004, 0.034),
-		"thumb": [Vector3(24, 0, -34), 42, 30],
-		"index": [-2, 22, 40, 25], "middle": [0, 65, 80, 35], "ring": [0, 65, 80, 35], "little": [0, 65, 80, 35]},
+		"thumb": [Vector3(16, -18, -27), 51, 44],
+		"index": [42, 4, 40, 21], "middle": [0, 65, 80, 35], "ring": [0, 65, 80, 35], "little": [0, 65, 80, 35]},
 	"melee": {
 		"palm": Vector3.ZERO, "at": Vector3.ZERO,
 		"thumb": [Vector3(8, 19, -8), 21, 70],
@@ -37,7 +37,7 @@ const LEFT := {
 		"index": [0, 48, 72, 32], "middle": [0, 53, 73, 32], "ring": [0, 56, 73, 32], "little": [0, 60, 72, 32]},
 	"rifle": {
 		"palm": Vector3(0, 0, 0), "at": Vector3(0, 0, 0),
-		"thumb": [Vector3(-15, 0, -14), 5, 10],
+		"thumb": [Vector3(1, 96, 48), -10, 31],
 		"index": [0, 40, 50, 25], "middle": [0, 42, 50, 25], "ring": [0, 42, 50, 25], "little": [0, 42, 50, 25]},
 	"magazine": {
 		"palm": Vector3(0, 0, 0), "at": Vector3(0, 0, 0),
@@ -45,11 +45,17 @@ const LEFT := {
 		"index": [0, 45, 60, 30], "middle": [0, 50, 65, 30], "ring": [0, 55, 65, 30], "little": [0, 60, 65, 30]},
 	"rack": {
 		"palm": Vector3(0, 0, 0), "at": Vector3(0, 0, 0),
-		"thumb": [Vector3(0, 0, 0), 20, 20],
-		"index": [0, 45, 60, 25], "middle": [0, 45, 60, 25], "ring": [0, 45, 60, 25], "little": [0, 45, 60, 25]},
+		"thumb": [Vector3(-8, 9, -15), 34, 20],
+		"index": [3, 49, 64, 24], "middle": [0, 57, 72, 25], "ring": [-2, 59, 73, 28], "little": [-3, 63, 71, 35]},
 	# Round the rim of a steering wheel, as the right hand holds a hammer.
 	"wheel": RIGHT.melee,
 	"empty": RIGHT.empty,
+}
+
+## Keep the index finger along the frame during a reload.
+static var _indexed := {
+	"gun": RIGHT.gun.merged({"index": [12, 0, 6, 7]}, true),
+	"rifle": RIGHT.rifle.merged({"index": [22, 0, 4, 8]}, true),
 }
 
 var _skeleton: Skeleton3D
@@ -74,8 +80,11 @@ func _init(skeleton: Skeleton3D) -> void:
 
 ## Moves both hands towards these poses, RIGHT and LEFT. A hand that is there already
 ## costs nothing.
-func close(right: String, left: String, delta: float) -> void:
-	_move(0, right, RIGHT[right], delta)
+func close(right: String, left: String, delta: float, reloading := false) -> void:
+	if reloading and _indexed.has(right):
+		_move(0, right + "_reload", _indexed[right], delta)
+	else:
+		_move(0, right, RIGHT[right], delta)
 	_move(1, left, LEFT[left], delta)
 
 

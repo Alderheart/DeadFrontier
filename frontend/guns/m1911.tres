@@ -15,5 +15,5 @@ accuracy = 6.0
 ammo_type = ".45"
 icon = ExtResource("2")
 fire_interval = 0.22
-reload_time = 1.2
+reload_time = 1.8
 hearing_range = 25.0

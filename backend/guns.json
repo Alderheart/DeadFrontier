@@ -9,7 +9,7 @@
     "accuracy": 5,
     "ammo_type": ".22 LR",
     "fire_interval": 0.22,
-    "reload_time": 1.2,
+    "reload_time": 1.6,
     "hearing_range": 18
   },
   {
@@ -22,7 +22,7 @@
     "accuracy": 6,
     "ammo_type": ".45",
     "fire_interval": 0.22,
-    "reload_time": 1.2,
+    "reload_time": 1.8,
     "hearing_range": 25
   },
   {
@@ -35,7 +35,7 @@
     "accuracy": 7,
     "ammo_type": "9mm",
     "fire_interval": 0.22,
-    "reload_time": 1.2,
+    "reload_time": 1.7,
     "hearing_range": 25
   },
   {
@@ -48,7 +48,7 @@
     "accuracy": 9,
     "ammo_type": ".22 LR",
     "fire_interval": 0.22,
-    "reload_time": 1.2,
+    "reload_time": 2.0,
     "hearing_range": 18
   }
 ]
