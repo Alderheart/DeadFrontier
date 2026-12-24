@@ -70,6 +70,8 @@ Shops, offices and schools have none yet.
 
 [`wall_finishes.gd`](../frontend/map/houses/wall_finishes.gd) picks siding, brick, stucco or concrete blocks for the outside of each building, by its kind and place, and one color of paint for the inside. [`room_floors.gd`](../frontend/map/houses/room_floors.gd) picks boards, tiles or carpet for each type of room. The color of each is the same all through a building.
 
+Two walls must never have different faces in the same place, or they flicker as the player moves. Houses in a row share a wall, so `WallFinishes.finish()` leaves out what a neighbor covers. `test_shared_walls` looks for such faces.
+
 ## Roofs
 
 [`roof_maker.gd`](../frontend/map/houses/roof_maker.gd) makes the roof from the outline alone, and its opening comment gives the steps. Each wing is a block with a roof of its own, which runs into the main one. Where only the ground floor goes further out, that part gets a low roof against the wall above. The shape, tiles and color depend only on the place. The numbers to change are the constants at the top of the file.
