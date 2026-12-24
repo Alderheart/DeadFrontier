@@ -481,6 +481,8 @@ Shooting stuttered. The browser was compiling the trail's shader on the first sh
 
 2026-12-23: now a few reused trails, because each one flies and several can be in the air at once. The rest still holds.
 
+2026-12-24: Trails move on a signal, `SceneTree.process_frame`, and so does the muzzle flash. Mark's screenshot of a browser game showed every trail hanging just off the barrel, where only a trail that never gets `_process()` would stay. What stops it was not found, and it was never reproduced. Switching `_process()` on and off for each shot is therefore not trusted here.
+
 ## 2026-12-21: GDScript, not C#
 
 Mark chose it. It also keeps us on the standard version of Godot.

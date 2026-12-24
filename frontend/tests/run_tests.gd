@@ -4214,6 +4214,13 @@ func test_shot_effects() -> void:
 	check(not player.muzzle_flash.visible and not strong.visible, "a pause leaves neither hanging in the air")
 	check(not player._aim_line.visible, "nor the aiming line")
 	paused = false
+	for effect: Node in player._trails + [player.muzzle_flash]:
+		effect.process_mode = Node.PROCESS_MODE_DISABLED
+	for i in Player.TRAIL_COUNT:
+		player.shoot()
+	await frames(30)
+	await process_frame
+	check(not player.muzzle_flash.visible and not player._trails.any(func(t: BulletTrail) -> bool: return t.visible), "nor do they hang when their nodes get no _process()")
 	game.free()
 
 
