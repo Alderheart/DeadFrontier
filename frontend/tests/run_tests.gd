@@ -4063,8 +4063,9 @@ func test_weapon_sizes() -> void:
 		check(PlayerModel.WEAPONS.has(item.id), "%s has a model of its own" % item.name)
 		model.hold(item)
 		var in_hand: MeshInstance3D = model.get_node("Model/Skeleton3D/" + PlayerModel.WEAPONS[item.id])
-		var long := in_hand.mesh.get_aabb().size.length() / PlayerModel.HELD_SCALE
-		check(in_hand.visible and long > item.real_length() * 0.97 and long < item.real_length() * 1.25, "which is a quarter larger than life in the hand (%.3f m, really %.3f)" % [long, item.real_length()])
+		var box := in_hand.mesh.get_aabb().size
+		var long := maxf(box.y, box.z) / PlayerModel.HELD_SCALE
+		check(in_hand.visible and absf(long / item.real_length() - 1.0) < 0.08, "which is a quarter larger than life in the hand (%.3f m, really %.3f)" % [long, item.real_length()])
 	game.free()
 
 
@@ -6333,7 +6334,7 @@ func test_game_server() -> void:
 	say.call(spot)
 	check(await wait_until(func() -> bool: friend.poll(); return link.others.size() == 1 and link.others.values()[0].global_position.distance_to(spot) < 0.1), "the player sees the other one, where they are")
 	var other: OtherPlayer = link.others.values()[0]
-	check(other.model.shown_body == "woman" and other.model._hammer.visible and other.model._mesh("Tshirt").get_active_material(0).albedo_color == Color.RED, "and as they look")
+	check(other.model.shown_body == "woman" and other.model._mesh("Hammer").visible and other.model._mesh("Tshirt").get_active_material(0).albedo_color == Color.RED, "and as they look")
 	check(player.model._mesh("Tshirt").get_active_material(0).albedo_color != Color.RED, "without changing clothes themselves")
 
 	# Both walk. The server has the streets around both.
