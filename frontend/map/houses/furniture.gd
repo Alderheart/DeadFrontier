@@ -1040,8 +1040,13 @@ static func _add_picture(builder: MeshBuilder, picture: Dictionary, part: Rect2,
 		builder.uv2s.append(Vector2.ZERO)
 
 
-## [vertices, normals, uvs] of one piece, three to a triangle.
-static func _part(kind: String) -> Array:
+## Reads the model file, unless that is done. Town.warm_up() does it before play starts.
+static func load_parts() -> void:
 	if _parts.is_empty():
 		_parts = StreetObjects.read_parts("res://map/houses/furniture.glb")
+
+
+## [vertices, normals, uvs] of one piece, three to a triangle.
+static func _part(kind: String) -> Array:
+	load_parts()
 	return _parts[kind]

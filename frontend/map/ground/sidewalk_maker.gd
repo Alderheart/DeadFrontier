@@ -95,8 +95,10 @@ func make(world: WorldMap, tile_rect: Rect2, streets: Array[Dictionary], mapped:
 		for i in range(1, line.size()):
 			_file(_mapped_grid, _mapped.size(), line[i - 1], line[i])
 			_mapped.append([line[i - 1], line[i]])
+		if _budget:
+			await _budget.check()
 	await _trace_streets(streets, crossings)
-	_tie_loose_ends()
+	await _tie_loose_ends()
 	var seeds := PackedInt32Array()
 	for crossing in crossings:
 		for side: float in [-1.0, 1.0]:
@@ -104,8 +106,8 @@ func make(world: WorldMap, tile_rect: Rect2, streets: Array[Dictionary], mapped:
 		if _budget:
 			await _budget.check()
 	await _grow(seeds)
-	_trim()
-	_draw_lines()
+	await _trim()
+	await _draw_lines()
 
 
 # --- Where sidewalks could go ---
@@ -117,8 +119,12 @@ func _trace_streets(streets: Array[Dictionary], crossings: Array[Dictionary]) ->
 	for crossing in crossings:
 		for cell in _cells(Rect2(crossing.at, Vector2.ZERO).grow(REACH + CELL)):
 			near[cell] = true
+		if _budget:
+			await _budget.check()
 	var walked: Array[Array] = []
 	for street in streets:
+		if _budget:
+			await _budget.check()
 		if street.level == "tunnel":
 			continue
 		if street.kind == "service":
@@ -149,6 +155,8 @@ func _trace_streets(streets: Array[Dictionary], crossings: Array[Dictionary]) ->
 		if _budget:
 			await _budget.check()
 	for bend: Array in bends.values():
+		if _budget:
+			await _budget.check()
 		var at: Vector2 = bend.pop_front()
 		if bend.size() < 2:
 			continue # a dead end; sidewalks do not go round it
@@ -248,6 +256,8 @@ func _tie_loose_ends() -> void:
 	for n in _nodes.size():
 		if _links[n].size() != 1:
 			continue
+		if _budget:
+			await _budget.check()
 		var best := LOOSE_ENDS
 		var other := -1
 		for k in _near(loose, Rect2(_nodes[n], Vector2.ZERO).grow(LOOSE_ENDS)):
@@ -307,7 +317,7 @@ func _grow(seeds: PackedInt32Array) -> void:
 	while at < queue.size():
 		var n := queue[at]
 		at += 1
-		if at % 16 == 0 and _budget:
+		if at % 4 == 0 and _budget:
 			await _budget.check()
 		for k in _links[n]:
 			var middle := (_nodes[n] + _nodes[k]) / 2.0
@@ -336,7 +346,11 @@ func _trim() -> void:
 			var before: int = _kept[n][0]
 			_unkeep(n, before)
 			n = before
+		if _budget:
+			await _budget.check()
 	for n: int in _kept.keys():
+		if _budget:
+			await _budget.check()
 		if _kept[n].size() != 1 or _anchored.has(n):
 			continue
 		var tail := PackedInt32Array([n, _kept[n][0]])
@@ -373,6 +387,8 @@ func _draw_lines() -> void:
 					if branches:
 						break
 				walks.append(_straighten(line))
+				if _budget:
+					await _budget.check()
 
 
 ## Drops the points that do not bend a line.

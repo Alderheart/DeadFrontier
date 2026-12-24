@@ -164,6 +164,7 @@ func _ready() -> void:
 	hud.set_credit(world.credit)
 	camera_rig.global_position = player.position
 	camera_rig.town = town
+	await town.warm_up(player.position)
 	await record.begin()
 	if link and not link.is_open():
 		hud.show_message("Joining the game...")

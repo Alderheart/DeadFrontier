@@ -19,7 +19,7 @@ func _run() -> void:
 			"test_day_clock", "test_daylight",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
-			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
+			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_read_in_steps", "test_served_game", "test_cars", "test_made_sidewalks"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -835,9 +835,15 @@ func test_served_game() -> void:
 	game.free()
 	var parts := { "tile": PackedByteArray([1]), "entrances": '{"available":true,"points":[[1,2,"yes"],[3]]}'.to_utf8_buffer(),
 			"canopy": '{"available":true,"grid":30}'.to_utf8_buffer() }
-	var extras := MapLoader.read_extras(parts)
+	var extras := await MapLoader.read_extras(parts)
 	check(extras.entrances.size() == 1 and extras.canopy.grid == 30.0 and not extras.has("overture") and not extras.has("tile"), "and so are the extras of a tile")
-	check(MapLoader.read_extras({ "tile": PackedByteArray() }).entrances == [], "which can all be missing")
+	check((await MapLoader.read_extras({ "tile": PackedByteArray() })).entrances == [], "which can all be missing")
+	var rows := []
+	for i in 450:
+		rows.append({ "c": [i, -0.5], "g": { "type": "Polygon", "coordinates": [[[i, 1], [2, 3]]] }, "n": ["Joe's", "A \"},{\" B", "}],\"places\":[{", "end}]}"][i % 4] })
+	for lists: Array in [[rows, []], [[], rows], [rows, rows.slice(0, 100)], [rows.slice(0, 1), rows.slice(0, 3)]]:
+		var long := JSON.stringify({ "available": true, "buildings": lists[0], "fences": [], "places": lists[1] }, "", false)
+		check(await MapLoader.read_json(long) == JSON.parse_string(long), "long lists of %d and %d are read the same bit by bit" % [lists[0].size(), lists[1].size()])
 
 
 func test_day_clock() -> void:
@@ -1235,6 +1241,7 @@ func made_backyards(houses: Array, name: String) -> Array[Dictionary]:
 func test_door_clues() -> void:
 	# A 10 x 8 m house (real meters) north of an east-west road.
 	var world := WorldMap.new(40.0, -80.0)
+	world.fixed = true
 	var k := WorldMap.SCALE
 	var house := PackedVector2Array([Vector2(0, 0), Vector2(10, 0), Vector2(10, 8), Vector2(0, 8)])
 	for i in house.size():
@@ -2394,6 +2401,14 @@ func test_no_empty_navmesh() -> void:
 		var piece := MapChunk.new()
 		piece.build(world, at, town._materials, town.nav_maps)
 		check(piece.nav_polygon.get_polygon_count() > 10, "zombies have paths on square %s" % at)
+		# It is baked in parts, and every edge between two of them must be there from both sides.
+		var inner := 0
+		var single := 0
+		for along in 2:
+			var found := _seam_edges(piece, along, WorldMap.chunk_rect(at).get_center()[along])
+			inner += found.size()
+			single += found.filter(func(edge: Vector2) -> bool: return found.count(edge) != 2).size()
+		check(inner > 0 and single == 0, "and its parts join (%d of %d edges do not)" % [single, inner])
 		var edges := 0
 		var unmatched := 0
 		for way: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
@@ -2578,6 +2593,39 @@ func test_streaming() -> void:
 	await frames(30)
 	check(not zombie.frozen, "and wakes when the player comes back")
 	game.free()
+
+
+## Reading a tile a little each frame gives the same streets as reading it at once, and
+## nothing worked out half way is kept.
+func test_read_in_steps() -> void:
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var at := Vector2i(4544, 6155)
+	var worlds: Array[WorldMap] = []
+	for steps: bool in [false, true]:
+		var world := WorldMap.new(40.7945, -80.1365)
+		var budget := FrameBudget.new(self, 0.2) if steps else null
+		var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS), budget)
+		var done := [false]
+		var read := func() -> void:
+			await world.add_tile(at, tile, budget)
+			done[0] = true
+		read.call()
+		var waited := 0
+		while not done[0]:
+			waited += 1
+			# Somebody looks at houses that are not finished yet.
+			for id in mini(world.buildings.size(), 3):
+				world.walls_of(id)
+			await process_frame
+		if steps:
+			check(waited > 100, "a tile is read over many frames (%d)" % waited)
+		world.fixed = true
+		worlds.append(world)
+	var same := func(what: Callable) -> bool: return var_to_bytes(what.call(worlds[0])) == var_to_bytes(what.call(worlds[1]))
+	check(same.call(func(world: WorldMap) -> Variant: return world.buildings), "and has the same buildings")
+	check(same.call(func(world: WorldMap) -> Variant: return [world._chunk_roads, world._chunk_areas, world._chunk_driveways]), "the same roads and lawns")
+	check(same.call(func(world: WorldMap) -> Variant: return world._chunk_car_places), "the same cars")
+	check(same.call(func(world: WorldMap) -> Variant: return range(3).map(func(id: int) -> Array: return world.walls_of(id))), "and the same doors, even where someone looked early")
 
 
 func test_admin_menu() -> void:

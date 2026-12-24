@@ -115,6 +115,8 @@ func make(world: WorldMap, lots: DrivewayMaker, tile_rect: Rect2, fences: Array[
 	_inside = tile_rect.grow(-DrivewayMaker.TILE_GAP)
 	for fence in fences:
 		_file_fence(fence)
+		if budget:
+			await budget.check()
 	for id in lots._houses:
 		if budget:
 			await budget.check()

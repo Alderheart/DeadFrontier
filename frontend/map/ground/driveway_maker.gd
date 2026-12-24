@@ -132,9 +132,13 @@ func make(world: WorldMap, tile_rect: Rect2, names: Dictionary, edge_buildings: 
 	_budget = budget
 	_names = names
 	for street in streets:
+		if _budget:
+			await _budget.check()
 		if street.level != "tunnel":
 			_file_road(street.points, street.half, "street" if STREETS.has(street.kind) and street.level != "bridge" else "main")
 	for lane in lanes:
+		if _budget:
+			await _budget.check()
 		if lane.level != "tunnel":
 			_file_road(lane.points, lane.half, "alley" if lane.service == "alley" else "lane")
 			if lane.service == "driveway" and lane.points.size() > 1:
@@ -144,6 +148,8 @@ func make(world: WorldMap, tile_rect: Rect2, names: Dictionary, edge_buildings: 
 		for i in range(1, path.size()):
 			SidewalkMaker._file(_path_grid, _paths.size(), path[i - 1], path[i])
 			_paths.append(PackedVector2Array([path[i - 1], path[i]]))
+		if _budget:
+			await _budget.check()
 	for outline in edge_buildings:
 		_file_outline(outline)
 	var small := PackedInt32Array()

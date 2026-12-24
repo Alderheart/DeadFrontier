@@ -52,6 +52,8 @@ static func _read_layer(reader: _Reader, wanted: PackedStringArray, budget: Fram
 					return {}
 			(2 << 3 | 2):
 				raw_features.append(reader.message())
+				if budget and raw_features.size() % 128 == 0:
+					await budget.check()
 			(3 << 3 | 2):
 				keys.append(reader.text())
 			(4 << 3 | 2):
@@ -64,13 +66,13 @@ static func _read_layer(reader: _Reader, wanted: PackedStringArray, budget: Fram
 		return {}
 	var features := []
 	for raw in raw_features:
-		features.append(_read_feature(raw, keys, values))
+		features.append(await _read_feature(raw, keys, values, budget))
 		if budget:
 			await budget.check()
 	return { "name": name, "extent": extent, "features": features }
 
 
-static func _read_feature(reader: _Reader, keys: PackedStringArray, values: Array) -> Dictionary:
+static func _read_feature(reader: _Reader, keys: PackedStringArray, values: Array, budget: FrameBudget) -> Dictionary:
 	var props := {}
 	var shape := Shape.UNKNOWN
 	var commands := PackedInt64Array()
@@ -84,13 +86,18 @@ static func _read_feature(reader: _Reader, keys: PackedStringArray, values: Arra
 			(3 << 3 | 0):
 				shape = reader.varint() as Shape
 			(4 << 3 | 2):
-				commands = reader.packed()
+				# All the houses of a town can be a single feature.
+				var inner := reader.message()
+				while not inner.done():
+					commands.append(inner.varint())
+					if budget and commands.size() % 512 == 0:
+						await budget.check()
 			_:
 				reader.skip(key & 7)
-	return { "shape": shape, "props": props, "parts": _read_geometry(commands) }
+	return { "shape": shape, "props": props, "parts": await _read_geometry(commands, budget) }
 
 
-static func _read_geometry(commands: PackedInt64Array) -> Array[PackedVector2Array]:
+static func _read_geometry(commands: PackedInt64Array, budget: FrameBudget) -> Array[PackedVector2Array]:
 	var parts: Array[PackedVector2Array] = []
 	var part := PackedVector2Array()
 	var x := 0
@@ -110,6 +117,8 @@ static func _read_geometry(commands: PackedInt64Array) -> Array[PackedVector2Arr
 					part = PackedVector2Array()
 				part.append(Vector2(x, y))
 		# Command 7 closes a ring, which needs nothing here.
+		if budget and command == 1:
+			await budget.check()
 	if not part.is_empty():
 		parts.append(part)
 	return parts
