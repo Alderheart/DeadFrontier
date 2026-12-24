@@ -15,7 +15,7 @@ const RIM := 5
 const PIXEL := TouchControls.PIXEL
 const SIZE := FRAME * PIXEL
 ## World meters to one pixel of the map.
-const METERS := 2.0
+const METERS := 1.3
 const CORNER := Vector2(12, 14)
 ## The arrow's width in pixels, and how many directions it is drawn in.
 const ARROW := 13

@@ -1463,7 +1463,7 @@ func test_backyard_rules() -> void:
 		var made := await made_backyards([house], str(i))
 		with_one += made.size()
 		for yard in made:
-			behind += int(yard.door_at.is_equal_approx(Vector2(0, 49)) and yard.bounds.position.y > 48.0)
+			behind += int(yard.door_at.is_equal_approx(Vector2(0, 49) * MAP_DRAWN) and yard.bounds.position.y > 48.0 * MAP_DRAWN)
 	check(with_one > 40 and with_one < 60, "most houses get one, not all (%d of 60)" % with_one)
 	check(behind == with_one, "behind the house, seen from the street (%d)" % behind)
 	var in_row := 0
@@ -2292,10 +2292,11 @@ func test_through_windows() -> void:
 
 
 ## True when something with its middle there is right in front of a window.
+## A bookshelf on the next wall may stand right beside the glass, in the corner.
 func _before_window(at: Vector2, windows: Array, deep: float) -> bool:
 	return windows.any(func(window: Dictionary) -> bool:
 		var off: Vector2 = (at - (window.a + window.b) / 2.0)
-		return absf(off.dot(window.out)) < deep and absf(off.cross(window.out)) < window.a.distance_to(window.b) / 2.0 + 0.25)
+		return absf(off.dot(window.out)) < deep and absf(off.cross(window.out)) < window.a.distance_to(window.b) / 2.0 + 0.15)
 
 
 func test_flats() -> void:
