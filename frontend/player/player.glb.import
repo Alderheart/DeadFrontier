@@ -47,6 +47,11 @@ _subresources={
 "use_external/fallback_path": "res://player/clothes/backpack.tres",
 "use_external/path": "res://player/clothes/backpack.tres"
 },
+"bobcat": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://guns/models/bobcat.tres",
+"use_external/path": "res://guns/models/bobcat.tres"
+},
 "boots": {
 "use_external/enabled": true,
 "use_external/fallback_path": "res://player/clothes/boots.tres",
@@ -56,6 +61,11 @@ _subresources={
 "use_external/enabled": true,
 "use_external/fallback_path": "res://player/clothes/cargo_pants.tres",
 "use_external/path": "res://player/clothes/cargo_pants.tres"
+},
+"g19": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://guns/models/g19.tres",
+"use_external/path": "res://guns/models/g19.tres"
 },
 "hammer": {
 "use_external/enabled": true,
@@ -77,25 +87,25 @@ _subresources={
 "use_external/fallback_path": "res://items/models/knife.tres",
 "use_external/path": "res://items/models/knife.tres"
 },
+"m1911": {
+"use_external/enabled": true,
+"use_external/fallback_path": "res://guns/models/m1911.tres",
+"use_external/path": "res://guns/models/m1911.tres"
+},
 "pants": {
 "use_external/enabled": true,
 "use_external/fallback_path": "res://player/clothes/pants.tres",
 "use_external/path": "res://player/clothes/pants.tres"
-},
-"pistol": {
-"use_external/enabled": true,
-"use_external/fallback_path": "res://guns/models/pistol.tres",
-"use_external/path": "res://guns/models/pistol.tres"
 },
 "player": {
 "use_external/enabled": true,
 "use_external/fallback_path": "res://player/player.tres",
 "use_external/path": "res://player/player.tres"
 },
-"rifle": {
+"ruger1022": {
 "use_external/enabled": true,
-"use_external/fallback_path": "res://guns/models/rifle.tres",
-"use_external/path": "res://guns/models/rifle.tres"
+"use_external/fallback_path": "res://guns/models/ruger1022.tres",
+"use_external/path": "res://guns/models/ruger1022.tres"
 },
 "tshirt": {
 "use_external/enabled": true,

@@ -17,7 +17,7 @@ func _run() -> void:
 	check(FirstPerson.wanted, "a player sees the game in first person")
 	# Most of these were written for the view from above, and test what both share.
 	FirstPerson.wanted = false
-	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
+	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight",
 			"test_first_person_hides_the_shoulders",
@@ -1084,6 +1084,79 @@ func test_made_sidewalks() -> void:
 	check(world.on_sidewalk(on), "a spot on one is on a sidewalk")
 	world._add_building(WorldMap._rect_polygon(Rect2(on, Vector2.ZERO).grow(4.0)))
 	check(not world.on_sidewalk(on, 1.0), "and no longer once a building stands there")
+
+
+func test_sidewalk_slabs() -> void:
+	print("Sidewalk slabs lie side by side")
+	var wide := SidewalkMaker.WIDTH
+	var curve := PackedVector2Array()
+	for i in 10:
+		curve.append(Vector2(100, 0) + Vector2.from_angle(i * 0.17) * 30.0)
+	var lines: Array[PackedVector2Array] = [
+		PackedVector2Array([Vector2(0, 0), Vector2(40, 0), Vector2(40, 50)]), # a corner
+		PackedVector2Array([Vector2(0, 100), Vector2(40, 100), Vector2(10, 140)]), # a sharp one
+		curve,
+		PackedVector2Array([Vector2(50, 0), Vector2(40, 0)]), # from the kerb to the corner
+		PackedVector2Array([Vector2(20, 20), Vector2(20, 0)]), # ends on one
+		PackedVector2Array([Vector2(0, 40), Vector2(60, 20)]), # crosses one at a slant
+	]
+	var chains: Array[Dictionary] = []
+	for line in lines:
+		chains.append({ "line": line, "made": false })
+	var slabs := SidewalkSlabs.new()
+	await slabs.lay(chains)
+	check(overlap_of(slabs.pieces) < 0.1, "none lies on another (%.2f)" % overlap_of(slabs.pieces))
+	var bare := 0
+	for line in lines:
+		for i in range(1, line.size()):
+			for s in range(1, 40):
+				var spot := line[i - 1].lerp(line[i], s / 40.0)
+				bare += int(not slabs.pieces.any(func(piece: Dictionary) -> bool:
+					return Geometry2D.offset_polygon(piece.outline, 0.02).any(func(grown: PackedVector2Array) -> bool: return Geometry2D.is_point_in_polygon(spot, grown))))
+	check(bare == 0, "and there is no gap (%d spots)" % bare)
+	var askew := 0
+	var joints := 0
+	for piece in slabs.pieces.filter(func(found: Dictionary) -> bool: return found.outline.size() == 4 and found.tag < 2.0 and absf(found.uvs[0].x) == 1.0):
+		for i: int in [0, 2]:
+			var joint: Vector2 = piece.outline[i + 1] - piece.outline[i]
+			joints += 1
+			askew += int(absf(joint.length() - wide) > 0.01 or absf(joint.normalized().dot((piece.outline[2] - piece.outline[1]).normalized())) > 0.01)
+	check(joints > 10 and askew == 0, "joints run straight across (%d of %d do not)" % [askew, joints])
+	check(slabs.pieces.any(func(piece: Dictionary) -> bool: return piece.bounds.is_equal_approx(Rect2(40, 0, 0, 0).grow(wide / 2.0))), "a corner is one square slab")
+
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
+	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/zelienople_street_objects.json"))
+	var world := WorldMap.new(40.7945, -80.1365)
+	await world.add_tile(Vector2i(4544, 6155), tile, null, [], { "available": true, "street": rows })
+	world.fixed = true
+	var pieces: Array[Dictionary] = []
+	for chunk: Vector2i in world._chunk_slabs:
+		pieces.append_array(world.slabs_in(chunk))
+	check(pieces.size() > 200 and overlap_of(pieces) < 1.0, "nor in a real town (%.2f over %d pieces)" % [overlap_of(pieces), pieces.size()])
+	# Crosswalks at a corner lead straight onto the sidewalk of the other street.
+	var square := 0
+	var ends := 0
+	for join: Dictionary in made_sidewalks(world).filter(func(road: Dictionary) -> bool: return road.made == "join"):
+		ends += 1
+		square += int(join.points.size() == 2)
+	check(ends > 20 and square >= ends * 0.9, "ways from crosswalks are straight (%d of %d)" % [square, ends])
+
+
+## How much ground is covered more than once.
+func overlap_of(pieces: Array[Dictionary]) -> float:
+	var twice := 0.0
+	var grid := {}
+	for i in pieces.size():
+		var seen := {}
+		for k in SidewalkMaker._near(grid, pieces[i].bounds):
+			if seen.has(k) or not pieces[k].bounds.intersects(pieces[i].bounds):
+				continue
+			seen[k] = true
+			for part in Geometry2D.intersect_polygons(pieces[i].outline, pieces[k].outline):
+				twice += WorldMap._area(part)
+		SidewalkMaker._file(grid, i, pieces[i].bounds.position, pieces[i].bounds.end)
+	return twice
 
 
 func test_driveways() -> void:
@@ -4263,15 +4336,15 @@ func test_weapon_sizes() -> void:
 
 	var game := await new_game()
 	var model: PlayerModel = game.player.model
-	var size_in_hand := func(gun: Gun) -> float:
-		model.hold(gun)
-		return model._pistol.skin.get_bind_pose(0).basis.get_scale().x
-	check(is_equal_approx(size_in_hand.call(m1911), 1.25), "everything in the hand is a quarter larger than life")
-	for thing: Array in [["Rifle", "res://guns/ruger1022.tres"], ["Hammer", "res://items/hammer.tres"], ["Knife", "res://items/pocket_knife.tres"]]:
-		model.hold(load(thing[1]))
-		var shown: MeshInstance3D = model.get_node("Model/Skeleton3D/" + thing[0])
-		check(shown.visible and is_equal_approx(shown.skin.get_bind_pose(0).basis.get_scale().x, 1.25), "and so is the %s" % thing[0].to_lower())
-	check(is_equal_approx(size_in_hand.call(bobcat) / size_in_hand.call(m1911), bobcat.real_length() / m1911.real_length()), "a smaller pistol is smaller in the hand")
+	for item: Item in Item.all():
+		if not item.is_weapon():
+			continue
+		check(PlayerModel.WEAPONS.has(item.id), "%s has a model of its own" % item.name)
+		model.hold(item)
+		var in_hand: MeshInstance3D = model.get_node("Model/Skeleton3D/" + PlayerModel.WEAPONS[item.id])
+		var box := in_hand.mesh.get_aabb().size
+		var long := maxf(box.y, box.z) / PlayerModel.HELD_SCALE
+		check(in_hand.visible and absf(long / item.real_length() - 1.0) < 0.08, "which is a quarter larger than life in the hand (%.3f m, really %.3f)" % [long, item.real_length()])
 	game.free()
 
 
@@ -5210,7 +5283,7 @@ func test_models() -> void:
 	Input.action_release("move_right")
 	player.hold(2)
 	await frames(2)
-	check(not player.model.get_node("Model/Skeleton3D/Pistol").visible, "an empty hotbar slot puts the gun away")
+	check(not player.model.get_node("Model/Skeleton3D/Bobcat").visible, "an empty hotbar slot puts the gun away")
 
 	# Headless runs draw nothing, so nothing counts as on screen.
 	zombie.get_node("OnScreen").queue_free()
@@ -5257,6 +5330,8 @@ func test_pixel_size() -> void:
 	check(lights.all(func(light: float) -> bool: return light > 0.02 and light < 0.5), "the ground's average brightness is right %s" % [lights])
 	# Parts of models that are finer on purpose: name -> how many times as fine.
 	var finer := {}
+	for weapon: String in PlayerModel.WEAPONS.values(): # as fine as their painted pictures
+		finer[weapon] = 1.0 / Item.METERS_PER_PIXEL / PlayerModel.HELD_SCALE / PixelSize.for_scale(ZombieModel.SCALE)
 	var sizes := {
 		"ground tiles": Town.GRASS.get_width() / float(Town.GRASS_TILES.x) / Town.GROUND_TILE,
 		"roads": Town.ASPHALT.get_width() / Town.GROUND_TILE, "paths": Town.CONCRETE.get_width() / Town.GROUND_TILE,
@@ -5285,10 +5360,10 @@ func test_pixel_size() -> void:
 			var material := part.mesh.surface_get_material(0) as BaseMaterial3D
 			var texture: Texture2D = material.albedo_texture if material and material.albedo_texture else load(path.get_basename() + ".png")
 			sizes["%s in %s" % [part.name, path.get_file()]] = pixels_per_meter(part, texture) / models[path]
-			# Pistols are drawn at the size of the real ones, and this is the M1911's.
-			if part.name in ["Pistol", "Rifle", "Hammer", "Knife"]:
-				sizes["%s in %s" % [part.name, path.get_file()]] /= PlayerModel.HELD_SCALE
-			sizes["%s in %s" % [part.name, path.get_file()]] /= finer.get(part.name, 1.0)
+			sizes["%s in %s" % [part.name, path.get_file()]] /= finer.get(str(part.name), 1.0)
+			# Their hands are finer than the rest of them.
+			if path.ends_with("player.glb") and part.name in ["Body", "Woman"]:
+				sizes.erase("%s in %s" % [part.name, path.get_file()])
 		scene.free()
 	var off := sizes.keys().filter(func(what: String) -> bool: return absf(sizes[what] / PixelSize.PER_UNIT - 1.0) > 0.05)
 	check(sizes.size() > 60 and off.is_empty(), "%d kinds of thing have %.0f pixels to a unit%s" % [sizes.size(), PixelSize.PER_UNIT,
@@ -5634,7 +5709,7 @@ func test_running_and_dying() -> void:
 func shown_parts(player: Player) -> Array[String]:
 	var parts: Array[String] = []
 	for part in player.model.get_node("Model/Skeleton3D").find_children("*", "MeshInstance3D", false):
-		if part.visible and not part.name in ["Pistol", "Rifle", "Hammer", "Knife"]:
+		if part.visible and not PlayerModel.WEAPONS.values().has(str(part.name)):
 			parts.append(String(part.name))
 	parts.sort()
 	return parts
@@ -5649,6 +5724,7 @@ func test_reloading() -> void:
 	var model := player.model
 	# As drawn: bone_at() does not see what PlayerJoints does.
 	var parts := {}
+	var skeleton: Skeleton3D = model.get_node("Model/Skeleton3D")
 	for bone: String in ["magazine", "hand_R", "hand_L"]:
 		parts[bone] = BoneAttachment3D.new()
 		parts[bone].bone_name = bone
@@ -5672,6 +5748,14 @@ func test_reloading() -> void:
 		check(player.is_reloading() and drawn_at.call("magazine").distance_to(drawn_at.call("hand_R")) < 0.01, "then a full one is in the gun")
 		await frames(60)
 		check(not player.is_reloading() and absf(drawn_at.call("hand_R").distance_to(drawn_at.call("hand_L")) - apart) < 0.02, "and both hands are back on it")
+	# The fingers close around what is held, and let go of it.
+	var bend := func(bone: String) -> float: return skeleton.get_bone_pose_rotation(skeleton.find_bone(bone)).get_angle()
+	check(bend.call("middle2_R") > 1.0 and bend.call("middle2_L") > 0.5, "the fingers are closed around the rifle")
+	player.hold(2)
+	await frames(30)
+	check(bend.call("middle2_R") < 0.7 and bend.call("middle2_L") < 0.7, "and hang open with nothing in hand")
+	player.hold(1)
+	await frames(10)
 	# Another weapon in hand breaks it off.
 	player.ammo = 1
 	player.reload()
@@ -5729,7 +5813,7 @@ func test_holding() -> void:
 		player.move_stick = Vector2.ZERO
 		player.sprint_held = false
 		await frames(30)
-		check(skeleton.get_node("Pistol").visible == (slot == 0) and skeleton.get_node("Hammer").visible == (slot == 1), "holding %s shows just that" % what)
+		check(skeleton.get_node("Bobcat").visible == (slot == 0) and skeleton.get_node("Hammer").visible == (slot == 1), "holding %s shows just that" % what)
 		var right := bone_at(player.model, "hand_R")
 		var left := bone_at(player.model, "hand_L")
 		if slot == 0:
@@ -5764,11 +5848,11 @@ func test_holding() -> void:
 	player.move_stick = Vector2.ZERO
 	player.sprint_held = false
 	await frames(40)
-	check(skeleton.get_node("Rifle").visible and not skeleton.get_node("Pistol").visible and not skeleton.get_node("Hammer").visible, "holding a rifle shows just that")
+	check(skeleton.get_node("Ruger1022").visible and not skeleton.get_node("Bobcat").visible and not skeleton.get_node("Hammer").visible, "holding a rifle shows just that")
 	player.items[1] = load("res://items/pocket_knife.tres").duplicate()
 	player.hold(1)
 	await frames(3)
-	check(["Pistol", "Rifle", "Hammer", "Knife"].filter(func(part: String) -> bool: return skeleton.get_node(part).visible) == ["Knife"], "holding a knife shows just that")
+	check(PlayerModel.WEAPONS.values().filter(func(part: String) -> bool: return skeleton.get_node(part).visible) == ["Knife"], "holding a knife shows just that")
 	player.items[1] = load("res://guns/ruger1022.tres").duplicate()
 	player.items[1].ammo = 10 # or it would be reloading
 	player.hold(1)
@@ -6599,8 +6683,8 @@ func test_wire() -> void:
 	var same := Wire.get_pose(out)
 	check(same.at == pose.at and absf(same.turn - pose.turn) < 0.001 and same.flags == pose.flags and absf(same.swing - 1.5) < 0.01 and absf(same.reload - 0.25) < 0.01, "and comes out the same")
 	check(Wire.read_json("x{nonsense".to_utf8_buffer()).is_empty() and Wire.read_json(PackedByteArray()).is_empty(), "nonsense is read as nothing")
-	var look := OtherPlayer.clean_look({ "body": "dragon", "hand": 7, "size": 900.0, "outfit": { "shirt": { "look": "tshirt", "tint": "ff0000" }, "wings": {}, "vest": 3 } })
-	check(look.body == "man" and look.hand == "empty" and look.size == 2.0 and look.outfit.keys() == ["shirt"], "and so is a look that nobody can have")
+	var look := OtherPlayer.clean_look({ "body": "dragon", "hand": 7, "weapon": "cannon", "outfit": { "shirt": { "look": "tshirt", "tint": "ff0000" }, "wings": {}, "vest": 3 } })
+	check(look.body == "man" and look.hand == "empty" and look.weapon == "" and look.outfit.keys() == ["shirt"], "and so is a look that nobody can have")
 
 
 ## Two phones meet on a server in this same process, over a real connection.
@@ -6628,7 +6712,7 @@ func test_game_server() -> void:
 	say.call(spot)
 	check(await wait_until(func() -> bool: friend.poll(); return link.others.size() == 1 and link.others.values()[0].global_position.distance_to(spot) < 0.1), "the player sees the other one, where they are")
 	var other: OtherPlayer = link.others.values()[0]
-	check(other.model.shown_body == "woman" and other.model._hammer.visible and other.model._mesh("Tshirt").get_active_material(0).albedo_color == Color.RED, "and as they look")
+	check(other.model.shown_body == "woman" and other.model._mesh("Hammer").visible and other.model._mesh("Tshirt").get_active_material(0).albedo_color == Color.RED, "and as they look")
 	check(player.model._mesh("Tshirt").get_active_material(0).albedo_color != Color.RED, "without changing clothes themselves")
 
 	# Both walk. The server has the streets around both.

@@ -12,6 +12,14 @@ In first person a picture of a window looks like one, and Mark chose that sight 
 - **People, claws and blows are stopped by layers of their own** (`MapChunk.PANE_LAYER`), as a zombie at a window would otherwise hit a player who cannot reach the door in time.
 - **Rooms are furnished within 28 m, not in every closed building.** Glass darkens with distance before that, as real glass does when it mirrors the sky, so empty rooms never show and phones are spared a street full of beds.
 
+## 2026-12-24: Weapons are modelled from numbers, and fingers are posed by code
+
+Mark asked for much more detail in the guns and hands once first person became the game, with models true to the real guns and in the colors of the painted pictures. Laying the painted picture on the side of a flat shape would have matched the colors exactly, but it has its light and outline painted in, and says nothing about the top and back, which is what the player sees. So each gun is built from measurements of its photo, and painted by code with the picture's colors and pixel size.
+
+At the world's 33 pixels to a unit a pistol would be seven pixels long, so what is held, the hands and the forearms are seven times as fine. They are the only exception to the one pixel size.
+
+The fingers could have been keys in every clip, but there are 60 clips and only a few ways to hold something. `HandPoses` keeps one pose for each and blends between them, so a new clip needs nothing for the fingers. Swapping whole hand meshes would have been simpler still, but hands would snap open and shut.
+
 ## 2026-12-24: Trees are grown from their seed, with leaves on flat cards
 
 From eye level, the old crowns of a few big facets looked like umbrellas. A fixed set of finished tree models would have been the cheapest to place, but Mark wanted each to vary by its seed. So every tree grows its own trunk and branches, and only the clumps of leaves are ready-made. Copying a clump is one call per array, which keeps a tree at about 0.3 ms on a desktop. Solid leafy shapes instead of cards would be cheaper to draw but look like lumps again.
@@ -33,6 +41,12 @@ A thumb no longer points where the car should go on the map, because the view tu
 Mark tried first person, which began as a joke, and asked to pivot completely to it. A setting for the view could have stayed, but then every new thing would have to look and play right in both, and the view from above rules out much that first person wants, such as things on ceilings and north walls. So the setting, the V key and the touch styles, which only matter from above, are gone from the screen.
 
 The code for the view from above stays until Mark says to delete it. Most tests still use it, as they check what both views share.
+
+## 2026-12-24: One line for every sidewalk, and slabs that never overlap
+
+Mark saw sidewalks lying on top of each other at corners, with joints running diagonally. Each mapped path, made-up sidewalk and way to a crosswalk was a strip of its own, and strips were stretched round bends. Drawing the strips better would not have helped where the map itself has two paths, or one that cuts a corner through the street. So a mapped path beside a street now only says that there is a sidewalk on that side, and the sidewalk takes the same line as a made-up one. Paths elsewhere, as in parks, stay where the map has them. Crosswalks move up to a few meters to line up.
+
+`SidewalkSlabs` then lays them one after another and cuts each new slab off at those already there. That also ends the flicker of layers that were a hair apart. The work is done when a tile is read, which takes about a tenth longer.
 
 ## 2026-12-24: One pixel size, and it is the player's
 

@@ -24,16 +24,19 @@ const PATHS := {
 		[2.50, Vector3(-0.08, -0.26, -0.31), Vector3(-0.6, 0.35, -0.7), Vector3(-0.3, -0.8, -0.5)],
 		[3.00, Vector3(0.2, -0.22, -0.32), Vector3(0.1, 0.8, -0.5), Vector3(0.0, -0.5, -1.0)],
 	],
-	# A flat slash from right to left, with the blade ahead all the way.
+	# A flat slash from right to left. The blade stands up enough to show over the thumb.
 	"knife": [
 		[0.00, Vector3(0.22, -0.18, -0.32), Vector3(0.0, 0.4, -1.0), Vector3(-0.2, -1.0, -0.3)],
-		[1.00, Vector3(0.29, -0.1, -0.30), Vector3(0.45, 0.45, -0.8), Vector3(0.6, -0.8, -0.3)],
-		[1.45, Vector3(0.1, -0.13, -0.38), Vector3(-0.4, 0.4, -0.9), Vector3(-0.7, -0.7, -0.1)],
-		[1.80, Vector3(-0.13, -0.13, -0.38), Vector3(-0.75, -0.05, -0.65), Vector3(-0.7, -0.7, 0.2)],
-		[2.10, Vector3(-0.15, -0.14, -0.36), Vector3(-0.85, -0.05, -0.5), Vector3(-0.6, -0.8, 0.2)],
+		[1.00, Vector3(0.29, -0.1, -0.30), Vector3(0.3, 0.75, -0.6), Vector3(0.6, -0.8, -0.3)],
+		[1.45, Vector3(0.1, -0.13, -0.38), Vector3(-0.55, 0.8, -0.6), Vector3(-0.7, -0.7, -0.1)],
+		[1.80, Vector3(-0.13, -0.13, -0.38), Vector3(-0.85, 0.35, -0.45), Vector3(-0.7, -0.7, 0.2)],
+		[2.10, Vector3(-0.15, -0.14, -0.36), Vector3(-0.9, 0.3, -0.35), Vector3(-0.6, -0.8, 0.2)],
 		[3.00, Vector3(0.2, -0.2, -0.32), Vector3(0.0, 0.4, -1.0), Vector3(-0.2, -1.0, -0.3)],
 	],
 }
+## Where the weapon goes through the hand, from the wrist, for the places in PATHS. A hand
+## that holds it elsewhere (PlayerModel.FIST) moves over, so that the weapon goes the same way.
+const GRIPPED := Vector3(0, -0.045, 0)
 ## How far the head rolls with a swing, in radians: back with the wind-up, and over with
 ## the strike. Little, because more would be sickening.
 const ROLL_BACK := -0.012
@@ -56,7 +59,8 @@ static func wrist_at(kind: String, point: float) -> Transform3D:
 	# Through every place without a corner, however far apart in time they are.
 	var spot: Vector3 = (from[1] as Vector3).cubic_interpolate_in_time(to[1], before[1], after[1], along,
 			span, minf(before[0] - from[0], -0.001), maxf(after[0] - from[0], span + 0.001))
-	return Transform3D(Basis(_turned(from).slerp(_turned(to), along)), spot)
+	var turned := Basis(_turned(from).slerp(_turned(to), along))
+	return Transform3D(turned, spot + turned * (GRIPPED - PlayerModel.FIST))
 
 
 static func _turned(place: Array) -> Quaternion:

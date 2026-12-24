@@ -47,35 +47,39 @@ const SWING_OUT := 0.4
 ## Seconds for the arms to pass from what they do into a reload, and back when it ends or
 ## is broken off.
 const RELOAD_FADE := 0.12
-## The middle of each gun's magazine from the right wrist, as make_characters.gd draws it,
-## and how many times larger the gun is that PlayerJoints.MAGAZINE_HELD is right for.
-const MAGAZINE_MIDDLES := {"gun": Vector3(0, -0.078, 0.012), "rifle": Vector3(0, -0.154, -0.015)}
-const MAGAZINE_SCALES := {"gun": 1.0, "rifle": HELD_SCALE}
-## What the streak of a swing follows, from the right wrist: the middle of the hammer's
-## head and of the knife's blade, as make_characters.gd draws them.
-const TIPS := {"melee": Vector3(0, -0.045, -0.265), "knife": Vector3(0, -0.045, -0.13)}
+## What the streak of a swing follows, from the middle of the fist: the hammer's head and
+## the knife's blade, as held_models.gd draws them.
+const TIPS := {"melee": Vector3(0, 0, -0.29), "knife": Vector3(0, 0, -0.10)}
 ## The clips that move the whole body hold a pistol. Those that start with "rifle_"
 ## are the upper body alone, for each of the same ways of moving.
 const HOLDS := ["", "rifle_"]
-## The pistol model is drawn at the size of an M1911, in meters.
-const PISTOL_LENGTH := 0.216
+## The model of each weapon, by its id. Every gun has one of its own.
+const WEAPONS := {
+	"bobcat": "Bobcat", "g19": "G19", "m1911": "M1911", "ruger1022": "Ruger1022",
+	"hammer": "Hammer", "pocket_knife": "Knife",
+}
+## What stands in for a weapon without a model, by what kind of thing it is.
+const STAND_INS := {"gun": "m1911", "rifle": "ruger1022", "melee": "hammer", "knife": "pocket_knife"}
 ## How many times larger than life everything is held, or it is hard to make out from
 ## the camera's height.
 const HELD_SCALE := 1.25
-## The middle of the fist from the right wrist, which the hammer and knife go through.
-const FIST := Vector3(0, -0.045, 0)
+## The middle of the closed right hand from its wrist, which the hammer and knife go
+## through.
+const FIST := Vector3(-0.034, -0.082, 0)
 ## The barrel is this far below the top of a gun's model, in meters.
-const BARREL_DOWN := 0.03
+const BARREL_DOWN := 0.02
 ## How far the arms move in first person, or what is in hand would be below the screen
 ## or behind the hotbar. The left arm stays down unless it holds the gun too.
 const RAISED := {
 	"gun": Vector3(0.09, 0.15, -0.02), "rifle": Vector3(0.05, 0.08, -0.02),
-	"melee": Vector3(0.02, 0.29, -0.2), "empty": Vector3.ZERO,
+	"melee": Vector3(0.02, 0.33, -0.2), "empty": Vector3.ZERO,
 }
 ## The same while a magazine is changed, which has to be seen, and then while the left arm
 ## reaches over the gun, which would fill the screen as high as that.
 const RAISED_RELOADING := {"gun": Vector3(-0.03, 0.17, -0.07), "rifle": Vector3(0.0, 0.17, -0.07)}
 const RAISED_RACKING := Vector3(0.05, 0.08, -0.03)
+## How far a reload is when the left hand lets go of the top of the gun.
+const RACKED := 0.89
 ## How much narrower the streak of a swing is in first person.
 const TRAIL_SEEN_CLOSE := 0.4
 const ARM_BONES := ["upper_arm_R", "forearm_R", "hand_R", "upper_arm_L", "forearm_L", "hand_L"]
@@ -132,8 +136,8 @@ var _aim := 0.0
 ## What the arms are doing: "gun", "rifle", "melee" or "empty", and how far each of
 ## the others is blended in over the first.
 var _grip := "gun"
-## For each kind of thing, how many times as large as its model it is drawn.
-var _sizes := {}
+## What is in hand, as an id in WEAPONS, or empty.
+var _weapon := ""
 var _grips := {"rifle": 0.0, "melee": 0.0, "empty": 0.0}
 ## How far a swing is: the wind-up from 0 to 1, the strike from 1 to 2 and the
 ## recovery from 2 to 3. Below 0 there is none. It is set in physics steps and
@@ -178,12 +182,7 @@ var _trail := SwingTrail.new()
 var _hand := BoneAttachment3D.new()
 
 @onready var _player: Node3D = get_parent()
-@onready var _pistol: MeshInstance3D = $Model/Skeleton3D/Pistol
-@onready var _rifle: MeshInstance3D = $Model/Skeleton3D/Rifle
-@onready var _hammer: MeshInstance3D = $Model/Skeleton3D/Hammer
-@onready var _knife: MeshInstance3D = $Model/Skeleton3D/Knife
-@onready var _held := {"gun": _pistol, "rifle": _rifle, "melee": _hammer, "knife": _knife}
-@onready var _skins := {"gun": _pistol.skin, "rifle": _rifle.skin, "melee": _hammer.skin, "knife": _knife.skin}
+@onready var _fingers := HandPoses.new($Model/Skeleton3D)
 
 
 func _ready() -> void:
@@ -322,12 +321,11 @@ func facing() -> Vector3:
 ## Where the barrel of the gun in hand ends, as drawn.
 func muzzle() -> Vector3:
 	# At rest the arm hangs down, so the gun points at the ground with its top ahead.
-	var gun := _rifle if _grip == "rifle" else _pistol
+	var gun := _mesh(WEAPONS.get(_weapon, "M1911"))
 	var box := gun.mesh.get_aabb()
 	var end := Vector3(box.get_center().x, box.position.y, box.position.z + BARREL_DOWN)
 	var skeleton: Skeleton3D = $Model/Skeleton3D
-	var from_hand := skeleton.get_bone_global_rest(skeleton.find_bone("hand_R")).affine_inverse() * end
-	return _hand.global_transform * (from_hand * _sizes.get(_grip, 1.0))
+	return _hand.global_transform * (skeleton.get_bone_global_rest(skeleton.find_bone("hand_R")).affine_inverse() * end)
 
 
 func _process(delta: float) -> void:
@@ -367,6 +365,7 @@ func _process(delta: float) -> void:
 	_joints.drift = running * (1.0 - _aim) * float(_grip in ["gun", "rifle"])
 	_show_stagger(delta)
 	_show_swing()
+	_show_fingers(delta)
 	_tree.set("parameters/pace/scale", maxf(speed / lerpf(WALK_LENGTH, RUN_LENGTH, running), 0.5))
 
 
@@ -398,8 +397,16 @@ func _show_reload(delta: float) -> void:
 	_tree.set("parameters/reload_seek/seek_request", point)
 	_joints.magazine_out = smoothstep(0.0, PlayerJoints.MAGAZINE_PASSES, point - PlayerJoints.MAGAZINE_TAKEN) \
 		* (1.0 - smoothstep(-PlayerJoints.MAGAZINE_PASSES, 0.0, point - PlayerJoints.MAGAZINE_IN))
-	# Large or small, it is in the middle of the fist.
-	_joints.magazine_held = PlayerJoints.MAGAZINE_HELD[_grip] + MAGAZINE_MIDDLES[_grip] * (MAGAZINE_SCALES[_grip] - _sizes.get(_grip, 1.0))
+	_joints.magazine_held = PlayerJoints.MAGAZINE_HELD[_grip]
+
+
+## Closes the hands around what they hold.
+func _show_fingers(delta: float) -> void:
+	var right := _grip
+	var left: String = _grip if _grip in ["gun", "rifle"] else "empty"
+	if _reload >= 0.0:
+		left = "magazine" if _reload < PlayerJoints.MAGAZINE_IN + 0.04 else ("rack" if _reload < RACKED else left)
+	_fingers.close(right, left, delta)
 
 
 ## Throws the upper body the way a hit pushes, for some seconds. It works whatever
@@ -446,7 +453,7 @@ func _show_swing() -> void:
 ## Shows an item in the player's hand, and holds the arms to suit it. Null is
 ## empty hands.
 func hold(item: Item) -> void:
-	hold_kind(kind_of(item), size_of(item))
+	hold_kind(kind_of(item), weapon_of(item))
 
 
 static func kind_of(item: Item) -> String:
@@ -457,43 +464,27 @@ static func kind_of(item: Item) -> String:
 	return "empty"
 
 
-## How many times as large as the model a pistol is drawn.
-static func size_of(item: Item) -> float:
-	return item.real_length() / PISTOL_LENGTH if item is Gun and item.type == "pistol" else 1.0
+## Which of WEAPONS shows an item, or nothing if none does.
+static func weapon_of(item: Item) -> String:
+	return item.id if item and WEAPONS.has(item.id) else STAND_INS.get(kind_of(item), "")
 
 
-## The same by what kind of thing it is, "gun", "rifle", "melee" (the hammer),
-## "knife" or "empty", and its size.
-func hold_kind(kind: String, size := 1.0) -> void:
+## The same by what kind of thing it is, "gun", "rifle", "melee" (as the hammer is held),
+## "knife" or "empty", and by its id in WEAPONS.
+func hold_kind(kind: String, weapon := "") -> void:
 	# A knife is held as the hammer is.
 	_grip = "melee" if kind == "knife" else kind
-	for each: String in _held:
-		_held[each].visible = each == kind
+	_weapon = weapon if WEAPONS.has(weapon) else STAND_INS.get(kind, "")
+	for id: String in WEAPONS:
+		_mesh(WEAPONS[id]).visible = id == _weapon
 	if TIPS.has(kind):
 		_joints.swing_kind = kind
 	if _trail.tip and TIPS.has(kind):
 		_trail.tip.position = _tip_of(kind)
-	if _held.has(kind):
-		_resize(kind, size * HELD_SCALE)
 
 
 static func _tip_of(kind: String) -> Vector3:
-	return FIST + (TIPS[kind] - FIST) * HELD_SCALE
-
-
-## Draws what is in hand this many times as large as its model, around the hand that
-## holds it. It moves with the bones, so its own transform does nothing, but the skin's
-## does.
-func _resize(kind: String, times: float) -> void:
-	if is_equal_approx(times, _sizes.get(kind, 1.0)):
-		return
-	_sizes[kind] = times
-	var middle := FIST if TIPS.has(kind) else Vector3.ZERO
-	var larger := Transform3D(Basis.from_scale(Vector3.ONE * times), middle - middle * times)
-	var skin: Skin = _skins[kind].duplicate()
-	for i in skin.get_bind_count():
-		skin.set_bind_pose(i, larger * skin.get_bind_pose(i))
-	_held[kind].skin = skin
+	return FIST + TIPS[kind]
 
 
 ## Dresses the body: for each slot with something in it, { "look": which garment (see
