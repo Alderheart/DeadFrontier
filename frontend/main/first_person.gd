@@ -31,6 +31,8 @@ const FASTEST := 2.5
 const LOOK_BACK_AFTER := 1.2
 const LOOK_BACK_SPEED := 3.5
 const LOOK_BACK_FROM := 3.0
+## How many ways face_open() tries.
+const WAYS := 24
 
 ## Off shows the game from above, as it first was. Only tests do that now: nothing on
 ## the screen turns it off.
@@ -133,6 +135,26 @@ func _process(delta: float) -> void:
 	if not Input.is_action_pressed("shoot"):
 		catching = false
 	player.trigger_free = not catching
+
+
+## Turns the player to where there is most to see, so that a run does not begin in front
+## of a wall.
+func face_open() -> void:
+	var from := player.global_position + Vector3.UP * Player.EYE_HEIGHT
+	var clear: Array[float] = []
+	for i in WAYS:
+		var way := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / WAYS)
+		var hit := player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + way * HAZE_TO, Player.WALL_MASK))
+		clear.append(from.distance_to(hit.position) if hit else HAZE_TO)
+	var best := 0
+	var most := 0.0
+	for i in WAYS:
+		# What is a little to either side is seen as well.
+		var seen := clear[i] * 2.0 + clear[i - 1] + clear[(i + 1) % WAYS]
+		if seen > most:
+			most = seen
+			best = i
+	player.look = Vector2(wrapf(TAU * best / WAYS, -PI, PI), 0.0)
 
 
 func _look_ahead(delta: float) -> void:
