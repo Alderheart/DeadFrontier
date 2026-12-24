@@ -23,6 +23,7 @@ func _init() -> void:
 	_save_rugs()
 	_save_windows()
 	_save_roof_tiles()
+	_save_floors()
 	_save_yard()
 	_save("ground/asphalt", _asphalt(), [Color("55595d"), Color("5e6266"), Color("676b6e"), Color("707477"), Color("7d8083"), Color("95989a")])
 	_save("ground/concrete", _concrete(), [Color("6e6a62"), Color("7a766d"), Color("858178"), Color("8f8b82"), Color("9a968c")])
@@ -776,6 +777,88 @@ func _paint_roof_tile(picture: Image, kind: int, box: Rect2i, number: int, slip:
 				light *= 0.5
 			var at := box.position + Vector2i(x, y)
 			picture.set_pixel(kind * ROOF_SIZE + at.x % ROOF_SIZE, at.y % ROOF_SIZE, Color(snappedf(clampf(light, 0.0, 1.0), 0.04), number / 255.0, float(at.x >= ROOF_SIZE)))
+
+
+# --- Floors of rooms ---
+
+const FLOOR := 160
+
+
+## A square for each of RoomFloors.Kind, side by side. As with roofs these are not
+## colors: see houses/building_floor.gdshader for what they hold.
+func _save_floors() -> void:
+	var picture := Image.create(FLOOR * RoomFloors.Kind.size(), FLOOR, false, Image.FORMAT_RGB8)
+	_paint_boards(picture)
+	for kind: int in [RoomFloors.Kind.TILES, RoomFloors.Kind.SMALL_TILES]:
+		var size := 20 if kind == RoomFloors.Kind.TILES else 8
+		for y in FLOOR:
+			for x in FLOOR:
+				var on := Vector2i(x % size, y % size)
+				var tile := (y / size) * (FLOOR / size) + x / size
+				var light := 0.63 + (_hash(x, y, 111) - 0.5) * 0.03
+				if size == 20:
+					# Faint clouds, as in stone, each tile cut from another place.
+					light += (_noise(on.x + tile * 13 % 64, on.y + tile * 29 % 64, 9, 112) - 0.5) * 0.14
+				if on.x == 0 or on.y == 0:
+					light = 0.4 + (_hash(x, y, 113) - 0.5) * 0.08 # grout
+				elif on.x == 1 or on.y == 1:
+					light += 0.05
+				elif on.x == size - 1 or on.y == size - 1:
+					light -= 0.05
+				elif size == 20 and tile % 23 == 5 and absi(on.x - on.y / 2 - 5) < 1:
+					light -= 0.16 # a crack
+				_put_floor(picture, kind, x, y, light, tile * 37 % 256)
+	for y in FLOOR:
+		for x in FLOOR:
+			# Tufts of a few pixels, lit from one side, over worn patches.
+			var tuft := _hash(x / 2, (y + x / 2 % 2) / 2, 114)
+			var pile := 0.6 + (tuft - 0.5) * 0.16 + (_hash(x, y, 115) - 0.5) * 0.09 + (_noise(x, y, 5, 116, 0, FLOOR) - 0.5) * 0.08
+			_put_floor(picture, RoomFloors.Kind.CARPET, x, y, pile, 0)
+			var concrete := 0.6 + (_fbm(x, y, 117, FLOOR) - 0.5) * 0.2 + (_hash(x, y, 118) - 0.5) * 0.06
+			concrete -= 0.12 if _hash(x, y, 119) > 0.992 else 0.0
+			# Oil and water have left stains.
+			concrete -= 0.1 * smoothstep(0.62, 0.8, _noise(x, y, 4, 120, 0, FLOOR))
+			_put_floor(picture, RoomFloors.Kind.CONCRETE, x, y, concrete, 0)
+			var plaster := 0.62 + (_hash(x, y, 121) - 0.5) * 0.03 + (_noise(x, y, 40, 122, 0, FLOOR) - 0.5) * 0.06
+			_put_floor(picture, RoomFloors.Kind.PLASTER, x, y, plaster, 0)
+	_write(picture, "houses/floors")
+
+
+## Rows of boards, each of lengths that end at different places, with grain along them.
+func _paint_boards(picture: Image) -> void:
+	const WIDE := 8
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 110
+	var number := 0
+	for row in FLOOR / WIDE:
+		var cuts := PackedInt32Array([0])
+		while FLOOR - cuts[-1] > 76:
+			cuts.append(mini(cuts[-1] + rng.randi_range(34, 76), FLOOR - 34))
+		cuts.append(FLOOR)
+		var shift := rng.randi_range(0, FLOOR - 1)
+		for i in cuts.size() - 1:
+			number += 1
+			var length := cuts[i + 1] - cuts[i]
+			var knot := Vector2i(rng.randi_range(6, length - 7), rng.randi_range(2, WIDE - 2)) if rng.randf() < 0.3 else Vector2i(-99, 0)
+			for y in WIDE:
+				for x in length:
+					# Grain: long streaks, with finer ones between them.
+					var light := 0.62 + (_hash(x / 11 + number * 7, y, 123) - 0.5) * 0.12 + (_hash(x / 4 + number * 13, y, 124) - 0.5) * 0.07 + (_hash(x + number * 91, y, 125) - 0.5) * 0.03
+					var from_knot := Vector2(x - knot.x, (y - knot.y) * 1.8).length()
+					if from_knot < 3.6:
+						light -= 0.16 if from_knot < 1.6 else 0.07
+					if y == 0 or x == 0:
+						light = 0.33 # the gap to the next board
+					elif y == 1:
+						light += 0.05
+					elif (x == 2 or x == length - 2) and y in [2, WIDE - 2]:
+						light = 0.4 # nails
+					var at := cuts[i] + shift + x
+					_put_floor(picture, RoomFloors.Kind.BOARDS, at % FLOOR, row * WIDE + y, light, number * 37 % 256, at >= FLOOR)
+
+
+func _put_floor(picture: Image, kind: int, x: int, y: int, light: float, number: int, wrapped := false) -> void:
+	picture.set_pixel(kind * FLOOR + x, y, Color(snappedf(clampf(light, 0.0, 1.0), 0.025), number / 255.0, float(wrapped)))
 
 
 # --- Backyards ---

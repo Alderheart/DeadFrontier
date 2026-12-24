@@ -138,7 +138,7 @@ theme_override_font_sizes/font_size = 14
 theme_override_constants/outline_size = 6
 theme_override_colors/font_outline_color = Color(0, 0, 0, 0.6)
 text = "WASD to move   Shift to sprint   Mouse to aim   Left click to shoot   R to reload
-1-4 or wheel for items   I for inventory   V for first person"
+1-4 or wheel for items   I for inventory"
 horizontal_alignment = 1
 
 [node name="Inventory" type="Control" parent="."]

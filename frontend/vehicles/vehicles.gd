@@ -4,7 +4,8 @@ extends Node3D
 ## its lock with a lock pick, get in, start it, drive and get out. ActionButtons shows
 ## what is possible, and the minigames are Interactions.
 ##
-## A seated player is carried along in the driver's seat and not drawn. In a game with a
+## A seated player is carried along in the driver's seat and not drawn, and sees the
+## road from there. In a game with a
 ## server, that decides who gets in and tells of the cars (ServerVehicles), and friends'
 ## cars follow their drivers. The player's own car is moved here, at once.
 
@@ -216,6 +217,8 @@ func leave() -> void:
 
 func _sit_in(car: Vehicle) -> void:
 	driven = car
+	player.car = car
+	player.look = Vector2.ZERO
 	player.seated = true
 	_carry_player()
 	player.reset_physics_interpolation()
@@ -226,7 +229,10 @@ func _stand_up(at: Vector3) -> void:
 	if driven == null:
 		return
 	driven.motion.speed = 0.0
+	# It was seen from the car.
+	player.look.x = wrapf(player.look.x + driven.global_rotation.y, -PI, PI)
 	driven = null
+	player.car = null
 	player.seated = false
 	player.global_position = at if at.is_finite() else player.global_position
 	player.reset_physics_interpolation()
@@ -294,11 +300,17 @@ func _physics_process(delta: float) -> void:
 			if car != driven and link.others.has(car.state.driver):
 				car.follow(link.others[car.state.driver].global_position, link.others[car.state.driver].global_rotation.y, delta)
 		for id: int in link.others:
-			link.others[id].visible = not all.any(func(car: Vehicle) -> bool: return car.state.driver == id)
+			var other: OtherPlayer = link.others[id]
+			other.car = null
+			for car in all:
+				if car.state.driver == id:
+					other.car = car
+			other.visible = other.car == null
 	hud.actions.offer(possible())
 	var drawn := player.get_global_transform_interpolated().origin
 	for vehicle in all:
 		# One with someone in it has nobody to show behind it.
+		vehicle.show_inside(camera_rig.first_person and camera_rig.target.car == vehicle)
 		vehicle.show_player_at(drawn if vehicle.state.driver == null else Vector3(0, -1000, 0), player.first_person)
 
 
@@ -322,6 +334,8 @@ func _drive(delta: float) -> void:
 func _pedals() -> Array[float]:
 	if player.touch_mode:
 		var stick := player.move_stick
+		if player.first_person:
+			return driven.motion.by_stick(stick, player.sprint_held)
 		# The stick points where to go on the screen, whichever way the car stands.
 		var off := wrapf(atan2(-stick.x, -stick.y) - driven.global_rotation.y, -PI, PI) if stick != Vector2.ZERO else 0.0
 		return driven.motion.toward(off, stick.length(), player.sprint_held)
