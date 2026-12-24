@@ -66,7 +66,6 @@ var _glass := MeshBuilder.new()
 var _floors := MeshBuilder.new()
 var _roofs := MeshBuilder.new()
 var _ceilings := MeshBuilder.new()
-var _darkness := MeshBuilder.new()
 var _wall_body: StaticBody3D
 var _panes_body: StaticBody3D
 var _blinds_body: StaticBody3D
@@ -211,10 +210,6 @@ func _add_building(world: WorldMap, id: int) -> void:
 	var place_seed := world._place_seed(id)
 	var way := RoomFloors.direction_of(outline)
 	_add_floor(outline, 0.02, Vector2(0, id), RoomFloors.of("garage" if world.garages.has(id) and plan == null else "hall", place_seed), way)
-	# Never one lid above another, or it would be darker there.
-	_darkness.add_sides(outline, WALL_HEIGHT + 0.02, Vector2(0, id))
-	for top: Dictionary in world.tops_of(id):
-		_darkness.add_flat(top.outline, top.level * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT + 0.02, Vector2(top.level, id), Vector2.ZERO)
 	_jobs.push_front(_add_roof.bind(world, id))
 	_jobs.push_front(_add_ceilings.bind(world, id))
 	for level in maxi(world.floors_seen(id), plan.levels.size() if plan else 1):
@@ -320,7 +315,7 @@ func _add_furniture(world: WorldMap, id: int, level: int) -> void:
 func _finish_buildings(materials: Dictionary) -> void:
 	for part: Array in [["Walls", _walls, materials.walls, true], ["Windows", _windows, materials.windows, false], ["Glass", _glass, materials.glass, false],
 			["Roofs", _roofs, materials.roofs, true], ["Floors", _floors, materials.floors, false],
-			["Darkness", _darkness, materials.darkness, false], [CEILINGS, _ceilings, materials.floors, false]]:
+			[CEILINGS, _ceilings, materials.floors, false]]:
 		_jobs.push_front(_finish_mesh.bindv(part))
 	_walls = null
 	_windows = null
@@ -328,7 +323,6 @@ func _finish_buildings(materials: Dictionary) -> void:
 	_roofs = null
 	_ceilings = null
 	_floors = null
-	_darkness = null
 
 
 func _finish_mesh(called: String, builder: MeshBuilder, material: Material, shadows: bool) -> void:
