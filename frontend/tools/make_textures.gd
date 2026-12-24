@@ -1,13 +1,20 @@
 extends SceneTree
 ## Makes the ground, tree, plant, rug, backyard and roof textures in res://map. Run:
 ##   tools/godot.sh --script res://tools/make_textures.gd
+##   tools/godot.sh --import
 ##
-## Each texture is 64 x 64 pixels, drawn as pixel art from a small palette, and
-## tiles seamlessly. Grass has several such tiles in one picture. The ground shader turns each tile one of four ways (picked
-## by its place on the map) and dithers neighbouring tiles into each other
-## along their edges, which hides the repeat.
+## Each is drawn as pixel art from a small palette, and those that repeat tile
+## seamlessly. A pixel is the same size on all of them (see PixelSize), so the number
+## of pixels in one also says how much ground it covers. Grass has several tiles in one
+## picture. The ground shader turns each tile one of four ways (picked by its place on
+## the map) and dithers neighbouring tiles into each other along their edges, which
+## hides the repeat.
 
-const SIZE := 64
+## Pixels across one tile of ground, a slab's surface, leaves and bark.
+const GROUND := 160
+const SLAB := 128
+const LEAVES := 128
+const BARK := 96
 
 
 func _init() -> void:
@@ -16,10 +23,11 @@ func _init() -> void:
 	_save_rugs()
 	_save_windows()
 	_save_roof_tiles()
+	_save_floors()
 	_save_yard()
 	_save("ground/asphalt", _asphalt(), [Color("55595d"), Color("5e6266"), Color("676b6e"), Color("707477"), Color("7d8083"), Color("95989a")])
 	_save("ground/concrete", _concrete(), [Color("6e6a62"), Color("7a766d"), Color("858178"), Color("8f8b82"), Color("9a968c")])
-	_save("ground/sidewalk", _sidewalk(), [Color("4a4842"), Color("6e6a62"), Color("7a766d"), Color("858178"), Color("8f8b82"), Color("9a968c"), Color("a5a197")])
+	_save("ground/sidewalk", _sidewalk(), [Color("6e6a62"), Color("7a766d"), Color("858178"), Color("8f8b82"), Color("9a968c"), Color("a5a197")])
 	_save("trees/leaves", _leaves(), [Color("1c2a16"), Color("2c4222"), Color("3b5a2c"), Color("4c7036"), Color("5e8540"), Color("7a9e52")])
 	_save("trees/bark", _bark(), [Color("2a2018"), Color("3a2c20"), Color("4a3a2c"), Color("5a4734"), Color("6b573f")])
 	quit()
@@ -33,11 +41,11 @@ func _hash(x: int, y: int, seed_value: int) -> float:
 	return float((h ^ (h >> 16)) & 0xffff) / 65535.0
 
 
-## Smooth value noise with `cells` lattice cells across the tile, wrapping.
-func _noise(x: float, y: float, cells: int, seed_value: int, cells_down := 0) -> float:
+## Smooth value noise with `cells` lattice cells across a tile of `size` pixels, wrapping.
+func _noise(x: float, y: float, cells: int, seed_value: int, cells_down := 0, size := 64) -> float:
 	var rows := cells if cells_down == 0 else cells_down
-	var fx := x / SIZE * cells
-	var fy := y / SIZE * rows
+	var fx := x / size * cells
+	var fy := y / size * rows
 	var x0 := floori(fx)
 	var y0 := floori(fy)
 	var tx := smoothstep(0.0, 1.0, fx - x0)
@@ -49,109 +57,128 @@ func _noise(x: float, y: float, cells: int, seed_value: int, cells_down := 0) ->
 	return lerpf(lerpf(a, b, tx), lerpf(c, d, tx), ty)
 
 
-func _fbm(x: float, y: float, seed_value: int) -> float:
-	return _noise(x, y, 4, seed_value) * 0.35 + _noise(x, y, 8, seed_value + 1) * 0.35 + _noise(x, y, 16, seed_value + 2) * 0.3
+func _fbm(x: float, y: float, seed_value: int, size := 64) -> float:
+	return _noise(x, y, 4, seed_value, 0, size) * 0.35 + _noise(x, y, 8, seed_value + 1, 0, size) * 0.35 + _noise(x, y, 16, seed_value + 2, 0, size) * 0.3
 
 
 # --- The textures, as values from 0 to 1 per pixel ---
 
-func _grass(seed_value: int) -> PackedFloat32Array:
+func _values(size: int) -> PackedFloat32Array:
 	var values := PackedFloat32Array()
-	values.resize(SIZE * SIZE)
-	for y in SIZE:
-		for x in SIZE:
-			var v := _fbm(x, y, seed_value) * 0.75
-			# Blades: short light and dark flecks.
-			var fleck := _hash(x, y, seed_value + 1)
-			if fleck > 0.86:
-				v += 0.3
-			elif fleck < 0.1:
-				v -= 0.22
-			if _hash(x, posmod(y + 1, SIZE), seed_value + 1) > 0.9:
-				v += 0.15 # blades are two pixels tall
-			values[y * SIZE + x] = v
+	values.resize(size * size)
 	return values
 
 
+## Blades a pixel wide that lean either way, dark at the foot and light at the tip,
+## over soft patches of lighter and darker grass.
+func _grass(seed_value: int) -> PackedFloat32Array:
+	var values := _values(GROUND)
+	for y in GROUND:
+		for x in GROUND:
+			# The patches are fainter near the edges, where another tile's meet them.
+			var from_edge := mini(mini(x, GROUND - 1 - x), mini(y, GROUND - 1 - y))
+			var patches := 0.36 + (_fbm(x, y, seed_value, GROUND) * 0.72 - 0.36) * lerpf(0.4, 1.0, smoothstep(0.0, 30.0, from_edge))
+			values[y * GROUND + x] = patches + (_noise(x, y, 40, seed_value + 3, 0, GROUND) - 0.5) * 0.16 + (_hash(x, y, seed_value + 1) - 0.5) * 0.06
+	for i in 2300:
+		var foot := Vector2i(int(_hash(i, 3, seed_value + 4) * GROUND), int(_hash(i, 4, seed_value + 4) * GROUND))
+		var length := 3 + int(_hash(i, 5, seed_value + 4) * 4.0)
+		var lean := (_hash(i, 6, seed_value + 4) - 0.5) * 1.3
+		# Most stand a little out of the grass around them, some far, and some are gaps.
+		var lit := _hash(i, 7, seed_value + 4)
+		var strength := -0.2 if lit < 0.25 else 0.11 if lit < 0.8 else 0.25
+		for step in length:
+			var at := posmod(foot.y - step, GROUND) * GROUND + posmod(foot.x + roundi(lean * step), GROUND)
+			values[at] += strength * (0.35 + 0.65 * step / (length - 1.0))
+	return values
+
+
+## Tar with stones of one to three pixels in it, light and dark.
 func _asphalt() -> PackedFloat32Array:
-	var values := PackedFloat32Array()
-	values.resize(SIZE * SIZE)
-	for y in SIZE:
-		for x in SIZE:
-			var v := 0.25 + _fbm(x, y, 21) * 0.45
-			var stone := _hash(x, y, 22)
-			if stone > 0.93:
-				v += 0.4 # light gravel
-			elif stone < 0.07:
-				v -= 0.25
-			values[y * SIZE + x] = v
+	var values := _values(GROUND)
+	for y in GROUND:
+		for x in GROUND:
+			values[y * GROUND + x] = 0.25 + _fbm(x, y, 21, GROUND) * 0.42 + (_hash(x, y, 22) - 0.5) * 0.2
+	for i in 1500:
+		var at := Vector2i(int(_hash(i, 1, 23) * GROUND), int(_hash(i, 2, 23) * GROUND))
+		var light := 0.3 if _hash(i, 3, 23) > 0.45 else -0.2
+		light *= 0.6 + 0.6 * _hash(i, 4, 23)
+		var shape: Array = [[Vector2i.ZERO], [Vector2i.ZERO], [Vector2i.ZERO, Vector2i.RIGHT], [Vector2i.ZERO, Vector2i.DOWN], [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.DOWN]][int(_hash(i, 5, 23) * 4.99)]
+		for part: Vector2i in shape:
+			values[posmod(at.y + part.y, GROUND) * GROUND + posmod(at.x + part.x, GROUND)] += light
 	return values
 
 
 func _concrete() -> PackedFloat32Array:
-	var values := PackedFloat32Array()
-	values.resize(SIZE * SIZE)
-	for y in SIZE:
-		for x in SIZE:
-			var v := 0.35 + _fbm(x, y, 31) * 0.4 + (_hash(x, y, 32) - 0.5) * 0.18
-			# Slab joints, two slabs to a tile each way.
-			if x % (SIZE / 2) == 0 or y % (SIZE / 2) == 0:
+	var values := _values(GROUND)
+	for y in GROUND:
+		for x in GROUND:
+			var v := 0.35 + _fbm(x, y, 31, GROUND) * 0.4 + (_hash(x, y, 32) - 0.5) * 0.16
+			if _hash(x, y, 33) > 0.985:
+				v -= 0.22 # small holes
+			# Slab joints, two slabs to a tile each way, with a worn lip.
+			var from_joint := mini(posmod(x, GROUND / 2), posmod(y, GROUND / 2))
+			if from_joint < 2:
 				v = 0.05
-			values[y * SIZE + x] = v
+			elif from_joint == 2:
+				v += 0.1
+			values[y * GROUND + x] = v
 	return values
 
 
-## One sidewalk slab, with the joint to the next slab along its top and
-## bottom rows and worn edges down each side. The sidewalk shader lays
-## one slab across the path's width and repeats it along the path.
+## The surface of sidewalk slabs. The sidewalk shader cuts slabs out of it and draws
+## the joints between them, because slabs come in many widths.
 func _sidewalk() -> PackedFloat32Array:
-	var values := PackedFloat32Array()
-	values.resize(SIZE * SIZE)
-	for y in SIZE:
-		for x in SIZE:
-			var v := 0.45 + _fbm(x, y, 41) * 0.3 + (_hash(x, y, 42) - 0.5) * 0.12
+	var values := _values(SLAB)
+	for y in SLAB:
+		for x in SLAB:
+			var v := 0.45 + _fbm(x, y, 41, SLAB) * 0.3 + (_hash(x, y, 42) - 0.5) * 0.1
 			# Brushed finish: faint streaks across the slab.
-			v += (_hash(0, y, 43) - 0.5) * 0.08
-			if y == 0 or y == SIZE - 1:
-				v = 0.0 # the joint between slabs
-			elif y == 1 or y == SIZE - 2:
-				v -= 0.12
-			if x <= 1 or x >= SIZE - 2:
-				v -= 0.1 # the worn edges
-			values[y * SIZE + x] = v
+			v += (_hash(0, y, 43) - 0.5) * 0.07 + (_noise(x, y, 6, 44, SLAB, SLAB) - 0.5) * 0.07
+			if _hash(x, y, 45) > 0.99:
+				v -= 0.16 # small holes
+			values[y * SLAB + x] = v
 	return values
 
 
-## Clumps of leaves: light tops, dark gaps between them.
+## Small leaves laid over each other in clumps: light on top, dark in the gaps.
 func _leaves() -> PackedFloat32Array:
-	var values := PackedFloat32Array()
-	values.resize(SIZE * SIZE)
-	for y in SIZE:
-		for x in SIZE:
-			var clump := _noise(x, y, 8, 51) * 0.6 + _noise(x, y, 16, 52) * 0.4
-			# Lit from above, so each clump is lighter at its top.
-			var lit := clump - _noise(x, posmod(y + 2, SIZE), 8, 51) * 0.35
-			var v := clump * 0.7 + lit * 0.4
-			var fleck := _hash(x, y, 53)
-			if fleck > 0.9:
-				v += 0.2
-			elif fleck < 0.08:
-				v -= 0.25
-			values[y * SIZE + x] = v
+	const LEAF := ["  21", " 221", "2211", "11  "]
+	var clump := func(x: int, y: int) -> float:
+		return _noise(x, y, 10, 51, 0, LEAVES) * 0.6 + _noise(x, y, 21, 52, 0, LEAVES) * 0.4
+	var values := _values(LEAVES)
+	for y in LEAVES:
+		for x in LEAVES:
+			values[y * LEAVES + x] = clump.call(x, y) * 0.65 + 0.02
+	for i in 2600:
+		var at := Vector2i(int(_hash(i, 1, 53) * LEAVES), int(_hash(i, 2, 53) * LEAVES))
+		var here: float = clump.call(at.x, at.y)
+		if here < 0.3:
+			continue # a gap one can see into
+		# Lit from above, so each clump is lighter at its top.
+		var light := here * 1.05 - _noise(at.x, posmod(at.y + 4, LEAVES), 10, 51, 0, LEAVES) * 0.35 + 0.1 + (_hash(i, 3, 53) - 0.5) * 0.3
+		var way := int(_hash(i, 4, 53) * 4.0)
+		for y in 4:
+			for x in 4:
+				var part: String = LEAF[y][x]
+				if part == " ":
+					continue
+				var turned: Vector2i = [Vector2i(x, y), Vector2i(3 - x, y), Vector2i(x, 3 - y), Vector2i(3 - x, 3 - y)][way]
+				values[posmod(at.y + turned.y, LEAVES) * LEAVES + posmod(at.x + turned.x, LEAVES)] = light + (0.07 if part == "2" else -0.07)
 	return values
 
 
 ## Bark: ridges running up the trunk, with darker cracks between them.
 func _bark() -> PackedFloat32Array:
-	var values := PackedFloat32Array()
-	values.resize(SIZE * SIZE)
-	for y in SIZE:
-		for x in SIZE:
-			var ridge := _noise(x, y, 16, 61, 2)
-			var v := ridge * 0.7 + _noise(x, y, 8, 62) * 0.3 + (_hash(x, y, 63) - 0.5) * 0.15
+	var values := _values(BARK)
+	for y in BARK:
+		for x in BARK:
+			var ridge := _noise(x, y, 24, 61, 6, BARK)
+			var v := ridge * 0.6 + _noise(x, y, 12, 62, 4, BARK) * 0.3 + (_noise(x, y, BARK, 63, 24, BARK) - 0.5) * 0.3
 			if ridge < 0.3:
-				v -= 0.2
-			values[y * SIZE + x] = v
+				v -= 0.25
+			elif _noise(x + 1, y, 24, 61, 6, BARK) < 0.3:
+				v += 0.12 # the lit edge of a crack
+			values[y * BARK + x] = v
 	return values
 
 
@@ -164,12 +191,12 @@ const GRASS_TILES := Vector2i(4, 2)
 
 
 func _save_grass(palette: Array) -> void:
-	var sheet := Image.create(SIZE * GRASS_TILES.x, SIZE * GRASS_TILES.y, false, Image.FORMAT_RGB8)
+	var sheet := Image.create(GROUND * GRASS_TILES.x, GROUND * GRASS_TILES.y, false, Image.FORMAT_RGB8)
 	var painters: Array[Callable] = [_leave_plain, _leave_plain, _paint_long_blades, _leave_plain, _paint_clover, _paint_dry, _paint_leaves, _paint_earth]
 	for i in painters.size():
 		var tile := _draw(_grass(11 + i * 100), palette)
 		painters[i].call(tile, 500 + i)
-		sheet.blit_rect(tile, Rect2i(0, 0, SIZE, SIZE), Vector2i(i % GRASS_TILES.x, i / GRASS_TILES.x) * SIZE)
+		sheet.blit_rect(tile, Rect2i(0, 0, GROUND, GROUND), Vector2i(i % GRASS_TILES.x, i / GRASS_TILES.x) * GROUND)
 	_write(sheet, "ground/grass")
 
 
@@ -180,66 +207,83 @@ func _leave_plain(_tile: Image, _seed_value: int) -> void:
 ## How strongly a tile's own marks show at a pixel: blobs that fade out towards
 ## the edges, from 0 to 1.
 func _patch(x: int, y: int, seed_value: int) -> float:
-	var from_middle := Vector2(x - SIZE / 2.0, y - SIZE / 2.0).length() / (SIZE / 2.0)
-	return clampf(_noise(x, y, 5, seed_value) * 0.7 + _noise(x, y, 12, seed_value + 1) * 0.5 - smoothstep(0.35, 0.95, from_middle) * 0.8, 0.0, 1.0)
+	var from_middle := Vector2(x - GROUND / 2.0, y - GROUND / 2.0).length() / (GROUND / 2.0)
+	return clampf(_noise(x, y, 5, seed_value, 0, GROUND) * 0.7 + _noise(x, y, 12, seed_value + 1, 0, GROUND) * 0.5 - smoothstep(0.35, 0.95, from_middle) * 0.8, 0.0, 1.0)
 
 
 ## Fans of longer blades, lit at the tips.
 func _paint_long_blades(tile: Image, seed_value: int) -> void:
-	for i in 26:
-		var x := int(_hash(i, 1, seed_value) * SIZE)
-		var y := int(_hash(i, 2, seed_value) * SIZE)
-		for blade: Vector2i in [Vector2i(-1, 3), Vector2i(0, 4), Vector2i(1, 3)]:
-			for step in blade.y:
-				var at := Vector2i(posmod(x + blade.x * step / 2 + blade.x, SIZE), posmod(y - step, SIZE))
-				tile.set_pixelv(at, [Color("2f4424"), Color("415d2f"), Color("56763b"), Color("6f9149")][step])
+	const SHADES := [Color("2f4424"), Color("38512a"), Color("415d2f"), Color("4b6a34"), Color("56763b"), Color("6f9149")]
+	for i in 34:
+		var foot := Vector2(_hash(i, 1, seed_value), _hash(i, 2, seed_value)) * GROUND
+		for blade in 6:
+			var lean := (blade - 2.5) / 2.5 + (_hash(i, blade, seed_value + 1) - 0.5) * 0.4
+			var length := 11 - int(absf(lean) * 4.0) + int(_hash(i, blade, seed_value + 2) * 3.0)
+			for step in length:
+				var up := step / (length - 1.0)
+				_dot(tile, Vector2i(roundi(foot.x + lean * (1.0 + up * up * 5.0)), int(foot.y) - step), SHADES[int(up * 5.0)])
 
 
-## Clover: small round leaves close together, and a few white heads.
+## Clover: small leaves in threes, close together, and a few white heads.
 func _paint_clover(tile: Image, seed_value: int) -> void:
-	for y in range(0, SIZE, 3):
-		for x in range(0, SIZE, 3):
-			if _patch(x, y, seed_value) < 0.3 or _hash(x, y, seed_value + 2) < 0.25:
+	const STEP := 5
+	for y in range(0, GROUND, STEP):
+		for x in range(0, GROUND, STEP):
+			if _patch(x, y, seed_value) < 0.3 or _hash(x, y, seed_value + 2) < 0.2:
 				continue
-			var at := Vector2i(x + int(_hash(x, y, seed_value + 3) * 2), y + int(_hash(x, y, seed_value + 4) * 2))
-			var light := _hash(x, y, seed_value + 5) > 0.5
-			for leaf: Vector2i in [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1)]:
-				_dot(tile, at + leaf, Color("5b8a45") if light else Color("48753a"))
-			_dot(tile, at + Vector2i(1, 1), Color("2c4425"))
-			if _hash(x, y, seed_value + 6) > 0.95:
-				_dot(tile, at, Color("c9cdb4"))
+			var at := Vector2i(x + int(_hash(x, y, seed_value + 3) * 3), y + int(_hash(x, y, seed_value + 4) * 3))
+			var light := Color("5b8a45") if _hash(x, y, seed_value + 5) > 0.5 else Color("48753a")
+			for leaf: Vector2i in [Vector2i(1, 0), Vector2i(0, 2), Vector2i(3, 2)]:
+				_dot(tile, at + leaf, light.lightened(0.12))
+				_dot(tile, at + leaf + Vector2i(1, 0), light)
+				_dot(tile, at + leaf + Vector2i(0, 1), light)
+				_dot(tile, at + leaf + Vector2i(1, 1), light.darkened(0.2))
+			_dot(tile, at + Vector2i(2, 2), Color("2c4425"))
+			_dot(tile, at + Vector2i(2, 4), Color("2c4425"))
+			if _hash(x, y, seed_value + 6) > 0.96:
+				for part: Vector2i in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1), Vector2i(1, 2)]:
+					_dot(tile, at + part, Color("c9cdb4") if part.y < 2 else Color("9ba088"))
 
 
 ## Grass gone to straw.
 func _paint_dry(tile: Image, seed_value: int) -> void:
-	for y in SIZE:
-		for x in SIZE:
-			if _patch(x, y, seed_value) * 1.3 - 0.25 > _hash(x, y / 2, seed_value + 2):
+	for y in GROUND:
+		for x in GROUND:
+			if _patch(x, y, seed_value) * 1.3 - 0.25 > _hash(x, y / 5, seed_value + 2):
 				var light := tile.get_pixel(x, y).get_luminance()
 				tile.set_pixel(x, y, Color("57522c") if light < 0.3 else Color("676034") if light < 0.38 else Color("787040"))
 
 
-## Fallen leaves, two or three pixels each, thinly strewn.
+## Fallen leaves with a stalk and a darker side, thinly strewn.
 func _paint_leaves(tile: Image, seed_value: int) -> void:
+	const LEAF := [" 11 ", "1112", "1132", " 32 ", "3   "]
 	for i in 34:
-		var at := Vector2i(int(_hash(i, 1, seed_value) * SIZE), int(_hash(i, 2, seed_value) * SIZE))
+		var at := Vector2i(int(_hash(i, 1, seed_value) * GROUND), int(_hash(i, 2, seed_value) * GROUND))
 		var color: Color = [Color("7a5a30"), Color("8a6a35"), Color("6b4428"), Color("94793f")][i % 4]
-		_dot(tile, at, color)
-		_dot(tile, at + (Vector2i(1, 0) if i % 3 else Vector2i(0, 1)), color.darkened(0.15))
-		if i % 2:
-			_dot(tile, at + Vector2i(1, 1), color.darkened(0.3))
+		var way := int(_hash(i, 3, seed_value) * 4.0)
+		for y in LEAF.size():
+			for x in 4:
+				var part: String = LEAF[y][x]
+				if part == " ":
+					continue
+				var turned: Vector2i = [Vector2i(x, y), Vector2i(-x, y), Vector2i(y, x), Vector2i(-y, -x)][way]
+				_dot(tile, at + turned, color.darkened([0.0, 0.0, 0.18, 0.38][int(part)]))
 
 
 ## A worn spot where the earth shows, with a few small stones.
 func _paint_earth(tile: Image, seed_value: int) -> void:
-	for y in SIZE:
-		for x in SIZE:
-			var bare := _patch(x, y, seed_value) + (_hash(x, y, seed_value + 2) - 0.5) * 0.22
+	var stones: Array[Vector2i] = []
+	for y in GROUND:
+		for x in GROUND:
+			var bare := _patch(x, y, seed_value) + (_hash(x / 2, y / 3, seed_value + 2) - 0.5) * 0.16 + (_hash(x, y, seed_value + 8) - 0.5) * 0.08
 			if bare > 0.42:
-				var shade := int((_fbm(x, y, seed_value + 3) + (_hash(x, y, seed_value + 6) - 0.5) * 0.35) * 5.0)
+				var shade := int((_fbm(x, y, seed_value + 3, GROUND) * 0.8 + _noise(x, y, 60, seed_value + 9, 0, GROUND) * 0.25 + (_hash(x, y, seed_value + 6) - 0.5) * 0.25) * 5.0)
 				tile.set_pixel(x, y, [Color("40362a"), Color("4a3f30"), Color("554837"), Color("5f523f"), Color("6b5d48")][clampi(shade, 0, 4)])
-				if _hash(x, y, seed_value + 7) > 0.985:
-					_dot(tile, Vector2i(x, y), Color("85807a"))
+				if _hash(x, y, seed_value + 7) > 0.996:
+					stones.append(Vector2i(x, y))
+	for at in stones:
+		for part: Array in [[0, 0, "95908a"], [1, 0, "85807a"], [0, 1, "85807a"], [1, 1, "6d6862"], [2, 1, "5f5a54"], [1, 2, "332b21"], [0, 2, "332b21"]]:
+			_dot(tile, at + Vector2i(part[0], part[1]), Color(part[2]).darkened(0.35 * _hash(at.x, at.y, seed_value + 10)))
 
 
 func _dot(image: Image, at: Vector2i, color: Color) -> void:
@@ -250,9 +294,15 @@ func _dot(image: Image, at: Vector2i, color: Color) -> void:
 
 ## One small picture for each tuft or flower, standing on its bottom row. Rows
 ## are short tufts, tall tufts, and flowers twice; PlantBed lists the same.
-const PLANT_SIZE := 16
+const PLANT_SIZE := 32
 const PLANTS := Vector2i(8, 4)
 const BLADES := [Color("2f4424"), Color("3d592c"), Color("4b6a34"), Color("5d7f40"), Color("75984f")]
+## Flower heads: 1 is a petal, 2 its shaded side and 3 the middle.
+const HEADS := {
+	"star": ["  1 1  ", " 11111 ", "1113111", " 13332 ", "1123222", " 12221 ", "  2 2  "],
+	"round": [" 1111 ", "113311", "133331", "123322", " 2222 "],
+	"spike": ["  3  ", " 13  ", " 112 ", "1311 ", " 1122", "3112 ", "11322", " 1122", " 112 ", "  2  "],
+}
 ## Head shape, petals, their shaded side, and the middle, for each kind of flower.
 const FLOWERS := [
 	["star", Color("e8e6d8"), Color("bbb9a8"), Color("d9a832")], # daisy
@@ -275,11 +325,11 @@ func _save_plants() -> void:
 			var picture := Image.create(PLANT_SIZE, PLANT_SIZE, false, Image.FORMAT_RGBA8)
 			match row:
 				0:
-					_draw_tuft(picture, rng, rng.randi_range(7, 9), 5, 8, 3.6)
+					_draw_tuft(picture, rng, rng.randi_range(13, 16), 9, 16, 7.6)
 				1:
-					_draw_tuft(picture, rng, rng.randi_range(8, 11), 9, 14, 4.2)
+					_draw_tuft(picture, rng, rng.randi_range(15, 19), 17, 28, 9.0)
 				_:
-					_draw_tuft(picture, rng, 5, 3, 5, 4.0)
+					_draw_tuft(picture, rng, 9, 6, 10, 8.0)
 					_draw_flowers(picture, rng, FLOWERS[column])
 			sheet.blit_rect(picture, Rect2i(0, 0, PLANT_SIZE, PLANT_SIZE), Vector2i(column, row) * PLANT_SIZE)
 	_write(sheet, "plants/plants")
@@ -288,13 +338,13 @@ func _save_plants() -> void:
 ## Blades fanning out from the foot, dark there and light at the tips.
 func _draw_tuft(picture: Image, rng: RandomNumberGenerator, blades: int, low: int, high: int, spread: float) -> void:
 	for i in blades:
-		var lean := lerpf(-1.0, 1.0, (i + 0.5) / blades) + rng.randf_range(-0.12, 0.12)
+		var lean := lerpf(-1.0, 1.0, (i + 0.5) / blades) + rng.randf_range(-0.14, 0.14)
 		var length := rng.randi_range(low, high) - int(absf(lean) * low * 0.4)
 		var lit := rng.randi_range(-1, 0)
 		var last := PLANT_SIZE / 2
 		for step in length:
 			var up := float(step) / maxf(length - 1, 1)
-			var x := PLANT_SIZE / 2.0 + lean * (1.8 + up * up * spread)
+			var x := PLANT_SIZE / 2.0 + lean * (3.4 + up * up * spread)
 			var column := clampi(int(x), 0, PLANT_SIZE - 1)
 			if step == 0:
 				last = column
@@ -305,21 +355,16 @@ func _draw_tuft(picture: Image, rng: RandomNumberGenerator, blades: int, low: in
 
 
 func _draw_flowers(picture: Image, rng: RandomNumberGenerator, flower: Array) -> void:
-	var places := [3, 8, 12] if rng.randf() < 0.6 else [5, 11]
+	var head: Array = HEADS[flower[0]]
+	var places := [6, 15, 25] if rng.randf() < 0.6 else [10, 22]
 	for x: int in places:
-		var top := rng.randi_range(3, 8)
-		for y in range(top, PLANT_SIZE):
-			picture.set_pixel(clampi(int(lerpf(x, 8, float(y - top) / (PLANT_SIZE - top))), 0, PLANT_SIZE - 1), y, BLADES[1 + int(y < 10)])
-		var parts := {}
-		match flower[0]:
-			"star":
-				parts = { Vector2i(0, -1): 1, Vector2i(-1, 0): 1, Vector2i(1, 0): 1, Vector2i(0, 1): 2, Vector2i(0, 0): 3 }
-			"round":
-				parts = { Vector2i(-1, -1): 1, Vector2i(0, -1): 1, Vector2i(1, -1): 1, Vector2i(-1, 0): 1, Vector2i(1, 0): 2, Vector2i(0, 1): 2, Vector2i(0, 0): 3 }
-			"spike":
-				parts = { Vector2i(0, -2): 3, Vector2i(0, -1): 1, Vector2i(1, 0): 2, Vector2i(0, 0): 1, Vector2i(-1, 1): 1, Vector2i(0, 1): 2, Vector2i(1, 2): 2, Vector2i(0, 2): 1 }
-		for part: Vector2i in parts:
-			picture.set_pixelv(Vector2i(x, top) + part, flower[parts[part]])
+		var top := rng.randi_range(2, 13)
+		for y in range(top + head.size() / 2, PLANT_SIZE):
+			picture.set_pixel(clampi(int(lerpf(x, 16, pow(float(y - top) / (PLANT_SIZE - top), 1.6))), 0, PLANT_SIZE - 1), y, BLADES[1 + int(y < 20)])
+		for down in head.size():
+			for right: int in head[down].length():
+				if head[down][right] != " ":
+					picture.set_pixel(clampi(x - head[down].length() / 2 + right, 0, PLANT_SIZE - 1), top + down, flower[int(head[down][right])])
 
 
 # --- Drawing it ---
@@ -340,6 +385,12 @@ func _save_rugs() -> void:
 					var light := (0.03 if y % 2 else -0.03) + (_hash(x, y, 71) - 0.5) * 0.09
 					color = color.lightened(light) if light > 0.0 else color.darkened(-light)
 				picture.set_pixel(place.position.x + x, place.position.y + y, color)
+	# Light switches: a pale plate with a darker edge, so it shows on a pale wall.
+	var plate := Rect2i(FurnitureRules.SWITCH)
+	picture.fill_rect(plate, Color("8a8474"))
+	picture.fill_rect(plate.grow(-1), Color("f3efe2"))
+	picture.fill_rect(Rect2i(plate.position + Vector2i(2, 2), Vector2i(2, 2)), Color("cfc8b4"))
+	picture.fill_rect(Rect2i(plate.position + Vector2i(2, 4), Vector2i(2, 2)), Color("5f5a4e"))
 	for painting: String in FurnitureRules.PAINTINGS:
 		var place := Rect2i(FurnitureRules.PAINTINGS[painting])
 		for y in place.size.y:
@@ -653,10 +704,10 @@ func _ship_sky(at: Vector2i, size: Vector2i) -> Color:
 
 # --- Roofs ---
 
-const ROOF_SIZE := 128
+const ROOF_SIZE := 232
 ## Each kind of roof tile: the least and most pixels from one row to the next, and
 ## across a tile. In the order of RoofMaker.Cover.
-const ROOF_TILES := [[5, 7, 5, 12], [8, 11, 8, 17], [9, 10, 7, 9]]
+const ROOF_TILES := [[9, 13, 9, 22], [14, 20, 14, 31], [16, 18, 13, 16]]
 
 
 ## A square for each kind of roof tile, and one of gravel for flat roofs, side by
@@ -674,13 +725,13 @@ func _save_roof_tiles() -> void:
 			var shift := rng.randi_range(0, ROOF_SIZE - 1)
 			for i in cuts.size() - 1:
 				number += 1
-				# A few hang a pixel lower or higher than the rest of their row.
-				var slip := 1 if kind < 2 and rng.randf() < 0.22 else 0
+				# A few hang a little lower than the rest of their row.
+				var slip := rng.randi_range(1, 2) if kind < 2 and rng.randf() < 0.24 else 0
 				_paint_roof_tile(picture, kind, Rect2i(cuts[i] + shift, rows[row], cuts[i + 1] - cuts[i], rows[row + 1] - rows[row]), number * 37 % 256, slip)
 	for y in ROOF_SIZE:
 		for x in ROOF_SIZE:
-			var light := 0.55 + (_hash(x, y, 95) - 0.5) * 0.22 + (_noise(x / 2.0, y / 2.0, 8, 96) - 0.5) * 0.06
-			picture.set_pixel(ROOF_SIZE * ROOF_TILES.size() + x, y, Color(snappedf(light, 0.06), _hash(x, y, 97), 0.0))
+			var light := 0.55 + (_hash(x, y, 95) - 0.5) * 0.16 + (_hash(x / 2, y / 2, 98) - 0.5) * 0.12 + (_noise(x, y, 14, 96, 0, ROOF_SIZE) - 0.5) * 0.06
+			picture.set_pixel(ROOF_SIZE * ROOF_TILES.size() + x, y, Color(snappedf(light, 0.06), _hash(x / 2, y / 2, 97), 0.0))
 	_write(picture, "houses/roof_tiles")
 
 
@@ -698,22 +749,116 @@ func _roof_cuts(rng: RandomNumberGenerator, least: int, most: int) -> PackedInt3
 func _paint_roof_tile(picture: Image, kind: int, box: Rect2i, number: int, slip: int) -> void:
 	for y in box.size.y:
 		for x in box.size.x:
-			var light := 0.62 + (_hash(box.position.x + x, box.position.y + y, 91) - 0.5) * 0.1
+			var light := 0.62 + (_hash(box.position.x + x, box.position.y + y, 91) - 0.5) * 0.09
+			# Shingles are gritty, and slates split in streaks along their length.
+			if kind == 0:
+				light += (_hash((box.position.x + x) / 2, (box.position.y + y) / 2, 92) - 0.5) * 0.09
+			elif kind == 1:
+				light += (_hash(box.position.x + x, (box.position.y + y) / 6, 93) - 0.5) * 0.08
 			var from_foot := box.size.y - 1 - y - slip
+			# Some have a corner broken off.
+			if kind < 2 and number % 9 == 0 and x + from_foot < 4:
+				from_foot = -1
 			if kind == 2:
 				# Round, so it is lightest left of its middle.
 				var across := (x + 0.5) / box.size.x
-				light = 0.36 + 0.42 * sin(PI * clampf(across * 1.05, 0.0, 1.0)) - across * 0.1
+				light = light - 0.62 + 0.36 + 0.42 * sin(PI * clampf(across * 1.05, 0.0, 1.0)) - across * 0.1
 			if x == 0:
-				light *= 0.62 # the gap to the next one
+				light *= 0.55 # the gap to the next one
+			elif x == 1 and kind < 2:
+				light *= 1.08
 			if y == 0:
-				light *= 0.72 # in the shadow of the row above
-			if from_foot == 0:
-				light *= 1.2 # the light catches its lower edge
+				light *= 0.66 # in the shadow of the row above
+			elif y == 1:
+				light *= 0.84
+			if from_foot in [0, 1]:
+				light *= 1.2 if from_foot == 0 else 1.1 # the light catches its lower edge
 			elif from_foot < 0:
 				light *= 0.5
 			var at := box.position + Vector2i(x, y)
 			picture.set_pixel(kind * ROOF_SIZE + at.x % ROOF_SIZE, at.y % ROOF_SIZE, Color(snappedf(clampf(light, 0.0, 1.0), 0.04), number / 255.0, float(at.x >= ROOF_SIZE)))
+
+
+# --- Floors of rooms ---
+
+const FLOOR := 160
+
+
+## A square for each of RoomFloors.Kind, side by side. As with roofs these are not
+## colors: see houses/building_floor.gdshader for what they hold.
+func _save_floors() -> void:
+	var picture := Image.create(FLOOR * RoomFloors.Kind.size(), FLOOR, false, Image.FORMAT_RGB8)
+	_paint_boards(picture)
+	for kind: int in [RoomFloors.Kind.TILES, RoomFloors.Kind.SMALL_TILES]:
+		var size := 20 if kind == RoomFloors.Kind.TILES else 8
+		for y in FLOOR:
+			for x in FLOOR:
+				var on := Vector2i(x % size, y % size)
+				var tile := (y / size) * (FLOOR / size) + x / size
+				var light := 0.63 + (_hash(x, y, 111) - 0.5) * 0.03
+				if size == 20:
+					# Faint clouds, as in stone, each tile cut from another place.
+					light += (_noise(on.x + tile * 13 % 64, on.y + tile * 29 % 64, 9, 112) - 0.5) * 0.14
+				if on.x == 0 or on.y == 0:
+					light = 0.4 + (_hash(x, y, 113) - 0.5) * 0.08 # grout
+				elif on.x == 1 or on.y == 1:
+					light += 0.05
+				elif on.x == size - 1 or on.y == size - 1:
+					light -= 0.05
+				elif size == 20 and tile % 23 == 5 and absi(on.x - on.y / 2 - 5) < 1:
+					light -= 0.16 # a crack
+				_put_floor(picture, kind, x, y, light, tile * 37 % 256)
+	for y in FLOOR:
+		for x in FLOOR:
+			# Tufts of a few pixels, lit from one side, over worn patches.
+			var tuft := _hash(x / 2, (y + x / 2 % 2) / 2, 114)
+			var pile := 0.6 + (tuft - 0.5) * 0.16 + (_hash(x, y, 115) - 0.5) * 0.09 + (_noise(x, y, 5, 116, 0, FLOOR) - 0.5) * 0.08
+			_put_floor(picture, RoomFloors.Kind.CARPET, x, y, pile, 0)
+			var concrete := 0.6 + (_fbm(x, y, 117, FLOOR) - 0.5) * 0.2 + (_hash(x, y, 118) - 0.5) * 0.06
+			concrete -= 0.12 if _hash(x, y, 119) > 0.992 else 0.0
+			# Oil and water have left stains.
+			concrete -= 0.1 * smoothstep(0.62, 0.8, _noise(x, y, 4, 120, 0, FLOOR))
+			_put_floor(picture, RoomFloors.Kind.CONCRETE, x, y, concrete, 0)
+			var plaster := 0.62 + (_hash(x, y, 121) - 0.5) * 0.03 + (_noise(x, y, 40, 122, 0, FLOOR) - 0.5) * 0.06
+			_put_floor(picture, RoomFloors.Kind.PLASTER, x, y, plaster, 0)
+	_write(picture, "houses/floors")
+
+
+## Rows of boards, each of lengths that end at different places, with grain along them.
+func _paint_boards(picture: Image) -> void:
+	const WIDE := 8
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 110
+	var number := 0
+	for row in FLOOR / WIDE:
+		var cuts := PackedInt32Array([0])
+		while FLOOR - cuts[-1] > 76:
+			cuts.append(mini(cuts[-1] + rng.randi_range(34, 76), FLOOR - 34))
+		cuts.append(FLOOR)
+		var shift := rng.randi_range(0, FLOOR - 1)
+		for i in cuts.size() - 1:
+			number += 1
+			var length := cuts[i + 1] - cuts[i]
+			var knot := Vector2i(rng.randi_range(6, length - 7), rng.randi_range(2, WIDE - 2)) if rng.randf() < 0.3 else Vector2i(-99, 0)
+			for y in WIDE:
+				for x in length:
+					# Grain: long streaks, with finer ones between them.
+					var light := 0.62 + (_hash(x / 11 + number * 7, y, 123) - 0.5) * 0.12 + (_hash(x / 4 + number * 13, y, 124) - 0.5) * 0.07 + (_hash(x + number * 91, y, 125) - 0.5) * 0.03
+					var from_knot := Vector2(x - knot.x, (y - knot.y) * 1.8).length()
+					if from_knot < 3.6:
+						light -= 0.16 if from_knot < 1.6 else 0.07
+					if y == 0 or x == 0:
+						light = 0.33 # the gap to the next board
+					elif y == 1:
+						light += 0.05
+					elif (x == 2 or x == length - 2) and y in [2, WIDE - 2]:
+						light = 0.4 # nails
+					var at := cuts[i] + shift + x
+					_put_floor(picture, RoomFloors.Kind.BOARDS, at % FLOOR, row * WIDE + y, light, number * 37 % 256, at >= FLOOR)
+
+
+func _put_floor(picture: Image, kind: int, x: int, y: int, light: float, number: int, wrapped := false) -> void:
+	picture.set_pixel(kind * FLOOR + x, y, Color(snappedf(clampf(light, 0.0, 1.0), 0.025), number / 255.0, float(wrapped)))
 
 
 # --- Backyards ---
@@ -742,108 +887,130 @@ func _shade(palette: Array, light: float, x: int, y: int, grain := 0.35) -> Colo
 
 ## Tall boards side by side. Some are weathered darker, with a knot here and there.
 func _privacy(x: int, y: int, size: Vector2i) -> Color:
-	var board := x / 8
-	if x % 8 == 7:
+	var board := x / 10
+	var across := x % 10
+	if across == 9:
 		return WOOD[0].darkened(0.25)
 	# The tops are cut off at the corners.
-	if y == 0 and (x % 8 == 0 or x % 8 == 6):
+	if y + mini(across, 8 - across) < 2:
 		return Color(0, 0, 0, 0)
-	var light := 0.45 + _hash(board, 1, 92) * 0.3 + (_hash(x, y / 5, 93) - 0.5) * 0.3
-	if x % 8 == 0:
+	var light := 0.45 + _hash(board, 1, 92) * 0.3 + (_hash(x, y / 8, 93) - 0.5) * 0.28
+	if across == 0:
 		light += 0.15
-	if y > size.y - 5:
+	if y > size.y - 7:
 		light -= 0.25 # damp at the foot
-	if _hash(board, y / 3, 94) > 0.965 and x % 8 in [2, 3]:
-		light = 0.1
+	var knot := Vector2(across - 3 - board % 3, posmod(y + board * 17, 41) - 12)
+	if board % 3 != 1 and knot.length() < 2.3:
+		light = 0.1 if knot.length() < 1.2 else light - 0.2
+	# The rails behind are nailed on.
+	if across in [2, 6] and y in [10, size.y - 13]:
+		return Color("3d3a38")
 	return _shade(WOOD, light, x, y, 0.15)
 
 
 ## White pickets with pointed tops, and two rails behind them.
 func _picket(x: int, y: int, size: Vector2i) -> Color:
-	var across := x % 8
-	var tip: int = [2, 1, 0, 1, 2, 99, 99, 99][across]
-	if y >= tip and across < 5:
-		var light := 0.7 + (0.2 if across == 0 else -0.25 if across == 4 else 0.0)
-		if y > size.y - 4 or _hash(x, y / 2, 95) > 0.95:
+	var across := x % 10
+	var tip: int = [3, 2, 1, 0, 1, 2, 3, 99, 99, 99][across]
+	if y >= tip and across < 7:
+		var light := 0.7 + (0.2 if across == 0 else -0.25 if across == 6 else 0.0)
+		if y > size.y - 5 or _hash(x, y / 3, 95) > 0.95:
 			light -= 0.35 # peeling
+		if across == 3 and y in [11, 27]:
+			light = 0.1 # nails
 		return _shade(PAINT, light, x, y, 0.2)
-	if y in [8, 9, 10, 21, 22, 23]:
-		return _shade(PAINT, 0.25, x, y, 0.2)
+	if y in [10, 11, 12, 13, 26, 27, 28, 29]:
+		return _shade(PAINT, 0.35 if y in [10, 26] else 0.2, x, y, 0.2)
 	return Color(0, 0, 0, 0)
 
 
 ## Wire in diamonds under a rail.
 func _chain(x: int, y: int, size: Vector2i) -> Color:
 	if y < 2 or y == size.y - 1:
-		return _shade(STEEL, 0.75, x, y)
-	if (x + y) % 6 == 0 or posmod(x - y, 6) == 0:
+		return _shade(STEEL, 0.85 if y == 0 else 0.6, x, y)
+	if (x + y) % 8 == 0 or posmod(x - y, 8) == 0:
 		return _shade(STEEL, 0.5, x, y)
 	return Color(0, 0, 0, 0)
 
 
 ## A porch's railing: a flat rail on thin posts.
 func _railing(x: int, y: int, size: Vector2i) -> Color:
-	if y < 3 or y in [size.y - 5, size.y - 4]:
-		return _shade(WOOD, 0.75 if y == 0 else 0.55, x, y, 0.2)
-	if x % 8 < 2 and y < size.y - 5:
-		return _shade(WOOD, 0.5 if x % 8 == 0 else 0.3, x, y, 0.2)
+	if y < 4 or y in [size.y - 7, size.y - 6, size.y - 5]:
+		return _shade(WOOD, 0.75 if y in [0, size.y - 7] else 0.5, x, y, 0.2)
+	if x % 10 < 3 and y < size.y - 7:
+		return _shade(WOOD, [0.6, 0.45, 0.25][x % 10], x, y, 0.2)
 	return Color(0, 0, 0, 0)
 
 
 ## Boards running along X, each made of lengths that end at different places.
 func _boards(x: int, y: int, size: Vector2i) -> Color:
-	var board := y / 8
-	if y % 8 == 7:
+	var board := y / 10
+	if y % 10 == 9:
 		return WOOD[0].darkened(0.35)
 	var joint := int(_hash(board, 2, 96) * size.x)
 	if x == joint:
 		return WOOD[0]
-	var light := 0.42 + _hash(board, int(x > joint), 97) * 0.32 + (_hash(x / 6, y, 98) - 0.5) * 0.25
-	if absi(x - joint) == 3 and y % 8 in [1, 5]:
+	var light := 0.42 + _hash(board, int(x > joint), 97) * 0.32 + (_hash(x / 8, y, 98) - 0.5) * 0.25
+	if y % 10 == 0:
+		light += 0.12
+	if absi(x - joint) == 3 and y % 10 in [2, 6]:
 		light = 0.05 # nails
 	return _shade(WOOD, light, x, y, 0.12)
 
 
 func _stone(x: int, y: int, size: Vector2i) -> Color:
-	if x % 32 == 31:
+	if x % 40 == 39:
 		return STONE[0].darkened(0.3)
-	var light := 0.5 + _hash(x / 32, 3, 99) * 0.2 + (_fbm(x, y, 100) - 0.5) * 0.6
+	var light := 0.5 + _hash(x / 40, 3, 99) * 0.2 + (_fbm(x * 0.8, y * 0.8, 100) - 0.5) * 0.6
 	return _shade(STONE, light + (0.2 if y == 0 else -0.3 if y == size.y - 1 else 0.0), x, y)
+
+
+func _stone_side(x: int, y: int, size: Vector2i) -> Color:
+	return _stone(x, y, size).darkened(0.15)
 
 
 ## The tops of fences, seen from above.
 func _wood_top(x: int, y: int, _size: Vector2i) -> Color:
-	return WOOD[0].darkened(0.25) if x % 8 == 7 else _shade(WOOD, 0.8, x, y, 0.2)
+	return WOOD[0].darkened(0.25) if x % 10 == 9 else _shade(WOOD, 0.8, x, y, 0.2)
 
 
 func _picket_top(x: int, y: int, _size: Vector2i) -> Color:
-	return _shade(PAINT, 0.95, x, y, 0.1) if x % 8 < 5 else _shade(PAINT, 0.3, x, y, 0.1) if y > 1 else Color(0, 0, 0, 0)
+	return _shade(PAINT, 0.95, x, y, 0.1) if x % 10 < 7 else _shade(PAINT, 0.3, x, y, 0.1) if y > 1 else Color(0, 0, 0, 0)
 
 
 func _steel_top(x: int, y: int, _size: Vector2i) -> Color:
 	return _shade(STEEL, 0.8, x, y, 0.2)
 
 
+## Posts, lighter down one side.
+func _wood_post(x: int, y: int, size: Vector2i) -> Color:
+	return _shade(WOOD, 0.55 + (0.2 if x == 0 else 0.0) + (_hash(x, y / 8, 101) - 0.5) * 0.3 - (0.25 if y > size.y - 7 else 0.0), x, y, 0.15)
+
+
+func _picket_post(x: int, y: int, size: Vector2i) -> Color:
+	return _shade(PAINT, 0.7 + (0.2 if x == 0 else 0.0) - (0.35 if y > size.y - 5 or _hash(x, y / 3, 102) > 0.95 else 0.0), x, y, 0.2)
+
+
+func _steel_post(x: int, y: int, _size: Vector2i) -> Color:
+	return _shade(STEEL, 0.85 if x == 1 else 0.55, x, y, 0.25)
+
+
 func _save(texture_name: String, values: PackedFloat32Array, palette: Array) -> void:
 	_write(_draw(values, palette), texture_name)
 
 
-## Values as pixels, spread over the whole palette.
+## Values as pixels, spread over the whole palette. The few lowest and highest do not
+## count, or a single bright pixel would leave the rest with only the middle colours.
 func _draw(values: PackedFloat32Array, palette: Array) -> Image:
-	var low := INF
-	var high := -INF
-	var final := PackedFloat32Array()
-	final.resize(SIZE * SIZE)
-	for y in SIZE:
-		for x in SIZE:
-			var v := values[y * SIZE + x]
-			final[y * SIZE + x] = v
-			low = minf(low, v)
-			high = maxf(high, v)
-	var image := Image.create(SIZE, SIZE, false, Image.FORMAT_RGB8)
-	for y in SIZE:
-		for x in SIZE:
-			var v := (final[y * SIZE + x] - low) / (high - low)
+	var sorted := values.duplicate()
+	sorted.sort()
+	var low := sorted[int(sorted.size() * 0.012)]
+	var high := sorted[int(sorted.size() * 0.988)]
+	var size := roundi(sqrt(values.size()))
+	var image := Image.create(size, size, false, Image.FORMAT_RGB8)
+	for y in size:
+		for x in size:
+			var v := (values[y * size + x] - low) / (high - low)
 			image.set_pixel(x, y, palette[clampi(int(v * palette.size()), 0, palette.size() - 1)])
 	return image
 

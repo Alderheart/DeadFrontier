@@ -5,14 +5,17 @@ extends RefCounted
 ## tools/make_textures.gd paints that picture in the places given here.
 
 const PICTURE := preload("res://map/yards/yard.png")
-const SHEET := Vector2i(128, 144)
+## In pixels, so a place's size says how big it is in the world (see PixelSize).
+const SHEET := Vector2i(186, 184)
 const PLACES := {
-	"privacy": Rect2i(0, 0, 64, 45), "picket": Rect2i(64, 0, 64, 30), "railing": Rect2i(64, 32, 64, 24), "chain": Rect2i(0, 46, 64, 32),
-	"wood_top": Rect2i(64, 58, 64, 4), "picket_top": Rect2i(64, 64, 64, 4), "steel_top": Rect2i(64, 70, 64, 4),
-	"boards": Rect2i(0, 80, 64, 64), "stone": Rect2i(64, 80, 64, 18),
+	"privacy": Rect2i(0, 0, 80, 56), "picket": Rect2i(81, 0, 80, 36), "railing": Rect2i(81, 37, 80, 30), "chain": Rect2i(0, 57, 80, 45),
+	"wood_top": Rect2i(81, 68, 80, 5), "picket_top": Rect2i(81, 74, 80, 4), "steel_top": Rect2i(81, 79, 80, 3),
+	"stone_side": Rect2i(81, 83, 80, 3), "stone": Rect2i(81, 87, 80, 23), "boards": Rect2i(0, 104, 80, 80),
+	"wood_post": Rect2i(162, 0, 7, 60), "picket_post": Rect2i(170, 0, 7, 40), "steel_post": Rect2i(178, 0, 5, 48),
 }
 ## The top of each kind of fence, and how much its posts stand out above it.
 const TOPS := { "privacy": "wood_top", "picket": "picket_top", "chain": "steel_top", "railing": "wood_top" }
+const POSTS := { "privacy": "wood_post", "picket": "picket_post", "chain": "steel_post", "railing": "wood_post" }
 const POST_OVER := { "privacy": 0.08, "picket": 0.06, "chain": 0.08, "railing": 0.1 }
 ## What each picture covers from left to right, in world units.
 const PANEL := 2.4
@@ -77,14 +80,12 @@ static func _add_post(builder: MeshBuilder, at: Vector2, along: Vector2, height:
 	var on := along * half
 	var side := along.orthogonal() * half
 	var top: String = TOPS[kind]
-	# Plain wood, paint or steel, from the picture of the top.
-	var share := half * 2.0 / PANEL
 	var corners := [at - on + side, at + on + side, at + on - side, at - on - side]
-	_add_top(builder, corners, height, top, share)
+	_add_top(builder, corners, height, top, half * 2.0 / PANEL)
 	for i in 4:
 		var a: Vector2 = corners[i]
 		var b: Vector2 = corners[(i + 1) % 4]
-		_add_side(builder, a, b, 0.0, height, [side, on, -side, -on][i].normalized(), top, share)
+		_add_side(builder, a, b, 0.0, height, [side, on, -side, -on][i].normalized(), POSTS[kind], 1.0)
 
 
 static func _place(part: String, share := 1.0) -> Rect2:
@@ -151,7 +152,7 @@ static func add_rim(builder: MeshBuilder, pool: Dictionary) -> void:
 			var p := outer[i].lerp(outer[j], from)
 			var q := outer[i].lerp(outer[j], to)
 			_add_top(builder, [p, q, inner[i].lerp(inner[j], to), inner[i].lerp(inner[j], from)], RIM_HEIGHT, "stone", share)
-			_add_side(builder, p, q, 0.0, RIM_HEIGHT, (q - p).orthogonal().normalized(), "stone", share)
+			_add_side(builder, p, q, 0.0, RIM_HEIGHT, (q - p).orthogonal().normalized(), "stone_side", share)
 
 
 ## The water of some pools. Each vertex carries its place in the pool, and what

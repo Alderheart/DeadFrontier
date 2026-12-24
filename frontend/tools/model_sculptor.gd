@@ -5,9 +5,10 @@ extends RefCounted
 ## gets its own patch of the texture at the same pixels per meter, and `paint`
 ## colours each pixel from where it sits on the body.
 
-const PIXELS_PER_METER := 40.0
 const PADDING := 1
 
+## For a model drawn at its own size. One drawn larger needs PixelSize.for_scale().
+var pixels_per_meter := PixelSize.PER_UNIT
 ## The texture's width in pixels. No face may be wider.
 var atlas_width := 128
 ## Lets `paint` leave holes, by giving colours with no alpha.
@@ -180,7 +181,7 @@ func _add_face(points: Array, weights: Array, inside: Vector3, paint: Callable) 
 	var high := -Vector2.INF
 	var flat: Array[Vector2] = []
 	for p: Vector3 in points:
-		var at := Vector2(p.dot(right), -p.dot(up)) * PIXELS_PER_METER
+		var at := Vector2(p.dot(right), -p.dot(up)) * pixels_per_meter
 		flat.append(at)
 		low = low.min(at)
 		high = high.max(at)
@@ -215,7 +216,7 @@ func _pack_and_paint(noise_seed: int) -> Image:
 		face.uvs = uvs
 		for y in face.size.y:
 			for x in face.size.x:
-				var here: Vector2 = (Vector2(x, y) + Vector2.ONE * (0.5 - PADDING) + face.low) / PIXELS_PER_METER
+				var here: Vector2 = (Vector2(x, y) + Vector2.ONE * (0.5 - PADDING) + face.low) / pixels_per_meter
 				var spot: Vector3 = face.right * here.x - face.up * here.y + face.normal * face.depth
 				image.set_pixelv(face.at + Vector2i(x, y), face.paint.call(spot, face.normal, rng.randf()))
 	return image

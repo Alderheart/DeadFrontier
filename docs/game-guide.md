@@ -131,7 +131,7 @@ So the camera's angle can change at any moment. Work from the camera as it is, a
 - **Buildings** stay whole: only `building_darkness.gdshader` and the furniture still follow the building the player is in. Each chunk has ceilings, which are hidden from above. A shader that fades something with `active_building`, or thins it out over the player, needs a way to stop (`Town.first_person`).
 - **Hiding zombies** is up to the walls, so `Town.shows()` is always true. A zombie is met only once nothing is between it and the camera.
 - **The way the player looks** is `Player.look`, not the camera or the mouse. Thumbs and the mouse both change it through `turn_head()`. Shots start at the eyes instead of the chest; the game server knows nothing of it, and checks them as always.
-- **The arms** are those of the usual model. `PlayerJoints` turns the upper body around the eyes and keeps the head behind them, and `PlayerModel.RAISED` lifts the arms into view for each way of holding something.
+- **The arms** are those of the usual model. `PlayerJoints` turns the upper body around the eyes and keeps the head behind them, and `PlayerModel.RAISED` lifts the arms into view for each way of holding something. With a melee weapon in hand, `PlayerJoints` keeps the right shoulder behind the camera and bends the arm to reach the hand from there, also during a swing.
 - **The mouse** is caught by a click, as browsers demand, and let go by Escape or a menu.
 
 ### Time of day: `day_clock.gd` and `daylight.gd`
@@ -146,6 +146,8 @@ So the camera's angle can change at any moment. Work from the camera as it is, a
 The categories planned for weapons, and what the game lacks for them, are in [weapons.md](weapons.md).
 
 `player.gd` moves, aims, shoots and reloads. A gun is a `Gun` resource in `frontend/guns/`; add one by adding a `.tres` file and an entry with the same `id` in `backend/guns.json`. A shot is an instant ray, turned a little at random by the gun's `accuracy` (`Gun.stray()`), and then every zombie is told about the noise.
+
+**Headshots:** the shared collision shape says whether a zombie is hit, and `Zombie.head_hit()` whether that was in the head, a ball around the head bone where the animation has it right now. In first person that is where the ray goes. From above the ray is level, so `Player._strays_up_to()` works out how high the bullet really is. In a shared game the phone says that it was the head, and `ServerCombat` checks that the height can be right, because bodies are not animated on the server.
 
 `ServedStats` asks the backend for the stats of guns, melee weapons, gear and zombies at the start of each run, while the map loads. `Player.refresh_gun()` and `Zombie.refresh_type()` take them over. They can have been changed on the [admin site](../backend/README.md#admin-site), so the numbers in the files are only what they start out with. They can arrive after the run has started, so read `player.gun` when you need it and keep no copies. Without a backend the numbers in the `.tres` file count.
 
@@ -213,6 +215,8 @@ Dead zombies that were there before the player came. Those the player kills are 
 
 ### Models and textures
 
+**Pixels are one size on everything**, `PixelSize.PER_UNIT` (33 to a world unit), with the same number for shaders in `map/pixel_size.gdshaderinc`. `test_pixel_size` measures the pictures and models. A model drawn larger than it is made needs `Sculptor.pixels_per_meter` set with `PixelSize.for_scale()`. A shader that lays a texture on the world reads it with `crisp()` and `read_crisp()` from that file, and its picture needs mipmaps in its `.import`; otherwise it sparkles as the camera moves.
+
 Generated files; change the script, not the output:
 
 | Script in `frontend/tools/` | Makes |
@@ -222,7 +226,7 @@ Generated files; change the script, not the output:
 | `make_street_objects.gd`, with `model_sculptor.gd` | `map/street/street_objects.glb` and its `.png`: one texture for every kind, so a chunk draws all its objects at once |
 | `make_cars.gd`, with `model_sculptor.gd` | `map/street/cars.glb` and its `.png`. Bodywork is grey with half its alpha, which `car.gdshader` tints with each car's color. Also `clean_cars.glb` and its `.png`, for vehicles that work (`Vehicle`). Their wheels are separate nodes, and `car.gdshader`'s `paint` colors them |
 | `make_furniture.gd`, with `model_sculptor.gd` | `map/houses/furniture.glb` and its `.png`. Cloth is painted pale and tinted in the game |
-| `make_textures.gd` | `map/ground/*.png`, `map/trees/*.png`, `map/plants/plants.png`, `map/yards/yard.png`, `map/houses/rugs.png` and `map/houses/roof_tiles.png`, which holds numbers for `roof.gdshader` and not colors |
+| `make_textures.gd` | `map/ground/*.png`, `map/trees/*.png`, `map/plants/plants.png`, `map/yards/yard.png`, `map/houses/rugs.png`, and `map/houses/roof_tiles.png` and `map/houses/floors.png`, which hold numbers for `roof.gdshader` and `building_floor.gdshader` and not colors |
 | `make_controls.gd` | `gear/*.png`, and `ui/*.png`: the sticks, sprint and reload buttons, the icons of the player's bars, slots, bag, body and the minimap's frame and marks |
 | `make_interactions.gd` | `interactions/*.png`: the lock, its tools, the ignition and the car key |
 
@@ -308,12 +312,15 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | A kind of car | Its mesh in `make_cars.gd`, broken and clean, and `KINDS` and `SOLIDS` in `cars.gd` |
 | A type of zombie, or an animation for them | [zombies.md](zombies.md) |
 | A way for zombies to walk | A pose in `make_characters.gd` and its stride in `ZombieModel.WALKS`. `test_zombie_kinds` fails if the feet skate |
+| The head of a zombie model | `HEAD_MIDDLE` and `HEAD_RADIUS` in `zombie_model.gd`, and `test_headshots` |
 | Bones or the size of the zombie models | `PARTS` in `ragdoll.gd` |
 | What a tile's extras hold, or a new extra | Both ends: `extras` where `server.js` makes `Games`, `overture.js` or `canopy.js`, and `MapLoader` with `WorldMap.add_tile()` |
 | A type of zombie's stats | `backend/zombies.json` and its `.tres` file must agree (`test_zombie_stats`). A new stat goes in `STATS` in `zombies.js`, `ZombieType` and `ZombieType.use_stats()` |
 | A gun's stats | `backend/guns.json` and its `.tres` file must agree (`test_gun_stats`). A new stat goes in `STATS` in `guns.js`, `Gun` and `Gun.use_stats()` |
 | A melee weapon's stats | `backend/melee.json` and its `.tres` file must agree (`test_melee_stats`). A new stat goes in `STATS` in `melee.js`, `MeleeWeapon` and `MeleeWeapon.use_stats()` |
 | A piece of gear | `backend/gear.json` and its `.tres` file must agree (`test_gear_stats`). Its icon is made in `make_controls.gd`, pale if it is dyed. Its id must also be in `PlayerModel.LOOKS`. Its pockets must fit the screen (`ROOM_COLUMNS` in `inventory.gd`). A new stat goes in `STATS` in `gear.js`, `Gear` and `Gear.use_stats()` |
+| How much bigger a model is drawn than it is made (`ZombieModel.SCALE` and `HEIGHTS`, `Furniture.SIZE`) | Its pixels grow with it. Make its texture again, and run `test_pixel_size` |
+| The kinds of floor | `RoomFloors.Kind` and `COLORS`, `_save_floors()` in `make_textures.gd`, `KINDS` and `VARIED` in `building_floor.gdshader`, and `test_floors` |
 | The rows or columns of `plants.png`, or the number of grass tiles | `make_textures.gd` against `PlantBed.SHEET` and its rows, and `Town.GRASS_TILES` |
 | Health, energy, thirst or hunger, or a new one | `backend/vitals.json` and the numbers in `condition.gd` and `body_health.gd` must agree (`test_vitals`). A new part of the body also goes in `PARTS` in both `vitals.js` and `BodyHealth`, in `BODY` in `make_controls.gd`, and in `inventory.gd`. A new one also goes in `IDS` in `vitals.js`, `Condition.VITALS` and `VitalBars.BARS`, with an icon in `make_controls.gd` |
 | The map layers read | `WorldMap.LAYERS`; layers not listed are never decoded |

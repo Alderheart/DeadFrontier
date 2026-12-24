@@ -11,10 +11,12 @@ render_mode cull_disabled;
 // square to the left. The number picks the tile's shade, a different one in each
 // repeat, so the repeat does not show.
 
+#include "res://map/pixel_size.gdshaderinc"
+
 uniform sampler2D tiles : filter_nearest, repeat_enable;
+// The same picture, for how light a pixel is. The rest are numbers and cannot be blended.
+uniform sampler2D tiles_light : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float kinds = 4.0;
-// Meters across one square.
-uniform float square_size = 7.0;
 uniform float active_building = -1.0;
 uniform float level = 0.0;
 uniform float level_open = 1.0;
@@ -56,10 +58,19 @@ void fragment() {
 	vec3 colour = pow(COLOR.rgb, vec3(2.2));
 	if (kind < 3.5) {
 		// Up the slope is up in the picture.
-		vec2 at = vec2(UV2.x, -UV2.y) / square_size;
-		vec2 cell = floor(at);
-		vec2 f = at - cell;
-		vec3 pixel = texture(tiles, vec2((f.x + kind) / kinds, f.y)).rgb;
+		vec2 at = vec2(UV2.x, -UV2.y) * PIXELS_PER_UNIT;
+		float across = float(textureSize(tiles, 0).y);
+		vec2 light_at = crisp(at) / across;
+		vec2 shape = vec2(1.0 / kinds, 1.0) / across;
+		vec2 along = dFdx(at) * shape;
+		vec2 down = dFdy(at) * shape;
+		// Counted in whole pixels, or one on the edge of a square may be read from the
+		// square beside it.
+		at = floor(at);
+		vec2 cell = floor(at / across);
+		vec2 f = (at - cell * across + 0.5) / across;
+		vec3 pixel = textureLod(tiles, vec2((f.x + kind) / kinds, f.y), 0.0).rgb;
+		pixel.r = read_crisp(tiles_light, vec2((clamp(fract(light_at.x), 0.5 / across, 1.0 - 0.5 / across) + kind) / kinds, light_at.y), along, down).r;
 		cell.x -= step(0.5, pixel.b);
 		float luck = hash(mod(cell, 64.0) + floor(pixel.g * 255.0 + 0.5) * vec2(0.37, 0.73) + building);
 		// Most tiles are close to the roof's color, and a few much darker or lighter.
