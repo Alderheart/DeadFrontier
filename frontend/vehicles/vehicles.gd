@@ -378,10 +378,11 @@ func _find_place(kind: String, color: Color, rng: RandomNumberGenerator) -> Dict
 			for heading in _headings(middle, on_street):
 				var place := Cars.stand(kind, color, middle, heading, 0)
 				if _is_free(place) and _can_reach(place):
-					if on_street:
+					# All of it, as a car near the edge of a narrow street can stick out.
+					if on_street and Array(place.outline).all(town.world.on_street):
 						return place
-					fallback = place
-					break
+					if fallback.is_empty():
+						fallback = place
 		far += 2.0
 	return fallback
 

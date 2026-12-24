@@ -190,7 +190,9 @@ stateDiagram-v2
 ```
 
 - A type's stats are a `ZombieType` in `zombies/types/`, with a copy in `backend/zombies.json`. `zombie.type` holds them for one zombie, with the backend's numbers; `Zombie.type_of()` gives them for a kind.
-- Seeing takes distance (`notice_range`) and a clear line past walls and trees. Hearing takes only distance.
+- Seeing takes distance (`notice_range`), being ahead of it (`view_angle`) and a clear line past walls and trees. Within `TOUCH_RANGE` it notices someone behind it too. Hearing takes only distance.
+- These distances go with the size and speed of people, not with `WorldMap.SCALE`.
+- A new zombie faces a random way, so a test that needs one to see the player must turn it to them.
 - They move along `Town.find_path()`, worked out about four times a second. Without a path they head straight for the target.
 - Paths are points seen from above, even up stairs. Each floor number has its own navigation map, and `find_path()` joins them at the stairs.
 - `kind` (man, woman, a fat or muscular one of either, or a crawler), `walk` and `run_luck` are drawn from the chunk's seed when `Horde` spawns them. `ZombieModel.become()` then puts on the body, so `zombie.tscn` has no model of its own.
