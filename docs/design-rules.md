@@ -153,7 +153,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Pistols take 2x2 cells of that room, and the hammer 1x3.
 - **The player starts with a pocket knife as the second weapon.** It comes before the hammer: short reach, little damage, fast.
 - The sprint button is on the right side, and so is a reload button.
-- Top left: the minimap. **It is a circle and turns so that the way the player looks is up. Nothing marks the player in the middle.** It shows a zombie only once the player has encountered it, and never through a wall. It marks the doors of buildings, and has N, E, S and W on its border, which go round as it turns. It is textured pixel art, to match the touch controls.
+- Top left: the minimap. **It is a circle and turns so that the way the player looks is up. A small cross marks the middle, lies over the map and never turns.** No arrow there. It shows a zombie only once the player has encountered it, and never through a wall. It marks the doors of buildings, and has only an N on its border, no E, S or W, which goes round as it turns. It is textured pixel art, to match the touch controls.
 - Right of the minimap: the held gun's icon with its magazine, current / maximum. No card behind it.
 - **Escape opens a small menu in the middle of the screen.** On a phone, the gear button just under the minimap opens it.
 - The settings open from that menu. There is no Admin button.
