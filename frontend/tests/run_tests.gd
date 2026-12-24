@@ -4613,7 +4613,6 @@ func test_first_person_hides_the_shoulder() -> void:
 	var camera := root.get_camera_3d()
 	player.global_position = Vector3.ZERO
 	await see_first_person(game)
-	model.hold_kind("melee")
 	player.set_physics_process(false) # it would end the swing
 	var skeleton: Skeleton3D = model.get_node("Model/Skeleton3D")
 	var ahead := [-INF]
@@ -4624,8 +4623,12 @@ func test_first_person_hides_the_shoulder() -> void:
 		var hand := into * skeleton.get_bone_global_pose(skeleton.find_bone("hand_R")).origin
 		ahead[0] = maxf(ahead[0], -shoulder.z)
 		reach[0] = maxf(reach[0], -hand.z))
-	for speed: float in [0.0, 5.0]:
-		for tilt: float in [0.0, -0.9, 0.9]:
+	# On a computer's screen, which is less wide than a phone's.
+	var upward := tan(deg_to_rad(camera.fov / 2.0))
+	for turn: Array in [["melee", 0.0, 0.0], ["melee", 0.0, -0.9], ["melee", 5.0, 0.9], ["knife", 0.0, 0.0], ["knife", 5.0, -0.9]]:
+		for speed: float in [turn[1]]:
+			var tilt: float = turn[2]
+			model.hold_kind(turn[0])
 			player.look = Vector2(0.0, tilt)
 			player.global_rotation.y = 0.0
 			model.pitch = tilt
@@ -4633,10 +4636,14 @@ func test_first_person_hides_the_shoulder() -> void:
 			await frames(30)
 			ahead[0] = -INF
 			reach[0] = 0.0
+			var seen := 0
 			for i in 32:
 				model.swing_at(i / 10.0 if i < 30 else -1.0)
 				await physics_frame
 				await process_frame
+				var tip := camera.get_camera_transform().affine_inverse() * model._trail.tip.global_position
+				seen += int(tip.z < 0.0 and absf(tip.y / tip.z) < upward and absf(tip.x / tip.z) < upward * 16.0 / 9.0)
+			check(seen >= 28, "the %s stays on the screen for a whole swing (%d of 32, looking %.1f)" % [turn[0], seen, tilt])
 			check(ahead[0] < 0.0 and reach[0] > 0.2, "a swing leaves the shoulder behind the eyes (speed %.0f, looking %.1f: %.2f m ahead, hand %.2f m)" % [speed, tilt, ahead[0], reach[0]])
 	await see_first_person(game, false)
 	game.free()

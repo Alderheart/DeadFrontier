@@ -114,7 +114,7 @@ func _look_through_eyes(seen: Node3D, delta: float) -> void:
 	if not seen.is_alive():
 		_fallen = minf(_fallen + delta / PlayerModel.TOPPLE_END, 1.0)
 	var down := smoothstep(0.3, 1.0, _fallen)
-	rotation = Vector3(lerpf(look.y, 0.0, down), look.x, -FALLEN_ROLL * down)
+	rotation = Vector3(lerpf(look.y, 0.0, down), look.x, -FALLEN_ROLL * down + seen.model.swing_roll())
 	var thrown := (seen.model as PlayerModel).thrown() * EYES_THROWN
 	if not thrown.is_zero_approx():
 		basis = Basis(thrown.normalized(), thrown.length()) * basis
