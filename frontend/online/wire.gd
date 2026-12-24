@@ -24,7 +24,7 @@ enum FromPhone { HELLO, MOVED, LOOK, SHOT, BLOW, CLEAR, CAR, RAN_OVER, START, AC
 ## ZOMBIE: { "id", "at", "kind", "walk", "pace", "luck", "rises", "turn" }, one that comes
 ## near. ZOMBIES: the time and the ZombieState of those that did something. GONE: { "id" },
 ## no longer near. DIED: { "id", "push", "at" }. RISEN: { "at" }. HURT: { "health" } and
-## STAGGERED: { "seconds", "push" }, what a zombie did to the player. SHOTS: { "id", "to",
+## STAGGERED: { "id", "seconds", "push" }, which player a zombie hit. SHOTS: { "id", "to",
 ## "power", "reach", "hit" } and BLOWS: { "id", "weapon", "hits": [{ "at", "away" }] },
 ## someone else's attacks. WATCH: { "id" }, who the dead player sees now. OVER: { "next",
 ## "same_map" }, all are dead, and this is the game they go on to.
@@ -44,7 +44,7 @@ const CLOSE_NONSENSE := 4004
 ## Longer messages are not read.
 const MAX_BYTES := 16384
 const BUILD_FILE := "res://online/build.txt"
-const POSE_BYTES := 16
+const POSE_BYTES := 17
 const ZOMBIE_BYTES := 17
 
 
@@ -59,6 +59,8 @@ class Pose:
 	var flags := 0
 	## As PlayerModel.swing_at().
 	var swing := -1.0
+	## As PlayerModel.reload_at().
+	var reload := -1.0
 
 	func has(flag: int) -> bool:
 		return flags & flag != 0
@@ -120,8 +122,8 @@ static func put_pose(out: StreamPeerBuffer, pose: Pose) -> void:
 	put_place(out, pose.at)
 	out.put_16(roundi(wrapf(pose.turn, -PI, PI) / PI * 32767.0))
 	out.put_u8(pose.flags)
-	# 0 is no swing, and the rest runs from its start to its end.
-	out.put_u8(0 if pose.swing < 0.0 else 1 + roundi(clampf(pose.swing / 3.0, 0.0, 1.0) * 254.0))
+	_put_part(out, pose.swing / 3.0)
+	_put_part(out, pose.reload)
 
 
 static func get_pose(from: StreamPeerBuffer) -> Pose:
@@ -129,9 +131,19 @@ static func get_pose(from: StreamPeerBuffer) -> Pose:
 	pose.at = get_place(from)
 	pose.turn = from.get_16() / 32767.0 * PI
 	pose.flags = from.get_u8()
-	var swing := from.get_u8()
-	pose.swing = -1.0 if swing == 0 else (swing - 1) / 254.0 * 3.0
+	pose.swing = _get_part(from, 3.0)
+	pose.reload = _get_part(from)
 	return pose
+
+
+## How far something is, from 0 to 1, in a byte. Below 0, it is not going on.
+static func _put_part(out: StreamPeerBuffer, part: float) -> void:
+	out.put_u8(0 if part < 0.0 else 1 + roundi(clampf(part, 0.0, 1.0) * 254.0))
+
+
+static func _get_part(from: StreamPeerBuffer, whole := 1.0) -> float:
+	var part := from.get_u8()
+	return -1.0 if part == 0 else (part - 1) / 254.0 * whole
 
 
 static func put_zombie(out: StreamPeerBuffer, zombie: Zombie) -> void:

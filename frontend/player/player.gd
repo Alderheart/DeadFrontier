@@ -3,6 +3,8 @@ extends Survivor
 
 signal health_changed(health: float, max_health: float)
 signal died
+## A zombie hit the player and pushed them this way, whether or not it threw them off balance.
+signal was_hit(push: Vector3)
 ## Dies in a vehicle, and is about to fall beside it.
 signal falls_out
 ## Shot a round that flew to `to`, and hit `zombie` or nobody.
@@ -343,6 +345,7 @@ func _physics_process(delta: float) -> void:
 		if ammo == 0:
 			reload()
 
+	model.reload_at(reload_point())
 	if held is MeleeWeapon:
 		_update_swing(held, firing, delta)
 	_was_firing = firing
@@ -436,6 +439,11 @@ func is_reloading() -> bool:
 ## From 0 to 1.
 func reload_progress() -> float:
 	return 1.0 - _reload_left / gun.reload_time if is_reloading() else 0.0
+
+
+## How far the reload is, as PlayerModel.reload_at() takes it.
+func reload_point() -> float:
+	return clampf(reload_progress(), 0.0, 1.0) if is_reloading() else -1.0
 
 
 ## Turns the head by this much, seen on the screen: to the right and down.
@@ -767,6 +775,10 @@ func _feel_hurt() -> void:
 ## `push`. It breaks off a swing, and until it ends the player can neither attack,
 ## reload nor sprint.
 func stagger(seconds: float, push: Vector3) -> void:
+	# Every hit shows, also one that kills or comes too soon to stagger again.
+	was_hit.emit(push)
+	if Blood.current and not seated:
+		Blood.current.wounded(global_position, push)
 	if health <= 0.0 or seated or seconds <= 0.0 or is_staggered() or _steady_left > 0.0:
 		return
 	_stagger_left = seconds

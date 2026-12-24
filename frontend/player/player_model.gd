@@ -44,6 +44,13 @@ const UPPER_BONES := ["spine", "chest", "head"]
 ## in the recovery it goes back.
 const SWING_IN := 0.45
 const SWING_OUT := 0.4
+## Seconds for the arms to pass from what they do into a reload, and back when it ends or
+## is broken off.
+const RELOAD_FADE := 0.12
+## The middle of each gun's magazine from the right wrist, as make_characters.gd draws it,
+## and how many times larger the gun is that PlayerJoints.MAGAZINE_HELD is right for.
+const MAGAZINE_MIDDLES := {"gun": Vector3(0, -0.078, 0.012), "rifle": Vector3(0, -0.154, -0.015)}
+const MAGAZINE_SCALES := {"gun": 1.0, "rifle": HELD_SCALE}
 ## What the streak of a swing follows, from the right wrist: the middle of the hammer's
 ## head and of the knife's blade, as make_characters.gd draws them.
 const TIPS := {"melee": Vector3(0, -0.045, -0.265), "knife": Vector3(0, -0.045, -0.13)}
@@ -52,6 +59,11 @@ const TIPS := {"melee": Vector3(0, -0.045, -0.265), "knife": Vector3(0, -0.045, 
 const HOLDS := ["", "rifle_"]
 ## The pistol model is drawn at the size of an M1911, in meters.
 const PISTOL_LENGTH := 0.216
+## How many times larger than life everything is held, or it is hard to make out from
+## the camera's height.
+const HELD_SCALE := 1.25
+## The middle of the fist from the right wrist, which the hammer and knife go through.
+const FIST := Vector3(0, -0.045, 0)
 ## The barrel is this far below the top of a gun's model, in meters.
 const BARREL_DOWN := 0.03
 ## How far the arms move in first person, or what is in hand would be below the screen
@@ -62,6 +74,10 @@ const RAISED := {
 }
 ## The same during a swing, whose arm would pass right before the eyes if it were as high.
 const RAISED_SWINGING := Vector3(0.12, 0.08, -0.3)
+## The same while a magazine is changed, which has to be seen, and then while the left arm
+## reaches over the gun, which would fill the screen as high as that.
+const RAISED_RELOADING := {"gun": Vector3(-0.03, 0.20, -0.20), "rifle": Vector3(0.0, 0.18, -0.16)}
+const RAISED_RACKING := Vector3(0.04, 0.07, -0.18)
 const ARM_BONES := ["upper_arm_R", "forearm_R", "hand_R", "upper_arm_L", "forearm_L", "hand_L"]
 ## The dying animation takes this long. In between these times it falls from the
 ## knees to the ground.
@@ -115,13 +131,23 @@ var _aim := 0.0
 ## What the arms are doing: "gun", "rifle", "melee" or "empty", and how far each of
 ## the others is blended in over the first.
 var _grip := "gun"
-var _pistol_size := 1.0
+## For each kind of thing, how many times as large as its model it is drawn.
+var _sizes := {}
 var _grips := {"rifle": 0.0, "melee": 0.0, "empty": 0.0}
 ## How far a swing is: the wind-up from 0 to 1, the strike from 1 to 2 and the
 ## recovery from 2 to 3. Below 0 there is none. It is set in physics steps and
 ## drawn between the last two.
 var _swing := -1.0
 var _swing_before := -1.0
+## How far a reload is, from 0 to 1, or below 0 when there is none. Drawn as the swing is.
+var _reload := -1.0
+var _reload_before := -1.0
+## The kind of gun that is or was last reloaded, and how far the arms are in it.
+var _reload_grip := "gun"
+var _reload_shown := 0.0
+## How far the left hand has gone from the magazine to the top of the gun, and stays
+## there while the reload fades out.
+var _racking := 0.0
 ## See wear().
 var _outfit := {
 	"shirt": { "look": "tshirt" }, "pants": { "look": "pants" },
@@ -153,9 +179,10 @@ var _hand := BoneAttachment3D.new()
 @onready var _player: Node3D = get_parent()
 @onready var _pistol: MeshInstance3D = $Model/Skeleton3D/Pistol
 @onready var _rifle: MeshInstance3D = $Model/Skeleton3D/Rifle
-@onready var _pistol_skin := _pistol.skin
 @onready var _hammer: MeshInstance3D = $Model/Skeleton3D/Hammer
 @onready var _knife: MeshInstance3D = $Model/Skeleton3D/Knife
+@onready var _held := {"gun": _pistol, "rifle": _rifle, "melee": _hammer, "knife": _knife}
+@onready var _skins := {"gun": _pistol.skin, "rifle": _rifle.skin, "melee": _hammer.skin, "knife": _knife.skin}
 
 
 func _ready() -> void:
@@ -164,7 +191,7 @@ func _ready() -> void:
 	_hand.bone_name = "hand_R"
 	$Model/Skeleton3D.add_child(_hand)
 	_trail.tip = Node3D.new()
-	_trail.tip.position = TIPS.melee
+	_trail.tip.position = _tip_of("melee")
 	_hand.add_child(_trail.tip)
 	add_child(_trail)
 	_hips = _player.global_rotation.y
@@ -196,7 +223,16 @@ func _ready() -> void:
 		root.add_node("arms_" + grip, _arms(grip))
 		root.connect_node(grip, 1, "arms_" + grip)
 	root.add_node("pace", AnimationNodeTimeScale.new())
-	# Laid over everything else. Where the swing is, is set anew for each frame.
+	# Laid over everything else. How far a reload or a swing is, is set anew for each frame.
+	root.add_node("reload_gun", _clip("reload_gun"))
+	root.add_node("reload_rifle", _clip("reload_rifle"))
+	root.add_node("reload_kind", AnimationNodeBlend2.new())
+	root.add_node("reload_seek", AnimationNodeTimeSeek.new())
+	var reload := AnimationNodeBlend2.new()
+	reload.filter_enabled = true
+	for bone: String in ARM_BONES + UPPER_BONES:
+		reload.set_filter_path(NodePath("Skeleton3D:" + bone), true)
+	root.add_node("reload", reload)
 	root.add_node("swing_clip", _clip("melee_swing"))
 	root.add_node("swing_seek", AnimationNodeTimeSeek.new())
 	var swing := AnimationNodeBlend2.new()
@@ -215,7 +251,12 @@ func _ready() -> void:
 	root.connect_node("empty", 0, "melee")
 	root.connect_node("pace", 0, "empty")
 	root.connect_node("swing_seek", 0, "swing_clip")
-	root.connect_node("swing", 0, "pace")
+	root.connect_node("reload_kind", 0, "reload_gun")
+	root.connect_node("reload_kind", 1, "reload_rifle")
+	root.connect_node("reload_seek", 0, "reload_kind")
+	root.connect_node("reload", 0, "pace")
+	root.connect_node("reload", 1, "reload_seek")
+	root.connect_node("swing", 0, "reload")
 	root.connect_node("swing", 1, "swing_seek")
 	root.connect_node("state", 0, "swing")
 	root.connect_node("state", 1, "die")
@@ -285,7 +326,7 @@ func muzzle() -> Vector3:
 	var end := Vector3(box.get_center().x, box.position.y, box.position.z + BARREL_DOWN)
 	var skeleton: Skeleton3D = $Model/Skeleton3D
 	var from_hand := skeleton.get_bone_global_rest(skeleton.find_bone("hand_R")).affine_inverse() * end
-	return _hand.global_transform * (from_hand * (1.0 if _grip == "rifle" else _pistol_size))
+	return _hand.global_transform * (from_hand * _sizes.get(_grip, 1.0))
 
 
 func _process(delta: float) -> void:
@@ -317,8 +358,12 @@ func _process(delta: float) -> void:
 		with_left = lerpf(with_left, float(grip == "rifle"), _grips[grip])
 	if _swing >= 0.0:
 		raised = raised.lerp(RAISED_SWINGING, smoothstep(0.0, SWING_IN, _swing) * (1.0 - smoothstep(2.0 + SWING_OUT, 3.0, _swing)))
+	_show_reload(delta)
+	if _reload >= 0.0:
+		_racking = smoothstep(PlayerJoints.MAGAZINE_IN, PlayerJoints.MAGAZINE_IN + 0.1, _reload)
+	raised = raised.lerp(RAISED_RELOADING[_reload_grip].lerp(RAISED_RACKING, _racking), _reload_shown)
 	_joints.raised_right = raised
-	_joints.raised_left = raised * with_left
+	_joints.raised_left = raised * maxf(with_left, _reload_shown)
 	# A gun carried at the chest drifts about slowly, out of step with the legs.
 	_joints.drift = running * (1.0 - _aim) * float(_grip in ["gun", "rifle"])
 	_show_stagger(delta)
@@ -333,12 +378,43 @@ func swing_at(point: float) -> void:
 	_swing = point
 
 
+## Shows a reload of the gun in hand at this point, from 0 to 1, and below 0 none. Called
+## each physics step.
+func reload_at(point: float) -> void:
+	_reload_before = _reload if _reload >= 0.0 and point > _reload else point
+	_reload = point
+	if point >= 0.0 and PlayerJoints.MAGAZINE_HELD.has(_grip):
+		_reload_grip = _grip
+
+
+func _show_reload(delta: float) -> void:
+	var reloading := _reload >= 0.0 and _grip == _reload_grip
+	_reload_shown = move_toward(_reload_shown, float(reloading), delta / RELOAD_FADE)
+	_tree.set("parameters/reload/blend_amount", smoothstep(0.0, 1.0, _reload_shown))
+	if not reloading:
+		_joints.magazine_out = 0.0
+		return
+	var point := lerpf(_reload_before, _reload, Engine.get_physics_interpolation_fraction())
+	_tree.set("parameters/reload_kind/blend_amount", float(_grip == "rifle"))
+	_tree.set("parameters/reload_seek/seek_request", point)
+	_joints.magazine_out = smoothstep(0.0, PlayerJoints.MAGAZINE_PASSES, point - PlayerJoints.MAGAZINE_TAKEN) \
+		* (1.0 - smoothstep(-PlayerJoints.MAGAZINE_PASSES, 0.0, point - PlayerJoints.MAGAZINE_IN))
+	# Large or small, it is in the middle of the fist.
+	_joints.magazine_held = PlayerJoints.MAGAZINE_HELD[_grip] + MAGAZINE_MIDDLES[_grip] * (MAGAZINE_SCALES[_grip] - _sizes.get(_grip, 1.0))
+
+
 ## Throws the upper body the way a hit pushes, for some seconds. It works whatever
 ## is in hand and whatever the legs do, so it is no clip.
 func stagger(seconds: float, push: Vector3) -> void:
 	_reeling = 0.0
 	_reel_time = seconds
 	_thrown = Vector3.UP.cross(push.normalized()) * minf(JOLT + JOLT_PER_SECOND * seconds, MAX_JOLT)
+
+
+## How the upper body is thrown now: the axis it bends around, as long as the angle in
+## radians, in the world.
+func thrown() -> Vector3:
+	return _joints.jolt.rotated(Vector3.UP, _hips)
 
 
 func _show_stagger(delta: float) -> void:
@@ -384,26 +460,31 @@ static func size_of(item: Item) -> float:
 func hold_kind(kind: String, size := 1.0) -> void:
 	# A knife is held as the hammer is.
 	_grip = "melee" if kind == "knife" else kind
-	_pistol.visible = _grip == "gun"
-	_rifle.visible = _grip == "rifle"
-	_hammer.visible = kind == "melee"
-	_knife.visible = kind == "knife"
+	for each: String in _held:
+		_held[each].visible = each == kind
 	if _trail.tip and TIPS.has(kind):
-		_trail.tip.position = TIPS[kind]
-	if kind == "gun":
-		_size_pistol(size)
+		_trail.tip.position = _tip_of(kind)
+	if _held.has(kind):
+		_resize(kind, size * HELD_SCALE)
 
 
-## Makes the pistol this many times as large, around the hand that holds it. It moves
-## with the bones, so its own transform does nothing, but the skin's does.
-func _size_pistol(times: float) -> void:
-	if is_equal_approx(times, _pistol_size):
+static func _tip_of(kind: String) -> Vector3:
+	return FIST + (TIPS[kind] - FIST) * HELD_SCALE
+
+
+## Draws what is in hand this many times as large as its model, around the hand that
+## holds it. It moves with the bones, so its own transform does nothing, but the skin's
+## does.
+func _resize(kind: String, times: float) -> void:
+	if is_equal_approx(times, _sizes.get(kind, 1.0)):
 		return
-	_pistol_size = times
-	var skin: Skin = _pistol_skin.duplicate()
+	_sizes[kind] = times
+	var middle := FIST if TIPS.has(kind) else Vector3.ZERO
+	var larger := Transform3D(Basis.from_scale(Vector3.ONE * times), middle - middle * times)
+	var skin: Skin = _skins[kind].duplicate()
 	for i in skin.get_bind_count():
-		skin.set_bind_pose(i, Transform3D(Basis.from_scale(Vector3.ONE * times)) * skin.get_bind_pose(i))
-	_pistol.skin = skin
+		skin.set_bind_pose(i, larger * skin.get_bind_pose(i))
+	_held[kind].skin = skin
 
 
 ## Dresses the body: for each slot with something in it, { "look": which garment (see
@@ -470,6 +551,7 @@ func die(turn: float, slope: float) -> void:
 	_dying = 0.0
 	_joints.pitch = 0.0
 	_trail.striking = false
+	_joints.magazine_out = 0.0
 	_fall_from = _hips
 	_fall_turn = turn
 	_joints.standing = false

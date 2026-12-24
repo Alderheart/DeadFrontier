@@ -23,11 +23,13 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Ground textures tile without showing it.** Tiles blend into each other and are turned all four ways to hide the repeat.
 - **Sidewalks are slabs that follow the sidewalk** and turn with it, not a grid laid over the map.
 - **Crosswalks look like real ones:** straight, evenly spaced lines square to the road, nearly from kerb to kerb, with light wear. Nothing on the ground may flicker or poke through something else.
+- **Streets have painted lines:** down the middle of two-way ones, and between lanes where a street is wide enough for more. They are made up from the width of the street, and only whether it is one-way comes from the map.
 - Tree leaves and trunks are textured too.
 - When the player changes direction, the body turns there with moving legs. It never snaps round.
-- **Weapons are shown as big as they really are**, next to each other: in the hotbar, the inventory and the gun panel, and pistols in the player's hands too. A small pistol must look small, not be scaled up to the size of the others.
+- **Weapons are shown as big as they really are**, next to each other: in the hotbar, the inventory, the gun panel and the admin menu, and pistols in the player's hands too. A small pistol must look small, not be scaled up to the size of the others. In the hands, all weapons are exaggerated by the same 25%, for looks only.
 - **Guns are stylized pixel art made from real photos**, with our own tool that mixes AI and code ([`tools/gun-art/`](../tools/gun-art/README.md)). There will be many, so they must look like one set. Mark picked the look: repainted by AI, at a resolution halfway between the 96 and 56 pixel wide tests (`painted-medium`). The hammer gets the same look, with its handle on the left, its head on the right and the striking face down.
 - The player has walking, running and dying animations, and holds its arms to suit what is in hand: a gun in both hands, a one-handed melee weapon, or nothing.
+- **Reloading is animated:** one general reload for pistols with a magazine, and one for rifles with a magazine in the middle of the weapon.
 - A gun must not bob quickly or in an obvious loop while running.
 - Trees vary in kind, height and size, and are put together from parts that can be mixed and matched.
 - **Small tufts of grass, bushes and a few flowers grow on open ground.** Flowers stay sparing.
@@ -87,6 +89,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **A zombie hit with a melee weapon staggers**, with an animation of its own.
 - **Zombies attack as the player swings**: they wind up, strike and recover. Being close to one does not hurt by itself. If the player hits a zombie in the middle of its attack, the attack is cancelled.
 - Each type has its own attack speed, and its own stagger, which is how hard its hit throws the player off balance. For now, fat zombies attack slower and harder than the others, and men slower and harder than women.
+- **Being hit must be felt.** A small blood splatter or a hit indicator shows it, and the player staggers.
 - **Blood must be satisfying**, melee most of all. There are three kinds that look different: a zombie being shot, one hit with a melee weapon, and one dying.
 - **Blood is realistic, and there is little of it.** How much grows with the weapon's power. Every hit has a splatter at the point of impact. No flying droplets that look like objects: Mark found them weird, and the first version far too much.
 - A dead zombie always falls over. It never stays on its feet.
@@ -134,7 +137,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Top left: the minimap. It shows a zombie only once the player has encountered it. It marks the doors of buildings, and has N, E, S and W on its borders. It is textured pixel art, to match the touch controls.
 - Right of the minimap: the held gun's icon with its magazine, current / maximum. No card behind it.
 - **Just under the minimap: a gear button that opens the settings.** There is no Admin button.
-- **The settings are a sidebar along the right edge of the screen, not a window in the middle.** It lists settings, some of them placeholders for now, and has an Admin tab. Admin opens a second sidebar to the right of the first, with categories such as Items.
+- **The settings are a sidebar along the right edge of the screen, not a window in the middle.** It lists only settings that work, without placeholders, and has an Admin tab. Admin opens a second sidebar to the right of the first, with categories such as Items. **They lie on top of the game: the view behind them never moves.**
 - Every menu must be easy to close with a thumb.
 - The touch controls are pixel art like the rest of the game, see-through but easy to make out, with icons and no text.
 - The admin menu can give the player any item in the game.
@@ -161,7 +164,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 Mark tuned these by eye. Do not change them as a side effect.
 
-- Furniture is 10% bigger than first built, because it looked a bit small to Mark.
+- Furniture, with rugs and paintings, is 21% bigger than first built. Twice it looked too small to Mark, and grew by 10%.
 - Real places are drawn at 2.2 times life size (`WorldMap.SCALE`), so buildings are not dwarfed by the player. It was 2 until Mark asked for rooms 10% larger.
 - The player and zombies are 10% bigger and 10% slower than first built. Mark wanted both changed together. He later made zombies alone 10% faster again, and then both another 10% bigger, at the same speed.
 - Walls and doorways were made 30% bigger.
@@ -224,8 +227,9 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - The hammer is heard from 12 m, and only when it hits a zombie; a swing through the air is silent.
 - Guns stagger zombies only to break off an attack, for a moment.
 - Any hit breaks off a zombie's attack until its claws land: a shot as well as a blow. Its strike misses a player who has stepped back or aside, or is behind a wall.
+- When a zombie hits, the edges of the screen turn red for 0.6 seconds, most on the side it came from. In first person the view jerks with the body too. The camera above does not shake.
 - A staggered player is pushed back, loses the swing, and cannot attack, reload or sprint until it is over. For 0.7 seconds after that, more hits hurt but do not stagger, so that a crowd cannot hold the player for good.
-- Damage, attack time and stagger: woman 8, 0.9 s, 0.25 s; man 13, 1.2 s, 0.35 s; fat woman 18, 1.5 s, 0.5 s; fat man 26, 1.9 s, 0.65 s. Slower is only about the attack: they walk as fast as before.
+- Damage, attack time and stagger: woman 8, 0.9 s, 0.4 s; man 13, 1.2 s, 0.5 s; fat woman 18, 1.5 s, 0.65 s; fat man 26, 1.9 s, 0.8 s. The staggers were about 0.15 s shorter, and Mark did not notice them. Slower is only about the attack: they walk as fast as before.
 - A melee weapon's power is on the guns' scale, and also sets how far a zombie that lives is pushed. The hammer's is 3.3, which keeps it as it was.
 - The pocket knife does 7 damage: five hits for a male zombie, three for a female. A swing takes 0.4 seconds to the hammer's 0.9 and under half the energy, but its hits stagger and push much less. It is heard from 6 m and takes one cell.
 - The hammer does 20 damage: two hits for a male zombie, one for a female. Blunt weapons stagger for longer; sharp ones can hit three zombies a swing instead of two.
@@ -265,7 +269,8 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Turning right round takes about a fifth of a second, and less while shooting. The speed is Mark's, under [Size and speed](#size-and-speed). A shot goes where the player aims at once, even if the body is still turning.
 - Sprinting pulls the gun in to the chest until the player shoots.
 - Bodies stay for 20 seconds and then sink away, with at most 20 lying about.
-- The settings pause the game for someone alone, as the inventory does, and the player is drawn in the middle of what the sidebars leave free. A tap on the game closes them.
+- The settings pause the game for someone alone, as the inventory does. A tap on the game closes them.
 - "Clear zombies" in the Admin menu leaves no bodies.
 - Blood is red, and stays on the ground for 14 seconds. The pool under a body stays as long as the body. A shot sprays out of the zombie's back. A blunt blow bursts wide and coarse, and a sharp one throws a fine arc along the swing. A death spatters all the way round.
-- Blood nearly stands still for the moment a melee blow lands, along with the swing. The player does not bleed.
+- Blood nearly stands still for the moment a melee blow lands, along with the swing. A player who is hit bleeds a little too, whatever the health lost.
+- Lane lines have North American colors everywhere: yellow between the two ways, white between lanes. Side streets get dashes down the middle and bigger ones two solid lines. Lines stop at junctions and crosswalks. Alleys, driveways and car parks have none.

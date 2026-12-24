@@ -160,16 +160,21 @@ static func wall_pieces(wall: Dictionary) -> Array[Dictionary]:
 static func _drawn_corners(wall: Dictionary, piece: Dictionary) -> PackedVector2Array:
 	var p: Vector2 = piece.a
 	var q: Vector2 = piece.b
-	var side := (q - p).normalized().orthogonal() * WALL_THICKNESS / 2.0
+	# The same for every piece of a wall, so those around a doorway share their points.
+	var along: Vector2 = (wall.b - wall.a).normalized()
+	var side := along.orthogonal() * WALL_THICKNESS / 2.0
 	var corners := PackedVector2Array([p + side, q + side, q - side, p - side])
 	if not wall.has("miters") and not piece.lintel:
 		# An inner wall reaches the outer face of the wall it ends at. A hair less,
-		# or its end shows through there as specks.
-		var back := (q - p).normalized() * 0.01
-		corners[0] += back
-		corners[3] += back
-		corners[1] -= back
-		corners[2] -= back
+		# or its end shows through there as specks. Never beside a doorway, where it
+		# would leave a slot next to the piece above the door.
+		var back := along * 0.01
+		if piece.get("first", false):
+			corners[0] += back
+			corners[3] += back
+		if piece.get("last", false):
+			corners[1] -= back
+			corners[2] -= back
 	elif not piece.lintel:
 		var a: Vector2 = wall.a
 		var b: Vector2 = wall.b
@@ -326,8 +331,15 @@ func _add_wall(wall: Dictionary, id: int, level: int) -> void:
 			_walls.add_block([p + side, q + side, q - side, p - side], bottom, top, Vector2(level, id), Vector2(wall.garage, 0.0), true, true)
 			_add_blocker(_wall_body, p, q, bottom, top, WALL_THICKNESS)
 			continue
-		_walls.add_block(_drawn_corners(wall, piece), bottom, top, Vector2(level, id), Vector2.ZERO,
-				wall.has("miters") and piece.get("first", false), wall.has("miters") and piece.get("last", false))
+		var corners := _drawn_corners(wall, piece)
+		var first: bool = piece.get("first", false)
+		var last: bool = piece.get("last", false)
+		if piece.lintel:
+			_walls.add_block(corners, bottom, top, Vector2(level, id), Vector2.ZERO, true, true)
+		elif first != last:
+			_walls.add_door_side(corners, bottom, base + DOOR_TOP, top, Vector2(level, id), Vector2.ZERO, last, wall.has("miters"))
+		else:
+			_walls.add_block(corners, bottom, top, Vector2(level, id), Vector2.ZERO, wall.has("miters"), wall.has("miters"))
 		if not piece.lintel:
 			_add_blocker(_wall_body, p, q, bottom, top, WALL_THICKNESS)
 
@@ -578,13 +590,16 @@ func _add_plants(materials: Dictionary) -> void:
 	_plants = null
 
 
-## Traffic lights, benches and so on, and crosswalks. Like fences, the objects
+## Traffic lights, benches and so on, crosswalks and lane lines. Like fences, the objects
 ## stop people but not bullets.
 func _add_street_objects(world: WorldMap, materials: Dictionary) -> void:
 	var paint := MeshBuilder.new()
 	for crossing: Dictionary in world.crossings_in(chunk):
 		StreetObjects.paint_crossing(paint, crossing)
-	var paint_mesh := _add_mesh("Crossings", paint.commit(), materials.road_paint, false)
+	for line: Dictionary in world.lane_lines_in(chunk):
+		# A little lower, for a crosswalk of the next tile that no line stopped for.
+		LaneLines.paint(paint, line, -0.002)
+	var paint_mesh := _add_mesh("RoadPaint", paint.commit(), materials.road_paint, false)
 	if paint_mesh:
 		paint_mesh.position.y = 0.016
 	var objects := world.objects_in(chunk)

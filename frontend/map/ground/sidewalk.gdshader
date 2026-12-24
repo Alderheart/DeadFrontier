@@ -11,9 +11,16 @@ render_mode cull_disabled;
 uniform sampler2D slab_texture : source_color, filter_nearest, repeat_enable;
 uniform float texture_pixels = 64.0;
 uniform vec4 tint : source_color = vec4(1.3, 1.26, 1.16, 1.0);
+// Flat, because hash() makes a tiny difference between two pixels into another slab,
+// and slabs would flicker as the camera moves.
+varying flat float path;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+void vertex() {
+	path = UV2.y;
 }
 
 void fragment() {
@@ -27,7 +34,7 @@ void fragment() {
 		f.y = 0.5;
 	}
 	f = (floor(f * texture_pixels) + 0.5) / texture_pixels;
-	float h = hash(vec2(slab, UV2.y));
+	float h = hash(vec2(slab, path));
 	if (h > 0.5) {
 		f.x = 1.0 - f.x;
 	}

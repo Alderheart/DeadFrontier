@@ -110,10 +110,16 @@ func show_at(time: float) -> void:
 	model.velocity = _track.velocity
 	model.aiming = after.has(Wire.Pose.AIMING)
 	model.tracking = after.has(Wire.Pose.TRACKING)
-	model.swing_at(lerpf(before.swing, after.swing, _track.along) if before.swing >= 0.0 and after.swing > before.swing else after.swing)
+	model.swing_at(_between(before.swing, after.swing))
+	model.reload_at(_between(before.reload, after.reload))
 	if _track.current().has(Wire.Pose.DEAD):
 		_dead = true
 		model.die(0.0, 0.0)
+
+
+## How far a swing or a reload is by now, or below 0 for none.
+func _between(before: float, after: float) -> float:
+	return lerpf(before, after, _track.along) if before >= 0.0 and after > before else after
 
 
 func is_alive() -> bool:
@@ -127,6 +133,14 @@ func show_shot(to: Vector3, power: float, reach: float) -> void:
 	_flash.flash(muzzle, from.direction_to(to), power)
 	_trails[_next_trail].fly(muzzle, to, power)
 	_next_trail = (_next_trail + 1) % _trails.size()
+
+
+## Shows a zombie hitting them.
+func show_hit(seconds: float, push: Vector3) -> void:
+	if not _dead:
+		model.stagger(seconds, push)
+	if visible and Blood.current:
+		Blood.current.wounded(global_position, push)
 
 
 ## They are gone. A body stays for a while.
