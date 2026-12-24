@@ -35,6 +35,8 @@ var vehicle_buttons := {}
 var item_buttons := {}
 ## Category -> the button that shows it.
 var category_buttons := {}
+## The rows that change the building the player is in.
+var building := BuildingPage.new()
 
 ## How tall the pictures of items can be. Enough for every weapon at its real size.
 const PICTURE_HEIGHT := 48.0
@@ -76,6 +78,9 @@ func _init() -> void:
 	_add_player(_add_category("Player"))
 	_add_zombies(_add_category("Zombies"))
 	_add_world(_add_category("World"))
+	building.say = say
+	building.rebuild_wanted.connect(go_to.emit)
+	_add_category("Building").add_child(building)
 	_add_interactions(_add_category("Minigames"))
 	_add_vehicles(_add_category("Cars"))
 	_status = Label.new()

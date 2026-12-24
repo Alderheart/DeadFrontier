@@ -169,6 +169,8 @@ var _reload_before := -1.0
 ## How far the sights are up to the eye, from 0 to 1. Drawn as the swing is.
 var _sights := 0.0
 var _sights_before := 0.0
+var _sway := Vector2.ZERO
+var _sway_before := Vector2.ZERO
 ## How high the feet are off the ground, in meters, and how far down in a crouch the body is,
 ## from 0 to 1. Drawn as the swing is.
 var _lift := 0.0
@@ -554,9 +556,11 @@ func _show_reload(delta: float) -> void:
 	_joints.magazine_held = PlayerJoints.MAGAZINE_HELD[_grip]
 
 
-## Shows the sights of the gun in hand this far up to the eye, from 0 to 1. Called each
-## physics step.
-func sights_at(point: float) -> void:
+## Shows the sights of the gun in hand this far up to the eye, from 0 to 1, and
+## swaying this far, as Player.sway. Called each physics step.
+func sights_at(point: float, sway: Vector2) -> void:
+	_sway_before = _sway
+	_sway = sway
 	_sights_before = _sights
 	_sights = point
 
@@ -571,7 +575,9 @@ func sights_shown() -> float:
 func _show_sights() -> void:
 	_joints.sights = sights_shown() if first_person and Sights.PLACES.has(_weapon) else 0.0
 	if _joints.sights > 0.0:
-		_joints.sighted = Sights.wrist(_weapon)
+		# Turned about the eye, so that the sights stay in line with each other.
+		var sway := _sway_before.lerp(_sway, Engine.get_physics_interpolation_fraction())
+		_joints.sighted = Transform3D(Basis.from_euler(Vector3(sway.y, sway.x, 0.0)), Vector3.ZERO) * Sights.wrist(_weapon)
 
 
 ## Which way the camera looks in the frame being drawn, round and up, from where the hips

@@ -72,6 +72,7 @@ var _blinds_body: StaticBody3D
 var _rail_body: StaticBody3D
 var _furniture_body: StaticBody3D
 var _plants: PlantBed
+var _drawn_walls: MeshInstance3D
 
 
 ## Gets ready to build a chunk. Call work() until it returns true.
@@ -90,6 +91,34 @@ func start(world: WorldMap, at: Vector2i, materials: Dictionary, nav_maps: Array
 	_jobs.append(_add_navigation.bind(nav_maps[0]))
 	_jobs.append(_add_upper_navigation.bind(world, nav_maps))
 	_jobs.append(_add_minimap.bind(world))
+
+
+## Gets ready to make only the walls, for take_walls() of the chunk that stands there.
+func start_walls(world: WorldMap, at: Vector2i) -> void:
+	chunk = at
+	_wall_body = _add_body("Walls", WALL_LAYER) # it goes with this chunk, unused
+	for id in world.buildings_in(chunk):
+		if world.owners[id] == chunk:
+			_jobs.append_array(_wall_jobs(world, id))
+
+
+## Swaps the walls it shows for those of a chunk made with start_walls().
+func take_walls(from: MapChunk) -> void:
+	if _drawn_walls:
+		_drawn_walls.mesh = from._walls.commit()
+
+
+## Everything that draws walls of a building.
+func _wall_jobs(world: WorldMap, id: int) -> Array[Callable]:
+	var plan := world.plan_of(id)
+	var jobs: Array[Callable] = []
+	for level in plan.levels.size() if plan else 1:
+		jobs.append(_add_walls.bind(world, id, level, 0))
+	for level in range(1, world.floors_seen(id)):
+		if not world.has_rooms_on(id, level):
+			jobs.append(_add_shell.bind(world, id, level))
+	jobs.append(_add_roof.bind(world, id)) # with its gables
+	return jobs
 
 
 ## Builds until a time in microseconds, so a big chunk is spread over a few
@@ -203,19 +232,16 @@ func _add_building(world: WorldMap, id: int) -> void:
 	# Big buildings take a while, so their walls are jobs of their own.
 	for level in plan.levels.size() if plan else 0:
 		_jobs.push_front(_add_furniture.bind(world, id, level))
-		_jobs.push_front(_add_walls.bind(world, id, level, 0))
-	if plan == null:
-		_add_walls(world, id, 0, 0)
+	for job in _wall_jobs(world, id):
+		_jobs.push_front(job)
 	var outline := world.buildings[id]
 	var place_seed := world._place_seed(id)
 	var way := RoomFloors.direction_of(outline)
 	_add_floor(outline, 0.02, Vector2(0, id), RoomFloors.of("garage" if world.garages.has(id) and plan == null else "hall", place_seed), way)
-	_jobs.push_front(_add_roof.bind(world, id))
 	_jobs.push_front(_add_ceilings.bind(world, id))
 	for level in maxi(world.floors_seen(id), plan.levels.size() if plan else 1):
 		_jobs.push_front(_add_windows.bind(world, id, level))
 		if level > 0 and not world.has_rooms_on(id, level):
-			_jobs.push_front(_add_shell.bind(world, id, level))
 			_add_floor(outline, level * HousePlan.FLOOR_HEIGHT, Vector2(level, id), RoomFloors.of("hall", place_seed), way)
 	if plan == null:
 		return
@@ -327,6 +353,8 @@ func _finish_buildings(materials: Dictionary) -> void:
 
 func _finish_mesh(called: String, builder: MeshBuilder, material: Material, shadows: bool) -> void:
 	var made := _add_mesh(called, builder.commit(), material, shadows)
+	if called == "Walls":
+		_drawn_walls = made
 	if made and called == CEILINGS:
 		made.add_to_group(CEILINGS)
 		made.hide()

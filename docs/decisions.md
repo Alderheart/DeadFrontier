@@ -14,6 +14,14 @@ Asking alone would have interrupted every walk in a crouch. Locking the keyboard
 
 `Player.global_position` stays on the ground during a jump, and `Player.lift` says how high the feet are. The height of that place says which floor of a house someone is on, for walls, zombies, furniture and the server, and none of them should think that a jumping player has left it. The price is that a jump gets nobody over anything. That would need to know how high each fence and piece of furniture is, on the phone and on the server.
 
+## 2026-12-24: Details of buildings travel with the map tile
+
+Mark wants real buildings corrected by hand, with more and more detail, served fast. Asking the backend when the player walks into a building would be simplest, but walls are seen from down the street and rooms are planned ahead. Changing the stored map data itself would be lost at the next monthly update. So the backend stores only what was changed, by tile, and sends it as one more part of each tile, which browsers keep. A tile nobody touched costs no request. 3,000 changed buildings in one tile take the backend about 3 ms and add 25 KB to a tile of about 180 KB.
+
+- **The type waits for the next run.** It moves walls, and the game server and every phone must have the same ones. Moving them in a running game would mean replanning the building, its garage, driveway and yard on every phone at the same moment.
+- **Saving needs a key from the admin site.** Everyone who plays has the admin menu, and nothing proves who a player is. A password in the game would have to be typed on a phone, and a list of players would need accounts.
+- **The map hardly knows what buildings are made of.** Overture has it for 3,042 of 8.8 million buildings in and around Illinois, and a type for about one in six. Where it is silent, the game goes on picking by the kind of building and its place.
+
 ## 2026-12-24: The fog slider ends at 126 m
 
 Mark asked for the fog's distance as a setting.
@@ -56,6 +64,12 @@ Mark wanted every decoration and world object in one place, with a way to make v
 - **Trees and bushes come in eight shapes each**, grown by the game's own code. Any seed would need that code in the browser too.
 - **Saved versions are only a choice of what a model already allows.** They are in the database and `/api/variations` serves them, but nothing places them yet: the current map stays as it is, and the areas made for each run will pick from them.
 - **Models that no script makes have a folder of their own**, as scripts overwrite the big model files.
+
+## 2026-12-24: Sway moves the gun, not the view
+
+Mark wanted shots down the sights to be exact, with sway instead. The whole view could have swayed, as through a sniper scope in many games, but a view that never rests is tiring on a phone and can make people sick. So the gun drifts about on the screen, turned about the eye so that its sights stay in line, and shots go where they point. The player sees the miss coming and can wait or correct, which chance never allowed.
+
+The help that snaps a thumb's shot to a zombie is off behind the sights. It reaches further than the sway, so on a phone the stat would have done nothing.
 
 ## 2026-12-24: Recoil moves the aim, and the crosshair is the real circle
 

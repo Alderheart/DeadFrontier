@@ -21,9 +21,9 @@ func _run() -> void:
 	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_jumping", "test_crouching", "test_shooting", "test_zombies_idle_until_close", "test_sneaking", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_escape_menu", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
-			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_holds_steady", "test_sights", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
+			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
-			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
+			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_building_page",
 			"test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs"]:
 		if only.is_empty() or only.has(test):
@@ -59,6 +59,7 @@ func make_exact(gun: Gun) -> void:
 	gun.moving_accuracy = 10.0
 	gun.vertical_recoil = 0.0
 	gun.horizontal_recoil = 0.0
+	gun.sway = 0.0
 
 
 ## The map test tile is OpenStreetMap data, (c) OpenStreetMap contributors (ODbL).
@@ -1950,6 +1951,104 @@ func test_medical() -> void:
 	check(world.is_house(homes[3]) and world.facts_of(homes[3]).medical.is_empty(), "the house beside them stays a house")
 
 
+func test_building_details() -> void:
+	print("What is picked for a building counts instead of the map")
+	var script := FileAccess.get_file_as_string("res://../backend/buildings.js")
+	for field: String in BuildingDetails.FIELDS:
+		var line := script.get_slice("\n  %s: { values: [" % field, 1)
+		var values := Array(line.get_slice("]", 0).replace("'", "").split(", "))
+		check(values == BuildingDetails.FIELDS[field].values.keys(), "the backend knows the same values of %s" % field)
+		check(line.get_slice("shapes: ", 1).begins_with(str(BuildingDetails.FIELDS[field].shapes)), "and whether walls depend on it")
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
+	var plain := await fixture_world()
+	var homes: Array = range(plain.buildings.size()).filter(func(id: int) -> bool: return plain.is_house(id)).slice(0, 5)
+	var bent := range(plain.buildings.size()).filter(func(id: int) -> bool: return not Geometry2D.is_point_in_polygon(WorldMap._middle(plain.buildings[id]), plain.buildings[id]))
+	check(not bent.is_empty() and range(plain.buildings.size()).all(func(id: int) -> bool:
+		return Geometry2D.is_point_in_polygon(plain._lon_lat(plain.place_of(id)), plain.buildings[id])), "a building is named by a point inside it, even if its middle is not (%d)" % bent.size())
+	var shapes := { "available": true, "buildings": [{ "c": plain.place_of(homes[0]), "type": "church" }, { "c": plain.place_of(homes[4]), "type": "castle" }] }
+	var details := { "available": true, "buildings": [{ "c": plain.place_of(homes[0]), "type": "church", "material": "blocks" },
+			{ "c": plain.place_of(homes[1]), "material": "stucco" }, { "c": plain.place_of(homes[2]), "type": "school" }] }
+	var overture := { "available": true, "buildings": [{ "c": plain.place_of(homes[0]), "cl": "detached", "st": "residential", "o": true }],
+			"facades": [{ "c": plain.place_of(homes[1]), "mt": "brick" }, { "c": plain.place_of(homes[3]), "mt": "timber_framing" }] }
+	var world := WorldMap.new(40.7945, -80.1365)
+	await world.add_tile(Vector2i(4544, 6155), tile, null, [], overture, {}, {}, { "building_shapes": shapes, "building_details": details })
+	world.fixed = true
+	check(world.kind_of(homes[0]) == "church" and world.plan_of(homes[0]) != null and BuildingDetails.type_of(world, homes[0]) == "church", "a house made a church is laid out as one")
+	check(world.facts_of(homes[0]).map_says == "detached", "what the map calls it is still known")
+	check(BuildingDetails.material_of(world, homes[0]) == "blocks", "it has the walls picked for it")
+	check(world.facts_of(homes[1]).facade == "brick" and BuildingDetails.material_of(world, homes[1]) == "stucco", "also where the map says otherwise")
+	check(BuildingDetails.material_of(world, homes[3]) == "siding", "the map's material counts where nothing was picked")
+	check(world.is_house(homes[2]) and world.awaits_rebuild(homes[2]) and not world.awaits_rebuild(homes[0]), "a type saved during a game waits for the next one")
+	check(world.is_house(homes[4]) and not world.awaits_rebuild(homes[4]), "a type this build does not know is left alone")
+	for type: String in BuildingDetails.TYPES:
+		var one := WorldMap.new(40.7945, -80.1365)
+		one._add_building(PackedVector2Array([Vector2(0, 0), Vector2(30, 0), Vector2(30, 24), Vector2(0, 24)]))
+		one._file_details({ "buildings": [{ "c": one.place_of(0), "type": type }] }, one._chunk_shapes)
+		one.fixed = true
+		check(BuildingDetails.type_of(one, 0) == type, "%s is what it was made" % type)
+		var kind := one.kind_of(0)
+		check((BuildingDetails.TYPE_OF_KIND.get(kind) == type) or kind == HouseRules.KIND_OF_USE.medical and type in ["hospital", "clinic"] or kind.is_empty() and type in ["garage", "shed"], "and laid out as that (%s)" % kind)
+
+
+func test_building_page() -> void:
+	print("The admin menu changes the building the player is in")
+	var world := await fixture_world()
+	var game := await new_game(7, world)
+	game._clear_zombies()
+	var town: Town = game.town
+	var admin: AdminMenu = game.admin
+	var page := admin.building
+	game.settings.open()
+	game.settings.show_admin(true)
+	admin.show_category("Building")
+	check(page.building < 0 and not page._picks.visible and page._title.text.begins_with("Go into a building"), "outdoors it asks to go into one")
+	game.settings.close()
+	var here := Vector2(game.player.global_position.x, game.player.global_position.z)
+	var home := -1
+	for id in world.buildings_near(Rect2(here, Vector2.ZERO).grow(60.0)):
+		if world.is_house(id) and world.plan_of(id) and town.chunks.has(world.owners[id]) and (home < 0 or world.bounds[id].get_center().distance_to(here) < world.bounds[home].get_center().distance_to(here)):
+			home = id
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	game.player.global_position = town.point_inside(rng, home)
+	await frames(3)
+	game.settings.open()
+	game.settings.show_admin(true)
+	check(page.building == home and page._picks.visible, "indoors it is about that building")
+	var pressed := func(field: String) -> Array: return page.buttons[field].keys().filter(func(value: String) -> bool: return page.buttons[field][value].button_pressed)
+	var was := BuildingDetails.material_of(world, home)
+	check(pressed.call("type") == ["house"] and pressed.call("material") == [was], "with what it is now picked")
+	check(not page.rebuild_button.visible and not page.back_buttons.type.visible, "and nothing to undo")
+	await page.change("material", "blocks")
+	check(admin._status.text.contains("online") and pressed.call("material") == [was], "without a backend nothing is saved, and it says so")
+
+	var chunk: MapChunk = town.chunks[world.owners[home]]
+	var of_blocks := func() -> int:
+		var arrays := chunk._drawn_walls.mesh.surface_get_arrays(0)
+		var count := 0
+		for i: int in arrays[Mesh.ARRAY_VERTEX].size():
+			count += int(roundi(arrays[Mesh.ARRAY_TEX_UV][i].y) == home and roundi(arrays[Mesh.ARRAY_TEX_UV2][i].y) == WallFinishes.Kind.BLOCKS)
+		return count
+	var before: int = chunk._drawn_walls.mesh.surface_get_array_len(0)
+	var solid := chunk.find_children("*", "CollisionShape3D", true, false).size()
+	check(of_blocks.call() == 0, "it is not of blocks")
+	world.save_details(home, { "material": "blocks", "type": "shop" })
+	await town.repaint(home)
+	page.refresh()
+	check(of_blocks.call() > 0 and chunk._drawn_walls.mesh.surface_get_array_len(0) == before, "once picked, the same walls are of blocks, while the game is paused")
+	check(chunk.find_children("*", "CollisionShape3D", true, false).size() == solid, "nothing solid is added")
+	check(world.is_house(home) and pressed.call("type") == ["shop"] and page.rebuild_button.visible, "a new type waits for a rebuild")
+	check(page.back_buttons.type.visible and page.back_buttons.material.visible, "and both can go back to the default")
+	var asked := []
+	page.rebuild_wanted.disconnect(admin.go_to.emit)
+	page.rebuild_wanted.connect(func(lat: float, lon: float, _place: String) -> void: asked.append(world.from_lat_lon(lat, lon)))
+	page.rebuild_button.pressed.emit()
+	check(asked.size() == 1 and world.building_at(asked[0]) == home, "which starts a run at the building")
+	game.settings.close()
+	game.free()
+
+
 func test_street_objects() -> void:
 	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
 	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
@@ -3268,7 +3367,7 @@ func test_admin_menu() -> void:
 	check(asked == [Vector2(41.5, -80.25)], "Go sends the player there")
 	settings.close()
 	check(not admin.is_visible_in_tree() and not paused, "closing it unpauses")
-	check(admin.category_buttons.size() == 6, "it has its categories")
+	check(admin.category_buttons.size() == 7, "it has its categories")
 	for title: String in admin.category_buttons:
 		admin.category_buttons[title].pressed.emit()
 		check(admin._pages.keys().all(func(p: String) -> bool: return admin._pages[p].visible == (p == title)), "%s shows its own rows only" % title)
@@ -4784,15 +4883,15 @@ func test_gun_stats() -> void:
 	served.loaded.connect(player.refresh_gun)
 	served.read("<html>Bad gateway</html>")
 	check(player.gun.damage == 9.0 and player.ammo == 7, "a broken answer changes nothing")
-	served.read('{"guns": [{"id": "bobcat", "name": "Test gun", "type": "rifle", "damage": 40, "magazine_size": 20, "power": 6, "standing_accuracy": 8, "moving_accuracy": 3, "vertical_recoil": 4, "horizontal_recoil": 2, "ammo_type": ".308", "fire_interval": 0.1, "reload_time": 2.5, "hearing_range": 40}]}')
+	served.read('{"guns": [{"id": "bobcat", "name": "Test gun", "type": "rifle", "damage": 40, "magazine_size": 20, "power": 6, "standing_accuracy": 8, "moving_accuracy": 3, "vertical_recoil": 4, "horizontal_recoil": 2, "sway": 1.5, "ammo_type": ".308", "fire_interval": 0.1, "reload_time": 2.5, "hearing_range": 40}]}')
 	await process_frame
 	await process_frame # the first one comes before the panel redraws
 	var gun := player.gun
-	check(gun.name == "Test gun" and gun.type == "rifle" and gun.damage == 40.0 and gun.power == 6.0 and gun.standing_accuracy == 8.0 and gun.moving_accuracy == 3.0 and gun.vertical_recoil == 4.0 and gun.horizontal_recoil == 2.0 and gun.ammo_type == ".308" and gun.fire_interval == 0.1 and gun.reload_time == 2.5 and gun.hearing_range == 40.0, "the backend's stats are used")
+	check(gun.name == "Test gun" and gun.type == "rifle" and gun.damage == 40.0 and gun.power == 6.0 and gun.standing_accuracy == 8.0 and gun.moving_accuracy == 3.0 and gun.vertical_recoil == 4.0 and gun.horizontal_recoil == 2.0 and gun.sway == 1.5 and gun.ammo_type == ".308" and gun.fire_interval == 0.1 and gun.reload_time == 2.5 and gun.hearing_range == 40.0, "the backend's stats are used")
 	check(game.hud.gun_panel.ammo.text == "20 / 20", "a full magazine stays full at its new size")
 	player.ammo = 15
-	served.read('{"guns": [{"id": "bobcat", "damage": -5, "magazine_size": 10, "power": 99, "standing_accuracy": -3, "vertical_recoil": -1, "reload_time": 0}]}')
-	check(player.ammo == 10 and gun.damage == 40.0 and gun.power == 10.0 and gun.standing_accuracy == 1.0 and gun.moving_accuracy == 3.0 and gun.vertical_recoil == 0.0 and gun.reload_time == 2.5, "a smaller magazine holds less, and senseless numbers are not used")
+	served.read('{"guns": [{"id": "bobcat", "damage": -5, "magazine_size": 10, "power": 99, "standing_accuracy": -3, "vertical_recoil": -1, "sway": 99, "reload_time": 0}]}')
+	check(player.ammo == 10 and gun.damage == 40.0 and gun.power == 10.0 and gun.standing_accuracy == 1.0 and gun.moving_accuracy == 3.0 and gun.vertical_recoil == 0.0 and gun.sway == 5.0 and gun.reload_time == 2.5, "a smaller magazine holds less, and senseless numbers are not used")
 	game.free()
 	game = await new_game()
 	check(game.player.gun.magazine_size == 10 and game.player.ammo == 10, "the next run starts with them")
@@ -5356,6 +5455,7 @@ func test_first_person_grip() -> void:
 	for id: String in Sights.PLACES:
 		player.items[0] = Belongings.new_item(load("res://guns/%s.tres" % id))
 		player.hold(0)
+		player.gun.sway = 0.0
 		await frames(36)
 		for side: String in ["R", "L"]:
 			check(bend[side] < 35.0, "%s held low, %s wrist bends %.1f degrees" % [id, side, bend[side]])
@@ -5478,6 +5578,7 @@ func test_sights() -> void:
 	for id: String in Sights.PLACES:
 		player.items[0] = Belongings.new_item(load("res://guns/%s.tres" % id))
 		player.hold(0)
+		player.gun.sway = 0.0
 		Input.action_press("aim")
 		await frames(30)
 		off[0] = 0.0
@@ -5525,16 +5626,13 @@ func test_sights() -> void:
 	player.fired.connect(func(_gun: Gun, to: Vector3, _zombie: Zombie, _in_head: bool) -> void:
 		worst[0] = maxf(worst[0], absf(asin((to - player.global_position - Vector3.UP * Player.EYE_HEIGHT).normalized().y) - asin(way.y))))
 	await frames(2)
-	seed(5)
 	for i in 200:
 		player.shoot()
 	var steady: float = worst[0]
 	player.sights = 0.0
-	worst[0] = 0.0
-	seed(5)
 	for i in 200:
 		player.shoot()
-	check(absf(steady / worst[0] - Player.SIGHTS_STRAY) < 0.05, "shots stray half as far (%.3f, %.3f)" % [steady, worst[0]])
+	check(steady < 0.0001 and worst[0] > 0.05, "no shot strays, whatever the gun's accuracy (%.4f, %.3f)" % [steady, worst[0]])
 
 	# What brings the gun down.
 	player.sights = 1.0
@@ -5555,6 +5653,73 @@ func test_sights() -> void:
 	await process_frame
 	check(is_equal_approx(camera.fov, CameraRig.EYES_FOV), "the dead look down no sights")
 	Input.action_release("aim")
+	await see_first_person(game, false)
+	game.free()
+
+
+func test_sway() -> void:
+	var game := await new_game()
+	var zombie := keep_one_zombie(game)
+	zombie.set_physics_process(false)
+	zombie.max_health = 1.0e6
+	zombie.health = zombie.max_health
+	var player: Player = game.player
+	var model := player.model
+	var camera := root.get_camera_3d()
+	player.global_position = Vector3.ZERO
+	await see_first_person(game)
+	player.touch_mode = true
+	player.aim_on = true
+	player.gun.sway = 2.0
+	player.gun.standing_accuracy = 1.0
+	player.look = Vector2(0.0, 0.6)
+	await frames(30)
+	var skeleton: Skeleton3D = model.get_node("Model/Skeleton3D")
+	var eyes := func() -> Vector3: return player.global_position + Vector3.UP * Player.EYE_HEIGHT
+	# How far the shots are from where each sight is drawn, and from the middle.
+	var off := [0.0]
+	var out := [0.0]
+	model._joints.modification_processed.connect(func() -> void:
+		var way: Vector3 = eyes.call().direction_to(player._looked_to(eyes.call()))
+		out[0] = maxf(out[0], rad_to_deg(way.angle_to(-camera.get_camera_transform().basis.z)))
+		var place: Dictionary = Sights.PLACES[model._weapon]
+		for sight: Vector2 in [place.rear, place.front]:
+			var at: Vector3 = Basis(Vector3.RIGHT, -PI / 2.0) * (place.at + Vector3(0, sight.y, sight.x) * Sights.MM)
+			var seen := skeleton.get_global_transform_interpolated() * (skeleton.get_bone_global_pose(skeleton.find_bone("hand_R")) * at)
+			off[0] = maxf(off[0], rad_to_deg(way.angle_to(seen - camera.get_camera_transform().origin))))
+	await frames(400)
+	check(out[0] > 1.3 and out[0] <= 2.01, "the sights drift about, as far as the gun says (%.2f of 2 degrees)" % out[0])
+	check(off[0] < 0.15, "and both stay on the spot that shots go to (%.2f degrees off)" % off[0])
+	var landed := [Vector3.ZERO, null]
+	player.fired.connect(func(_gun: Gun, to: Vector3, hit: Zombie, _in_head: bool) -> void:
+		landed[0] = to
+		landed[1] = hit)
+	var aimed: Vector3 = eyes.call().direction_to(player._looked_to(eyes.call()))
+	player.shoot()
+	check(eyes.call().direction_to(landed[0]).angle_to(aimed) < 0.0005, "a shot goes right there")
+	var still := player.max_sway()
+	player.unsteady = 1.0
+	check(is_equal_approx(player.max_sway(), still * Player.MOVING_SWAY), "walking makes it worse")
+	player.unsteady = 0.0
+	player.body.left.arms = 0.0
+	check(is_equal_approx(player.max_sway(), still * 2.0), "and so do lost arms")
+	# Thumbs get no help, or it would undo the sway.
+	player.set_physics_process(false)
+	player.sway = Vector2.ZERO
+	player.look = Vector2.ZERO
+	zombie.global_position = Vector3(0.65, 0, -8)
+	await frames(2)
+	player.shoot()
+	check(landed[1] == null, "a shot beside a zombie misses it behind the sights")
+	player.sights = 0.0
+	player.gun.standing_accuracy = 10.0
+	player.body.left.arms = 1.0
+	player.shoot()
+	check(landed[1] == zombie, "but the crosshair still helps a thumb")
+	player.set_physics_process(true)
+	player.aim_on = false
+	await frames(30)
+	check(player.sway == Vector2.ZERO, "with the gun down there is no sway")
 	await see_first_person(game, false)
 	game.free()
 

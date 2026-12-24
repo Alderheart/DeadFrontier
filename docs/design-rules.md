@@ -78,6 +78,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Every house has a roof that follows its shape.** Not all may be a plain upside-down V: a roof has at least one turn, unless the house really is that simple. They need not be complicated.
 - **Roofs are covered in tiles that vary in color and size.**
 - **Buildings have windows.** Houses came first; Mark found them the easiest to design for.
+- **Real buildings can be corrected by hand.** In a building, the admin menu picks its type and what it is made of outside, with what the map data says picked at first. More details will follow, and they must stream in with the map and never be a lot to load.
 - OpenFreeMap is the base map, with Overture's details layered on top.
 - For testing, Illinois and North Carolina are loaded ahead of time.
 
@@ -109,7 +110,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 ## Guns
 
 - Weapons come in seven categories, each filling a niche: pistols, melee, shotguns, rifles, SMGs, snipers and machine guns. Melee is there from the start, shotguns and rifles come in the early game, and SMGs, snipers and machine guns mid-game. The plan, and what is not built yet, is in [weapons.md](weapons.md).
-- The backend holds each gun's stats and serves them to the game: name, type, damage, magazine size, power, accuracy, recoil and ammo type. How fast it fires and reloads and how far it is heard are there too, since the admin site.
+- The backend holds each gun's stats and serves them to the game: name, type, damage, magazine size, power, accuracy, recoil, sway and ammo type. How fast it fires and reloads and how far it is heard are there too, since the admin site.
 - The guns so far are three pistols, the Beretta 21A Bobcat (.22 LR, power 1), the M1911 (.45, power 3) and the Glock 19 (9mm, power 2), and one rifle, the Ruger 10/22 (.22 LR, power 1). Magazines are the size of the real ones. Mark will come back to damage.
 - **The Bobcat is the first pistol on the tier list**, the cheap and common one. The list is in [weapons.md](weapons.md#pistol-tiers).
 - **The Ruger 10/22 is the first rifle.** It fires the same cartridge as the Bobcat and does a little more damage, because its barrel is long.
@@ -158,7 +159,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Every menu must be easy to close with a thumb.
 - The touch controls are pixel art like the rest of the game, see-through but easy to make out, with icons and no text.
 - The admin menu can give the player any item in the game.
-- **The player can aim down the sights of every gun.**
+- **The player can aim down the sights of every gun.** Every shot then goes exactly where the sights point, but the gun sways. How much is a stat of each gun, `sway`, on the admin site.
 - **Space jumps and Ctrl crouches.** Space does not shoot. Crouching, walking in a crouch and jumping each have an animation of their own.
 - In first person the left thumb moves, the right one looks around, and a button fires. The settings have a slider for how fast looking around goes.
 - From before first person, and not in use since: touch controls came in styles to experiment with. In **Two sticks**, the right thumb aims with a stick that has two tiers: pushing it aims without firing, and only a push all the way fires. A thin red band in its art shows where. While it aims without firing, a line shows where the player is aiming: solid, thin and turning smoothly with the stick. Aim assist stays, and the line shows what it picked. It is about a third bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction. The stick only starts in a small area in the bottom left corner; a tap anywhere else on the left shoots too. Nothing is drawn for the taps: no hint, and no mark under the finger.
@@ -180,7 +181,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Tabs at the top switch between the types of weapon, so only one type shows at a time. Zombies show their model.
 - Every card starts collapsed, showing only bars with its stats.
 - **Every decoration and world object can be seen in one place there, in groups**, and different versions of each can be made. Weapons are not part of this.
-- The global map stays as it is. New models and decorations need not be added to it.
+- New models and decorations need not be added to the whole map. Mark is narrowing the game to a smaller part of the real world with more made by hand.
 
 ## Size and speed
 
@@ -207,7 +208,8 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - In first person a button fires, instead of a stick that aims. Look speed goes from 40% to 250%, for thumbs and the mouse alike, and each device remembers it. Shots go up and down with the crosshair, and with thumbs they snap to a zombie 3.5 degrees beside it. The player can turn all through a swing there, because a view that locks up feels broken. **How far you see before the fog is a slider in the settings** (Mark, 2026-12-24). It goes from 30 to 126 m, starts at 62 m, and each device remembers it.
 - Ctrl is pressed once to crouch and again to stand up, not held, because Ctrl and W together close a browser's tab. Sprinting gets up too. A crouch is about half a meter lower and half as fast. Zombies see and hear a crouching player as well as a standing one, and a crouch does nothing for accuracy, except that walking slowly spoils it less.
 - A jump goes 0.75 m high, takes 0.62 seconds and costs no energy. It gets the player over nothing: fences and furniture still stop them. Phones have a button for jumping and one for crouching, left of the fire button.
-- Aiming down the sights: hold the right mouse button, or tap a button left of the fire button to bring the gun up and again to bring it down. It takes 0.18 seconds. Shots stray half as far, the player walks at 60% speed and cannot sprint. Things look 1.35 times nearer with a pistol and 1.8 times with a rifle, looking around is as much slower, and the help for thumbs reaches less far. The crosshair goes away, and shots land where the sights point. A reload or a hit that staggers lowers the gun until it is over. On a phone, pressing sprint or taking something else in hand lowers it for good.
+- Aiming down the sights: hold the right mouse button, or tap a button left of the fire button to bring the gun up and again to bring it down. It takes 0.18 seconds. The player walks at 60% speed and cannot sprint. Things look 1.35 times nearer with a pistol and 1.8 times with a rifle, and looking around is as much slower. Shots do not snap to zombies for thumbs there, as that would undo the sway. The crosshair goes away, and shots land where the sights point. A reload or a hit that staggers lowers the gun until it is over. On a phone, pressing sprint or taking something else in hand lowers it for good.
+- Sway moves the gun on the screen and leaves the view still. It drifts slowly, at most this many degrees from the middle: Ruger 0.35, Glock 19 0.6, M1911 0.7, Bobcat 0.8. A head 10 m away is about 0.75 degrees from its middle to its edge. Walking makes it up to twice as far, and lost arms twice.
 - Changes on the admin site count once they are saved, and for each player from their next run. Only Mark can sign in.
 - Zombies that hear a shot walk to where it was fired, and chase only once they see the player. Sound goes through walls.
 - A zombie sees 65 degrees to either side of straight ahead: a standard one 12 m far, a crawler 17.5. That is less than the quietest gun is heard. Outside that it notices the player only when they touch. Every weapon reaches it before that. How a player moves makes no noise, so sprinting up behind one works as well as walking. Idle ones stand still and only now and then turn to look another way. How wide and how far each type sees can be changed on the admin site.
@@ -304,6 +306,9 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - The small menu and the settings pause the game for someone alone, as the inventory does. A tap on the game or Escape goes back to the game from either, without stopping at the menu on the way.
 - Losing the mouse any other way, such as by switching windows, opens the small menu too.
 - "Clear zombies" in the Admin menu leaves no bodies.
+- What a building is made of changes on the screen at once. Its type changes with the next run, as other walls would have to move under people's feet, and a button starts one there. After stepping outside, the menu stays with the building just left, so that its walls can be seen while picking.
+- Only a device that opened a link from the admin site can save changes to buildings, because they count for everyone from then on.
+- The outside can be siding, brick, stucco or blocks. The map's wood, metal and plastic count as siding, and its concrete and stone as blocks.
 - Blood is red, and stays on the ground for 14 seconds. The pool under a body stays as long as the body. A shot sprays out of the zombie's back. A blunt blow bursts wide and coarse, and a sharp one throws a fine arc along the swing. A death spatters all the way round.
 - Blood nearly stands still for the moment a melee blow lands, along with the swing. A player who is hit bleeds a little too, whatever the health lost.
 - Lane lines have North American colors everywhere: yellow between the two ways, white between lanes. Side streets get dashes down the middle and bigger ones two solid lines. Lines stop at junctions and crosswalks. Alleys, driveways and car parks have none.

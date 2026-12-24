@@ -29,9 +29,16 @@ const COLORS := {
 }
 
 
-## The outside of a building: { "kind", "color" }.
+## The outside of a building: { "kind", "color" }. What was picked for it comes first,
+## then what the map says it is made of.
 static func outside_of(world: WorldMap, id: int) -> Dictionary:
-	return outside(world.kind_of(id), world._place_seed(id))
+	var place_seed := world._place_seed(id)
+	var mapped: String = BuildingDetails.MATERIAL_OF_FACADE.get(world.facts_of(id).facade, "")
+	var material: String = world.saved_details(id).get("material", mapped)
+	if BuildingDetails.MATERIALS.has(material):
+		var kind: Kind = BuildingDetails.MATERIALS[material].kind
+		return { "kind": kind, "color": _color(kind, place_seed) }
+	return outside(world.kind_of(id), place_seed)
 
 
 static func outside(building: String, place_seed: int) -> Dictionary:
