@@ -19,7 +19,7 @@ func _run() -> void:
 			"test_day_clock", "test_daylight",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
-			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_sidewalk_slabs"]:
+			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_sidewalk_slabs"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -888,6 +888,40 @@ func made_sidewalks(world: WorldMap) -> Array:
 	for chunk: Vector2i in world._chunk_roads:
 		made.append_array(world.roads_in(chunk).filter(func(road: Dictionary) -> bool: return ["walk", "join"].has(road.made)))
 	return made
+
+
+func test_lane_lines() -> void:
+	print("Lines are painted along streets")
+	var count := func(kind: String, oneway: bool) -> Array:
+		var across := LaneLines.lines_across(WorldMap.ROAD_WIDTHS[kind] * WorldMap.SCALE, oneway, LaneLines.DASHED_MIDDLE.has(kind))
+		var yellow := across.filter(func(line: Dictionary) -> bool: return line.yellow)
+		return [yellow.size(), across.size() - yellow.size()]
+	check(count.call("minor", false) == [1, 0], "a side street has one yellow line")
+	check(count.call("secondary", false) == [2, 0] and count.call("primary", false) == [2, 2], "a bigger one two, and more lanes if it is wide")
+	check(count.call("minor", true) == [0, 1] and count.call("motorway", true)[0] == 0, "a one-way street has no yellow")
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
+	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/zelienople_street_objects.json"))
+	var world := WorldMap.new(40.7945, -80.1365)
+	await world.add_tile(Vector2i(4544, 6155), tile, null, [], { "available": true, "street": rows })
+	world.fixed = true
+	var lines := []
+	for chunk: Vector2i in world._chunk_lane_lines:
+		lines.append_array(world.lane_lines_in(chunk))
+	check(lines.size() > 500, "a town has plenty (%d)" % lines.size())
+	# Beside the edge, the asphalt under a line can be the next tile's.
+	var inside := world.tile_rect_of(Vector2i(4544, 6155)).grow(-12.0)
+	check(lines.all(func(line: Dictionary) -> bool: return Array(line.points).all(func(p: Vector2) -> bool: return not inside.has_point(p) or world.on_street(p))), "all on streets")
+	var crossings := []
+	for some: Array in world._chunk_crossings.values():
+		crossings.append_array(some)
+	check(not crossings.any(func(c: Dictionary) -> bool:
+		var stripes := StreetObjects._crossing_outline(c.at, c.along, c.width / 2.0, 0.0)
+		return lines.any(func(line: Dictionary) -> bool: return line.points[0].distance_to(c.at) < 90.0 and not Geometry2D.intersect_polyline_with_polygon(line.points, stripes).is_empty())), "none runs over a crosswalk")
+	var junction := Vector2(-0.5, -12.5) # where Main Street crosses
+	check(not lines.any(func(line: Dictionary) -> bool: return LaneLines._along(line.points, junction).y < 8.0), "none runs through a junction")
+	var bare := await fixture_world()
+	check(not bare._chunk_lane_lines.is_empty(), "streets have them without Overture data too")
 
 
 func test_made_sidewalks() -> void:
@@ -3388,7 +3422,9 @@ func test_settings_by_touch() -> void:
 		var admin: AdminMenu = game.admin
 		var screen: Rect2 = game.hud.get_viewport().get_visible_rect()
 		var camera := root.get_camera_3d()
+		var player_at := camera.unproject_position(game.camera_rig.global_position)
 		await tap(settings.open_button)
+		check(camera.unproject_position(game.camera_rig.global_position).is_equal_approx(player_at), "the settings do not move the view")
 		check(settings.is_open() and not admin.is_visible_in_tree() and paused and not game.touch.enabled, "a tap on the gear opens the settings at %s" % shape)
 		var first := settings.settings.get_global_rect()
 		check(is_equal_approx(first.end.x, screen.end.x) and is_equal_approx(first.size.y, screen.size.y), "along the whole right edge")
@@ -3397,8 +3433,7 @@ func test_settings_by_touch() -> void:
 		var second := admin.get_global_rect()
 		check(is_equal_approx(second.end.x, screen.end.x) and is_equal_approx(second.size.y, screen.size.y) and is_equal_approx(first.end.x, second.position.x), "Admin opens to the right of them, and they move over")
 		check(first.position.x > settings.open_button.get_global_rect().end.x + 100.0, "with some of the game still showing")
-		var player_x := camera.unproject_position(game.camera_rig.global_position).x
-		check(absf(player_x - first.position.x / 2.0) < 5.0, "and the player in the middle of it")
+		check(camera.unproject_position(game.camera_rig.global_position).is_equal_approx(player_at), "and the view where it was")
 		for way: Button in [settings.settings.close_button, admin.close_button]:
 			var rect := way.get_global_rect()
 			check(screen.encloses(rect) and rect.size.y >= 44.0 and rect.size.x >= 90.0, "a big Close button is on the screen")
@@ -3481,6 +3516,12 @@ func test_items() -> void:
 	var button: Button = admin.item_buttons[kind.id]
 	check(button.text == kind.name and button.size.y >= 44.0, "each has a button big enough for a thumb")
 	check(game.hud.get_viewport().get_visible_rect().encloses(button.get_global_rect()), "on the screen")
+	check(kinds.all(func(i: Item) -> bool:
+		var drawn := i.icon.get_size() * AdminMenu.ITEM_SCALE
+		var room: Vector2 = admin.item_buttons[i.id].get_node("Picture").size
+		return i is Gear or (drawn.x <= room.x and drawn.y <= room.y)), "with weapons and tools all at one scale")
+	check(admin.item_buttons.values().all(func(b: Button) -> bool:
+		return b.get_global_rect().end.x <= admin.scroll.get_global_rect().end.x), "none cut off at the side")
 	touch(0, button.get_global_rect().get_center(), true)
 	await frames(2)
 	touch(0, button.get_global_rect().get_center(), false)
@@ -3988,6 +4029,11 @@ func test_weapon_sizes() -> void:
 	var size_in_hand := func(gun: Gun) -> float:
 		model.hold(gun)
 		return model._pistol.skin.get_bind_pose(0).basis.get_scale().x
+	check(is_equal_approx(size_in_hand.call(m1911), 1.25), "everything in the hand is a quarter larger than life")
+	for thing: Array in [["Rifle", "res://guns/ruger1022.tres"], ["Hammer", "res://items/hammer.tres"], ["Knife", "res://items/pocket_knife.tres"]]:
+		model.hold(load(thing[1]))
+		var shown: MeshInstance3D = model.get_node("Model/Skeleton3D/" + thing[0])
+		check(shown.visible and is_equal_approx(shown.skin.get_bind_pose(0).basis.get_scale().x, 1.25), "and so is the %s" % thing[0].to_lower())
 	check(is_equal_approx(size_in_hand.call(bobcat) / size_in_hand.call(m1911), bobcat.real_length() / m1911.real_length()), "a smaller pistol is smaller in the hand")
 	game.free()
 
@@ -5388,6 +5434,9 @@ func test_zombie_attack() -> void:
 	check(is_equal_approx(player.health, 1000.0 - type.damage * 0.96), "the strike does, once, less the 4% that a T-shirt and jeans take off")
 	check(player.is_staggered() and player.global_position.z > here.z + 0.1, "it staggers the player, and pushes them back (%.2f m)" % (player.global_position.z - here.z))
 	check(player.model._joints.jolt.length() > 0.3, "whose body shows it")
+	var flash: HitFlash = game.hud.get_node("HitFlash")
+	check(flash.visible and flash._paint.get_shader_parameter("from").is_equal_approx(Vector2.UP), "the screen turns red on the side it came from")
+	check(game.blood.visible, "and the player bleeds")
 	var ammo := player.ammo
 	Input.action_press("shoot")
 	await frames(5)
@@ -5453,7 +5502,9 @@ func test_zombie_attack() -> void:
 	await frames(20)
 	player.stagger(0.3, Vector3(0, 0, 3))
 	check(not player.is_staggered(), "a second hit right after does not stagger again")
+	check(flash.visible, "but it shows")
 	await frames(45)
+	check(not flash.visible, "for a moment")
 	player.stagger(0.3, Vector3(0, 0, 3))
 	check(player.is_staggered(), "a later one does")
 
@@ -6176,8 +6227,19 @@ func test_served_zombies() -> void:
 	check(zombie.state == Zombie.State.CHASING and zombie.target == server.guests[0].body, "and then it is after that player")
 	check(await wait_until(func() -> bool: return shown.state == Zombie.State.CHASING and shown.met and shown.alert_mark.visible), "which the phone shows")
 	check(await wait_until(func() -> bool: return shown.act == Zombie.Act.WALK, 600), "it comes walking")
+	var stood := player.global_position
 	check(await wait_until(func() -> bool: return player.health < player.max_health, 2400), "and hurts the player")
 	check(shown.global_position.distance_to(zombie.global_position) < 0.8, "from where it is seen")
+	check(await wait_until(player.is_staggered, 10), "who is staggered")
+	var most := 0.0
+	for i in 60:
+		await frames(1)
+		most = maxf(most, player.model._joints.jolt.length())
+	check(most > 0.3, "and whose body shows it")
+	var friend := link._other(99)
+	link._hear_of(Wire.FromServer.STAGGERED, { "id": 99, "seconds": 0.5, "push": [0.0, 0.0, 4.0] })
+	check(friend.model._reel_time == 0.5 and not player.is_staggered(), "a friend who is hit is seen to reel")
+	link._forget(99)
 
 	# Someone in the way of the one it is after.
 	var blocker := StandIn.new()

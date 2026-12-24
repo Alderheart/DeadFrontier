@@ -46,7 +46,7 @@ const GAP := 22.0
 ## Other mapped paths shorter than this are bits left over at corners.
 const SCRAP := 7.0
 ## How far a mapped path is taken to meet the sidewalk it was mapped up to.
-const MEETS := 14.0
+const MEETS := 20.0
 ## A crosswalk this close to a corner is joined to the corner.
 const CORNER_SNAP := 1.8
 ## The same where a mapped path crosses without paint, which can be further off.
