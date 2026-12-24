@@ -77,6 +77,8 @@ func _init() -> void:
 	}
 	pieces.merge({
 		"TableRound": _round_table, "CoffeeTable": _coffee_table, "CoffeeTableThings": _coffee_table_things,
+		"FloorLamp": _floor_lamp, "LampTable": _lamp_table, "TableLamp": _table_lamp.bind(false), "TableLampFoot": _table_lamp.bind(true),
+		"VaseFloor": _vase.bind(0.0, 1.0), "VaseBranches": _branches, "VaseTable": _vase.bind(0.8, 0.42), "VaseFlowers": _flowers.bind(0.8),
 		"StoolWood": _low_stool, "StoolLegs": _padded_stool.bind(false), "StoolPad": _padded_stool.bind(true),
 		"BenchLong": _bench.bind(1.15), "BenchPadLong": _bench_pad.bind(1.15), "BenchShort": _bench.bind(0.85), "BenchPadShort": _bench_pad.bind(0.85),
 		"ShoeRackLong": _shoe_rack.bind(0.95), "ShoesLong": _shoes.bind(0.95, 1), "ShoeRackShort": _shoe_rack.bind(0.65), "ShoesShort": _shoes.bind(0.65, 2),
@@ -837,6 +839,70 @@ func _bench(s: Sculptor, length: float) -> void:
 func _bench_pad(s: Sculptor, length: float) -> void:
 	var x := length / 2.0 - 0.03
 	_block(s, Vector3(-x, 0.43, -0.17), Vector3(x, 0.5, 0.17), 0.05, 0.02, _cloth(0.6))
+
+
+# --- Lamps and vases ---
+
+## A lamp on a tall pole.
+func _floor_lamp(s: Sculptor) -> void:
+	var metal := _plain(METAL, 0.45)
+	s.loft([[_round(0.0, 0.17), NONE], [_round(0.03, 0.16), NONE], [_round(0.05, 0.05), NONE]], metal)
+	_leg(s, Vector3(0, 0.04, 0), Vector3(0, 1.4, 0), 0.045, metal, 1.0)
+	s.loft([[_round(1.28, 0.21), NONE], [_round(1.58, 0.14), NONE]], _plain(SHADE, 0.6))
+
+
+## A small square table with a shelf, to stand beside a couch.
+func _lamp_table(s: Sculptor) -> void:
+	_block(s, Vector3(-0.24, 0.52, -0.24), Vector3(0.24, 0.57, 0.24), 0.04, 0.01, _wood(0, 0.6, 0.16))
+	_block(s, Vector3(-0.19, 0.16, -0.19), Vector3(0.19, 0.19, 0.19), 0.02, 0.0, _wood(0, 0.35))
+	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		_leg(s, Vector3(corner.x * 0.2, 0, corner.y * 0.2), Vector3(corner.x * 0.19, 0.53, corner.y * 0.19), 0.05, _wood(1, 0.4), 1.0)
+
+
+## The shade of the lamp on it, or its foot, which is pale to be tinted.
+func _table_lamp(s: Sculptor, foot: bool) -> void:
+	if foot:
+		s.loft([[_round(0.57, 0.06), NONE], [_round(0.63, 0.09), NONE], [_round(0.72, 0.08), NONE], [_round(0.8, 0.025), NONE], [_round(0.9, 0.02), NONE]], _plain(CERAMIC, 0.55))
+		return
+	s.loft([[_round(0.84, 0.17), NONE], [_round(1.07, 0.11), NONE]], _plain(SHADE, 0.7))
+
+
+## A glazed vase, pale so that it can be tinted, `scale` times 0.6 high and standing at `foot`.
+func _vase(s: Sculptor, foot: float, scale: float) -> void:
+	var glaze := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.y > 0.8:
+			return Color("3b3a38") # the dark inside
+		var up := (p.y - foot) / (0.6 * scale)
+		if absf(up - 0.52) < 0.035 or absf(up - 0.3) < 0.03:
+			return Color(CERAMIC[0])
+		return _shade(CERAMIC, 0.68, noise, 0.25)
+	var rings := []
+	for ring: Vector2 in [Vector2(0.0, 0.09), Vector2(0.1, 0.13), Vector2(0.27, 0.17), Vector2(0.4, 0.14), Vector2(0.52, 0.075), Vector2(0.6, 0.1)]:
+		rings.append([_round(foot + ring.x * scale, ring.y * scale), NONE])
+	s.loft(rings, glaze)
+
+
+## Dry branches for a vase on the floor.
+func _branches(s: Sculptor) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	for i in 7:
+		var out := Vector3(0, 0, -1).rotated(Vector3.UP, i * TAU / 7.0 + rng.randf_range(-0.3, 0.3))
+		var top := out * rng.randf_range(0.1, 0.22) + Vector3(0, rng.randf_range(0.95, 1.2), 0)
+		_leg(s, out * 0.03 + Vector3(0, 0.55, 0), top, 0.02, _plain(WOOD, 0.3), 1.0)
+		# A soft head, as on pampas grass.
+		_leg(s, top - Vector3(0, 0.02, 0), top + out * 0.05 + Vector3(0, 0.2, 0), 0.06, _plain(SHADE, 0.65), 0.5)
+
+
+## Flowers for a vase on a table.
+func _flowers(s: Sculptor, foot: float) -> void:
+	const PETALS := [["b34a78", "d8759c"], ["d9a441", "f0c869"], ["d8d2c4", "f4f0e6"], ["a83a34", "cf5a4c"]]
+	for i in 7:
+		var out := Vector3.ZERO if i == 0 else Vector3(0, 0, -0.1).rotated(Vector3.UP, i * TAU / 6.0)
+		var top := out + Vector3(0, foot + (0.42 if i == 0 else 0.35 + 0.03 * (i % 2)), 0)
+		_leg(s, out * 0.15 + Vector3(0, foot + 0.24, 0), top, 0.015, _plain(["2f5a32", "3f7341"], 0.5), 1.0)
+		s.loft([[Sculptor.octagon(top.y - 0.02, 0.02, 0.02, 0.02), NONE], [Sculptor.octagon(top.y + 0.02, 0.055, 0.055, 0.055), NONE], [Sculptor.octagon(top.y + 0.05, 0.03, 0.03, 0.03), NONE]].map(
+				func(ring: Array) -> Array: return [_moved(ring[0], out), NONE]), _plain(PETALS[i % PETALS.size()], 0.5))
 
 
 const SHOE_SHELVES := [0.1, 0.36, 0.62]

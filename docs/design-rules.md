@@ -58,6 +58,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Rooms are furnished by what they are: a table and chairs in a dining room, a bed and nightstand in a bedroom, a couch and a TV on its stand in a living room, a sink and toilet in a half bath, and a shower as well in a full one. A home office has a desk with a computer and an office chair. A kitchen has a full set: counters, an island, a stovetop and a sink. Bookshelves decorate home offices, bedrooms and living rooms.
 - Rugs in bedrooms and living rooms are flat sprites on the ground, not models. So are paintings on walls, for performance.
 - **A house has a limited number of each kind of room.** It never has three living rooms, for example.
+- **There are light switches near doorways where it makes sense**, as a small texture for decoration.
+- There are floor lamps, tables with a lamp, and vases in different colors. Claude chose which rooms they stand in.
 - Houses can have a foyer, with a sitting bench and a shoe rack.
 - Each kind of furniture lists the room types it can stand in, and rooms are laid out procedurally from the seed. Couches come in many variations. Other kinds of room stay empty for now.
 - **The inside of a building is noticeably dim, not black, until the player goes in.** Zombies in there cannot be seen. Mark asked for this before there were roofs. Now the roof covers the rooms, and the dimness shows only through doors.

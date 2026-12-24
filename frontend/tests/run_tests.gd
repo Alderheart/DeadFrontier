@@ -2076,6 +2076,10 @@ func test_furniture() -> void:
 	var rugs_out := 0
 	var paintings := {}
 	var badly_hung := 0
+	var vases := {}
+	var rooms := 0
+	var switches := 0
+	var bad_switches := 0
 	for id in range(0, world.buildings.size(), 11):
 		var plan := world.plan_of(id)
 		if plan == null:
@@ -2106,6 +2110,19 @@ func test_furniture() -> void:
 				var half: Vector2 = FurnitureRules.RUGS[rug.kind].size / FurnitureRules.RUG_PIXELS / 2.0 * Furniture.SIZE
 				for corner in Furniture.outline({ "at": rug.at, "half": half, "turn": rug.turn }):
 					rugs_out += int(not plan.room_at(corner, level).get("type", "") in ["living", "family", "bedroom", "main_bedroom"])
+			for piece: Dictionary in furniture.levels[level].pieces:
+				if piece.kind.begins_with("VaseFloor"):
+					vases[piece.tint] = true
+			rooms += plan.levels[level].rooms.filter(func(room: Dictionary) -> bool: return not room.type in FurnitureRules.NO_SWITCH).size()
+			for switch: Dictionary in furniture.levels[level].switches:
+				switches += 1
+				var facing := Vector2(0, -1).rotated(-switch.turn)
+				var foot: Vector2 = switch.at - facing * Furniture.PAINTING_OFF
+				var beside := walls.any(func(wall: Dictionary) -> bool:
+					if not wall.door or wall.door_at.distance_to(foot) > wall.get("door_width", WorldMap.DOOR_WIDTH) / 2.0 + 0.8:
+						return false
+					return MapChunk.wall_pieces(wall).any(func(piece: Dictionary) -> bool: return not piece.lintel and Geometry2D.get_closest_point_to_segment(foot, piece.a, piece.b).distance_to(foot) < 0.02))
+				bad_switches += int(not beside)
 			for painting: Dictionary in furniture.levels[level].paintings:
 				paintings[painting.kind] = paintings.get(painting.kind, 0) + 1
 				var out := Vector2(0, -1).rotated(-painting.turn)
@@ -2131,7 +2148,7 @@ func test_furniture() -> void:
 					"office": whole = all.contains("Desk") and all.contains("Computer") and all.contains("OfficeChair")
 					"kitchen": whole = all.contains("Fridge") and all.contains("Stove") and all.contains("WorktopSink")
 					"foyer": whole = all.contains("Bench") or all.contains("ShoeRack") # the doors may leave no room for both
-				for kind in ["Bookshelf", "Island", "Bench", "ShoeRack", "CoffeeTable", "TableRound", "Stool"]:
+				for kind in ["Bookshelf", "Island", "Bench", "ShoeRack", "CoffeeTable", "TableRound", "Stool", "FloorLamp", "LampTable", "VaseFloor", "VaseTable"]:
 					if all.contains(kind):
 						extras[kind + " in " + room.type] = extras.get(kind + " in " + room.type, 0) + 1
 				furnished[room.type] = furnished.get(room.type, 0) + int(whole)
@@ -2143,7 +2160,9 @@ func test_furniture() -> void:
 	check(in_walls == 0 and outside == 0 and overlaps == 0, "furniture stands clear of walls and other furniture (%d in walls, %d outside, %d overlap, of %d)" % [in_walls, outside, overlaps, solids])
 	check(in_doorways == 0, "and of doorways (%d in one)" % in_doorways)
 	check(["Bookshelf in office", "Bookshelf in bedroom", "Bookshelf in living", "Island in kitchen"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "bookshelves and islands turn up where they may (%s)" % extras)
-	check(["Bench in foyer", "ShoeRack in foyer", "CoffeeTable in living", "TableRound in dining", "TableRound in kitchen", "Stool in bedroom"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "so do benches, shoe racks, coffee tables, round tables and stools")
+	check(["Bench in foyer", "ShoeRack in foyer", "CoffeeTable in living", "TableRound in dining", "TableRound in kitchen", "Stool in bedroom", "FloorLamp in living", "LampTable in living", "VaseFloor in living", "VaseTable in dining"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "so do benches, shoe racks, coffee tables, round tables, stools, lamps and vases")
+	check(vases.size() == FurnitureRules.VASES.size(), "vases come in every color (%d)" % vases.size())
+	check(switches >= rooms * 0.9 and bad_switches == 0, "nearly every room has a light switch on the wall by a doorway (%d of %d, %d badly placed)" % [switches, rooms, bad_switches])
 	check(paintings.size() == 3 and paintings.values().min() > 20 and badly_hung == 0, "all three paintings hang on walls, away from doorways, where the camera sees them (%s, %d do not)" % [paintings, badly_hung])
 	check(rugs.size() == 3 and rugs.values().min() > 20 and rugs_out == 0, "all three rugs lie within bedrooms and living rooms (%s, %d corners outside)" % [rugs, rugs_out])
 	check(couches.size() >= 10, "couches come in many shapes (%d)" % couches.size())
@@ -2505,6 +2524,9 @@ func test_stairs() -> void:
 	check(zombie.health < zombie_health, "a shot down the stairs hits")
 	zombie.global_position = Vector3(999, 0, 999)
 
+	# The zombie's last hit may still be pushing the player back.
+	await frames(60)
+	player.global_position = Vector3(top.x, HousePlan.FLOOR_HEIGHT, top.y)
 	player.move_stick = -up
 	await frames(100)
 	player.move_stick = Vector2.ZERO

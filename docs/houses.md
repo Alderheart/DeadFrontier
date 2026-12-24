@@ -84,6 +84,9 @@ Rooms not named here stay empty for now.
 - **Foyer:** a sitting bench and a rack of shoes, in the biggest size that leaves the doors and stairs free. A few have doors on every side and room for only one of them, or none.
 - **Round tables:** some dining rooms and most small kitchen tables, with chairs or stools around them.
 - **Coffee tables** stand in front of most couches.
+- **Lamps:** a floor lamp in many living rooms, bedrooms and offices, and a small table with a lamp, at the end of the couch if there is room. They give no light.
+- **Vases** in eight colors, on the floor in most kinds of room, some with dry branches. Half of the dining tables have a small one with flowers.
+- **Light switches:** a tiny flat picture on the wall beside a doorway, in nearly every room of every building except closets. Of a room's doorways, it takes one on a wall the camera sees if it can, and the way in rather than the door to a closet or bathroom. They do nothing.
 - **Paintings:** a lake, flowers and a ship, flat pictures without a model. They only hang on walls that face the camera, which looks north, because the others are never seen. They keep off doorways and tall furniture, and rather take inner walls. They are in the same picture file as the rugs, so they cost no extra draw call.
 - **Extras:** padded or wooden stools in most kinds of room, bookshelves in offices, bedrooms and living and family rooms, an armchair in some of these, and sometimes a desk in a bedroom.
 - **Rugs:** three flat pictures, Persian, braided and round, or striped. They lie in most bedrooms and living and family rooms, in front of the couch, across the foot of a double bed or beside a single one. Nothing has to make way for them, and people walk over them.
