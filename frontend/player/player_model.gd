@@ -44,6 +44,13 @@ const UPPER_BONES := ["spine", "chest", "head"]
 ## in the recovery it goes back.
 const SWING_IN := 0.45
 const SWING_OUT := 0.4
+## Seconds for the arms to pass from what they do into a reload, and back when it ends or
+## is broken off.
+const RELOAD_FADE := 0.12
+## The middle of each gun's magazine from the right wrist, as make_characters.gd draws it,
+## and how many times larger the gun is that PlayerJoints.MAGAZINE_HELD is right for.
+const MAGAZINE_MIDDLES := {"gun": Vector3(0, -0.078, 0.012), "rifle": Vector3(0, -0.154, -0.015)}
+const MAGAZINE_SCALES := {"gun": 1.0, "rifle": HELD_SCALE}
 ## What the streak of a swing follows, from the right wrist: the middle of the hammer's
 ## head and of the knife's blade, as make_characters.gd draws them.
 const TIPS := {"melee": Vector3(0, -0.045, -0.265), "knife": Vector3(0, -0.045, -0.13)}
@@ -67,6 +74,10 @@ const RAISED := {
 }
 ## The same during a swing, whose arm would pass right before the eyes if it were as high.
 const RAISED_SWINGING := Vector3(0.12, 0.08, -0.3)
+## The same while a magazine is changed, which has to be seen, and then while the left arm
+## reaches over the gun, which would fill the screen as high as that.
+const RAISED_RELOADING := {"gun": Vector3(-0.03, 0.20, -0.20), "rifle": Vector3(0.0, 0.18, -0.16)}
+const RAISED_RACKING := Vector3(0.04, 0.07, -0.18)
 const ARM_BONES := ["upper_arm_R", "forearm_R", "hand_R", "upper_arm_L", "forearm_L", "hand_L"]
 ## The dying animation takes this long. In between these times it falls from the
 ## knees to the ground.
@@ -128,6 +139,15 @@ var _grips := {"rifle": 0.0, "melee": 0.0, "empty": 0.0}
 ## drawn between the last two.
 var _swing := -1.0
 var _swing_before := -1.0
+## How far a reload is, from 0 to 1, or below 0 when there is none. Drawn as the swing is.
+var _reload := -1.0
+var _reload_before := -1.0
+## The kind of gun that is or was last reloaded, and how far the arms are in it.
+var _reload_grip := "gun"
+var _reload_shown := 0.0
+## How far the left hand has gone from the magazine to the top of the gun, and stays
+## there while the reload fades out.
+var _racking := 0.0
 ## See wear().
 var _outfit := {
 	"shirt": { "look": "tshirt" }, "pants": { "look": "pants" },
@@ -203,7 +223,16 @@ func _ready() -> void:
 		root.add_node("arms_" + grip, _arms(grip))
 		root.connect_node(grip, 1, "arms_" + grip)
 	root.add_node("pace", AnimationNodeTimeScale.new())
-	# Laid over everything else. Where the swing is, is set anew for each frame.
+	# Laid over everything else. How far a reload or a swing is, is set anew for each frame.
+	root.add_node("reload_gun", _clip("reload_gun"))
+	root.add_node("reload_rifle", _clip("reload_rifle"))
+	root.add_node("reload_kind", AnimationNodeBlend2.new())
+	root.add_node("reload_seek", AnimationNodeTimeSeek.new())
+	var reload := AnimationNodeBlend2.new()
+	reload.filter_enabled = true
+	for bone: String in ARM_BONES + UPPER_BONES:
+		reload.set_filter_path(NodePath("Skeleton3D:" + bone), true)
+	root.add_node("reload", reload)
 	root.add_node("swing_clip", _clip("melee_swing"))
 	root.add_node("swing_seek", AnimationNodeTimeSeek.new())
 	var swing := AnimationNodeBlend2.new()
@@ -222,7 +251,12 @@ func _ready() -> void:
 	root.connect_node("empty", 0, "melee")
 	root.connect_node("pace", 0, "empty")
 	root.connect_node("swing_seek", 0, "swing_clip")
-	root.connect_node("swing", 0, "pace")
+	root.connect_node("reload_kind", 0, "reload_gun")
+	root.connect_node("reload_kind", 1, "reload_rifle")
+	root.connect_node("reload_seek", 0, "reload_kind")
+	root.connect_node("reload", 0, "pace")
+	root.connect_node("reload", 1, "reload_seek")
+	root.connect_node("swing", 0, "reload")
 	root.connect_node("swing", 1, "swing_seek")
 	root.connect_node("state", 0, "swing")
 	root.connect_node("state", 1, "die")
@@ -324,8 +358,12 @@ func _process(delta: float) -> void:
 		with_left = lerpf(with_left, float(grip == "rifle"), _grips[grip])
 	if _swing >= 0.0:
 		raised = raised.lerp(RAISED_SWINGING, smoothstep(0.0, SWING_IN, _swing) * (1.0 - smoothstep(2.0 + SWING_OUT, 3.0, _swing)))
+	_show_reload(delta)
+	if _reload >= 0.0:
+		_racking = smoothstep(PlayerJoints.MAGAZINE_IN, PlayerJoints.MAGAZINE_IN + 0.1, _reload)
+	raised = raised.lerp(RAISED_RELOADING[_reload_grip].lerp(RAISED_RACKING, _racking), _reload_shown)
 	_joints.raised_right = raised
-	_joints.raised_left = raised * with_left
+	_joints.raised_left = raised * maxf(with_left, _reload_shown)
 	# A gun carried at the chest drifts about slowly, out of step with the legs.
 	_joints.drift = running * (1.0 - _aim) * float(_grip in ["gun", "rifle"])
 	_show_stagger(delta)
@@ -338,6 +376,31 @@ func _process(delta: float) -> void:
 func swing_at(point: float) -> void:
 	_swing_before = _swing if _swing >= 0.0 and point > _swing else point
 	_swing = point
+
+
+## Shows a reload of the gun in hand at this point, from 0 to 1, and below 0 none. Called
+## each physics step.
+func reload_at(point: float) -> void:
+	_reload_before = _reload if _reload >= 0.0 and point > _reload else point
+	_reload = point
+	if point >= 0.0 and PlayerJoints.MAGAZINE_HELD.has(_grip):
+		_reload_grip = _grip
+
+
+func _show_reload(delta: float) -> void:
+	var reloading := _reload >= 0.0 and _grip == _reload_grip
+	_reload_shown = move_toward(_reload_shown, float(reloading), delta / RELOAD_FADE)
+	_tree.set("parameters/reload/blend_amount", smoothstep(0.0, 1.0, _reload_shown))
+	if not reloading:
+		_joints.magazine_out = 0.0
+		return
+	var point := lerpf(_reload_before, _reload, Engine.get_physics_interpolation_fraction())
+	_tree.set("parameters/reload_kind/blend_amount", float(_grip == "rifle"))
+	_tree.set("parameters/reload_seek/seek_request", point)
+	_joints.magazine_out = smoothstep(0.0, PlayerJoints.MAGAZINE_PASSES, point - PlayerJoints.MAGAZINE_TAKEN) \
+		* (1.0 - smoothstep(-PlayerJoints.MAGAZINE_PASSES, 0.0, point - PlayerJoints.MAGAZINE_IN))
+	# Large or small, it is in the middle of the fist.
+	_joints.magazine_held = PlayerJoints.MAGAZINE_HELD[_grip] + MAGAZINE_MIDDLES[_grip] * (MAGAZINE_SCALES[_grip] - _sizes.get(_grip, 1.0))
 
 
 ## Throws the upper body the way a hit pushes, for some seconds. It works whatever
@@ -488,6 +551,7 @@ func die(turn: float, slope: float) -> void:
 	_dying = 0.0
 	_joints.pitch = 0.0
 	_trail.striking = false
+	_joints.magazine_out = 0.0
 	_fall_from = _hips
 	_fall_turn = turn
 	_joints.standing = false

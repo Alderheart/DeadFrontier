@@ -14,12 +14,12 @@ func _run() -> void:
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	FirstPerson.wanted = false
-	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_roofs", "test_real_map", "test_no_empty_navmesh",
+	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_together", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
-			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_sidewalk_slabs"]:
+			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_sidewalk_slabs"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -503,6 +503,34 @@ func test_tall_buildings() -> void:
 	await frames(40)
 	check(town.active_building == id and town.walls_material.get_shader_parameter("reveal") == 1.0, "going in takes the floors above away")
 	game.free()
+
+
+## The pieces around a doorway are drawn as one solid with no slots: every edge
+## belongs to two faces.
+func test_doorway_walls() -> void:
+	var wall := { "a": Vector2(3.1, 7.3), "b": Vector2(11.7, 10.2), "door": true, "door_at": Vector2(6.2, 8.4), "door_width": 1.9 }
+	var outline := PackedVector2Array([wall.a, wall.b, Vector2(6, 20)])
+	for outer: bool in [false, true]:
+		var chunk := MapChunk.new()
+		chunk._wall_body = StaticBody3D.new()
+		for i in 3 if outer else 1:
+			# An outer wall's ends are open, so it takes the whole ring to close it.
+			var drawn := wall.duplicate() if i == 0 else { "a": outline[i], "b": outline[(i + 1) % 3], "door": false }
+			if outer:
+				drawn.reach = WorldMap.corner_reach(outline, (i + 1) % 3)
+				drawn.miters = [WorldMap.corner_miter(outline, i), WorldMap.corner_miter(outline, (i + 1) % 3)]
+			chunk._add_wall(drawn, 0, 1)
+		var edges := {}
+		var points := chunk._walls.vertices
+		for i in points.size():
+			var from := points[i]
+			var to := points[i + 1 if i % 3 < 2 else i - 2]
+			var key := [from, to] if from < to else [to, from]
+			edges[key] = edges.get(key, 0) + 1
+		var loose := edges.values().filter(func(count: int) -> bool: return count % 2 == 1).size()
+		check(points.size() > 0 and loose == 0, "%s wall with a doorway has no slots (%d of %d edges loose)" % ["an outer" if outer else "an inner", loose, edges.size()])
+		chunk._wall_body.free()
+		chunk.free()
 
 
 func test_real_map() -> void:
@@ -5160,6 +5188,47 @@ func shown_parts(player: Player) -> Array[String]:
 
 
 ## What is worn shows on the body, and with nothing on there is only the body.
+## The left hand takes the magazine out and brings a full one, at the pace of the gun.
+func test_reloading() -> void:
+	print("Reloading")
+	var game := await new_game()
+	var player: Player = game.player
+	var model := player.model
+	# As drawn: bone_at() does not see what PlayerJoints does.
+	var parts := {}
+	for bone: String in ["magazine", "hand_R", "hand_L"]:
+		parts[bone] = BoneAttachment3D.new()
+		parts[bone].bone_name = bone
+		model.get_node("Model/Skeleton3D").add_child(parts[bone])
+	var drawn_at := func(bone: String) -> Vector3: return parts[bone].global_position / model.scale.x
+	player.items[1] = load("res://guns/ruger1022.tres").duplicate()
+	player.items[1].ammo = 10
+	for slot in 2:
+		player.hold(slot)
+		await frames(20)
+		var what := player.gun.name
+		player.gun.reload_time = 2.0
+		var apart: float = drawn_at.call("hand_R").distance_to(drawn_at.call("hand_L"))
+		check(drawn_at.call("magazine").distance_to(drawn_at.call("hand_R")) < 0.01, "the magazine of the %s is in it" % what)
+		player.ammo = 1
+		player.reload()
+		await frames(52) # a bit over 0.4 of the way
+		check(drawn_at.call("magazine").distance_to(drawn_at.call("hand_L")) < 0.15 and drawn_at.call("magazine").distance_to(drawn_at.call("hand_R")) > 0.25, "halfway, it is in the left hand")
+		check(drawn_at.call("hand_L").y < drawn_at.call("hand_R").y - 0.15, "which is down at the belt")
+		await frames(38)
+		check(player.is_reloading() and drawn_at.call("magazine").distance_to(drawn_at.call("hand_R")) < 0.01, "then a full one is in the gun")
+		await frames(60)
+		check(not player.is_reloading() and absf(drawn_at.call("hand_R").distance_to(drawn_at.call("hand_L")) - apart) < 0.02, "and both hands are back on it")
+	# Another weapon in hand breaks it off.
+	player.ammo = 1
+	player.reload()
+	await frames(45)
+	player.hold(0)
+	await frames(2)
+	check(not player.is_reloading() and drawn_at.call("magazine").distance_to(drawn_at.call("hand_R")) < 0.01, "changing guns puts the magazine back at once")
+	game.free()
+
+
 func test_clothes() -> void:
 	var was := PlayerModel.body
 	PlayerModel.body = "man"
@@ -5248,6 +5317,7 @@ func test_holding() -> void:
 	await frames(3)
 	check(["Pistol", "Rifle", "Hammer", "Knife"].filter(func(part: String) -> bool: return skeleton.get_node(part).visible) == ["Knife"], "holding a knife shows just that")
 	player.items[1] = load("res://guns/ruger1022.tres").duplicate()
+	player.items[1].ammo = 10 # or it would be reloading
 	player.hold(1)
 	await frames(40)
 	var grip := bone_at(player.model, "hand_R")
@@ -6063,12 +6133,13 @@ func test_wire() -> void:
 	pose.turn = -3.0
 	pose.flags = Wire.Pose.AIMING | Wire.Pose.DEAD
 	pose.swing = 1.5
+	pose.reload = 0.25
 	var out := StreamPeerBuffer.new()
 	Wire.put_pose(out, pose)
 	check(out.data_array.size() == Wire.POSE_BYTES, "a pose takes %d bytes" % Wire.POSE_BYTES)
 	out.seek(0)
 	var same := Wire.get_pose(out)
-	check(same.at == pose.at and absf(same.turn - pose.turn) < 0.001 and same.flags == pose.flags and absf(same.swing - 1.5) < 0.01, "and comes out the same")
+	check(same.at == pose.at and absf(same.turn - pose.turn) < 0.001 and same.flags == pose.flags and absf(same.swing - 1.5) < 0.01 and absf(same.reload - 0.25) < 0.01, "and comes out the same")
 	check(Wire.read_json("x{nonsense".to_utf8_buffer()).is_empty() and Wire.read_json(PackedByteArray()).is_empty(), "nonsense is read as nothing")
 	var look := OtherPlayer.clean_look({ "body": "dragon", "hand": 7, "size": 900.0, "outfit": { "shirt": { "look": "tshirt", "tint": "ff0000" }, "wings": {}, "vest": 3 } })
 	check(look.body == "man" and look.hand == "empty" and look.size == 2.0 and look.outfit.keys() == ["shirt"], "and so is a look that nobody can have")
