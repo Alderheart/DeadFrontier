@@ -197,6 +197,8 @@ var _chunk_objects := {}
 var _chunk_crossings := {}
 ## Chunk -> lines painted along its streets, cut to fit it (see LaneLines).
 var _chunk_lane_lines := {}
+## Chunk -> curbs along its streets, cut to fit it (see CurbMaker).
+var _chunk_curbs := {}
 ## Chunk -> places where a made-up bench or trash can may stand, and those that
 ## turned out to have room (see StreetFurniture).
 var _chunk_furniture_places := {}
@@ -464,7 +466,11 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 		_add_garage(garage)
 	for driveway in driveway_maker.driveways:
 		_add_driveway(driveway)
-	# After those, which have first pick of the lot.
+	var curb_maker := CurbMaker.new()
+	await curb_maker.make(street, paths, driveway_maker.driveways, tile_rect, budget)
+	for curb in curb_maker.curbs:
+		_add_curb(curb)
+	# After the driveways and garages, which have first pick of the lot.
 	var fences: Array[PackedVector2Array] = []
 	for row: Dictionary in overture.get("fences", []):
 		fences.append_array(_geo_lines(row.get("g")))
@@ -782,6 +788,33 @@ func _add_lane_line(line: Dictionary) -> void:
 		for piece in Geometry2D.intersect_polyline_with_polygon(line.points, _rect_polygon(chunk_rect(chunk))):
 			if piece.size() >= 2:
 				_chunk_lane_lines.get_or_add(chunk, []).append({ "points": piece, "yellow": line.yellow, "solid": true })
+
+
+func _add_curb(curb: Dictionary) -> void:
+	if curb.from != curb.to: # a slope is short, and stays whole
+		_chunk_curbs.get_or_add(chunk_of(_middle(curb.points)), []).append(curb)
+		return
+	for chunk in chunks_in(_bounds_of(curb.points)):
+		for piece in Geometry2D.intersect_polyline_with_polygon(curb.points, _rect_polygon(chunk_rect(chunk))):
+			if piece.size() >= 2:
+				_chunk_curbs.get_or_add(chunk, []).append({ "points": piece, "from": curb.from, "to": curb.to })
+
+
+## The curbs in a chunk, as CurbMaker makes them but without what lies in a building,
+## where it would stick through the floor.
+func curbs_in(chunk: Vector2i) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for curb: Dictionary in _chunk_curbs.get(chunk, []):
+		var rect := _bounds_of(curb.points).grow(CurbMaker.WIDTH)
+		var pieces: Array[PackedVector2Array] = [curb.points]
+		for id in buildings_near(rect):
+			if bounds[id].intersects(rect):
+				for outline in Geometry2D.offset_polygon(buildings[id], CurbMaker.WIDTH / 2.0):
+					pieces = CurbMaker._without(pieces, outline)
+		for piece in pieces:
+			if piece.size() >= 2:
+				found.append({ "points": piece, "from": curb.from, "to": curb.to })
+	return found
 
 
 func lane_lines_in(chunk: Vector2i) -> Array:
