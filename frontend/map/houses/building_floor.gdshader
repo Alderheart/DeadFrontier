@@ -6,11 +6,8 @@ render_mode cull_disabled;
 // the walls, all of them show in a closed building, and those above the player's
 // fade away in the one the player is in.
 
-// floors.png holds a square for each kind, as roof_tiles.png does: red is how light a
-// pixel is, green a number for the board or tile it is in, and blue is set where that
-// began in the square to the left. The number picks a shade, another in each repeat.
-
 #include "res://map/pixel_size.gdshaderinc"
+#include "res://map/houses/numbered.gdshaderinc"
 
 uniform sampler2D pictures : filter_nearest, repeat_enable;
 // The same picture, for how light a pixel is. The rest are numbers and cannot be blended.
@@ -28,10 +25,6 @@ varying flat int kind;
 varying flat vec2 way;
 varying vec3 world_pos;
 varying vec3 world_normal;
-
-float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
 
 void vertex() {
 	kind = int(UV2.x + 0.5);
@@ -63,17 +56,6 @@ void fragment() {
 		at = vec2(abs(dot(world_normal.xz, way)) > 0.7 ? at.y : at.x, -world_pos.y);
 	}
 	at *= PIXELS_PER_UNIT;
-	float across = float(textureSize(pictures, 0).y);
-	vec2 shape = vec2(1.0 / KINDS, 1.0) / across;
-	vec2 light_at = crisp(at) / across;
-	float place = clamp(fract(light_at.x), 0.5 / across, 1.0 - 0.5 / across);
-	float light = read_crisp(pictures_light, vec2((place + float(kind)) / KINDS, light_at.y), dFdx(at) * shape, dFdy(at) * shape).r;
-	vec2 pixel = floor(at);
-	vec2 cell = floor(pixel / across);
-	vec2 f = (pixel - cell * across + 0.5) / across;
-	vec2 number = textureLod(pictures, vec2((f.x + float(kind)) / KINDS, f.y), 0.0).gb;
-	cell.x -= step(0.5, number.y);
-	float luck = hash(mod(cell, 64.0) + floor(number.x * 255.0 + 0.5) * vec2(0.37, 0.73));
-	ALBEDO = colour * light * 1.6 * (1.0 + (luck - 0.5) * VARIED[kind]);
+	ALBEDO = colour * numbered(pictures, pictures_light, kind, KINDS, VARIED[kind], at, crisp(at), dFdx(at), dFdy(at)).x;
 	ROUGHNESS = 0.95;
 }
