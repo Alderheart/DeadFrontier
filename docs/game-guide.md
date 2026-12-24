@@ -131,7 +131,7 @@ So the camera's angle can change at any moment. Work from the camera as it is, a
 - **Buildings** stay whole: only `building_darkness.gdshader` and the furniture still follow the building the player is in. Each chunk has ceilings, which are hidden from above. A shader that fades something with `active_building`, or thins it out over the player, needs a way to stop (`Town.first_person`).
 - **Hiding zombies** is up to the walls, so `Town.shows()` is always true. A zombie is met only once nothing is between it and the camera.
 - **The way the player looks** is `Player.look`, not the camera or the mouse. Thumbs and the mouse both change it through `turn_head()`. Shots start at the eyes instead of the chest; the game server knows nothing of it, and checks them as always.
-- **The arms** are those of the usual model. `PlayerJoints` turns the upper body around the eyes and keeps the head behind them, and `PlayerModel.RAISED` lifts the arms into view for each way of holding something.
+- **The arms** are those of the usual model. `PlayerJoints` turns the upper body around the eyes and keeps the head behind them, and `PlayerModel.RAISED` lifts the arms into view for each way of holding something. With a melee weapon in hand, `PlayerJoints` keeps the right shoulder behind the camera and bends the arm to reach the hand from there, also during a swing.
 - **The mouse** is caught by a click, as browsers demand, and let go by Escape or a menu.
 
 ### Time of day: `day_clock.gd` and `daylight.gd`
@@ -146,6 +146,8 @@ So the camera's angle can change at any moment. Work from the camera as it is, a
 The categories planned for weapons, and what the game lacks for them, are in [weapons.md](weapons.md).
 
 `player.gd` moves, aims, shoots and reloads. A gun is a `Gun` resource in `frontend/guns/`; add one by adding a `.tres` file and an entry with the same `id` in `backend/guns.json`. A shot is an instant ray, turned a little at random by the gun's `accuracy` (`Gun.stray()`), and then every zombie is told about the noise.
+
+**Headshots:** the shared collision shape says whether a zombie is hit, and `Zombie.head_hit()` whether that was in the head, a ball around the head bone where the animation has it right now. In first person that is where the ray goes. From above the ray is level, so `Player._strays_up_to()` works out how high the bullet really is. In a shared game the phone says that it was the head, and `ServerCombat` checks that the height can be right, because bodies are not animated on the server.
 
 `ServedStats` asks the backend for the stats of guns, melee weapons, gear and zombies at the start of each run, while the map loads. `Player.refresh_gun()` and `Zombie.refresh_type()` take them over. They can have been changed on the [admin site](../backend/README.md#admin-site), so the numbers in the files are only what they start out with. They can arrive after the run has started, so read `player.gun` when you need it and keep no copies. Without a backend the numbers in the `.tres` file count.
 
@@ -309,6 +311,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | A kind of car | Its mesh in `make_cars.gd`, broken and clean, and `KINDS` and `SOLIDS` in `cars.gd` |
 | A type of zombie, or an animation for them | [zombies.md](zombies.md) |
 | A way for zombies to walk | A pose in `make_characters.gd` and its stride in `ZombieModel.WALKS`. `test_zombie_kinds` fails if the feet skate |
+| The head of a zombie model | `HEAD_MIDDLE` and `HEAD_RADIUS` in `zombie_model.gd`, and `test_headshots` |
 | Bones or the size of the zombie models | `PARTS` in `ragdoll.gd` |
 | What a tile's extras hold, or a new extra | Both ends: `extras` where `server.js` makes `Games`, `overture.js` or `canopy.js`, and `MapLoader` with `WorldMap.add_tile()` |
 | A type of zombie's stats | `backend/zombies.json` and its `.tres` file must agree (`test_zombie_stats`). A new stat goes in `STATS` in `zombies.js`, `ZombieType` and `ZombieType.use_stats()` |

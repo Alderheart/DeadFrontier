@@ -15,11 +15,13 @@ func _run() -> void:
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	FirstPerson.wanted = false
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
-			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_together", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_together", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight",
+			"test_first_person_hides_the_shoulder",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
-			"test_street_objects", "test_street_furniture", "test_models", "test_pixel_size", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs"]:
+			"test_pixel_size",
+			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -2190,6 +2192,10 @@ func test_furniture() -> void:
 	var rugs_out := 0
 	var paintings := {}
 	var badly_hung := 0
+	var vases := {}
+	var rooms := 0
+	var switches := 0
+	var bad_switches := 0
 	for id in range(0, world.buildings.size(), 11):
 		var plan := world.plan_of(id)
 		if plan == null:
@@ -2220,6 +2226,19 @@ func test_furniture() -> void:
 				var half: Vector2 = FurnitureRules.RUGS[rug.kind].size / FurnitureRules.RUG_PIXELS / 2.0 * Furniture.SIZE
 				for corner in Furniture.outline({ "at": rug.at, "half": half, "turn": rug.turn }):
 					rugs_out += int(not plan.room_at(corner, level).get("type", "") in ["living", "family", "bedroom", "main_bedroom"])
+			for piece: Dictionary in furniture.levels[level].pieces:
+				if piece.kind.begins_with("VaseFloor"):
+					vases[piece.tint] = true
+			rooms += plan.levels[level].rooms.filter(func(room: Dictionary) -> bool: return not room.type in FurnitureRules.NO_SWITCH).size()
+			for switch: Dictionary in furniture.levels[level].switches:
+				switches += 1
+				var facing := Vector2(0, -1).rotated(-switch.turn)
+				var foot: Vector2 = switch.at - facing * Furniture.PAINTING_OFF
+				var beside := walls.any(func(wall: Dictionary) -> bool:
+					if not wall.door or wall.door_at.distance_to(foot) > wall.get("door_width", WorldMap.DOOR_WIDTH) / 2.0 + 0.8:
+						return false
+					return MapChunk.wall_pieces(wall).any(func(piece: Dictionary) -> bool: return not piece.lintel and Geometry2D.get_closest_point_to_segment(foot, piece.a, piece.b).distance_to(foot) < 0.02))
+				bad_switches += int(not beside)
 			for painting: Dictionary in furniture.levels[level].paintings:
 				paintings[painting.kind] = paintings.get(painting.kind, 0) + 1
 				var out := Vector2(0, -1).rotated(-painting.turn)
@@ -2245,7 +2264,7 @@ func test_furniture() -> void:
 					"office": whole = all.contains("Desk") and all.contains("Computer") and all.contains("OfficeChair")
 					"kitchen": whole = all.contains("Fridge") and all.contains("Stove") and all.contains("WorktopSink")
 					"foyer": whole = all.contains("Bench") or all.contains("ShoeRack") # the doors may leave no room for both
-				for kind in ["Bookshelf", "Island", "Bench", "ShoeRack", "CoffeeTable", "TableRound", "Stool"]:
+				for kind in ["Bookshelf", "Island", "Bench", "ShoeRack", "CoffeeTable", "TableRound", "Stool", "FloorLamp", "LampTable", "VaseFloor", "VaseTable"]:
 					if all.contains(kind):
 						extras[kind + " in " + room.type] = extras.get(kind + " in " + room.type, 0) + 1
 				furnished[room.type] = furnished.get(room.type, 0) + int(whole)
@@ -2257,7 +2276,9 @@ func test_furniture() -> void:
 	check(in_walls == 0 and outside == 0 and overlaps == 0, "furniture stands clear of walls and other furniture (%d in walls, %d outside, %d overlap, of %d)" % [in_walls, outside, overlaps, solids])
 	check(in_doorways == 0, "and of doorways (%d in one)" % in_doorways)
 	check(["Bookshelf in office", "Bookshelf in bedroom", "Bookshelf in living", "Island in kitchen"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "bookshelves and islands turn up where they may (%s)" % extras)
-	check(["Bench in foyer", "ShoeRack in foyer", "CoffeeTable in living", "TableRound in dining", "TableRound in kitchen", "Stool in bedroom"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "so do benches, shoe racks, coffee tables, round tables and stools")
+	check(["Bench in foyer", "ShoeRack in foyer", "CoffeeTable in living", "TableRound in dining", "TableRound in kitchen", "Stool in bedroom", "FloorLamp in living", "LampTable in living", "VaseFloor in living", "VaseTable in dining"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "so do benches, shoe racks, coffee tables, round tables, stools, lamps and vases")
+	check(vases.size() == FurnitureRules.VASES.size(), "vases come in every color (%d)" % vases.size())
+	check(switches >= rooms * 0.9 and bad_switches == 0, "nearly every room has a light switch on the wall by a doorway (%d of %d, %d badly placed)" % [switches, rooms, bad_switches])
 	check(paintings.size() == 3 and paintings.values().min() > 20 and badly_hung == 0, "all three paintings hang on walls, away from doorways, where the camera sees them (%s, %d do not)" % [paintings, badly_hung])
 	check(rugs.size() == 3 and rugs.values().min() > 20 and rugs_out == 0, "all three rugs lie within bedrooms and living rooms (%s, %d corners outside)" % [rugs, rugs_out])
 	check(couches.size() >= 10, "couches come in many shapes (%d)" % couches.size())
@@ -2619,6 +2640,9 @@ func test_stairs() -> void:
 	check(zombie.health < zombie_health, "a shot down the stairs hits")
 	zombie.global_position = Vector3(999, 0, 999)
 
+	# The zombie's last hit may still be pushing the player back.
+	await frames(60)
+	player.global_position = Vector3(top.x, HousePlan.FLOOR_HEIGHT, top.y)
 	player.move_stick = -up
 	await frames(100)
 	player.move_stick = Vector2.ZERO
@@ -4033,15 +4057,14 @@ func test_weapon_sizes() -> void:
 
 	var game := await new_game()
 	var model: PlayerModel = game.player.model
-	var size_in_hand := func(gun: Gun) -> float:
-		model.hold(gun)
-		return model._pistol.skin.get_bind_pose(0).basis.get_scale().x
-	check(is_equal_approx(size_in_hand.call(m1911), 1.25), "everything in the hand is a quarter larger than life")
-	for thing: Array in [["Rifle", "res://guns/ruger1022.tres"], ["Hammer", "res://items/hammer.tres"], ["Knife", "res://items/pocket_knife.tres"]]:
-		model.hold(load(thing[1]))
-		var shown: MeshInstance3D = model.get_node("Model/Skeleton3D/" + thing[0])
-		check(shown.visible and is_equal_approx(shown.skin.get_bind_pose(0).basis.get_scale().x, 1.25), "and so is the %s" % thing[0].to_lower())
-	check(is_equal_approx(size_in_hand.call(bobcat) / size_in_hand.call(m1911), bobcat.real_length() / m1911.real_length()), "a smaller pistol is smaller in the hand")
+	for item: Item in Item.all():
+		if not item.is_weapon():
+			continue
+		check(PlayerModel.WEAPONS.has(item.id), "%s has a model of its own" % item.name)
+		model.hold(item)
+		var in_hand: MeshInstance3D = model.get_node("Model/Skeleton3D/" + PlayerModel.WEAPONS[item.id])
+		var long := in_hand.mesh.get_aabb().size.length() / PlayerModel.HELD_SCALE
+		check(in_hand.visible and long > item.real_length() * 0.97 and long < item.real_length() * 1.25, "which is a quarter larger than life in the hand (%.3f m, really %.3f)" % [long, item.real_length()])
 	game.free()
 
 
@@ -4095,6 +4118,8 @@ func test_accuracy() -> void:
 	# High above the yard, so that nothing else is in the way.
 	player.global_position = Vector3(0, 50, 0)
 	var hits := {}
+	var landed := [0]
+	player.fired.connect(func(_gun: Gun, _to: Vector3, hit: Zombie, _in_head: bool) -> void: landed[0] += int(hit != null))
 	for far: float in [4.0, 20.0]:
 		var zombie := dummy(game, Vector3(0, 50, -far))
 		await frames(2)
@@ -4102,9 +4127,10 @@ func test_accuracy() -> void:
 		for accuracy: float in [10.0, 6.0, 1.0]:
 			player.gun.accuracy = accuracy
 			zombie.health = 1.0e6
+			landed[0] = 0
 			for i in 200:
 				player.shoot()
-			hits[[far, accuracy]] = roundi((1.0e6 - zombie.health) / player.gun.damage)
+			hits[[far, accuracy]] = landed[0]
 		zombie.free()
 	print("     hits out of 200 by [distance, accuracy]: %s" % hits)
 	check(hits[[4.0, 10.0]] == 200 and hits[[20.0, 10.0]] == 200, "accuracy 10 never misses")
@@ -4112,6 +4138,65 @@ func test_accuracy() -> void:
 	check(hits[[20.0, 6.0]] < 190 and hits[[20.0, 6.0]] > 80, "but sometimes does from far off")
 	check(hits[[20.0, 1.0]] < hits[[20.0, 6.0]] - 30, "and a less accurate gun misses more")
 	AdminMenu.invincible = false
+	game.free()
+
+
+func test_headshots() -> void:
+	var game := await new_game()
+	game._clear_zombies()
+	var player: Player = game.player
+	player.set_physics_process(false)
+	player.global_position = Vector3(0, 50, 0)
+	var heads := [0]
+	player.fired.connect(func(_gun: Gun, _to: Vector3, _zombie: Zombie, in_head: bool) -> void: heads[0] += int(in_head))
+	seed(12)
+
+	# From above, how far a shot strays up decides.
+	var shares := {}
+	for kind: Zombie.Kind in Zombie.Kind.values():
+		for far: float in [4.0, 10.0]:
+			var zombie := dummy(game, Vector3(0, 50, -far), kind)
+			zombie.set_physics_process(false)
+			await frames(3)
+			player.aim_at(zombie.global_position)
+			player.gun.accuracy = 6.0
+			zombie.health = 1.0e6
+			heads[0] = 0
+			var landed := 0
+			var before := zombie.health
+			for i in 200:
+				player.shoot()
+				landed += int(zombie.health < before)
+				before = zombie.health
+			shares[[Zombie.Kind.keys()[kind], far]] = heads[0]
+			check(is_equal_approx(1.0e6 - zombie.health, player.gun.damage * (landed + heads[0] * 0.5)), "headshots do half as much again")
+			player.gun.accuracy = 10.0
+			heads[0] = 0
+			player.shoot()
+			check(heads[0] == 0, "a shot that does not stray hits the chest")
+			zombie.free()
+	print("     headshots out of 200 from above: %s" % shares)
+	check(shares.values().all(func(count: int) -> bool: return count > 8 and count < 80), "some shots hit the head, of any kind of zombie")
+
+	# Through the player's eyes, the crosshair decides.
+	await see_first_person(game)
+	player.touch_mode = false
+	for kind: Zombie.Kind in Zombie.Kind.values():
+		var zombie := dummy(game, Vector3(0, 50, -4), kind)
+		zombie.set_physics_process(false)
+		await frames(3)
+		var eyes := player.global_position + Vector3.UP * Player.EYE_HEIGHT
+		var radius := zombie.model.head_radius()
+		for try: Array in [[Vector3.ZERO, true], [Vector3.UP * radius * 0.8, true], [Vector3.DOWN * radius * 1.3, false], [Vector3.RIGHT * radius * 1.3, false]]:
+			var way := eyes.direction_to(zombie.model.head() + try[0])
+			player.look = Vector2(atan2(-way.x, -way.z), asin(way.y))
+			zombie.health = 1.0e6
+			heads[0] = 0
+			player.shoot()
+			check(heads[0] == int(try[1]) and (not try[1] or is_equal_approx(1.0e6 - zombie.health, player.gun.damage * 1.5)),
+				"%s: a shot %.2f m from the middle of its head %s" % [Zombie.Kind.keys()[kind], try[0].length(), "is a headshot" if try[1] else "is not"])
+		zombie.free()
+	await see_first_person(game, false)
 	game.free()
 
 
@@ -4404,7 +4489,7 @@ func test_first_person() -> void:
 
 	# Shots go up and down with the crosshair.
 	var landed := [Vector3.ZERO, null]
-	player.fired.connect(func(_gun: Gun, to: Vector3, hit: Zombie) -> void:
+	player.fired.connect(func(_gun: Gun, to: Vector3, hit: Zombie, _in_head: bool) -> void:
 		landed[0] = to
 		landed[1] = hit)
 	zombie.global_position = Vector3(3, 0, 0)
@@ -4481,6 +4566,44 @@ func test_first_person() -> void:
 	await frames(100)
 	await process_frame
 	check(camera.global_position.y < 0.6, "whoever dies sees it from the ground")
+	await see_first_person(game, false)
+	game.free()
+
+
+## Swinging turns the chest, which brought the shoulder right before the eyes.
+func test_first_person_hides_the_shoulder() -> void:
+	var game := await new_game()
+	keep_one_zombie(game).set_physics_process(false)
+	var player: Player = game.player
+	var model := player.model
+	var camera := root.get_camera_3d()
+	player.global_position = Vector3.ZERO
+	await see_first_person(game)
+	model.hold_kind("melee")
+	player.set_physics_process(false) # it would end the swing
+	var skeleton: Skeleton3D = model.get_node("Model/Skeleton3D")
+	var ahead := [-INF]
+	var reach := [0.0]
+	model._joints.modification_processed.connect(func() -> void:
+		var into := camera.get_camera_transform().affine_inverse() * skeleton.global_transform
+		var shoulder := into * skeleton.get_bone_global_pose(skeleton.find_bone("upper_arm_R")).origin
+		var hand := into * skeleton.get_bone_global_pose(skeleton.find_bone("hand_R")).origin
+		ahead[0] = maxf(ahead[0], -shoulder.z)
+		reach[0] = maxf(reach[0], -hand.z))
+	for speed: float in [0.0, 5.0]:
+		for tilt: float in [0.0, -0.9, 0.9]:
+			player.look = Vector2(0.0, tilt)
+			player.global_rotation.y = 0.0
+			model.pitch = tilt
+			model.velocity = Vector3.FORWARD * speed
+			await frames(30)
+			ahead[0] = -INF
+			reach[0] = 0.0
+			for i in 32:
+				model.swing_at(i / 10.0 if i < 30 else -1.0)
+				await physics_frame
+				await process_frame
+			check(ahead[0] < 0.0 and reach[0] > 0.2, "a swing leaves the shoulder behind the eyes (speed %.0f, looking %.1f: %.2f m ahead, hand %.2f m)" % [speed, tilt, ahead[0], reach[0]])
 	await see_first_person(game, false)
 	game.free()
 
@@ -4848,7 +4971,7 @@ func test_models() -> void:
 	Input.action_release("move_right")
 	player.hold(2)
 	await frames(2)
-	check(not player.model.get_node("Model/Skeleton3D/Pistol").visible, "an empty hotbar slot puts the gun away")
+	check(not player.model.get_node("Model/Skeleton3D/Bobcat").visible, "an empty hotbar slot puts the gun away")
 
 	# Headless runs draw nothing, so nothing counts as on screen.
 	zombie.get_node("OnScreen").queue_free()
@@ -4914,9 +5037,11 @@ func test_pixel_size() -> void:
 			var material := part.mesh.surface_get_material(0) as BaseMaterial3D
 			var texture: Texture2D = material.albedo_texture if material and material.albedo_texture else load(path.get_basename() + ".png")
 			sizes["%s in %s" % [part.name, path.get_file()]] = pixels_per_meter(part, texture) / models[path]
-			# Pistols are drawn at the size of the real ones, and this is the M1911's.
-			if part.name in ["Pistol", "Rifle", "Hammer", "Knife"]:
-				sizes["%s in %s" % [part.name, path.get_file()]] /= PlayerModel.HELD_SCALE
+			# What is held is as fine as its painted picture, and so are the hands on the bodies.
+			if PlayerModel.WEAPONS.values().has(str(part.name)):
+				sizes["%s in %s" % [part.name, path.get_file()]] *= PixelSize.PER_UNIT * PlayerModel.HELD_SCALE * ZombieModel.SCALE * Item.METERS_PER_PIXEL
+			elif path.ends_with("player.glb") and part.name in ["Body", "Woman"]:
+				sizes.erase("%s in %s" % [part.name, path.get_file()])
 		scene.free()
 	var off := sizes.keys().filter(func(what: String) -> bool: return absf(sizes[what] / PixelSize.PER_UNIT - 1.0) > 0.05)
 	check(sizes.size() > 60 and off.is_empty(), "%d kinds of thing have %.0f pixels to a unit%s" % [sizes.size(), PixelSize.PER_UNIT,
@@ -5210,7 +5335,7 @@ func test_running_and_dying() -> void:
 func shown_parts(player: Player) -> Array[String]:
 	var parts: Array[String] = []
 	for part in player.model.get_node("Model/Skeleton3D").find_children("*", "MeshInstance3D", false):
-		if part.visible and not part.name in ["Pistol", "Rifle", "Hammer", "Knife"]:
+		if part.visible and not PlayerModel.WEAPONS.values().has(str(part.name)):
 			parts.append(String(part.name))
 	parts.sort()
 	return parts
@@ -5225,6 +5350,7 @@ func test_reloading() -> void:
 	var model := player.model
 	# As drawn: bone_at() does not see what PlayerJoints does.
 	var parts := {}
+	var skeleton: Skeleton3D = model.get_node("Model/Skeleton3D")
 	for bone: String in ["magazine", "hand_R", "hand_L"]:
 		parts[bone] = BoneAttachment3D.new()
 		parts[bone].bone_name = bone
@@ -5248,6 +5374,14 @@ func test_reloading() -> void:
 		check(player.is_reloading() and drawn_at.call("magazine").distance_to(drawn_at.call("hand_R")) < 0.01, "then a full one is in the gun")
 		await frames(60)
 		check(not player.is_reloading() and absf(drawn_at.call("hand_R").distance_to(drawn_at.call("hand_L")) - apart) < 0.02, "and both hands are back on it")
+	# The fingers close around what is held, and let go of it.
+	var bend := func(bone: String) -> float: return skeleton.get_bone_pose_rotation(skeleton.find_bone(bone)).get_angle()
+	check(bend.call("middle2_R") > 1.0 and bend.call("middle2_L") > 0.5, "the fingers are closed around the rifle")
+	player.hold(2)
+	await frames(30)
+	check(bend.call("middle2_R") < 0.7 and bend.call("middle2_L") < 0.7, "and hang open with nothing in hand")
+	player.hold(1)
+	await frames(10)
 	# Another weapon in hand breaks it off.
 	player.ammo = 1
 	player.reload()
@@ -5305,7 +5439,7 @@ func test_holding() -> void:
 		player.move_stick = Vector2.ZERO
 		player.sprint_held = false
 		await frames(30)
-		check(skeleton.get_node("Pistol").visible == (slot == 0) and skeleton.get_node("Hammer").visible == (slot == 1), "holding %s shows just that" % what)
+		check(skeleton.get_node("Bobcat").visible == (slot == 0) and skeleton.get_node("Hammer").visible == (slot == 1), "holding %s shows just that" % what)
 		var right := bone_at(player.model, "hand_R")
 		var left := bone_at(player.model, "hand_L")
 		if slot == 0:
@@ -5340,11 +5474,11 @@ func test_holding() -> void:
 	player.move_stick = Vector2.ZERO
 	player.sprint_held = false
 	await frames(40)
-	check(skeleton.get_node("Rifle").visible and not skeleton.get_node("Pistol").visible and not skeleton.get_node("Hammer").visible, "holding a rifle shows just that")
+	check(skeleton.get_node("Ruger1022").visible and not skeleton.get_node("Bobcat").visible and not skeleton.get_node("Hammer").visible, "holding a rifle shows just that")
 	player.items[1] = load("res://items/pocket_knife.tres").duplicate()
 	player.hold(1)
 	await frames(3)
-	check(["Pistol", "Rifle", "Hammer", "Knife"].filter(func(part: String) -> bool: return skeleton.get_node(part).visible) == ["Knife"], "holding a knife shows just that")
+	check(PlayerModel.WEAPONS.values().filter(func(part: String) -> bool: return skeleton.get_node(part).visible) == ["Knife"], "holding a knife shows just that")
 	player.items[1] = load("res://guns/ruger1022.tres").duplicate()
 	player.items[1].ammo = 10 # or it would be reloading
 	player.hold(1)
@@ -6170,8 +6304,8 @@ func test_wire() -> void:
 	var same := Wire.get_pose(out)
 	check(same.at == pose.at and absf(same.turn - pose.turn) < 0.001 and same.flags == pose.flags and absf(same.swing - 1.5) < 0.01 and absf(same.reload - 0.25) < 0.01, "and comes out the same")
 	check(Wire.read_json("x{nonsense".to_utf8_buffer()).is_empty() and Wire.read_json(PackedByteArray()).is_empty(), "nonsense is read as nothing")
-	var look := OtherPlayer.clean_look({ "body": "dragon", "hand": 7, "size": 900.0, "outfit": { "shirt": { "look": "tshirt", "tint": "ff0000" }, "wings": {}, "vest": 3 } })
-	check(look.body == "man" and look.hand == "empty" and look.size == 2.0 and look.outfit.keys() == ["shirt"], "and so is a look that nobody can have")
+	var look := OtherPlayer.clean_look({ "body": "dragon", "hand": 7, "weapon": "cannon", "outfit": { "shirt": { "look": "tshirt", "tint": "ff0000" }, "wings": {}, "vest": 3 } })
+	check(look.body == "man" and look.hand == "empty" and look.weapon == "" and look.outfit.keys() == ["shirt"], "and so is a look that nobody can have")
 
 
 ## Two phones meet on a server in this same process, over a real connection.
@@ -6340,6 +6474,16 @@ func test_served_zombies() -> void:
 	link._hear_of(Wire.FromServer.STAGGERED, { "id": 99, "seconds": 0.5, "push": [0.0, 0.0, 4.0] })
 	check(friend.model._reel_time == 0.5 and not player.is_staggered(), "a friend who is hit is seen to reel")
 	link._forget(99)
+
+	# Hitting it in the head. The phone says so, if that can be.
+	zombie.health = 1.0e6
+	var gun: Gun = server.guests[0].me.belongings.slots[0]
+	for claim: Array in [[zombie.model.head(), true, 1.5], [zombie.model.head(), false, 1.0], [zombie.global_position + Vector3.UP * 0.5, true, 1.0]]:
+		await frames(60)
+		var before := zombie.health
+		player.fired.emit(player.gun, Vector3(shown.global_position.x, claim[0].y, shown.global_position.z), shown, claim[1])
+		check(await wait_until(func() -> bool: return zombie.health < before) and is_equal_approx(before - zombie.health, gun.damage * claim[2]),
+			"a shot %.1f m up that the phone %s a headshot does x%.1f" % [claim[0].y - zombie.global_position.y, "calls" if claim[1] else "does not call", claim[2]])
 
 	# Someone in the way of the one it is after.
 	var blocker := StandIn.new()

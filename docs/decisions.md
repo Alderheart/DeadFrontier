@@ -4,13 +4,6 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
-## 2026-12-24: Garages are never made-up buildings
-
-Mark saw many garages standing apart from houses that could have held one, and asked for no made-up buildings: the garage is a room of the house, or a small building the map already has near a larger home.
-
-On city blocks many of the real garages had been missed. Those of two-flats were left empty, as only houses had garages, and the bigger ones were laid out as tiny houses. Now flats count as homes too, and the map's own word for a garage comes before the guess from size and place. A small building at an alley is a garage even on a corner lot, where it stands closer to a street than its home does.
-
-It costs few driveways, as nearly every house has room for a garage inside. A real coach house or a small cottage behind a bigger house now becomes a garage or a shed. The map cannot tell them apart, and a garage is the likelier.
 ## 2026-12-24: One pixel size, and it is the player's
 
 Mark wanted the ground and trees as fine as the models and furniture, and the same pixel size on people too. The ground had 13 pixels to a world unit, trees 21, roofs 18, fences 27, people and furniture 33, and cars and street objects 40.
@@ -18,6 +11,20 @@ Mark wanted the ground and trees as fine as the models and furniture, and the sa
 Everything went to 33, because the player, most zombies and the furniture had it already. Going to 40 would have put a pixel of the ground close to one pixel of a small screen, where it can no longer be seen and starts to sparkle. Cars and street objects got slightly coarser, which made the download smaller even with the larger ground.
 
 Finer textures sparkle more when the camera moves, so shaders blend the edges of pixels over one pixel of the screen, and read smaller copies of the textures far away.
+
+## 2026-12-24: From above, luck decides on headshots
+
+Mark wants a bullet that strikes the head to do more damage. From above, all shots fly level at about the height of a woman's head. Testing that line against the head would have made every close shot at a woman a headshot, and none at a crawler. Counting only how near a shot is to the middle would have made nearly every shot up close a headshot, as aiming is assisted. So shots are meant for each zombie's chest, and stray up and down by the gun's accuracy as they do sideways.
+
+A gun with accuracy 10 therefore never hits the head from above. A miss over the head still counts as a body hit, or guns would have become weaker for a reason nobody can see.
+
+## 2026-12-24: Garages are never made-up buildings
+
+Mark saw many garages standing apart from houses that could have held one, and asked for no made-up buildings: the garage is a room of the house, or a small building the map already has near a larger home.
+
+On city blocks many of the real garages had been missed. Those of two-flats were left empty, as only houses had garages, and the bigger ones were laid out as tiny houses. Now flats count as homes too, and the map's own word for a garage comes before the guess from size and place. A small building at an alley is a garage even on a corner lot, where it stands closer to a street than its home does.
+
+It costs few driveways, as nearly every house has room for a garage inside. A real coach house or a small cottage behind a bigger house now becomes a garage or a shed. The map cannot tell them apart, and a garage is the likelier.
 
 ## 2026-12-23: Friends get in by a link and a name, four at most
 

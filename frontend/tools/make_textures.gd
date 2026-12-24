@@ -384,6 +384,12 @@ func _save_rugs() -> void:
 					var light := (0.03 if y % 2 else -0.03) + (_hash(x, y, 71) - 0.5) * 0.09
 					color = color.lightened(light) if light > 0.0 else color.darkened(-light)
 				picture.set_pixel(place.position.x + x, place.position.y + y, color)
+	# Light switches: a pale plate with a darker edge, so it shows on a pale wall.
+	var plate := Rect2i(FurnitureRules.SWITCH)
+	picture.fill_rect(plate, Color("8a8474"))
+	picture.fill_rect(plate.grow(-1), Color("f3efe2"))
+	picture.fill_rect(Rect2i(plate.position + Vector2i(2, 2), Vector2i(2, 2)), Color("cfc8b4"))
+	picture.fill_rect(Rect2i(plate.position + Vector2i(2, 4), Vector2i(2, 2)), Color("5f5a4e"))
 	for painting: String in FurnitureRules.PAINTINGS:
 		var place := Rect2i(FurnitureRules.PAINTINGS[painting])
 		for y in place.size.y:

@@ -13,6 +13,8 @@ const KNOCKBACK_PER_POWER := 5.0 / 3.0
 ## either side, in degrees. At 6, one zombie across is missed now and then from
 ## about 10 m, and about half the time from 23 m.
 const STRAY_PER_POINT := 0.825
+## A bullet in the head does this many times the damage, with any gun.
+const HEADSHOT := 1.5
 
 ## The cells each type of gun takes in worn gear, across and down. A type that is
 ## not listed goes by its `cells`.
@@ -59,6 +61,16 @@ func muzzle_reach() -> float:
 ## How fast a kill throws the body back, in meters a second.
 func knockback() -> float:
 	return power * KNOCKBACK_PER_POWER
+
+
+## What one bullet does to a zombie.
+func damage_to(in_head: bool) -> float:
+	return damage * (HEADSHOT if in_head else 1.0)
+
+
+## How hard it looks to hit there, for the blood.
+func splash(in_head: bool) -> float:
+	return power * (HEADSHOT if in_head else 1.0)
 
 
 ## How far to either side a shot can go from where the player aims, in radians.

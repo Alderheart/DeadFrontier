@@ -9,7 +9,7 @@ class_name Wire
 ## a new connection is the same person coming back. MOVED is a Pose, and LOOK changes
 ## how the player looks: { "name", "body", "hand", "weapon", "outfit" }. The phone says what its
 ## player's attacks hit, as only it knows what they saw, and the server checks that they
-## can have. SHOT: { "gun", "to", "zombie", "at" }, the last two only for a hit. BLOW:
+## can have. SHOT: { "gun", "to", "zombie", "at", "head" }, the last three only for a hit. BLOW:
 ## { "weapon", "hits": [{ "zombie", "at" }] }. Both also have the "version" of ACT. CLEAR is the admin menu's.
 ## CAR: { "do" } and what goes with it, see ServerVehicles. RAN_OVER: { "speed", "hits":
 ## [{ "zombie", "at" }] }, by the car the player drives. START comes before the first
@@ -25,7 +25,7 @@ enum FromPhone { HELLO, MOVED, LOOK, SHOT, BLOW, CLEAR, CAR, RAN_OVER, START, AC
 ## near. ZOMBIES: the time and the ZombieState of those that did something. GONE: { "id" },
 ## no longer near. DIED: { "id", "push", "at" }. RISEN: { "at" }. HURT: { "health" } and
 ## STAGGERED: { "id", "seconds", "push" }, which player a zombie hit. SHOTS: { "id", "to",
-## "power", "reach", "hit" } and BLOWS: { "id", "weapon", "hits": [{ "at", "away" }] },
+## "power", "reach", "hit", "head" } and BLOWS: { "id", "weapon", "hits": [{ "at", "away" }] },
 ## someone else's attacks. WATCH: { "id" }, who the dead player sees now. OVER: { "next",
 ## "same_map" }, all are dead, and this is the game they go on to.
 ## CAR: a working car, new or changed: { "id", "kind", "color", "at", "turn" } and
