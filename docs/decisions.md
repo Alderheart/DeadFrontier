@@ -4,6 +4,14 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: Details of buildings travel with the map tile
+
+Mark wants real buildings corrected by hand, with more and more detail, served fast. Asking the backend when the player walks into a building would be simplest, but walls are seen from down the street and rooms are planned ahead. Changing the stored map data itself would be lost at the next monthly update. So the backend stores only what was changed, by tile, and sends it as one more part of each tile, which browsers keep. A tile nobody touched costs no request, and one with 3,000 changed buildings takes the backend about 3 ms.
+
+- **The type waits for the next run.** It moves walls, and the game server and every phone must have the same ones. Moving them in a running game would mean replanning the building, its garage, driveway and yard on every phone at the same moment.
+- **Saving needs a key from the admin site.** Everyone who plays has the admin menu, and nothing proves who a player is. A password in the game would have to be typed on a phone, and a list of players would need accounts.
+- **The map hardly knows what buildings are made of.** Overture has it for 3,042 of 8.8 million buildings in and around Illinois, and a type for about one in six. Where it is silent, the game goes on picking by the kind of building and its place.
+
 ## 2026-12-24: Places shrank to fit the people in them
 
 Places were drawn at 2.2 times life size, and people and furniture at about 1.2. From above that gave room to see and aim. At eye level a bedroom had the floor of a small hall, with a normal bed lost in it. Mark asked for about one scale for everything.

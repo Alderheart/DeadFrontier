@@ -62,6 +62,7 @@ signal map_ready
 
 
 func _ready() -> void:
+	var unlocked := AdminKey.take_from_page()
 	get_window().size_changed.connect(_fit_screen)
 	touch.touch_mode_changed.connect(_fit_screen.unbind(1))
 	touch.style_changed.connect(_fit_screen)
@@ -97,6 +98,7 @@ func _ready() -> void:
 	settings.name = "Settings"
 	hud.add_child(settings)
 	admin = settings.admin
+	admin.building.town = town
 	admin.info = _admin_info
 	admin.go_to.connect(_go_to)
 	admin.clear_zombies.connect(_clear_zombies)
@@ -215,6 +217,8 @@ func _ready() -> void:
 	if not player.touch_mode:
 		hud.key_help.show()
 		get_tree().create_timer(20.0).timeout.connect(hud.key_help.hide)
+	if unlocked:
+		hud.show_message("This device can change buildings now.", 6.0)
 	started = true
 	map_ready.emit()
 
