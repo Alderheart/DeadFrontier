@@ -177,7 +177,8 @@ stateDiagram-v2
 - `kind` (man, woman, a fat or muscular one of either, or a crawler), `walk` and `run_luck` are drawn from the chunk's seed when `Horde` spawns them. `ZombieModel.become()` then puts on the body, so `zombie.tscn` has no model of its own.
 - Those whose `run_luck` is under their type's `run_chance` run while `CHASING`. Investigating ones always walk. For crawlers the two are running and galloping.
 - **Attacks** run beside the states: a chasing zombie in reach goes through winding up, striking and recovering (`Attack`), and only checks where the player is when the strike lands (`_strike()`). Then it calls `take_damage()` and `stagger()` of its target, a `Survivor`: the `Player`, or a `StandIn` on the game server. `Zombie.stagger()` ends an attack, and `take_damage()` calls it when one is still on its way.
-- The player's stagger is not a clip: `PlayerJoints.jolt` bends the upper body the way the hit pushed, so it works with anything in hand.
+- The player's stagger is not a clip: `PlayerJoints.jolt` bends the upper body the way the hit pushed, so it works with anything in hand. In first person it bends far less, and the eyes go along (`CameraRig.EYES_THROWN`).
+- `Player.stagger()` is called for every hit, and shows it even when it does not stagger: blood, and `was_hit` for the red edges of the screen (`HitFlash`). The server tells everyone (`STAGGERED`), so that others see it on `OtherPlayer`.
 - `met` is set by `Town` once a zombie is on screen, and by `alert()`. The minimap and `ZombiePointer` leave out the others.
 - `frozen` stops them while the ground under them is not built.
 - They go after the nearest of `survivors`, and stay with that one until they are dead or gone.
@@ -194,13 +195,13 @@ Dead zombies that were there before the player came. Those the player kills are 
 ### Dead zombies: `ragdoll.gd`
 
 - `Zombie.take_damage()` hands the zombie's model to a new `Ragdoll`, which gives it jointed physics bodies, throws it, and deletes all the physics once it lies still. What is left is a posed model.
-- A wall, a fence or a tight gap can hold a body up, and a fat one can sit on its own belly. One still on its feet after a second, or that comes to rest sitting, is pushed over (`_topple()`), each time harder and another way. From the third push on, it falls through whatever holds it, and from the fifth its arms and legs no longer prop it up.
+- A wall, a fence or a tight gap can hold a body up, a fat one can sit on its own belly, and one beside a car can end up bent over it on its feet. After a second, or once it comes to rest, a body whose back or legs still stand up (`is_upright()`) is pushed over (`_topple()`), each time harder and another way. From the third push on, it falls through whatever holds it, and from the fifth its arms and legs no longer prop it up. Whether it stands is measured from the floor alone: a head just above a car's hood is still high up.
 - How hard it is thrown is the weapon's `power` (`knockback()` in `Gun` and `MeleeWeapon`), times the slider in the Admin menu (`Ragdoll.force_scale`), which is only for trying values out.
 - The living walk without a floor, at `Town.height_at()`, so floors have no colliders a body could use. Each falling body brings its own: the ground, plus `HousePlan.solid_floors()` in a house.
 
 ### Blood: `blood.gd`
 
-`Player` calls `shot()` or `struck()` when it hits, `Zombie` calls `death()`, and `Ragdoll` calls `pool()` once it lies still, all through `Blood.current`. It is only for show.
+`Player` calls `shot()` or `struck()` when it hits and `wounded()` when it is hit, `Zombie` calls `death()`, and `Ragdoll` calls `pool()` once it lies still, all through `Blood.current`. It is only for show.
 
 - Every piece is a flat square in one `MultiMesh`, written once when it appears. `blood.gdshader` moves it and draws its pixels: the splash at the wound, puffs and streaks of spray, and the spatter on the ground, which is one square for a whole hit.
 - The transform of a piece is not a transform. It holds the speed, times and sizes; `_put()` is the only place that fills it.
@@ -236,7 +237,7 @@ Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/REA
 
 ### Screen
 
-`ui/hud.tscn` holds the gun panel, the player's bars, hotbar, inventory, touch sticks and messages. The hotbar and inventory draw their slots with `ItemSlot`. The inventory follows fingers itself, because Godot turns only the first one into clicks and the other thumb is often on the stick. The minimap and settings are added by `main.gd`. `SettingsMenu` is the gear and the sidebar it opens, and it holds the second one, `AdminMenu`; both are a `Sidebar`. A new admin tool goes in one of the categories there, or in a new one from `_add_category()`. `covered()` says how much of the screen they take, and `main.gd` moves the player out from under them. The minimap's compass letters are fixed because neither it nor the camera turns. `MapChunk` makes its flat meshes, with colors whose alpha says what each thing is (road, roof, water); `ui/minimap.gdshader` reads that to pick a texture. Its frame, arrow and zombie marks come from `tools/make_controls.gd`. Add anything new that can be tapped to `touch.blockers`, or a thumb on it also moves or fires. (The gun panel has its own check in `touch_controls.gd`.)
+`ui/hud.tscn` holds the gun panel, the player's bars, hotbar, inventory, touch sticks and messages. The hotbar and inventory draw their slots with `ItemSlot`. The inventory follows fingers itself, because Godot turns only the first one into clicks and the other thumb is often on the stick. The minimap and settings are added by `main.gd`. `SettingsMenu` is the gear and the sidebar it opens, and it holds the second one, `AdminMenu`; both are a `Sidebar`. A new admin tool goes in one of the categories there, or in a new one from `_add_category()`. The minimap's compass letters are fixed because neither it nor the camera turns. `MapChunk` makes its flat meshes, with colors whose alpha says what each thing is (road, roof, water); `ui/minimap.gdshader` reads that to pick a texture. Its frame, arrow and zombie marks come from `tools/make_controls.gd`. Add anything new that can be tapped to `touch.blockers`, or a thumb on it also moves or fires. (The gun panel has its own check in `touch_controls.gd`.)
 
 ### Interactions: `interactions/`
 

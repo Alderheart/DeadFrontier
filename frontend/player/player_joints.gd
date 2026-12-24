@@ -27,7 +27,8 @@ var lean := 0.0
 ## From 0 to 1, how much the chest and what it carries drift about on a run.
 var drift := 0.0
 ## How the upper body is thrown about by a hit: the axis it bends around, as long as
-## the angle in radians, in the skeleton's space.
+## the angle in radians, in the skeleton's space. In first person it bends only as far as
+## the eyes go along, or the arms would fly up before them.
 var jolt := Vector3.ZERO
 ## How high the eyes are when the player is seen through them, in the skeleton's space,
 ## or else 0. The upper body then turns around them by `pitch` radians, so that the arms
@@ -63,8 +64,9 @@ func _process_modification_with_delta(delta: float) -> void:
 	for bone: String in ["spine", "chest"]:
 		_turn(skeleton, skeleton.find_bone(bone), bend)
 	if not jolt.is_zero_approx():
+		var bent := jolt.length() * (CameraRig.EYES_THROWN if eyes > 0.0 else 1.0)
 		for bone: String in ["spine", "chest", "head"]:
-			_turn(skeleton, skeleton.find_bone(bone), Basis(jolt.normalized(), jolt.length() / 3.0))
+			_turn(skeleton, skeleton.find_bone(bone), Basis(jolt.normalized(), bent / 3.0))
 	_time += delta
 	if drift > 0.0:
 		# Two slow waves that never line up the same way twice, so no pattern shows.
