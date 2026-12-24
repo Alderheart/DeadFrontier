@@ -4,6 +4,14 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: The fog slider ends at 126 m
+
+Mark asked for the fog's distance as a setting.
+
+- **Two rings of chunks at most.** 126 m is as far as two rings are sure to reach. A third would be 49 chunks around the player instead of 25, all to be built and kept in memory.
+- **The usual distance stayed at 62 m,** so nobody's phone has more to do than before. Past 64 m the second ring is built, for about a third more to draw. Near fog draws less than usual, which helps a slow phone.
+- **Far streets have no zombies yet.** Filling them would use up the most zombies a phone can have, and leave too few near the player.
+
 ## 2026-12-24: One light is both the sun and the moon
 
 A second light with shadows would double the cost of shadows on a phone, also while it is faint. So the same light goes out at sunset and comes back in the east as the moon. The sky and the haze carry the rest of the night.

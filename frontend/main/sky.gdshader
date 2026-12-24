@@ -5,6 +5,8 @@ shader_type sky;
 
 uniform vec3 haze : source_color = vec3(0.5);
 uniform vec3 blue : source_color = vec3(0.27, 0.42, 0.58);
+// How far up the haze still covers all of the sky.
+uniform float hazy_to = 0.03;
 uniform vec3 cloud : source_color = vec3(0.68, 0.70, 0.71);
 uniform vec3 night_blue : source_color = vec3(0.02, 0.03, 0.07);
 uniform vec3 night_cloud : source_color = vec3(0.07, 0.09, 0.14);
@@ -29,8 +31,8 @@ float patches(vec2 p) {
 
 void sky() {
 	float up = max(EYEDIR.y, 0.0);
-	COLOR = mix(haze, mix(blue, night_blue, night), smoothstep(0.03, 0.55, up));
-	if (up > 0.03) {
+	COLOR = mix(haze, mix(blue, night_blue, night), smoothstep(hazy_to, hazy_to + 0.52, up));
+	if (up > hazy_to) {
 		vec2 overhead = EYEDIR.xz / (up + 0.12);
 		if (night > 0.0) {
 			// One square pixel in a few of the cells of a grid.
@@ -39,7 +41,7 @@ void sky() {
 			float luck = hash(cell + 3.0);
 			vec2 at = floor(vec2(hash(cell + 17.0), hash(cell + 29.0)) * 9.0);
 			if (luck < 0.3 && pixel - cell * 9.0 == at) {
-				COLOR += vec3(0.75, 0.82, 1.0) * (0.15 + 0.85 * fract(luck * 37.0)) * night * night * smoothstep(0.05, 0.35, up);
+				COLOR += vec3(0.75, 0.82, 1.0) * (0.15 + 0.85 * fract(luck * 37.0)) * night * night * smoothstep(hazy_to, hazy_to + 0.3, up);
 			}
 		}
 		// How much of what is behind them the clouds hide.
@@ -51,12 +53,12 @@ void sky() {
 		if (dot(EYEDIR, light_way) > 0.0 && length(pixel) < 6.2) {
 			// The moon has a few darker spots.
 			float shade = moon ? 1.0 - 0.22 * step(0.55, patches(pixel * 0.42 + 5.0)) : 1.0;
-			COLOR = mix(COLOR, (moon ? moon_color : sun_color) * shade, light_shown);
+			COLOR = mix(COLOR, (moon ? moon_color : sun_color) * shade, light_shown * smoothstep(hazy_to, hazy_to + 0.06, up));
 			cover = 0.3; // they shine through
 		}
 		// A flat layer of cloud overhead, in square pixels.
 		vec2 at = floor(overhead * 28.0) / 28.0;
 		float thick = 0.6 * patches(at * 1.7 + 11.0) + 0.28 * patches(at * 4.3) + 0.12 * patches(at * 11.0);
-		COLOR = mix(COLOR, mix(cloud, night_cloud, night), step(0.53, thick) * cover * smoothstep(0.03, 0.3, up));
+		COLOR = mix(COLOR, mix(cloud, night_cloud, night), step(0.53, thick) * cover * smoothstep(hazy_to, hazy_to + 0.27, up));
 	}
 }
