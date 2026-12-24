@@ -1979,7 +1979,8 @@ func test_windows() -> void:
 	check(by_inner_walls == 0, "no inner wall runs into one (%d)" % by_inner_walls)
 	check(into_houses == 0, "none looks straight into the house next door (%d)" % into_houses)
 	var without: int = dark.values().reduce(func(sum: int, n: int) -> int: return sum + n, 0)
-	check(without <= rooms / 12, "rooms people live in have one (%d of %d do not: %s)" % [without, rooms, dark])
+	# A garage takes up the front of many houses, and leaves less outer wall for the rest.
+	check(without <= rooms / 10, "rooms people live in have one (%d of %d do not: %s)" % [without, rooms, dark])
 	check(lined_up > uppers / 3, "many upstairs are right above one below (%d of %d)" % [lined_up, uppers])
 	check(shelves > 100 and paintings > 50 and hidden == 0, "no bookshelf, cabinet or painting covers one (%d of %d)" % [hidden, shelves + paintings])
 

@@ -573,6 +573,9 @@ func _sort_small(small: PackedInt32Array) -> void:
 			outbuildings.append(id)
 		elif _world.is_house(id) or _world.kind_of(id) == "flats":
 			_add_home(id)
+	# In the order of the map, as two of one size can swap places above.
+	for home: int in _garages:
+		_garages[home].sort()
 
 
 func _is_road_between(a: Vector2, b: Vector2) -> bool:
