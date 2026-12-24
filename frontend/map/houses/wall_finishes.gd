@@ -113,7 +113,7 @@ static func gaps_between(covered: Array[Vector2]) -> Array[Vector2]:
 
 
 ## The stretches of an outer wall's face that other buildings cover on this floor, sorted
-## and measured from a, to the left of someone looking in. At the front, each wall
+## and measured from a. They grow to the left of someone looking in. At the front, each wall
 ## reaches half its thickness past the corner it shares, over the front of the next house.
 static func covered_by_neighbours(world: WorldMap, id: int, level: int, a: Vector2, b: Vector2, out: Vector2, flat_roof := false) -> Array[Vector2]:
 	const HALF := MapChunk.WALL_THICKNESS / 2.0

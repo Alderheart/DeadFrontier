@@ -222,8 +222,11 @@ func cut_from(from: int) -> MeshBuilder:
 	cut.colors = colors.slice(from)
 	cut.uvs = uvs.slice(from)
 	cut.uv2s = uv2s.slice(from)
-	for list in [vertices, normals, colors, uvs, uv2s]:
-		list.resize(from)
+	vertices.resize(from)
+	normals.resize(from)
+	colors.resize(from)
+	uvs.resize(from)
+	uv2s.resize(from)
 	return cut
 
 
