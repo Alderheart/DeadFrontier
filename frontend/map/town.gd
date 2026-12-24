@@ -58,6 +58,7 @@ const ASPHALT := preload("res://map/ground/asphalt.png")
 const CONCRETE := preload("res://map/ground/concrete.png")
 const SIDEWALK := preload("res://map/ground/sidewalk.png")
 const SIDEWALK_SHADER := preload("res://map/ground/sidewalk.gdshader")
+const FOLIAGE_SHADER := preload("res://map/trees/foliage.gdshader")
 const LEAVES := preload("res://map/trees/leaves.png")
 const BARK := preload("res://map/trees/bark.png")
 const PLANT_SHADER := preload("res://map/plants/plants.gdshader")
@@ -90,11 +91,13 @@ var first_person := false:
 	set(value):
 		first_person = value
 		# From above, these thin out over the player.
-		crown_material.set_shader_parameter("clear_view", not value)
+		for material: ShaderMaterial in [crown_material, foliage_material]:
+			material.set_shader_parameter("clear_view", not value)
 		for material: ShaderMaterial in [street_objects_material, cars_material, yards_material]:
 			material.set_shader_parameter("clear_radius", 0.001 if value else CLEAR_RADIUS)
 		get_tree().set_group(MapChunk.CEILINGS, "visible", value)
 		_set_active(_shown_building)
+		roofs_material.set_shader_parameter("indoors", float(active_building) if value else -1.0)
 		_hide_timer = 0.0
 ## Everyone whose surroundings are kept built.
 var followed: Array[Node3D] = []
@@ -107,6 +110,7 @@ var windows_material := ShaderMaterial.new()
 var floors_material := ShaderMaterial.new()
 var roofs_material := ShaderMaterial.new()
 var crown_material := ShaderMaterial.new()
+var foliage_material := ShaderMaterial.new()
 var darkness_material := ShaderMaterial.new()
 var street_objects_material := ShaderMaterial.new()
 var cars_material := ShaderMaterial.new()
@@ -173,6 +177,8 @@ func _ready() -> void:
 	roofs_material.shader = ROOF_SHADER
 	roofs_material.set_shader_parameter("tiles", ROOF_TILES)
 	roofs_material.set_shader_parameter("tiles_light", ROOF_TILES)
+	roofs_material.set_shader_parameter("floor_height", HousePlan.FLOOR_HEIGHT)
+	roofs_material.set_shader_parameter("wall_height", MapChunk.WALL_HEIGHT)
 	darkness_material.shader = DARKNESS_SHADER
 	_set_active(-1)
 	_set_level(0)
@@ -203,6 +209,11 @@ func _ready() -> void:
 	crown_material.set_shader_parameter("albedo_texture", LEAVES)
 	crown_material.set_shader_parameter("texture_pixels", float(LEAVES.get_width()))
 	crown_material.set_shader_parameter("brightest", _brightest(LEAVES))
+	foliage_material.shader = FOLIAGE_SHADER
+	foliage_material.set_shader_parameter("albedo_texture", Foliage.PICTURE)
+	# Never seen, only its shadow.
+	var leaf_shade := StandardMaterial3D.new()
+	leaf_shade.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var sidewalk := ShaderMaterial.new()
 	sidewalk.shader = SIDEWALK_SHADER
 	sidewalk.set_shader_parameter("slab_texture", SIDEWALK)
@@ -230,7 +241,7 @@ func _ready() -> void:
 	var curb := ShaderMaterial.new()
 	curb.shader = CURB_SHADER
 	_materials = { "walls": walls_material, "windows": windows_material, "darkness": darkness_material, "floors": floors_material, "roofs": roofs_material, "asphalt": asphalt, "paving": paving,
-			"land": land, "water": water, "trunk": trunk, "crown": crown_material, "sidewalk": sidewalk, "driveway": driveway,
+			"land": land, "water": water, "trunk": trunk, "crown": crown_material, "foliage": foliage_material, "leaf_shade": leaf_shade, "sidewalk": sidewalk, "driveway": driveway,
 			"street_objects": street_objects_material, "cars": cars_material, "road_paint": road_paint, "curb": curb, "plants": plants, "yards": yards_material, "pools": pools }
 
 	# The ground goes on forever. It is one big square that follows the player.
@@ -405,7 +416,7 @@ func _prepare_around(chunk: Vector2i) -> bool:
 	for x in range(-LOAD_RING - 1, LOAD_RING + 2):
 		for y in range(-LOAD_RING - 1, LOAD_RING + 2):
 			var next := chunk + Vector2i(x, y)
-			if not chunks.has(next) and (world.prepare_tree_meshes(next) or world.prepare_plants(next, Time.get_ticks_usec() + BUILD_BUDGET_USEC)):
+			if not chunks.has(next) and (world.prepare_tree_meshes(next, Time.get_ticks_usec() + BUILD_BUDGET_USEC) or world.prepare_plants(next, Time.get_ticks_usec() + BUILD_BUDGET_USEC)):
 				return true
 	return false
 
@@ -565,6 +576,7 @@ func _physics_process(delta: float) -> void:
 		_change_level(level)
 	var player_drawn := player.get_global_transform_interpolated().origin
 	crown_material.set_shader_parameter("player_pos", player_drawn)
+	foliage_material.set_shader_parameter("player_pos", player_drawn)
 	street_objects_material.set_shader_parameter("player_pos", player_drawn)
 	cars_material.set_shader_parameter("player_pos", player_drawn)
 	yards_material.set_shader_parameter("player_pos", player_drawn)
@@ -830,6 +842,7 @@ func _enter(building: int) -> void:
 	if building >= 0:
 		_fade.tween_method(_set_open, 0.0, 1.0, FADE_TIME)
 	active_building = building
+	roofs_material.set_shader_parameter("indoors", float(building) if first_person else -1.0)
 
 
 ## Shows another floor of the house. A higher one fades in over the one below, and

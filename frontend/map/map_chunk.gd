@@ -560,16 +560,16 @@ func _add_land(world: WorldMap, materials: Dictionary) -> void:
 		body.add_child(shape)
 
 
-## Trees, built from parts (see TreeKit): a trunk to hide behind, and a crown
-## that thins out over the player. Bushes are drawn along with the crowns.
+## Trees, grown from their seeds (see TreeKit): a trunk to hide behind, and leaves.
 func _add_trees(world: WorldMap, materials: Dictionary) -> void:
 	var trees := world.trees_in(chunk)
-	var meshes := world.take_tree_meshes(chunk)
-	var trunks: MeshBuilder = meshes[0]
-	var crowns: MeshBuilder = meshes[1]
-	crowns.add_all(_plants.leaves)
-	_add_mesh("Trunks", trunks.commit(), materials.trunk, true)
-	_add_mesh("Crowns", crowns.commit(), materials.crown, true)
+	var grove := world.take_tree_meshes(chunk)
+	_add_mesh("Trunks", grove.wood.commit(), materials.trunk, true)
+	_add_mesh("Leaves", grove.leaves.commit(), materials.foliage, false)
+	var shade := _add_mesh("LeafShadows", grove.shade.commit(), materials.leaf_shade, true)
+	if shade:
+		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	_add_mesh("Bushes", _plants.leaves.commit(), materials.crown, true)
 	if trees.is_empty():
 		return
 	var body := StaticBody3D.new()
