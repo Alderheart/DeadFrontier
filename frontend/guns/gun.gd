@@ -21,7 +21,7 @@ const HEADSHOT := 1.5
 const BAG_SIZES := {"pistol": Vector2i(2, 2), "rifle": Vector2i(5, 2)}
 ## How far ahead of the player's middle the barrel ends for each type, in meters, as
 ## the model holds it. A type that is not listed counts as a pistol.
-const MUZZLE_REACHES := {"pistol": 0.88, "rifle": 1.15}
+const MUZZLE_REACHES := {"pistol": 0.96, "rifle": 1.32}
 
 @export_group("Also in the backend")
 @export var type := ""

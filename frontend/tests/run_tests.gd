@@ -19,7 +19,7 @@ func _run() -> void:
 			"test_day_clock", "test_daylight",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
-			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
+			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -888,6 +888,40 @@ func made_sidewalks(world: WorldMap) -> Array:
 	for chunk: Vector2i in world._chunk_roads:
 		made.append_array(world.roads_in(chunk).filter(func(road: Dictionary) -> bool: return ["walk", "join"].has(road.made)))
 	return made
+
+
+func test_lane_lines() -> void:
+	print("Lines are painted along streets")
+	var count := func(kind: String, oneway: bool) -> Array:
+		var across := LaneLines.lines_across(WorldMap.ROAD_WIDTHS[kind] * WorldMap.SCALE, oneway, LaneLines.DASHED_MIDDLE.has(kind))
+		var yellow := across.filter(func(line: Dictionary) -> bool: return line.yellow)
+		return [yellow.size(), across.size() - yellow.size()]
+	check(count.call("minor", false) == [1, 0], "a side street has one yellow line")
+	check(count.call("secondary", false) == [2, 0] and count.call("primary", false) == [2, 2], "a bigger one two, and more lanes if it is wide")
+	check(count.call("minor", true) == [0, 1] and count.call("motorway", true)[0] == 0, "a one-way street has no yellow")
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
+	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/zelienople_street_objects.json"))
+	var world := WorldMap.new(40.7945, -80.1365)
+	await world.add_tile(Vector2i(4544, 6155), tile, null, [], { "available": true, "street": rows })
+	world.fixed = true
+	var lines := []
+	for chunk: Vector2i in world._chunk_lane_lines:
+		lines.append_array(world.lane_lines_in(chunk))
+	check(lines.size() > 500, "a town has plenty (%d)" % lines.size())
+	# Beside the edge, the asphalt under a line can be the next tile's.
+	var inside := world.tile_rect_of(Vector2i(4544, 6155)).grow(-12.0)
+	check(lines.all(func(line: Dictionary) -> bool: return Array(line.points).all(func(p: Vector2) -> bool: return not inside.has_point(p) or world.on_street(p))), "all on streets")
+	var crossings := []
+	for some: Array in world._chunk_crossings.values():
+		crossings.append_array(some)
+	check(not crossings.any(func(c: Dictionary) -> bool:
+		var stripes := StreetObjects._crossing_outline(c.at, c.along, c.width / 2.0, 0.0)
+		return lines.any(func(line: Dictionary) -> bool: return line.points[0].distance_to(c.at) < 90.0 and not Geometry2D.intersect_polyline_with_polygon(line.points, stripes).is_empty())), "none runs over a crosswalk")
+	var junction := Vector2(-0.5, -12.5) # where Main Street crosses
+	check(not lines.any(func(line: Dictionary) -> bool: return LaneLines._along(line.points, junction).y < 8.0), "none runs through a junction")
+	var bare := await fixture_world()
+	check(not bare._chunk_lane_lines.is_empty(), "streets have them without Overture data too")
 
 
 func test_made_sidewalks() -> void:
@@ -3922,6 +3956,11 @@ func test_weapon_sizes() -> void:
 	var size_in_hand := func(gun: Gun) -> float:
 		model.hold(gun)
 		return model._pistol.skin.get_bind_pose(0).basis.get_scale().x
+	check(is_equal_approx(size_in_hand.call(m1911), 1.25), "everything in the hand is a quarter larger than life")
+	for thing: Array in [["Rifle", "res://guns/ruger1022.tres"], ["Hammer", "res://items/hammer.tres"], ["Knife", "res://items/pocket_knife.tres"]]:
+		model.hold(load(thing[1]))
+		var shown: MeshInstance3D = model.get_node("Model/Skeleton3D/" + thing[0])
+		check(shown.visible and is_equal_approx(shown.skin.get_bind_pose(0).basis.get_scale().x, 1.25), "and so is the %s" % thing[0].to_lower())
 	check(is_equal_approx(size_in_hand.call(bobcat) / size_in_hand.call(m1911), bobcat.real_length() / m1911.real_length()), "a smaller pistol is smaller in the hand")
 	game.free()
 
