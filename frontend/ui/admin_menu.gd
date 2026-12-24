@@ -60,6 +60,8 @@ var _hour_label: Label
 var _geocoder: Geocoder
 var _busy := false
 var _page_box := -1
+## Whether the page has the text box yet. It outlives a run, and so this.
+static var _box_made := false
 
 
 func _init() -> void:
@@ -141,7 +143,7 @@ func _item_button(item: Item) -> Button:
 	var is_long := not item is Gear and item.icon.get_width() * ITEM_SCALE > half - ITEM_MARGIN * 2.0
 	var pick := button(item.name)
 	pick.name = item.id
-	pick.add_theme_font_size_override("font_size", 14)
+	pick.add_theme_font_size_override("font_size", 11)
 	pick.clip_text = true
 	pick.custom_minimum_size = Vector2(whole if is_long else half, PICTURE_HEIGHT + 38.0)
 	# Keeps the name below the picture.
@@ -209,11 +211,11 @@ func _add_zombies(page: VBoxContainer) -> void:
 
 
 func _add_world(page: VBoxContainer) -> void:
-	page.add_child(heading("Go to an address, or to a lat, lon"))
+	page.add_child(heading("Go to an address or lat, lon"))
 	var line := HBoxContainer.new()
 	page.add_child(line)
 	_field = LineEdit.new()
-	_field.placeholder_text = "123 Main St, Pittsburgh"
+	_field.placeholder_text = "12 Main St, Chicago"
 	_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_field.custom_minimum_size.y = ROW_HEIGHT
 	_field.text_submitted.connect(func(_text: String) -> void: _search())
@@ -324,7 +326,7 @@ func _update_info() -> void:
 func _show_time() -> void:
 	_hour.editable = clock != null
 	if clock:
-		_hour_label.text = "Time of day, on your screen only: %s" % DayClock.words(clock.hour())
+		_hour_label.text = "Time of day, for you only: %s" % DayClock.words(clock.hour())
 		_hour.set_value_no_signal(clock.hour())
 
 
@@ -340,16 +342,23 @@ func _place_page_box() -> void:
 	if not _field.is_visible_in_tree():
 		return # closed since this was asked for
 	var rect := get_viewport().get_screen_transform() * _field.get_global_rect()
+	# The page has no fonts of its own. Only the first call needs it, to make the box.
+	var font := ""
+	if not _box_made:
+		_box_made = true
+		font = Marshalls.raw_to_base64((get_theme_default_font() as FontFile).data)
 	JavaScriptBridge.eval("""(() => {
 		let e = document.getElementById('df-address');
 		if (!e) {
+			const font = new FontFace('Departure Mono', Uint8Array.from(atob('%s'), (c) => c.charCodeAt(0)));
+			font.load().then((ready) => document.fonts.add(ready));
 			e = document.createElement('input');
 			e.id = 'df-address';
 			e.type = 'text';
 			e.enterKeyHint = 'go';
 			e.autocomplete = 'street-address';
 			e.placeholder = 'Address, or lat, lon';
-			Object.assign(e.style, { position: 'fixed', zIndex: 10, fontSize: '16px', boxSizing: 'border-box',
+			Object.assign(e.style, { position: 'fixed', zIndex: 10, font: '16px "Departure Mono", monospace', boxSizing: 'border-box',
 				padding: '0 8px', border: '1px solid #8a8a8a', borderRadius: '4px', background: '#1d1f22', color: '#eee' });
 			e.addEventListener('keydown', (event) => {
 				if (event.key === 'Enter') { window.dfAddressSubmit = true; e.blur(); }
@@ -367,7 +376,7 @@ func _place_page_box() -> void:
 		const scale = box.width / canvas.width;
 		Object.assign(e.style, { display: 'block', left: (box.left + %f * scale) + 'px', top: (box.top + %f * scale) + 'px',
 			width: (%f * scale) + 'px', height: (%f * scale) + 'px' });
-	})()""" % [rect.position.x, rect.position.y, rect.size.x, rect.size.y], true)
+	})()""" % [font, rect.position.x, rect.position.y, rect.size.x, rect.size.y], true)
 
 
 func _address() -> String:

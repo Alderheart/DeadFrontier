@@ -92,6 +92,6 @@ func _draw() -> void:
 		var area := rect_of(what)
 		draw_texture_rect(ACTIONS[what].icon, area, false, Color(1, 1, 1, TouchControls.RESTING if not _with_keys else 1.0))
 		if _with_keys:
-			for line: Array in [[ACTIONS[what].letter, Vector2(6, 22), HORIZONTAL_ALIGNMENT_LEFT, 20], [ACTIONS[what].word, Vector2(-10, EXTENT + 16), HORIZONTAL_ALIGNMENT_CENTER, 14]]:
+			for line: Array in [[ACTIONS[what].letter, Vector2(6, 22), HORIZONTAL_ALIGNMENT_LEFT, 20], [ACTIONS[what].word, Vector2(-10, EXTENT + 16), HORIZONTAL_ALIGNMENT_CENTER, 11]]:
 				draw_string_outline(font, area.position + line[1], line[0], line[2], EXTENT + 20, line[3], 5, Color(0, 0, 0, 0.8))
 				draw_string(font, area.position + line[1], line[0], line[2], EXTENT + 20, line[3])
