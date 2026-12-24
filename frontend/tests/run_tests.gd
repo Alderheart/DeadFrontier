@@ -19,7 +19,7 @@ func _run() -> void:
 			"test_day_clock", "test_daylight",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
-			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines"]:
+			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -922,6 +922,52 @@ func test_lane_lines() -> void:
 	check(not lines.any(func(line: Dictionary) -> bool: return LaneLines._along(line.points, junction).y < 8.0), "none runs through a junction")
 	var bare := await fixture_world()
 	check(not bare._chunk_lane_lines.is_empty(), "streets have them without Overture data too")
+
+
+func test_curbs() -> void:
+	print("Streets have curbs")
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
+	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/zelienople_street_objects.json"))
+	var world := WorldMap.new(40.7945, -80.1365)
+	await world.add_tile(Vector2i(4544, 6155), tile, null, [], { "available": true, "street": rows })
+	world.fixed = true
+	var raised := 0
+	var on_road := 0
+	var in_building := 0
+	var up := func(curb: Dictionary) -> bool: return minf(curb.from, curb.to) >= CurbMaker.HEIGHT
+	for chunk: Vector2i in world._chunk_curbs:
+		for curb in world.curbs_in(chunk):
+			var points: PackedVector2Array = curb.points
+			for i in range(1, points.size()):
+				var middle := (points[i - 1] + points[i]) / 2.0
+				in_building += int(world.building_at(middle, 0.0) >= 0)
+				if not up.call(curb):
+					continue
+				raised += 1
+				for near in WorldMap.chunks_in(Rect2(middle, Vector2.ZERO).grow(16.0)):
+					on_road += int(world.roads_in(near).any(func(road: Dictionary) -> bool:
+						return not road.footpath and road.made != "driveway" and world._distance_to_line(middle, road.points) < road.width / 2.0 - 0.3))
+	check(raised > 500, "along plenty of street (%d pieces)" % raised)
+	check(on_road == 0, "none stands on a road or across an alley (%d)" % on_road)
+	check(in_building == 0, "none is in a building (%d)" % in_building)
+	var stands_at := func(spot: Vector2) -> bool:
+		for chunk in WorldMap.chunks_in(Rect2(spot, Vector2.ZERO).grow(1.0)):
+			for curb in world.curbs_in(chunk):
+				if up.call(curb) and world._distance_to_line(spot, curb.points) < 0.5:
+					return true
+		return false
+	var blocked := 0
+	var seen := 0
+	for chunk: Vector2i in world._chunk_driveways:
+		for driveway: Dictionary in world.driveways_in(chunk):
+			if driveway.road.sort == "street":
+				seen += 1
+				blocked += int(stands_at.call(driveway.kerb))
+	check(seen > 20 and blocked == 0, "it is lowered at driveways (%d of %d are not)" % [blocked, seen])
+	# Two halves of one street, as the map often has them.
+	var halves: Array[PackedVector2Array] = [PackedVector2Array([Vector2(0, 0), Vector2(20, 0)]), PackedVector2Array([Vector2(40, 0), Vector2(20.05, 0)])]
+	check(CurbMaker._joined(halves).size() == 1, "and goes on where the map cuts a street in two")
 
 
 func test_made_sidewalks() -> void:
