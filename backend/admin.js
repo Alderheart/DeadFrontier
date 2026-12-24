@@ -2,6 +2,10 @@
 //
 //   GET /api/stats  -> { lists: [{ id, stats, things }], history } (tuning.js)
 //   PUT /api/stats  <- { id: { stat: value } }, answered like GET
+//   GET /api/variations          -> { variations } (variations.js)
+//   PUT /api/variations/{id}     <- { thing, name, options, colors, size }, answered like GET
+//   DELETE /api/variations/{id}  answered like GET
+//   GET /library/{file}          the game's models (frontend/tools/export_library.gd)
 //   GET /icons/{weapon or gear id}.png
 //   GET /zombies/{type id}.png   frames of it walking (frontend/tools/draw_zombies.gd)
 //
@@ -14,12 +18,16 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const zlib = require('node:zlib');
+const { LIBRARY_FOLDERS } = require('./variations');
 
 const FILES = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/admin.css': ['admin.css', 'text/css; charset=utf-8'],
   '/departure-mono.woff2': ['departure-mono.woff2', 'font/woff2'],
   '/admin.js': ['admin.js', 'text/javascript; charset=utf-8'],
+  '/models.js': ['models.js', 'text/javascript; charset=utf-8'],
+  '/model_viewer.js': ['model_viewer.js', 'text/javascript; charset=utf-8'],
 };
 // A published build has its own copies (deploy/pack.sh). A checkout has the game's.
 const ICON_FOLDERS = ['admin/icons', '../frontend/guns', '../frontend/items', '../frontend/gear'].map((folder) => path.join(__dirname, folder));
@@ -27,7 +35,8 @@ const ZOMBIE_FOLDERS = [path.join(__dirname, 'admin/zombies')];
 // Cloudflare tells browsers to keep scripts, styles and pictures for four hours,
 // whatever we say. So the page, which it leaves alone, asks for them by an address
 // that changes with them: VERSION in index.html stands for this.
-const VERSION = versionOf(path.join(__dirname, 'admin'), ...ICON_FOLDERS);
+const VERSION = versionOf(path.join(__dirname, 'admin'), ...ICON_FOLDERS, ...LIBRARY_FOLDERS);
+const LIBRARY_TYPES = { json: 'application/json', bin: 'application/octet-stream', png: 'image/png' };
 const HEADERS = {
   'Cache-Control': 'no-cache',
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -38,14 +47,14 @@ function versionOf(...folders) {
   const hash = crypto.createHash('sha256');
   for (const folder of folders.filter((one) => fs.existsSync(one))) {
     for (const file of fs.readdirSync(folder, { recursive: true }).sort()) {
-      if (/\.(js|css|png)$/.test(file)) hash.update(fs.readFileSync(path.join(folder, file)));
+      if (/\.(js|css|png|json|bin)$/.test(file)) hash.update(fs.readFileSync(path.join(folder, file)));
     }
   }
   return hash.digest('hex').slice(0, 12);
 }
 
-function send(response, status, body, type) {
-  response.writeHead(status, { ...HEADERS, 'Content-Type': type });
+function send(response, status, body, type, more = {}) {
+  response.writeHead(status, { ...HEADERS, 'Content-Type': type, ...more });
   response.end(body);
 }
 
@@ -53,13 +62,13 @@ function sendJson(response, status, value) {
   send(response, status, JSON.stringify(value), 'application/json');
 }
 
-function picture(folders, name) {
+function find(folders, name) {
   const file = folders.map((folder) => path.join(folder, name)).find((at) => fs.existsSync(at));
   return file ? fs.readFileSync(file) : null;
 }
 
 // `readJson` is server.js's.
-function createAdmin(tuning, readJson) {
+function createAdmin(tuning, variations, readJson) {
   return http.createServer(async (request, response) => {
     try {
       const { pathname } = new URL(request.url, 'http://localhost');
@@ -74,16 +83,39 @@ function createAdmin(tuning, readJson) {
         }
         return sendJson(response, 200, tuning.overview());
       }
+      const [, variation] = pathname.match(/^\/api\/variations\/([^/]+)$/) || [];
+      if (variation && request.method === 'PUT') {
+        const sent = await readJson(request);
+        try {
+          variations.save(variation, sent);
+        } catch (error) {
+          return sendJson(response, 400, { error: error.message });
+        }
+        return sendJson(response, 200, { variations: variations.all() });
+      }
+      if (variation && request.method === 'DELETE') {
+        // One that is gone already is as good as deleted.
+        variations.remove(variation);
+        return sendJson(response, 200, { variations: variations.all() });
+      }
       if (request.method !== 'GET' && request.method !== 'HEAD') return sendJson(response, 405, { error: 'not allowed' });
       if (pathname === '/api/stats') return sendJson(response, 200, tuning.overview());
+      if (pathname === '/api/variations') return sendJson(response, 200, { variations: variations.all() });
       if (Object.hasOwn(FILES, pathname)) {
         const [file, type] = FILES[pathname];
         const body = fs.readFileSync(path.join(__dirname, 'admin', file));
         return send(response, 200, pathname === '/' ? body.toString().replaceAll('VERSION', VERSION) : body, type);
       }
       const wanted = pathname.match(/^\/(icons|zombies)\/([a-z0-9_]+\.png)$/);
-      const found = wanted && picture(wanted[1] === 'icons' ? ICON_FOLDERS : ZOMBIE_FOLDERS, wanted[2]);
+      const found = wanted && find(wanted[1] === 'icons' ? ICON_FOLDERS : ZOMBIE_FOLDERS, wanted[2]);
       if (found) return send(response, 200, found, 'image/png');
+      const [, name, kind] = pathname.match(/^\/library\/([a-z0-9_]+\.(json|bin|png))$/) || [];
+      const model = name && find(LIBRARY_FOLDERS, name);
+      if (model) {
+        // Meshes shrink to a fifth, and pictures not at all.
+        const zipped = kind !== 'png' && /\bgzip\b/.test(request.headers['accept-encoding'] || '');
+        return send(response, 200, zipped ? zlib.gzipSync(model) : model, LIBRARY_TYPES[kind], zipped ? { 'Content-Encoding': 'gzip' } : {});
+      }
       return sendJson(response, 404, { error: 'not found' });
     } catch (error) {
       console.error(error);

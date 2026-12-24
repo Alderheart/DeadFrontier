@@ -62,7 +62,11 @@ const AGE_SCALE := [0.8, 1.2]
 
 ## A new tree at a spot: { "at", "kind", "species", "height", "radius", "seed" }.
 static func grow(at: Vector2, kind: String, rng: RandomNumberGenerator) -> Dictionary:
-	var species := pick(kind, rng)
+	return grow_as(pick(kind, rng), at, kind, rng)
+
+
+## The same of a species already picked.
+static func grow_as(species: String, at: Vector2, kind: String, rng: RandomNumberGenerator) -> Dictionary:
 	var recipe: Dictionary = SPECIES[species]
 	var age := rng.randf_range(AGE_SCALE[0], AGE_SCALE[1])
 	return {

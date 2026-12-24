@@ -13,6 +13,7 @@
 //   tuned_stats     stats of weapons and zombies changed on the admin site, where
 //                   they differ from guns.json and the like (tuning.js)
 //   tuning_changes  every such change ever made
+//   model_variations versions of models made on the admin site (variations.js)
 //   overture_rows   Overture buildings, fences, places and street objects, per tile
 //   overture_areas  the tile ranges Overture rows cover, once complete
 //   overture_extras kinds of row added since the first areas were stored, and
@@ -63,6 +64,8 @@ class Store {
         PRIMARY KEY (owner, stat)) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS tuning_changes (
         id INTEGER PRIMARY KEY, owner TEXT, stat TEXT, before TEXT, after TEXT, made_at INTEGER);
+      CREATE TABLE IF NOT EXISTS model_variations (
+        id TEXT PRIMARY KEY, data TEXT, made_at INTEGER) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS overture_rows (
         tx INTEGER, ty INTEGER, kind TEXT, data TEXT);
       CREATE INDEX IF NOT EXISTS overture_rows_tile ON overture_rows (tx, ty);
@@ -107,6 +110,9 @@ class Store {
       dropTunedStat: this.db.prepare('DELETE FROM tuned_stats WHERE owner = ? AND stat = ?'),
       tuningChanges: this.db.prepare('SELECT * FROM tuning_changes ORDER BY id DESC LIMIT ?'),
       addTuningChange: this.db.prepare('INSERT INTO tuning_changes (owner, stat, before, after, made_at) VALUES (?, ?, ?, ?, ?)'),
+      variations: this.db.prepare('SELECT id, data FROM model_variations ORDER BY made_at, id'),
+      putVariation: this.db.prepare('INSERT INTO model_variations VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET data = excluded.data'),
+      dropVariation: this.db.prepare('DELETE FROM model_variations WHERE id = ?'),
       overture: this.db.prepare('SELECT kind, data FROM overture_rows WHERE tx = ? AND ty = ?'),
       area: this.db.prepare('SELECT * FROM overture_areas WHERE ? BETWEEN x0 AND x1 AND ? BETWEEN y0 AND y1 ORDER BY (x1 - x0) LIMIT 1'),
       areas: this.db.prepare('SELECT * FROM overture_areas ORDER BY name'),
@@ -277,6 +283,20 @@ class Store {
       this.db.exec('ROLLBACK');
       throw error;
     }
+  }
+
+  // Every version of a model made on the admin site, oldest first: [{ id, ...data }].
+  variations() {
+    return this.statements.variations.all().map((row) => ({ id: row.id, ...JSON.parse(row.data) }));
+  }
+
+  // Adds one, or replaces it and leaves it in its place in the list.
+  putVariation(id, data) {
+    this.statements.putVariation.run(id, JSON.stringify(data), Date.now());
+  }
+
+  dropVariation(id) {
+    return this.statements.dropVariation.run(id).changes > 0;
   }
 
   // The Overture area holding a tile, or null when none has been made.

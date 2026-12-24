@@ -13,6 +13,7 @@ node server.js            # the game's part on 127.0.0.1:8070, the admin site on
 | `GET /api/melee` | `{ "melee": [...] }`, each with `id`, `name`, `type`, `damage`, `power` (1 to 10), `length` (meters), `weight` (kilograms), `speed` (1 is what its weight gives), `damage_type` (`blunt` or `sharp`) and `hearing_range` (meters) |
 | `GET /api/gear` | `{ "gear": [...] }`, each with `id`, `name`, `type` (where it is worn) and `protection` (percent less damage) |
 | `GET /api/zombies` | `{ "zombies": [...] }`, one for each type, with `id`, `name` and the stats in `zombies.js` |
+| `GET /api/variations` | `{ "variations": [...] }`, the versions of models made on the admin site, each with `id`, `thing` (the model), `name`, `options`, `colors` by part, and `size` (1 is as made) |
 | `GET /api/players/{id}` | `{ "vitals", "saved" }`: the maximum of `energy`, `thirst` and `hunger` and how fast the last two run down, and for each part of the body under `health` its maximum and the percent of hits that land there; then the player's own values, or null for a new player |
 | `PUT /api/players/{id}` | Saves `{ "health": { "head", "torso", "arms", "legs" }, "energy", "thirst", "hunger" }`. Health as one number up to 100, as it used to be, is still taken, and shared out over the parts |
 | `POST /api/games` | Makes a game at `{ "lat", "lon" }`: `{ "id", "seed", "lat", "lon", "age", "same_map" }`. With `"after"`, the id of a game at the same place, it gets that game's map, and `same_map` is true |
@@ -68,6 +69,7 @@ A page in `admin/` with a slider for every stat of weapons, gear and zombies, se
 - What can be changed, how far, and the text beside it come from `STATS` in `guns.js`, `melee.js`, `gear.js` and `zombies.js`. A stat added there appears on the page by itself.
 - Each `type` of weapon has a tab once there is a weapon of it; `WEAPON_TYPES` in `admin/admin.js` gives the tabs' names and order.
 - The zombies on the cards are pictures, made from the game's models by `../frontend/tools/draw_zombies.gd`. Run it again after changing a model or adding a type.
+- **Models** shows every decoration and world object in 3D (`admin/models.js`, `admin/model_viewer.js`) and saves versions of them (`variations.js`). The models come from a build. In a checkout, run `../frontend/tools/godot.sh --script res://tools/export_library.gd` first.
 - `tuning.js` keeps what differs from the `.json` files in the database, so a new build does not undo it, and a new number in a `.json` file does nothing for a stat that was changed on the site until it is reset there. Every change is kept in `tuning_changes`, and the page lists the last 50.
 - The game's own copies do not follow. They count only when the backend cannot be reached.
 

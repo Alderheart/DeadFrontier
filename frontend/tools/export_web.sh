@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds the browser version into build/web, and the game server into build/server. GitHub runs this for every pull
+# Builds the browser version into build/web, the game server into build/server, and the models
+# the admin site shows into build/library. GitHub runs this for every pull
 # request and merge; merged builds go live by themselves (see ../deploy/README.md).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -9,6 +10,8 @@ mkdir -p build/web-next
 # game gets the same name, so a change to only the backend interrupts nobody.
 git rev-parse HEAD:./ > online/build.txt
 tools/godot.sh --import
+tools/godot.sh --script res://tools/export_library.gd
+test -s build/library/library.json
 tools/godot.sh --export-release Web build/web-next/index.html
 test -s build/web-next/index.wasm
 # Compress once here, so phones download about a quarter of the size.

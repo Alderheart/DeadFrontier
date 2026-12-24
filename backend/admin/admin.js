@@ -7,6 +7,8 @@ const AREAS = [
   { id: 'weapons', label: 'Weapons', lists: ['guns', 'melee'] },
   { id: 'gear', label: 'Gear', lists: ['gear'] },
   { id: 'zombies', label: 'Zombies', lists: ['zombies'] },
+  // Has pages of its own, in models.js.
+  { id: 'models', label: 'Models', lists: [] },
 ];
 // The tabs for weapons, by their `type`. One not named here comes last, under its own name.
 const WEAPON_TYPES = {
@@ -271,16 +273,27 @@ function fillTabs(nav, choices, isOpen, address) {
   }));
 }
 
-// The address ends in #zombies, or in #weapons/pistol for one type of weapon.
+// The address ends in #zombies, or in #weapons/pistol for one type of weapon, or in
+// #models/furniture/couch for one model.
 function draw() {
-  const [areaId, wanted = ''] = location.hash.slice(1).split('/').map(decodeURIComponent);
+  const [areaId, ...rest] = location.hash.slice(1).split('/').map(decodeURIComponent);
+  const [wanted = ''] = rest;
   const open = AREAS.find((one) => one.id === areaId) || AREAS[0];
   redraws = [];
   fillTabs(tabs, AREAS, (id) => id === open.id, (id) => id);
 
+  Models.leave();
+  if (open.id === 'models') {
+    typeTabs.hidden = true;
+    Models.draw(rest);
+    drawBar();
+    return;
+  }
+
   let lists = open.lists.map(list);
   typeTabs.hidden = open.id !== 'weapons';
   if (!typeTabs.hidden) {
+    typeTabs.setAttribute('aria-label', 'Types of weapon');
     const types = weaponTypes(lists);
     if (types.includes(wanted)) lastType = wanted;
     const type = types.includes(lastType) ? lastType : types[0];
@@ -302,11 +315,11 @@ function draw() {
 
 // ---- Loading and saving ----
 
-async function ask(options = {}) {
+async function ask(options = {}, address = 'api/stats') {
   let reply;
   try {
     // Once the sign-in runs out, the answer is a redirect to the sign-in page.
-    reply = await fetch('api/stats', { redirect: 'manual', ...options });
+    reply = await fetch(address, { redirect: 'manual', ...options });
   } catch {
     throw new Error('The server did not answer. Try again in a moment.');
   }
