@@ -47,6 +47,8 @@ const LEFT := {
 		"palm": Vector3(0, 0, 0), "at": Vector3(0, 0, 0),
 		"thumb": [Vector3(0, 0, 0), 20, 20],
 		"index": [0, 45, 60, 25], "middle": [0, 45, 60, 25], "ring": [0, 45, 60, 25], "little": [0, 45, 60, 25]},
+	# Round the rim of a steering wheel, as the right hand holds a hammer.
+	"wheel": RIGHT.melee,
 	"empty": RIGHT.empty,
 }
 

@@ -110,12 +110,13 @@ func show_player_at(at: Vector3, first_person := false) -> void:
 
 
 ## For the one car, if any, that is seen through the eyes of its driver.
-func show_inside(inside: bool) -> void:
+func show_inside(driver: PlayerModel) -> void:
+	var inside := driver != null
 	if inside == (_cockpit != null):
 		return
 	_material.set_shader_parameter("from_inside", inside)
 	if inside:
-		_cockpit = Cockpit.new(kind)
+		_cockpit = Cockpit.new(kind, driver)
 		_model.add_child(_cockpit)
 	else:
 		_cockpit.queue_free()
