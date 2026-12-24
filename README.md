@@ -1,6 +1,6 @@
 # Dead Frontier
 
-A top-down 3D zombie roguelike on real streets. Play it at https://zombies.foxxed.dev.
+A first-person zombie roguelike on real streets. Play it at https://zombies.foxxed.dev.
 
 - [`frontend/`](frontend/) is the game, made with Godot 4.8 and GDScript. Its README covers controls, tests and builds.
 - [`backend/`](backend/) is a small Node server. It serves the guns' stats and map data: OpenStreetMap vector tiles, kept on the server after the first download, and address lookups for the admin menu.

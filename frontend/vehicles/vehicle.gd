@@ -47,6 +47,7 @@ var state: VehicleState
 var place: Dictionary
 
 var _model: Node3D
+var _cockpit: Cockpit
 var _material := ShaderMaterial.new()
 var _puffs: Array[MeshInstance3D] = []
 var _time := 0.0
@@ -106,6 +107,19 @@ func distance_to(spot: Vector2) -> float:
 func show_player_at(at: Vector3, first_person := false) -> void:
 	_material.set_shader_parameter("clear_radius", 0.001 if first_person else Town.CLEAR_RADIUS)
 	_material.set_shader_parameter("player_pos", at)
+
+
+## For the one car, if any, that is seen through the eyes of its driver.
+func show_inside(inside: bool) -> void:
+	if inside == (_cockpit != null):
+		return
+	_material.set_shader_parameter("from_inside", inside)
+	if inside:
+		_cockpit = Cockpit.new(kind)
+		_model.add_child(_cockpit)
+	else:
+		_cockpit.queue_free()
+		_cockpit = null
 
 
 ## All about it, for Wire.
@@ -294,6 +308,8 @@ func _process(delta: float) -> void:
 	var pressed := motion.speed * motion.speed * tan(motion.wheel) / CarDrive.WHEELBASE / CarDrive.GRIP
 	_lean = lerpf(_lean, pressed, 1.0 - exp(-6.0 * delta))
 	_model.rotation.z = -_lean * 0.05
+	if _cockpit:
+		_cockpit.steer(motion.wheel)
 	if not state.running:
 		return
 	_time += delta
