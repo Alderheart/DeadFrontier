@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: The game is first person only
+
+Mark tried first person, which began as a joke, and asked to pivot completely to it. A setting for the view could have stayed, but then every new thing would have to look and play right in both, and the view from above rules out much that first person wants, such as things on ceilings and north walls. So the setting, the V key and the touch styles, which only matter from above, are gone from the screen.
+
+The code for the view from above stays until Mark says to delete it. Driving and watching a friend still use it, and so do most tests, which check what both views share.
+
 ## 2026-12-23: Friends get in by a link and a name, four at most
 
 Accounts were the alternative. They would let a player carry things to another device, but everyone would have to sign up before the first game. Claude picked the link and the limit of four, and Mark has not ruled on either. Four is one number (`GameServer.MAX_PLAYERS`), and accounts can still be put on top.

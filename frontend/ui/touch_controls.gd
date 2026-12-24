@@ -1,7 +1,7 @@
 class_name TouchControls
 extends Control
-## Controls for thumbs, in one of several styles picked in the settings. In all
-## of them a floating stick at the bottom left moves the player. It starts where
+## Controls for thumbs. The styles are for the view from above, and make no
+## difference in first person. In all of them a floating stick at the bottom left moves the player. It starts where
 ## the thumb lands. Also decides between touch controls and
 ## keyboard and mouse.
 
@@ -106,7 +106,7 @@ func _input(event: InputEvent) -> void:
 		var finger: Dictionary = _fingers[event.index]
 		if first_person and not finger.left:
 			var by: Vector2 = event.position - finger.now
-			player.turn_head(by * Vector2(1.0, FirstPerson.THUMB_TILT) * FirstPerson.THUMB_TURN)
+			player.turn_head(by * Vector2(1.0, FirstPerson.THUMB_TILT) * FirstPerson.THUMB_TURN * FirstPerson.look_speed)
 		finger.now = event.position
 		_update_sticks()
 	elif event is InputEventKey or (event is InputEventMouse and not _is_fake_mouse(event)):

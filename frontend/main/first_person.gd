@@ -1,7 +1,6 @@
 class_name FirstPerson
 extends Control
-## Seeing through the player's eyes instead of from above, for fun. Picked in the
-## settings or with the V key, and kept on this device.
+## Seeing through the player's eyes, which is how the game is played.
 ##
 ## This decides when it is on, turns the player's head by thumb or mouse, and draws the
 ## crosshair. What looks different then is up to the others: CameraRig, Player,
@@ -24,8 +23,15 @@ const HAZE := Color(0.52, 0.56, 0.58)
 const HAZE_FROM := 18.0
 const HAZE_TO := 62.0
 
-## Whether the player wants it. Change it with choose().
-static var wanted := _saved()
+## The slowest and fastest that a player can make looking around, as a share of the above.
+const SLOWEST := 0.4
+const FASTEST := 2.5
+
+## Off shows the game from above, as it first was. Only tests do that now: nothing on
+## the screen turns it off.
+static var wanted := true
+## How fast this player looks around. Kept on this device. Change it with set_look_speed().
+static var look_speed := _saved_look_speed()
 
 var town: Town
 var player: Player
@@ -62,20 +68,19 @@ func _exit_tree() -> void:
 	environment.fog_enabled = false
 
 
-## Turns it on or off and remembers that.
-func choose(first_person: bool) -> void:
-	wanted = first_person
+static func set_look_speed(speed: float) -> void:
+	look_speed = clampf(speed, SLOWEST, FASTEST)
 	var settings := ConfigFile.new()
 	settings.load(TouchControls.SETTINGS) # keeps whatever else is in it
-	settings.set_value("view", "first_person", first_person)
+	settings.set_value("view", "look_speed", look_speed)
 	settings.save(TouchControls.SETTINGS)
-	refresh()
 
 
-static func _saved() -> bool:
+static func _saved_look_speed() -> float:
 	var settings := ConfigFile.new()
 	settings.load(TouchControls.SETTINGS)
-	return settings.get_value("view", "first_person", false) == true
+	var speed: Variant = settings.get_value("view", "look_speed", 1.0)
+	return clampf(speed, SLOWEST, FASTEST) if speed is float else 1.0
 
 
 ## Call this when something it depends on has changed.
@@ -128,14 +133,11 @@ func _let_go() -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and _in_play():
-		player.turn_head(event.screen_relative * MOUSE_TURN)
+		player.turn_head(event.screen_relative * MOUSE_TURN * look_speed)
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_V:
-		choose(not wanted)
-		get_viewport().set_input_as_handled()
-	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and _in_play() and not player.touch_mode \
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and _in_play() and not player.touch_mode \
 			and not TouchControls.just_touched(event) and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		# Browsers only give the mouse away on a click, and Escape takes it back.
 		catching = true

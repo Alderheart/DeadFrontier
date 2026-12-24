@@ -13,6 +13,9 @@ func _run() -> void:
 	var only := OS.get_cmdline_user_args()
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
+	FirstPerson.look_speed = 1.0
+	check(FirstPerson.wanted, "a player sees the game in first person")
+	# Most of these were written for the view from above, and test what both share.
 	FirstPerson.wanted = false
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_together", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
@@ -4455,6 +4458,17 @@ func test_first_person_by_touch() -> void:
 	touch(1, Vector2(700, 200), false)
 	touch(0, Vector2(100, 340), false)
 	await frames(10)
+	var turned := player.look.x
+	var before := FirstPerson.look_speed
+	game.settings.look_speed.value = 2.0
+	check(FirstPerson._saved_look_speed() == 2.0, "the look speed is saved on the device")
+	player.look = Vector2.ZERO
+	touch(1, Vector2(600, 200), true)
+	drag(1, Vector2(700, 200))
+	await frames(2)
+	check(is_equal_approx(player.look.x, turned * 2.0), "and twice as much turns twice as far")
+	touch(1, Vector2(700, 200), false)
+	FirstPerson.set_look_speed(before)
 
 	player.global_position = Vector3.ZERO
 	player.look = Vector2.ZERO
@@ -4631,8 +4645,8 @@ func test_tap_to_shoot() -> void:
 	var across := func() -> float: return camera.unproject_position(game.camera_rig.global_position).x / screen.x
 	check(absf(across.call() - 0.5) < 0.01, "with two sticks the player is in the middle")
 	game.settings.open()
-	game.settings.style_buttons.tap_to_shoot.pressed.emit()
 	game.settings.close()
+	controls.set_style("tap_to_shoot")
 	check(absf(across.call() - 0.75) < 0.01, "tap to shoot draws the player in the middle of the right half")
 	check(TouchControls._saved_style() == "tap_to_shoot", "the choice is saved on the device")
 	check(controls.sprint_button.get_global_rect().position.y > screen.y * 0.7, "the sprint button moves to the free corner")
