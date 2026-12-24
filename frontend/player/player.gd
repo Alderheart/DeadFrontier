@@ -43,6 +43,13 @@ const EYES_ASSIST_DEGREES := 3.5
 const SIGHTS_TIME := 0.18
 const SIGHTS_STRAY := 0.5
 const SIGHTS_SPEED := 0.6
+## Seconds to get most of the way (63%) to a gun's moving accuracy after setting off, and
+## back to its standing accuracy after stopping.
+const UNSTEADY_TIME := 0.08
+const STEADY_AIM_TIME := 0.12
+## Seconds a shot takes to throw the aim off, and then to get most of the way (63%) back.
+const RECOIL_TIME := 0.04
+const RECOIL_BACK_TIME := 0.2
 ## The muzzle flash is this much smaller there, as it is so close.
 const EYES_FLASH := 0.3
 const AIM_ASSIST_DEGREES := 12.0
@@ -126,6 +133,9 @@ var fire_held := false
 var aim_on := false
 ## How far the sights are up, from 0 to 1.
 var sights := 0.0
+## How much walking spoils the aim, from 0 for the gun's standing accuracy to 1 for its
+## moving accuracy.
+var unsteady := 0.0
 ## True while the player sits in a vehicle, which carries them: see Vehicles. They are
 ## not drawn.
 var seated := false:
@@ -232,6 +242,11 @@ var ammo: int:
 var sprint_held := false
 var sprinting := false
 var _cooldown := 0.0
+## How far recoil still has to throw the aim, how fast it does, in radians a second, and how
+## far off it is because of that. Across to the left and up, as `look`.
+var _jump := Vector2.ZERO
+var _jump_speed := 0.0
+var _thrown_off := Vector2.ZERO
 var _reload_left := 0.0
 ## The hotbar slot last taken in hand.
 var _hand := -1
@@ -258,6 +273,7 @@ var _pushed := Vector3.ZERO
 
 
 func _ready() -> void:
+	process_priority = -1 # `look` must be settled before the camera and the arms follow it
 	use_vitals({}, {})
 	put_item(0, gun)
 	put_item(1, melee)
@@ -274,6 +290,10 @@ func _ready() -> void:
 	add_child(_aim_line)
 	model.walk_speed = speed
 	model.run_speed = speed * sprint_boost
+
+
+func _process(delta: float) -> void:
+	_update_recoil(delta)
 
 
 func _physics_process(delta: float) -> void:
@@ -311,6 +331,8 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		if town:
 			global_position.y = town.height_at(global_position)
+	var pace := minf(Vector2(velocity.x, velocity.z).length() / speed, 1.0)
+	unsteady = lerpf(unsteady, pace, 1.0 - exp(-delta / (UNSTEADY_TIME if pace > unsteady else STEADY_AIM_TIME)))
 	model.velocity = velocity
 	model.hold(held)
 	model.wear(belongings.outfit())
@@ -488,7 +510,42 @@ func zoom() -> float:
 func turn_head(by: Vector2) -> void:
 	if is_alive():
 		by /= zoom()
-		look = Vector2(wrapf(look.x - by.x, -PI, PI), clampf(look.y - by.y, -MOST_PITCH, MOST_PITCH))
+		_turn_look(-by)
+		# Pulling against the recoil does its work for it. Otherwise the aim would
+		# settle past where the player has brought it.
+		_thrown_off = _less(_thrown_off, by)
+
+
+func _turn_look(by: Vector2) -> void:
+	look = Vector2(wrapf(look.x + by.x, -PI, PI), clampf(look.y + by.y, -MOST_PITCH, MOST_PITCH))
+
+
+## `from` with as much of `by` taken off as goes against it, and no more than there is.
+static func _less(from: Vector2, by: Vector2) -> Vector2:
+	return Vector2(from.x - clampf(by.x, minf(from.x, 0.0), maxf(from.x, 0.0)), from.y - clampf(by.y, minf(from.y, 0.0), maxf(from.y, 0.0)))
+
+
+## Throws the aim off after a shot, and brings it back.
+func _update_recoil(delta: float) -> void:
+	if not is_alive() or seated or not first_person:
+		_jump = Vector2.ZERO
+		_thrown_off = Vector2.ZERO
+	elif _jump != Vector2.ZERO:
+		var before := look
+		_turn_look(_jump.limit_length(_jump_speed * delta))
+		_thrown_off += Vector2(angle_difference(before.x, look.x), look.y - before.y)
+		_jump = _jump.move_toward(Vector2.ZERO, _jump_speed * delta)
+	elif _thrown_off != Vector2.ZERO:
+		var left := _thrown_off * exp(-delta / RECOIL_BACK_TIME)
+		if left.length() < 0.0001:
+			left = Vector2.ZERO
+		_turn_look(left - _thrown_off)
+		_thrown_off = left
+
+
+## How far to any side a shot can go now from where the player aims, in radians.
+func max_stray() -> float:
+	return gun.max_stray(body.keeps("accuracy"), unsteady) * lerpf(1.0, SIGHTS_STRAY, sights)
 
 
 func aim_at(point: Vector3) -> void:
@@ -550,13 +607,17 @@ func _aim_along(direction: Vector3) -> void:
 func shoot() -> void:
 	var from := global_position + Vector3.UP * (EYE_HEIGHT if first_person else MUZZLE_HEIGHT)
 	var to := _looked_to(from) if first_person else _aimed_to(from)
-	var share := lerpf(1.0, SIGHTS_STRAY, sights)
-	to = from + (to - from).rotated(Vector3.UP, gun.stray(body.keeps("accuracy")) * share)
+	var astray := Gun.stray(max_stray())
 	if first_person:
-		# From above, up or down would not show.
-		to = from + (to - from).rotated(global_basis.x, gun.stray(body.keeps("accuracy")) * share)
+		# Turned about the line of sight, or looking up or down would narrow the circle.
+		var ahead := (to - from).normalized()
+		var right := ahead.cross(Vector3.UP).normalized()
+		to = from + (to - from).rotated(right, astray.y).rotated(right.cross(ahead), astray.x)
 		if to.y < 0.0:
 			to = from.lerp(to, from.y / (from.y - to.y)) # the ground has no collider
+	else:
+		# From above, up or down would not show.
+		to = from + (to - from).rotated(Vector3.UP, astray.x)
 	var query := PhysicsRayQueryParameters3D.create(from, to, EYES_HIT_MASK if first_person else HIT_MASK)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	var zombie: Zombie = null
@@ -585,7 +646,11 @@ func shoot() -> void:
 	_trails[_next_trail].fly(muzzle, to, gun.power)
 	_next_trail = (_next_trail + 1) % TRAIL_COUNT
 	_make_noise(gun.hearing_range)
-	model.fired(gun.power)
+	model.fired(gun.vertical_recoil)
+	if first_person:
+		# Through the sights it jumps as far on the screen, as looking around does.
+		_jump += gun.recoil() / zoom()
+		_jump_speed = _jump.length() / RECOIL_TIME
 	fired.emit(gun, to, zombie, in_head.is_finite())
 
 
@@ -597,7 +662,7 @@ func _strays_up_to(from: Vector3, way: Vector3, zombie: Zombie) -> Vector3:
 	var away := Vector2(head.x - from.x, head.z - from.z).length()
 	var flat := Vector3(way.x, 0.0, way.z).normalized()
 	var there := from + flat * away
-	there.y = head.y - BELOW_HEAD + away * tan(gun.stray(body.keeps("accuracy")))
+	there.y = head.y - BELOW_HEAD + away * tan(Gun.stray(max_stray()).y)
 	return there + from.direction_to(there) * Zombie.RADIUS
 
 
