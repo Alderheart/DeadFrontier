@@ -4,7 +4,7 @@ Every house gets rooms, and stairs if it has more than one floor. The rules come
 
 ## The rules
 
-**Which buildings.** Buildings the map calls houses, plus buildings of unknown use with a footprint of 45 to 330 m². Others have layouts of their own, [below](#other-buildings). Sheds and separate garages stay one open space.
+**Which buildings.** Buildings the map calls houses, plus buildings of unknown use with a footprint of 45 to 330 m². Others have layouts of their own, [below](#other-buildings). Sheds and separate garages stay one open space, as does any small building that belongs to a larger home beside it (`WorldMap.outbuildings`).
 
 **Floors.** The map's floor count if it has one. Otherwise a measured height of 4.2 m or more means two floors, and 9 m or more means three. With neither, it is a guess: small footprints are more often two floors than big ones.
 

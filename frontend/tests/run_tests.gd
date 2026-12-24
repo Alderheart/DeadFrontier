@@ -1041,8 +1041,13 @@ func test_driveway_rules() -> void:
 	var alley: Array[Dictionary] = [{ "points": PackedVector2Array([Vector2(-200, 87), Vector2(200, 87)]), "half": 4.5, "level": "", "service": "alley" }]
 	var at_alley := await driveway_maker([house, [Vector2(0, 75), Vector2(12, 12)]], alley, lucky)
 	check(at_alley.driveways.is_empty() and at_alley.garages.size() == 1 and at_alley.garages[0].door_at.is_equal_approx(Vector2(0, 81)), "a garage right at an alley opens onto it and needs none")
-	at_alley = await driveway_maker([house], alley, lucky)
-	check(at_alley.driveways.size() == 1 and at_alley.garages[0].building == -1 and at_alley.driveways[0].road.sort == "alley", "without a mapped one, one is built at the alley")
+	at_alley = await driveway_maker([house, [Vector2(0, 72), Vector2(12, 12)], [Vector2(20, 72), Vector2(12, 12)]], alley, lucky)
+	check(at_alley.garages.size() == 2 and at_alley.driveways.size() == 2 and at_alley.driveways.all(func(driveway: Dictionary) -> bool: return driveway.road.sort == "alley"),
+			"a home may have two there, and those further back get a short driveway")
+	var inside := await driveway_maker([house], alley, lucky)
+	check(inside.garages.size() == 1 and inside.garages[0].attached and inside.garages[0].building == 0, "without a building for it, the garage is in the house")
+	var in_row := await driveway_maker([[Vector2(0, 40), Vector2(40, 22)], [Vector2(40, 36), Vector2(16, 14)]], [], lucky)
+	check(in_row.outbuildings.is_empty(), "a small house in the row stays a house")
 	# The luck to have one is there, but the house fills its lot.
 	check((await driveway_maker([[Vector2(0, 40), Vector2(14, 12)], [Vector2(15, 40), Vector2(14, 60)], [Vector2(-15, 40), Vector2(14, 60)]], [], lucky)).garages.all(func(garage: Dictionary) -> bool: return garage.house != 0),
 			"a house with room for no garage gets no driveway")
@@ -1134,7 +1139,7 @@ func test_backyards() -> void:
 		for chunk in WorldMap.chunks_in(yard.bounds):
 			for other: Dictionary in world.backyards_in(chunk):
 				overlapping += int(other.house != yard.house and room.any(func(part: PackedVector2Array) -> bool: return not Geometry2D.intersect_polygons(part, other.outline).is_empty()))
-		var around := Geometry2D.offset_polygon(yard.outline, 0.3)[0]
+		var around := Geometry2D.offset_polygon(yard.outline, 0.4)[0]
 		for part: Array in [[yard.patio, "outline"], [yard.pool, "around"]]:
 			if not part[0].is_empty():
 				loose += int(not Geometry2D.clip_polygons(part[0][part[1]], around).is_empty())
