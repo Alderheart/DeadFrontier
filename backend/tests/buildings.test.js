@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const { Store } = require('../store');
-const { Buildings } = require('../buildings');
+const { Buildings, FIELDS } = require('../buildings');
 const { Games } = require('../games');
 const { Keys } = require('../keys');
 const { tileOf } = require('../overture');
@@ -16,14 +16,14 @@ const AT = [-80.1365, 40.7945];
 const TILE = tileOf(...AT);
 const HERE = { lat: AT[1], lon: AT[0] };
 
-function setUp(t) {
+function setUp(t, places = []) {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'buildings-'));
   const store = new Store(path.join(folder, 'test.sqlite'));
   t.after(() => {
     store.db.close();
     fs.rmSync(folder, { recursive: true });
   });
-  const buildings = new Buildings(store);
+  const buildings = new Buildings(store, places);
   const games = new Games(store, {
     tile: async () => zlib.gzipSync('roads'),
     extras: { building_shapes: async (x, y) => buildings.shapes(x, y) },
@@ -100,4 +100,37 @@ test('a tile with thousands of changed buildings is still quick to serve', (t) =
   const each = (performance.now() - started) / 10;
   t.diagnostic(`${each.toFixed(1)} ms for 3,000 buildings`);
   assert.ok(each < 100);
+});
+
+test('a door is a point near its building', (t) => {
+  const { buildings } = setUp(t);
+  const door = [AT[0] + 1e-4, AT[1] + 1.23456789e-4];
+  const kept = [-80.1364, 40.7946235];
+  assert.deepEqual(buildings.change({ at: AT, change: { door, walkway: 'wide' } }), { c: AT, door: kept, walkway: 'wide' });
+  assert.deepEqual(buildings.shapes(...TILE).buildings, [{ c: AT, door: kept, walkway: 'wide' }]);
+  for (const wrong of ['north', [1], [AT[0] + 1, AT[1]], ['1', 2]]) assert.throws(() => buildings.change({ at: AT, change: { door: wrong } }), Error);
+  assert.throws(() => buildings.change({ at: AT, change: { paths: [[AT, AT]] } }), Error, 'paths come only with the code');
+  assert.deepEqual(buildings.change({ at: AT, change: { door: null, walkway: null } }), { c: AT });
+});
+
+test('places made by hand come with the code, and what is picked counts instead', (t) => {
+  const paths = [[AT, [AT[0], AT[1] + 1e-4]]];
+  const { buildings } = setUp(t, [{ name: 'Church', at: AT, details: { material: 'brick', type: 'church', paths } }]);
+  const church = { c: AT, material: 'brick', type: 'church', paths };
+  assert.deepEqual(buildings.tile(...TILE).buildings, [church]);
+  const near = [AT[0] + 1e-5, AT[1]];
+  assert.deepEqual(buildings.change({ at: near, change: { material: 'stucco' } }), { ...church, material: 'stucco' });
+  assert.deepEqual(buildings.tile(...TILE).buildings, [{ ...church, material: 'stucco' }]);
+  assert.deepEqual(buildings.change({ at: near, change: { material: null } }), church);
+});
+
+test('every place in buildings.json makes sense', () => {
+  for (const { name, at, details } of require('../buildings.json')) {
+    const points = [details.door || at, ...(details.paths || []).flat(), ...(details.sidewalks || []).flat()];
+    for (const point of points) assert.ok(point.length === 2 && point.every((degrees, i) => Math.abs(degrees - at[i]) < 2e-3), name);
+    for (const [field, value] of Object.entries(details)) {
+      assert.ok(FIELDS[field], `${name}: ${field}`);
+      if (FIELDS[field].values) assert.ok(FIELDS[field].values.includes(value), `${name}: ${value}`);
+    }
+  }
 });

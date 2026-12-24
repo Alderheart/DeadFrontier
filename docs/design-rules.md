@@ -56,7 +56,9 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Broken-down cars stand about at random: sedans, pickup trucks, SUVs, minivans and sports cars, and crashed sedans, pickups and SUVs. How common each kind and color is follows real roads.
 - Every kind of car also has a clean model that is not broken, to use for vehicles later.
 - **What is made up stays put.** Trees, plants, sidewalks, cars and the like are the same at a place wherever the run started and from whichever way the player comes.
-- Doors go where the map data suggests: a marked entrance, then the end of a driveway or path, then the side facing the street.
+- **The first place to get right is the First Christian Church in Erwin, Tennessee**, and runs start there. It should match the real one, with its door in the right place and walkways up to the building.
+- **Extra detail must not make the map slow to load.** It is streamed in with the map, and only what differs from the map data is stored.
+- A door someone put by hand comes before all of this. Otherwise doors go where the map data suggests: a marked entrance, then the end of a driveway or path, then the side facing the street.
 - Sidewalks must not sit right up against the houses.
 - **Sidewalks are made up where the map lacks them.** They must connect crosswalks, must not overlap a building, and run along roads. Mark asked for more rules like these; all of them are listed in [`sidewalk_maker.gd`](../frontend/map/ground/sidewalk_maker.gd).
 - **Houses have driveways where it makes sense, always joined to a road.** They come from the seed of the place. The rules are listed in [`driveway_maker.gd`](../frontend/map/ground/driveway_maker.gd).

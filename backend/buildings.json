@@ -1,0 +1,24 @@
+[
+  {
+    "name": "First Christian Church, Erwin, Tennessee",
+    "at": [-82.419097, 36.143629],
+    "details": {
+      "material": "brick",
+      "type": "church",
+      "door": [-82.4189344, 36.1435412],
+      "walkway": "wide",
+      "paths": [[[-82.4191425, 36.1436047], [-82.4189925, 36.1434892]]],
+      "sidewalks": [[[-82.419225, 36.1431681], [-82.418825, 36.143516], [-82.4190375, 36.1437358]]]
+    }
+  },
+  {
+    "name": "The house beside it",
+    "at": [-82.419109, 36.143475],
+    "details": {
+      "material": "siding",
+      "type": "house",
+      "door": [-82.4190638, 36.1434479],
+      "walkway": "narrow"
+    }
+  }
+]

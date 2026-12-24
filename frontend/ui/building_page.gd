@@ -7,6 +7,9 @@ extends VBoxContainer
 ## Somebody wants the world built anew with what was picked, starting at this place.
 signal rebuild_wanted(lat: float, lon: float, place: String)
 
+## How far from a wall the player can be to put a door in it.
+const DOOR_REACH := 3.0
+
 ## Tells the player something, or nothing with "".
 var say := func(_text: String) -> void: pass
 var town: Town:
@@ -19,6 +22,8 @@ var building := -1
 var buttons := {}
 ## Field -> the button that goes back to what the map says.
 var back_buttons := {}
+## Puts the front door at the wall where the player stands.
+var door_button := Sidebar.button("Put the front door here")
 var rebuild_button := Sidebar.button("Rebuild (new run)")
 
 var _saver := DetailSaver.new()
@@ -39,7 +44,8 @@ func _init() -> void:
 	add_child(_picks)
 	_picks.add_child(rebuild_button)
 	for field: String in BuildingDetails.FIELDS:
-		_add_field(field)
+		if not BuildingDetails.FIELDS[field].has("lines"):
+			_add_field(field)
 	rebuild_button.pressed.connect(_rebuild)
 	visibility_changed.connect(refresh)
 	refresh()
@@ -48,6 +54,13 @@ func _init() -> void:
 func _add_field(field: String) -> void:
 	_words[field] = Sidebar.heading("")
 	_picks.add_child(_words[field])
+	back_buttons[field] = Sidebar.button("Back to the default")
+	back_buttons[field].pressed.connect(change.bind(field, ""))
+	if field == "door":
+		door_button.pressed.connect(put_door)
+		_picks.add_child(door_button)
+		_picks.add_child(back_buttons[field])
+		return
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 6)
@@ -62,8 +75,6 @@ func _add_field(field: String) -> void:
 		pick.pressed.connect(change.bind(field, value))
 		grid.add_child(pick)
 		buttons[field][value] = pick
-	back_buttons[field] = Sidebar.button("Back to the default")
-	back_buttons[field].pressed.connect(change.bind(field, ""))
 	_picks.add_child(back_buttons[field])
 
 
@@ -85,9 +96,14 @@ func refresh() -> void:
 	if not facts.name.is_empty():
 		lines.append(facts.name)
 	_title.text = "\n".join(lines)
-	var now := { "type": BuildingDetails.type_of(world, building), "material": BuildingDetails.material_of(world, building) }
+	var now := { "type": BuildingDetails.type_of(world, building), "material": BuildingDetails.material_of(world, building), "walkway": "none" }
 	_words.material.text = "Outside walls\n" + _source(facts.facade, saved.has("material"))
 	_words.type.text = "Type\n" + _source(facts.map_says, saved.has("type"))
+	_words.door.text = "Front door\n" + ("Put here by you." if saved.has("door") else "The game picked the wall.") + " Stand at a wall, inside or outside, to move the door there."
+	_words.walkway.text = "Walkway from the street to the front door"
+	door_button.disabled = _busy
+	back_buttons.door.visible = saved.has("door")
+	back_buttons.door.disabled = _busy
 	for field: String in buttons:
 		var picked: String = saved.get(field, now[field])
 		for value: String in buttons[field]:
@@ -112,6 +128,28 @@ static func _source(mapped: String, is_changed: bool) -> String:
 
 ## Picks a value for the building, or "" for what the map says, and saves it.
 func change(field: String, value: String) -> void:
+	var wanted := { field: null if value.is_empty() else value }
+	# A walkway needs a door that stays where it is.
+	if building >= 0 and field == "walkway" and not value in ["", "none"] and not town.world.saved_details(building).has("door"):
+		var door := town.world.front_door(building)
+		if door.is_finite():
+			wanted.door = town.world._lon_lat_of(door)
+	await _save(wanted)
+
+
+## Puts the front door at the nearest wall, if the player stands close to it.
+func put_door() -> void:
+	if building < 0 or town.player == null:
+		return
+	var here := Vector2(town.player.global_position.x, town.player.global_position.z)
+	var on_wall := town.world.on_outline(building, here)
+	if on_wall.at.distance_to(here) > DOOR_REACH:
+		say.call("Go closer to the outside wall where the door should be.")
+		return
+	await _save({ "door": town.world._lon_lat_of(on_wall.at) })
+
+
+func _save(wanted: Dictionary) -> void:
 	if _busy or building < 0:
 		return
 	var id := building
@@ -119,11 +157,11 @@ func change(field: String, value: String) -> void:
 	_busy = true
 	say.call("Saving...")
 	refresh()
-	var answer := await _saver.save(where.world.place_of(id), field, value)
+	var answer := await _saver.save(where.world.place_of(id), wanted)
 	_busy = false
 	if answer.has("details"):
 		where.world.save_details(id, answer.details)
-		if BuildingDetails.FIELDS[field].shapes:
+		if wanted.keys().any(func(field: String) -> bool: return BuildingDetails.FIELDS[field].shapes):
 			say.call("Saved. You will see it once the map is built again." if where.world.awaits_rebuild(id) else "Saved.")
 		else:
 			say.call("Saved.")
