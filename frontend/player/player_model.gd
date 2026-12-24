@@ -74,8 +74,8 @@ const RAISED := {
 }
 ## The same while a magazine is changed, which has to be seen, and then while the left arm
 ## reaches over the gun, which would fill the screen as high as that.
-const RAISED_RELOADING := {"gun": Vector3(-0.03, 0.20, -0.20), "rifle": Vector3(0.0, 0.18, -0.16)}
-const RAISED_RACKING := Vector3(0.04, 0.07, -0.18)
+const RAISED_RELOADING := {"gun": Vector3(-0.03, 0.17, -0.07), "rifle": Vector3(0.0, 0.17, -0.07)}
+const RAISED_RACKING := Vector3(0.05, 0.08, -0.03)
 ## How much narrower the streak of a swing is in first person.
 const TRAIL_SEEN_CLOSE := 0.4
 const ARM_BONES := ["upper_arm_R", "forearm_R", "hand_R", "upper_arm_L", "forearm_L", "hand_L"]
@@ -363,7 +363,6 @@ func _process(delta: float) -> void:
 	raised = raised.lerp(RAISED_RELOADING[_reload_grip].lerp(RAISED_RACKING, _racking), _reload_shown)
 	_joints.raised_right = raised
 	_joints.raised_left = raised * maxf(with_left, _reload_shown)
-	_joints.tucked = _grips.melee
 	# A gun carried at the chest drifts about slowly, out of step with the legs.
 	_joints.drift = running * (1.0 - _aim) * float(_grip in ["gun", "rifle"])
 	_show_stagger(delta)

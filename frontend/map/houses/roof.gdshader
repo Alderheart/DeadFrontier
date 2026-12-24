@@ -21,9 +21,15 @@ uniform float active_building = -1.0;
 uniform float level = 0.0;
 uniform float level_open = 1.0;
 uniform float reveal = 0.0;
+// The building someone in first person is in. The eaves over one part of a house can reach
+// into the next room and hang below its ceiling, and must not be seen from there.
+uniform float indoors = -1.0;
+uniform float floor_height;
+uniform float wall_height;
 // Seen from almost straight above, slopes look alike. So how much more or less sun
 // each one gets than level ground does is made larger by this, wherever the sun is.
 uniform float contrast = 0.8;
+varying float below_ceiling;
 varying flat float fading;
 varying flat float above;
 varying flat float kind;
@@ -38,6 +44,7 @@ float hash(vec2 p) {
 void vertex() {
 	kind = floor(COLOR.a * 10.0 + 0.5);
 	building = mod(floor(UV.y + 0.5), 101.0);
+	below_ceiling = abs(UV.y - indoors) < 0.5 ? (UV.x - 1.0) * floor_height + wall_height - (MODEL_MATRIX * vec4(VERTEX, 1.0)).y : -1.0;
 	bool here = abs(UV.y - active_building) < 0.5;
 	fading = here && abs(UV.x - level) < 0.5 ? 1.0 : 0.0;
 	above = here && UV.x > level + 0.5 ? 1.0 : 0.0;
@@ -47,6 +54,9 @@ void vertex() {
 }
 
 void fragment() {
+	if (below_ceiling > 0.0) {
+		discard;
+	}
 	if (fading > 0.5 || above > 0.5) {
 		// Dithered like the walls, so it stays opaque.
 		ivec2 p = ivec2(FRAGCOORD.xy) % 4;

@@ -93,6 +93,8 @@ var _base := 0.0
 var _uv := Vector2.ZERO
 var _roofs: MeshBuilder
 var _walls: MeshBuilder
+## What the walls below are made of, for gables and the low walls round flat roofs.
+var _finish := {}
 
 
 ## True for buildings with a sloping roof, and false for those with a flat one.
@@ -133,6 +135,8 @@ func _init(world: WorldMap, id: int) -> void:
 func draw(roofs: MeshBuilder, walls: MeshBuilder) -> void:
 	_roofs = roofs
 	_walls = walls
+	_finish = WallFinishes.outside_of(_world, _id)
+	_walls.color = _finish.color
 	for top: Dictionary in _world.tops_of(_id):
 		_base = top.level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT
 		# It goes with the floor above, which fades away when the player comes in.
@@ -708,7 +712,7 @@ func _add_gable_piece(one: Vector2, two: Vector2, foot: Vector2, peak: Vector2, 
 			var way := Vector3(facing.x, 0.0, facing.y)
 			if (corners[1] - corners[0]).cross(corners[2] - corners[0]).dot(way) > 0.0:
 				corners.reverse()
-			_walls.add_quad(corners[0], corners[1], corners[2], corners[3], way, _uv, Vector2.ZERO)
+			_walls.add_quad(corners[0], corners[1], corners[2], corners[3], way, _uv, Vector2(0.0, _finish.kind))
 
 
 ## A flat roof with a low wall round it.
@@ -730,4 +734,4 @@ func _draw_flat(top: Dictionary) -> void:
 		var a := outline[i - 1]
 		var b := outline[i]
 		if a.distance_to(b) > 0.001:
-			_walls.add_block([a + one, b + two, b - two, a - one], _base - 0.1, _base + PARAPET, _uv, Vector2.ZERO, true, true)
+			_walls.add_block([a + one, b + two, b - two, a - one], _base - 0.1, _base + PARAPET, _uv, Vector2(0.0, _finish.kind), true, true)

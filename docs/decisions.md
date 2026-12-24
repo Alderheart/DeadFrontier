@@ -4,11 +4,11 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
-## 2026-12-24: The map streams in by small steps, with a little more work in all
+## 2026-12-24: Trees are grown from their seed, with leaves on flat cards
 
-Mark saw large lag spikes when new map parts loaded. In the browser, one step could take over 200 ms, and the first drawing of a pool 400 ms. Threads would have been the other way, but the web build has none: turning them on needs special headers from the site and was not tried.
+From eye level, the old crowns of a few big facets looked like umbrellas. A fixed set of finished tree models would have been the cheapest to place, but Mark wanted each to vary by its seed. So every tree grows its own trunk and branches, and only the clumps of leaves are ready-made. Copying a clump is one call per array, which keeps a tree at about 0.3 ms on a desktop. Solid leafy shapes instead of cards would be cheaper to draw but look like lumps again.
 
-So everything is cut into steps of a few milliseconds. A chunk's navmesh is baked in four parts, which makes about a tenth more polygons, as one bake cannot be paused. All materials are drawn once at the start, which makes loading a little longer.
+Drawing the leaves into the shadow map cost as much as drawing the rest of the woods, because every pixel there has to look up whether it is a hole. Plain shapes cast the shadow instead, and leaves receive none.
 
 ## 2026-12-24: A swing in first person follows a path of its own
 
@@ -39,6 +39,12 @@ Finer textures sparkle more when the camera moves, so shaders blend the edges of
 Mark wants a bullet that strikes the head to do more damage. From above, all shots fly level at about the height of a woman's head. Testing that line against the head would have made every close shot at a woman a headshot, and none at a crawler. Counting only how near a shot is to the middle would have made nearly every shot up close a headshot, as aiming is assisted. So shots are meant for each zombie's chest, and stray up and down by the gun's accuracy as they do sideways.
 
 A gun with accuracy 10 therefore never hits the head from above. A miss over the head still counts as a body hit, or guns would have become weaker for a reason nobody can see.
+
+## 2026-12-24: The map streams in by small steps, with a little more work in all
+
+Mark saw large lag spikes when new map parts loaded. In the browser, one step could take over 200 ms, and the first drawing of a pool 400 ms. Threads would have been the other way, but the web build has none: turning them on needs special headers from the site and was not tried.
+
+So everything is cut into steps of a few milliseconds. A chunk's navmesh is baked in four parts, which makes about a tenth more polygons, as one bake cannot be paused. All materials are drawn once at the start, which makes loading a little longer.
 
 ## 2026-12-24: Garages are never made-up buildings
 
