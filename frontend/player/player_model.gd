@@ -130,6 +130,7 @@ var first_person := false:
 		first_person = value
 		_joints.eyes = Player.EYE_HEIGHT / scale.y if value else 0.0
 		_trail.breadth = TRAIL_SEEN_CLOSE if value else 1.0
+		_glow_through(not value)
 ## How far up the player looks then, in radians.
 var pitch := 0.0
 var _aim := 0.0
@@ -568,6 +569,18 @@ func _dress() -> void:
 				var cloth: StandardMaterial3D = mesh.get_surface_override_material(0)
 				cloth.albedo_color = worn.get("tint", Color.WHITE)
 	_mesh("Boots").visible = _outfit.has("pants")
+
+
+## Whether the body shows in blue through what is in front of it, so that the player finds
+## it again from above. Through their own eyes, a zombie or a dashboard before the arms
+## would turn them blue.
+func _glow_through(on: bool) -> void:
+	for mesh: Node in $Model/Skeleton3D.get_children():
+		if not mesh is MeshInstance3D:
+			continue
+		if mesh.get_surface_override_material(0) == null:
+			mesh.set_surface_override_material(0, mesh.get_active_material(0).duplicate())
+		mesh.get_surface_override_material(0).stencil_mode = BaseMaterial3D.STENCIL_MODE_XRAY if on else BaseMaterial3D.STENCIL_MODE_DISABLED
 
 
 func _mesh(part: String) -> MeshInstance3D:

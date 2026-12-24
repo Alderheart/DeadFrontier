@@ -38,10 +38,12 @@ const DOOR := Color("626a72")
 const RIM := Color("2c3035")
 
 var _wheel := Node3D.new()
+var _arms: SeatedArms
 var _tool := SurfaceTool.new()
 
 
-func _init(kind: String) -> void:
+## `driver` is the model of whoever drives, whose arms are shown.
+func _init(kind: String, driver: PlayerModel) -> void:
 	name = "Cockpit"
 	var foot: Array = CABINS[kind][0]
 	var eyes := eyes_of(kind)
@@ -81,6 +83,9 @@ func _init(kind: String) -> void:
 	_block(Vector3(-0.02, -WHEEL_RADIUS, -0.012), Vector3(0.02, 0.0, 0.008), RIM.lightened(0.06), 0.0)
 	_block(Vector3(-0.06, -0.05, -0.02), Vector3(0.06, 0.05, 0.024), DASH, 0.015)
 	_wheel.add_child(_finish())
+	_arms = SeatedArms.new(driver, eyes)
+	add_child(_arms)
+	steer(0.0)
 
 
 ## Where the driver's eyes are, from the middle of the car.
@@ -93,7 +98,9 @@ static func eyes_of(kind: String) -> Vector3:
 ## Turns the steering wheel with the front wheels, which point this far to the left, in
 ## radians.
 func steer(wheels: float) -> void:
-	_wheel.basis = Basis(Vector3.RIGHT, -WHEEL_LEAN) * Basis(Vector3.BACK, wheels * WHEEL_TURNS)
+	var leans := Basis(Vector3.RIGHT, -WHEEL_LEAN)
+	_wheel.basis = leans * Basis(Vector3.BACK, wheels * WHEEL_TURNS)
+	_arms.hold(Transform3D(leans, _wheel.position), wheels * WHEEL_TURNS, WHEEL_RADIUS)
 
 
 ## A block whose top is narrower than its foot by `slant` on every side.
