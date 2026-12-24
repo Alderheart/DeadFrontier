@@ -34,7 +34,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - The player has walking, running and dying animations, and holds its arms to suit what is in hand: a gun in both hands, a one-handed melee weapon, or nothing.
 - **Reloading is animated:** one general reload for pistols with a magazine, and one for rifles with a magazine in the middle of the weapon.
 - A gun must not bob quickly or in an obvious loop while running.
-- Trees vary in kind, height and size, and are put together from parts that can be mixed and matched.
+- **Trees have branches and real foliage**, never one shape for a whole crown. They stay simple models that are quick to draw, and look decent from eye level.
+- Trees vary in kind, height and size, and each grows its own way from its seed.
 - **Small tufts of grass, bushes and a few flowers grow on open ground.** Flowers stay sparing.
 - The grass has many different ground tiles, so that lawns do not all look alike.
 - **The sun moves with the time of day, and every shadow turns with it.** Around sunrise and sunset the whole picture gets a soft orange filter. There is only daytime for now; Mark wants to do night later.
@@ -188,6 +189,7 @@ Mark tuned these by eye. Do not change them as a side effect.
 
 Made while building, and mentioned to Mark, who has not ruled on them:
 
+- Buildings are siding, brick, stucco or concrete blocks outside, by their kind and place, and one color of paint with baseboards inside. Kitchens and foyers have tiles or boards, bathrooms small tiles, and bedrooms carpet or boards.
 - In first person a button fires, instead of a stick that aims. Look speed goes from 40% to 250%, for thumbs and the mouse alike, and each device remembers it. Shots go up and down with the crosshair, and with thumbs they snap to a zombie 3.5 degrees beside it. The player can turn all through a swing there, because a view that locks up feels broken. Haze hides everything past 62 m, where the built streets end.
 - Changes on the admin site count once they are saved, and for each player from their next run. Only Mark can sign in.
 - Zombies that hear a shot walk to where it was fired, and chase only once they see the player. Sound goes through walls.
@@ -204,6 +206,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Backyards get a back door in the house, and patios often a table and chairs. Fences are boards, white pickets or chain link, neighbors share the one between them, and each has a gate that stands open, so nobody is shut in.
 - About half the pools have gone green. Pools stop people but not bullets, like water. Nobody can swim, and gardens cannot be harvested.
 - Bushes, tufts and flowers are only for show: people, bullets and zombies' sight pass through them. Bushes are likelier beside houses, never before a door.
+- Leaves of trees hang above head height, so that they do not hide zombies. Bullets and zombies' sight pass through them.
 - Trees stop bullets. Fences stop people but not bullets.
 - Cars stop people and bullets, but shots pass over a hood or a truck's bed, and zombies see over them. They stand only on streets and in garages, never on a crosswalk, and cannot be driven, searched or blown up.
 - Ammo is unlimited for now; reloading only costs time. Mark's [weapon plan](weapons.md) replaces this with ammo that has weight and cost. An empty hotbar slot cannot fire.

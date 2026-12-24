@@ -174,6 +174,8 @@ func _ready() -> void:
 			_drop_link()
 	if link and link.begins_at.is_finite():
 		await _begin_at(link.begins_at)
+	await get_tree().physics_frame # until the walls around the player can be felt
+	first_person.face_open()
 	player.set_physics_process(true)
 	player.died.connect(_on_player_died)
 	hud.restart_pressed.connect(restart)

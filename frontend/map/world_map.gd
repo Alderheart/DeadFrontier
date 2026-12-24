@@ -187,9 +187,8 @@ var _chunk_mapped_trees := {}
 var _chunk_street_tree_places := {}
 ## Tile -> { "grid", "values" }: percent tree canopy (see the backend's canopy.js).
 var _canopy := {}
-## Chunk -> [trunks, crowns] MeshBuilders, made ahead in idle frames and taken
-## when the chunk is built (see take_tree_meshes).
-var _tree_meshes := {}
+## Chunk -> its Grove, grown ahead in idle frames and taken when it is built.
+var _groves := {}
 ## Chunk -> its PlantBed, grown ahead in idle frames and taken when it is built.
 var _plant_beds := {}
 ## Chunk -> door clues: { "point": Vector2, "entrance": bool }.
@@ -1026,22 +1025,28 @@ func plan_houses(ids: PackedInt32Array, until: int) -> bool:
 	return true
 
 
-## Builds a chunk's tree meshes ahead of time, so building the chunk later is
-## quick. True if it did any work.
-func prepare_tree_meshes(chunk: Vector2i) -> bool:
-	if _tree_meshes.has(chunk) or not _tree_cache.has(chunk):
+## Grows a chunk's tree meshes ahead of time, until a time in microseconds, so building
+## the chunk later is quick. True if it did any work.
+func prepare_tree_meshes(chunk: Vector2i, until: int) -> bool:
+	if not _tree_cache.has(chunk):
 		return false
-	_tree_meshes[chunk] = _build_tree_meshes(chunk)
+	if not _groves.has(chunk):
+		_groves[chunk] = Grove.new(trees_in(chunk))
+	var grove: Grove = _groves[chunk]
+	if grove.done:
+		return false
+	grove.work(until)
 	return true
 
 
-## A chunk's [trunks, crowns] meshes, made now unless made ahead.
-func take_tree_meshes(chunk: Vector2i) -> Array:
-	if _tree_meshes.has(chunk):
-		var made: Array = _tree_meshes[chunk]
-		_tree_meshes.erase(chunk)
-		return made
-	return _build_tree_meshes(chunk)
+## A chunk's tree meshes, grown now unless that was done ahead.
+func take_tree_meshes(chunk: Vector2i) -> Grove:
+	var grove: Grove = _groves.get(chunk)
+	_groves.erase(chunk)
+	if grove == null:
+		grove = Grove.new(trees_in(chunk))
+	grove.finish()
+	return grove
 
 
 ## Grows a chunk's low plants ahead of time, until a time in microseconds. True
@@ -1067,7 +1072,7 @@ func take_plants(chunk: Vector2i) -> PlantBed:
 
 ## Forgets trees and plants made ahead for chunks the player has left far behind.
 func drop_greenery_beyond(here: Array[Vector2i], reach: int) -> void:
-	for made: Dictionary in [_tree_meshes, _plant_beds]:
+	for made: Dictionary in [_groves, _plant_beds]:
 		for chunk: Vector2i in made.keys():
 			if steps_to_nearest(chunk, here) > reach:
 				made.erase(chunk)
@@ -1080,14 +1085,6 @@ static func steps_to_nearest(chunk: Vector2i, others: Array[Vector2i]) -> int:
 		var away := (chunk - other).abs()
 		fewest = mini(fewest, maxi(away.x, away.y))
 	return fewest
-
-
-func _build_tree_meshes(chunk: Vector2i) -> Array:
-	var trunks := MeshBuilder.new()
-	var crowns := MeshBuilder.new()
-	for tree: Dictionary in trees_in(chunk):
-		TreeKit.build(tree, trunks, crowns)
-	return [trunks, crowns]
 
 
 func fences_near(rect: Rect2) -> Array:
