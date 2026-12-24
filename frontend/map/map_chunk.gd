@@ -117,7 +117,7 @@ func _wall_jobs(world: WorldMap, id: int) -> Array[Callable]:
 	for level in range(1, world.floors_seen(id)):
 		if not world.has_rooms_on(id, level):
 			jobs.append(_add_shell.bind(world, id, level))
-	jobs.append(_add_roof.bind(world, id)) # with its gables
+	jobs.append(_add_roof.bind(world, id)) # with its gables, steeple and porch
 	return jobs
 
 
@@ -181,11 +181,12 @@ static func wall_pieces(wall: Dictionary) -> Array[Dictionary]:
 		var along_at := clampf((wanted - a).dot(along), width / 2.0 + 0.1, length - width / 2.0 - 0.1)
 		var middle := a + along * along_at
 		var gap := along * width / 2.0
+		var door_top: float = wall.get("door_top", DOOR_TOP)
 		pieces.append({ "a": start, "b": middle - gap, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false, "first": true })
 		pieces.append({ "a": middle + gap, "b": end, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false, "last": true })
-		pieces.append({ "a": middle - gap, "b": middle + gap, "bottom": DOOR_TOP, "top": WALL_HEIGHT, "lintel": true })
+		pieces.append({ "a": middle - gap, "b": middle + gap, "bottom": door_top, "top": WALL_HEIGHT, "lintel": true })
 		if wall.get("closed", false):
-			pieces.append({ "a": middle - gap, "b": middle + gap, "bottom": 0.0, "top": DOOR_TOP, "lintel": false, "shut": true })
+			pieces.append({ "a": middle - gap, "b": middle + gap, "bottom": 0.0, "top": door_top, "lintel": false, "shut": true })
 	else:
 		pieces.append({ "a": start, "b": end, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false, "first": true, "last": true })
 	return pieces
@@ -230,6 +231,8 @@ func _add_building(world: WorldMap, id: int) -> void:
 	if _wall_body == null:
 		_wall_body = _add_body("Walls", WALL_LAYER)
 	# Big buildings take a while, so their walls are jobs of their own.
+	if world.porch_of(id):
+		_block_porch(world.porch_of(id))
 	for level in plan.levels.size() if plan else 0:
 		_jobs.push_front(_add_furniture.bind(world, id, level))
 	for job in _wall_jobs(world, id):
@@ -251,6 +254,16 @@ func _add_building(world: WorldMap, id: int) -> void:
 		_rail_body = _add_body("Rails", WATER_LAYER)
 	for flight in plan.stairs:
 		_add_stairs(plan, flight, id, RoomFloors.color_of(RoomFloors.Kind.BOARDS, place_seed))
+
+
+## Its columns stop bullets, and its railings only people.
+func _block_porch(porch: Porch) -> void:
+	for column in porch.columns:
+		_add_blocker(_wall_body, column - porch.along * Porch.COLUMN, column + porch.along * Porch.COLUMN, 0.0, porch.height + Porch.COLUMNS_HIGH, Porch.COLUMN * 2.0)
+	if not porch.rails.is_empty() and _rail_body == null:
+		_rail_body = _add_body("Rails", WATER_LAYER)
+	for rail in porch.rails:
+		_add_blocker(_rail_body, rail[0], rail[1], 0.0, porch.height + Porch.RAIL_HIGH, 0.15)
 
 
 ## Adds some of a floor's walls, starting with the one numbered `from`, and
@@ -297,7 +310,12 @@ func _add_windows(world: WorldMap, id: int, level: int) -> void:
 
 
 func _add_roof(world: WorldMap, id: int) -> void:
-	RoofMaker.new(world, id).draw(_roofs, _walls)
+	var roof := RoofMaker.new(world, id)
+	roof.draw(_roofs, _walls)
+	var outside := WallFinishes.outside_of(world, id)
+	Steeple.draw(world, id, _walls, roof, outside)
+	if world.porch_of(id):
+		world.porch_of(id).draw(_walls, _roofs, roof, outside)
 
 
 ## What the player sees over them in first person: one ceiling for each floor they can
@@ -374,6 +392,7 @@ func _add_body(body_name: String, layer: int) -> StaticBody3D:
 func _add_wall(wall: Dictionary, id: int, level: int, windows: Array = []) -> void:
 	var base := level * HousePlan.FLOOR_HEIGHT
 	var foot := _wall_foot(level)
+	var door_top: float = base + wall.get("door_top", DOOR_TOP)
 	if level > 0 and not wall.has("miters"):
 		# An inner one would show as a beam below the ceiling of the room under it.
 		foot = (level - 1) * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT - 0.005
@@ -394,14 +413,20 @@ func _add_wall(wall: Dictionary, id: int, level: int, windows: Array = []) -> vo
 		if not holes.is_empty():
 			var ends := Vector2(foot, foot)
 			if first != last:
-				ends[0 if last else 1] = base + DOOR_TOP
+				ends[0 if last else 1] = door_top
 			_walls.add_pierced(corners, bottom, top, holes, ends, Vector2(level, id), Vector2.ZERO)
+			for hole: Dictionary in holes:
+				Windows.fill_corners(_walls, hole, Vector2(level, id))
+				for corner in Windows.corners_of(hole):
+					var shape := CollisionShape3D.new()
+					shape.shape = corner
+					_wall_body.add_child(shape)
 			_block_around(holes, p, q, bottom, top)
 			continue
 		if piece.lintel:
 			_walls.add_block(corners, bottom, top, Vector2(level, id), Vector2.ZERO, true, true)
 		elif first != last:
-			_walls.add_door_side(corners, bottom, base + DOOR_TOP, top, Vector2(level, id), Vector2.ZERO, last, wall.has("miters"))
+			_walls.add_door_side(corners, bottom, door_top, top, Vector2(level, id), Vector2.ZERO, last, wall.has("miters"))
 		else:
 			_walls.add_block(corners, bottom, top, Vector2(level, id), Vector2.ZERO, wall.has("miters"), wall.has("miters"))
 		if not piece.lintel:
@@ -422,7 +447,7 @@ func _block_around(holes: Array, p: Vector2, q: Vector2, bottom: float, top: flo
 			_add_blocker(_wall_body, hole.a, hole.b, low, hole.bottom, WALL_THICKNESS)
 		if hole.top < high:
 			_add_blocker(_wall_body, hole.a, hole.b, hole.top, high, WALL_THICKNESS)
-		if hole.look == "blinds":
+		if hole.opaque:
 			if _blinds_body == null:
 				_blinds_body = _add_body("Blinds", BLINDS_LAYER)
 			_add_blocker(_blinds_body, hole.a, hole.b, hole.bottom, hole.top, PANE_THICKNESS)
@@ -516,7 +541,7 @@ func _add_roads(world: WorldMap, materials: Dictionary) -> void:
 	var roads := MeshBuilder.new()
 	var paths := MeshBuilder.new()
 	for road: Dictionary in world.roads_in(chunk):
-		if road.made == "driveway" or road.made == "walkway":
+		if road.made in ["driveway", "walkway", "porch"]:
 			continue # drawn below, as its shape is more than a strip
 		if road.slabs:
 			continue # drawn by _add_sidewalks()
@@ -861,6 +886,9 @@ func _bake_part(world: WorldMap, part: Vector2i) -> void:
 	for object: Dictionary in world.objects_near(near):
 		for outline in StreetObjects.outlines(object):
 			source.add_obstruction_outline(outline)
+	for porch in world.porches_near(near):
+		for obstacle in porch.obstacles():
+			source.add_obstruction_outline(obstacle)
 	for car: Dictionary in world.cars_near(near):
 		source.add_obstruction_outline(car.outline)
 	for tree: Dictionary in world.trees_near(near):

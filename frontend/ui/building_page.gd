@@ -96,11 +96,16 @@ func refresh() -> void:
 	if not facts.name.is_empty():
 		lines.append(facts.name)
 	_title.text = "\n".join(lines)
-	var now := { "type": BuildingDetails.type_of(world, building), "material": BuildingDetails.material_of(world, building), "walkway": "none" }
+	var now := { "type": BuildingDetails.type_of(world, building), "material": BuildingDetails.material_of(world, building), "walkway": "none",
+			"steps": "none", "columns": "none", "steeple": "none", "windows": "none" if world.windows_on(building, 0).is_empty() else "plain" }
 	_words.material.text = "Outside walls\n" + _source(facts.facade, saved.has("material"))
 	_words.type.text = "Type\n" + _source(facts.map_says, saved.has("type"))
 	_words.door.text = "Front door\n" + ("Put here by you." if saved.has("door") else "The game picked the wall.") + " Stand at a wall, inside or outside, to move the door there."
 	_words.walkway.text = "Walkway from the street to the front door"
+	_words.steps.text = "Steps to the front door"
+	_words.columns.text = "Columns before the front door"
+	_words.steeple.text = "Steeple"
+	_words.windows.text = "Windows"
 	door_button.disabled = _busy
 	back_buttons.door.visible = saved.has("door")
 	back_buttons.door.disabled = _busy
@@ -129,8 +134,8 @@ static func _source(mapped: String, is_changed: bool) -> String:
 ## Picks a value for the building, or "" for what the map says, and saves it.
 func change(field: String, value: String) -> void:
 	var wanted := { field: null if value.is_empty() else value }
-	# A walkway needs a door that stays where it is.
-	if building >= 0 and field == "walkway" and not value in ["", "none"] and not town.world.saved_details(building).has("door"):
+	# What leads to the front door needs one that stays where it is.
+	if building >= 0 and field in ["walkway", "steps", "columns"] and not value in ["", "none"] and not town.world.saved_details(building).has("door"):
 		var door := town.world.front_door(building)
 		if door.is_finite():
 			wanted.door = town.world._lon_lat_of(door)

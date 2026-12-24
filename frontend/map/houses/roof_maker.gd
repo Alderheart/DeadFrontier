@@ -170,6 +170,60 @@ func draw(roofs: MeshBuilder, walls: MeshBuilder) -> void:
 					_add_slope(lid, Vector2.ZERO, 0.01, Vector2.DOWN, func(_a: Vector2, _b: Vector2) -> bool: return eaves)
 
 
+# --- For what is built onto it ---
+
+## Its color and cover, as its vertices carry them. Shingles for one that is flat.
+func look() -> Color:
+	return Color(COLORS[Cover.SHINGLES][0], Cover.SHINGLES / 10.0) if cover == Cover.GRAVEL else Color(_color, cover / 10.0)
+
+
+## How high the walls under the highest roof are.
+func walls_top() -> float:
+	return (_world.floors_seen(_id) - 1) * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT
+
+
+## How many meters it climbs for each meter in.
+func steepness() -> float:
+	return _steepness(blocks[0]) if not blocks.is_empty() and not blocks[0].lean else 1.0
+
+
+## The gable over a spot on a wall: { "middle": the spot right under its tip, "half": half
+## its width, "rise" }, or nothing where there are eaves.
+func gable_over(spot: Vector2, out: Vector2) -> Dictionary:
+	var here := _frame * spot
+	var way := _frame.basis_xform(out)
+	for block in blocks:
+		var axis: int = block.along
+		var end := int(way[axis] > 0.0)
+		var rect: Rect2 = block.rect
+		var tip := rect.get_center()
+		tip[axis] = (rect.end if end else rect.position)[axis]
+		if block.lean or absf(way[axis]) < 0.9 or block.ends[end] != End.GABLE or absf(tip[axis] - here[axis]) > 1.5 \
+				or absf(tip[1 - axis] - here[1 - axis]) > rect.size[1 - axis] / 2.0:
+			continue
+		return { "middle": _to_world * tip, "half": (rect.size[1 - axis] + MapChunk.WALL_THICKNESS) / 2.0, "rise": block.rise }
+	return {}
+
+
+## Where a steeple stands: { "at", "height", "sink": how far its foot goes down into the
+## roof }. That is on the ridge, `back` behind the front wall, or on a flat roof.
+func ridge_near(spot: Vector2, out: Vector2, back: float) -> Dictionary:
+	if blocks.is_empty():
+		return { "at": spot - out * back, "height": walls_top(), "sink": 0.1 }
+	var block := blocks[0]
+	for other in blocks:
+		if other.level > block.level:
+			block = other
+	var axis: int = block.along
+	var here := _frame * (spot - out * back)
+	var rect: Rect2 = block.rect
+	var at := rect.get_center()
+	at[axis] = clampf(here[axis], minf(rect.position[axis] + back, at[axis]), maxf(rect.end[axis] - back, at[axis]))
+	var height: float = block.level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT
+	# Down to where the slopes are at its sides, however it is turned.
+	return { "at": _to_world * at, "height": height + block.rise, "sink": minf(back * 1.2 * _steepness(block), block.rise) }
+
+
 # --- From the outline to blocks ---
 
 func _cut_blocks(top: Dictionary, highest: bool) -> void:
