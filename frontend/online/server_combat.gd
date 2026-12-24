@@ -239,7 +239,7 @@ func _hit(guest: GameServer.Guest, sent: Dictionary, reach: float, mask := WALL_
 	if space.intersect_ray(PhysicsRayQueryParameters3D.create(from, Vector3(at.x, maxf(at.y, zombie.global_position.y + Player.MUZZLE_HEIGHT), at.z), mask)).is_empty():
 		return zombie
 	# Or straight from the eyes, as a shot up or down through a window goes.
-	var eyes := guest.body.global_position + Vector3.UP * Player.EYE_HEIGHT
+	var eyes := guest.body.global_position + Vector3.UP * Player.eyes_over(guest.pose.lift, guest.pose.lowered)
 	return zombie if space.intersect_ray(PhysicsRayQueryParameters3D.create(eyes, at, mask)).is_empty() else null
 
 

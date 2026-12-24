@@ -15,8 +15,8 @@ class_name Wire
 ## [{ "zombie", "at" }] }, by the car the player drives. START comes before the first
 ## MOVED of each connection: { "condition", "carries", "hand" }, how the player is, for a
 ## server that does not know. ACT: see ServerPlayer.act(). GIVE: { "id" }, an item from the
-## admin menu.
-enum FromPhone { HELLO, MOVED, LOOK, SHOT, BLOW, CLEAR, CAR, RAN_OVER, START, ACT, GIVE }
+## admin menu. TIME: { "hour" }, which is the admin menu's too.
+enum FromPhone { HELLO, MOVED, LOOK, SHOT, BLOW, CLEAR, CAR, RAN_OVER, START, ACT, GIVE, TIME }
 ## From the server. WELCOME: { "id", "risen", "friends", "at" }: where bodies that got up had been
 ## lying, whether anyone else is there, and where the player is to begin, if the server has a
 ## place for them. OTHERS: the time and everyone else's Pose.
@@ -32,7 +32,8 @@ enum FromPhone { HELLO, MOVED, LOOK, SHOT, BLOW, CLEAR, CAR, RAN_OVER, START, AC
 ## VehicleState.tell(), with the driver by their number.
 ## CONDITION: { "health", "energy", "thirst", "hunger", "tired" }, now and then. CARRIED:
 ## { "version", "carries", "reload" }, what the player really has. GIVEN: { "id", "place" }.
-enum FromServer { WELCOME, OTHERS, LOOKS, LEFT, PUT_BACK, ZOMBIE, ZOMBIES, GONE, DIED, RISEN, HURT, STAGGERED, SHOTS, BLOWS, WATCH, OVER, CAR, CONDITION, CARRIED, GIVEN }
+## TIME: { "hour" }, when someone changed it. WELCOME has the hour as well.
+enum FromServer { WELCOME, OTHERS, LOOKS, LEFT, PUT_BACK, ZOMBIE, ZOMBIES, GONE, DIED, RISEN, HURT, STAGGERED, SHOTS, BLOWS, WATCH, OVER, CAR, CONDITION, CARRIED, GIVEN, TIME }
 
 ## Times a second that phones and server tell each other who is where.
 const RATE := 20.0
@@ -44,7 +45,7 @@ const CLOSE_NONSENSE := 4004
 ## Longer messages are not read.
 const MAX_BYTES := 16384
 const BUILD_FILE := "res://online/build.txt"
-const POSE_BYTES := 17
+const POSE_BYTES := 19
 const ZOMBIE_BYTES := 17
 
 
@@ -61,6 +62,9 @@ class Pose:
 	var swing := -1.0
 	## As PlayerModel.reload_at().
 	var reload := -1.0
+	## As PlayerModel.stand_at(). `at` stays on the ground.
+	var lift := 0.0
+	var lowered := 0.0
 
 	func has(flag: int) -> bool:
 		return flags & flag != 0
@@ -124,6 +128,8 @@ static func put_pose(out: StreamPeerBuffer, pose: Pose) -> void:
 	out.put_u8(pose.flags)
 	_put_part(out, pose.swing / 3.0)
 	_put_part(out, pose.reload)
+	_put_part(out, pose.lift / Player.JUMP_HEIGHT)
+	_put_part(out, pose.lowered)
 
 
 static func get_pose(from: StreamPeerBuffer) -> Pose:
@@ -133,6 +139,8 @@ static func get_pose(from: StreamPeerBuffer) -> Pose:
 	pose.flags = from.get_u8()
 	pose.swing = _get_part(from, 3.0)
 	pose.reload = _get_part(from)
+	pose.lift = maxf(_get_part(from, Player.JUMP_HEIGHT), 0.0)
+	pose.lowered = maxf(_get_part(from), 0.0)
 	return pose
 
 

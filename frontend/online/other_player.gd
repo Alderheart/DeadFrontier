@@ -120,6 +120,7 @@ func show_at(time: float) -> void:
 	model.tracking = after.has(Wire.Pose.TRACKING)
 	model.swing_at(_between(before.swing, after.swing))
 	model.reload_at(_between(before.reload, after.reload))
+	model.stand_at(lerpf(before.lift, after.lift, _track.along), lerpf(before.lowered, after.lowered, _track.along))
 	if _track.current().has(Wire.Pose.DEAD):
 		_dead = true
 		model.die(0.0, 0.0)

@@ -28,6 +28,8 @@ const CLOCK_DRIFT := 0.02
 
 ## Tells the player something, for some seconds.
 signal said(text: String, seconds: float)
+## What time of day it is in the game.
+signal time_told(hour: float)
 ## The first others have come, the last have gone, or someone watched has left.
 signal others_changed
 ## Someone joined or left the game, while the player was in it.
@@ -245,6 +247,8 @@ func _tell() -> void:
 	pose.turn = player.global_rotation.y
 	pose.swing = player.swing_point()
 	pose.reload = player.reload_point()
+	pose.lift = player.lift
+	pose.lowered = player.lowered
 	if player.model.aiming:
 		pose.flags |= Wire.Pose.AIMING
 	if player.model.tracking:
@@ -304,6 +308,11 @@ func ran_over(zombies: Array[Zombie], middle: Vector3, velocity: Vector3) -> voi
 
 
 ## The admin menu's.
+func set_hour(hour: float) -> void:
+	_say(Wire.FromPhone.TIME, { "hour": hour })
+
+
+## The admin menu's.
 func clear_zombies() -> void:
 	_say(Wire.FromPhone.CLEAR, {})
 
@@ -354,6 +363,8 @@ func _hear_of(kind: int, told: Dictionary) -> void:
 			_other_builds = 0
 			_tries = 0
 			_gone_for = 0.0
+			if told.has("hour"):
+				time_told.emit(told.hour)
 			for known: int in _zombies.keys():
 				_remove_zombie(known) # the server tells of them anew
 			for at: Array in told.get("risen", []):
@@ -379,6 +390,8 @@ func _hear_of(kind: int, told: Dictionary) -> void:
 			if is_instance_valid(_zombies.get(id)):
 				_zombies[id].die(Wire.place(told.push), Wire.place(told.at))
 			_zombies.erase(id)
+		Wire.FromServer.TIME:
+			time_told.emit(told.hour)
 		Wire.FromServer.RISEN:
 			_remove_body(Wire.place(told.at))
 		Wire.FromServer.HURT:
