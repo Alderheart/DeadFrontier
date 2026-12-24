@@ -7,6 +7,8 @@ extends Control
 ## PlayerModel, Town and TouchControls each have a `first_person`, which is set here.
 
 signal changed
+## The browser took the mouse back in the middle of the game, as it does on Escape.
+signal mouse_lost
 
 ## Radians for each pixel the mouse moves, and for each unit a thumb does. The screen
 ## is about a thousand units wide.
@@ -67,6 +69,8 @@ var _sights := 0.0
 ## The radius of the circle it was drawn with, in units of the screen.
 var _circle := 0.0
 var _sky := Sky.new()
+## True if the game had the mouse when last looked.
+var _had_mouse := false
 
 
 func _init() -> void:
@@ -143,6 +147,11 @@ func _process(delta: float) -> void:
 	visible = _in_play()
 	if not visible or player.touch_mode:
 		_let_go()
+	var has_mouse := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	var lost := _had_mouse and not has_mouse
+	_had_mouse = has_mouse
+	if lost:
+		mouse_lost.emit()
 	if not Input.is_action_pressed("shoot"):
 		catching = false
 	player.trigger_free = not catching
@@ -191,6 +200,7 @@ func _in_play() -> bool:
 
 
 func _let_go() -> void:
+	_had_mouse = false
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -203,11 +213,17 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT] and event.pressed and _in_play() and not player.touch_mode \
-			and not TouchControls.just_touched(event) and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-		# Browsers only give the mouse away on a click, and Escape takes it back.
-		catching = true
-		player.trigger_free = false
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			and not TouchControls.just_touched(event):
+		catch_mouse()
+
+
+## Browsers only give the mouse away on a click, and Escape takes it back.
+func catch_mouse() -> void:
+	if not _in_play() or player.touch_mode or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		return
+	catching = true
+	player.trigger_free = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 ## Four ticks round a dot. They mark the circle that shots stay in.
