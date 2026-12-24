@@ -43,9 +43,17 @@ const BENCHES_APART := 40.0
 ## them, plus "luck". `ways` are the paths and driveways in the tile, each as
 ## [points, half width, bounds]. Whether there is room is for has_room(), once the tiles
 ## around are read too, but this already moves aside for what the tile itself holds.
-static func places(streets: Array[Dictionary], mapped: StreetObjects, ways: Array[Array], tile_rect: Rect2) -> Array[Dictionary]:
+static func places(streets: Array[Dictionary], mapped: StreetObjects, ways: Array[Array], tile_rect: Rect2, budget: FrameBudget = null) -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
+	# Cell -> numbers of the ways that reach into it. A city tile has thousands.
+	var way_grid := {}
+	for i in ways.size():
+		SidewalkMaker._file(way_grid, i, ways[i][2].position, ways[i][2].end)
+		if budget:
+			await budget.check()
 	for street in streets:
+		if budget:
+			await budget.check()
 		if not STREETS.has(street.kind) or not street.level.is_empty():
 			continue
 		for spot in PlaceSeed.along(street, BENCH_SPACING, "benches"):
@@ -57,8 +65,10 @@ static func places(streets: Array[Dictionary], mapped: StreetObjects, ways: Arra
 			var tries: Array[Array] = []
 			for step: float in [0.0, 4.0, -4.0, 8.0, -8.0]:
 				tries.append([kerb + spot.along * step, out])
-			_add(found, "Bench", tries, mapped, ways, rng)
+			_add(found, "Bench", tries, mapped, ways, way_grid, rng)
 	for junction in mapped.junctions():
+		if budget:
+			await budget.check()
 		if junction.streets < 3:
 			continue
 		var rng := PlaceSeed.rng(junction.key, "trash cans")
@@ -79,20 +89,21 @@ static func places(streets: Array[Dictionary], mapped: StreetObjects, ways: Arra
 				for step: float in [0.0, 1.5, 3.0]:
 					tries.append([spot + arm.along * step, out])
 		var second := rng.randf() < SECOND_CAN_CHANCE
-		if _add(found, "TrashCan", tries, mapped, ways, rng) and second:
+		if _add(found, "TrashCan", tries, mapped, ways, way_grid, rng) and second:
 			var at: Vector2 = found[-1].at
 			tries = tries.filter(func(spot: Array) -> bool: return spot[0].distance_to(at) > APART)
-			_add(found, "TrashCan", tries, mapped, ways, rng)
+			_add(found, "TrashCan", tries, mapped, ways, way_grid, rng)
 	# Tiles overlap at the edges. Each keeps its own.
 	return found.filter(func(place: Dictionary) -> bool: return tile_rect.has_point(place.at))
 
 
 ## Adds something at the first of the spots given, as [at, front], that is clear.
-static func _add(to: Array[Dictionary], kind: String, tries: Array[Array], mapped: StreetObjects, ways: Array[Array], rng: RandomNumberGenerator) -> bool:
+static func _add(to: Array[Dictionary], kind: String, tries: Array[Array], mapped: StreetObjects, ways: Array[Array], way_grid: Dictionary, rng: RandomNumberGenerator) -> bool:
 	var reach: float = StreetObjects.REACH[kind]
 	for spot in tries:
 		var at: Vector2 = spot[0]
-		if not mapped.is_off_roads(at, reach + 0.2) or not mapped.is_apart(at, reach + 0.3) or ways.any(func(way: Array) -> bool:
+		if not mapped.is_off_roads(at, reach + 0.2) or not mapped.is_apart(at, reach + 0.3) or Array(SidewalkMaker._near(way_grid, Rect2(at, Vector2.ZERO))).any(func(n: int) -> bool:
+				var way := ways[n]
 				return way[2].has_point(at) and WorldMap._distance_to_line(at, way[0]) < way[1] + reach):
 			continue
 		var object := StreetObjects.object_at(kind, at, spot[1])

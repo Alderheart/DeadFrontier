@@ -13,6 +13,9 @@ extends Node
 
 signal tile_loaded(at: Vector2i, bytes: PackedByteArray, ok: bool, extras: Dictionary)
 
+## Lists in a tile's extras that can have thousands of rows, and how many to read at once.
+const LISTS := ["buildings", "fences", "places", "street"]
+const ROWS_AT_ONCE := 100
 const TILEJSON := "https://tiles.openfreemap.org/planet"
 const CACHE := "user://map_tiles"
 const TIMEOUT := 12.0
@@ -78,7 +81,7 @@ func _load(at: Vector2i) -> void:
 			var parts := await _parts(at)
 			if not parts.is_empty():
 				reply = { "ok": true, "bytes": parts.tile }
-				extras = read_extras(parts)
+				extras = await read_extras(parts, FrameBudget.new(get_tree()))
 				break
 			await get_tree().create_timer(RETRY_WAIT).timeout
 	_busy.erase(at)
@@ -109,16 +112,67 @@ func _fetch_part(part: String, named: String, into: Dictionary) -> void:
 
 
 ## The extras among the parts of a tile, as WorldMap.add_tile() takes them.
-static func read_extras(parts: Dictionary) -> Dictionary:
+static func read_extras(parts: Dictionary, budget: FrameBudget = null) -> Dictionary:
 	var extras := {}
 	for part: String in parts:
 		if part != "tile":
-			var json: Variant = JSON.parse_string(parts[part].get_string_from_utf8())
+			var json: Variant = await read_json(parts[part].get_string_from_utf8(), budget)
 			if json is Dictionary:
 				extras[part] = json
 	var doors: Variant = extras.get("entrances", {}).get("points")
 	extras.entrances = doors.filter(func(point: Variant) -> bool: return point is Array and point.size() >= 2) if doors is Array else []
 	return extras
+
+
+## Reads JSON as JSON.parse_string() does, but the long lists in it a few rows at a time,
+## because all the buildings of a city at once would hold up the game.
+static func read_json(text: String, budget: FrameBudget = null) -> Variant:
+	var short := text
+	var lists := {}
+	for called: String in LISTS:
+		var opening := '"%s":[' % called
+		var from := short.find(opening)
+		if from < 0:
+			continue
+		from += opening.length()
+		var ends: Array[int] = [short.find('}],"', from), short.find("}]}", from)]
+		ends = ends.filter(func(at: int) -> bool: return at >= 0)
+		if short[from] != "{" or ends.is_empty():
+			continue
+		var to: int = ends.min() + 1
+		var rows: Variant = await _read_rows(short.substr(from, to - from), budget)
+		if rows == null:
+			return JSON.parse_string(text) # not laid out as expected
+		lists[called] = rows
+		short = short.left(from) + short.substr(to)
+	var json: Variant = JSON.parse_string(short)
+	if json is Dictionary:
+		json.merge(lists, true)
+	return json
+
+
+## The objects in a list, given without its brackets. Null when they cannot be read.
+static func _read_rows(text: String, budget: FrameBudget) -> Variant:
+	const GAP := "},{"
+	var rows := []
+	var pieces := text.split(GAP)
+	var parser := JSON.new()
+	var i := 0
+	while i < pieces.size():
+		# A name can hold what looks like a gap. Then this fails, and more is read at once.
+		var upto := i
+		var read := false
+		while not read:
+			if upto >= pieces.size():
+				return null
+			upto = mini(upto + ROWS_AT_ONCE, pieces.size())
+			var part := GAP.join(pieces.slice(i, upto))
+			read = parser.parse("[" + ("{" if i > 0 else "") + part + ("}" if upto < pieces.size() else "") + "]") == OK
+		rows.append_array(parser.data)
+		i = upto
+		if budget:
+			await budget.check()
+	return rows
 
 
 ## The address of the newest tiles, like ".../planet/20261214_190122_pt/{z}/{x}/{y}.pbf".
