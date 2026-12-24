@@ -34,13 +34,6 @@ func _init() -> void:
 	top_level = true
 	# It is moved every drawn frame, so physics must not smooth it again.
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	# The game stays in view behind the inventory and settings, which pause it. A
-	# shot just fired would hang in the air there.
-	process_mode = Node.PROCESS_MODE_ALWAYS
-
-
-func _ready() -> void:
-	set_process(false)
 
 
 static func thickness(power: float) -> float:
@@ -61,17 +54,20 @@ func fly(from: Vector3, to: Vector3, power: float) -> void:
 	scale = Vector3(thick, thick, 1.0)
 	_place()
 	show()
-	set_process(true)
+	# Not _process(): see "Trails move on a signal" in docs/decisions.md. This also
+	# comes while a menu pauses the game, which stays in view behind it.
+	if not get_tree().process_frame.is_connected(_move):
+		get_tree().process_frame.connect(_move)
 
 
-func _process(delta: float) -> void:
+func _move() -> void:
 	# The first frame shows it where it starts, however slow the device is.
 	if _drawn:
-		_flown += SPEED * delta
+		_flown += SPEED * get_process_delta_time()
 	_drawn = true
 	if _flown - LENGTH >= _from.distance_to(_to):
 		hide()
-		set_process(false)
+		get_tree().process_frame.disconnect(_move)
 	else:
 		_place()
 
