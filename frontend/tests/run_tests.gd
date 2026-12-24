@@ -19,7 +19,7 @@ func _run() -> void:
 			"test_day_clock", "test_daylight",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
-			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks"]:
+			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_sidewalk_slabs"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -947,6 +947,79 @@ func test_made_sidewalks() -> void:
 	check(world.on_sidewalk(on), "a spot on one is on a sidewalk")
 	world._add_building(WorldMap._rect_polygon(Rect2(on, Vector2.ZERO).grow(4.0)))
 	check(not world.on_sidewalk(on, 1.0), "and no longer once a building stands there")
+
+
+func test_sidewalk_slabs() -> void:
+	print("Sidewalk slabs lie side by side")
+	var wide := SidewalkMaker.WIDTH
+	var curve := PackedVector2Array()
+	for i in 10:
+		curve.append(Vector2(100, 0) + Vector2.from_angle(i * 0.17) * 30.0)
+	var lines: Array[PackedVector2Array] = [
+		PackedVector2Array([Vector2(0, 0), Vector2(40, 0), Vector2(40, 50)]), # a corner
+		PackedVector2Array([Vector2(0, 100), Vector2(40, 100), Vector2(10, 140)]), # a sharp one
+		curve,
+		PackedVector2Array([Vector2(50, 0), Vector2(40, 0)]), # from the kerb to the corner
+		PackedVector2Array([Vector2(20, 20), Vector2(20, 0)]), # ends on one
+		PackedVector2Array([Vector2(0, 40), Vector2(60, 20)]), # crosses one at a slant
+	]
+	var chains: Array[Dictionary] = []
+	for line in lines:
+		chains.append({ "line": line, "made": false })
+	var slabs := SidewalkSlabs.new()
+	await slabs.lay(chains)
+	check(overlap_of(slabs.pieces) < 0.1, "none lies on another (%.2f)" % overlap_of(slabs.pieces))
+	var bare := 0
+	for line in lines:
+		for i in range(1, line.size()):
+			for s in range(1, 40):
+				var spot := line[i - 1].lerp(line[i], s / 40.0)
+				bare += int(not slabs.pieces.any(func(piece: Dictionary) -> bool:
+					return Geometry2D.offset_polygon(piece.outline, 0.02).any(func(grown: PackedVector2Array) -> bool: return Geometry2D.is_point_in_polygon(spot, grown))))
+	check(bare == 0, "and there is no gap (%d spots)" % bare)
+	var askew := 0
+	var joints := 0
+	for piece in slabs.pieces.filter(func(found: Dictionary) -> bool: return found.outline.size() == 4 and found.tag < 2.0 and absf(found.uvs[0].x) == 1.0):
+		for i: int in [0, 2]:
+			var joint: Vector2 = piece.outline[i + 1] - piece.outline[i]
+			joints += 1
+			askew += int(absf(joint.length() - wide) > 0.01 or absf(joint.normalized().dot((piece.outline[2] - piece.outline[1]).normalized())) > 0.01)
+	check(joints > 10 and askew == 0, "joints run straight across (%d of %d do not)" % [askew, joints])
+	check(slabs.pieces.any(func(piece: Dictionary) -> bool: return piece.bounds.is_equal_approx(Rect2(40, 0, 0, 0).grow(wide / 2.0))), "a corner is one square slab")
+
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
+	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/zelienople_street_objects.json"))
+	var world := WorldMap.new(40.7945, -80.1365)
+	await world.add_tile(Vector2i(4544, 6155), tile, null, [], { "available": true, "street": rows })
+	world.fixed = true
+	var pieces: Array[Dictionary] = []
+	for chunk: Vector2i in world._chunk_slabs:
+		pieces.append_array(world.slabs_in(chunk))
+	check(pieces.size() > 200 and overlap_of(pieces) < 1.0, "nor in a real town (%.2f over %d pieces)" % [overlap_of(pieces), pieces.size()])
+	# Crosswalks at a corner lead straight onto the sidewalk of the other street.
+	var square := 0
+	var ends := 0
+	for join: Dictionary in made_sidewalks(world).filter(func(road: Dictionary) -> bool: return road.made == "join"):
+		ends += 1
+		square += int(join.points.size() == 2)
+	check(ends > 20 and square >= ends * 0.9, "ways from crosswalks are straight (%d of %d)" % [square, ends])
+
+
+## How much ground is covered more than once.
+func overlap_of(pieces: Array[Dictionary]) -> float:
+	var twice := 0.0
+	var grid := {}
+	for i in pieces.size():
+		var seen := {}
+		for k in SidewalkMaker._near(grid, pieces[i].bounds):
+			if seen.has(k) or not pieces[k].bounds.intersects(pieces[i].bounds):
+				continue
+			seen[k] = true
+			for part in Geometry2D.intersect_polygons(pieces[i].outline, pieces[k].outline):
+				twice += WorldMap._area(part)
+		SidewalkMaker._file(grid, i, pieces[i].bounds.position, pieces[i].bounds.end)
+	return twice
 
 
 func test_driveways() -> void:

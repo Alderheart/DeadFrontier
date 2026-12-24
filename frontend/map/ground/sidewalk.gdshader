@@ -8,7 +8,7 @@ render_mode cull_disabled;
 
 #include "res://map/ground/sunlit.gdshaderinc"
 
-uniform sampler2D slab_texture : source_color, filter_nearest, repeat_enable;
+uniform sampler2D slab_texture : source_color, filter_linear_mipmap, repeat_disable;
 uniform float texture_pixels = 64.0;
 uniform vec4 tint : source_color = vec4(1.3, 1.26, 1.16, 1.0);
 // Flat, because hash() makes a tiny difference between two pixels into another slab,
@@ -33,7 +33,13 @@ void fragment() {
 	if (fwidth(UV2.x) > width * 0.15) {
 		f.y = 0.5;
 	}
-	f = (floor(f * texture_pixels) + 0.5) / texture_pixels;
+	// The texture's pixels are about as big as the screen's and lie at any angle, so
+	// picking the nearest one shimmers as the camera moves. Their edges are blended
+	// over one pixel of the screen instead, and they fade out where they are smaller.
+	vec2 pixels = vec2(fwidth(UV.x) * 0.5, fwidth(UV2.x) / width) * texture_pixels;
+	vec2 at = f * texture_pixels;
+	vec2 edge = floor(at + 0.5);
+	f = (edge + clamp((at - edge) / max(pixels, 0.001), -0.5, 0.5)) / texture_pixels;
 	float h = hash(vec2(slab, path));
 	if (h > 0.5) {
 		f.x = 1.0 - f.x;
@@ -41,7 +47,7 @@ void fragment() {
 	if (fract(h * 7.0) > 0.5) {
 		f.y = 1.0 - f.y;
 	}
-	vec3 colour = texture(slab_texture, f).rgb * (0.93 + 0.12 * fract(h * 13.0));
+	vec3 colour = textureLod(slab_texture, f, log2(max(max(pixels.x, pixels.y), 1.0))).rgb * (0.93 + 0.12 * fract(h * 13.0));
 	ALBEDO = colour * tint.rgb * IN_SUN;
 	ROUGHNESS = 0.95;
 	// Also where a sharp bend folds the path over, so that every part is lit alike.

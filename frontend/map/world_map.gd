@@ -32,7 +32,7 @@ const SIMPLIFY := 0.35
 const ROAD_SEARCH := 66.0
 const ROAD_WIDTHS := {
 	"motorway": 14.0, "trunk": 12.0, "primary": 10.0, "secondary": 9.0, "tertiary": 8.0,
-	"minor": 7.0, "service": 4.5, "track": 3.0, "path": 2.0, "raceway": 8.0, "busway": 7.0,
+	"minor": 7.0, "service": 4.5, "track": 3.0, "path": 1.8, "raceway": 8.0, "busway": 7.0,
 }
 const FOOTPATHS := ["path", "track"]
 ## Sidewalks are often mapped right up against the houses (or the houses reach
@@ -146,6 +146,8 @@ var _chunk_buildings := {}
 ## "made" }, where `made` is "walk" or "join" for sidewalks that are made up (see
 ## SidewalkMaker), "driveway" for driveways that are, and else empty.
 var _chunk_roads := {}
+## Chunk -> the slabs drawn for the sidewalks among those.
+var _chunk_slabs := {}
 ## Chunk -> made-up driveways that reach into it, whole (see DrivewayMaker).
 var _chunk_driveways := {}
 ## Chunk -> ids of crates that reach into it.
@@ -371,17 +373,17 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 					for end in [points[0], points[-1]]:
 						if tile_rect.has_point(end):
 							_add_clue(end, false)
+				if kind == "path" and SLAB_PATHS.has(str(feature.props.get("subclass", ""))):
+					paved.append(points)
+					continue # for SidewalkMaker, below
 				if kind == "path":
 					points = _beside_street(points, streets, ROAD_WIDTHS.path * SCALE / 2.0)
-				var slabs := kind == "path" and SLAB_PATHS.has(str(feature.props.get("subclass", "")))
-				if slabs:
-					paved.append(points)
 				if FOOTPATHS.has(kind):
 					paths.append(points)
 				# Each tile keeps only its own part of a road, then each chunk its own.
 				for piece in Geometry2D.intersect_polyline_with_polygon(points, tile_polygon):
 					if piece.size() >= 2:
-						_add_road(piece, ROAD_WIDTHS[kind] * SCALE, FOOTPATHS.has(kind), slabs)
+						_add_road(piece, ROAD_WIDTHS[kind] * SCALE, FOOTPATHS.has(kind))
 			if budget:
 				await budget.check()
 	for layer_name: String in ["landcover", "landuse", "park", "water"]:
@@ -436,14 +438,19 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 	if overture.get("available", false):
 		_add_overture(at, overture, tile_rect, names)
 		mapped = await _add_street_objects(at, tile, overture.get("street", []), budget)
-		var maker := SidewalkMaker.new()
-		await maker.make(self, tile_rect, streets + lanes, paved, mapped.crossings, edge_buildings, budget)
-		for line in maker.walks:
-			_add_road(line, SidewalkMaker.WIDTH, true, true, "walk")
-		for line in maker.joins:
-			_add_road(line, SidewalkMaker.WIDTH, true, true, "join")
-		paths.append_array(maker.walks)
-		paths.append_array(maker.joins)
+	var crossings: Array[Dictionary] = []
+	if mapped:
+		crossings = mapped.crossings
+	var maker := SidewalkMaker.new()
+	await maker.make(self, tile_rect, streets + lanes, paved, crossings, edge_buildings, budget)
+	for lines: Array in [[maker.mapped_walks, ""], [maker.walks, "walk"], [maker.joins, "join"]]:
+		for line: PackedVector2Array in lines[0]:
+			_add_road(line, SidewalkMaker.WIDTH, true, true, lines[1])
+		paths.append_array(lines[0])
+	var slabs := SidewalkSlabs.new()
+	await slabs.lay(maker.chains, budget)
+	for piece in slabs.pieces:
+		_chunk_slabs.get_or_add(chunk_of(piece.bounds.get_center()), []).append(piece)
 	# Before the driveways, which need to know what is a house.
 	for row: Dictionary in medical.get("places", []):
 		var spot := _lon_lat(row.c)
@@ -532,6 +539,8 @@ func _keep_sidewalks_out(outline: PackedVector2Array, rect: Rect2) -> void:
 	for chunk in chunks_in(rect.grow(SidewalkMaker.WIDTH)):
 		var made: Array = roads_in(chunk).filter(func(road: Dictionary) -> bool:
 			return ["walk", "join"].has(road.made) and _bounds_of(road.points).grow(road.width).intersects(rect))
+		if _chunk_slabs.has(chunk):
+			_chunk_slabs[chunk] = SidewalkSlabs.cut_away(_chunk_slabs[chunk], outline, rect)
 		for road: Dictionary in made:
 			_chunk_roads[chunk].erase(road)
 			var lines: Array[PackedVector2Array] = [road.points]
@@ -1386,6 +1395,11 @@ func buildings_in(chunk: Vector2i) -> PackedInt32Array:
 
 func roads_in(chunk: Vector2i) -> Array:
 	return _chunk_roads.get(chunk, [])
+
+
+## Pieces of sidewalk whose middle is in a chunk, as SidewalkSlabs lays them.
+func slabs_in(chunk: Vector2i) -> Array:
+	return _chunk_slabs.get(chunk, [])
 
 
 ## True on a sidewalk, whether the map has it or it was made up, or within

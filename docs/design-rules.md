@@ -21,7 +21,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Pixel art, in higher definition than Minecraft.** Pixels are visible and crisp, but much finer than Minecraft's.
 - **Models are angular.** Use flat faces at whatever angles are needed. No curves, and no bodies built from boxes like a Minecraft player.
 - **Ground textures tile without showing it.** Tiles blend into each other and are turned all four ways to hide the repeat.
-- **Sidewalks are slabs that follow the sidewalk** and turn with it, not a grid laid over the map.
+- **Sidewalks are slabs that follow the sidewalk** and turn with it, not a grid laid over the map. Joints run straight across, a corner is a slab of its own, and no sidewalk lies on top of another. They are 1.8 real meters wide: Mark had 10% taken off.
 - **Crosswalks look like real ones:** straight, evenly spaced lines square to the road, nearly from kerb to kerb, with light wear. Nothing on the ground may flicker or poke through something else.
 - Tree leaves and trunks are textured too.
 - When the player changes direction, the body turns there with moving legs. It never snaps round.

@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: One line for every sidewalk, and slabs that never overlap
+
+Mark saw sidewalks lying on top of each other at corners, with joints running diagonally. Each mapped path, made-up sidewalk and way to a crosswalk was a strip of its own, and strips were stretched round bends. Drawing the strips better would not have helped where the map itself has two paths, or one that cuts a corner through the street. So a mapped path beside a street now only says that there is a sidewalk on that side, and the sidewalk takes the same line as a made-up one. Paths elsewhere, as in parks, stay where the map has them. Crosswalks move up to a few meters to line up.
+
+`SidewalkSlabs` then lays them one after another and cuts each new slab off at those already there. That also ends the flicker of layers that were a hair apart. The work is done when a tile is read, which takes about a tenth longer.
+
 ## 2026-12-23: Friends get in by a link and a name, four at most
 
 Accounts were the alternative. They would let a player carry things to another device, but everyone would have to sign up before the first game. Claude picked the link and the limit of four, and Mark has not ruled on either. Four is one number (`GameServer.MAX_PLAYERS`), and accounts can still be put on top.
