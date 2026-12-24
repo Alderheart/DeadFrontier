@@ -143,6 +143,11 @@ func _add_finger(index: int, at: Vector2) -> void:
 		player.tap(at)
 
 
+## Whether a finger is turning the head now.
+func is_looking() -> bool:
+	return first_person and _fingers.values().any(func(f: Dictionary) -> bool: return not f.left)
+
+
 ## Whether a thumb landing here takes the moving stick.
 func _starts_moving(at: Vector2) -> bool:
 	if STYLES[style].taps:
@@ -250,7 +255,9 @@ func _draw() -> void:
 	if not enabled:
 		return
 	_draw_stick(true, BASE, MOVE_KNOB, REACH)
-	if first_person:
+	if first_person and player.driving:
+		pass
+	elif first_person:
 		_draw_art(AIM_KNOB_FIRING if player.fire_held else AIM_KNOB, size + FIRE_AT, 1.0 if player.fire_held else RESTING)
 	elif not STYLES[style].taps and not player.driving:
 		if player.stick_firing:

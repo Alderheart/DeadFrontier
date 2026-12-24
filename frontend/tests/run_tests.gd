@@ -18,7 +18,7 @@ func _run() -> void:
 	# Most of these were written for the view from above, and test what both share.
 	FirstPerson.wanted = false
 	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
-			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_together", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
@@ -3244,6 +3244,64 @@ func test_driving() -> void:
 	game.free()
 
 
+## From the driver's seat.
+func test_driving_in_first_person() -> void:
+	var game := await new_game(7, await fixture_world())
+	game._clear_zombies()
+	await see_first_person(game)
+	var player: Player = game.player
+	var camera := root.get_camera_3d()
+	var controls: TouchControls = game.touch
+	controls._set_touch_mode(true)
+	var car := _new_driver(game)
+	await frames(3)
+	await process_frame
+	check(car.to_local(camera.global_position).distance_to(Cockpit.eyes_of("Sedan")) < 0.05, "the driver looks from the seat")
+	check((-camera.global_basis.z).dot(car.ahead()) > 0.999 and car._cockpit != null, "along the hood, with the inside around them")
+	# The way with the most street ahead.
+	var ahead := car.ahead()
+	if not game.town.world.on_street(Vector2(car.position.x + ahead.x * 12.0, car.position.z + ahead.z * 12.0)):
+		car.global_rotation.y += PI
+	var turn := car.global_rotation.y
+	touch(0, Vector2(150, 400), true)
+	drag(0, Vector2(150, 340))
+	await frames(40)
+	check(car.motion.speed > 4.0 and absf(wrapf(car.global_rotation.y - turn, -PI, PI)) < 0.02, "pushing up drives straight on, whichever way the car stands")
+	drag(0, Vector2(190, 355))
+	await frames(12)
+	check(wrapf(car.global_rotation.y - turn, -PI, PI) < -0.03, "to the right turns right")
+	touch(1, Vector2(700, 200), true)
+	drag(1, Vector2(800, 200))
+	await frames(3)
+	await process_frame
+	var aside: float = player.look.x
+	check(aside < -0.4 and absf((-camera.global_basis.z).signed_angle_to(car.ahead(), Vector3.UP) + aside) < 0.05, "the other thumb looks around the car")
+	drag(0, Vector2(150, 340))
+	touch(1, Vector2(800, 200), false)
+	await frames(180)
+	check(absf(player.look.x) < 0.05, "and let go, the driver looks ahead again")
+	drag(0, Vector2(150, 460))
+	await frames(120)
+	check(car.motion.speed < 0.0, "pulling down brakes, and then goes back")
+	touch(0, Vector2(150, 460), false)
+	car.motion.speed = 0.0
+	game.vehicles.leave()
+	await frames(3)
+	await process_frame
+	check(car._cockpit == null and player.car == null, "outside, the car is as it was")
+	check(camera.global_position.distance_to(player.global_position + Vector3.UP * Player.EYE_HEIGHT) < 0.3 and (-camera.global_basis.z).dot(car.ahead()) > 0.99, "and the player still faces the way they sat")
+
+	# The shader knows the glass by its colors.
+	var maker: Dictionary = load("res://tools/make_cars.gd").get_script_constant_map()
+	var code := FileAccess.get_file_as_string("res://map/street/car.gdshader")
+	for hex: String in maker.GLASS + maker.SHINE:
+		var color := Color(hex)
+		check(code.contains("vec3(%d.0, %d.0, %d.0)" % [color.r8, color.g8, color.b8]), "%s goes clear from inside" % hex)
+	check(Cockpit.CABINS.keys().all(func(kind: String) -> bool: return Vehicle.KINDS.has(kind)) and Cockpit.CABINS.size() == Vehicle.KINDS.size(), "every kind has a cabin")
+	await see_first_person(game, false)
+	game.free()
+
+
 ## The car as the game server has it, and how a friend sees it.
 func test_driving_together() -> void:
 	print("Driving together")
@@ -4420,14 +4478,7 @@ func test_first_person() -> void:
 	check(not get_nodes_in_group(MapChunk.CEILINGS).any(func(c: Node3D) -> bool: return c.visible), "without ceilings")
 	check(not game.first_person.environment.fog_enabled, "and without the haze")
 
-	# Sitting in a car and watching a friend are seen from above.
 	await see_first_person(game)
-	player.seated = true
-	game.first_person.refresh()
-	check(not game.camera_rig.first_person and not player.first_person, "a car is seen from above")
-	player.seated = false
-	game.first_person.refresh()
-	check(game.camera_rig.first_person, "and outside it the player looks through their eyes again")
 	player.take_damage(1000.0, "head")
 	await frames(100)
 	await process_frame
@@ -6538,6 +6589,8 @@ func test_dying_together() -> void:
 	player.take_damage(1e6, "head")
 	check(not player.is_alive() and await wait_until(func() -> bool: say.call(); friend.poll(); return game._watched == other), "the dead player watches the friend")
 	check(game.camera_rig.target == other and game.town.player == other, "and sees the streets around them")
+	await see_first_person(game)
+	check(root.get_camera_3d().global_position.distance_to(other.global_position + Vector3.UP * Player.EYE_HEIGHT) < 0.4 and other.model.first_person, "in first person, through the friend's eyes")
 	game.restart()
 	check(not game._restarting and not game.hud.panel.visible, "there is no new run while the friend lives")
 
@@ -6546,6 +6599,7 @@ func test_dying_together() -> void:
 	check(await wait_until(func() -> bool: friend.poll(); return link.others.is_empty()), "the friend is gone")
 	await frames(20)
 	check(game._watched == null and server.ended.is_empty() and game.camera_rig.target == player, "the run waits for them")
+	check(root.get_camera_3d().global_position.distance_to(player.global_position) < 1.0, "and the view is where the player fell")
 	friend = WebSocketPeer.new()
 	phones[0] = friend
 	friend.connect_to_url("ws://127.0.0.1:%d" % server.port)
@@ -6557,6 +6611,7 @@ func test_dying_together() -> void:
 	check(await wait_until(func() -> bool: friend.poll(); return not server.ended.is_empty() and game._over), "it ends when both are dead")
 	check(await wait_until(func() -> bool: return game.hud.panel.visible, 600), "and then there can be a new one")
 	ServedGame.go_on_to({})
+	await see_first_person(game, false)
 	game.free()
 	server.get_parent().free()
 

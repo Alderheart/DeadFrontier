@@ -49,13 +49,14 @@ var rise := 1.0
 
 ## How far left of the player the middle of the view is, in meters.
 var view_shift := 0.0
-## Looks through the eyes of the target, a Player, instead of from above. Set by FirstPerson.
+## Looks through the eyes of the target, a Player or an OtherPlayer, instead of from above. Set by FirstPerson.
 var first_person := false:
 	set(value):
 		first_person = value
 		camera.fov = EYES_FOV if value else _usual_fov
 		camera.near = EYES_NEAR if value else _usual_near
-		_fallen = 0.0
+		# Back from watching a friend, the dead are already down.
+		_fallen = 0.0 if target == null or not value or target.is_alive() else 1.0
 		if not value:
 			rotation = Vector3.ZERO
 			global_position = target.global_position
@@ -97,17 +98,27 @@ func _process(delta: float) -> void:
 		_update_tilt(at, delta)
 
 
-func _look_through_eyes(player: Player, delta: float) -> void:
+## `seen` is a Player or an OtherPlayer.
+func _look_through_eyes(seen: Node3D, delta: float) -> void:
 	camera.transform = Transform3D.IDENTITY
-	if not player.is_alive():
+	var body := seen.get_global_transform_interpolated()
+	# Nobody else says how far up they look.
+	var look: Vector2 = seen.look if seen is Player else Vector2(body.basis.get_euler().y, 0.0)
+	if seen.car:
+		var from: Transform3D = seen.car.get_global_transform_interpolated()
+		if not seen is Player:
+			look = Vector2.ZERO
+		global_position = from * Cockpit.eyes_of(seen.car.kind)
+		global_basis = from.basis.orthonormalized() * Basis.from_euler(Vector3(look.y, look.x, 0.0))
+		return
+	if not seen.is_alive():
 		_fallen = minf(_fallen + delta / PlayerModel.TOPPLE_END, 1.0)
 	var down := smoothstep(0.3, 1.0, _fallen)
-	var look := player.look
 	rotation = Vector3(lerpf(look.y, 0.0, down), look.x, -FALLEN_ROLL * down)
-	var thrown := player.model.thrown() * EYES_THROWN
+	var thrown := (seen.model as PlayerModel).thrown() * EYES_THROWN
 	if not thrown.is_zero_approx():
 		basis = Basis(thrown.normalized(), thrown.length()) * basis
-	var at := player.get_global_transform_interpolated().origin
+	var at := body.origin
 	at.y += lerpf(Player.EYE_HEIGHT, FALLEN_HEIGHT, down)
 	global_position = at + Vector3.FORWARD.rotated(Vector3.UP, look.x) * EYES_AHEAD
 

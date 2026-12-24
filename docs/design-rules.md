@@ -180,7 +180,7 @@ Mark tuned these by eye. Do not change them as a side effect.
 
 Made while building, and mentioned to Mark, who has not ruled on them:
 
-- In first person a button fires, instead of a stick that aims. Look speed goes from 40% to 250%, for thumbs and the mouse alike, and each device remembers it. Shots go up and down with the crosshair, and with thumbs they snap to a zombie 3.5 degrees beside it. The player can turn all through a swing there, because a view that locks up feels broken. Haze hides everything past 62 m, where the built streets end. Cars, and friends watched after dying, are still seen from above.
+- In first person a button fires, instead of a stick that aims. Look speed goes from 40% to 250%, for thumbs and the mouse alike, and each device remembers it. Shots go up and down with the crosshair, and with thumbs they snap to a zombie 3.5 degrees beside it. The player can turn all through a swing there, because a view that locks up feels broken. Haze hides everything past 62 m, where the built streets end.
 - Changes on the admin site count once they are saved, and for each player from their next run. Only Mark can sign in.
 - Zombies that hear a shot walk to where it was fired, and chase only once they see the player. Sound goes through walls.
 - Once a zombie is chasing, it never gives up.
@@ -259,7 +259,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Running over zombies does 7 damage for each m/s above 4, so 9 m/s kills a male zombie, 14 a fat one and 24 the strongest. Slower cars only shove them aside. Friends are not hurt.
 - Crashing costs speed but hurts neither the driver nor the car. Walls, trees, wrecks, fences and water stop it. There is no fuel.
 - Zombies hear a car that moves from 20 m.
-- The camera looks ahead of the car, and from up to 1.7 times as far away at top speed. The player can only get out below 2.5 m/s.
+- The driver sees the road from the seat, with a dashboard and a steering wheel that turns, but no hands yet. Pushing the stick up drives, to the side steers, and down brakes and then reverses. The other thumb or the mouse looks around, and the view goes back to the road 1.2 seconds after. Watching a friend after dying is through their eyes too, but level. The player can only get out below 2.5 m/s.
 - The game goes on around an open interaction, and the player stands still and can be hurt. A hit does not close it, but dying does.
 - Locks have five levels, from two pins to six. Higher ones also want the wrench and the pins more exactly, and from the third on the pin to lift is not marked until the pick finds it. A pick that slips drops every pin but does not break.
 - The car key has no levels. It is held at START for 0.7 seconds, and springs back to ON when let go sooner.

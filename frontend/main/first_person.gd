@@ -26,6 +26,11 @@ const HAZE_TO := 62.0
 ## The slowest and fastest that a player can make looking around, as a share of the above.
 const SLOWEST := 0.4
 const FASTEST := 2.5
+## A driver who has not looked around for this many seconds looks ahead again, this
+## quickly, once the car goes faster than this, in meters a second.
+const LOOK_BACK_AFTER := 1.2
+const LOOK_BACK_SPEED := 3.5
+const LOOK_BACK_FROM := 3.0
 
 ## Off shows the game from above, as it first was. Only tests do that now: nothing on
 ## the screen turns it off.
@@ -38,13 +43,16 @@ var player: Player
 var rig: CameraRig
 var touch: TouchControls
 var environment: Environment
-## Whether it is shown now. Friends watched after dying,
-## and a car the player sits in, are seen from above.
+## Whether it is shown now.
 var on := false
 ## True from the click that catches the mouse until the button is let go, so that
 ## the click does not fire.
 var catching := false
 
+## Who is seen through: the player, or the friend they watch after dying.
+var _seen: Node3D
+## Seconds since a driver last looked around.
+var _looked := 0.0
 var _sky := Sky.new()
 
 
@@ -85,12 +93,18 @@ static func _saved_look_speed() -> float:
 
 ## Call this when something it depends on has changed.
 func refresh() -> void:
-	var now := wanted and rig.target == player and not player.seated
-	if now == on:
+	queue_redraw()
+	if wanted == on and rig.target == _seen:
 		return
-	on = now
-	if on:
+	# A friend who left may be gone.
+	if is_instance_valid(_seen) and _seen is OtherPlayer:
+		_seen.first_person = false
+	_seen = rig.target
+	if _seen is OtherPlayer:
+		_seen.first_person = wanted
+	if wanted and not on:
 		player.look = Vector2(player.global_rotation.y, 0.0)
+	on = wanted
 	rig.first_person = on
 	player.first_person = on
 	player.model.first_person = on
@@ -108,17 +122,23 @@ func refresh() -> void:
 	environment.fog_depth_end = HAZE_TO
 	if not on:
 		_let_go()
-	queue_redraw()
 	changed.emit()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_look_ahead(delta)
 	visible = _in_play()
 	if not visible or player.touch_mode:
 		_let_go()
 	if not Input.is_action_pressed("shoot"):
 		catching = false
 	player.trigger_free = not catching
+
+
+func _look_ahead(delta: float) -> void:
+	_looked = 0.0 if touch.is_looking() else _looked + delta
+	if player.driving and _looked > LOOK_BACK_AFTER and absf(player.car.motion.speed) > LOOK_BACK_FROM:
+		player.look = player.look.lerp(Vector2.ZERO, 1.0 - exp(-LOOK_BACK_SPEED * delta))
 
 
 ## True while the player sees through their eyes and no menu is in the way.
@@ -133,6 +153,7 @@ func _let_go() -> void:
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and _in_play():
+		_looked = 0.0
 		player.turn_head(event.screen_relative * MOUSE_TURN * look_speed)
 
 
@@ -147,6 +168,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Four ticks round a dot, in the pixels of the touch controls.
 func _draw() -> void:
+	if player.seated:
+		return # there is nothing to aim
 	var pixel := TouchControls.PIXEL
 	var middle := (size / 2.0 / pixel).round() * pixel
 	var parts: Array[Rect2] = [Rect2(-0.5, -0.5, 1, 1)]

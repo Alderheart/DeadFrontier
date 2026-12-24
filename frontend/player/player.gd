@@ -102,7 +102,8 @@ var busy := false
 ## Seen through the player's own eyes, see FirstPerson. The player then faces where
 ## `look` says, and shots go to the crosshair.
 var first_person := false
-## The way the head points, in radians: round, and up from level.
+## The way the head points, in radians: round, and up from level. In a car, round is
+## from straight ahead.
 var look := Vector2.ZERO
 ## False while the mouse button is down for something else than shooting.
 var trigger_free := true
@@ -114,6 +115,8 @@ var seated := false:
 	set(value):
 		seated = value
 		model.visible = not value
+## The one they sit in, or null.
+var car: Vehicle
 ## True while the player drives it, so that the move stick steers it and the sprint button
 ## is its brake.
 var driving := false
@@ -295,7 +298,8 @@ func _physics_process(delta: float) -> void:
 	var firing := false
 	if first_person:
 		firing = fire_held if touch_mode else Input.is_action_pressed("shoot") and trigger_free
-		rotation = Vector3(0, look.x, 0)
+		if not seated:
+			rotation = Vector3(0, look.x, 0)
 		model.pitch = look.y
 	elif touch_mode:
 		# In touch mode every tap also counts as a left click, so ignore "shoot".

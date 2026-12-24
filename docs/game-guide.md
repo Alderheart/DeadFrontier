@@ -119,7 +119,7 @@ To try it on one computer: `frontend/tools/export_web.sh`, then run the backend 
 
 ### The camera from above: `camera_rig.gd`
 
-Players only get it while they drive or watch a friend. The rest of the time the same rig sits at the player's eyes; see below.
+Players never get it any more: for them the same rig sits at their eyes, see below.
 
 It follows the player and looks north. Each frame it asks `Town.sight_angle()` how steeply it must look down to see the player over the walls to the south, and eases there, between `USUAL_TILT` and `MOST_TILT` (`LOW_WALL_TILT` for a wall one floor high). Only walls within 45 degrees of running across the screen count. Doorways are gaps, although the piece above a door covers the player for a step. The one exception is a building of more than one floor seen from outside: beside a wall that runs up and down the screen, the camera tilts just enough to show head and shoulders, if they would be hidden. Other things do not count: tree crowns, cars and street objects thin out in their shaders.
 
@@ -133,6 +133,8 @@ So the camera's angle can change at any moment. Work from the camera as it is, a
 - **Hiding zombies** is up to the walls, so `Town.shows()` is always true. A zombie is met only once nothing is between it and the camera.
 - **The way the player looks** is `Player.look`, not the camera or the mouse. Thumbs and the mouse both change it through `turn_head()`. Shots start at the eyes instead of the chest; the game server knows nothing of it, and checks them as always.
 - **The arms** are those of the usual model. `PlayerJoints` turns the upper body around the eyes and keeps the head behind them, and `PlayerModel.RAISED` lifts the arms into view for each way of holding something.
+- **In a car** the camera is at the driver's eyes in `Cockpit`, the inside of the car, which only the car seen from within has. `car.gdshader` leaves out the glass then, which it knows by its colors in `make_cars.gd`. `Player.look` is from straight ahead there, and eases back to it when nobody looks around.
+- **Watching a friend** goes through their eyes (`OtherPlayer.first_person`). How far up they look is not sent, so the view stays level.
 - **The mouse** is caught by a click, as browsers demand, and let go by Escape or a menu.
 
 ### Time of day: `day_clock.gd` and `daylight.gd`
@@ -254,13 +256,13 @@ Pixel art of guns is made from photos by [`tools/gun-art/`](../tools/gun-art/REA
 
 ### Working cars: `vehicles/`
 
-`Vehicles` holds the cars that work, finds the one the player is beside, and tells `ActionButtons` what can be done: pick the lock, get in, start, get out. It also turns the controls into pedals and steering, and points the camera. A `Vehicle` is one car: it moves, stops at walls and finds the zombies it runs into. `VehicleState` holds what it allows and `CarDrive` how it speeds up and turns, both without a world, screen or controls.
+`Vehicles` holds the cars that work, finds the one the player is beside, and tells `ActionButtons` what can be done: pick the lock, get in, start, get out. It also turns the controls into pedals and steering (`CarDrive.by_stick()` for a thumb; `toward()` is for the view from above), and points the camera from above. A `Vehicle` is one car: it moves, stops at walls and finds the zombies it runs into. `VehicleState` holds what it allows and `CarDrive` how it speeds up and turns, both without a world, screen or controls.
 
 - **With a game server,** `ServerVehicles` has the cars. The phone asks for everything with `GameLink.ask_car()`, and the server tells everyone how a car is now with one message, `CAR`. Only the driver's phone moves a car. It sends where its driver sits, as the player's own place with `Pose.SEATED`, and the server and the other phones work out the car from that. Without a server, `Vehicles` does it all.
 - **Being seated** is one value, `Player.seated`, and `Player.driving` says that the engine runs too. Ask `Player.is_occupied()` before letting the player do anything with their hands or feet.
 - **Running over** a zombie follows the rule for shots: the driver's phone says who was hit, and the server checks it. A zombie that is sure to die falls on that phone at once.
 - **A car that stands** goes through `Town.park()`, which keeps it in `WorldMap.parked` for the run and bakes the navmeshes around it again, so that zombies walk round it. `Town.unpark()` undoes that when it is started. Each takes some milliseconds, so never call them while it drives.
-- **A new kind of car** needs a clean model, an entry in `Vehicle.KINDS`, `CarDrive.KINDS` and `Cars.SOLIDS`.
+- **A new kind of car** needs a clean model, an entry in `Vehicle.KINDS`, `Cockpit.CABINS`, `CarDrive.KINDS` and `Cars.SOLIDS`.
 - **Something else to do with a thing close by** gets an entry in `ActionButtons.ACTIONS`.
 
 ## Backend
