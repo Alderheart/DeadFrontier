@@ -3195,11 +3195,17 @@ func test_driving_together() -> void:
 	var car: Vehicle = vehicles.all[0]
 	var theirs: Vehicle = server.vehicles.cars.values()[0]
 	check(theirs.global_position.distance_to(car.global_position) < 0.01 and server.town.world.parked.size() == 1, "in the same place, for zombies to walk round")
-	player.global_position = vehicles._place_to_stand(car)
-	server.guests[0].pose.at = player.global_position
-	# What the phone said before that can still be on its way, and then it is put back once.
-	await frames(30)
-	check(server.guests[0].pose.at.distance_to(player.global_position) < 0.1, "the player stands beside it")
+	# What the phone said before can still be on its way. The server then takes the player to
+	# be back there, and the car is in the way here, so it has to be done again.
+	var beside := vehicles._place_to_stand(car)
+	var quiet := [0]
+	check(await wait_until(func() -> bool:
+		quiet[0] += 1
+		if player.global_position.distance_to(beside) > 0.1 or server.guests[0].pose.at.distance_to(beside) > 0.1:
+			player.global_position = beside
+			server.guests[0].pose.at = beside
+			quiet[0] = 0
+		return quiet[0] > 30), "the player stands beside it")
 	var put_back := link._put_back
 	vehicles.use("enter")
 	await frames(20)
