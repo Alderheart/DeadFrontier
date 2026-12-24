@@ -81,16 +81,6 @@ func add_flat_textured(outline: PackedVector2Array, height: float, corner_uvs: P
 		uv2s.append(corner_uv2s[i])
 
 
-## Upright sides all round an outline, with normals that face out of it.
-func add_sides(outline: PackedVector2Array, height: float, uv: Vector2) -> void:
-	var out := -1.0 if Geometry2D.is_polygon_clockwise(outline) else 1.0
-	for i in outline.size():
-		var a := outline[i - 1]
-		var b := outline[i]
-		var side := (b - a).orthogonal().normalized() * out
-		add_quad(Vector3(a.x, 0, a.y), Vector3(b.x, 0, b.y), Vector3(b.x, height, b.y), Vector3(a.x, height, a.y), Vector3(side.x, 0, side.y), uv, Vector2.ZERO)
-
-
 ## A box standing on the line from a to b.
 func add_box(a: Vector2, b: Vector2, bottom: float, top: float, thickness: float, uv: Vector2, uv2: Vector2) -> void:
 	var along := (b - a).normalized()

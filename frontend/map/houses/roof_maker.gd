@@ -726,7 +726,7 @@ func _draw_flat(top: Dictionary) -> void:
 	var outline: PackedVector2Array = top.outline
 	_roofs.color = Color(_color, cover / 10.0)
 	var triangles := Geometry2D.triangulate_polygon(outline)
-	# Clear of the layer that dims the inside.
+	# Clear of the tops of the walls.
 	var height := _base + 0.06
 	for i in range(0, triangles.size(), 3):
 		var corners: Array[Vector2] = [outline[triangles[i]], outline[triangles[i + 1]], outline[triangles[i + 2]]]

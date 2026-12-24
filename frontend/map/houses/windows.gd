@@ -222,7 +222,7 @@ static func draw(builder: MeshBuilder, glass: MeshBuilder, windows: Array, id: i
 		if window.open:
 			_add_frame(builder, window, bottom, top, tag, picture)
 			var normal := Vector3(window.out.x, 0, window.out.y)
-			# Off the middle of the wall, where what dims the inside is drawn (see building_darkness.gdshader).
+			# Nearer the outside than the middle of the wall.
 			var pane := _upright(window.a + window.out * PANE_OUT, window.b + window.out * PANE_OUT, bottom, top)
 			var ends := _ends(picture)
 			builder.color = SEEN_THROUGH
