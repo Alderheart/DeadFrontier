@@ -20,7 +20,7 @@ func _run() -> void:
 			"test_first_person_hides_the_shoulder",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
-			"test_pixel_size",
+			"test_pixel_size", "test_floors",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
@@ -5014,6 +5014,10 @@ func pixels_per_meter(instance: MeshInstance3D, texture: Texture2D) -> float:
 
 func test_pixel_size() -> void:
 	print("Pixels are the same size on everything")
+	# Parts of models that are finer on purpose: name -> how many times as fine.
+	var finer := {}
+	for weapon: String in PlayerModel.WEAPONS.values(): # as fine as their painted pictures
+		finer[weapon] = 1.0 / Item.METERS_PER_PIXEL / PlayerModel.HELD_SCALE / PixelSize.for_scale(ZombieModel.SCALE)
 	var sizes := {
 		"ground tiles": Town.GRASS.get_width() / float(Town.GRASS_TILES.x) / Town.GROUND_TILE,
 		"roads": Town.ASPHALT.get_width() / Town.GROUND_TILE, "paths": Town.CONCRETE.get_width() / Town.GROUND_TILE,
@@ -5038,15 +5042,37 @@ func test_pixel_size() -> void:
 			var material := part.mesh.surface_get_material(0) as BaseMaterial3D
 			var texture: Texture2D = material.albedo_texture if material and material.albedo_texture else load(path.get_basename() + ".png")
 			sizes["%s in %s" % [part.name, path.get_file()]] = pixels_per_meter(part, texture) / models[path]
-			# What is held is as fine as its painted picture, and so are the hands on the bodies.
-			if PlayerModel.WEAPONS.values().has(str(part.name)):
-				sizes["%s in %s" % [part.name, path.get_file()]] *= PixelSize.PER_UNIT * PlayerModel.HELD_SCALE * ZombieModel.SCALE * Item.METERS_PER_PIXEL
-			elif path.ends_with("player.glb") and part.name in ["Body", "Woman"]:
+			sizes["%s in %s" % [part.name, path.get_file()]] /= finer.get(str(part.name), 1.0)
+			# Their hands are finer than the rest of them.
+			if path.ends_with("player.glb") and part.name in ["Body", "Woman"]:
 				sizes.erase("%s in %s" % [part.name, path.get_file()])
 		scene.free()
 	var off := sizes.keys().filter(func(what: String) -> bool: return absf(sizes[what] / PixelSize.PER_UNIT - 1.0) > 0.05)
 	check(sizes.size() > 60 and off.is_empty(), "%d kinds of thing have %.0f pixels to a unit%s" % [sizes.size(), PixelSize.PER_UNIT,
 			"" if off.is_empty() else ", but not " + ", ".join(off.map(func(what: String) -> String: return "%s (%.1f)" % [what, sizes[what]]))])
+
+
+func test_floors() -> void:
+	print("Rooms have floors of boards, tiles and carpet")
+	var unknown := RoomFloors.OF.keys().filter(func(type: String) -> bool: return not HouseRules.ROOMS.has(type))
+	check(unknown.is_empty(), "every room with a floor of its own exists %s" % [unknown])
+	var kinds := RoomFloors.Kind.size()
+	check(Town.FLOORS.get_width() == Town.FLOORS.get_height() * kinds, "floors.png has a square for each of %d kinds" % kinds)
+	var code: String = Town.FLOOR_SHADER.code
+	check(code.contains("KINDS = %d.0" % kinds) and code.contains("VARIED[%d]" % kinds), "and the shader knows as many")
+	var seen := {}
+	var alike := true
+	for place_seed in 40:
+		for type: String in HouseRules.ROOMS:
+			seen[RoomFloors.of(type, place_seed).kind] = true
+		alike = alike and RoomFloors.of("bedroom", place_seed) == RoomFloors.of("main_bedroom", place_seed)
+		alike = alike and RoomFloors.of("bedroom", place_seed) == RoomFloors.of("bedroom", place_seed)
+	check(seen.size() == kinds - 1, "houses have every kind but plaster, which is for ceilings")
+	check(alike, "the bedrooms of a house are alike")
+	for type: String in ["bath", "half_bath", "ensuite"]:
+		check(RoomFloors.of(type, 1).kind == RoomFloors.Kind.SMALL_TILES, "a room of type %s has small tiles" % type)
+	var turned := PackedVector2Array([Vector2(0, 0), Vector2(6, 8), Vector2(2, 11), Vector2(-4, 3)])
+	check(is_equal_approx(RoomFloors.direction_of(turned), Vector2(6, 8).angle()), "boards lie along the longest wall")
 
 
 func test_zombie_kinds() -> void:

@@ -4,6 +4,14 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: Weapons are modelled from numbers, and fingers are posed by code
+
+Mark asked for much more detail in the guns and hands once first person became the game, with models true to the real guns and in the colors of the painted pictures. Laying the painted picture on the side of a flat shape would have matched the colors exactly, but it has its light and outline painted in, and says nothing about the top and back, which is what the player sees. So each gun is built from measurements of its photo, and painted by code with the picture's colors and pixel size.
+
+At the world's 33 pixels to a unit a pistol would be seven pixels long, so what is held, the hands and the forearms are seven times as fine. They are the only exception to the one pixel size.
+
+The fingers could have been keys in every clip, but there are 60 clips and only a few ways to hold something. `HandPoses` keeps one pose for each and blends between them, so a new clip needs nothing for the fingers. Swapping whole hand meshes would have been simpler still, but hands would snap open and shut.
+
 ## 2026-12-24: One pixel size, and it is the player's
 
 Mark wanted the ground and trees as fine as the models and furniture, and the same pixel size on people too. The ground had 13 pixels to a world unit, trees 21, roofs 18, fences 27, people and furniture 33, and cars and street objects 40.
