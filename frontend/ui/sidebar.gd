@@ -73,12 +73,13 @@ static func button(text: String) -> Button:
 	return made
 
 
-## A small title above a group of rows.
+## A small title above a group of rows. A long one wraps, or it would widen the sidebar.
 static func heading(text: String) -> Label:
 	var made := Label.new()
 	made.text = text
 	made.add_theme_font_size_override("font_size", 14)
 	made.add_theme_color_override("font_color", QUIET)
+	made.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return made
 
 

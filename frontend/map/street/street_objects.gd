@@ -54,7 +54,7 @@ const WALL_GAP := {
 ## Kinds low enough to stand under the leaves of a tree.
 const LOW: Array[String] = ["Hydrant", "Bench", "Mailbox", "TrashCan", "PatioTable", "PoolLadder", "GardenGreens", "GardenTomatoes", "GardenFlowers"]
 ## Things marked within this of a street's edge go in the strip of grass beside
-## it, since that is where the sidewalk is drawn. See WorldMap._beside_street().
+## it, since that is where the sidewalk is drawn. See SidewalkMaker.
 const SIDEWALK_EDGE := 8.4
 ## The most a road's middle can be from a light, stop sign or crosswalk. World units.
 const ROAD_REACH := 24.0
@@ -82,6 +82,8 @@ const PAINT_INSET := 0.65
 const SAME_CROSSING := 14.0
 ## How far a crosswalk may move along its road to get clear of another.
 const CROSSING_SHIFT := 9.0
+## One this much further from a junction than where the sidewalk crosses is moved there.
+const CROSSING_SNAP := 6.0
 const CELL := 32.0
 
 ## Results: { "kind", "at", "turn", "bounds" }, where `turn` is the object's
@@ -200,8 +202,9 @@ func _add_crossing(spot: Vector2, marked: Variant) -> void:
 				best = fits
 				chosen = arm
 		if best > 0.9:
-			var need: float = widest_across(junction, chosen) + CROSSING_DEPTH / 2.0 + 0.4
-			if on.distance_to(junction.at) < need:
+			# In line with the sidewalk of that road, so its ends are at the corner.
+			var need: float = widest_across(junction, chosen) + SidewalkMaker.INSET
+			if on.distance_to(junction.at) < need + CROSSING_SNAP:
 				on = junction.at + chosen.along * need
 				along = chosen.along
 				half = chosen.road.half

@@ -23,7 +23,7 @@ Both AI models are free and run on your own machine: no account, no key, no cost
 
 `--length` is how long the real weapon is, in centimeters, from end to end as in the picture. Every weapon is drawn at the same scale, so a small one gets fewer pixels, not smaller ones: the M1911 is 76 pixels wide, the Bobcat 44, and a 94 cm rifle would be 331.
 
-The game needs no setting for it. `Item.real_length()` reads the length back from the width of the picture, `ItemSlot.WEAPON_SCALE` draws all weapons at one scale in the hotbar and inventory, and `PlayerModel` sizes the pistol in the player's hands by it. A weapon too long for its slot is shrunk to fit.
+The game needs no setting for it. `Item.real_length()` reads the length back from the width of the picture, `ItemSlot.WEAPON_SCALE` draws all weapons at one scale in the hotbar and inventory, and `test_weapon_sizes` checks the model in the player's hands against it. A weapon too long for its slot is shrunk to fit.
 
 Look the length up, and add it to the table of photos below.
 

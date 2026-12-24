@@ -71,7 +71,7 @@ func _ready() -> void:
 	_panel.add_child(_close)
 	_words.position = Vector2(22, 14)
 	_words.size = Vector2(EXTENT.x - CLOSE_SIZE - 40, 30)
-	_words.add_theme_font_size_override("font_size", 18)
+	_words.add_theme_font_size_override("font_size", 16)
 	_words.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	_words.add_theme_constant_override("outline_size", 4)
 	_panel.add_child(_words)

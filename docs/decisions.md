@@ -4,6 +4,14 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: Weapons are modelled from numbers, and fingers are posed by code
+
+Mark asked for much more detail in the guns and hands once first person became the game, with models true to the real guns and in the colors of the painted pictures. Laying the painted picture on the side of a flat shape would have matched the colors exactly, but it has its light and outline painted in, and says nothing about the top and back, which is what the player sees. So each gun is built from measurements of its photo, and painted by code with the picture's colors and pixel size.
+
+At the world's 33 pixels to a unit a pistol would be seven pixels long, so what is held, the hands and the forearms are seven times as fine. They are the only exception to the one pixel size.
+
+The fingers could have been keys in every clip, but there are 60 clips and only a few ways to hold something. `HandPoses` keeps one pose for each and blends between them, so a new clip needs nothing for the fingers. Swapping whole hand meshes would have been simpler still, but hands would snap open and shut.
+
 ## 2026-12-24: Trees are grown from their seed, with leaves on flat cards
 
 From eye level, the old crowns of a few big facets looked like umbrellas. A fixed set of finished tree models would have been the cheapest to place, but Mark wanted each to vary by its seed. So every tree grows its own trunk and branches, and only the clumps of leaves are ready-made. Copying a clump is one call per array, which keeps a tree at about 0.3 ms on a desktop. Solid leafy shapes instead of cards would be cheaper to draw but look like lumps again.
@@ -25,6 +33,12 @@ A thumb no longer points where the car should go on the map, because the view tu
 Mark tried first person, which began as a joke, and asked to pivot completely to it. A setting for the view could have stayed, but then every new thing would have to look and play right in both, and the view from above rules out much that first person wants, such as things on ceilings and north walls. So the setting, the V key and the touch styles, which only matter from above, are gone from the screen.
 
 The code for the view from above stays until Mark says to delete it. Most tests still use it, as they check what both views share.
+
+## 2026-12-24: One line for every sidewalk, and slabs that never overlap
+
+Mark saw sidewalks lying on top of each other at corners, with joints running diagonally. Each mapped path, made-up sidewalk and way to a crosswalk was a strip of its own, and strips were stretched round bends. Drawing the strips better would not have helped where the map itself has two paths, or one that cuts a corner through the street. So a mapped path beside a street now only says that there is a sidewalk on that side, and the sidewalk takes the same line as a made-up one. Paths elsewhere, as in parks, stay where the map has them. Crosswalks move up to a few meters to line up.
+
+`SidewalkSlabs` then lays them one after another and cuts each new slab off at those already there. That also ends the flicker of layers that were a hair apart. The work is done when a tile is read, which takes about a tenth longer.
 
 ## 2026-12-24: One pixel size, and it is the player's
 
@@ -53,6 +67,10 @@ Mark saw many garages standing apart from houses that could have held one, and a
 On city blocks many of the real garages had been missed. Those of two-flats were left empty, as only houses had garages, and the bigger ones were laid out as tiny houses. Now flats count as homes too, and the map's own word for a garage comes before the guess from size and place. A small building at an alley is a garage even on a corner lot, where it stands closer to a street than its home does.
 
 It costs few driveways, as nearly every house has room for a garage inside. A real coach house or a small cottage behind a bigger house now becomes a garage or a shed. The map cannot tell them apart, and a garage is the likelier.
+
+## 2026-12-24: Departure Mono for all text
+
+Mark picked it from seven pixel fonts; the others were Pixelify Sans, Jersey 20, Jersey 10, VT323, DotGothic16 and Handjet. Its license, the SIL Open Font License, asks that the license goes along with it, so there is a copy beside each font file. Its edges are smoothed, because phones rarely draw our text at a whole multiple of 11 pixels, and without smoothing some strokes would come out thicker than others.
 
 ## 2026-12-23: Friends get in by a link and a name, four at most
 

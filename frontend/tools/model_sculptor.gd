@@ -7,7 +7,8 @@ extends RefCounted
 
 const PADDING := 1
 
-## For a model drawn at its own size. One drawn larger needs PixelSize.for_scale().
+## For a model drawn at its own size. One drawn larger needs PixelSize.for_scale(). It
+## counts for the faces added after it is set.
 var pixels_per_meter := PixelSize.PER_UNIT
 ## The texture's width in pixels. No face may be wider.
 var atlas_width := 128
@@ -79,6 +80,45 @@ func face(outline: PackedVector3Array, inside: Vector3, paint: Callable) -> void
 	_add_face(Array(outline), weights, inside, paint)
 
 
+## A flat plate standing on its edge, in the shape of `profile` seen from the side, whose
+## points are (z, y). It may be hollowed, as a picture of a gun is. `middle` is where it is
+## across, and its rims are cut off by `bevel`.
+func plate(profile: PackedVector2Array, middle: float, half_width: float, bevel: float, bones: Dictionary, paint: Callable) -> void:
+	var count := profile.size()
+	var turning := -1.0 if Geometry2D.is_polygon_clockwise(profile) else 1.0
+	var inner := PackedVector2Array()
+	for i in count:
+		var before := (profile[i] - profile[(i + count - 1) % count]).normalized()
+		var after := (profile[(i + 1) % count] - profile[i]).normalized()
+		var inward := (before + after).orthogonal().normalized() * turning
+		inner.append(profile[i] - inward * bevel / maxf(absf(inward.dot(after.orthogonal())), 0.5))
+	var at := func(p: Vector2, x: float) -> Vector3: return Vector3(middle + x, p.y, p.x)
+	var triangles := Geometry2D.triangulate_polygon(inner)
+	for way: float in [-1.0, 1.0]:
+		var side: Array = Array(inner).map(func(p: Vector2) -> Vector3: return at.call(p, half_width * way))
+		_add_face(side, _all_on(bones, count), side[0] - Vector3(way, 0, 0), paint, triangles)
+		for i in count:
+			var n := (i + 1) % count
+			var rim: Array = [at.call(profile[i], (half_width - bevel) * way), at.call(profile[n], (half_width - bevel) * way),
+				at.call(inner[n], half_width * way), at.call(inner[i], half_width * way)]
+			# From the solid side of this edge, which may be a hollow one.
+			var out := (profile[n] - profile[i]).orthogonal().normalized() * turning
+			_add_face(rim, _all_on(bones, 4), (rim[0] + rim[1]) / 2.0 - Vector3(way, out.y, out.x), paint)
+	for i in count:
+		var n := (i + 1) % count
+		var edge: Array = [at.call(profile[i], bevel - half_width), at.call(profile[n], bevel - half_width),
+			at.call(profile[n], half_width - bevel), at.call(profile[i], half_width - bevel)]
+		var out := (profile[n] - profile[i]).orthogonal().normalized() * turning
+		_add_face(edge, _all_on(bones, 4), (edge[0] + edge[1]) / 2.0 - Vector3(0, out.y, out.x), paint)
+
+
+static func _all_on(bones: Dictionary, corners: int) -> Array:
+	var weights := []
+	weights.resize(corners)
+	weights.fill(bones)
+	return weights
+
+
 ## Moves everything added since `from` (see `mark`), for parts drawn in their own space.
 ## Parts already moved are moved again, so a whole model can be tilted.
 func transform_from(from: int, by: Transform3D) -> void:
@@ -124,13 +164,17 @@ static func _mesh_of(faces: Array[Dictionary], size: Vector2, skinned: bool) -> 
 	var weights := PackedFloat32Array()
 	for face in faces:
 		var by: Transform3D = face.get("moved", Transform3D())
-		for i in range(1, face.points.size() - 1):
-			# Godot's front faces wind clockwise.
-			var corners := [0, i + 1, i]
-			var a: Vector3 = face.points[0]
-			var normal: Vector3 = (face.points[i] - a).cross(face.points[i + 1] - a)
+		var triangles: PackedInt32Array = face.triangles
+		for i in range(0, triangles.size(), 3):
+			var corners := [triangles[i], triangles[i + 1], triangles[i + 2]]
+			var a: Vector3 = face.points[corners[0]]
+			var normal: Vector3 = (face.points[corners[2]] - a).cross(face.points[corners[1]] - a)
 			if normal.length() < 1e-9:
 				continue
+			# Godot's front faces wind clockwise.
+			if normal.dot(face.normal) < 0.0:
+				corners.reverse()
+				normal = -normal
 			for c: int in corners:
 				vertices.append(by * face.points[c])
 				normals.append((by.basis * normal).normalized())
@@ -161,8 +205,10 @@ static func _average(points: PackedVector3Array) -> Vector3:
 	return sum / points.size()
 
 
-## Stores a face, wound so that it looks away from `inside`.
-func _add_face(points: Array, weights: Array, inside: Vector3, paint: Callable) -> void:
+## Stores a face, wound so that it looks away from `inside`. One that is not convex needs
+## its `triangles`, as corners of `points`.
+func _add_face(points: Array, weights: Array, inside: Vector3, paint: Callable, triangles := PackedInt32Array()) -> void:
+	triangles = triangles.duplicate()
 	var normal := Vector3.ZERO
 	for i in range(1, points.size() - 1):
 		normal += (points[i] - points[0]).cross(points[i + 1] - points[0])
@@ -172,6 +218,11 @@ func _add_face(points: Array, weights: Array, inside: Vector3, paint: Callable) 
 		points.reverse()
 		weights.reverse()
 		normal = -normal
+		for i in triangles.size():
+			triangles[i] = points.size() - 1 - triangles[i]
+	if triangles.is_empty():
+		for i in range(1, points.size() - 1):
+			triangles.append_array([0, i + 1, i])
 	normal = normal.normalized()
 	# Lay the patch out upright, so pixel rows run level around the body.
 	var up := Vector3.UP if absf(normal.y) < 0.9 else Vector3.FORWARD
@@ -186,7 +237,7 @@ func _add_face(points: Array, weights: Array, inside: Vector3, paint: Callable) 
 		low = low.min(at)
 		high = high.max(at)
 	_faces.append({
-		"points": points, "weights": weights, "paint": paint, "normal": normal,
+		"points": points, "weights": weights, "paint": paint, "normal": normal, "triangles": triangles, "scale": pixels_per_meter,
 		"right": right, "up": up, "flat": flat, "low": low,
 		"depth": points[0].dot(normal), "size": Vector2i((high - low).ceil()) + Vector2i.ONE * PADDING * 2,
 	})
@@ -216,7 +267,7 @@ func _pack_and_paint(noise_seed: int) -> Image:
 		face.uvs = uvs
 		for y in face.size.y:
 			for x in face.size.x:
-				var here: Vector2 = (Vector2(x, y) + Vector2.ONE * (0.5 - PADDING) + face.low) / pixels_per_meter
+				var here: Vector2 = (Vector2(x, y) + Vector2.ONE * (0.5 - PADDING) + face.low) / face.scale
 				var spot: Vector3 = face.right * here.x - face.up * here.y + face.normal * face.depth
 				image.set_pixelv(face.at + Vector2i(x, y), face.paint.call(spot, face.normal, rng.randf()))
 	return image
