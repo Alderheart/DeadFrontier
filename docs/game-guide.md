@@ -194,7 +194,7 @@ Dead zombies that were there before the player came. Those the player kills are 
 ### Dead zombies: `ragdoll.gd`
 
 - `Zombie.take_damage()` hands the zombie's model to a new `Ragdoll`, which gives it jointed physics bodies, throws it, and deletes all the physics once it lies still. What is left is a posed model.
-- A wall, a fence or a tight gap can hold a body up, and a fat one can sit on its own belly. One still on its feet after a second, or that comes to rest sitting, is pushed over (`_topple()`), each time harder and another way. From the third push on, it falls through whatever holds it, and from the fifth its arms and legs no longer prop it up.
+- A wall, a fence or a tight gap can hold a body up, a fat one can sit on its own belly, and one beside a car can end up bent over it on its feet. After a second, or once it comes to rest, a body whose back or legs still stand up (`is_upright()`) is pushed over (`_topple()`), each time harder and another way. From the third push on, it falls through whatever holds it, and from the fifth its arms and legs no longer prop it up. Whether it stands is measured from the floor alone: a head just above a car's hood is still high up.
 - How hard it is thrown is the weapon's `power` (`knockback()` in `Gun` and `MeleeWeapon`), times the slider in the Admin menu (`Ragdoll.force_scale`), which is only for trying values out.
 - The living walk without a floor, at `Town.height_at()`, so floors have no colliders a body could use. Each falling body brings its own: the ground, plus `HousePlan.solid_floors()` in a house.
 
