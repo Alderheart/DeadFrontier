@@ -13,6 +13,7 @@
 [ext_resource type="Script" path="res://zombies/blood.gd" id="blood"]
 [ext_resource type="Shader" path="res://map/street/street_object.gdshader" id="street_object"]
 [ext_resource type="Shader" path="res://map/ground/road_paint.gdshader" id="road_paint"]
+[ext_resource type="Shader" path="res://vehicles/cockpit.gdshader" id="cockpit"]
 [ext_resource type="Texture2D" path="res://map/street/street_objects.png" id="street_objects"]
 [ext_resource type="Shader" path="res://map/street/car.gdshader" id="car"]
 [ext_resource type="BoxMesh" path="res://vehicles/exhaust_mesh.tres" id="exhaust"]
@@ -53,6 +54,12 @@ shader = ExtResource("road_paint")
 
 [sub_resource type="BoxMesh" id="road_paint_box"]
 material = SubResource("road_paint")
+
+[sub_resource type="ShaderMaterial" id="cockpit"]
+shader = ExtResource("cockpit")
+
+[sub_resource type="BoxMesh" id="cockpit_box"]
+material = SubResource("cockpit")
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1")
@@ -139,6 +146,11 @@ mesh = SubResource("furniture_box")
 position = Vector3(0, 0.9, 0)
 scale = Vector3(0.02, 0.02, 0.02)
 mesh = SubResource("road_paint_box")
+
+[node name="Cockpit" type="MeshInstance3D" parent="WarmUp"]
+position = Vector3(0, 0.9, 0)
+scale = Vector3(0.02, 0.02, 0.02)
+mesh = SubResource("cockpit_box")
 
 [node name="Zombie" parent="WarmUp" instance=ExtResource("7")]
 transform = Transform3D(0.01, 0, 0, 0, 0.01, 0, 0, 0, 0.01, 0, 0.9, 0)
