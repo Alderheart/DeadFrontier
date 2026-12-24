@@ -23,7 +23,7 @@ const RIGHT := {
 		"index": [-2, 22, 40, 25], "middle": [0, 65, 80, 35], "ring": [0, 65, 80, 35], "little": [0, 65, 80, 35]},
 	"melee": {
 		"palm": Vector3.ZERO, "at": Vector3.ZERO,
-		"thumb": [Vector3(-20, 0, -50), 30, 40],
+		"thumb": [Vector3(8, 19, -8), 21, 70],
 		"index": [0, 70, 85, 45], "middle": [0, 72, 85, 45], "ring": [0, 74, 85, 45], "little": [0, 76, 85, 45]},
 	"empty": {
 		"palm": Vector3.ZERO, "at": Vector3.ZERO,

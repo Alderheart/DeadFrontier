@@ -39,12 +39,11 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Trees vary in kind, height and size, and are put together from parts that can be mixed and matched.
 - **Small tufts of grass, bushes and a few flowers grow on open ground.** Flowers stay sparing.
 - The grass has many different ground tiles, so that lawns do not all look alike.
-- The camera looks straight up the map, not along a diagonal, from a steep angle close to overhead.
 - **The sun moves with the time of day, and every shadow turns with it.** Around sunrise and sunset the whole picture gets a soft orange filter. There is only daytime for now; Mark wants to do night later.
-- **Walls never move or drop to show what is behind them.** When the player is behind a wall that runs across the screen, the camera tilts to look more straight down instead.
-- **There is a first-person mode, just for fun.** The view from above stays the usual one, and the one things are designed for.
-- **In first person the player's shoulder never shows** when a melee weapon is used. The swing seen from above stays as it is.
-- **The camera keeps still for walls that run up and down the screen, and for doorways.** Mark found it disorienting there.
+- **The game is played in first person, and only that.** It began as a joke of a mode in a game seen from above, and Mark liked it so much that he moved the whole game to it. Design and judge everything from eye level. Rules here that speak of the view from above are older.
+- **Walls never move or drop to show what is behind them.**
+- **The player's shoulder never shows** when a melee weapon is used, and the weapon stays on the screen for the whole swing.
+- **Every animation of the player is checked in first person** before it goes in, to make sure that it looks good from there.
 
 ## Map
 
@@ -150,7 +149,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Every menu must be easy to close with a thumb.
 - The touch controls are pixel art like the rest of the game, see-through but easy to make out, with icons and no text.
 - The admin menu can give the player any item in the game.
-- Touch controls come in styles to experiment with, switched in the settings. In **Two sticks**, the right thumb aims with a stick that has two tiers: pushing it aims without firing, and only a push all the way fires. A thin red band in its art shows where. While it aims without firing, a line shows where the player is aiming: solid, thin and turning smoothly with the stick. Aim assist stays, and the line shows what it picked. It is about a third bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction. The stick only starts in a small area in the bottom left corner; a tap anywhere else on the left shoots too. Nothing is drawn for the taps: no hint, and no mark under the finger.
+- In first person the left thumb moves, the right one looks around, and a button fires. The settings have a slider for how fast looking around goes.
+- From before first person, and not in use since: touch controls came in styles to experiment with. In **Two sticks**, the right thumb aims with a stick that has two tiers: pushing it aims without firing, and only a push all the way fires. A thin red band in its art shows where. While it aims without firing, a line shows where the player is aiming: solid, thin and turning smoothly with the stick. Aim assist stays, and the line shows what it picked. It is about a third bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction. The stick only starts in a small area in the bottom left corner; a tap anywhere else on the left shoots too. Nothing is drawn for the taps: no hint, and no mark under the finger.
 
 ## Interactions
 
@@ -190,7 +190,7 @@ Mark tuned these by eye. Do not change them as a side effect.
 
 Made while building, and mentioned to Mark, who has not ruled on them:
 
-- First person is picked in the settings under View, or with V on a keyboard, and each device remembers it. The right thumb looks around and a button fires, in either touch style. Shots go up and down with the crosshair, and with thumbs they snap to a zombie 3.5 degrees beside it. The player can turn all through a swing there, because a view that locks up feels broken. Haze hides everything past 62 m, where the built streets end. Cars, and friends watched after dying, are still seen from above.
+- In first person a button fires, instead of a stick that aims. Look speed goes from 40% to 250%, for thumbs and the mouse alike, and each device remembers it. Shots go up and down with the crosshair, and with thumbs they snap to a zombie 3.5 degrees beside it. The player can turn all through a swing there, because a view that locks up feels broken. Haze hides everything past 62 m, where the built streets end.
 - Changes on the admin site count once they are saved, and for each player from their next run. Only Mark can sign in.
 - Zombies that hear a shot walk to where it was fired, and chase only once they see the player. Sound goes through walls.
 - Once a zombie is chasing, it never gives up.
@@ -271,7 +271,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Running over zombies does 7 damage for each m/s above 4, so 9 m/s kills a male zombie, 14 a fat one and 24 the strongest. Slower cars only shove them aside. Friends are not hurt.
 - Crashing costs speed but hurts neither the driver nor the car. Walls, trees, wrecks, fences and water stop it. There is no fuel.
 - Zombies hear a car that moves from 20 m.
-- The camera looks ahead of the car, and from up to 1.7 times as far away at top speed. The player can only get out below 2.5 m/s.
+- The driver sees the road from the seat, with a dashboard and a steering wheel that turns, but no hands yet. Pushing the stick up drives, to the side steers, and down brakes and then reverses. The other thumb or the mouse looks around, and the view goes back to the road 1.2 seconds after. Watching a friend after dying is through their eyes too, but level. The player can only get out below 2.5 m/s.
 - The game goes on around an open interaction, and the player stands still and can be hurt. A hit does not close it, but dying does.
 - Locks have five levels, from two pins to six. Higher ones also want the wrench and the pins more exactly, and from the third on the pin to lift is not marked until the pick finds it. A pick that slips drops every pin but does not break.
 - The car key has no levels. It is held at START for 0.7 seconds, and springs back to ON when let go sooner.

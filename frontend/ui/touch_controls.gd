@@ -1,7 +1,7 @@
 class_name TouchControls
 extends Control
-## Controls for thumbs, in one of several styles picked in the settings. In all
-## of them a floating stick at the bottom left moves the player. It starts where
+## Controls for thumbs. The styles are for the view from above, and make no
+## difference in first person. In all of them a floating stick at the bottom left moves the player. It starts where
 ## the thumb lands. Also decides between touch controls and
 ## keyboard and mouse.
 
@@ -106,7 +106,7 @@ func _input(event: InputEvent) -> void:
 		var finger: Dictionary = _fingers[event.index]
 		if first_person and not finger.left:
 			var by: Vector2 = event.position - finger.now
-			player.turn_head(by * Vector2(1.0, FirstPerson.THUMB_TILT) * FirstPerson.THUMB_TURN)
+			player.turn_head(by * Vector2(1.0, FirstPerson.THUMB_TILT) * FirstPerson.THUMB_TURN * FirstPerson.look_speed)
 		finger.now = event.position
 		_update_sticks()
 	elif event is InputEventKey or (event is InputEventMouse and not _is_fake_mouse(event)):
@@ -141,6 +141,11 @@ func _add_finger(index: int, at: Vector2) -> void:
 	_fingers[index] = { "left": left, "origin": origin, "now": at }
 	if taps and not left:
 		player.tap(at)
+
+
+## Whether a finger is turning the head now.
+func is_looking() -> bool:
+	return first_person and _fingers.values().any(func(f: Dictionary) -> bool: return not f.left)
 
 
 ## Whether a thumb landing here takes the moving stick.
@@ -250,7 +255,9 @@ func _draw() -> void:
 	if not enabled:
 		return
 	_draw_stick(true, BASE, MOVE_KNOB, REACH)
-	if first_person:
+	if first_person and player.driving:
+		pass
+	elif first_person:
 		_draw_art(AIM_KNOB_FIRING if player.fire_held else AIM_KNOB, size + FIRE_AT, 1.0 if player.fire_held else RESTING)
 	elif not STYLES[style].taps and not player.driving:
 		if player.stick_firing:

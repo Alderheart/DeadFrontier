@@ -1,6 +1,6 @@
 # Dead Frontier
 
-A top-down zombie roguelike on real-world streets. Godot 4.8 and GDScript in `frontend/`, a small Node backend in `backend/`, server setup in `deploy/`. It is played in a browser, mostly on phones.
+A first-person zombie roguelike on real-world streets. Godot 4.8 and GDScript in `frontend/`, a small Node backend in `backend/`, server setup in `deploy/`. It is played in a browser, mostly on phones.
 
 ## Read before you change anything
 

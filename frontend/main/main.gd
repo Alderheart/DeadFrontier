@@ -104,8 +104,6 @@ func _ready() -> void:
 	admin.interaction_picked.connect(_try_interaction)
 	admin.vehicle_picked.connect(_spawn_vehicle)
 	admin.body_picked.connect(player.model.set_body)
-	settings.touch_style_picked.connect(touch.set_style)
-	settings.view_picked.connect(first_person.choose)
 	settings.opened_changed.connect(_on_settings_toggled)
 	hud.inventory.opened_changed.connect(_on_inventory_toggled)
 	touch.blockers.append(settings.open_button)

@@ -63,8 +63,9 @@ static func sculpt(s: Sculptor, suffix: String, side: float, wrist: Vector3, on:
 				Vector2(-front, behind * 0.6), Vector2(-front * 0.4, behind), Vector2(back * 0.4, behind), Vector2(back, behind * 0.5)]:
 			points.append(wrist + Vector3(c.x * size * side, y, c.y * size))
 		return points
-	s.loft([[slice.call(0.030, 0.021, 0.021, 0.029, 0.028), on.call("hand" + suffix)],
-		[slice.call(0.004, 0.020, 0.020, 0.030, 0.029), half.call("hand", "palm")],
+	# It starts on the forearm, or its end would stick out where the wrist bends far.
+	s.loft([[slice.call(0.034, 0.021, 0.021, 0.029, 0.028), on.call("forearm" + suffix)],
+		[slice.call(0.006, 0.020, 0.020, 0.030, 0.029), half.call("forearm", "palm")],
 		[slice.call(-0.022, 0.018, 0.025, 0.036, 0.036), palm],
 		[slice.call(-0.052, 0.016, 0.023, 0.041, 0.042), palm],
 		[slice.call(-0.080, 0.014, 0.018, 0.0435, 0.0425), palm],
