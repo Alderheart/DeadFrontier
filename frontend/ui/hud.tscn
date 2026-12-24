@@ -10,6 +10,8 @@
 [ext_resource type="Script" path="res://ui/vital_bars.gd" id="8"]
 [ext_resource type="Script" path="res://ui/reload_button.gd" id="9"]
 [ext_resource type="Script" path="res://ui/aim_button.gd" id="10"]
+[ext_resource type="Script" path="res://ui/jump_button.gd" id="11"]
+[ext_resource type="Script" path="res://ui/crouch_button.gd" id="12"]
 
 [sub_resource type="StyleBoxEmpty" id="panel"]
 content_margin_left = 12.0
@@ -35,6 +37,12 @@ script = ExtResource("9")
 
 [node name="Aim" type="Control" parent="Touch"]
 script = ExtResource("10")
+
+[node name="Jump" type="Control" parent="Touch"]
+script = ExtResource("11")
+
+[node name="Crouch" type="Control" parent="Touch"]
+script = ExtResource("12")
 
 [node name="Pointer" type="Control" parent="."]
 anchors_preset = 15
@@ -136,13 +144,14 @@ anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -157.0
+offset_top = -175.0
 offset_bottom = -113.0
 theme_override_font_sizes/font_size = 14
 theme_override_constants/outline_size = 6
 theme_override_colors/font_outline_color = Color(0, 0, 0, 0.6)
-text = "WASD to move   Shift to sprint   Mouse to look   Left click to shoot   Right click to aim
-R to reload   1-4 or wheel for items   I for inventory   Esc for menu"
+text = "WASD to move   Shift to sprint   Space to jump   Ctrl to crouch   Mouse to look
+Left click to shoot   Right click to aim   R to reload   1-4 or wheel for items
+I for inventory   Esc for menu"
 horizontal_alignment = 1
 
 [node name="Inventory" type="Control" parent="."]

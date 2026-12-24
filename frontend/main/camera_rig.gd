@@ -114,14 +114,14 @@ func _look_through_eyes(seen: Node3D, delta: float) -> void:
 		global_basis = from.basis.orthonormalized() * Basis.from_euler(Vector3(look.y, look.x, 0.0))
 		return
 	if not seen.is_alive():
-		_fallen = minf(_fallen + delta / PlayerModel.TOPPLE_END, 1.0)
+		_fallen = minf(maxf(_fallen, seen.model.fell_from) + delta / PlayerModel.TOPPLE_END, 1.0)
 	var down := smoothstep(0.3, 1.0, _fallen)
 	rotation = Vector3(lerpf(look.y, 0.0, down), look.x, -FALLEN_ROLL * down + seen.model.swing_roll())
 	var thrown := (seen.model as PlayerModel).thrown() * EYES_THROWN
 	if not thrown.is_zero_approx():
 		basis = Basis(thrown.normalized(), thrown.length()) * basis
 	var at := body.origin
-	at.y += lerpf(Player.EYE_HEIGHT, FALLEN_HEIGHT, down)
+	at.y += lerpf(seen.model.eye_height(), FALLEN_HEIGHT, down)
 	global_position = at + Vector3.FORWARD.rotated(Vector3.UP, look.x) * EYES_AHEAD
 
 

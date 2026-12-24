@@ -45,7 +45,7 @@ const CLOSE_NONSENSE := 4004
 ## Longer messages are not read.
 const MAX_BYTES := 16384
 const BUILD_FILE := "res://online/build.txt"
-const POSE_BYTES := 17
+const POSE_BYTES := 19
 const ZOMBIE_BYTES := 17
 
 
@@ -62,6 +62,9 @@ class Pose:
 	var swing := -1.0
 	## As PlayerModel.reload_at().
 	var reload := -1.0
+	## As PlayerModel.stand_at(). `at` stays on the ground.
+	var lift := 0.0
+	var lowered := 0.0
 
 	func has(flag: int) -> bool:
 		return flags & flag != 0
@@ -125,6 +128,8 @@ static func put_pose(out: StreamPeerBuffer, pose: Pose) -> void:
 	out.put_u8(pose.flags)
 	_put_part(out, pose.swing / 3.0)
 	_put_part(out, pose.reload)
+	_put_part(out, pose.lift / Player.JUMP_HEIGHT)
+	_put_part(out, pose.lowered)
 
 
 static func get_pose(from: StreamPeerBuffer) -> Pose:
@@ -134,6 +139,8 @@ static func get_pose(from: StreamPeerBuffer) -> Pose:
 	pose.flags = from.get_u8()
 	pose.swing = _get_part(from, 3.0)
 	pose.reload = _get_part(from)
+	pose.lift = maxf(_get_part(from, Player.JUMP_HEIGHT), 0.0)
+	pose.lowered = maxf(_get_part(from), 0.0)
 	return pose
 
 
