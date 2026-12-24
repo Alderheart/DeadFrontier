@@ -9,6 +9,8 @@ const AREAS = [
   { id: 'zombies', label: 'Zombies', lists: ['zombies'] },
   // Has pages of its own, in models.js.
   { id: 'models', label: 'Models', lists: [] },
+  // In buildings.js.
+  { id: 'buildings', label: 'Buildings', lists: [] },
 ];
 // The tabs for weapons, by their `type`. One not named here comes last, under its own name.
 const WEAPON_TYPES = {
@@ -286,6 +288,13 @@ function draw() {
   if (open.id === 'models') {
     typeTabs.hidden = true;
     Models.draw(rest);
+    drawBar();
+    return;
+  }
+
+  if (open.id === 'buildings') {
+    typeTabs.hidden = true;
+    Buildings.draw();
     drawBar();
     return;
   }

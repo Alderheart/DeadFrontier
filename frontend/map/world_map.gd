@@ -181,6 +181,15 @@ var _chunk_places := {}
 ## Chunk -> hospitals and clinics from the backend's list: { "at", "kind",
 ## "name" }. Each point is inside its building.
 var _chunk_medical := {}
+## Chunk -> what was picked for single buildings (see BuildingDetails), by a point inside
+## each: { "at", "details" }. The first are what this game is built with. The others are
+## the newest, which can have changed since.
+var _chunk_shapes := {}
+var _chunk_details := {}
+## Building id -> its newest details, once matched or changed here.
+var _saved_details := {}
+## Chunk -> what the map says buildings are made of outside: { "at", "facade" }.
+var _chunk_facades := {}
 ## Chunk -> fences that start in it: { "points", "kind", "bounds" }, and for those of
 ## made-up backyards also "made" and "tint".
 var _chunk_data_fences := {}
@@ -334,12 +343,16 @@ func _finish_tile(at: Vector2i) -> void:
 ## Reads the buildings and roads of one tile into the world.
 ## `entrances` holds doors marked in OpenStreetMap as [lat, lon, kind], if known.
 ## `overture` is what the backend's Overture route gave for the tile, if anything,
-## and `medical` the same for its list of hospitals and clinics.
-func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entrances: Array = [], overture: Dictionary = {}, canopy: Dictionary = {}, medical: Dictionary = {}) -> void:
+## and `medical` the same for its list of hospitals and clinics. `picked` holds what was
+## picked for single buildings, as "building_shapes" and "building_details".
+func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entrances: Array = [], overture: Dictionary = {}, canopy: Dictionary = {}, medical: Dictionary = {}, picked: Dictionary = {}) -> void:
 	if canopy.get("available", false) and canopy.get("values") is Array and int(canopy.get("grid", 0)) > 0:
 		_canopy[at] = { "grid": int(canopy.grid), "values": canopy.values }
 	if _tiles.has(at):
 		return
+	# First, as much of what follows depends on what is a house.
+	_file_details(picked.get("building_shapes", {}), _chunk_shapes)
+	_file_details(picked.get("building_details", {}), _chunk_details)
 	var tile_rect := tile_rect_of(at)
 	var tile_polygon := _rect_polygon(tile_rect)
 	var edge_buildings: Array[PackedVector2Array] = []
@@ -821,6 +834,9 @@ func _add_overture(at: Vector2i, data: Dictionary, tile_rect: Rect2, names: Dict
 				var made := _add_building(ring)
 				_traced[made] = at
 				names[made] = [row.c]
+	for row: Dictionary in data.get("facades", []):
+		var spot := _lon_lat(row.c)
+		_chunk_facades.get_or_add(chunk_of(spot), []).append({ "at": spot, "facade": str(row.mt) })
 	for row: Dictionary in data.get("places", []):
 		if row.has("c"):
 			var spot := _lon_lat(row.c)
@@ -987,11 +1003,13 @@ func _near_car(spot: Vector2, margin: float) -> bool:
 
 ## What Overture says about a building: { "height", "floors", "class",
 ## "subtype", "business", "group", "name" }, and in "medical" whether it is a
-## "hospital" or a "clinic". Empty values when nothing is known.
+## "hospital" or a "clinic". Empty values when nothing is known. "map_says" is what the
+## map calls it, and "facade" what it says it is made of outside. "type" is one of
+## BuildingDetails.TYPES if someone picked it, which then counts instead of the map.
 func facts_of(id: int) -> Dictionary:
 	if _facts.has(id):
 		return _facts[id]
-	var found := { "height": 0.0, "floors": 0, "class": "", "subtype": "", "business": "", "group": "", "name": "", "medical": "" }
+	var found := { "height": 0.0, "floors": 0, "class": "", "subtype": "", "business": "", "group": "", "name": "", "medical": "", "map_says": "", "facade": "", "type": "" }
 	var box := bounds[id]
 	for chunk in chunks_in(box):
 		for fact: Dictionary in _chunk_facts.get(chunk, []):
@@ -1014,9 +1032,60 @@ func facts_of(id: int) -> Dictionary:
 	# Hospitals have many buildings, and the list only one address.
 	if found.medical.is_empty() and found.class in ["hospital", "clinic"]:
 		found.medical = found.class
+	for says: String in [found.medical, found.class, found.subtype, found.business]:
+		if found.map_says.is_empty():
+			found.map_says = says
+	var facade := _filed_in(id, _chunk_facades)
+	if not facade.is_empty():
+		found.facade = facade.facade
+	var shape: Dictionary = _filed_in(id, _chunk_shapes).get("details", {})
+	if shape.has("type"):
+		var type: Dictionary = BuildingDetails.TYPES[shape.type]
+		found.type = shape.type
+		found.class = type.class
+		found.subtype = type.subtype
+		found.medical = type.get("medical", "")
 	if _settled(owners[id]):
 		_facts[id] = found
 	return found
+
+
+## The first thing filed by chunk whose spot is in a building, or nothing.
+func _filed_in(id: int, filed: Dictionary) -> Dictionary:
+	for chunk in chunks_in(bounds[id]) if not filed.is_empty() else ([] as Array[Vector2i]):
+		for thing: Dictionary in filed.get(chunk, []):
+			if bounds[id].has_point(thing.at) and Geometry2D.is_point_in_polygon(thing.at, buildings[id]):
+				return thing
+	return {}
+
+
+func _file_details(sent: Dictionary, into: Dictionary) -> void:
+	for row: Variant in sent.get("buildings", []):
+		var details := BuildingDetails.read(row)
+		if not details.is_empty() and row.get("c") is Array and row.c.size() == 2:
+			var spot := _lon_lat(row.c)
+			into.get_or_add(chunk_of(spot), []).append({ "at": spot, "details": details })
+
+
+## What was picked for a building (see BuildingDetails), as last saved. Its type can be
+## one that this game was not built with: see awaits_rebuild().
+func saved_details(id: int) -> Dictionary:
+	if _saved_details.has(id):
+		return _saved_details[id]
+	var found: Dictionary = _filed_in(id, _chunk_details).get("details", {})
+	if _settled(owners[id]):
+		_saved_details[id] = found
+	return found
+
+
+## Takes on what was just saved. Nothing drawn changes by itself: see Town.repaint().
+func save_details(id: int, details: Dictionary) -> void:
+	_saved_details[id] = details
+
+
+## True when something was picked that only a new run can show, as walls depend on it.
+func awaits_rebuild(id: int) -> bool:
+	return saved_details(id).get("type", "") != facts_of(id).type
 
 
 ## A building's use, from the list of hospitals and clinics or else Overture:
@@ -1859,11 +1928,31 @@ func floors_of(id: int) -> int:
 
 ## A number for a building's place on Earth, the same wherever a run starts.
 func _place_seed(id: int) -> int:
-	# Not to_lat_lon(), whose Vector2 is too coarse for this.
-	var at := _middle(buildings[id]) / SCALE
-	var point_lat := lat - at.y / 110574.0
-	var point_lon := lon + at.x / (111320.0 * cos(deg_to_rad(lat)))
-	return hash([roundi(point_lat * 1.0e5), roundi(point_lon * 1.0e5)])
+	var at := _lon_lat_of(_middle(buildings[id]))
+	return hash([roundi(at[1] * 1.0e5), roundi(at[0] * 1.0e5)])
+
+
+## A point on the ground as [lon, lat]. Unlike to_lat_lon(), whose Vector2 is good to a
+## meter or so, it is exact.
+func _lon_lat_of(point: Vector2) -> Array:
+	var at := point / SCALE
+	return [lon + at.x / (111320.0 * cos(deg_to_rad(lat))), lat - at.y / 110574.0]
+
+
+## A point inside a building, as [lon, lat], which names it to the backend: its middle,
+## or for one bent round its middle, the middle of its biggest part.
+func place_of(id: int) -> Array:
+	var outline := buildings[id]
+	var inside := _middle(outline)
+	if not Geometry2D.is_point_in_polygon(inside, outline):
+		var corners := Geometry2D.triangulate_polygon(outline)
+		var most := 0.0
+		for i in range(0, corners.size(), 3):
+			var part := PackedVector2Array([outline[corners[i]], outline[corners[i + 1]], outline[corners[i + 2]]])
+			if _area(part) > most:
+				most = _area(part)
+				inside = _middle(part)
+	return _lon_lat_of(inside)
 
 
 ## Every wall on one floor of a building, inner and outer.
