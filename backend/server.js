@@ -151,34 +151,35 @@ async function tileTemplate() {
   return template;
 }
 
-// Returns the tile gzipped, stored or downloaded. Null when it cannot be had.
-async function tile(x, y) {
-  const kept = store.tile(ZOOM, x, y);
+// Returns the tile gzipped, stored or downloaded. Null when it cannot be had. Only the
+// admin site's map asks for other zooms.
+async function tile(x, y, z = ZOOM) {
+  const kept = store.tile(z, x, y);
   if (kept && Date.now() - kept.fetchedAt < TILE_MAX_AGE_DAYS * 86400 * 1000) return kept.data;
-  const key = `${x}/${y}`;
+  const key = `${z}/${x}/${y}`;
   if (!inFlight.has(key)) {
-    inFlight.set(key, download(x, y, kept).finally(() => inFlight.delete(key)));
+    inFlight.set(key, download(z, x, y, kept).finally(() => inFlight.delete(key)));
   }
   return inFlight.get(key);
 }
 
-async function download(x, y, kept) {
-  const url = (await tileTemplate())?.replace('{z}', ZOOM).replace('{x}', x).replace('{y}', y);
+async function download(z, x, y, kept) {
+  const url = (await tileTemplate())?.replace('{z}', z).replace('{x}', x).replace('{y}', y);
   if (!url) return kept?.data || null;
   try {
     const reply = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(15000) });
     if (reply.status === 204 || reply.status === 404) {
       // Empty land or sea.
       const empty = zlib.gzipSync(Buffer.alloc(0));
-      store.putTile(ZOOM, x, y, empty);
+      store.putTile(z, x, y, empty);
       return empty;
     }
     if (!reply.ok) throw new Error(`HTTP ${reply.status}`);
     const body = zlib.gzipSync(Buffer.from(await reply.arrayBuffer()), { level: 9 });
-    store.putTile(ZOOM, x, y, body);
+    store.putTile(z, x, y, body);
     return body;
   } catch (error) {
-    console.warn(`Tile ${x},${y} failed:`, error.message);
+    console.warn(`Tile ${z}/${x}/${y} failed:`, error.message);
     // An old copy is better than none.
     return kept?.data || null;
   }
@@ -477,7 +478,7 @@ server.listen(PORT, HOST, () => {
   overture.addMissing();
 });
 
-const admin = createAdmin(tuning, variations, keys, readJson);
+const admin = createAdmin({ tuning, variations, keys, buildings, tile, readJson });
 // The game must keep running without the admin site, such as when its port is taken.
 admin.on('error', (error) => console.error('The admin site is not running:', error.message));
 admin.listen(ADMIN_PORT, HOST, () => console.log(`Admin site on http://${HOST}:${ADMIN_PORT}`));

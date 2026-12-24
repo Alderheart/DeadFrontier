@@ -8,6 +8,8 @@
 //   GET /api/keys     -> { devices } (keys.js)
 //   POST /api/keys    -> { devices, link }, which lets the device that opens it change buildings
 //   DELETE /api/keys  takes that back from every device, answered like GET
+//   GET /api/designed -> { buildings: [{ c, name, ring, details }] }, changed by hand (buildings.js)
+//   GET /api/tiles/{z}/{x}/{y}.pbf  the game's own map tiles, and those of zooms below its 14
 //   GET /library/{file}          the game's models (frontend/tools/export_library.gd)
 //   GET /icons/{weapon or gear id}.png
 //   GET /zombies/{type id}.png   frames of it walking (frontend/tools/draw_zombies.gd)
@@ -30,6 +32,8 @@ const FILES = {
   '/departure-mono.woff2': ['departure-mono.woff2', 'font/woff2'],
   '/admin.js': ['admin.js', 'text/javascript; charset=utf-8'],
   '/buildings.js': ['buildings.js', 'text/javascript; charset=utf-8'],
+  '/map.js': ['map.js', 'text/javascript; charset=utf-8'],
+  '/map_tile.js': ['map_tile.js', 'text/javascript; charset=utf-8'],
   '/models.js': ['models.js', 'text/javascript; charset=utf-8'],
   '/model_viewer.js': ['model_viewer.js', 'text/javascript; charset=utf-8'],
 };
@@ -42,6 +46,8 @@ const ZOMBIE_FOLDERS = [path.join(__dirname, 'admin/zombies')];
 const VERSION = versionOf(path.join(__dirname, 'admin'), ...ICON_FOLDERS, ...LIBRARY_FOLDERS);
 // Where the game is, for links into it.
 const GAME_URL = process.env.GAME_URL || 'https://zombies.foxxed.dev';
+// The most detailed map tiles there are.
+const MAX_ZOOM = 14;
 const LIBRARY_TYPES = { json: 'application/json', bin: 'application/octet-stream', png: 'image/png' };
 const HEADERS = {
   'Cache-Control': 'no-cache',
@@ -73,8 +79,8 @@ function find(folders, name) {
   return file ? fs.readFileSync(file) : null;
 }
 
-// `readJson` is server.js's.
-function createAdmin(tuning, variations, keys, readJson) {
+// `tile` and `readJson` are server.js's.
+function createAdmin({ tuning, variations, keys, buildings, tile, readJson }) {
   return http.createServer(async (request, response) => {
     try {
       const { pathname } = new URL(request.url, 'http://localhost');
@@ -119,6 +125,20 @@ function createAdmin(tuning, variations, keys, readJson) {
       if (request.method !== 'GET' && request.method !== 'HEAD') return sendJson(response, 405, { error: 'not allowed' });
       if (pathname === '/api/stats') return sendJson(response, 200, tuning.overview());
       if (pathname === '/api/variations') return sendJson(response, 200, { variations: variations.all() });
+      if (pathname === '/api/designed') return sendJson(response, 200, { buildings: buildings.all() });
+      const spot = pathname.match(/^\/api\/tiles\/(\d{1,2})\/(\d{1,5})\/(\d{1,5})\.pbf$/);
+      if (spot) {
+        const [z, x, y] = spot.slice(1).map(Number);
+        if (z > MAX_ZOOM || x >= 1 << z || y >= 1 << z) return sendJson(response, 404, { error: 'no such tile' });
+        const body = await tile(x, y, z);
+        if (!body) return sendJson(response, 502, { error: 'map data unavailable' });
+        const zipped = /\bgzip\b/.test(request.headers['accept-encoding'] || '');
+        return send(response, 200, zipped ? body : zlib.gunzipSync(body), 'application/x-protobuf', {
+          'Cache-Control': 'private, max-age=86400',
+          Vary: 'Accept-Encoding',
+          ...(zipped ? { 'Content-Encoding': 'gzip' } : {}),
+        });
+      }
       if (Object.hasOwn(FILES, pathname)) {
         const [file, type] = FILES[pathname];
         const body = fs.readFileSync(path.join(__dirname, 'admin', file));
