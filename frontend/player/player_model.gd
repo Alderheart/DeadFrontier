@@ -47,8 +47,10 @@ const SWING_OUT := 0.4
 ## Seconds for the arms to pass from what they do into a reload, and back when it ends or
 ## is broken off.
 const RELOAD_FADE := 0.12
-## The middle of the pistol's magazine from the right wrist, as make_characters.gd draws it.
-const MAGAZINE_MIDDLE := Vector3(0, -0.078, 0.012)
+## The middle of each gun's magazine from the right wrist, as make_characters.gd draws it,
+## and how many times larger the gun is that PlayerJoints.MAGAZINE_HELD is right for.
+const MAGAZINE_MIDDLES := {"gun": Vector3(0, -0.078, 0.012), "rifle": Vector3(0, -0.154, -0.015)}
+const MAGAZINE_SCALES := {"gun": 1.0, "rifle": HELD_SCALE}
 ## What the streak of a swing follows, from the right wrist: the middle of the hammer's
 ## head and of the knife's blade, as make_characters.gd draws them.
 const TIPS := {"melee": Vector3(0, -0.045, -0.265), "knife": Vector3(0, -0.045, -0.13)}
@@ -57,6 +59,11 @@ const TIPS := {"melee": Vector3(0, -0.045, -0.265), "knife": Vector3(0, -0.045, 
 const HOLDS := ["", "rifle_"]
 ## The pistol model is drawn at the size of an M1911, in meters.
 const PISTOL_LENGTH := 0.216
+## How many times larger than life everything is held, or it is hard to make out from
+## the camera's height.
+const HELD_SCALE := 1.25
+## The middle of the fist from the right wrist, which the hammer and knife go through.
+const FIST := Vector3(0, -0.045, 0)
 ## The barrel is this far below the top of a gun's model, in meters.
 const BARREL_DOWN := 0.03
 ## How far the arms move in first person, or what is in hand would be below the screen
@@ -124,7 +131,8 @@ var _aim := 0.0
 ## What the arms are doing: "gun", "rifle", "melee" or "empty", and how far each of
 ## the others is blended in over the first.
 var _grip := "gun"
-var _pistol_size := 1.0
+## For each kind of thing, how many times as large as its model it is drawn.
+var _sizes := {}
 var _grips := {"rifle": 0.0, "melee": 0.0, "empty": 0.0}
 ## How far a swing is: the wind-up from 0 to 1, the strike from 1 to 2 and the
 ## recovery from 2 to 3. Below 0 there is none. It is set in physics steps and
@@ -171,9 +179,10 @@ var _hand := BoneAttachment3D.new()
 @onready var _player: Node3D = get_parent()
 @onready var _pistol: MeshInstance3D = $Model/Skeleton3D/Pistol
 @onready var _rifle: MeshInstance3D = $Model/Skeleton3D/Rifle
-@onready var _pistol_skin := _pistol.skin
 @onready var _hammer: MeshInstance3D = $Model/Skeleton3D/Hammer
 @onready var _knife: MeshInstance3D = $Model/Skeleton3D/Knife
+@onready var _held := {"gun": _pistol, "rifle": _rifle, "melee": _hammer, "knife": _knife}
+@onready var _skins := {"gun": _pistol.skin, "rifle": _rifle.skin, "melee": _hammer.skin, "knife": _knife.skin}
 
 
 func _ready() -> void:
@@ -182,7 +191,7 @@ func _ready() -> void:
 	_hand.bone_name = "hand_R"
 	$Model/Skeleton3D.add_child(_hand)
 	_trail.tip = Node3D.new()
-	_trail.tip.position = TIPS.melee
+	_trail.tip.position = _tip_of("melee")
 	_hand.add_child(_trail.tip)
 	add_child(_trail)
 	_hips = _player.global_rotation.y
@@ -317,7 +326,7 @@ func muzzle() -> Vector3:
 	var end := Vector3(box.get_center().x, box.position.y, box.position.z + BARREL_DOWN)
 	var skeleton: Skeleton3D = $Model/Skeleton3D
 	var from_hand := skeleton.get_bone_global_rest(skeleton.find_bone("hand_R")).affine_inverse() * end
-	return _hand.global_transform * (from_hand * (1.0 if _grip == "rifle" else _pistol_size))
+	return _hand.global_transform * (from_hand * _sizes.get(_grip, 1.0))
 
 
 func _process(delta: float) -> void:
@@ -390,10 +399,8 @@ func _show_reload(delta: float) -> void:
 	_tree.set("parameters/reload_seek/seek_request", point)
 	_joints.magazine_out = smoothstep(0.0, PlayerJoints.MAGAZINE_PASSES, point - PlayerJoints.MAGAZINE_TAKEN) \
 		* (1.0 - smoothstep(-PlayerJoints.MAGAZINE_PASSES, 0.0, point - PlayerJoints.MAGAZINE_IN))
-	_joints.magazine_held = PlayerJoints.MAGAZINE_HELD[_grip]
-	if _grip == "gun":
-		# A small one is still in the middle of the fist.
-		_joints.magazine_held += MAGAZINE_MIDDLE * (1.0 - _pistol_size)
+	# Large or small, it is in the middle of the fist.
+	_joints.magazine_held = PlayerJoints.MAGAZINE_HELD[_grip] + MAGAZINE_MIDDLES[_grip] * (MAGAZINE_SCALES[_grip] - _sizes.get(_grip, 1.0))
 
 
 ## Throws the upper body the way a hit pushes, for some seconds. It works whatever
@@ -453,26 +460,31 @@ static func size_of(item: Item) -> float:
 func hold_kind(kind: String, size := 1.0) -> void:
 	# A knife is held as the hammer is.
 	_grip = "melee" if kind == "knife" else kind
-	_pistol.visible = _grip == "gun"
-	_rifle.visible = _grip == "rifle"
-	_hammer.visible = kind == "melee"
-	_knife.visible = kind == "knife"
+	for each: String in _held:
+		_held[each].visible = each == kind
 	if _trail.tip and TIPS.has(kind):
-		_trail.tip.position = TIPS[kind]
-	if kind == "gun":
-		_size_pistol(size)
+		_trail.tip.position = _tip_of(kind)
+	if _held.has(kind):
+		_resize(kind, size * HELD_SCALE)
 
 
-## Makes the pistol this many times as large, around the hand that holds it. It moves
-## with the bones, so its own transform does nothing, but the skin's does.
-func _size_pistol(times: float) -> void:
-	if is_equal_approx(times, _pistol_size):
+static func _tip_of(kind: String) -> Vector3:
+	return FIST + (TIPS[kind] - FIST) * HELD_SCALE
+
+
+## Draws what is in hand this many times as large as its model, around the hand that
+## holds it. It moves with the bones, so its own transform does nothing, but the skin's
+## does.
+func _resize(kind: String, times: float) -> void:
+	if is_equal_approx(times, _sizes.get(kind, 1.0)):
 		return
-	_pistol_size = times
-	var skin: Skin = _pistol_skin.duplicate()
+	_sizes[kind] = times
+	var middle := FIST if TIPS.has(kind) else Vector3.ZERO
+	var larger := Transform3D(Basis.from_scale(Vector3.ONE * times), middle - middle * times)
+	var skin: Skin = _skins[kind].duplicate()
 	for i in skin.get_bind_count():
-		skin.set_bind_pose(i, Transform3D(Basis.from_scale(Vector3.ONE * times)) * skin.get_bind_pose(i))
-	_pistol.skin = skin
+		skin.set_bind_pose(i, larger * skin.get_bind_pose(i))
+	_held[kind].skin = skin
 
 
 ## Dresses the body: for each slot with something in it, { "look": which garment (see

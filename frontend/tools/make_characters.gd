@@ -1588,7 +1588,7 @@ func _player_reload_pose(t: float, rifle: bool) -> Dictionary:
 	# Over the top of the gun, this far ahead of the right wrist, to pull back.
 	var on_top := func(ahead: float) -> Callable:
 		return func(wrist: Vector3, gun: Basis) -> Dictionary:
-			return _hand(wrist + gun * Vector3(-0.065, 0.125, -ahead), Vector3(-1, -0.3, 0.2), gun * Vector3(1, -0.45, -0.1), gun * Vector3.BACK)
+			return _hand(wrist + gun * Vector3(-0.065, 0.145, -ahead), Vector3(-1, -0.3, 0.2), gun * Vector3(1, -0.45, -0.1), gun * Vector3.BACK)
 	var wrist := Vector3(0.15, 1.24, -0.30) if rifle else Vector3(0.11, 1.28, -0.41)
 	var tipped := _turn(14, 22, -70) if rifle else _turn(20, 20, -75)
 	var level := _turn(6, 18, -10) if rifle else _turn(6, 14, -12)
