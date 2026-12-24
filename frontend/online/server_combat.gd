@@ -223,7 +223,7 @@ func zombie_of(id: int) -> Zombie:
 
 
 ## The zombie a guest says they hit, if they can have. Else null.
-func _hit(guest: GameServer.Guest, sent: Dictionary, reach: float, mask: int) -> Zombie:
+func _hit(guest: GameServer.Guest, sent: Dictionary, reach: float, mask := WALL_MASK) -> Zombie:
 	var at := Wire.place(sent.get("at"))
 	if not sent.get("zombie") is float or not at.is_finite():
 		return null

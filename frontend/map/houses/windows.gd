@@ -45,6 +45,7 @@ const PICTURE_SIZE := Vector2(480, 148)
 ## How far the frame and the sill stand out from the wall, and how wide the frame is.
 const FRAME_OUT := 0.06
 const FRAME_WIDTH := 0.125
+const PANE_OUT := 0.04
 const SILL_OUT := 0.17
 const SILL_HEIGHT := 0.1
 const SILL_PAST := 0.08
@@ -209,7 +210,8 @@ static func draw(builder: MeshBuilder, glass: MeshBuilder, windows: Array, id: i
 		if window.open:
 			_add_frame(builder, window, bottom, top, tag, picture)
 			var normal := Vector3(window.out.x, 0, window.out.y)
-			var pane := _upright(window.a, window.b, bottom, top)
+			# Off the middle of the wall, where what dims the inside is drawn (see building_darkness.gdshader).
+			var pane := _upright(window.a + window.out * PANE_OUT, window.b + window.out * PANE_OUT, bottom, top)
 			var ends := _ends(picture)
 			builder.color = SEEN_THROUGH
 			_add_quad(builder, pane, normal, tag, ends)

@@ -318,7 +318,7 @@ func _add_body(body_name: String, layer: int) -> StaticBody3D:
 
 ## One wall of a building, drawn and solid. Its number and floor go in the UVs,
 ## for houses/building_walls.gdshader.
-func _add_wall(wall: Dictionary, id: int, level: int, windows: Array) -> void:
+func _add_wall(wall: Dictionary, id: int, level: int, windows: Array = []) -> void:
 	var base := level * HousePlan.FLOOR_HEIGHT
 	var foot := _wall_foot(level)
 	for piece in wall_pieces(wall):

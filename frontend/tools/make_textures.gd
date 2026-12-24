@@ -440,7 +440,7 @@ func _window(kind: String, look: String, at: Vector2i, size: Vector2i) -> Color:
 		return _broken_glass(at, size)
 	# Glass: the night sky, with a paler streak across it.
 	var glass := Color("33475a").lerp(Color("1f2c3a"), float(at.y) / size.y)
-	glass.a = 0.3
+	glass.a = 0.2
 	var streak := posmod(at.x + at.y, 46)
 	if look == "blinds":
 		glass = Color("8d8876") if at.y % 4 < 3 else Color("4c4a42")
@@ -451,7 +451,7 @@ func _window(kind: String, look: String, at: Vector2i, size: Vector2i) -> Color:
 	if streak < 7 or streak == 9 or streak == 10:
 		var solid := glass.a
 		glass = glass.lerp(Color("9db4c4"), 0.32)
-		glass.a = maxf(solid, 0.42)
+		glass.a = maxf(solid, 0.34)
 	# The frame's shadow along the top.
 	return glass.darkened(0.35) if at.y < FRAME + 2 else glass
 
