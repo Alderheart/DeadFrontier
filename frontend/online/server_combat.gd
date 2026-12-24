@@ -17,6 +17,8 @@ const MOST_SHOWN := 50
 const REMIND := 0.5
 ## How far a zombie can have come since the phone saw it where it was hit, in meters.
 const LATE := 3.0
+## How much higher or lower its head can be than here, where it only stands about.
+const NODS := 0.7
 ## An attack counts for this share of the time it takes, and what they have not used can
 ## be saved up, to this many seconds. Messages do not come evenly.
 const EARLY := 0.8
@@ -173,11 +175,12 @@ func shot(guest: GameServer.Guest, sent: Dictionary) -> void:
 	guest.attack_time -= gun.fire_interval * EARLY
 	var here := guest.body.global_position
 	var zombie := _hit(guest, sent, Player.RANGE)
+	var in_head := zombie != null and _can_be_head(zombie, sent)
 	server.tell_others(guest, Wire.json(Wire.FromServer.SHOTS, {
-		"id": guest.id, "to": Wire.list(to), "power": gun.power, "reach": gun.muzzle_reach(), "hit": zombie != null }))
+		"id": guest.id, "to": Wire.list(to), "power": gun.power, "reach": gun.muzzle_reach(), "hit": zombie != null, "head": in_head }))
 	if zombie:
 		var at := Wire.place(sent.at)
-		zombie.take_damage(gun.damage, _chest(here).direction_to(at) * gun.knockback(), at, guest.body)
+		zombie.take_damage(gun.damage_to(in_head), _chest(here).direction_to(at) * gun.knockback(), at, guest.body)
 	make_noise(here, gun.hearing_range)
 
 
@@ -232,6 +235,12 @@ func _hit(guest: GameServer.Guest, sent: Dictionary, reach: float) -> Zombie:
 	# As high as shots fly, since a crawler is hit lower down than that.
 	var query := PhysicsRayQueryParameters3D.create(from, Vector3(at.x, maxf(at.y, zombie.global_position.y + Player.MUZZLE_HEIGHT), at.z), WALL_MASK)
 	return zombie if server.get_world_3d().direct_space_state.intersect_ray(query).is_empty() else null
+
+
+## Whether a hit can have been in the head, as the phone says. It was already checked that
+## the zombie was about there.
+func _can_be_head(zombie: Zombie, sent: Dictionary) -> bool:
+	return sent.get("head") is bool and sent.head and absf(Wire.place(sent.at).y - zombie.model.head().y) <= NODS
 
 
 ## True if enough time has passed since their last attacks.

@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: From above, luck decides on headshots
+
+Mark wants a bullet that strikes the head to do more damage. From above, all shots fly level at about the height of a woman's head. Testing that line against the head would have made every close shot at a woman a headshot, and none at a crawler. Counting only how near a shot is to the middle would have made nearly every shot up close a headshot, as aiming is assisted. So shots are meant for each zombie's chest, and stray up and down by the gun's accuracy as they do sideways.
+
+A gun with accuracy 10 therefore never hits the head from above. A miss over the head still counts as a body hit, or guns would have become weaker for a reason nobody can see.
+
 ## 2026-12-24: Garages are never made-up buildings
 
 Mark saw many garages standing apart from houses that could have held one, and asked for no made-up buildings: the garage is a room of the house, or a small building the map already has near a larger home.

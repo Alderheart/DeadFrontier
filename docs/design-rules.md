@@ -104,6 +104,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The Bobcat is the first pistol on the tier list**, the cheap and common one. The list is in [weapons.md](weapons.md#pistol-tiers).
 - **The Ruger 10/22 is the first rifle.** It fires the same cartridge as the Bobcat and does a little more damage, because its barrel is long.
 - Power goes from 1 to 10. It is how hard a shot knocks zombies back, and also how big the muzzle flash is and how thick the bullet trail is. The trail varies only slightly: none may look thick.
+- **A bullet that strikes a zombie's head is a headshot and does 50% more damage.**
 - A shot has two parts: a muzzle flash at the gun, and a trail that flies ahead as a short moving line. The trail is not a ray across the screen, and not a physics object.
 - Weapons and ammo can be found, and also bought with a currency. Neither is built, and Mark has yet to design the progression system.
 
@@ -219,6 +220,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - The Ruger 10/22 does 12 damage to the Bobcat's 9: a male zombie takes three hits instead of four, and a female two with either. It holds 10 rounds, has accuracy 9, and otherwise fires, reloads and sounds like the Bobcat. It comes only from the admin menu.
 - A rifle takes 5x2 cells, so of what can be worn only a backpack has room for one. It is held at the shoulder, and across the chest while sprinting until the player shoots.
 - Zombies hear the Bobcat from 18 m, and the other two pistols from 25 m, because a .22 is quieter.
+- From above nobody can aim up or down, so shots are meant for the top of the chest and hit the head when they stray up enough: about one in six from the M1911 at 4 to 10 m. A shot never misses by going over a zombie. In first person the crosshair decides. A headshot draws more blood; nothing else shows it. Melee has no headshots.
 - Accuracy goes from 1 to 10 and sets how far a shot can stray to either side of the aim; at 10 it never does. Mark had misses made 10% stronger, by how far shots stray and not by the guns' numbers. The Bobcat has 5, for its short barrel, the M1911 6 and the Glock 19 7: none misses up close. Moving, sprinting and firing fast do not change it.
 - A swing is started the way a shot is, in both touch styles, and holding on swings again after each recovery. Once the strike starts, the player cannot turn until it is over, and the player walks slowly throughout.
 - Energy does not refill during swings. A player who runs out must rest before swinging or sprinting again.
