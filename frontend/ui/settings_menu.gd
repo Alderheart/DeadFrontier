@@ -29,6 +29,7 @@ var settings := Sidebar.new("Settings", WIDTH)
 var admin := AdminMenu.new()
 var admin_tab := Sidebar.button("Admin")
 var look_speed := HSlider.new()
+var fog_distance := HSlider.new()
 
 var name_field := LineEdit.new()
 var invite_button := Sidebar.button("Invite a friend")
@@ -124,20 +125,27 @@ func can_invite(can: bool) -> void:
 
 
 func _add_controls() -> void:
+	_add_slider(look_speed, FirstPerson.SLOWEST, FirstPerson.FASTEST, 0.1, FirstPerson.look_speed, FirstPerson.set_look_speed,
+			func(speed: float) -> String: return "Look speed: %d%%" % roundi(speed * 100.0))
+	_add_slider(fog_distance, FirstPerson.FOG_NEAREST, FirstPerson.FOG_FARTHEST, 4.0, FirstPerson.fog_distance, FirstPerson.set_fog_distance,
+			func(meters: float) -> String: return "Fog distance: %d m" % roundi(meters))
+
+
+## Adds a slider under words that say what it is set to.
+func _add_slider(slider: HSlider, least: float, most: float, step: float, now: float, changes: Callable, says: Callable) -> void:
 	var words := Sidebar.heading("")
 	settings.rows.add_child(words)
-	look_speed.min_value = FirstPerson.SLOWEST
-	look_speed.max_value = FirstPerson.FASTEST
-	look_speed.step = 0.1
-	look_speed.custom_minimum_size.y = Sidebar.ROW_HEIGHT
-	look_speed.focus_mode = Control.FOCUS_NONE
-	look_speed.value = FirstPerson.look_speed
-	var tell := func() -> void: words.text = "Look speed: %d%%" % roundi(look_speed.value * 100.0)
-	tell.call()
-	look_speed.value_changed.connect(func(speed: float) -> void:
-		FirstPerson.set_look_speed(speed)
-		tell.call())
-	settings.rows.add_child(look_speed)
+	slider.min_value = least
+	slider.max_value = most
+	slider.step = step
+	slider.custom_minimum_size.y = Sidebar.ROW_HEIGHT
+	slider.focus_mode = Control.FOCUS_NONE
+	slider.value = now
+	words.text = says.call(slider.value)
+	slider.value_changed.connect(func(value: float) -> void:
+		changes.call(value)
+		words.text = says.call(value))
+	settings.rows.add_child(slider)
 
 
 ## True while the small menu or the settings are open.

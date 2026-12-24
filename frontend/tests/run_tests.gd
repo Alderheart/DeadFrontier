@@ -14,6 +14,7 @@ func _run() -> void:
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	FirstPerson.look_speed = 1.0
+	FirstPerson.fog_distance = FirstPerson.FOG_USUAL
 	check(FirstPerson.wanted, "a player sees the game in first person")
 	# Most of these were written for the view from above, and test what both share.
 	FirstPerson.wanted = false
@@ -22,7 +23,7 @@ func _run() -> void:
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_holds_steady", "test_sights", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
-			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_building_page",
+			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_building_page",
 			"test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs"]:
 		if only.is_empty() or only.has(test):
@@ -5741,6 +5742,48 @@ func test_crosshair() -> void:
 	game.free()
 
 
+func test_fog_distance() -> void:
+	var game := await new_game(7, await fixture_world())
+	game._clear_zombies()
+	await see_first_person(game)
+	var town: Town = game.town
+	var environment: Environment = game.first_person.environment
+	var camera := root.get_camera_3d()
+	check(is_equal_approx(environment.fog_depth_end, FirstPerson.FOG_USUAL) and town.load_ring == 1, "the fog starts out where it always was")
+	var few := town.chunks.size()
+	game.settings.open_menu()
+	game.settings.open()
+	game.settings.fog_distance.value = game.settings.fog_distance.max_value
+	check(FirstPerson._saved("fog_distance", 0.0, FirstPerson.FOG_NEAREST, FirstPerson.FOG_FARTHEST) == FirstPerson.FOG_FARTHEST, "the slider's setting is saved on the device")
+	var shown_too_far := false
+	for i in 1500:
+		await process_frame
+		shown_too_far = shown_too_far or environment.fog_depth_end > maxf(town.built_to(), FirstPerson.FOG_USUAL)
+		if environment.fog_depth_end == FirstPerson.FOG_FARTHEST:
+			break
+	check(paused and environment.fog_depth_end == FirstPerson.FOG_FARTHEST, "the fog moves away behind the open settings")
+	check(town.built_to() >= FirstPerson.FOG_FARTHEST and town.chunks.size() > few and not shown_too_far, "once the streets up to it are built (%d chunks, from %d)" % [town.chunks.size(), few])
+	check(camera.far > FirstPerson.FOG_FARTHEST, "and the camera sees that far")
+	var distant: Array[Vector2i] = game.horde._distant.duplicate()
+	check(not distant.is_empty(), "zombies do not fill the streets far away")
+	game.horde._waiting.clear()
+	game.player.global_position = Vector3(distant[0].x + 0.5, 0, distant[0].y + 0.5) * WorldMap.CHUNK_SIZE
+	game.horde._process(0.0)
+	check(game.horde._waiting.size() == 1 and game.horde._distant.size() == distant.size() - 1, "until the player comes nearer")
+	game.player.global_position = Vector3.ZERO
+	game.settings.fog_distance.value = game.settings.fog_distance.min_value
+	for i in 240:
+		await process_frame
+	check(environment.fog_depth_end == FirstPerson.FOG_NEAREST and camera.far < FirstPerson.FOG_NEAREST + 2.0, "it comes close too, and nothing past it is drawn")
+	game.settings.close()
+	await frames(40)
+	check(town.chunks.size() < 26 and town.load_ring == 1, "and the map keeps fewer chunks again (%d)" % town.chunks.size())
+	FirstPerson.set_fog_distance(FirstPerson.FOG_USUAL)
+	await see_first_person(game, false)
+	check(camera.far > 1000.0, "from above it draws as far as before")
+	game.free()
+
+
 func test_first_person_by_touch() -> void:
 	var game := await new_game()
 	var player: Player = game.player
@@ -5766,7 +5809,7 @@ func test_first_person_by_touch() -> void:
 	var turned := player.look.x
 	var before := FirstPerson.look_speed
 	game.settings.look_speed.value = 2.0
-	check(FirstPerson._saved_look_speed() == 2.0, "the look speed is saved on the device")
+	check(FirstPerson._saved("look_speed", 1.0, FirstPerson.SLOWEST, FirstPerson.FASTEST) == 2.0, "the look speed is saved on the device")
 	player.look = Vector2.ZERO
 	touch(1, Vector2(600, 200), true)
 	drag(1, Vector2(700, 200))

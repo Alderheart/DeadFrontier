@@ -54,6 +54,8 @@ var risen_at: Array[Vector3] = []
 ## What is left to do for chunks built during play, as [chunk, Callable]. One a frame,
 ## since everyone in a chunk at once would hold up the game.
 var _waiting: Array[Array] = []
+## Chunks built only because someone sees far. Their zombies come when a survivor is nearer.
+var _distant: Array[Vector2i] = []
 
 
 ## Starts filling the chunks there are, and every new one.
@@ -81,6 +83,17 @@ func corpses() -> Array[Node]:
 func _process(_delta: float) -> void:
 	if not _waiting.is_empty():
 		_do_next()
+	for chunk in _distant:
+		if not _is_distant(chunk):
+			_distant.erase(chunk)
+			_waiting.append([chunk, _add_zombies.bind(chunk)])
+			break
+
+
+## True for chunks past those that are always built. Zombies there would use up
+## MAX_ZOMBIES, and leave the streets around the player empty.
+func _is_distant(chunk: Vector2i) -> bool:
+	return town.load_ring > Town.LOAD_RING and WorldMap.steps_to_nearest(chunk, town.chunks_followed()) > Town.LOAD_RING
 
 
 ## Puts zombies in a newly built chunk: a few outdoors, out of the survivors'
@@ -103,7 +116,10 @@ func _populate_soon(chunk: Vector2i) -> void:
 		return
 	populated[chunk] = true
 	if not only_bodies:
-		_waiting.append([chunk, _add_zombies.bind(chunk)])
+		if _is_distant(chunk):
+			_distant.append(chunk)
+		else:
+			_waiting.append([chunk, _add_zombies.bind(chunk)])
 	_waiting.append([chunk, _add_corpses.bind(chunk)])
 
 
@@ -202,6 +218,7 @@ func take_over() -> void:
 		one.remove_from_group(corpse_group)
 		one.queue_free()
 	populated.clear()
+	_distant.clear()
 	_waiting.clear()
 	populate_all()
 
@@ -228,6 +245,7 @@ func out_of_view(spot: Vector3) -> bool:
 ## Takes away the zombies in a chunk left behind. Chasing ones follow on.
 func empty(chunk: Vector2i) -> void:
 	populated.erase(chunk)
+	_distant.erase(chunk)
 	_waiting = _waiting.filter(func(job: Array) -> bool: return job[0] != chunk)
 	for zombie: Zombie in zombies():
 		if zombie.remote == null and zombie.state != Zombie.State.CHASING \
