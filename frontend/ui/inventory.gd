@@ -64,7 +64,6 @@ const WORDS_WIDTH := 325.0
 ## A finger that moves less than this is tapping, not dragging.
 const DRAG_START := 10.0
 const DIMMED := 0.35
-const HINT := "Drag things to move them. Tap one to turn it."
 const LANDS := Color("ece7d8")
 const DOES_NOT_FIT := Color("e0483f")
 const NOBODY := -1
@@ -250,7 +249,7 @@ func show_tab(which: String) -> void:
 	for label: Label in _tabs.values():
 		label.queue_redraw()
 	_health.queue_redraw()
-	_words.text = HINT
+	_words.text = ""
 	_show_items()
 
 
