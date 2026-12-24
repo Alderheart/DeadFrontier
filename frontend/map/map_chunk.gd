@@ -164,10 +164,10 @@ static func _drawn_corners(wall: Dictionary, piece: Dictionary) -> PackedVector2
 	var side := along.orthogonal() * WALL_THICKNESS / 2.0
 	var corners := PackedVector2Array([p + side, q + side, q - side, p - side])
 	if not wall.has("miters") and not piece.lintel:
-		# An inner wall reaches the outer face of the wall it ends at. A hair less,
-		# or its end shows through there as specks. Never beside a doorway, where it
-		# would leave a slot next to the piece above the door.
-		var back := along * 0.01
+		# An inner wall is told to reach the outer face of the wall it ends at. It stops in
+		# the middle, or its end shows through there, or in the house next door. Never
+		# beside a doorway, where it would leave a slot next to the piece above the door.
+		var back := along * WALL_THICKNESS / 2.0
 		if piece.get("first", false):
 			corners[0] += back
 			corners[3] += back
@@ -232,7 +232,8 @@ func _add_walls(world: WorldMap, id: int, level: int, from: int) -> void:
 		var start := _walls.vertices.size()
 		_add_wall(wall, id, level, windows if wall.has("miters") else [])
 		if wall.has("miters"): # an outer one
-			WallFinishes.finish(_walls, start, WallFinishes.way_out(wall.a, wall.b, world.buildings[id]), outside)
+			var out := WallFinishes.way_out(wall.a, wall.b, world.buildings[id])
+			WallFinishes.finish(_walls, start, world, id, level, wall.a, wall.b, out, outside)
 	if from + WALLS_AT_ONCE < walls.size():
 		_jobs.push_front(_add_walls.bind(world, id, level, from + WALLS_AT_ONCE))
 
@@ -247,7 +248,8 @@ func _add_shell(world: WorldMap, id: int, level: int) -> void:
 		for piece in wall_pieces(wall):
 			_walls.add_block(_drawn_corners(wall, piece), _wall_foot(level), level * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT, Vector2(level, id), Vector2.ZERO,
 					piece.get("first", false), piece.get("last", false))
-		WallFinishes.finish(_walls, start, WallFinishes.way_out(wall.a, wall.b, world.buildings[id]), outside)
+		var out := WallFinishes.way_out(wall.a, wall.b, world.buildings[id])
+		WallFinishes.finish(_walls, start, world, id, level, wall.a, wall.b, out, outside)
 
 
 ## One floor's windows. The holes for the open ones are left by _add_wall().

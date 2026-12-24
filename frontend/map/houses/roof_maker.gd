@@ -21,6 +21,8 @@ const OVERHANG := 0.28
 const EDGE := 0.17
 ## The low wall round a flat roof.
 const PARAPET := 0.35
+## The color of the top of that wall.
+const COPING := Color("9f9b92")
 ## How steep roofs are: meters up for each meter in.
 const PITCH := Vector2(0.42, 0.62)
 const CHURCH_PITCH := 0.85
@@ -712,7 +714,11 @@ func _add_gable_piece(one: Vector2, two: Vector2, foot: Vector2, peak: Vector2, 
 			var way := Vector3(facing.x, 0.0, facing.y)
 			if (corners[1] - corners[0]).cross(corners[2] - corners[0]).dot(way) > 0.0:
 				corners.reverse()
+			var start := _walls.vertices.size()
 			_walls.add_quad(corners[0], corners[1], corners[2], corners[3], way, _uv, Vector2(0.0, _finish.kind))
+			# It stands above the outer face of the wall, half a wall outside its middle.
+			var middle := -facing * MapChunk.WALL_THICKNESS / 2.0
+			WallFinishes.finish(_walls, start, _world, _id, int(_uv.x), _to_world * part[0] + middle, _to_world * part[-1] + middle, facing, _finish)
 
 
 ## A flat roof with a low wall round it.
@@ -734,4 +740,11 @@ func _draw_flat(top: Dictionary) -> void:
 		var a := outline[i - 1]
 		var b := outline[i]
 		if a.distance_to(b) > 0.001:
+			var start := _walls.vertices.size()
 			_walls.add_block([a + one, b + two, b - two, a - one], _base - 0.1, _base + PARAPET, _uv, Vector2(0.0, _finish.kind), true, true)
+			# The same stone on top everywhere, since two houses in a row share one such wall.
+			for j in range(start, _walls.vertices.size()):
+				if _walls.normals[j].y > 0.5:
+					_walls.colors[j] = COPING
+					_walls.uv2s[j].y = WallFinishes.Kind.STUCCO
+			WallFinishes.finish(_walls, start, _world, _id, int(_uv.x), a, b, WallFinishes.way_out(a, b, _world.buildings[_id]), _finish, true)

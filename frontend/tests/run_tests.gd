@@ -5415,7 +5415,7 @@ func test_wall_finishes() -> void:
 			"the way out of a wall does not depend on which way round the outline goes")
 	var walls := MeshBuilder.new()
 	walls.add_box(square[0], square[1], 0.0, 3.0, 0.26, Vector2.ZERO, Vector2.ZERO)
-	WallFinishes.finish(walls, 0, Vector2.UP, { "kind": WallFinishes.Kind.BRICK, "color": Color.RED })
+	WallFinishes.finish(walls, 0, WorldMap.new(), -1, 0, square[0], square[1], Vector2.UP, { "kind": WallFinishes.Kind.BRICK, "color": Color.RED })
 	var right := true
 	for i in walls.vertices.size():
 		right = right and (walls.uv2s[i].y == WallFinishes.Kind.BRICK) == (walls.normals[i].z < -0.5)

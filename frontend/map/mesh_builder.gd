@@ -214,6 +214,19 @@ func _add_upright(left: Vector2, lefts: PackedFloat32Array, right: Vector2, righ
 			add_triangle(a, b, Vector3(left.x, lefts[i], left.y), normal, uv, uv2)
 
 
+## Takes out everything added since there were `from` corners, and returns it.
+func cut_from(from: int) -> MeshBuilder:
+	var cut := MeshBuilder.new()
+	cut.vertices = vertices.slice(from)
+	cut.normals = normals.slice(from)
+	cut.colors = colors.slice(from)
+	cut.uvs = uvs.slice(from)
+	cut.uv2s = uv2s.slice(from)
+	for list in [vertices, normals, colors, uvs, uv2s]:
+		list.resize(from)
+	return cut
+
+
 ## Adds everything another builder holds.
 func add_all(other: MeshBuilder) -> void:
 	vertices.append_array(other.vertices)
