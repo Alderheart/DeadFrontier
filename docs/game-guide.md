@@ -131,7 +131,7 @@ So the camera's angle can change at any moment. Work from the camera as it is, a
 - **Buildings** stay whole: only `building_darkness.gdshader` and the furniture still follow the building the player is in. Each chunk has ceilings, which are hidden from above. A shader that fades something with `active_building`, or thins it out over the player, needs a way to stop (`Town.first_person`).
 - **Hiding zombies** is up to the walls, so `Town.shows()` is always true. A zombie is met only once nothing is between it and the camera.
 - **The way the player looks** is `Player.look`, not the camera or the mouse. Thumbs and the mouse both change it through `turn_head()`. Shots start at the eyes instead of the chest; the game server knows nothing of it, and checks them as always.
-- **The arms** are those of the usual model. `PlayerJoints` turns the upper body around the eyes and keeps the head behind them, and `PlayerModel.RAISED` lifts the arms into view for each way of holding something. With a melee weapon in hand, `PlayerJoints` keeps the right shoulder behind the camera and bends the arm to reach the hand from there, also during a swing.
+- **The arms** are those of the usual model. `PlayerJoints` turns the upper body around the camera, so that the arms look the same up, level and down, keeps the head behind the eyes, and `PlayerModel.RAISED` lifts the arms into view for each way of holding something. It then moves the shoulders behind the camera and bends the arms to reach the hands from there. Hands farther than an arm's length pull the shoulder along, and into view if they go too far, so keep them near.
 - **The mouse** is caught by a click, as browsers demand, and let go by Escape or a menu.
 
 ### Time of day: `day_clock.gd` and `daylight.gd`
