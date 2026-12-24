@@ -55,35 +55,35 @@ const WALL_GAP := {
 const LOW: Array[String] = ["Hydrant", "Bench", "Mailbox", "TrashCan", "PatioTable", "PoolLadder", "GardenGreens", "GardenTomatoes", "GardenFlowers"]
 ## Things marked within this of a street's edge go in the strip of grass beside
 ## it, since that is where the sidewalk is drawn. See SidewalkMaker.
-const SIDEWALK_EDGE := 8.4
+const SIDEWALK_EDGE := 5.4
 ## The most a road's middle can be from a light, stop sign or crosswalk. World units.
-const ROAD_REACH := 24.0
+const ROAD_REACH := 15.0
 ## A light or stop sign this close to a junction is for the whole junction...
-const AT_JUNCTION := 5.0
+const AT_JUNCTION := 3.2
 ## ...and up to this far away, for the way into it that it is on.
-const APPROACH := 64.0
+const APPROACH := 41.0
 ## Junctions closer together than this are one big junction, as where a divided
 ## road is crossed, and need no lights between them.
-const SAME_JUNCTION := 44.0
+const SAME_JUNCTION := 28.0
 ## How deep a crosswalk is, from one side of the walkers to the other.
-const CROSSING_DEPTH := 5.4
+const CROSSING_DEPTH := 3.6
 ## Crosswalks marked in these ways are two lines across the road, and in these,
 ## bars between two such lines. Others are bars alone.
 const LINED := ["lines", "lines:paired", "dashes", "dots", "surface"]
 const LADDERS := ["ladder", "ladder:skewed"]
 ## Sizes of the paint. As on real roads, bars are about as wide as the gaps
 ## between them, and the lines half as wide as a bar.
-const BAR_WIDTH := 1.1
-const BAR_STEP := 2.2
-const LINE_WIDTH := 0.55
+const BAR_WIDTH := 0.7
+const BAR_STEP := 1.4
+const LINE_WIDTH := 0.35
 ## Paint stops this far from the kerb, clear of the asphalt's ragged edge.
-const PAINT_INSET := 0.65
+const PAINT_INSET := 0.45
 ## Two crosswalks over the same road, closer together than this, are one.
-const SAME_CROSSING := 14.0
+const SAME_CROSSING := 9.0
 ## How far a crosswalk may move along its road to get clear of another.
-const CROSSING_SHIFT := 9.0
+const CROSSING_SHIFT := 5.7
 ## One this much further from a junction than where the sidewalk crosses is moved there.
-const CROSSING_SNAP := 6.0
+const CROSSING_SNAP := 3.8
 const CELL := 32.0
 
 ## Results: { "kind", "at", "turn", "bounds" }, where `turn` is the object's

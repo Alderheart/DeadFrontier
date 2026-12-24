@@ -33,10 +33,10 @@ const CHANCE := 0.88
 const WIDTH := 3.0 * WorldMap.SCALE
 ## Between two houses to a garage behind them, where there is no room for more. A car
 ## is 2.7 wide.
-const NARROW := 4.6
+const NARROW := 3.3
 const NARROW_GAP := 0.3
 ## A car is about 7 long. Counted from the kerb.
-const SHORTEST := 10.0
+const SHORTEST := 8.0
 const LONGEST := 45.0 * WorldMap.SCALE
 ## A garage may stand closer to its alley than a car is long. Closer than this,
 ## it opens right onto it.
@@ -44,14 +44,14 @@ const SHORTEST_TO_GARAGE := 3.0
 ## This close to an alley a garage needs no driveway, and this close it can do without.
 const AT_ALLEY := 4.0
 const BACK_FROM_ALLEY := 9.0
-const WALL_GAP := 0.7
+const WALL_GAP := 0.5
 const FENCE_GAP := 0.3
 const OBJECT_GAP := 0.4
-const DRIVEWAY_GAP := 1.5
+const DRIVEWAY_GAP := 1.0
 const TREE_GAP := 1.2
-const CROSSING_GAP := 2.0
+const CROSSING_GAP := 1.3
 ## Between the side of a driveway and the kerb of a side street.
-const CORNER_GAP := 7.0
+const CORNER_GAP := 4.5
 ## A garage this close to a house is that house's. City lots are long and narrow, with
 ## the garage at the far end by the alley.
 const GARAGE_REACH := 32.0 * WorldMap.SCALE
@@ -84,10 +84,10 @@ const MOST_SKEW := 0.4
 ## A door set back further than this from the front of a garage is out of its reach.
 const MOST_SLOPE := 0.9
 ## How far a driveway runs on under the edge of the street, which is ragged.
-const UNDER_ROAD := 1.6
+const UNDER_ROAD := 1.0
 ## How much wider it is at the kerb on each side, and over what length.
-const FLARE := 1.3
-const FLARE_LENGTH := 3.0
+const FLARE := 0.9
+const FLARE_LENGTH := 2.0
 ## Where to look for a street first.
 const NEAR := 25.0 * WorldMap.SCALE
 

@@ -105,6 +105,8 @@ func _ready() -> void:
 	admin.vehicle_picked.connect(_spawn_vehicle)
 	admin.body_picked.connect(player.model.set_body)
 	settings.opened_changed.connect(_on_settings_toggled)
+	settings.back_clicked.connect(first_person.catch_mouse)
+	first_person.mouse_lost.connect(settings.on_mouse_lost)
 	hud.inventory.opened_changed.connect(_on_inventory_toggled)
 	touch.blockers.append(settings.open_button)
 	touch.blockers.append(hud.hotbar)

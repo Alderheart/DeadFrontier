@@ -4,6 +4,17 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: Places shrank to fit the people in them
+
+Places were drawn at 2.2 times life size, and people and furniture at about 1.2. From above that gave room to see and aim. At eye level a bedroom had the floor of a small hall, with a normal bed lost in it. Mark asked for about one scale for everything.
+
+- **The map shrank, not the people.** Making people and furniture bigger would have changed every speed, reach and gun, and the size of every texture's pixels, for the same picture.
+- **1.4, not 1.2.** At the exact scale of the people, halls and bathrooms are so tight that a zombie cannot get past the furniture, and the camera is always against something. Most first-person games build a little too big for this reason.
+- **Halls got 7% wider in real meters**, and rooms may leave out a chair or a nightstand sooner, since people and furniture take up more of a room than before.
+- **Sizes in world units that measure the map** (sidewalks, curbs, painted lines, gates, what a minimap pixel covers) shrank by the same share. Those that measure people, cars, trees, walls or how far zombies notice did not.
+
+The price is that about two thirds more houses stand near the player, so there is more to load and draw at once.
+
 ## 2026-12-24: The minimap turns as a finished picture
 
 Mark wanted the way the player looks at the top. Drawing the map anew at each angle would keep its pixels upright, but every edge would crawl whenever the player looks around, which in first person is always. So the map is still drawn with north up, in whole pixels, and only the finished picture is turned. The price is that its pixels stand at a slant.
@@ -19,6 +30,14 @@ Mark wanted every decoration and world object in one place, with a way to make v
 - **Trees and bushes come in eight shapes each**, grown by the game's own code. Any seed would need that code in the browser too.
 - **Saved versions are only a choice of what a model already allows.** They are in the database and `/api/variations` serves them, but nothing places them yet: the current map stays as it is, and the areas made for each run will pick from them.
 - **Models that no script makes have a folder of their own**, as scripts overwrite the big model files.
+
+## 2026-12-24: Recoil moves the aim, and the crosshair is the real circle
+
+Mark asked for vertical and horizontal recoil, a standing and a moving accuracy, and a crosshair that shows the result. Until then a shot only threw the hands back and left the view alone. Recoil could have stayed in the hands, or only widened the crosshair, but then the numbers would mean little: how far the gun jumps has to be how far the next shot is off. So the view jumps with it. It settles back by itself, because thumbs are too coarse to pull it down after every shot.
+
+- **Shots land anywhere in a circle, no longer in a square**, so that the crosshair can show exactly where they may go. On average they stray as far as before.
+- **The crosshair on a computer is only drawn smaller**: thinner, with its lines inside the circle instead of round it. Shots are as accurate on both, so nobody in a shared game has the better gun.
+- **A change to the old accuracy made on the admin site counts as standing accuracy now.**
 
 ## 2026-12-24: The real sights are lined up, by code
 
@@ -240,6 +259,8 @@ One model for each outfit would draw faster, but any mix of five slots can be wo
 
 ## 2026-12-23: Rooms grew by drawing the whole map bigger
 
+Replaced by "Places shrank to fit the people in them".
+
 Mark wanted rooms 10% larger. Making only buildings bigger would push them over sidewalks, driveways and each other. Fitting fewer, larger rooms into the same outlines would cost small houses their dining rooms and bathrooms. So `WorldMap.SCALE` went from 2 to 2.2: every house keeps its layout and every room is 10% longer and wider. Streets and yards grow with them, so places are 10% farther apart. Furniture, trees, cars, doorways and wall heights are not measured in real meters and kept their size.
 
 ## 2026-12-23: Gear keeps its contents when taken off
@@ -457,7 +478,7 @@ OpenStreetMap often maps a sidewalk right against the houses, while our streets 
 
 ## 2026-12-22: Real places are drawn at twice life size
 
-Now 2.2 times: see "Rooms grew by drawing the whole map bigger".
+Then 2.2 times, and now 1.4: see "Places shrank to fit the people in them".
 
 At true scale the player looked far too big beside the buildings, and rooms were cramped. `WorldMap.SCALE` applies to everything from the map. Constants marked "real meters" are multiplied by it; "world units" are not.
 
@@ -480,6 +501,8 @@ Upper floors did not change this: each floor number has a flat map of its own, a
 Shooting stuttered. The browser was compiling the trail's shader on the first shot, and every shot built a new mesh. Any effect that first appears mid-game must be added to `WarmUp` in `main/main.tscn`.
 
 2026-12-23: now a few reused trails, because each one flies and several can be in the air at once. The rest still holds.
+
+2026-12-24: Trails move on a signal, `SceneTree.process_frame`, and so does the muzzle flash. Mark's screenshot of a browser game showed every trail hanging just off the barrel, where only a trail that never gets `_process()` would stay. What stops it was not found, and it was never reproduced. Switching `_process()` on and off for each shot is therefore not trusted here.
 
 ## 2026-12-21: GDScript, not C#
 

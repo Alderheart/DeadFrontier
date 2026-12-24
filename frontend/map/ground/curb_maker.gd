@@ -12,7 +12,7 @@ extends RefCounted
 ## Buildings cut into it only when a chunk is built (see WorldMap.curbs_in()), once
 ## those of the next tile are known too.
 
-const WIDTH := 0.4
+const WIDTH := 0.3
 const HEIGHT := 0.14
 ## Above the asphalt and its paint, or they flicker.
 const LOWERED := 0.02

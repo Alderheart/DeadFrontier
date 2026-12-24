@@ -32,41 +32,41 @@ const WALKED := ["minor", "tertiary", "secondary", "primary"]
 const WIDTH := WorldMap.ROAD_WIDTHS.path * WorldMap.SCALE
 ## From the kerb to the middle of a sidewalk.
 const INSET := WorldMap.VERGE * WorldMap.SCALE + WIDTH / 2.0
-const REACH := 260.0
+const REACH := 165.0
 ## Clear ground between a sidewalk's side and a wall, or a fence.
-const WALL_GAP := 0.6
+const WALL_GAP := 0.5
 const FENCE_GAP := 0.3
 ## Clear ground between the street and a sidewalk squeezed towards it.
-const KERB_GAP := 0.4
+const KERB_GAP := 0.3
 ## A mapped path this close, and going the same way, is this street's sidewalk.
-const SAME_WALK := 18.0
+const SAME_WALK := 11.5
 ## A gap up to this long between mapped sidewalks is filled, as at a corner that is
 ## cut short on the map.
-const GAP := 22.0
+const GAP := 14.0
 ## Other mapped paths shorter than this are bits left over at corners.
-const SCRAP := 7.0
+const SCRAP := 4.5
 ## How far a mapped path is taken to meet the sidewalk it was mapped up to.
-const MEETS := 20.0
+const MEETS := 12.5
 ## A crosswalk this close to a corner is joined to the corner.
-const CORNER_SNAP := 1.8
+const CORNER_SNAP := 1.2
 ## The same where a mapped path crosses without paint, which can be further off.
-const PATH_SNAP := 8.0
+const PATH_SNAP := 5.0
 ## A crosswalk over a lane this close to a sidewalk is put in line with it.
-const LINE_UP := 12.0
+const LINE_UP := 7.6
 ## Ways to the kerb end this far under the street, whose edge is ragged.
-const UNDER_STREET := 0.5
+const UNDER_STREET := 0.4
 ## A sidewalk leads on past the last building for up to this far...
-const LAST_HOUSE := 24.0
+const LAST_HOUSE := 15.0
 ## ...and a crosswalk gets this much of one each way even with nothing around.
-const LANDING := 20.0
+const LANDING := 12.5
 ## Ends shorter than this are left off.
-const SHORT_TAIL := 14.0
+const SHORT_TAIL := 9.0
 ## The most a crosswalk's end can be from the sidewalk it is joined to.
-const LAND_REACH := 14.0
+const LAND_REACH := 9.0
 ## Two loose ends this close are joined, as where a street changes width.
-const LOOSE_ENDS := 9.0
+const LOOSE_ENDS := 5.7
 ## Sidewalks are worked out in steps this long.
-const STEP := 5.0
+const STEP := 3.2
 const CELL := 32.0
 
 enum Room { UNKNOWN, OPEN, BLOCKED }

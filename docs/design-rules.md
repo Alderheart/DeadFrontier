@@ -108,11 +108,14 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 ## Guns
 
 - Weapons come in seven categories, each filling a niche: pistols, melee, shotguns, rifles, SMGs, snipers and machine guns. Melee is there from the start, shotguns and rifles come in the early game, and SMGs, snipers and machine guns mid-game. The plan, and what is not built yet, is in [weapons.md](weapons.md).
-- The backend holds each gun's stats and serves them to the game: name, type, damage, magazine size, power, accuracy and ammo type. How fast it fires and reloads and how far it is heard are there too, since the admin site.
+- The backend holds each gun's stats and serves them to the game: name, type, damage, magazine size, power, accuracy, recoil and ammo type. How fast it fires and reloads and how far it is heard are there too, since the admin site.
 - The guns so far are three pistols, the Beretta 21A Bobcat (.22 LR, power 1), the M1911 (.45, power 3) and the Glock 19 (9mm, power 2), and one rifle, the Ruger 10/22 (.22 LR, power 1). Magazines are the size of the real ones. Mark will come back to damage.
 - **The Bobcat is the first pistol on the tier list**, the cheap and common one. The list is in [weapons.md](weapons.md#pistol-tiers).
 - **The Ruger 10/22 is the first rifle.** It fires the same cartridge as the Bobcat and does a little more damage, because its barrel is long.
 - Power goes from 1 to 10. It is how hard a shot knocks zombies back, and also how big the muzzle flash is and how thick the bullet trail is. The trail varies only slightly: none may look thick.
+- **Each gun has a standing accuracy and a moving accuracy, which is a lot worse.** Setting off quickly brings the first down to the second, and slowing down quickly brings it back.
+- **Each gun has vertical and horizontal recoil**: how much it jumps up and sideways when it fires.
+- **The crosshair shows how far shots can stray right now.** Computers get a smaller, tighter one than phones.
 - **A bullet that strikes a zombie's head is a headshot and does 50% more damage.**
 - A shot has two parts: a muzzle flash at the gun, and a trail that flies ahead as a short moving line. The trail is not a ray across the screen, and not a physics object.
 - Weapons and ammo can be found, and also bought with a currency. Neither is built, and Mark has yet to design the progression system.
@@ -148,7 +151,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - The sprint button is on the right side, and so is a reload button.
 - Top left: the minimap. **It is a circle and turns so that the way the player looks is up. Nothing marks the player in the middle.** It shows a zombie only once the player has encountered it, and never through a wall. It marks the doors of buildings, and has N, E, S and W on its border, which go round as it turns. It is textured pixel art, to match the touch controls.
 - Right of the minimap: the held gun's icon with its magazine, current / maximum. No card behind it.
-- **Just under the minimap: a gear button that opens the settings.** There is no Admin button.
+- **Escape opens a small menu in the middle of the screen.** On a phone, the gear button just under the minimap opens it.
+- The settings open from that menu. There is no Admin button.
 - **The settings are a sidebar along the right edge of the screen, not a window in the middle.** It lists only settings that work, without placeholders, and has an Admin tab. Admin opens a second sidebar to the right of the first, with categories such as Items. **They lie on top of the game: the view behind them never moves.**
 - Every menu must be easy to close with a thumb.
 - The touch controls are pixel art like the rest of the game, see-through but easy to make out, with icons and no text.
@@ -181,9 +185,9 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 Mark tuned these by eye. Do not change them as a side effect.
 
 - Furniture, with rugs and paintings, is 21% bigger than first built. Twice it looked too small to Mark, and grew by 10%.
-- Real places are drawn at 2.2 times life size (`WorldMap.SCALE`), so buildings are not dwarfed by the player. It was 2 until Mark asked for rooms 10% larger.
+- **Everything has about the same scale.** Mark asked for this in first person, "for now". People and furniture are drawn at about 1.2 times life size and cars at about 1.3. Real places are drawn at 1.4 (`WorldMap.SCALE`; the number is our choice), so rooms stay a little roomy to move and fight in. They were 2.2, which was tuned for the view from above.
 - The player and zombies are 10% bigger and 10% slower than first built. Mark wanted both changed together. He later made zombies alone 10% faster again, and then both another 10% bigger, at the same speed.
-- Walls and doorways were made 30% bigger.
+- **Doorways are a natural width** for the people who walk through them (`WorldMap.DOOR_WIDTH`). Mark wants doors that open and close later. Walls are as high as when they were made 30% bigger.
 - The player's body turns 20% faster than first built.
 
 ## How we work
@@ -234,13 +238,14 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Detection radius, in meters: fat man 6.5, fat woman 7, man 7.5, woman 8, muscular man 11, muscular woman 11.5, crawler 14. It follows how fast the type runs. All are less than the 18 m from which the quietest gun is heard.
 - 15% of standard zombies run, at about 4.7 m/s, and 8% of fat ones, at about 3.9. Whether one does shows only once it is after the player: to a noise they walk.
 - The player starts with the Bobcat. It kills a male zombie in four hits and a female in two. The M1911 takes two and one. The Glock 19 takes three and two, and a full one kills the most before reloading. Ammo type does nothing yet.
-- The Ruger 10/22 does 12 damage to the Bobcat's 9: a male zombie takes three hits instead of four, and a female two with either. It holds 10 rounds, has accuracy 9, and fires and sounds like the Bobcat. It comes only from the admin menu.
+- The Ruger 10/22 does 12 damage to the Bobcat's 9: a male zombie takes three hits instead of four, and a female two with either. It holds 10 rounds, has a standing accuracy of 9, and fires and sounds like the Bobcat. It comes only from the admin menu.
 - During a reload the grip leads the muzzle into the turn. Let the weight settle as the magazine seats, then let the slide or bolt handle spring forward ahead of the hand. These parts stay fixed during a shot.
 - Default reloads take 1.6 seconds on the Bobcat, 1.7 on the Glock 19, 1.8 on the M1911 and 2.0 on the Ruger 10/22. The admin site can change them.
 - A rifle takes 5x2 cells, so of what can be worn only a backpack has room for one. It is held at the shoulder, and across the chest while sprinting until the player shoots.
 - Zombies hear the Bobcat from 18 m, and the other two pistols from 25 m, because a .22 is quieter.
 - From above nobody can aim up or down, so shots are meant for the top of the chest and hit the head when they stray up enough: about one in six from the M1911 at 4 to 10 m. A shot never misses by going over a zombie. In first person the crosshair decides. A headshot draws more blood; nothing else shows it. Melee has no headshots.
-- Accuracy goes from 1 to 10 and sets how far a shot can stray to either side of the aim; at 10 it never does. Mark had misses made 10% stronger, by how far shots stray and not by the guns' numbers. The Bobcat has 5, for its short barrel, the M1911 6 and the Glock 19 7: none misses up close. Moving, sprinting and firing fast do not change it; aiming down the sights does.
+- Accuracy goes from 1 to 10 and sets how far a shot can stray to any side of the aim; at 10 it never does. Mark had misses made 10% stronger, by how far shots stray and not by the guns' numbers. Standing, the Bobcat has 5, for its short barrel, the M1911 6, the Glock 19 7 and the Ruger 9: none misses up close. Moving, they have 1, 1.5, 2.5 and 4. The change takes about a quarter of a second to set in and a third to wear off, and walking slowly spoils the aim less. Sprinting is no worse than walking. Shots stray as far on a phone as on a computer; only the drawing of the crosshair differs.
+- Recoil moves the view and with it the aim, and settles back by itself in about half a second, so quick shots climb. Pulling the aim back by hand works too. Up and sideways, in degrees: Ruger 0.5 and 0.2, Bobcat 1 and 0.4, Glock 19 2 and 0.6, M1911 3 and 0.9. Down the sights the jump looks as big on the screen, so it is smaller in degrees. Lost arms do not add to it.
 - A swing is started the way a shot is, in both touch styles, and holding on swings again after each recovery. Once the strike starts, the player cannot turn until it is over, and the player walks slowly throughout.
 - Energy does not refill during swings. A player who runs out must rest before swinging or sprinting again.
 - Thirst and hunger run down with time, a full bar in 25 and 40 minutes. For now nothing happens when they are empty, and there is nothing to eat or drink.
@@ -291,7 +296,9 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Turning right round takes about a fifth of a second, and less while shooting. The speed is Mark's, under [Size and speed](#size-and-speed). A shot goes where the player aims at once, even if the body is still turning.
 - Sprinting pulls the gun in to the chest until the player shoots.
 - Bodies stay for 20 seconds and then sink away, with at most 20 lying about.
-- The settings pause the game for someone alone, as the inventory does. A tap on the game closes them.
+- The small menu has two buttons, Back to game and Settings, and dims the game a little. The gear opens it on a computer too.
+- The small menu and the settings pause the game for someone alone, as the inventory does. A tap on the game or Escape goes back to the game from either, without stopping at the menu on the way.
+- Losing the mouse any other way, such as by switching windows, opens the small menu too.
 - "Clear zombies" in the Admin menu leaves no bodies.
 - Blood is red, and stays on the ground for 14 seconds. The pool under a body stays as long as the body. A shot sprays out of the zombie's back. A blunt blow bursts wide and coarse, and a sharp one throws a fine arc along the swing. A death spatters all the way round.
 - Blood nearly stands still for the moment a melee blow lands, along with the swing. A player who is hit bleeds a little too, whatever the health lost.

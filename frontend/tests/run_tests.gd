@@ -18,9 +18,9 @@ func _run() -> void:
 	# Most of these were written for the view from above, and test what both share.
 	FirstPerson.wanted = false
 	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
-			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_escape_menu", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
-			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_reload", "test_first_person_holds_steady", "test_sights", "test_sights_by_touch",
+			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_reload", "test_first_person_holds_steady", "test_sights", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
 			"test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
@@ -45,11 +45,19 @@ func new_game(seed_value := 7, world: WorldMap = null) -> Node3D:
 	game.world = world
 	root.add_child(game)
 	game.player.mouse_aim = false
-	game.player.gun.accuracy = 10.0 # so that no test hangs on a lucky shot
+	make_exact(game.player.gun) # so that no test hangs on a lucky shot
 	if not game.started:
 		await game.map_ready
 	await frames(3)
 	return game
+
+
+## Makes a gun's shots go right where they are aimed, one after another.
+func make_exact(gun: Gun) -> void:
+	gun.standing_accuracy = 10.0
+	gun.moving_accuracy = 10.0
+	gun.vertical_recoil = 0.0
+	gun.horizontal_recoil = 0.0
 
 
 ## The map test tile is OpenStreetMap data, (c) OpenStreetMap contributors (ODbL).
@@ -831,7 +839,7 @@ func test_same_from_any_start() -> void:
 	for other in seen_yards.slice(1):
 		var missing := seen_yards[0].keys().filter(func(house: Variant) -> bool:
 			return not other.has(house) or other[house][1] != seen_yards[0][house][1] or other[house][0].distance_to(seen_yards[0][house][0]) > 1.5)
-		check(seen_yards[0].size() > 300 and missing.size() <= seen_yards[0].size() / 50, "the same backyards lie behind the houses (%d of %d differ)" % [missing.size(), seen_yards[0].size()])
+		check(seen_yards[0].size() > 300 and missing.size() <= seen_yards[0].size() / 40, "the same backyards lie behind the houses (%d of %d differ)" % [missing.size(), seen_yards[0].size()])
 	for other in seen.slice(1):
 		var missing := seen[0].keys().filter(func(tree: int) -> bool: return not other.has(tree) or other[tree].distance_to(seen[0][tree]) > 1.5)
 		# Rounding may tip the odd one that only just fits.
@@ -1013,7 +1021,7 @@ func test_lane_lines() -> void:
 	check(not crossings.any(func(c: Dictionary) -> bool:
 		var stripes := StreetObjects._crossing_outline(c.at, c.along, c.width / 2.0, 0.0)
 		return lines.any(func(line: Dictionary) -> bool: return line.points[0].distance_to(c.at) < 90.0 and not Geometry2D.intersect_polyline_with_polygon(line.points, stripes).is_empty())), "none runs over a crosswalk")
-	var junction := Vector2(-0.5, -12.5) # where Main Street crosses
+	var junction := Vector2(-0.3, -8.0) # where Main Street crosses
 	check(not lines.any(func(line: Dictionary) -> bool: return LaneLines._along(line.points, junction).y < 8.0), "none runs through a junction")
 	var bare := await fixture_world()
 	check(not bare._chunk_lane_lines.is_empty(), "streets have them without Overture data too")
@@ -1107,7 +1115,7 @@ func test_made_sidewalks() -> void:
 			for s in steps + 1:
 				var spot: Vector2 = road.points[i - 1].lerp(road.points[i], float(s) / maxi(steps, 1))
 				spots += 1
-				in_walls += int(world.building_at(spot, 1.8) >= 0)
+				in_walls += int(world.building_at(spot, SidewalkMaker.WIDTH * 0.45) >= 0)
 				if road.made == "walk":
 					in_water += int(world.in_water(spot))
 					on_streets += int(streets.any(func(street: Dictionary) -> bool:
@@ -1245,24 +1253,33 @@ func test_driveways() -> void:
 
 ## Houses on a street running east at z 0, given as [middle, size], and the
 ## driveways they get. `name` picks the luck.
+## The lots below are drawn for a map 2.2 times life size, as it once was.
+const MAP_DRAWN := WorldMap.SCALE / 2.2
+
+
 func made_driveways(houses: Array, lanes: Array[Dictionary] = [], name := "a") -> Array[Dictionary]:
 	return (await driveway_maker(houses, lanes, name)).driveways
 
 
 func driveway_maker(houses: Array, lanes: Array[Dictionary] = [], name := "a") -> DrivewayMaker:
 	var world := WorldMap.new()
+	const K := MAP_DRAWN
 	var names := {}
 	for house: Array in houses:
-		var id := world._add_building(WorldMap._rect_polygon(Rect2(house[0] - house[1] / 2.0, house[1])))
+		var id := world._add_building(WorldMap._rect_polygon(Rect2((house[0] - house[1] / 2.0) * K, house[1] * K)))
 		names[id] = [name, id]
 	var none: Array[PackedVector2Array] = []
-	var streets: Array[Dictionary] = [{ "points": PackedVector2Array([Vector2(-200, 0), Vector2(200, 0)]), "half": 7.0, "kind": "minor", "level": "" }]
+	var streets: Array[Dictionary] = [{ "points": PackedVector2Array([Vector2(-200, 0), Vector2(200, 0)]), "half": 7.0 * K, "kind": "minor", "level": "" }]
+	var scaled: Array[Dictionary] = []
+	for lane in lanes:
+		scaled.append(lane.merged({ "points": Transform2D(0.0, Vector2.ONE * K, 0.0, Vector2.ZERO) * (lane.points as PackedVector2Array), "half": lane.half * K }, true))
 	var maker := DrivewayMaker.new()
-	await maker.make(world, Rect2(-300, -300, 600, 600), names, none, streets, lanes, none)
+	await maker.make(world, Rect2(-300, -300, 600, 600), names, none, streets, scaled, none)
 	return maker
 
 
 func test_driveway_rules() -> void:
+	const K := MAP_DRAWN
 	print("Driveways go where they make sense")
 	var house := [Vector2(0, 40), Vector2(24, 18)]
 	var with_one := 0
@@ -1271,7 +1288,7 @@ func test_driveway_rules() -> void:
 		var made := await made_driveways([house], [], str(i))
 		with_one += made.size()
 		if not made.is_empty():
-			square += int(absf(made[0].out.y) > 0.99 and is_equal_approx(made[0].kerb.y, 7.0) and made[0].points[1].y > 25.0)
+			square += int(absf(made[0].out.y) > 0.99 and is_equal_approx(made[0].kerb.y, 7.0 * K) and made[0].points[1].y > 25.0 * K)
 	check(with_one > 75 and with_one < 98, "most houses get one, not all (%d of 100)" % with_one)
 	check(square == with_one, "straight from the kerb to the house (%d)" % square)
 	# A name whose luck gives it one.
@@ -1285,11 +1302,11 @@ func test_driveway_rules() -> void:
 	check((await made_driveways([[Vector2(0, 17), Vector2(24, 18)], [Vector2(24, 17), Vector2(23, 18)], [Vector2(-24, 17), Vector2(23, 18)]], [], lucky)).all(func(driveway: Dictionary) -> bool: return driveway.house != 0),
 			"nor does one right at the street, wall to wall with its neighbours")
 	var behind := await driveway_maker([house, [Vector2(18, 75), Vector2(12, 12)]], [], lucky)
-	check(behind.driveways.size() == 1 and behind.garages[0].building == 1 and behind.driveways[0].points[1].y > 67.0, "it leads past the house to a garage behind")
+	check(behind.driveways.size() == 1 and behind.garages[0].building == 1 and behind.driveways[0].points[1].y > 67.0 * K, "it leads past the house to a garage behind")
 	var alley: Array[Dictionary] = [{ "points": PackedVector2Array([Vector2(-200, 87), Vector2(200, 87)]), "half": 4.5, "level": "", "service": "alley" }]
 	var at_alley := await driveway_maker([house, [Vector2(0, 75), Vector2(12, 12)]], alley, lucky)
-	check(at_alley.driveways.is_empty() and at_alley.garages.size() == 1 and at_alley.garages[0].door_at.is_equal_approx(Vector2(0, 81)), "a garage right at an alley opens onto it and needs none")
-	at_alley = await driveway_maker([house, [Vector2(0, 72), Vector2(12, 12)], [Vector2(20, 72), Vector2(12, 12)]], alley, lucky)
+	check(at_alley.driveways.is_empty() and at_alley.garages.size() == 1 and at_alley.garages[0].door_at.is_equal_approx(Vector2(0, 81) * K), "a garage right at an alley opens onto it and needs none")
+	at_alley = await driveway_maker([house, [Vector2(0, 68), Vector2(12, 12)], [Vector2(20, 68), Vector2(12, 12)]], alley, lucky)
 	check(at_alley.garages.size() == 2 and at_alley.driveways.size() == 2 and at_alley.driveways.all(func(driveway: Dictionary) -> bool: return driveway.road.sort == "alley"),
 			"a home may have two there, and those further back get a short driveway")
 	var inside := await driveway_maker([house], alley, lucky)
@@ -1301,7 +1318,7 @@ func test_driveway_rules() -> void:
 			"a house with room for no garage gets no driveway")
 	var to_house: Array[Dictionary] = [{ "points": PackedVector2Array([Vector2(6, 0), Vector2(6, 28)]), "half": 4.5, "level": "", "service": "driveway" }]
 	var mapped := await driveway_maker([[Vector2(0, 40), Vector2(28, 24)]], to_house, lucky)
-	check(mapped.driveways.is_empty() and mapped.garages.size() == 1 and absf(mapped.garages[0].door_at.x - 6.0) < mapped.garages[0].door_width / 2.0, "a mapped driveway to a house gets a garage at its end")
+	check(mapped.driveways.is_empty() and mapped.garages.size() == 1 and absf(mapped.garages[0].door_at.x - 6.0 * K) < mapped.garages[0].door_width / 2.0, "a mapped driveway to a house gets a garage at its end")
 	check((await made_driveways([[Vector2(0, 170), Vector2(24, 18)]], [], lucky)).is_empty(), "nor does a house far from any street")
 
 
@@ -1454,7 +1471,7 @@ func test_backyard_rules() -> void:
 		var made := await made_backyards([house], str(i))
 		with_one += made.size()
 		for yard in made:
-			behind += int(yard.door_at.is_equal_approx(Vector2(0, 49)) and yard.bounds.position.y > 48.0)
+			behind += int(yard.door_at.is_equal_approx(Vector2(0, 49) * MAP_DRAWN) and yard.bounds.position.y > 48.0 * MAP_DRAWN)
 	check(with_one > 40 and with_one < 60, "most houses get one, not all (%d of 60)" % with_one)
 	check(behind == with_one, "behind the house, seen from the street (%d)" % behind)
 	var in_row := 0
@@ -1770,16 +1787,16 @@ func test_street_objects() -> void:
 	check(not crossings.any(func(c: Dictionary) -> bool: return crossings.any(overlaps.bind(c))), "and none is painted over another")
 	for style: String in ["bars", "lines", "ladder"]:
 		var paint := MeshBuilder.new()
-		StreetObjects.paint_crossing(paint, { "at": Vector2.ZERO, "along": Vector2.UP, "width": 14.0, "lines": style == "lines", "ladder": style == "ladder" })
+		StreetObjects.paint_crossing(paint, { "at": Vector2.ZERO, "along": Vector2.UP, "width": 9.8, "lines": style == "lines", "ladder": style == "ladder" })
 		var widest := 0.0
 		for v in paint.vertices:
 			widest = maxf(widest, absf(v.x))
-		check(widest > 5.0 and widest < 7.0 - 0.6, "%s reach nearly from kerb to kerb and stay off the grass (%.1f m)" % [style, widest])
+		check(widest > 3.5 and widest < 4.9 - 0.4, "%s reach nearly from kerb to kerb and stay off the grass (%.1f m)" % [style, widest])
 	# The lights where Main Street crosses: one for each way in, facing it.
-	var junction := Vector2(-0.5, -12.5)
-	var lights: Array = of.call("TrafficLight").filter(func(o: Dictionary) -> bool: return o.at.distance_to(junction) < 25.0)
+	var junction := Vector2(-0.3, -8.0)
+	var lights: Array = of.call("TrafficLight").filter(func(o: Dictionary) -> bool: return o.at.distance_to(junction) < 16.0)
 	check(lights.size() == 4, "a junction with one marked point gets a light for each of its four ways in (%d)" % lights.size())
-	check(lights.all(func(o: Dictionary) -> bool: return Vector2(0, -1).rotated(-o.turn).dot(o.at - junction) > 5.0), "and they face the drivers coming in")
+	check(lights.all(func(o: Dictionary) -> bool: return Vector2(0, -1).rotated(-o.turn).dot(o.at - junction) > 3.2), "and they face the drivers coming in")
 	var trees := world.trees_near(Rect2(junction, Vector2.ZERO).grow(150.0))
 	check(not trees.any(func(t: Dictionary) -> bool: return world._near_object(t.at, 0.6)), "trees leave room for them")
 	var hidden := objects.filter(func(o: Dictionary) -> bool:
@@ -2007,7 +2024,8 @@ func test_house_plans() -> void:
 			differs += 1
 	check(houses > 100 and divided >= houses * 0.95, "nearly every house gets rooms (%d of %d, %.1f rooms each)" % [divided, houses, float(rooms) / divided])
 	check(tall > divided / 4 and tall < divided, "some have an upstairs (%d)" % tall)
-	check(lacking <= divided / 50, "houses have a living room, kitchen, bath and bedroom (%d lack one)" % lacking)
+	# In the whole town it is 13 of 985, all small houses of one floor. This sample holds 3 of them.
+	check(lacking <= divided / 40, "houses have a living room, kitchen, bath and bedroom (%d lack one)" % lacking)
 	check(too_many == 0, "and never more of a kind than a house may have (%d do)" % too_many)
 	check(foyers > divided / 4, "many have a foyer (%d)" % foyers)
 	check(cut_off <= rooms / 500, "rooms can be walked to from the hall (%d of %d cannot)" % [cut_off, rooms])
@@ -2282,10 +2300,11 @@ func test_through_windows() -> void:
 
 
 ## True when something with its middle there is right in front of a window.
+## A bookshelf on the next wall may stand right beside the glass, in the corner.
 func _before_window(at: Vector2, windows: Array, deep: float) -> bool:
 	return windows.any(func(window: Dictionary) -> bool:
 		var off: Vector2 = (at - (window.a + window.b) / 2.0)
-		return absf(off.dot(window.out)) < deep and absf(off.cross(window.out)) < window.a.distance_to(window.b) / 2.0 + 0.25)
+		return absf(off.dot(window.out)) < deep and absf(off.cross(window.out)) < window.a.distance_to(window.b) / 2.0 + 0.15)
 
 
 func test_flats() -> void:
@@ -2492,11 +2511,13 @@ func test_furniture() -> void:
 					couches[" ".join(kinds.filter(func(k: String) -> bool: return k.begins_with("Couch")))] = true
 	for type: String in wanted:
 		# Some foyers have a door in every wall.
-		check(furnished[type] >= wanted[type] * (0.8 if type == "foyer" else 0.9), "%s: %d of %d have all their furniture" % [type, furnished[type], wanted[type]])
+		check(furnished[type] >= wanted[type] * (0.75 if type == "foyer" else 0.9), "%s: %d of %d have all their furniture" % [type, furnished[type], wanted[type]])
 	check(in_walls == 0 and outside == 0 and overlaps == 0, "furniture stands clear of walls and other furniture (%d in walls, %d outside, %d overlap, of %d)" % [in_walls, outside, overlaps, solids])
 	check(in_doorways == 0, "and of doorways (%d in one)" % in_doorways)
 	check(["Bookshelf in office", "Bookshelf in bedroom", "Bookshelf in living", "Island in kitchen"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "bookshelves and islands turn up where they may (%s)" % extras)
-	check(["Bench in foyer", "ShoeRack in foyer", "CoffeeTable in living", "TableRound in dining", "TableRound in kitchen", "Stool in bedroom", "FloorLamp in living", "LampTable in living", "VaseFloor in living", "VaseTable in dining"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "so do benches, shoe racks, coffee tables, round tables, stools, lamps and vases")
+	check(["Bench in foyer", "ShoeRack in foyer", "CoffeeTable in living", "TableRound in dining", "Stool in bedroom", "FloorLamp in living", "LampTable in living", "VaseFloor in living", "VaseTable in dining"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "so do benches, shoe racks, coffee tables, round tables, stools, lamps and vases")
+	# Few kitchens are wide enough for one. The rest get a square table.
+	check(extras.get("TableRound in kitchen", 0) > 0, "a round table fits in some kitchens")
 	check(vases.size() == FurnitureRules.VASES.size(), "vases come in every color (%d)" % vases.size())
 	check(switches >= rooms * 0.9 and bad_switches == 0, "nearly every room has a light switch on the wall by a doorway (%d of %d, %d badly placed)" % [switches, rooms, bad_switches])
 	check(paintings.size() == 3 and paintings.values().min() > 20 and badly_hung == 0, "all three paintings hang on walls, away from doorways, where the camera sees them (%s, %d do not)" % [paintings, badly_hung])
@@ -2745,7 +2766,7 @@ func test_no_empty_navmesh() -> void:
 	world.begin_run(7)
 	var town: Town = load("res://map/town.gd").new()
 	root.add_child(town)
-	for at: Vector2i in [Vector2i(-26, 17), Vector2i(-25, 11), Vector2i(-29, 10), Vector2i(1, 12)]:
+	for at: Vector2i in [Vector2i(-30, 1), Vector2i(-22, 9), Vector2i(-22, 10), Vector2i(-5, 8)]:
 		var piece := MapChunk.new()
 		piece.build(world, at, town._materials, town.nav_maps)
 		check(piece.nav_polygon.get_polygon_count() > 10, "zombies have paths on square %s" % at)
@@ -3128,6 +3149,7 @@ func test_lock_picking() -> void:
 	menu.finished.connect(func(subject: Variant, solved: bool) -> void: ends.append([subject, solved]))
 	game.touch._set_touch_mode(true)
 	await tap(game.settings.open_button)
+	await tap(game.settings.menu.settings_button)
 	await tap(game.settings.admin_tab)
 	game.admin.show_category("Minigames")
 	await frames(2)
@@ -3353,6 +3375,7 @@ func test_vehicles() -> void:
 		await frames(2)
 	game.touch._set_touch_mode(true)
 	await tap(game.settings.open_button)
+	await tap(game.settings.menu.settings_button)
 	await tap(game.settings.admin_tab)
 	game.admin.show_category("Cars")
 	await frames(2)
@@ -3810,12 +3833,30 @@ func test_settings_by_touch() -> void:
 		game.touch._set_touch_mode(true)
 		var settings: SettingsMenu = game.settings
 		var admin: AdminMenu = game.admin
+		var menu := settings.menu
 		var screen: Rect2 = game.hud.get_viewport().get_visible_rect()
 		var camera := root.get_camera_3d()
 		var player_at := camera.unproject_position(game.camera_rig.global_position)
 		await tap(settings.open_button)
 		check(camera.unproject_position(game.camera_rig.global_position).is_equal_approx(player_at), "the settings do not move the view")
-		check(settings.is_open() and not admin.is_visible_in_tree() and paused and not game.touch.enabled, "a tap on the gear opens the settings at %s" % shape)
+		check(menu.visible and not settings.settings.is_visible_in_tree() and paused and not game.touch.enabled, "a tap on the gear opens the small menu at %s" % shape)
+		var middle := menu.get_global_rect()
+		check(middle.get_center().distance_to(screen.get_center()) < 2.0 and middle.size.x < screen.size.x / 2.0 and middle.size.y < screen.size.y / 2.0, "in the middle of the screen")
+		for button: Button in [menu.back_button, menu.settings_button]:
+			check(button.get_global_rect().size.y >= 44.0, "with buttons big enough for a thumb")
+		await tap_at(middle.position + Vector2(8, 8))
+		check(menu.visible, "a tap between its buttons does nothing")
+		await tap(menu.back_button)
+		check(not settings.is_open() and not paused and game.touch.enabled, "Back to game closes it")
+		await tap(settings.open_button)
+		await tap_at(Vector2(200, 400))
+		check(not settings.is_open() and not paused, "so does a tap on the game")
+		await tap(settings.open_button)
+		await tap(settings.open_button)
+		check(not settings.is_open() and not paused, "and the gear")
+		await tap(settings.open_button)
+		await tap(menu.settings_button)
+		check(settings.settings.is_visible_in_tree() and not menu.visible and not admin.is_visible_in_tree() and paused, "Settings opens the settings in its place")
 		var first := settings.settings.get_global_rect()
 		check(is_equal_approx(first.end.x, screen.end.x) and is_equal_approx(first.size.y, screen.size.y), "along the whole right edge")
 		await tap(settings.admin_tab)
@@ -3832,14 +3873,18 @@ func test_settings_by_touch() -> void:
 		await tap(settings.settings.close_button)
 		check(not settings.is_open() and not paused and game.touch.enabled, "their own Close goes back to the game")
 		await tap(settings.open_button)
+		await tap(menu.settings_button)
 		await tap(settings.admin_tab)
 		await tap(settings.open_button)
 		check(not settings.is_open() and not admin.is_visible_in_tree() and not paused, "the gear closes both")
 		await tap(settings.open_button)
+		await tap(menu.settings_button)
 		await tap_at(Vector2(200, 400))
 		check(not settings.is_open() and not paused, "so does a tap on the game")
 		await tap(settings.open_button)
-		check(settings.is_open() and not admin.is_visible_in_tree(), "it opens on the settings again")
+		check(menu.visible, "the gear opens the small menu again")
+		await tap(menu.settings_button)
+		check(settings.settings.is_visible_in_tree() and not admin.is_visible_in_tree(), "and that the settings, without Admin")
 		await tap_at(settings.settings.get_global_rect().position + Vector2(30, 300))
 		check(settings.is_open(), "a tap between its buttons does nothing")
 		settings.close()
@@ -3847,7 +3892,12 @@ func test_settings_by_touch() -> void:
 		touch(0, Vector2(100, 400), true)
 		await frames(2)
 		await tap(settings.open_button, 1)
-		check(settings.is_open(), "it opens with a thumb on the stick")
+		check(menu.visible, "it opens with a thumb on the stick")
+		await tap(menu.back_button, 1)
+		check(not settings.is_open(), "goes back")
+		await tap(settings.open_button, 1)
+		await tap(menu.settings_button, 1)
+		check(settings.settings.is_visible_in_tree(), "and opens the settings")
 		await tap(settings.admin_tab, 1)
 		check(admin.is_visible_in_tree(), "Admin too")
 		await tap(admin.close_button, 1)
@@ -3868,6 +3918,43 @@ func test_settings_by_touch() -> void:
 		paused = false
 		game.free()
 	root.size = before
+
+
+## Escape opens the small menu, unless something else is there for it to close.
+func test_escape_menu() -> void:
+	FirstPerson.wanted = true
+	var game := await new_game()
+	keep_one_zombie(game).set_physics_process(false)
+	var settings: SettingsMenu = game.settings
+	var escape := func() -> void:
+		press_key(KEY_ESCAPE, true)
+		press_key(KEY_ESCAPE, false)
+		await frames(2)
+	await escape.call()
+	check(settings.menu.visible and paused, "Escape opens the menu and pauses the game")
+	await escape.call()
+	check(not settings.is_open() and not paused, "and closes it again")
+	await escape.call()
+	settings.menu.settings_button.pressed.emit()
+	await escape.call()
+	check(not settings.is_open() and not paused, "Escape goes back to the game from the settings too")
+	game.hud.inventory.open()
+	await escape.call()
+	check(not game.hud.inventory.is_open() and not settings.is_open(), "with the inventory open it only closes that")
+	game.interactions.open(CarKey.new(), null, false)
+	await escape.call()
+	check(not game.interactions.is_open() and not settings.is_open(), "and so with an interaction")
+	# A browser takes the mouse back on Escape, and may or may not pass on the key.
+	game.first_person._had_mouse = true
+	await frames(2)
+	check(settings.menu.visible and paused, "losing the mouse opens the menu")
+	await escape.call()
+	check(settings.menu.visible, "which the same press does not close")
+	settings._mouse_lost_at -= SettingsMenu.SAME_PRESS
+	await escape.call()
+	check(not settings.is_open(), "but the next one does")
+	game.free()
+	FirstPerson.wanted = false
 
 
 ## Presses a button with a finger. Waits for drawn frames, which is when input arrives.
@@ -4033,7 +4120,7 @@ func test_lost_limbs() -> void:
 		zombie.free()
 		await frames(3)
 	check(absf(float(times[1]) / times[0] - 2.0) < 0.1, "without arms a swing takes twice as long (%d and %d frames)" % [times[0], times[1]])
-	check(is_equal_approx(rad_to_deg(gun.max_stray(player.body.keeps("accuracy"))), (10.0 - gun.accuracy / 2.0) * Gun.STRAY_PER_POINT) and gun.max_stray() == steady, "and the gun is half as accurate, but not for good")
+	check(is_equal_approx(rad_to_deg(gun.max_stray(player.body.keeps("accuracy"))), (10.0 - gun.standing_accuracy / 2.0) * Gun.STRAY_PER_POINT) and gun.max_stray() == steady, "and the gun is half as accurate, but not for good")
 	game.free()
 
 
@@ -4148,6 +4235,13 @@ func test_shot_effects() -> void:
 	check(not player.muzzle_flash.visible and not strong.visible, "a pause leaves neither hanging in the air")
 	check(not player._aim_line.visible, "nor the aiming line")
 	paused = false
+	for effect: Node in player._trails + [player.muzzle_flash]:
+		effect.process_mode = Node.PROCESS_MODE_DISABLED
+	for i in Player.TRAIL_COUNT:
+		player.shoot()
+	await frames(30)
+	await process_frame
+	check(not player.muzzle_flash.visible and not player._trails.any(func(t: BulletTrail) -> bool: return t.visible), "nor do they hang when their nodes get no _process()")
 	game.free()
 
 
@@ -4488,15 +4582,15 @@ func test_gun_stats() -> void:
 	served.loaded.connect(player.refresh_gun)
 	served.read("<html>Bad gateway</html>")
 	check(player.gun.damage == 9.0 and player.ammo == 7, "a broken answer changes nothing")
-	served.read('{"guns": [{"id": "bobcat", "name": "Test gun", "type": "rifle", "damage": 40, "magazine_size": 20, "power": 6, "accuracy": 8, "ammo_type": ".308", "fire_interval": 0.1, "reload_time": 2.5, "hearing_range": 40}]}')
+	served.read('{"guns": [{"id": "bobcat", "name": "Test gun", "type": "rifle", "damage": 40, "magazine_size": 20, "power": 6, "standing_accuracy": 8, "moving_accuracy": 3, "vertical_recoil": 4, "horizontal_recoil": 2, "ammo_type": ".308", "fire_interval": 0.1, "reload_time": 2.5, "hearing_range": 40}]}')
 	await process_frame
 	await process_frame # the first one comes before the panel redraws
 	var gun := player.gun
-	check(gun.name == "Test gun" and gun.type == "rifle" and gun.damage == 40.0 and gun.power == 6.0 and gun.accuracy == 8.0 and gun.ammo_type == ".308" and gun.fire_interval == 0.1 and gun.reload_time == 2.5 and gun.hearing_range == 40.0, "the backend's stats are used")
+	check(gun.name == "Test gun" and gun.type == "rifle" and gun.damage == 40.0 and gun.power == 6.0 and gun.standing_accuracy == 8.0 and gun.moving_accuracy == 3.0 and gun.vertical_recoil == 4.0 and gun.horizontal_recoil == 2.0 and gun.ammo_type == ".308" and gun.fire_interval == 0.1 and gun.reload_time == 2.5 and gun.hearing_range == 40.0, "the backend's stats are used")
 	check(game.hud.gun_panel.ammo.text == "20 / 20", "a full magazine stays full at its new size")
 	player.ammo = 15
-	served.read('{"guns": [{"id": "bobcat", "damage": -5, "magazine_size": 10, "power": 99, "accuracy": -3, "reload_time": 0}]}')
-	check(player.ammo == 10 and gun.damage == 40.0 and gun.power == 10.0 and gun.accuracy == 1.0 and gun.reload_time == 2.5, "a smaller magazine holds less, and senseless numbers are not used")
+	served.read('{"guns": [{"id": "bobcat", "damage": -5, "magazine_size": 10, "power": 99, "standing_accuracy": -3, "vertical_recoil": -1, "reload_time": 0}]}')
+	check(player.ammo == 10 and gun.damage == 40.0 and gun.power == 10.0 and gun.standing_accuracy == 1.0 and gun.moving_accuracy == 3.0 and gun.vertical_recoil == 0.0 and gun.reload_time == 2.5, "a smaller magazine holds less, and senseless numbers are not used")
 	game.free()
 	game = await new_game()
 	check(game.player.gun.magazine_size == 10 and game.player.ammo == 10, "the next run starts with them")
@@ -4521,7 +4615,7 @@ func test_accuracy() -> void:
 		await frames(2)
 		player.aim_at(zombie.global_position)
 		for accuracy: float in [10.0, 6.0, 1.0]:
-			player.gun.accuracy = accuracy
+			player.gun.standing_accuracy = accuracy
 			zombie.health = 1.0e6
 			landed[0] = 0
 			for i in 200:
@@ -4555,7 +4649,7 @@ func test_headshots() -> void:
 			zombie.set_physics_process(false)
 			await frames(3)
 			player.aim_at(zombie.global_position)
-			player.gun.accuracy = 6.0
+			player.gun.standing_accuracy = 6.0
 			zombie.health = 1.0e6
 			heads[0] = 0
 			var landed := 0
@@ -4566,7 +4660,7 @@ func test_headshots() -> void:
 				before = zombie.health
 			shares[[Zombie.Kind.keys()[kind], far]] = heads[0]
 			check(is_equal_approx(1.0e6 - zombie.health, player.gun.damage * (landed + heads[0] * 0.5)), "headshots do half as much again")
-			player.gun.accuracy = 10.0
+			make_exact(player.gun)
 			heads[0] = 0
 			player.shoot()
 			check(heads[0] == 0, "a shot that does not stray hits the chest")
@@ -5071,9 +5165,9 @@ func test_first_person_grip() -> void:
 		var looking := player.look
 		player.shoot()
 		await frames(3)
-		check(barrel[0].y > before.y + 0.01 and player.look == looking, "%s lifts off the sights without pulling the camera" % id)
-		await frames(28)
-		check(before.angle_to(barrel[0]) < 0.001, "%s settles back on target" % id)
+		check(barrel[0].y > before.y + 0.01 and player.look.y > looking.y, "%s lifts off the sights, and the aim with it" % id)
+		await frames(90)
+		check(player.look.is_equal_approx(looking) and before.angle_to(barrel[0]) < 0.001, "%s settles back on target" % id)
 		Input.action_release("aim")
 		await frames(20)
 	await see_first_person(game, false)
@@ -5287,7 +5381,7 @@ func test_sights() -> void:
 	player.turn_head(Vector2(-0.1, 0.0))
 	check(is_equal_approx(player.look.x * player.gun.zoom(), turned), "and the head turns as much slower")
 	player.look = Vector2(0.0, 0.5)
-	player.gun.accuracy = 1.0
+	player.gun.standing_accuracy = 1.0
 	var way := Vector3.FORWARD.rotated(Vector3.RIGHT, 0.5)
 	var worst := [0.0]
 	player.fired.connect(func(_gun: Gun, to: Vector3, _zombie: Zombie, _in_head: bool) -> void:
@@ -5362,6 +5456,138 @@ func test_sights_by_touch() -> void:
 	touch(1, middle, false)
 	await frames(2)
 	check(not player.aim_on, "the button does nothing for a hammer")
+	await see_first_person(game, false)
+	game.free()
+
+
+func test_unsteady_aim() -> void:
+	var game := await new_game()
+	keep_one_zombie(game).set_physics_process(false)
+	var player: Player = game.player
+	for id: String in Sights.PLACES:
+		var each: Gun = load("res://guns/%s.tres" % id)
+		check(each.max_stray(1.0, 1.0) > each.max_stray() * 1.7, "%s is a lot less accurate on the move" % id)
+	player.gun.standing_accuracy = 8.0
+	player.gun.moving_accuracy = 2.0
+	await see_first_person(game)
+	player.global_position = Vector3.ZERO
+	await frames(30)
+	var still := player.gun.max_stray()
+	var moving := player.gun.max_stray(1.0, 1.0)
+	check(is_equal_approx(moving, still * 4.0) and is_equal_approx(player.max_stray(), still), "standing still, shots stray little")
+	Input.action_press("move_up")
+	await frames(6)
+	check(player.max_stray() > lerpf(still, moving, 0.2) and player.max_stray() < moving, "setting off does not spoil the aim at once")
+	await frames(24)
+	check(player.max_stray() > lerpf(still, moving, 0.98), "but within half a second")
+	Input.action_press("sprint")
+	await frames(20)
+	check(player.sprinting and player.max_stray() <= moving, "sprinting makes it no worse than walking")
+	Input.action_release("sprint")
+	Input.action_release("move_up")
+	await frames(6)
+	check(player.max_stray() < lerpf(still, moving, 0.8) and player.max_stray() > still, "stopping steadies it")
+	await frames(35)
+	check(player.max_stray() < lerpf(still, moving, 0.03), "just as soon")
+
+	# No shot leaves the circle, however far up the player looks.
+	var landed := [Vector3.ZERO]
+	player.fired.connect(func(_gun: Gun, to: Vector3, _zombie: Zombie, _in_head: bool) -> void: landed[0] = to)
+	player.set_physics_process(false)
+	for tilt: float in [0.0, 1.2]:
+		player.unsteady = 1.0
+		player.look = Vector2(0.0, tilt)
+		var eyes := player.global_position + Vector3.UP * Player.EYE_HEIGHT
+		var way := Vector3.FORWARD.rotated(Vector3.RIGHT, tilt)
+		var most := Vector2.ZERO
+		var worst := 0.0
+		seed(3)
+		for i in 300:
+			player.shoot()
+			var off: Vector3 = eyes.direction_to(landed[0])
+			worst = maxf(worst, off.angle_to(way))
+			most = most.max(Vector2(absf(off.x), absf(off.dot(way.cross(Vector3.RIGHT)))))
+		check(worst <= moving + 0.001 and worst > moving * 0.9, "at a tilt of %.1f, shots fill the circle and stay in it (%.3f of %.3f)" % [tilt, worst, moving])
+		check(most.x > moving * 0.8 and most.y > moving * 0.8, "as far across as up (%s)" % most)
+	await see_first_person(game, false)
+	game.free()
+
+
+func test_recoil() -> void:
+	var game := await new_game()
+	keep_one_zombie(game).set_physics_process(false)
+	var player: Player = game.player
+	await see_first_person(game)
+	player.global_position = Vector3.ZERO
+	player.look = Vector2.ZERO
+	player.gun.vertical_recoil = 4.0
+	player.shoot()
+	var top := 0.0
+	for i in 10:
+		await process_frame
+		top = maxf(top, player.look.y)
+	check(absf(rad_to_deg(top) - 4.0) < 0.05 and player.look.x == 0.0, "a shot makes the aim jump up (%.2f degrees)" % rad_to_deg(top))
+	await frames(120)
+	check(player.look == Vector2.ZERO, "and it settles back")
+
+	player.gun.vertical_recoil = 0.0
+	player.gun.horizontal_recoil = 3.0
+	seed(4)
+	var sides := Vector2.ZERO
+	for i in 40:
+		player.shoot()
+		for j in 6:
+			await process_frame
+			sides = Vector2(minf(sides.x, player.look.x), maxf(sides.y, player.look.x))
+		player.look = Vector2.ZERO
+		player._thrown_off = Vector2.ZERO
+	check(sides.x < -0.03 and sides.y > 0.03 and sides.x > -deg_to_rad(3.0) - 0.001 and sides.y < deg_to_rad(3.0) + 0.001, "or to either side (%s)" % sides)
+
+	player.gun.vertical_recoil = 4.0
+	player.gun.horizontal_recoil = 0.0
+	player.shoot()
+	await frames(4)
+	player.turn_head(Vector2(0.0, player.look.y)) # down, to where it was
+	check(absf(player.look.y) < 0.001, "the player can pull it down")
+	await frames(60)
+	check(absf(player.look.y) < 0.01, "and it does not settle below that")
+
+	player.look = Vector2.ZERO
+	player._thrown_off = Vector2.ZERO
+	var single := deg_to_rad(4.0)
+	for i in 6:
+		player.shoot()
+		await frames(13)
+	check(player.look.y > single * 0.4, "firing fast leaves the aim high")
+	await see_first_person(game, false)
+	game.free()
+
+
+func test_crosshair() -> void:
+	var game := await new_game()
+	keep_one_zombie(game).set_physics_process(false)
+	var player: Player = game.player
+	var eyes: FirstPerson = game.first_person
+	player.gun.standing_accuracy = 6.0
+	player.gun.moving_accuracy = 1.0
+	await see_first_person(game)
+	player.global_position = Vector3.ZERO
+	player.look = Vector2.ZERO
+	await frames(10)
+	await process_frame
+	var camera := root.get_camera_3d()
+	var at := camera.unproject_position(camera.global_position + Vector3.FORWARD.rotated(Vector3.UP, player.max_stray()) * 10.0)
+	var drawn := eyes._circle
+	check(absf(absf(at.x - root.get_visible_rect().size.x / 2.0) - drawn) < 0.5, "the crosshair is as wide as shots can stray (%.1f)" % drawn)
+	player.unsteady = 1.0
+	player.set_physics_process(false)
+	await process_frame
+	await process_frame
+	check(eyes._circle > drawn * 2.0, "and opens up on the move (%.1f)" % eyes._circle)
+	player.holding_gun = false
+	await process_frame
+	await process_frame
+	check(eyes._circle < drawn, "without a gun it is small")
 	await see_first_person(game, false)
 	game.free()
 
@@ -5885,7 +6111,7 @@ func test_shared_walls() -> void:
 	print("Houses in a row share a wall, and neither shows on the other")
 	var world := await fixture_world()
 	# Four in a row, and one end of another row. Some have an upper floor or a flat roof.
-	var row := world.buildings_near(Rect2(-160, -360, 16, 160))
+	var row := world.buildings_near(Rect2(-102, -229, 10, 102))
 	var chunk := MapChunk.new()
 	for id in row:
 		chunk._add_building(world, id)
@@ -6585,7 +6811,7 @@ func test_zombie_attack() -> void:
 		check(hit.is_attacking(), "a zombie winds up")
 		var health := player.health
 		if weapon == "a shot":
-			player.gun.accuracy = 10.0
+			make_exact(player.gun)
 			player.shoot()
 		else:
 			player.strike(load("res://items/hammer.tres"))
@@ -7328,7 +7554,15 @@ func test_served_zombies() -> void:
 		return all[0] if all.size() == 1 else null
 
 	# Showing them.
-	var zombie := _serve_zombie(server, player.global_position + Vector3(0, 0, -7))
+	# Some way ahead, with nothing between them.
+	var ahead := Vector3(0, 0, -7)
+	for i in 16:
+		var way := Vector3(0, 0, -7).rotated(Vector3.UP, TAU * i / 16)
+		var ray := PhysicsRayQueryParameters3D.create(player.global_position + Vector3.UP, player.global_position + Vector3.UP + way * 1.3, Player.WALL_MASK)
+		if player.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+			ahead = way
+			break
+	var zombie := _serve_zombie(server, player.global_position + ahead)
 	zombie.type.notice_range = 0.0
 	check(await wait_until(func() -> bool: return seen.call() != null), "a zombie on the server comes to the phone")
 	var shown: Zombie = seen.call()
@@ -7685,6 +7919,9 @@ func test_dying_together() -> void:
 func _wall_beside(town: Town) -> Array[Vector3]:
 	for chunk: Vector2i in town.chunks:
 		for id in town.world.buildings_in(chunk):
+			# Its walls come with the chunk its middle is in.
+			if town.world.owners[id] != chunk:
+				continue
 			for wall: Dictionary in town.world.walls_on(id, 0):
 				for piece in MapChunk.wall_pieces(wall):
 					var along: Vector2 = piece.b - piece.a

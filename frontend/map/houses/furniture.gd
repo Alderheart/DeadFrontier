@@ -34,11 +34,11 @@ const TV_DEPTH := 0.42
 ## From the middle of a wall to where furniture may start.
 const WALL_GAP := 0.18 / SIZE
 ## How far into the room a doorway is kept clear.
-const DOOR_CLEAR := 1.5 / SIZE
+const DOOR_CLEAR := 1.2 / SIZE
 ## People need this much from their middle to anything solid.
-const WALKER := 0.72 / SIZE
+const WALKER := 0.56 / SIZE
 ## The space people get beside a table, or behind a couch away from the wall.
-const LANE := 1.4 / SIZE
+const LANE := 1.15 / SIZE
 const GRID := 0.4 / SIZE
 
 ## Turns a picture that lies on the floor to hang on a wall, facing -Z as furniture
@@ -230,7 +230,7 @@ func _look_at(room: Dictionary, level: int) -> bool:
 	var turned := Transform2D(-_turn, Vector2.ZERO).scaled(Vector2.ONE / SIZE)
 	_shape = turned * _shape
 	_inner = WorldMap._bounds_of(_shape).grow(-WALL_GAP)
-	if _inner.size.x < 1.8 or _inner.size.y < 1.8:
+	if _inner.size.x < 1.1 or _inner.size.y < 1.1:
 		return false
 	for wall: Dictionary in _walls[level]:
 		if not wall.door:
@@ -775,13 +775,16 @@ func _place_table(type: String) -> Array:
 	var stools := _rng.randf() < FurnitureRules.ROUND_WITH_STOOLS
 	for table: Array in tables:
 		var ahead := _ways_round()[0]
-		var half := Vector2(table[1] / 2.0 + (0.42 if table[4] else 0.0), table[2] / 2.0 + 0.42)
+		var half := Vector2(table[1] / 2.0 + (0.42 if table[4] else 0.0), table[2] / 2.0 + (0.42 if table[3] else 0.0))
 		var spare := _reach(ahead) / 2.0 - half
-		if minf(spare.x, spare.y) < (LANE if type != "dining" or table[1] > 1.5 else 0.0):
+		if minf(spare.x, spare.y) < (LANE if table[1] > 1.5 else 0.0):
 			continue
-		for off: Vector2 in OFFSETS:
-			# In a tight dining room, people may have to squeeze past.
-			var at := _in_middle(ahead, half, off) if type != "dining" else _inner.get_center() + (off * spare * 0.8).rotated(ahead.angle() + PI / 2.0)
+		var places := []
+		if type != "dining":
+			places = OFFSETS.map(func(off: Vector2) -> Vector2: return _in_middle(ahead, half, off))
+		# In a tight room, people may have to squeeze past.
+		places.append_array(OFFSETS.map(func(off: Vector2) -> Vector2: return _inner.get_center() + (off * spare * 0.8).rotated(ahead.angle() + PI / 2.0)))
+		for at: Vector2 in places:
 			if not at.is_finite() or not _put([_box(at, ahead, -half, half)] as Array[Rect2]):
 				continue
 			var pieces := [_piece(table[0], at, ahead, Vector2.ZERO, 0.0, _wood)]
@@ -804,55 +807,75 @@ func _pulled_out() -> float:
 	return _rng.randf_range(0.02, 0.14)
 
 
+## How far a couch out in the room may be from the screen, the best first. 0 stands it
+## against the wall across from it.
+const GAPS := [0.0, 2.8, 2.1, 1.5]
+const LEAST_GAP := 1.25
+const MOST_GAP := 3.6
+
+
+## From the screen's stand to the couch in a room this deep, or 0 when it cannot be there.
+static func _couch_gap(deep: float, off_wall: float) -> float:
+	var most := deep - TV_DEPTH - COUCH_DEPTH
+	if off_wall == 0.0:
+		return most if most >= LEAST_GAP and most <= MOST_GAP else 0.0
+	# With room to walk behind it.
+	return off_wall if most - off_wall >= LANE else 0.0
+
+
 ## A TV against a wall and a couch facing it: against the wall across from it, or
 ## out in the room when that is too far. Big rooms get a corner couch or an
 ## armchair too.
 func _place_couch_and_tv(_type: String) -> Array:
 	var look := { "style": _rng.randi_range(0, 2), "tint": _cloth() }
 	var extra: String = ["corner", "armchair", ""][_rng.randi_range(0, 2)]
-	var spots := _wall_spots(2.0, func(slide: float) -> float: return absf(slide) * 1.5)
+	var spots := _wall_spots(2.0, func(slide: float) -> float: return absf(slide) * 1.5, SLIDES)
+	# Every way with a bigger couch, before a smaller one.
+	var ways := []
 	for seats: int in [4, 3, 2]:
-		var long := seats * SEAT + ARM * 2.0
 		for more: String in [extra, ""] if not extra.is_empty() else [""]:
-			for spot: Array in spots:
-				var ahead: Vector2 = spot[0]
-				var reach := _reach(ahead)
-				var wide := long + (0.95 - ARM if more == "corner" else 1.6 if more == "armchair" else 0.0)
-				# The couch takes at most two thirds of the room, or it looks crammed in.
-				if long > reach.x * 0.68 or wide > reach.x:
-					continue
-				var gap := reach.y - TV_DEPTH - COUCH_DEPTH
-				if gap < 1.6:
-					continue
-				if gap > 3.6:
-					if gap - 2.8 < LANE:
-						continue
-					gap = 2.8
-				var big := reach.x > 6.5 and seats > 2
-				var screen := _at_wall(ahead, clampf(spot[1], -(reach.x - long) / 2.0, (reach.x - long) / 2.0))
-				var tv := _box(screen, ahead, Vector2(-1.15 if big else -0.8, -TV_DEPTH), Vector2(1.15 if big else 0.8, 0.0))
-				var couch := screen + ahead * (TV_DEPTH + gap + COUCH_DEPTH / 2.0)
-				var hand := 1.0 if _rng.randf() < 0.5 else -1.0
-				var made := _couch(couch, -ahead, seats, look, hand if more == "corner" else 0.0)
-				if more == "armchair":
-					var beside := couch - ahead * (0.475 + gap / 2.0) + ahead.orthogonal() * hand * (long / 2.0 + 0.2)
-					var chair := _couch(beside, -ahead.orthogonal() * hand, 1, look, 0.0)
-					made.pieces.append_array(chair.pieces)
-					made.solids.append_array(chair.solids)
-				var solids: Array[Rect2] = [tv]
-				solids.append_array(made.solids)
-				if _put(solids):
-					var pieces: Array = made.pieces
-					# Nothing goes in front of the screen.
-					_clear.append(_box(screen, ahead, Vector2(-0.8, -TV_DEPTH - gap), Vector2(0.8, -TV_DEPTH - 0.02)))
-					# In front of the couch, with its front feet on it.
-					# A corner couch has its long end in the way at one side.
-					for side: float in [-hand, hand] if more != "corner" else [-hand]:
-						_couch_ends.append([couch + ahead.orthogonal() * side * (long / 2.0 + 0.3), -ahead])
-					_table_spot = [couch - ahead * (COUCH_DEPTH / 2.0 + 0.62), ahead, _clear[-1]]
-					_rug_spots.append([screen + ahead * (TV_DEPTH + gap / 2.0 + 0.2), ahead, _solids.duplicate()])
-					pieces.append(_piece("TvBig" if big else "TvSmall", screen, ahead, Vector2(0, -TV_DEPTH / 2.0), 0.0, _wood))
-					return pieces
+			for off_wall: float in GAPS:
+				ways.append([seats, more, off_wall])
+	for way: Array in ways:
+		var seats: int = way[0]
+		var more: String = way[1]
+		var off_wall: float = way[2]
+		var long := seats * SEAT + ARM * 2.0
+		for spot: Array in spots:
+			var ahead: Vector2 = spot[0]
+			var reach := _reach(ahead)
+			var wide := long + (0.95 - ARM if more == "corner" else 1.6 if more == "armchair" else 0.0)
+			# The couch takes at most two thirds of the room, or it looks crammed in.
+			if long > reach.x * 0.68 or wide > reach.x:
+				continue
+			var gap := _couch_gap(reach.y, off_wall)
+			if gap <= 0.0:
+				continue
+			var big := reach.x > 6.5 and seats > 2
+			var screen := _at_wall(ahead, clampf(spot[1], -(reach.x - long) / 2.0, (reach.x - long) / 2.0))
+			var tv := _box(screen, ahead, Vector2(-1.15 if big else -0.8, -TV_DEPTH), Vector2(1.15 if big else 0.8, 0.0))
+			var couch := screen + ahead * (TV_DEPTH + gap + COUCH_DEPTH / 2.0)
+			var hand := 1.0 if _rng.randf() < 0.5 else -1.0
+			var made := _couch(couch, -ahead, seats, look, hand if more == "corner" else 0.0)
+			if more == "armchair":
+				var beside := couch - ahead * (0.475 + gap / 2.0) + ahead.orthogonal() * hand * (long / 2.0 + 0.2)
+				var chair := _couch(beside, -ahead.orthogonal() * hand, 1, look, 0.0)
+				made.pieces.append_array(chair.pieces)
+				made.solids.append_array(chair.solids)
+			var solids: Array[Rect2] = [tv]
+			solids.append_array(made.solids)
+			if _put(solids):
+				var pieces: Array = made.pieces
+				# Nothing goes in front of the screen.
+				_clear.append(_box(screen, ahead, Vector2(-0.8, -TV_DEPTH - gap), Vector2(0.8, -TV_DEPTH - 0.02)))
+				# In front of the couch, with its front feet on it.
+				# A corner couch has its long end in the way at one side.
+				for side: float in [-hand, hand] if more != "corner" else [-hand]:
+					_couch_ends.append([couch + ahead.orthogonal() * side * (long / 2.0 + 0.3), -ahead])
+				_table_spot = [couch - ahead * (COUCH_DEPTH / 2.0 + 0.62), ahead, _clear[-1]]
+				_rug_spots.append([screen + ahead * (TV_DEPTH + gap / 2.0 + 0.2), ahead, _solids.duplicate()])
+				pieces.append(_piece("TvBig" if big else "TvSmall", screen, ahead, Vector2(0, -TV_DEPTH / 2.0), 0.0, _wood))
+				return pieces
 	# No room for both, so just somewhere to sit.
 	for spot: Array in _wall_spots(SEAT * 2.0 + ARM * 2.0, func(slide: float) -> float: return absf(slide)):
 		var made := _couch(_at_wall(spot[0], spot[1]) + spot[0] * COUCH_DEPTH / 2.0, spot[0], 2, look, 0.0)
