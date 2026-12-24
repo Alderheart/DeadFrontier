@@ -1,13 +1,15 @@
 shader_type spatial;
 render_mode cull_disabled;
 // Worn paint on the road. UV is the place on a painted line in meters from its
-// middle, UV2 is half the line's size, and COLOR.r a number of its own. Pixels
-// are the size of the asphalt's but turn with the line, so its sides are straight.
-// Paint comes off in chips, mostly from the edges, and greys in broad patches.
+// middle, UV2 is half the line's size, COLOR.r a number of its own, and COLOR.g
+// is 1 for yellow. Pixels are the size of the asphalt's but turn with the line, so
+// its sides are straight. Paint comes off in chips, mostly from the edges, and
+// greys in broad patches.
 
 #include "res://map/ground/sunlit.gdshaderinc"
 
 uniform vec3 color : source_color = vec3(1.0, 0.93, 0.80);
+uniform vec3 yellow : source_color = vec3(0.98, 0.72, 0.18);
 // Above 1, or plain white would be a dull grey once multiplied by IN_SUN.
 uniform float brightness = 2.5;
 uniform float pixels_per_meter = 12.8;
@@ -34,7 +36,7 @@ void fragment() {
 		discard;
 	}
 	float shade = 1.0 - 0.3 * worn - 0.1 * hash(place + 9.0);
-	ALBEDO = color * brightness * shade * IN_SUN;
+	ALBEDO = mix(color, yellow, COLOR.g) * brightness * shade * IN_SUN;
 	ROUGHNESS = 0.95;
 	NORMAL = up(VIEW_MATRIX);
 }

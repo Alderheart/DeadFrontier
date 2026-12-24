@@ -23,11 +23,13 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Ground textures tile without showing it.** Tiles blend into each other and are turned all four ways to hide the repeat.
 - **Sidewalks are slabs that follow the sidewalk** and turn with it, not a grid laid over the map.
 - **Crosswalks look like real ones:** straight, evenly spaced lines square to the road, nearly from kerb to kerb, with light wear. Nothing on the ground may flicker or poke through something else.
+- **Streets have painted lines:** down the middle of two-way ones, and between lanes where a street is wide enough for more. They are made up from the width of the street, and only whether it is one-way comes from the map.
 - Tree leaves and trunks are textured too.
 - When the player changes direction, the body turns there with moving legs. It never snaps round.
-- **Weapons are shown as big as they really are**, next to each other: in the hotbar, the inventory and the gun panel, and pistols in the player's hands too. A small pistol must look small, not be scaled up to the size of the others.
+- **Weapons are shown as big as they really are**, next to each other: in the hotbar, the inventory, the gun panel and the admin menu, and pistols in the player's hands too. A small pistol must look small, not be scaled up to the size of the others. In the hands, all weapons are exaggerated by the same 25%, for looks only.
 - **Guns are stylized pixel art made from real photos**, with our own tool that mixes AI and code ([`tools/gun-art/`](../tools/gun-art/README.md)). There will be many, so they must look like one set. Mark picked the look: repainted by AI, at a resolution halfway between the 96 and 56 pixel wide tests (`painted-medium`). The hammer gets the same look, with its handle on the left, its head on the right and the striking face down.
 - The player has walking, running and dying animations, and holds its arms to suit what is in hand: a gun in both hands, a one-handed melee weapon, or nothing.
+- **Reloading is animated:** one general reload for pistols with a magazine, and one for rifles with a magazine in the middle of the weapon.
 - A gun must not bob quickly or in an obvious loop while running.
 - Trees vary in kind, height and size, and are put together from parts that can be mixed and matched.
 - **Small tufts of grass, bushes and a few flowers grow on open ground.** Flowers stay sparing.
@@ -137,7 +139,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Top left: the minimap. It shows a zombie only once the player has encountered it. It marks the doors of buildings, and has N, E, S and W on its borders. It is textured pixel art, to match the touch controls.
 - Right of the minimap: the held gun's icon with its magazine, current / maximum. No card behind it.
 - **Just under the minimap: a gear button that opens the settings.** There is no Admin button.
-- **The settings are a sidebar along the right edge of the screen, not a window in the middle.** It lists settings, some of them placeholders for now, and has an Admin tab. Admin opens a second sidebar to the right of the first, with categories such as Items.
+- **The settings are a sidebar along the right edge of the screen, not a window in the middle.** It lists only settings that work, without placeholders, and has an Admin tab. Admin opens a second sidebar to the right of the first, with categories such as Items. **They lie on top of the game: the view behind them never moves.**
 - Every menu must be easy to close with a thumb.
 - The touch controls are pixel art like the rest of the game, see-through but easy to make out, with icons and no text.
 - The admin menu can give the player any item in the game.
@@ -269,7 +271,8 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Turning right round takes about a fifth of a second, and less while shooting. The speed is Mark's, under [Size and speed](#size-and-speed). A shot goes where the player aims at once, even if the body is still turning.
 - Sprinting pulls the gun in to the chest until the player shoots.
 - Bodies stay for 20 seconds and then sink away, with at most 20 lying about.
-- The settings pause the game for someone alone, as the inventory does, and the player is drawn in the middle of what the sidebars leave free. A tap on the game closes them.
+- The settings pause the game for someone alone, as the inventory does. A tap on the game closes them.
 - "Clear zombies" in the Admin menu leaves no bodies.
 - Blood is red, and stays on the ground for 14 seconds. The pool under a body stays as long as the body. A shot sprays out of the zombie's back. A blunt blow bursts wide and coarse, and a sharp one throws a fine arc along the swing. A death spatters all the way round.
 - Blood nearly stands still for the moment a melee blow lands, along with the swing. A player who is hit bleeds a little too, whatever the health lost.
+- Lane lines have North American colors everywhere: yellow between the two ways, white between lanes. Side streets get dashes down the middle and bigger ones two solid lines. Lines stop at junctions and crosswalks. Alleys, driveways and car parks have none.

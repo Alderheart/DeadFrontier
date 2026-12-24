@@ -36,6 +36,15 @@ var item_buttons := {}
 ## Category -> the button that shows it.
 var category_buttons := {}
 
+## How tall the pictures of items can be. Enough for every weapon at its real size.
+const PICTURE_HEIGHT := 48.0
+## Between the items, and round the picture in each button.
+const ITEM_GAP := 6.0
+const ITEM_MARGIN := 6.0
+## How large one pixel of a picture is drawn. As in the hotbar, and the same for all,
+## so that each looks as big as it is next to the others.
+const ITEM_SCALE := ItemSlot.WEAPON_SCALE * TouchControls.PIXEL
+
 var _items: Array[Item] = []
 ## Category -> its rows.
 var _pages := {}
@@ -107,33 +116,50 @@ func _add_items(page: VBoxContainer) -> void:
 	var grids := {}
 	for title: String in ["Guns", "Melee", "Gear", "Other"]:
 		var words := heading(title)
-		var grid := GridContainer.new()
-		grid.columns = 2
-		grid.add_theme_constant_override("h_separation", 6)
-		grid.add_theme_constant_override("v_separation", 6)
+		var grid := HFlowContainer.new()
+		grid.add_theme_constant_override("h_separation", int(ITEM_GAP))
+		grid.add_theme_constant_override("v_separation", int(ITEM_GAP))
 		page.add_child(words)
 		page.add_child(grid)
 		grids[title] = grid
 	for item in _items:
-		var pick := button(item.name)
-		pick.name = item.id
-		pick.icon = item.icon
-		# Above the name, so that long names fit in half the width.
-		pick.expand_icon = true
-		pick.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		pick.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		pick.add_theme_font_size_override("font_size", 14)
-		pick.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		pick.clip_text = true
-		pick.custom_minimum_size.y = 80
-		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var pick := _item_button(item)
 		pick.pressed.connect(item_picked.emit.bind(item))
 		grids["Guns" if item is Gun else "Melee" if item is MeleeWeapon else "Gear" if item is Gear else "Other"].add_child(pick)
 		item_buttons[item.id] = pick
-	for grid: GridContainer in grids.values():
+	for grid: HFlowContainer in grids.values():
 		if grid.get_child_count() == 0:
 			page.get_child(grid.get_index() - 1).hide()
 			grid.hide()
+
+
+## Two fit side by side. Something too long for that at its real size, such as a
+## rifle, gets the whole width instead of being drawn smaller than the rest.
+func _item_button(item: Item) -> Button:
+	var whole := custom_minimum_size.x - 40.0 # the sidebar's edges and scroll bar
+	var half := floorf((whole - ITEM_GAP) / 2.0)
+	var is_long := not item is Gear and item.icon.get_width() * ITEM_SCALE > half - ITEM_MARGIN * 2.0
+	var pick := button(item.name)
+	pick.name = item.id
+	pick.add_theme_font_size_override("font_size", 14)
+	pick.clip_text = true
+	pick.custom_minimum_size = Vector2(whole if is_long else half, PICTURE_HEIGHT + 38.0)
+	# Keeps the name below the picture.
+	for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
+		var box: StyleBox = theme.get_stylebox(state, "Button").duplicate()
+		box.content_margin_top = PICTURE_HEIGHT + ITEM_MARGIN
+		pick.add_theme_stylebox_override(state, box)
+	var picture := Control.new()
+	picture.name = "Picture"
+	picture.position = Vector2.ONE * ITEM_MARGIN
+	picture.size = Vector2(pick.custom_minimum_size.x - ITEM_MARGIN * 2.0, PICTURE_HEIGHT)
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	picture.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	picture.draw.connect(func() -> void:
+		# Clothes are not drawn to the scale of the rest.
+		ItemSlot.draw_icon(picture, item.icon, Rect2(Vector2.ZERO, picture.size), false, item.tint, INF if item is Gear else ITEM_SCALE))
+	pick.add_child(picture)
+	return pick
 
 
 func _add_player(page: VBoxContainer) -> void:
