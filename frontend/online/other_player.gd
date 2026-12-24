@@ -110,10 +110,16 @@ func show_at(time: float) -> void:
 	model.velocity = _track.velocity
 	model.aiming = after.has(Wire.Pose.AIMING)
 	model.tracking = after.has(Wire.Pose.TRACKING)
-	model.swing_at(lerpf(before.swing, after.swing, _track.along) if before.swing >= 0.0 and after.swing > before.swing else after.swing)
+	model.swing_at(_between(before.swing, after.swing))
+	model.reload_at(_between(before.reload, after.reload))
 	if _track.current().has(Wire.Pose.DEAD):
 		_dead = true
 		model.die(0.0, 0.0)
+
+
+## How far a swing or a reload is by now, or below 0 for none.
+func _between(before: float, after: float) -> float:
+	return lerpf(before, after, _track.along) if before >= 0.0 and after > before else after
 
 
 func is_alive() -> bool:

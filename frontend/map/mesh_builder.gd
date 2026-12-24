@@ -182,6 +182,41 @@ func add_block(corners: PackedVector2Array, bottom: float, top: float, uv: Vecto
 		add_quad(low[3], low[2], low[1], low[0], Vector3.DOWN, uv, uv2)
 
 
+## A block like add_block() makes, beside a doorway: the end at the door is closed
+## only up to `door_top`, where the piece above the door begins. That piece shares
+## its corners, so that nothing shows between the two.
+func add_door_side(corners: PackedVector2Array, bottom: float, door_top: float, top: float, uv: Vector2, uv2: Vector2, door_at_start: bool, other_open: bool) -> void:
+	var low: Array[Vector3] = []
+	var middle: Array[Vector3] = []
+	var high: Array[Vector3] = []
+	for c in corners:
+		low.append(Vector3(c.x, bottom, c.y))
+		middle.append(Vector3(c.x, door_top, c.y))
+		high.append(Vector3(c.x, top, c.y))
+	var along := (corners[1] - corners[0]).normalized()
+	for i in 4:
+		var j := (i + 1) % 4
+		var out := along.orthogonal() if i == 0 else along if i == 1 else -along.orthogonal() if i == 2 else -along
+		var normal := Vector3(out.x, 0, out.y)
+		if i % 2 == 1:
+			if (i == 3) == door_at_start:
+				add_quad(low[i], low[j], middle[j], middle[i], normal, uv, uv2)
+			elif not other_open:
+				add_quad(low[i], low[j], high[j], high[i], normal, uv, uv2)
+		elif (i == 0) == door_at_start:
+			# The door is at i, so this side has a corner more there.
+			add_triangle(low[j], high[j], high[i], normal, uv, uv2)
+			add_triangle(low[j], high[i], middle[i], normal, uv, uv2)
+			add_triangle(low[j], middle[i], low[i], normal, uv, uv2)
+		else:
+			add_triangle(low[i], low[j], middle[j], normal, uv, uv2)
+			add_triangle(low[i], middle[j], high[j], normal, uv, uv2)
+			add_triangle(low[i], high[j], high[i], normal, uv, uv2)
+	add_quad(high[0], high[1], high[2], high[3], Vector3.UP, uv, uv2)
+	if bottom > 0.0:
+		add_quad(low[3], low[2], low[1], low[0], Vector3.DOWN, uv, uv2)
+
+
 ## Adds everything another builder holds.
 func add_all(other: MeshBuilder) -> void:
 	vertices.append_array(other.vertices)
