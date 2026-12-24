@@ -4,6 +4,16 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: Ctrl is pressed to crouch, not held
+
+Mark asked for Ctrl to crouch. In a browser, Ctrl and W close the tab, and a page is not allowed to stop that. Holding Ctrl while walking would end the game all the time. So one press crouches and the next one stands up, and W is then pressed alone. If the two do meet while the mouse is caught, the page has the browser ask before it closes (`head_include` in `export_presets.cfg`). Tried in Chromium with real key presses.
+
+Asking alone would have interrupted every walk in a crouch. Locking the keyboard, which lets a page have Ctrl and W, only works in full screen and not in every browser.
+
+## 2026-12-24: A jump does not move the player's place
+
+`Player.global_position` stays on the ground during a jump, and `Player.lift` says how high the feet are. The height of that place says which floor of a house someone is on, for walls, zombies, furniture and the server, and none of them should think that a jumping player has left it. The price is that a jump gets nobody over anything. That would need to know how high each fence and piece of furniture is, on the phone and on the server.
+
 ## 2026-12-24: Places shrank to fit the people in them
 
 Places were drawn at 2.2 times life size, and people and furniture at about 1.2. From above that gave room to see and aim. At eye level a bedroom had the floor of a small hall, with a normal bed lost in it. Mark asked for about one scale for everything.

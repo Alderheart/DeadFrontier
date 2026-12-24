@@ -17,7 +17,7 @@ func _run() -> void:
 	check(FirstPerson.wanted, "a player sees the game in first person")
 	# Most of these were written for the view from above, and test what both share.
 	FirstPerson.wanted = false
-	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_sneaking", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
+	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_jumping", "test_crouching", "test_shooting", "test_zombies_idle_until_close", "test_sneaking", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_escape_menu", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_holds_steady", "test_sights", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
@@ -218,6 +218,162 @@ func test_sprint() -> void:
 		check(not button.get_global_rect().intersects(other.get_global_rect()), "and clear of %s" % other.name)
 	game.touch.enabled = false
 	check(not button.is_visible_in_tree(), "it goes away with the sticks")
+	game.free()
+
+
+## Presses a key for a moment, as someone at a computer does.
+func tap_key(action: String) -> void:
+	Input.action_press(action)
+	await frames(2)
+	Input.action_release(action)
+
+
+func test_jumping() -> void:
+	var game := await new_game()
+	game._clear_zombies()
+	var player: Player = game.player
+	await see_first_person(game)
+	player.global_position = Vector3.ZERO
+	player.look = Vector2.ZERO
+	await frames(3)
+	var camera := root.get_camera_3d()
+	var stood := camera.global_position.y
+	var skeleton: Skeleton3D = player.model.get_node("Model/Skeleton3D")
+	var feet := [INF]
+	player.model._joints.modification_processed.connect(func() -> void:
+		feet[0] = INF
+		for side: String in ["R", "L"]:
+			feet[0] = minf(feet[0], (skeleton.global_transform * skeleton.get_bone_global_pose(skeleton.find_bone("foot_" + side))).origin.y))
+	var space := InputEventKey.new()
+	space.physical_keycode = KEY_SPACE
+	check(space.is_action("jump") and not space.is_action("shoot"), "space jumps and does not shoot")
+	var ammo := player.ammo
+	Input.action_press("jump")
+	var most := 0.0
+	var seen := 0.0
+	var tucked := 0.0
+	var steps := 0
+	for i in 90:
+		await physics_frame
+		await process_frame
+		most = maxf(most, player.lift)
+		seen = maxf(seen, camera.global_position.y - stood)
+		tucked = maxf(tucked, feet[0] - player.lift)
+		steps += int(player.lift > 0.0)
+		check(player.global_position.y == 0.0, "the player's place stays on the ground") if i == 15 else null
+	Input.action_release("jump")
+	check(absf(most - Player.JUMP_HEIGHT) < 0.03 and absf(steps / 60.0 - Player.JUMP_TIME) < 0.06, "one press is one jump (%.2f m, %.2f s)" % [most, steps / 60.0])
+	check(seen > Player.JUMP_HEIGHT * 0.9, "the eyes go up with it (%.2f m)" % seen)
+	check(Player.EYE_HEIGHT + most < MapChunk.DOOR_TOP - 0.1, "but not into the top of a doorway")
+	check(tucked > 0.2, "the feet are pulled up (%.2f m)" % tucked)
+	check(player.lift == 0.0 and absf(camera.global_position.y - stood) < 0.02 and absf(feet[0] - PlayerJoints.ANKLE * 1.21) < 0.03, "and it ends standing on the ground")
+	check(player.ammo == ammo, "without a shot")
+	player.busy = true
+	await tap_key("jump")
+	check(not player.is_in_air(), "nobody jumps with their hands in a menu")
+	player.busy = false
+	await frames(3)
+	await tap_key("jump")
+	await frames(8)
+	check(player.lift > 0.3, "in the air")
+	player.take_damage(1000.0, "head")
+	await frames(100)
+	await process_frame
+	check(player.model.global_position.y == 0.0 and camera.global_position.y < 0.6, "whoever dies in a jump comes down")
+	await see_first_person(game, false)
+	game.free()
+
+
+func test_crouching() -> void:
+	var game := await new_game()
+	game._clear_zombies()
+	var player: Player = game.player
+	await see_first_person(game)
+	player.global_position = Vector3.ZERO
+	player.look = Vector2.ZERO
+	await frames(3)
+	var camera := root.get_camera_3d()
+	var stood := camera.global_position.y
+	var skeleton: Skeleton3D = player.model.get_node("Model/Skeleton3D")
+	# Seen from the camera, the right hand, and the lowest an ankle gets.
+	var hand := [Vector3.ZERO]
+	var low := [INF]
+	player.model._joints.modification_processed.connect(func() -> void:
+		var at := skeleton.get_global_transform_interpolated()
+		hand[0] = camera.get_camera_transform().affine_inverse() * at * skeleton.get_bone_global_pose(skeleton.find_bone("hand_R")).origin
+		for side: String in ["R", "L"]:
+			low[0] = minf(low[0], (at * skeleton.get_bone_global_pose(skeleton.find_bone("foot_" + side)).origin).y))
+	await frames(30)
+	var held: Vector3 = hand[0]
+	var ctrl := InputEventKey.new()
+	ctrl.physical_keycode = KEY_CTRL
+	check(ctrl.is_action("crouch"), "Ctrl crouches")
+	await tap_key("crouch")
+	var off := 0.0
+	for i in 40:
+		await physics_frame
+		await process_frame
+		off = maxf(off, held.distance_to(hand[0]))
+	check(player.crouching and absf(stood - camera.global_position.y - Player.CROUCH_DROP) < 0.01, "one press gets down and stays down")
+	check(off < 0.03, "and the gun goes along with the eyes (%.3f m off)" % off)
+	Input.action_press("move_up")
+	await frames(30)
+	check(absf(player.velocity.length() - player.speed * Player.CROUCH_SPEED) < 0.05, "crouched, the player walks slower")
+	var w := InputEventKey.new()
+	w.physical_keycode = KEY_W
+	w.ctrl_pressed = true
+	check(w.is_action("move_up"), "W still walks while Ctrl is down")
+	check(low[0] > PlayerJoints.ANKLE * 1.21 - 0.05, "the feet stay above the ground (%.2f m)" % low[0])
+	Input.action_press("sprint")
+	await frames(20)
+	check(player.sprinting and not player.crouching and player.lowered == 0.0, "sprinting gets up")
+	Input.action_release("sprint")
+	Input.action_release("move_up")
+	await frames(20)
+	await tap_key("crouch")
+	await frames(20)
+	await tap_key("jump")
+	await frames(16)
+	check(player.lift > 0.5 and player.lowered < 0.05, "the legs stretch for a jump")
+	await frames(50)
+	check(player.lowered == 1.0, "and the crouch goes on after it")
+	check(is_equal_approx(player.model.eye_height(), Player.eyes_over(0.0, 1.0)), "shots start where the eyes are")
+	var before := camera.global_position.y
+	player.take_damage(1000.0, "head")
+	var highest := 0.0
+	for i in 90:
+		await physics_frame
+		await process_frame
+		highest = maxf(highest, camera.global_position.y)
+	check(highest < before + 0.03 and camera.global_position.y < 0.6, "whoever dies crouching falls from there")
+	await see_first_person(game, false)
+	game.free()
+
+	# On a phone.
+	game = await new_game()
+	player = game.player
+	await see_first_person(game)
+	game.touch._set_touch_mode(true)
+	await frames(2)
+	var touch_ui: TouchControls = game.touch
+	touch(1, touch_ui.crouch_button.get_global_rect().get_center(), true)
+	await frames(2)
+	touch(1, Vector2.ZERO, false)
+	await frames(20)
+	check(player.crouching and player.lowered == 1.0 and not player.fire_held, "a tap on the button crouches")
+	touch(1, touch_ui.crouch_button.get_global_rect().get_center(), true)
+	await frames(2)
+	touch(1, Vector2.ZERO, false)
+	touch(1, touch_ui.jump_button.get_global_rect().get_center(), true)
+	await frames(3)
+	touch(1, Vector2.ZERO, false)
+	check(not player.crouching and player.is_in_air(), "another tap gets up, and the other button jumps")
+	var fire := Rect2(touch_ui.size + TouchControls.FIRE_AT, Vector2.ZERO).grow(TouchControls.FIRE_RADIUS)
+	for mine: Control in [touch_ui.jump_button, touch_ui.crouch_button]:
+		check(not fire.intersects(mine.get_global_rect()), "%s is clear of the fire button" % mine.name)
+		for other: Control in [touch_ui.sprint_button, touch_ui.reload_button, touch_ui.aim_button, game.hud.hotbar, game.hud.gun_panel]:
+			check(not mine.get_global_rect().intersects(other.get_global_rect()), "and of %s" % other.name)
+	await see_first_person(game, false)
 	game.free()
 
 
@@ -7390,12 +7546,14 @@ func test_wire() -> void:
 	pose.flags = Wire.Pose.AIMING | Wire.Pose.DEAD
 	pose.swing = 1.5
 	pose.reload = 0.25
+	pose.lift = 0.5
+	pose.lowered = 0.75
 	var out := StreamPeerBuffer.new()
 	Wire.put_pose(out, pose)
 	check(out.data_array.size() == Wire.POSE_BYTES, "a pose takes %d bytes" % Wire.POSE_BYTES)
 	out.seek(0)
 	var same := Wire.get_pose(out)
-	check(same.at == pose.at and absf(same.turn - pose.turn) < 0.001 and same.flags == pose.flags and absf(same.swing - 1.5) < 0.01 and absf(same.reload - 0.25) < 0.01, "and comes out the same")
+	check(same.at == pose.at and absf(same.turn - pose.turn) < 0.001 and same.flags == pose.flags and absf(same.swing - 1.5) < 0.01 and absf(same.reload - 0.25) < 0.01 and absf(same.lift - 0.5) < 0.01 and absf(same.lowered - 0.75) < 0.01, "and comes out the same")
 	check(Wire.read_json("x{nonsense".to_utf8_buffer()).is_empty() and Wire.read_json(PackedByteArray()).is_empty(), "nonsense is read as nothing")
 	var look := OtherPlayer.clean_look({ "body": "dragon", "hand": 7, "weapon": "cannon", "outfit": { "shirt": { "look": "tshirt", "tint": "ff0000" }, "wings": {}, "vest": 3 } })
 	check(look.body == "man" and look.hand == "empty" and look.weapon == "" and look.outfit.keys() == ["shirt"], "and so is a look that nobody can have")
