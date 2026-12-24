@@ -247,6 +247,8 @@ func _tell() -> void:
 	pose.turn = player.global_rotation.y
 	pose.swing = player.swing_point()
 	pose.reload = player.reload_point()
+	pose.lift = player.lift
+	pose.lowered = player.lowered
 	if player.model.aiming:
 		pose.flags |= Wire.Pose.AIMING
 	if player.model.tracking:

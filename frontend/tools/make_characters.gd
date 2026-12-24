@@ -49,6 +49,7 @@ const BONES := {
 ## PlayerJoints puts it in the left one.
 const MAGAZINE := {"magazine": ["hand.R", Vector3(0.21, 0.84, 0)]}
 const ARM_BONES := ["upper_arm.R", "forearm.R", "hand.R", "upper_arm.L", "forearm.L", "hand.L"]
+const LEG_BONES := ["thigh.R", "shin.R", "foot.R", "thigh.L", "shin.L", "foot.L"]
 const UPPER_BONES := ["spine", "chest", "head"] + ARM_BONES
 const SIDES := {"R": 1.0, "L": -1.0}
 ## The ball of the foot, which it rolls over, from the ankle.
@@ -218,6 +219,12 @@ func _player() -> void:
 	# How far a reload is, and not seconds: PlayerModel plays it as fast as the gun reloads.
 	animations["reload_gun"] = _animate(1.0, _player_reload_pose.bind(false), 75, UPPER_BONES)
 	animations["reload_rifle"] = _animate(1.0, _player_reload_pose.bind(true), 75, UPPER_BONES)
+	# The legs alone. The upper body goes on with what it holds.
+	animations["crouch_idle-loop"] = _animate(2.8, _player_crouch_pose, KEYS_PER_LOOP, ["hips"] + LEG_BONES)
+	for i in 8:
+		animations["crouch_walk_%d-loop" % (i * 45)] = _animate(1.0, _player_crouch_walk_pose.bind(deg_to_rad(i * 45.0)), KEYS_PER_LOOP, ["hips"] + LEG_BONES)
+	# How far a jump is, and not seconds: up until 0.5, and then down.
+	animations["jump"] = _animate(1.0, _player_jump_pose, 20, LEG_BONES)
 	animations["die"] = _animate(DYING_SECONDS, _player_dying_pose, 40)
 	_save("player", _man(), animations, parts, "res://player", _more_bones())
 
@@ -1416,6 +1423,40 @@ func _player_walk_pose(t: float, way: float) -> Dictionary:
 	var carried := Vector3(swing * 0.006, -dip * 0.006, -bounce * 0.004)
 	pose.arms = _pistol(Vector3(0.020, 1.27, -0.445) + carried, _turn(-0.45 * dip, 5.5 - swing * 0.55, -2.5 + swing))
 	return pose
+
+
+## Standing still in a crouch: one foot ahead, flat, and the other back on its toes. The
+## hips are right below where they are when standing, as the upper body stays on them.
+func _player_crouch_pose(t: float) -> Dictionary:
+	var pose := _player_idle_pose(t)
+	pose.hips.y -= Joints.CROUCH
+	pose.legs = {
+		"R": _placed_foot(Vector3(0.15, 0, 0.24), 0.0, _turn(0, -18), -38.0),
+		"L": _placed_foot(Vector3(-0.14, 0, -0.17), 0.0, _turn(0, 8), 0.0)}
+	return pose
+
+
+## Creeping: short, low steps, with a foot on the ground nearly all the time.
+func _player_crouch_walk_pose(t: float, way: float) -> Dictionary:
+	var pose := _player_walk_pose(t, way)
+	pose.hips.y -= Joints.CROUCH
+	pose.legs = _striding_pose(t, way, 7.0, 9.0, func(phase: float) -> Dictionary:
+		return _step(phase, 0.48, 0.36, -0.34, 0.13, 46.0)).legs
+	return pose
+
+
+## The legs push off behind, tuck in at the top, and reach for the ground again. Seen from
+## hips that are as high as when standing.
+func _player_jump_pose(t: float) -> Dictionary:
+	var hips := _player_idle_pose(0.0)
+	var legs := func(right: Dictionary, left: Dictionary) -> Dictionary:
+		var pose := hips.duplicate(true)
+		pose.legs = {"R": right, "L": left}
+		return pose
+	var pushed: Dictionary = legs.call(_placed_foot(Vector3(0.12, -0.03, 0.18), 0.0, _turn(0, -8), -55.0), _placed_foot(Vector3(-0.12, -0.02, 0.05), 0.0, _turn(0, 4), -48.0))
+	var tucked: Dictionary = legs.call(_placed_foot(Vector3(0.13, 0.27, 0.24), 0.0, _turn(0, -8), -48.0), _placed_foot(Vector3(-0.13, 0.33, -0.10), 0.0, _turn(0, 6), -16.0))
+	var reaching: Dictionary = legs.call(_placed_foot(Vector3(0.14, 0.04, 0.02), 0.0, _turn(0, -12), -14.0), _placed_foot(Vector3(-0.13, 0.03, -0.14), 0.0, _turn(0, 6), 4.0))
+	return _between_poses(t, [[0.0, pushed, 1.0], [0.12, pushed, 1.0], [0.5, tucked, 0.7], [0.88, reaching, 1.2], [1.0, hips, 1.0]])
 
 
 ## Pull the grip back towards the ribs when sprinting. The arms absorb the

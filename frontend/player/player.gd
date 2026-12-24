@@ -33,6 +33,20 @@ const HIT_MASK := 0b101 # world and zombies
 const BELOW_HEAD := 0.24
 ## Seen through the player's eyes. Shots that go up or down also stop at the floors of buildings.
 const EYE_HEIGHT := 1.9
+## How much lower the eyes are in a crouch, how many seconds it takes to get there, and how
+## fast the player then walks, as a share of the usual.
+const CROUCH_DROP := PlayerJoints.CROUCH * 1.21 # the model's scale, as in player.tscn
+const CROUCH_TIME := 0.2
+const CROUCH_SPEED := 0.5
+## How high a jump goes, in meters, and how many seconds it takes. In a doorway the eyes
+## must stay under the top of it (MapChunk.DOOR_TOP).
+const JUMP_HEIGHT := 0.75
+const JUMP_TIME := 0.62
+const FALL := 8.0 * JUMP_HEIGHT / (JUMP_TIME * JUMP_TIME)
+## Landing bends the knees by this much of a crouch, this many seconds down and up again.
+const LANDING_BEND := 0.24
+const LANDING_DOWN := 0.07
+const LANDING_UP := 0.24
 const EYES_HIT_MASK := HIT_MASK | 0b1000
 ## The furthest the head tilts up and down, in radians.
 const MOST_PITCH := 1.45
@@ -241,6 +255,17 @@ var ammo: int:
 		return gun.ammo
 	set(value):
 		gun.ammo = value
+## True while the player crouches, or will again once they land. A press of the key or the
+## button changes it. It is no key to hold: in a browser, Ctrl and W together close the page.
+var crouching := false
+## How far down the body is, from 0 standing to 1 in a full crouch.
+var lowered := 0.0
+## How far the feet are above the ground, in meters. `global_position` stays on the ground,
+## because its height says which floor of a house the player is on.
+var lift := 0.0
+var _lift_speed := 0.0
+var _crouch := 0.0
+var _since_landing := INF
 ## Set by SprintButton.
 var sprint_held := false
 var sprinting := false
@@ -315,8 +340,9 @@ func _physics_process(delta: float) -> void:
 	sway = Gun.sway_at(_sway_time) * max_sway() * sights if first_person else Vector2.ZERO
 	model.sights_at(sights, sway)
 	_update_sprint(input != Vector2.ZERO, delta)
+	_update_stance(delta)
 	var wanted := Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw) * speed * body.keeps("move_speed")
-	wanted *= lerpf(1.0, SIGHTS_SPEED, sights)
+	wanted *= lerpf(1.0, SIGHTS_SPEED, sights) * lerpf(1.0, CROUCH_SPEED, _crouch)
 	if sprinting:
 		wanted *= sprint_boost
 	if is_staggered():
@@ -340,6 +366,7 @@ func _physics_process(delta: float) -> void:
 	var pace := minf(Vector2(velocity.x, velocity.z).length() / speed, 1.0)
 	unsteady = lerpf(unsteady, pace, 1.0 - exp(-delta / (UNSTEADY_TIME if pace > unsteady else STEADY_AIM_TIME)))
 	model.velocity = velocity
+	model.stand_at(lift, lowered)
 	model.hold(held)
 	model.wear(belongings.outfit())
 
@@ -618,7 +645,7 @@ func _aim_along(direction: Vector3) -> void:
 
 
 func shoot() -> void:
-	var from := global_position + Vector3.UP * (EYE_HEIGHT if first_person else MUZZLE_HEIGHT)
+	var from := global_position + Vector3.UP * (eyes_over(lift, lowered) if first_person else MUZZLE_HEIGHT)
 	var to := _looked_to(from) if first_person else _aimed_to(from)
 	var astray := Gun.stray(max_stray())
 	if first_person:
@@ -1002,8 +1029,59 @@ func vitals() -> Dictionary:
 	return condition.values()
 
 
+## How high the eyes are above the ground.
+static func eyes_over(feet: float, down: float) -> float:
+	return EYE_HEIGHT - CROUCH_DROP * down + feet
+
+
+func is_in_air() -> bool:
+	return lift > 0.0 or _lift_speed > 0.0
+
+
+func can_jump() -> bool:
+	return is_alive() and not is_in_air() and not is_occupied() and not is_staggered()
+
+
+func jump() -> void:
+	if can_jump():
+		_lift_speed = FALL * JUMP_TIME / 2.0
+
+
+## Crouches, or stands up again.
+func toggle_crouch() -> void:
+	if is_alive() and not is_occupied():
+		crouching = not crouching
+
+
+## Moves the body up and down: jumping, landing and crouching.
+func _update_stance(delta: float) -> void:
+	# just_pressed() is only true in one step, so a held key does not go on jumping.
+	if Input.is_action_just_pressed("jump"):
+		jump()
+	if Input.is_action_just_pressed("crouch"):
+		toggle_crouch()
+	if seated:
+		crouching = false
+		lift = 0.0
+		_lift_speed = 0.0
+	_since_landing += delta
+	if is_in_air():
+		lift += _lift_speed * delta - FALL * delta * delta / 2.0
+		_lift_speed -= FALL * delta
+		if lift <= 0.0:
+			lift = 0.0
+			_lift_speed = 0.0
+			_since_landing = 0.0
+	# The legs stretch for a jump, and the crouch goes on after it.
+	_crouch = move_toward(_crouch, float(crouching and not is_in_air()), delta / CROUCH_TIME)
+	var landing := smoothstep(0.0, LANDING_DOWN, _since_landing) * (1.0 - smoothstep(LANDING_DOWN, LANDING_DOWN + LANDING_UP, _since_landing))
+	lowered = maxf(smoothstep(0.0, 1.0, _crouch), landing * LANDING_BEND)
+
+
 func _update_sprint(moving: bool, delta: float) -> void:
 	var asked := sprint_held if touch_mode else Input.is_action_pressed("sprint")
+	if asked and moving and condition.can_sprint():
+		crouching = false # sprinting gets up
 	sprinting = asked and moving and condition.can_sprint() and not is_swinging() and not is_staggered() and not is_using_sights()
 	condition.pass_time(delta, sprinting, is_swinging())
 
