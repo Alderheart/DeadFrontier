@@ -142,7 +142,7 @@ func _grow(patch: Dictionary) -> void:
 			var size := rng.randf_range(0.8, 1.15)
 			if _has_room(spot, CLEAR):
 				tufts.append(spot)
-				_add_picture(spot, row, column, size, Color(ground.color * light, ground.color.a), i % 2 == 1)
+				draw_picture(spot, row, column, size, Color(ground.color * light, ground.color.a), i % 2 == 1)
 	if rng.randf() < ground.flowers:
 		var kind := rng.randi_range(0, int(SHEET.x) - 1)
 		var heart := _near(middle, rng)
@@ -152,7 +152,7 @@ func _grow(patch: Dictionary) -> void:
 			var size := rng.randf_range(0.8, 1.05)
 			if _has_room(spot, CLEAR):
 				flowers.append(spot)
-				_add_picture(spot, row, kind, size, ground.color, i % 2 == 1)
+				draw_picture(spot, row, kind, size, ground.color, i % 2 == 1)
 	var luck := rng.randf()
 	if luck < ground.bush * BY_HOUSE_MORE:
 		var spot := _near(middle, rng)
@@ -194,7 +194,7 @@ func _has_room(spot: Vector2, margin: float) -> bool:
 	return _world.crates_near(around).is_empty() and not (_wet and _world.in_water(spot, margin))
 
 
-func _add_picture(spot: Vector2, row: int, column: int, size: float, color: Color, flipped: bool) -> void:
+func draw_picture(spot: Vector2, row: int, column: int, size: float, color: Color, flipped: bool) -> void:
 	var half := PICTURE * size / 2.0
 	var foot := Vector3(spot.x, 0.02, spot.y)
 	var top := foot + Vector3(0, cos(LEAN), -sin(LEAN)) * PICTURE * size
@@ -223,6 +223,10 @@ func _add_bush(spot: Vector2, rng: RandomNumberGenerator) -> void:
 		if tree.at.distance_to(spot) < reach + WorldMap.TRUNK_RADIUS:
 			return
 	bushes.append(spot)
+	draw_bush(spot, recipe, radius, rng)
+
+
+func draw_bush(spot: Vector2, recipe: Dictionary, radius: float, rng: RandomNumberGenerator) -> void:
 	var color: Color = recipe.leaves.lightened(rng.randf_range(-0.06, 0.08))
 	var turn := rng.randf() * TAU
 	for i: int in recipe.clumps:

@@ -24,7 +24,7 @@ func _run() -> void:
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
 			"test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
-			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs"]:
+			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -72,6 +72,39 @@ func reachable(town: Town, from: Vector3, to: Vector3, slack := 0.8) -> bool:
 func frames(count: int) -> void:
 	for i in count:
 		await physics_frame
+
+
+## The admin site shows all of it, so a mesh with a new name or a new one nobody listed is found here.
+func test_model_library() -> void:
+	var used := {}
+	var whole := true
+	var standing := true
+	for thing in ModelLibrary.things():
+		for choice in ModelLibrary.choices(thing):
+			var low := INF
+			var pieces := ModelLibrary.pieces_of(thing, choice)
+			whole = whole and not pieces.is_empty()
+			for piece in pieces:
+				var key: String = piece.source + ":" + piece.mesh
+				if not used.has(key):
+					used[key] = ModelLibrary.surfaces(piece.source, piece.mesh)
+				for surface: Dictionary in used[key]:
+					whole = whole and not surface.vertices.is_empty() and surface.normals.size() == surface.vertices.size() and surface.uvs.size() == surface.vertices.size()
+					for point: Vector3 in surface.vertices:
+						low = minf(low, point.y + piece.at.y)
+			if absf(low) > 0.13:
+				standing = false
+				print("     %s %s starts at %.2f" % [thing.id, choice, low])
+	check(ModelLibrary.things().size() > 60 and whole, "every model in the library can be made, in all its shapes")
+	check(standing, "and stands on the floor")
+	var missing := []
+	for source: String in ModelLibrary.SOURCES:
+		var scene: Node = load(ModelLibrary.SOURCES[source].model).instantiate()
+		for mesh in scene.get_children():
+			if not used.has(source + ":" + mesh.name):
+				missing.append(mesh.name)
+		scene.free()
+	check(missing.is_empty(), "it has everything there is in the model files, missing %s" % [missing])
 
 
 func test_movement() -> void:

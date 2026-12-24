@@ -4,6 +4,14 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: The admin site draws the models itself, from what each build writes
+
+Mark wanted every decoration and world object in one place, with a way to make versions of each. Pictures, as for the zombies, cannot show a color or shape somebody just picked, and get out of date. Running the game itself in the page would look exactly right, but it is a download of many megabytes and cannot fill a page with small pictures. So each build writes the meshes out, and a small WebGL viewer without packages draws them with copies of the game's shaders. Those copies are the price: a change to how a shader colors things has to be made in both.
+
+- **Trees and bushes come in eight shapes each**, grown by the game's own code. Any seed would need that code in the browser too.
+- **Saved versions are only a choice of what a model already allows.** They are in the database and `/api/variations` serves them, but nothing places them yet: the current map stays as it is, and the areas made for each run will pick from them.
+- **Models that no script makes have a folder of their own**, as scripts overwrite the big model files.
+
 ## 2026-12-24: The real sights are lined up, by code
 
 Aiming could have been a zoom with the crosshair left on, or a clip for each gun. The guns are modelled after real ones with sights that work, so the gun is moved until the line over its two sights is the middle of the screen. That is computed from where the sights are, so it is exact for every gun, looking up or down and while turning, and a new gun needs only two points. The arms then reach for it as they do in a swing.

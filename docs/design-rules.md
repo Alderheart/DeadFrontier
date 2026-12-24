@@ -171,6 +171,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - It has sliders for all aspects of every weapon, and a place for the stats of every type of zombie. More areas can follow.
 - Tabs at the top switch between the types of weapon, so only one type shows at a time. Zombies show their model.
 - Every card starts collapsed, showing only bars with its stats.
+- **Every decoration and world object can be seen in one place there, in groups**, and different versions of each can be made. Weapons are not part of this.
+- The global map stays as it is. New models and decorations need not be added to it.
 
 ## Size and speed
 

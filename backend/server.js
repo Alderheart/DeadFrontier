@@ -6,6 +6,7 @@
 //   GET /api/melee                   -> { melee: [{ id, name, type, damage, ... }] } (melee.js, tuning.js)
 //   GET /api/gear                    -> { gear: [{ id, name, type, protection }] } (gear.js, tuning.js)
 //   GET /api/zombies                 -> { zombies: [{ id, name, health, speed, ... }] } (zombies.js, tuning.js)
+//   GET /api/variations              -> { variations: [{ id, thing, name, options, colors, size }] } (variations.js)
 //   GET /api/players/{id}            -> { vitals: { health: { head: { max, hit_chance }, ... }, energy: { max }, ... }, saved: { health: { head, ... }, energy, thirst, hunger } or null }
 //   PUT /api/players/{id}            <- { health: { head, torso, arms, legs }, energy, thirst, hunger } (vitals.js)
 //   POST /api/games                  <- { lat, lon, after?, ended? } -> { id, seed, lat, lon, age, same_map } (games.js)
@@ -51,6 +52,7 @@ const { Overture } = require('./overture');
 const { Canopy } = require('./canopy');
 const { medicalTile, medicalPlaces } = require('./medical');
 const { Tuning } = require('./tuning');
+const { Variations } = require('./variations');
 const { createAdmin } = require('./admin');
 const { Games } = require('./games');
 const { Rooms, refuse } = require('./rooms');
@@ -81,6 +83,7 @@ if (moved) console.log(`Moved ${moved} cached tiles into SQLite`);
 const forgotten = store.forgetPlayers(Date.now() - PLAYER_MAX_AGE_DAYS * 86400 * 1000);
 if (forgotten) console.log(`Forgot ${forgotten} players not seen for ${PLAYER_MAX_AGE_DAYS} days`);
 const tuning = new Tuning(store);
+const variations = new Variations(store);
 const overture = new Overture(store, CACHE);
 // tileBounds is a function declaration below, so it is ready here.
 const canopy = new Canopy(store, tileBounds);
@@ -361,6 +364,7 @@ const server = http.createServer(async (request, response) => {
     if (url.pathname === '/api/melee') return sendJson(response, 200, { melee: tuning.all('melee') });
     if (url.pathname === '/api/gear') return sendJson(response, 200, { gear: tuning.all('gear') });
     if (url.pathname === '/api/zombies') return sendJson(response, 200, { zombies: tuning.all('zombies') });
+    if (url.pathname === '/api/variations') return sendJson(response, 200, { variations: variations.all() });
 
     const hashed = url.pathname.match(/^\/api\/map\/([^/]+)$/);
     if (hashed) {
@@ -452,7 +456,7 @@ server.listen(PORT, HOST, () => {
   overture.addMissingStreet();
 });
 
-const admin = createAdmin(tuning, readJson);
+const admin = createAdmin(tuning, variations, readJson);
 // The game must keep running without the admin site, such as when its port is taken.
 admin.on('error', (error) => console.error('The admin site is not running:', error.message));
 admin.listen(ADMIN_PORT, HOST, () => console.log(`Admin site on http://${HOST}:${ADMIN_PORT}`));

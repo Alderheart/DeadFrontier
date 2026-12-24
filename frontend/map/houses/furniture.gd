@@ -368,7 +368,7 @@ func _can_walk() -> bool:
 # of pieces: its middle, and the way it faces. In a group, -Y is ahead.
 
 ## A piece in a group standing at `spot` and facing `ahead`.
-func _piece(kind: String, spot: Vector2, ahead: Vector2, offset: Vector2, turn := 0.0, tint := Color.WHITE) -> Dictionary:
+static func _piece(kind: String, spot: Vector2, ahead: Vector2, offset: Vector2, turn := 0.0, tint := Color.WHITE) -> Dictionary:
 	var facing := -PI / 2.0 - ahead.angle()
 	return { "kind": kind, "at": spot + offset.rotated(-facing), "turn": facing + turn, "tint": tint }
 
@@ -1033,7 +1033,7 @@ func _rug_fits(lies: Rect2, on_it: Array) -> bool:
 
 ## A couch put together from its parts. `corner` is 1 to turn it at its right
 ## end, -1 at its left, and 0 for a straight one. { "pieces", "solids" }
-func _couch(spot: Vector2, ahead: Vector2, seats: int, look: Dictionary, corner: float) -> Dictionary:
+static func _couch(spot: Vector2, ahead: Vector2, seats: int, look: Dictionary, corner: float) -> Dictionary:
 	var long := seats * SEAT + ARM * 2.0
 	var half := COUCH_DEPTH / 2.0
 	var pieces := []

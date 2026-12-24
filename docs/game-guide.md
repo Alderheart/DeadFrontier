@@ -225,6 +225,12 @@ Dead zombies that were there before the player came. Those the player kills are 
 - How much there is comes from `strength()`, from the weapon's `power`. `power_of()` works that out from a throwing speed, for deaths and pools.
 - Its clock is its own, which is how `hold()` slows it for a melee hit.
 
+### The model library: `library/`
+
+`ModelLibrary` lists every decoration and world object, with its options (shape, parts) and which parts take a color. `pieces_of()` says which meshes make up one. It holds no models itself: they come from the files the game uses, or from the code that builds trees, bushes, fences and pools. The current map does not read it.
+
+`tools/export_library.gd` writes all of it to `build/library/` in every build, and `backend/admin/model_viewer.js` draws it on the admin site. Versions made there are kept in the database and served at `/api/variations`: a model, a value for each option, colors and a size.
+
 ### Models and textures
 
 **Pixels are one size on everything**, `PixelSize.PER_UNIT` (33 to a world unit), with the same number for shaders in `map/pixel_size.gdshaderinc`. `test_pixel_size` measures the pictures and models. Held weapons, hands and forearms are finer, as many pixels as the painted pictures of the weapons; parts that are finer on purpose are named in that test. A model drawn larger than it is made needs `Sculptor.pixels_per_meter` set with `PixelSize.for_scale()`. A shader that lays a texture on the world reads it with `crisp()` and `read_crisp()` from that file, and its picture needs mipmaps in its `.import`; otherwise it sparkles as the camera moves.
@@ -315,6 +321,8 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | Something solid on the map | Three places: its collider, its hole in the navmesh (`_add_navigation`), and `WorldMap.is_open()`, so nothing spawns in it. Usually `_add_minimap` and `_room_for_tree()` too |
 | The size of the player or zombies | Both scenes and `ZombieModel.SCALE`. What people need: `MapChunk.AGENT_RADIUS`, `Furniture.WALKER`, `DOOR_WIDTH`. What follows from a body: `MUZZLE_HEIGHT`, `MUZZLE_REACH`, `BODY_AHEAD` and `BODY_BEHIND` in `player.gd`, `WALK_LENGTH`, `RUN_LENGTH`, `ARM_REACH`, `Zombie.RADIUS`, `EYES`, `attack_range` (here and in `backend/zombies.json`), `HEIGHTS` in `zombie_model.gd`, and the room dead bodies take in `corpse.gd` and `corpse_places.gd` |
 | How houses are laid out | [houses.md](houses.md), `test_house_plans` and `test_other_buildings`. `tools/draw_houses.gd` draws plans of real buildings, with their furniture, to look at |
+| A model of a decoration or world object, new or renamed | `ModelLibrary`, or it is missing on the admin site (`test_model_library`). An option's values are kept with saved versions, so do not rename those |
+| How a shader colors furniture, street objects, cars, trees or plants | The copy in `backend/admin/model_viewer.js` |
 | A piece of furniture | Its mesh in `make_furniture.gd`, the rooms it may stand in and its size in `furniture_rules.gd`, its arrangement in `furniture.gd`, and `test_furniture` |
 | Anything placed or measured by height | The player and zombies can be upstairs, so compare heights as well as places on the map |
 | Walls or doors | `wall_pieces()` feeds the mesh, colliders and navmesh. The drawn pieces must share their corner points exactly, or slots and specks show between them (`test_doorway_walls`). Also `Town.sight_angle()`, `building_walls.gdshader`, `offline_house.txt`, and the door marks in `_add_minimap` (`test_minimap_doors`) |
