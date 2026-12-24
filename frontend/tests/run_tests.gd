@@ -5320,6 +5320,9 @@ func test_zombie_attack() -> void:
 	check(is_equal_approx(player.health, 1000.0 - type.damage * 0.96), "the strike does, once, less the 4% that a T-shirt and jeans take off")
 	check(player.is_staggered() and player.global_position.z > here.z + 0.1, "it staggers the player, and pushes them back (%.2f m)" % (player.global_position.z - here.z))
 	check(player.model._joints.jolt.length() > 0.3, "whose body shows it")
+	var flash: HitFlash = game.hud.get_node("HitFlash")
+	check(flash.visible and flash._paint.get_shader_parameter("from").is_equal_approx(Vector2.UP), "the screen turns red on the side it came from")
+	check(game.blood.visible, "and the player bleeds")
 	var ammo := player.ammo
 	Input.action_press("shoot")
 	await frames(5)
@@ -5385,7 +5388,9 @@ func test_zombie_attack() -> void:
 	await frames(20)
 	player.stagger(0.3, Vector3(0, 0, 3))
 	check(not player.is_staggered(), "a second hit right after does not stagger again")
+	check(flash.visible, "but it shows")
 	await frames(45)
+	check(not flash.visible, "for a moment")
 	player.stagger(0.3, Vector3(0, 0, 3))
 	check(player.is_staggered(), "a later one does")
 
@@ -6108,8 +6113,19 @@ func test_served_zombies() -> void:
 	check(zombie.state == Zombie.State.CHASING and zombie.target == server.guests[0].body, "and then it is after that player")
 	check(await wait_until(func() -> bool: return shown.state == Zombie.State.CHASING and shown.met and shown.alert_mark.visible), "which the phone shows")
 	check(await wait_until(func() -> bool: return shown.act == Zombie.Act.WALK, 600), "it comes walking")
+	var stood := player.global_position
 	check(await wait_until(func() -> bool: return player.health < player.max_health, 2400), "and hurts the player")
 	check(shown.global_position.distance_to(zombie.global_position) < 0.8, "from where it is seen")
+	check(await wait_until(player.is_staggered, 10), "who is staggered")
+	var most := 0.0
+	for i in 60:
+		await frames(1)
+		most = maxf(most, player.model._joints.jolt.length())
+	check(most > 0.3, "and whose body shows it")
+	var friend := link._other(99)
+	link._hear_of(Wire.FromServer.STAGGERED, { "id": 99, "seconds": 0.5, "push": [0.0, 0.0, 4.0] })
+	check(friend.model._reel_time == 0.5 and not player.is_staggered(), "a friend who is hit is seen to reel")
+	link._forget(99)
 
 	# Someone in the way of the one it is after.
 	var blocker := StandIn.new()

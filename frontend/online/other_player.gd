@@ -129,6 +129,14 @@ func show_shot(to: Vector3, power: float, reach: float) -> void:
 	_next_trail = (_next_trail + 1) % _trails.size()
 
 
+## Shows a zombie hitting them.
+func show_hit(seconds: float, push: Vector3) -> void:
+	if not _dead:
+		model.stagger(seconds, push)
+	if visible and Blood.current:
+		Blood.current.wounded(global_position, push)
+
+
 ## They are gone. A body stays for a while.
 func leave() -> void:
 	remove_from_group("other_players")
