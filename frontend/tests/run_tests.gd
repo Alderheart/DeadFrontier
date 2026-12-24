@@ -14,7 +14,7 @@ func _run() -> void:
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	FirstPerson.wanted = false
-	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_roofs", "test_real_map", "test_no_empty_navmesh",
+	for test in ["test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_together", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
@@ -503,6 +503,34 @@ func test_tall_buildings() -> void:
 	await frames(40)
 	check(town.active_building == id and town.walls_material.get_shader_parameter("reveal") == 1.0, "going in takes the floors above away")
 	game.free()
+
+
+## The pieces around a doorway are drawn as one solid with no slots: every edge
+## belongs to two faces.
+func test_doorway_walls() -> void:
+	var wall := { "a": Vector2(3.1, 7.3), "b": Vector2(11.7, 10.2), "door": true, "door_at": Vector2(6.2, 8.4), "door_width": 1.9 }
+	var outline := PackedVector2Array([wall.a, wall.b, Vector2(6, 20)])
+	for outer: bool in [false, true]:
+		var chunk := MapChunk.new()
+		chunk._wall_body = StaticBody3D.new()
+		for i in 3 if outer else 1:
+			# An outer wall's ends are open, so it takes the whole ring to close it.
+			var drawn := wall.duplicate() if i == 0 else { "a": outline[i], "b": outline[(i + 1) % 3], "door": false }
+			if outer:
+				drawn.reach = WorldMap.corner_reach(outline, (i + 1) % 3)
+				drawn.miters = [WorldMap.corner_miter(outline, i), WorldMap.corner_miter(outline, (i + 1) % 3)]
+			chunk._add_wall(drawn, 0, 1)
+		var edges := {}
+		var points := chunk._walls.vertices
+		for i in points.size():
+			var from := points[i]
+			var to := points[i + 1 if i % 3 < 2 else i - 2]
+			var key := [from, to] if from < to else [to, from]
+			edges[key] = edges.get(key, 0) + 1
+		var loose := edges.values().filter(func(count: int) -> bool: return count % 2 == 1).size()
+		check(points.size() > 0 and loose == 0, "%s wall with a doorway has no slots (%d of %d edges loose)" % ["an outer" if outer else "an inner", loose, edges.size()])
+		chunk._wall_body.free()
+		chunk.free()
 
 
 func test_real_map() -> void:
