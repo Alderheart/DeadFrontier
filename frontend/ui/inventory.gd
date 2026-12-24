@@ -58,7 +58,9 @@ const COLUMN_GAP := 24.0
 const ROOM_GAP := 32.0
 ## Between pockets, which do not connect.
 const POCKET_GAP := 8.0
-const WORDS_AT := Vector2(20, 18)
+const WORDS_AT := Vector2(20, 12)
+## Up to the tabs. Longer words get a second line, which just fits above the body.
+const WORDS_WIDTH := 325.0
 ## A finger that moves less than this is tapping, not dragging.
 const DRAG_START := 10.0
 const DIMMED := 0.35
@@ -162,7 +164,11 @@ func _ready() -> void:
 	_add_label(_inventory, "Hands", HANDS_AT - Vector2(0, 21), 14)
 	_rooms = Control.new()
 	_inventory.add_child(_rooms)
-	_words = _add_label(_inventory, HINT, WORDS_AT, 14)
+	# Empty for now, as a label is never narrower than the words it had before it wrapped.
+	_words = _add_label(_inventory, "", WORDS_AT, 14)
+	_words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_words.size.x = WORDS_WIDTH
+	_words.add_theme_constant_override("line_spacing", 0)
 	_frame = Control.new()
 	_frame.draw.connect(_draw_frame)
 	_inventory.add_child(_frame)

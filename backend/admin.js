@@ -18,6 +18,7 @@ const crypto = require('node:crypto');
 const FILES = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/admin.css': ['admin.css', 'text/css; charset=utf-8'],
+  '/departure-mono.woff2': ['departure-mono.woff2', 'font/woff2'],
   '/admin.js': ['admin.js', 'text/javascript; charset=utf-8'],
 };
 // A published build has its own copies (deploy/pack.sh). A checkout has the game's.
@@ -29,7 +30,7 @@ const ZOMBIE_FOLDERS = [path.join(__dirname, 'admin/zombies')];
 const VERSION = versionOf(path.join(__dirname, 'admin'), ...ICON_FOLDERS);
 const HEADERS = {
   'Cache-Control': 'no-cache',
-  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
   'X-Content-Type-Options': 'nosniff',
 };
 
