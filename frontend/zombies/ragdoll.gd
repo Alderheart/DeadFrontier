@@ -28,13 +28,18 @@ const SITTING := 0.45
 ## Nor when both its legs are this steep. Then it is bent over a car or a crate, but
 ## still on its feet.
 const ON_ITS_FEET := 0.5
+## Its feet are then at most this high above the floor, in meters. Higher up the legs only
+## hang over the edge of a stairwell, and pushing could wedge the body in there.
+const FEET_DOWN := 0.35
 ## A body that something holds up, or that sits, is pushed over this often at most.
 ## The later pushes let it through whatever is in its way.
 const MAX_TOPPLES := 6
 const TOPPLES_BLOCKED := 2
 ## After this many, its arms and legs no longer touch the floor either, since only they
-## can still be propping it up. They may sink in a little.
+## can still be propping it up. They sink in for so many seconds and come out again.
+## Not in a house: upstairs they would hang through the floor and pull the body after them.
 const TOPPLES_PROPPED := 4
+const SINK_IN_TIME := 0.3
 const LIMBS: Array[String] = ["upper_arm_R", "forearm_R", "upper_arm_L", "forearm_L", "thigh_R", "shin_R", "thigh_L", "shin_L"]
 ## The first push is this fast, in m/s, and each one after that so much faster. The
 ## first comes after so many seconds on its feet, and then one every so many.
@@ -46,11 +51,19 @@ const SINK_TIME := 2.0
 const SINK_DEPTH := 0.66
 ## Bodies fall this much faster than real ones, which looks less floaty from high up.
 const GRAVITY := 1.3
+## Beside stairs or a stairwell, a body gets only the pushes that keep everything solid.
+## Falling through a railing there can wedge it in the edge of the floor. It is beside
+## them when the floor so many meters away is this much higher or lower.
+const EDGE_NEAR := 1.3
+const EDGE_STEP := 0.5
 ## Only falling bodies touch this layer.
 const FLOOR_LAYER := 0b100000
 ## The world, water edges and fences, and its own floor. Not people, and not other bodies.
 const HIT_MASK := 0b110001
-const FLOOR_SIZE := Vector3(40, 0.5, 40)
+const FLOOR_SIZE := Vector3(40, 4, 40)
+## No part gets faster than this, in m/s, or than the hit threw it. So nothing that goes
+## wrong with the physics can fling a body away.
+const TOP_SPEED := 9.0
 
 ## bone: [part it hangs from, height of the far end, thickness, mass, joint].
 ## Every bone is upright at rest. Heights are where make_characters.gd has the bones at rest, in meters.
@@ -84,6 +97,7 @@ var _age := 0.0
 var _still := 0.0
 var _topples := 0
 var _next_topple := TOPPLE_AFTER
+var _indoors := false
 var _thrown := Vector3.ZERO
 
 
@@ -135,6 +149,7 @@ func _take(model: ZombieModel) -> void:
 
 
 func _build(floors: Array[Shape3D]) -> void:
+	_indoors = not floors.is_empty()
 	add_child(_physics)
 	# The ground and upper floors have no colliders of their own, since people never fall.
 	var ground := StaticBody3D.new()
@@ -171,24 +186,48 @@ func _build(floors: Array[Shape3D]) -> void:
 		_add_shape(body, capsule, Transform3D(Basis(), length / 2.0))
 		# A joint measures its limits from how its two bodies sit when it is made,
 		# so each part is first put at the middle of what its joint allows.
-		var joint: Array = _model.joints.get(bone, part[4])
+		var joint: Array = _model.joints.get(bone, part[4]).duplicate()
 		if joint.is_empty():
 			body.transform = Transform3D(Basis(), _rest(bone) * size)
 			_physics.add_child(body)
 		else:
 			var parent: RigidBody3D = _bodies[part[0]]
-			var hinge := joint.size() == 2
-			var middle: float = (joint[0] + joint[1]) / 2.0 if hinge else float(joint[0])
-			body.transform = parent.transform * Transform3D(Basis(Vector3.RIGHT, deg_to_rad(middle)), (_rest(bone) - _rest(part[0])) * size)
+			var now := _posed(part[0]).affine_inverse() * _posed(bone)
+			var middle := _make_fit(joint, now.basis)
+			# Where it hangs now, as the spine between the hips and the chest may be bent.
+			body.transform = parent.transform * Transform3D(middle, now.origin * size)
 			_physics.add_child(body)
 			_join(parent, body, joint, length)
 		_bodies[bone] = body
 	# Then into the pose the zombie died in.
 	for bone: String in PARTS:
-		var pose := _skeleton.get_bone_global_pose(_skeleton.find_bone(bone))
+		var pose := _posed(bone)
 		var body: RigidBody3D = _bodies[bone]
 		body.global_transform = Transform3D(place.basis * pose.basis.orthonormalized(), _skeleton.global_transform * pose.origin)
 		body.reset_physics_interpolation()
+
+
+## Changes what a joint allows so that the pose the zombie died in is part of it, and
+## returns the middle of that. One that was getting up is folded further than a falling
+## body ever should be, and a joint past its limits springs back hard enough to throw
+## the whole body over the houses. `now` is how the part sits on the one it hangs from.
+func _make_fit(joint: Array, now: Basis) -> Basis:
+	if joint.size() == 2:
+		var bend := rad_to_deg(atan2(now.y.z, now.y.y))
+		joint[0] = minf(joint[0], bend)
+		joint[1] = maxf(joint[1], bend)
+		return Basis(Vector3.RIGHT, deg_to_rad((joint[0] + joint[1]) / 2.0))
+	# It reaches as far as before, but around a middle that is moved toward the pose.
+	var middle := Basis(Vector3.RIGHT, deg_to_rad(joint[0]))
+	var past := middle.y.angle_to(now.y) - deg_to_rad(joint[1])
+	var around := middle.y.cross(now.y)
+	if past > 0.0 and around.length() > 0.001:
+		middle = Basis(around.normalized(), past) * middle
+	# What is left once it points the same way is twist.
+	var off := middle.inverse() * now
+	var level := Basis(Quaternion(Vector3.UP, off.y.normalized())) if off.y.y > -0.999 else Basis()
+	joint[2] = maxf(joint[2], rad_to_deg((level.inverse() * off).get_rotation_quaternion().get_angle()))
+	return middle
 
 
 func _join(parent: RigidBody3D, body: RigidBody3D, limits: Array, along: Vector3) -> void:
@@ -232,8 +271,13 @@ func _physics_process(delta: float) -> void:
 		if _age > LIFETIME:
 			_sink()
 		return
+	if _topples > TOPPLES_PROPPED and _age > _next_topple - TOPPLE_INTERVAL + SINK_IN_TIME:
+		for bone in LIMBS:
+			_bodies[bone].collision_mask = FLOOR_LAYER
 	var fastest := 0.0
+	var allowed := maxf(TOP_SPEED, _thrown.length() * 1.5)
 	for body: RigidBody3D in _bodies.values():
+		body.linear_velocity = body.linear_velocity.limit_length(allowed)
 		fastest = maxf(fastest, body.linear_velocity.length())
 	_still = _still + delta if fastest < STILL_SPEED else 0.0
 	var still := _still >= STILL_TIME
@@ -241,7 +285,7 @@ func _physics_process(delta: float) -> void:
 	if not still and _age < _next_topple:
 		return
 	_next_topple = _age + TOPPLE_INTERVAL
-	if _topples < MAX_TOPPLES and is_upright():
+	if is_upright() and _topples < (TOPPLES_BLOCKED if _is_at_an_edge() else MAX_TOPPLES):
 		_topple()
 	elif still or _age >= MAX_FALL_TIME:
 		_settle()
@@ -262,9 +306,22 @@ func _is_on_its_feet() -> bool:
 		var shin: RigidBody3D = _bodies["shin_" + side]
 		# The shape sits halfway down the shin.
 		var foot := shin.to_global(shin.get_child(0).position * 2.0)
-		if _rise(foot, _bodies["thigh_" + side].global_position) < ON_ITS_FEET:
+		if _height_of(foot) > FEET_DOWN or _rise(foot, _bodies["thigh_" + side].global_position) < ON_ITS_FEET:
 			return false
 	return true
+
+
+func _is_at_an_edge() -> bool:
+	if not _indoors:
+		return false
+	var hips: Vector3 = _bodies.hips.global_position
+	var here := hips.y - _height_of(hips)
+	for way: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
+		# From the height of the hips, or a floor above could get in between.
+		var there := hips + way * EDGE_NEAR
+		if absf(there.y - _height_of(there) - here) > EDGE_STEP:
+			return true
+	return false
 
 
 ## How steeply it goes up from one point to another, from -1 to 1. Both are measured from
@@ -298,7 +355,8 @@ func _topple() -> void:
 	for body: RigidBody3D in _bodies.values():
 		body.sleeping = false
 		if _topples > TOPPLES_BLOCKED:
-			body.collision_mask = 0 if _topples > TOPPLES_PROPPED and String(body.name) in LIMBS else FLOOR_LAYER
+			var sinks := _topples > TOPPLES_PROPPED and not _indoors and String(body.name) in LIMBS
+			body.collision_mask = 0 if sinks else FLOOR_LAYER
 	# One bent over something is dragged off it. Its back is low already.
 	var pushed: Array = ["head", "chest"] if _is_back_up() else _bodies.keys()
 	for bone: String in pushed:
@@ -350,6 +408,11 @@ func _sink() -> void:
 	var sinking := create_tween()
 	sinking.tween_property(_model, "position:y", _model.position.y - SINK_DEPTH, SINK_TIME)
 	sinking.tween_callback(queue_free)
+
+
+## How a bone sits in the skeleton right now, without any scale.
+func _posed(bone: String) -> Transform3D:
+	return _skeleton.get_bone_global_pose(_skeleton.find_bone(bone)).orthonormalized()
 
 
 func _rest(bone: String) -> Vector3:

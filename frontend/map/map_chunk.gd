@@ -28,9 +28,7 @@ const WALLS_AT_ONCE := 40
 const STEPS := 10
 const RAIL_HEIGHT := 0.8
 const RAIL_THICKNESS := 0.1
-const STAIR_COLOR := Color("6e4c31")
 const RAIL_COLOR := Color("9a7a55")
-const FLOOR_COLOR := Color(0.4, 0.29, 0.2)
 const CEILING_COLOR := Color(0.72, 0.7, 0.66)
 ## The name and group of a chunk's ceilings, which Town shows only in first person.
 const CEILINGS := "Ceilings"
@@ -191,8 +189,9 @@ func _add_building(world: WorldMap, id: int) -> void:
 	if plan == null:
 		_add_walls(world, id, 0, 0)
 	var outline := world.buildings[id]
-	_floors.color = HouseRules.ROOMS.garage.floor if world.garages.has(id) and plan == null else FLOOR_COLOR
-	_floors.add_flat(outline, 0.02, Vector2(0, id), Vector2.ZERO)
+	var place_seed := world._place_seed(id)
+	var way := RoomFloors.direction_of(outline)
+	_add_floor(outline, 0.02, Vector2(0, id), RoomFloors.of("garage" if world.garages.has(id) and plan == null else "hall", place_seed), way)
 	# Never one lid above another, or it would be darker there.
 	_darkness.add_sides(outline, WALL_HEIGHT + 0.02, Vector2(0, id))
 	for top: Dictionary in world.tops_of(id):
@@ -203,15 +202,15 @@ func _add_building(world: WorldMap, id: int) -> void:
 		_jobs.push_front(_add_windows.bind(world, id, level))
 		if level > 0 and not world.has_rooms_on(id, level):
 			_jobs.push_front(_add_shell.bind(world, id, level))
-			_floors.add_flat(outline, level * HousePlan.FLOOR_HEIGHT, Vector2(level, id), Vector2.ZERO)
+			_add_floor(outline, level * HousePlan.FLOOR_HEIGHT, Vector2(level, id), RoomFloors.of("hall", place_seed), way)
 	if plan == null:
 		return
-	_add_floors(plan, id)
+	_add_floors(plan, id, place_seed, way)
 	if not plan.stairs.is_empty() and _rail_body == null:
 		# Like fences, they stop people but not bullets.
 		_rail_body = _add_body("Rails", WATER_LAYER)
 	for flight in plan.stairs:
-		_add_stairs(plan, flight, id)
+		_add_stairs(plan, flight, id, RoomFloors.color_of(RoomFloors.Kind.BOARDS, place_seed))
 
 
 ## Adds some of a floor's walls, starting with the one numbered `from`, and
@@ -253,7 +252,7 @@ func _add_ceilings(world: WorldMap, id: int) -> void:
 		if not flight.is_empty():
 			pieces = WorldMap._cut_out(pieces, HousePlan.stairs_outline(flight))
 		for piece in pieces:
-			_ceilings.add_flat(piece, level * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT - 0.01, Vector2(level, id), Vector2.ZERO)
+			_ceilings.add_flat(piece, level * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT - 0.01, Vector2(level, id), Vector2(RoomFloors.Kind.PLASTER, 0.0))
 
 
 ## Where a floor's walls start. Upper ones reach a little below the top of the
@@ -347,8 +346,9 @@ static func _add_blocker(body: StaticBody3D, p: Vector2, q: Vector2, bottom: flo
 
 ## Room floors in their colours, and under upper ones a plain floor for the
 ## landings, which belong to no room. UV holds the floor and the building's number,
-## for houses/building_floor.gdshader.
-func _add_floors(plan: HousePlan, id: int) -> void:
+## for houses/building_floor.gdshader, and UV2 what the floor is made of and which way
+## that lies.
+func _add_floors(plan: HousePlan, id: int, place_seed: int, way: float) -> void:
 	for level in plan.levels.size():
 		var height := level * HousePlan.FLOOR_HEIGHT
 		var uv := Vector2(level, id)
@@ -356,9 +356,9 @@ func _add_floors(plan: HousePlan, id: int) -> void:
 		for room: Dictionary in plan.levels[level].rooms:
 			if room.type == "stairs":
 				continue
-			_floors.color = HouseRules.ROOMS[room.type].floor
+			var made := RoomFloors.of(room.type, place_seed)
 			for part: PackedVector2Array in room.parts:
-				_floors.add_flat(part, height + 0.03, uv, Vector2.ZERO)
+				_add_floor(part, height + 0.03, uv, made, way)
 		if level == 0:
 			continue
 		# Zombies do not see through _floors.
@@ -372,33 +372,39 @@ func _add_floors(plan: HousePlan, id: int) -> void:
 		var below := plan.flight_from(level - 1)
 		if not below.is_empty():
 			landing = WorldMap._cut_out(landing, HousePlan.stairs_outline(below))
-		_floors.color = FLOOR_COLOR
 		for piece in landing:
-			_floors.add_flat(piece, height - 0.08, uv, Vector2.ZERO)
+			_add_floor(piece, height - 0.08, uv, RoomFloors.of("hall", place_seed), way)
+
+
+func _add_floor(outline: PackedVector2Array, height: float, uv: Vector2, made: Dictionary, way: float) -> void:
+	_floors.color = made.color
+	_floors.add_flat(outline, height, uv, Vector2(made.kind, way))
 
 
 ## A flight of stairs: solid steps, a banister, and a railing around the
 ## opening on the floor above.
-func _add_stairs(plan: HousePlan, flight: Dictionary, id: int) -> void:
+func _add_stairs(plan: HousePlan, flight: Dictionary, id: int, color: Color) -> void:
 	var base: float = flight.level * HousePlan.FLOOR_HEIGHT
 	var above := base + HousePlan.FLOOR_HEIGHT
 	var middle: Vector2 = (flight.foot_a + flight.foot_b) / 2.0
 	var run: Vector2 = flight.run
 	var width: float = flight.foot_a.distance_to(flight.foot_b)
 	var uv := Vector2(flight.level, id)
+	# The boards of a step lie across the flight.
+	var made := Vector2(RoomFloors.Kind.BOARDS, fposmod(run.orthogonal().angle(), PI))
 	for i in STEPS:
 		var top := base + (i + 0.5) / STEPS * HousePlan.FLOOR_HEIGHT
 		var from := float(i) / STEPS
 		var to := float(i + 1) / STEPS
-		_floors.color = STAIR_COLOR.lightened(0.06 * (i % 2) + 0.012 * i)
-		_floors.add_box(middle + run * from, middle + run * to, base, top, width, uv, Vector2.ZERO)
+		_floors.color = color.darkened(0.14).lightened(0.06 * (i % 2) + 0.012 * i)
+		_floors.add_box(middle + run * from, middle + run * to, base, top, width, uv, made)
 		_floors.color = RAIL_COLOR
-		_floors.add_box(flight.rail_a + run * from, flight.rail_a + run * to, top, top + RAIL_HEIGHT, RAIL_THICKNESS, uv, Vector2.ZERO)
+		_floors.add_box(flight.rail_a + run * from, flight.rail_a + run * to, top, top + RAIL_HEIGHT, RAIL_THICKNESS, uv, made)
 	_add_blocker(_rail_body, flight.rail_a, flight.rail_b, base, above + 1.0, 0.2)
 	var upper := Vector2(flight.level + 1, id)
-	_floors.add_box(flight.rail_a, flight.rail_b, above, above + RAIL_HEIGHT, RAIL_THICKNESS, upper, Vector2.ZERO)
+	_floors.add_box(flight.rail_a, flight.rail_b, above, above + RAIL_HEIGHT, RAIL_THICKNESS, upper, made)
 	if plan.flight_from(flight.level + 1).is_empty():
-		_floors.add_box(flight.foot_a, flight.foot_b, above, above + RAIL_HEIGHT, RAIL_THICKNESS, upper, Vector2.ZERO)
+		_floors.add_box(flight.foot_a, flight.foot_b, above, above + RAIL_HEIGHT, RAIL_THICKNESS, upper, made)
 		_add_blocker(_rail_body, flight.foot_a, flight.foot_b, above, above + 1.0, 0.2)
 	if flight.level == 0:
 		# The high end cannot be walked into from below. On other floors that is
