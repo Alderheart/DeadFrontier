@@ -19,7 +19,7 @@ func _run() -> void:
 	FirstPerson.wanted = false
 	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_shooting", "test_zombies_idle_until_close", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
-			"test_day_clock", "test_daylight", "test_read_in_steps",
+			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
 			"test_first_person_hides_the_shoulders",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
@@ -2916,6 +2916,31 @@ func test_streaming() -> void:
 
 ## Reading a tile a little each frame gives the same streets as reading it at once, and
 ## nothing worked out half way is kept.
+func test_map_is_loaded() -> void:
+	var town := Town.new()
+	root.add_child(town)
+	var loader := TileAtOnce.new()
+	root.add_child(loader)
+	for lost: bool in [false, true]:
+		loader.lost = lost
+		town.loader = null
+		town.open(WorldMap.new(40.7945, -80.1365), loader)
+		check(await town.read_around(Vector2.ZERO, 1.0) != lost, "a run learns that its map %s" % ("could not be loaded" if lost else "is loaded, however long clearing up takes"))
+		await wait_until(func() -> bool: return not town._reading)
+		loader.tile_loaded.disconnect(town._on_tile_loaded)
+	town.free()
+	loader.free()
+
+
+## Gives every tile without a download.
+class TileAtOnce extends MapLoader:
+	var lost := false
+
+	func request(at: Vector2i, _urgent := false) -> void:
+		var bytes := PackedByteArray() if lost else FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+		tile_loaded.emit.call_deferred(at, bytes, not lost, {})
+
+
 func test_read_in_steps() -> void:
 	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
 	var at := Vector2i(4544, 6155)

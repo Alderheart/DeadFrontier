@@ -138,6 +138,8 @@ var _furnishing := {}
 var _seams := {}
 ## Chunks whose houses are all planned.
 var _planned := {}
+## What the last add_tile() is done with (see clear_up()).
+var _used_up: Array[Object] = []
 ## Ids of buildings whose inner walls come from a drawn floor plan.
 var fixed_plans := {}
 ## Chunk -> ids of buildings that reach into it.
@@ -551,10 +553,17 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 		if budget:
 			await budget.check()
 	# Only now, so nothing builds on a half-read tile.
-	_finish_tile(at)
 	if budget:
-		for done: Object in [maker, slabs, backyard_maker, driveway_maker, lane_lines, curb_maker, roads]:
-			await budget.let_go_of(done)
+		_used_up = [maker, slabs, backyard_maker, driveway_maker, lane_lines, curb_maker, roads]
+	_finish_tile(at)
+
+
+## Lets go of what add_tile() needed only while it read. Afterwards, because a tile that
+## is finished must not keep anyone waiting.
+func clear_up(budget: FrameBudget) -> void:
+	for done in _used_up:
+		await budget.let_go_of(done)
+	_used_up.clear()
 
 
 func _add_building(outline: PackedVector2Array) -> int:

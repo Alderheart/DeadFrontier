@@ -581,12 +581,15 @@ func _read_next() -> void:
 	var budget := FrameBudget.new(get_tree(), _read_ms)
 	var tile: VectorTile = await VectorTile.decode(job[1], PackedStringArray(WorldMap.LAYERS), budget)
 	budget.usec = int(_read_ms * 1000.0)
-	await world.add_tile(job[0], tile, budget, job[2].get("entrances", []), job[2].get("overture", {}), job[2].get("canopy", {}), job[2].get("medical", {}))
+	var map := world # in case another is opened meanwhile
+	await map.add_tile(job[0], tile, budget, job[2].get("entrances", []), job[2].get("overture", {}), job[2].get("canopy", {}), job[2].get("medical", {}))
+	# In the same frame as the tile is finished, or read_around() takes it for a failure.
+	_loaded_count += 1
+	await map.clear_up(budget)
 	for layer: Dictionary in tile.layers.values():
 		await budget.empty(layer.features)
 	for rows: Variant in job[2].get("overture", {}).values():
 		await budget.empty(rows)
-	_loaded_count += 1
 	_reading = false
 	_reading_tile = Vector2i(1 << 30, 0)
 	_plan_timer = 0.0
