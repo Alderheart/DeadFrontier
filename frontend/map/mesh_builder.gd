@@ -53,68 +53,6 @@ func add_strip(points: PackedVector2Array, half_width: float, height: float, eve
 			add_triangle_uvs(at.call(a - side), at.call(middle + side), at.call(a + side), Vector3.UP, left, right, right)
 
 
-## A path on the ground with mitred bends, for textures that follow it. UV.x
-## runs from -1 to 1 across it and UV.y holds its half width; UV2.x is the
-## distance along it and UV2.y is `tag`, the same for the whole path.
-func add_path(line: PackedVector2Array, half_width: float, height: float, tag: float) -> void:
-	if line.size() < 2:
-		return
-	# A step much shorter than the path is wide would smear its texture over the
-	# whole bend. Both ends stay, since other paths meet them.
-	var points := PackedVector2Array([line[0]])
-	for i in range(1, line.size() - 1):
-		if minf(line[i].distance_to(points[-1]), line[i].distance_to(line[-1])) > half_width * 0.6:
-			points.append(line[i])
-	points.append(line[-1])
-	var count := points.size()
-	var lefts := PackedVector2Array()
-	var rights := PackedVector2Array()
-	var alongs := PackedFloat32Array()
-	var along := 0.0
-	for i in count:
-		if i > 0:
-			along += points[i].distance_to(points[i - 1])
-		var before := (points[i] - points[maxi(i - 1, 0)]).normalized()
-		var after := (points[mini(i + 1, count - 1)] - points[i]).normalized()
-		if i == 0:
-			before = after
-		if i == count - 1:
-			after = before
-		var side := (before + after).orthogonal().normalized()
-		if side == Vector2.ZERO:
-			side = before.orthogonal()
-		# Pushed out at a bend so the sides stay parallel, up to a limit for sharp ones.
-		var stretch := minf(1.0 / maxf(side.dot(before.orthogonal()), 0.01), 2.0)
-		var left_at := points[i] - side * half_width * stretch
-		var right_at := points[i] + side * half_width * stretch
-		# The inside of a sharp bend can run backwards, folding the path over
-		# itself. It waits at the corner instead.
-		if i > 0 and (left_at - lefts[i - 1]).dot(before) < 0.0:
-			left_at = lefts[i - 1]
-		if i > 0 and (right_at - rights[i - 1]).dot(before) < 0.0:
-			right_at = rights[i - 1]
-		lefts.append(left_at)
-		rights.append(right_at)
-		alongs.append(along)
-	var left := Vector2(-1, half_width)
-	var right := Vector2(1, half_width)
-	var at := func(p: Vector2) -> Vector3: return Vector3(p.x, height, p.y)
-	for i in range(1, count):
-		var t0 := Vector2(alongs[i - 1], tag)
-		var t1 := Vector2(alongs[i], tag)
-		_add_textured(at.call(lefts[i - 1]), at.call(lefts[i]), at.call(rights[i]), [left, left, right], [t0, t1, t1])
-		_add_textured(at.call(lefts[i - 1]), at.call(rights[i]), at.call(rights[i - 1]), [left, right, right], [t0, t1, t0])
-
-
-func _add_textured(a: Vector3, b: Vector3, c: Vector3, uv: Array, uv2: Array) -> void:
-	vertices.append_array([a, b, c])
-	for i in 3:
-		normals.append(Vector3.UP)
-		colors.append(color)
-		uvs.append(uv[i])
-		uv2s.append(uv2[i])
-
-
 func add_quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3, uv: Vector2, uv2: Vector2) -> void:
 	add_triangle(a, b, c, normal, uv, uv2)
 	add_triangle(a, c, d, normal, uv, uv2)

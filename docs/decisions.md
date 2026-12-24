@@ -26,6 +26,12 @@ Mark tried first person, which began as a joke, and asked to pivot completely to
 
 The code for the view from above stays until Mark says to delete it. Most tests still use it, as they check what both views share.
 
+## 2026-12-24: One line for every sidewalk, and slabs that never overlap
+
+Mark saw sidewalks lying on top of each other at corners, with joints running diagonally. Each mapped path, made-up sidewalk and way to a crosswalk was a strip of its own, and strips were stretched round bends. Drawing the strips better would not have helped where the map itself has two paths, or one that cuts a corner through the street. So a mapped path beside a street now only says that there is a sidewalk on that side, and the sidewalk takes the same line as a made-up one. Paths elsewhere, as in parks, stay where the map has them. Crosswalks move up to a few meters to line up.
+
+`SidewalkSlabs` then lays them one after another and cuts each new slab off at those already there. That also ends the flicker of layers that were a hair apart. The work is done when a tile is read, which takes about a tenth longer.
+
 ## 2026-12-24: One pixel size, and it is the player's
 
 Mark wanted the ground and trees as fine as the models and furniture, and the same pixel size on people too. The ground had 13 pixels to a world unit, trees 21, roofs 18, fences 27, people and furniture 33, and cars and street objects 40.

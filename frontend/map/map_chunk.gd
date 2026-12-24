@@ -65,7 +65,7 @@ func start(world: WorldMap, at: Vector2i, materials: Dictionary, nav_maps: Array
 	chunk = at
 	name = "Chunk%d_%d" % [at.x, at.y]
 	_plants = world.take_plants(chunk)
-	_jobs = [_add_land.bind(world, materials), _add_roads.bind(world, materials), _add_curbs.bind(world, materials), _add_trees.bind(world, materials), _add_plants.bind(materials),
+	_jobs = [_add_land.bind(world, materials), _add_roads.bind(world, materials), _add_curbs.bind(world, materials), _add_sidewalks.bind(world, materials), _add_trees.bind(world, materials), _add_plants.bind(materials),
 			_add_fences.bind(world), _add_yards.bind(world, materials), _add_street_objects.bind(world, materials), _add_cars.bind(world, materials), _add_crates.bind(world)]
 	for id in world.buildings_in(chunk):
 		if world.owners[id] == chunk:
@@ -427,34 +427,32 @@ func _add_stairs(plan: HousePlan, flight: Dictionary, id: int, color: Color) -> 
 func _add_roads(world: WorldMap, materials: Dictionary) -> void:
 	var roads := MeshBuilder.new()
 	var paths := MeshBuilder.new()
-	var sidewalks := MeshBuilder.new()
-	var layer := 0
 	for road: Dictionary in world.roads_in(chunk):
 		if road.made == "driveway":
 			continue # drawn below, as its shape is more than a strip
-		if road.get("slabs", false):
-			var start: Vector2 = road.points[0]
-			# Where made-up sidewalks overlap mapped ones, one lies on top, or they flicker.
-			var lift: float = { "walk": 0.0015, "join": -0.0015 }.get(road.made, 0.0)
-			# Mapped ones overlap each other too, at corners.
-			lift += layer % 12 * 0.0001
-			layer += 1
-			sidewalks.add_path(road.points, road.width / 2.0, lift, fposmod(start.x * 0.37 + start.y * 0.71, 97.0))
-			continue
+		if road.slabs:
+			continue # drawn by _add_sidewalks()
 		var target := paths if road.footpath else roads
 		# A street's edge lies under its curb, and is even. Others fray into the grass.
 		var curbed: bool = not road.footpath and road.width >= WorldMap.ROAD_WIDTHS.minor * WorldMap.SCALE
 		target.add_strip(road.points, road.width / 2.0, 0.0, curbed)
 	var road_mesh := _add_mesh("Roads", roads.commit(), materials.asphalt, false)
 	var path_mesh := _add_mesh("Footpaths", paths.commit(), materials.paving, false)
-	var sidewalk_mesh := _add_mesh("Sidewalks", sidewalks.commit(), materials.sidewalk, false)
 	if road_mesh:
 		road_mesh.position.y = 0.012
 	if path_mesh:
 		path_mesh.position.y = 0.006
 	_add_driveways(world, materials)
-	if sidewalk_mesh:
-		sidewalk_mesh.position.y = 0.008
+
+
+## Slabs whose middle is in this chunk. No two overlap, so all lie at one height.
+func _add_sidewalks(world: WorldMap, materials: Dictionary) -> void:
+	var builder := MeshBuilder.new()
+	for piece: Dictionary in world.slabs_in(chunk):
+		SidewalkSlabs.draw(builder, piece)
+	var mesh := _add_mesh("Sidewalks", builder.commit(), materials.sidewalk, false)
+	if mesh:
+		mesh.position.y = 0.008
 
 
 func _add_curbs(world: WorldMap, materials: Dictionary) -> void:

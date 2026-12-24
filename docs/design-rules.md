@@ -24,7 +24,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Rooms have wooden floorboards, tiles or carpet**, whichever suits the room.
 - **Models are angular.** Use flat faces at whatever angles are needed. No curves, and no bodies built from boxes like a Minecraft player.
 - **Ground textures tile without showing it.** Tiles blend into each other and are turned all four ways to hide the repeat.
-- **Sidewalks are slabs that follow the sidewalk** and turn with it, not a grid laid over the map.
+- **Sidewalks are slabs that follow the sidewalk** and turn with it, not a grid laid over the map. Joints run straight across, a corner is a slab of its own, and no sidewalk lies on top of another. They are 1.8 real meters wide: Mark had 10% taken off.
 - **Crosswalks look like real ones:** straight, evenly spaced lines square to the road, nearly from kerb to kerb, with light wear. Nothing on the ground may flicker or poke through something else.
 - **Streets have painted lines:** down the middle of two-way ones, and between lanes where a street is wide enough for more. They are made up from the width of the street, and only whether it is one-way comes from the map.
 - **Streets have curbs.** Asphalt must not just blend into the grass.
