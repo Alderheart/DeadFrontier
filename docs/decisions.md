@@ -4,6 +4,17 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: Places shrank to fit the people in them
+
+Places were drawn at 2.2 times life size, and people and furniture at about 1.2. From above that gave room to see and aim. At eye level a bedroom had the floor of a small hall, with a normal bed lost in it. Mark asked for about one scale for everything.
+
+- **The map shrank, not the people.** Making people and furniture bigger would have changed every speed, reach and gun, and the size of every texture's pixels, for the same picture.
+- **1.4, not 1.2.** At the exact scale of the people, halls and bathrooms are so tight that a zombie cannot get past the furniture, and the camera is always against something. Most first-person games build a little too big for this reason.
+- **Halls got 7% wider in real meters**, and rooms may leave out a chair or a nightstand sooner, since people and furniture take up more of a room than before.
+- **Sizes in world units that measure the map** (sidewalks, curbs, painted lines, gates, what a minimap pixel covers) shrank by the same share. Those that measure people, cars, trees, walls or how far zombies notice did not.
+
+The price is that about two thirds more houses stand near the player, so there is more to load and draw at once.
+
 ## 2026-12-24: The minimap turns as a finished picture
 
 Mark wanted the way the player looks at the top. Drawing the map anew at each angle would keep its pixels upright, but every edge would crawl whenever the player looks around, which in first person is always. So the map is still drawn with north up, in whole pixels, and only the finished picture is turned. The price is that its pixels stand at a slant.
@@ -248,6 +259,8 @@ One model for each outfit would draw faster, but any mix of five slots can be wo
 
 ## 2026-12-23: Rooms grew by drawing the whole map bigger
 
+Replaced by "Places shrank to fit the people in them".
+
 Mark wanted rooms 10% larger. Making only buildings bigger would push them over sidewalks, driveways and each other. Fitting fewer, larger rooms into the same outlines would cost small houses their dining rooms and bathrooms. So `WorldMap.SCALE` went from 2 to 2.2: every house keeps its layout and every room is 10% longer and wider. Streets and yards grow with them, so places are 10% farther apart. Furniture, trees, cars, doorways and wall heights are not measured in real meters and kept their size.
 
 ## 2026-12-23: Gear keeps its contents when taken off
@@ -465,7 +478,7 @@ OpenStreetMap often maps a sidewalk right against the houses, while our streets 
 
 ## 2026-12-22: Real places are drawn at twice life size
 
-Now 2.2 times: see "Rooms grew by drawing the whole map bigger".
+Then 2.2 times, and now 1.4: see "Places shrank to fit the people in them".
 
 At true scale the player looked far too big beside the buildings, and rooms were cramped. `WorldMap.SCALE` applies to everything from the map. Constants marked "real meters" are multiplied by it; "world units" are not.
 

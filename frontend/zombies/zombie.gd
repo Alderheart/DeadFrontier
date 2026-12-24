@@ -80,7 +80,7 @@ const SAW_COLOR := Color(1, 0.35, 0.25)
 const HEARD_COLOR := Color(1, 0.85, 0.3)
 ## Finding a path is slow, so chasing zombies do it a few times a second.
 const REPATH_INTERVAL := 0.25
-const PATH_POINT_REACHED := 0.6
+const PATH_POINT_REACHED := 0.3
 
 ## The one it is after, or was last.
 var target: Survivor

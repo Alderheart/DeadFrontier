@@ -183,9 +183,9 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 Mark tuned these by eye. Do not change them as a side effect.
 
 - Furniture, with rugs and paintings, is 21% bigger than first built. Twice it looked too small to Mark, and grew by 10%.
-- Real places are drawn at 2.2 times life size (`WorldMap.SCALE`), so buildings are not dwarfed by the player. It was 2 until Mark asked for rooms 10% larger.
+- **Everything has about the same scale.** Mark asked for this in first person, "for now". People and furniture are drawn at about 1.2 times life size and cars at about 1.3. Real places are drawn at 1.4 (`WorldMap.SCALE`; the number is our choice), so rooms stay a little roomy to move and fight in. They were 2.2, which was tuned for the view from above.
 - The player and zombies are 10% bigger and 10% slower than first built. Mark wanted both changed together. He later made zombies alone 10% faster again, and then both another 10% bigger, at the same speed.
-- Walls and doorways were made 30% bigger.
+- **Doorways are a natural width** for the people who walk through them (`WorldMap.DOOR_WIDTH`). Mark wants doors that open and close later. Walls are as high as when they were made 30% bigger.
 - The player's body turns 20% faster than first built.
 
 ## How we work

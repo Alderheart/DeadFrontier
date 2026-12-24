@@ -180,14 +180,14 @@ const DEAD_ENDS := ["bath", "half_bath", "ensuite", "closet", "garage", "storage
 const OUTSIDE_DOOR := { "foyer": 0.0, "hall": 0.0, "living": 0.0, "kitchen": 5.0, "family": 3.0, "laundry": 3.0, "dining": 8.0, "sunroom": 0.0, "garage": 0.0,
 		"shop": 0.0, "stock": 2.0, "assembly": 0.0 }
 const WRONG_OUTSIDE_DOOR := 30.0
-const OPENING_WIDTH := 1.9
+const OPENING_WIDTH := 1.5
 
 # --- Halls and stairs ---
 
-const HALL_WIDTH := 1.35
+const HALL_WIDTH := 1.45
 ## How deep the foyer is, at least and at most, where the front door opens into the
 ## hall. With stairs it reaches to their foot.
-const FOYER_DEPTH := Vector2(1.4, 2.8)
+const FOYER_DEPTH := Vector2(1.6, 2.8)
 ## How wrong a house without a foyer is.
 const NO_FOYER := 10.0
 ## Stairs run straight along one side of the hall.
