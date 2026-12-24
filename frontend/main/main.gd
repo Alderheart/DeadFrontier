@@ -102,7 +102,6 @@ func _ready() -> void:
 	admin.body_picked.connect(player.model.set_body)
 	settings.touch_style_picked.connect(touch.set_style)
 	settings.view_picked.connect(first_person.choose)
-	settings.resized_sidebars.connect(_fit_screen)
 	settings.opened_changed.connect(_on_settings_toggled)
 	hud.inventory.opened_changed.connect(_on_inventory_toggled)
 	touch.blockers.append(settings.open_button)
@@ -511,9 +510,7 @@ func _fit_screen() -> void:
 	get_tree().paused = (in_menu and not together) or (link != null and link.holding)
 	player.busy = in_menu or (interactions != null and interactions.is_open())
 	hud.turn_phone.visible = upright
-	# In the middle of what the sidebars leave free.
-	var free := 1.0 - settings.covered() / touch.size.x if settings else 1.0
-	camera_rig.place_player(touch.player_at() * free)
+	camera_rig.place_player(touch.player_at())
 	horde.view_shift = camera_rig.view_shift
 	if player.touch_mode:
 		hud.key_help.hide()

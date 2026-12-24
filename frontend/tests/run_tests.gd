@@ -3315,7 +3315,9 @@ func test_settings_by_touch() -> void:
 		var admin: AdminMenu = game.admin
 		var screen: Rect2 = game.hud.get_viewport().get_visible_rect()
 		var camera := root.get_camera_3d()
+		var player_at := camera.unproject_position(game.camera_rig.global_position)
 		await tap(settings.open_button)
+		check(camera.unproject_position(game.camera_rig.global_position).is_equal_approx(player_at), "the settings do not move the view")
 		check(settings.is_open() and not admin.is_visible_in_tree() and paused and not game.touch.enabled, "a tap on the gear opens the settings at %s" % shape)
 		var first := settings.settings.get_global_rect()
 		check(is_equal_approx(first.end.x, screen.end.x) and is_equal_approx(first.size.y, screen.size.y), "along the whole right edge")
@@ -3324,8 +3326,7 @@ func test_settings_by_touch() -> void:
 		var second := admin.get_global_rect()
 		check(is_equal_approx(second.end.x, screen.end.x) and is_equal_approx(second.size.y, screen.size.y) and is_equal_approx(first.end.x, second.position.x), "Admin opens to the right of them, and they move over")
 		check(first.position.x > settings.open_button.get_global_rect().end.x + 100.0, "with some of the game still showing")
-		var player_x := camera.unproject_position(game.camera_rig.global_position).x
-		check(absf(player_x - first.position.x / 2.0) < 5.0, "and the player in the middle of it")
+		check(camera.unproject_position(game.camera_rig.global_position).is_equal_approx(player_at), "and the view where it was")
 		for way: Button in [settings.settings.close_button, admin.close_button]:
 			var rect := way.get_global_rect()
 			check(screen.encloses(rect) and rect.size.y >= 44.0 and rect.size.x >= 90.0, "a big Close button is on the screen")
@@ -3408,6 +3409,12 @@ func test_items() -> void:
 	var button: Button = admin.item_buttons[kind.id]
 	check(button.text == kind.name and button.size.y >= 44.0, "each has a button big enough for a thumb")
 	check(game.hud.get_viewport().get_visible_rect().encloses(button.get_global_rect()), "on the screen")
+	check(kinds.all(func(i: Item) -> bool:
+		var drawn := i.icon.get_size() * AdminMenu.ITEM_SCALE
+		var room: Vector2 = admin.item_buttons[i.id].get_node("Picture").size
+		return i is Gear or (drawn.x <= room.x and drawn.y <= room.y)), "with weapons and tools all at one scale")
+	check(admin.item_buttons.values().all(func(b: Button) -> bool:
+		return b.get_global_rect().end.x <= admin.scroll.get_global_rect().end.x), "none cut off at the side")
 	touch(0, button.get_global_rect().get_center(), true)
 	await frames(2)
 	touch(0, button.get_global_rect().get_center(), false)
