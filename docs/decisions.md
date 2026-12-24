@@ -8,6 +8,10 @@ A small choice that belongs to one function is better as a comment there.
 
 Mark wanted the way the player looks at the top. Drawing the map anew at each angle would keep its pixels upright, but every edge would crawl whenever the player looks around, which in first person is always. So the map is still drawn with north up, in whole pixels, and only the finished picture is turned. The price is that its pixels stand at a slant.
 
+## 2026-12-24: Closed buildings are no longer dimmed
+
+A see-through layer over every building took half the light from its rooms until the player went in. That was for the view from above, where rooms lay open to the camera. At eye level it only made a room behind a window or a door change brightness as the player walked in, so Mark had it removed. It was taken out of the view from above as well, which nobody plays any more. Light from windows and lamps is a separate matter, for later.
+
 ## 2026-12-24: The admin site draws the models itself, from what each build writes
 
 Mark wanted every decoration and world object in one place, with a way to make versions of each. Pictures, as for the zombies, cannot show a color or shape somebody just picked, and get out of date. Running the game itself in the page would look exactly right, but it is a download of many megabytes and cannot fill a page with small pictures. So each build writes the meshes out, and a small WebGL viewer without packages draws them with copies of the game's shaders. Those copies are the price: a change to how a shader colors things has to be made in both.
@@ -207,6 +211,8 @@ Phones no longer play on with half a tile. If a part does not arrive, they ask a
 Mark chose this for multiplayer. Groups suit short runs that end in death, and one server can carry them. So a game has an id of its own and players are kept apart from it, to leave room for one lasting world.
 
 ## 2026-12-23: Closed buildings are dimmed by one see-through layer
+
+*Replaced by "Closed buildings are no longer dimmed".*
 
 They were filled with an opaque black solid, which is cheap to draw and hid everything. Mark wants to see rooms and furniture in there, dimly, and no zombies.
 
