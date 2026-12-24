@@ -19,11 +19,10 @@ const SIZE := FRAME * PIXEL
 ## World meters to one pixel of the map.
 const METERS := 1.3
 const CORNER := Vector2(12, 14)
-## The width of another player's arrow, and of a compass letter's plate, in pixels.
+## The width of another player's arrow, of the plate with the N and of the cross, in pixels.
 const ARROW := 13
 const PLATE := 11
-## The compass letters, clockwise, in the order they lie side by side in their picture.
-const LETTERS := "NESW"
+const CROSS := 7
 ## How far from the edge the arrow of a player beyond it stays, in pixels of the art.
 const EDGE := 5
 ## The map's width in pixels. One more on each side than fits in the frame, as
@@ -31,7 +30,8 @@ const EDGE := 5
 const MAP := FRAME - RIM * 2 + 2
 ## Made by tools/make_controls.gd.
 const FRAME_ART := preload("res://ui/minimap_frame.png")
-const LETTERS_ART := preload("res://ui/minimap_letters.png")
+const NORTH_ART := preload("res://ui/minimap_north.png")
+const CROSS_ART := preload("res://ui/minimap_cross.png")
 const FRIEND := preload("res://ui/minimap_friend.png")
 const ZOMBIE_AWAKE := preload("res://ui/minimap_zombie_awake.png")
 const ZOMBIE_IDLE := preload("res://ui/minimap_zombie_idle.png")
@@ -47,8 +47,8 @@ var _window := Control.new()
 var _ground := TextureRect.new()
 ## Drawn over the map: zombies and other players.
 var _over := Control.new()
-## Drawn over the frame, which they move along.
-var _letters := Control.new()
+## The N, which goes round on the frame as the map turns but stays upright.
+var _north: TextureRect
 ## The world place, in map pixels, of the map's first pixel.
 var _corner := Vector2.ZERO
 ## How far the map is turned clockwise, in radians, to have the way the player looks at the top.
@@ -91,16 +91,22 @@ func _ready() -> void:
 	_over.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_over.draw.connect(_draw_people)
 	_window.add_child(_over)
-	var frame := TextureRect.new()
-	frame.texture = FRAME_ART
-	frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	frame.size = size
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(frame)
-	_letters.size = size
-	_letters.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_letters.draw.connect(_draw_letters)
-	add_child(_letters)
+	# Marks the middle, where the player is. It never turns.
+	_add_picture(CROSS_ART, CROSS)
+	_add_picture(FRAME_ART, FRAME)
+	_north = _add_picture(NORTH_ART, PLATE)
+
+
+## Adds a picture this many pixels wide in the middle of the minimap.
+func _add_picture(art: Texture2D, width: int) -> TextureRect:
+	var picture := TextureRect.new()
+	picture.texture = art
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.size = Vector2.ONE * width * PIXEL
+	picture.position = (size - picture.size) / 2.0
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(picture)
+	return picture
 
 
 func _process(_delta: float) -> void:
@@ -122,7 +128,7 @@ func _process(_delta: float) -> void:
 	_ground.material.set_shader_parameter("middle", middle)
 	_flat.queue_redraw()
 	_over.queue_redraw()
-	_letters.queue_redraw()
+	_north.position = (size - _north.size) / 2.0 + Vector2.UP.rotated(_turn) * (FRAME - PLATE) / 2.0 * PIXEL
 
 
 ## Where someone is drawn now, in map pixels with north up.
@@ -174,14 +180,6 @@ func _draw_people() -> void:
 		_over.draw_set_transform(middle + off, Vector2.UP.angle_to(Vector2(way.x, way.z)) + _turn)
 		_over.draw_texture_rect(FRIEND, Rect2(-Vector2.ONE * ARROW * PIXEL / 2.0, Vector2.ONE * ARROW * PIXEL), false)
 	_over.draw_set_transform(Vector2.ZERO)
-
-
-## The letters go round with the map, but stay upright.
-func _draw_letters() -> void:
-	var extent := Vector2.ONE * PLATE * PIXEL
-	for i in LETTERS.length():
-		var at := size / 2.0 + Vector2.UP.rotated(_turn + TAU * i / LETTERS.length()) * (FRAME - PLATE) / 2.0 * PIXEL
-		_letters.draw_texture_rect_region(LETTERS_ART, Rect2(at - extent / 2.0, extent), Rect2(i * PLATE, 0, PLATE, PLATE))
 
 
 ## Where a flat mesh lies, in world meters.
