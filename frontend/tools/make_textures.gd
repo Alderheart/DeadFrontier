@@ -484,9 +484,10 @@ func _save_rugs() -> void:
 
 ## Every kind of window in every look, for Windows. A white frame with a bar across
 ## or up the middle, and behind the glass what the house has: nothing, curtains or
-## blinds. Some have been smashed or boarded up since.
+## blinds. Some have been smashed or boarded up since. Its alpha is how much glass hides
+## of what is behind it. A hole keeps a little, or the import would change its color.
 func _save_windows() -> void:
-	var picture := Image.create(int(Windows.PICTURE_SIZE.x), int(Windows.PICTURE_SIZE.y), false, Image.FORMAT_RGB8)
+	var picture := Image.create(int(Windows.PICTURE_SIZE.x), int(Windows.PICTURE_SIZE.y), false, Image.FORMAT_RGBA8)
 	for kind: String in Windows.KINDS:
 		var measures: Dictionary = Windows.KINDS[kind]
 		var size := Vector2i((Vector2(measures.width, measures.top - measures.bottom) * Windows.PIXELS).round())
@@ -522,6 +523,7 @@ func _window(kind: String, look: String, at: Vector2i, size: Vector2i) -> Color:
 		return _broken_glass(at, size)
 	# Glass: the night sky, with a paler streak across it.
 	var glass := Color("33475a").lerp(Color("1f2c3a"), float(at.y) / size.y)
+	glass.a = 0.2
 	var streak := posmod(at.x + at.y, 46)
 	if look == "blinds":
 		glass = Color("8d8876") if at.y % 4 < 3 else Color("4c4a42")
@@ -530,7 +532,9 @@ func _window(kind: String, look: String, at: Vector2i, size: Vector2i) -> Color:
 		if from_side < size.x * (0.3 - 0.08 * float(at.y) / size.y) or at.y < FRAME + 5:
 			glass = [Color("8a7f6c"), Color("9d927d"), Color("766c5b")][(from_side / 2) % 3]
 	if streak < 7 or streak == 9 or streak == 10:
+		var solid := glass.a
 		glass = glass.lerp(Color("9db4c4"), 0.32)
+		glass.a = maxf(solid, 0.34)
 	# The frame's shadow along the top.
 	return glass.darkened(0.35) if at.y < FRAME + 2 else glass
 
@@ -544,8 +548,8 @@ func _broken_glass(at: Vector2i, size: Vector2i) -> Color:
 	var reach := lerpf(0.42 + 0.35 * _hash(int(point) % 11, 0, 83), 0.95, absf(fposmod(point, 1.0) - 0.5) * 2.0)
 	var far := maxf(absf(off.x), absf(off.y))
 	if far < reach:
-		return Color("0c0f13")
-	return Color("8fa6b5") if far < reach + 0.07 else Color("3f566a")
+		return Color(Color("0c0f13"), 0.02)
+	return Color(Color("8fa6b5"), 0.85) if far < reach + 0.07 else Color(Color("3f566a"), 0.55)
 
 
 ## Three planks nailed across, a little askew. Clear between them.

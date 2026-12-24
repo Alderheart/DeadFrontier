@@ -1933,8 +1933,8 @@ func shell_on(id: int, level: int) -> Array[Dictionary]:
 	return walls
 
 
-## The windows on one floor of a building, as { "a", "b", "out", "kind" } (see
-## Windows). Anything put against an outer wall should keep clear of them.
+## The windows on one floor of a building, as { "a", "b", "out", "kind", "look",
+## "open" } (see Windows). Anything put against an outer wall should keep clear of them.
 func windows_on(id: int, level: int) -> Array:
 	var cache := _windows if _windows.has(id) or _settled(owners[id]) else _windows_for_now
 	if not cache.has(id):
@@ -1945,10 +1945,15 @@ func windows_on(id: int, level: int) -> Array:
 		elif is_house(id) and not fixed_plans.has(id):
 			for i in floors_seen(id):
 				floors.append(Windows.place(self, id, i, shell_on(id, i), floors[0] if i > 0 else []) if i == 0 or has_rooms_on(id, i) else floors[0])
-		cache[id] = floors
+		# Floors that are only seen from outside repeat the ground floor's.
+		var dressed := []
+		for i in maxi(floors_seen(id), plan.levels.size() if plan else 1) if not floors.is_empty() else 0:
+			var rooms := i == 0 or has_rooms_on(id, i)
+			var here: Array = floors[i if i < floors.size() else 0]
+			dressed.append(Windows.dress(Windows.uncovered(here, walls_on(id, i)) if rooms else here, i, _place_seed(id), rooms))
+		cache[id] = dressed
 	var kept: Array = cache[id]
-	# Floors that are only seen from outside repeat the ground floor's.
-	return [] if kept.is_empty() else kept[level] if level < kept.size() else kept[0]
+	return kept[level] if level < kept.size() else []
 
 
 ## True when there is another building, or the end of the world, right outside a

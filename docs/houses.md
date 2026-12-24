@@ -62,6 +62,8 @@ Each room gets windows in its stretch of outer wall, spread evenly, by the rules
 
 They keep clear of corners, doorways and inner walls, and there is none where another building stands right outside. An upstairs window moves to be right above one below when it is close. Bookshelves, wall cabinets, stove hoods and paintings never cover one. A shower or fridge does only where it fits nowhere else.
 
+Each has a look: bare glass, curtains, blinds, smashed or boarded up. All but the boarded ones are holes in the wall, on floors that have rooms.
+
 Shops, offices and schools have none yet.
 
 ## Walls and floors

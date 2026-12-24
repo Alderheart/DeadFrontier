@@ -4,6 +4,14 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: Windows are holes in the walls
+
+In first person a picture of a window looks like one, and Mark chose that sight and bullets go through both ways. So the wall is cut round each window that is not boarded up, with a frame as deep as the wall and a see-through pane. Which windows are open follows from the place alone, so the game server cuts the same holes.
+
+- **No breaking glass yet.** Panes would have to be kept by the game server and told to everyone. Until then a shot goes through and leaves the glass whole.
+- **People, claws and blows are stopped by layers of their own** (`MapChunk.PANE_LAYER`), as a zombie at a window would otherwise hit a player who cannot reach the door in time.
+- **Rooms are furnished within 28 m, not in every closed building.** Glass darkens with distance before that, as real glass does when it mirrors the sky, so empty rooms never show and phones are spared a street full of beds.
+
 ## 2026-12-24: Weapons are modelled from numbers, and fingers are posed by code
 
 Mark asked for much more detail in the guns and hands once first person became the game, with models true to the real guns and in the colors of the painted pictures. Laying the painted picture on the side of a flat shape would have matched the colors exactly, but it has its light and outline painted in, and says nothing about the top and back, which is what the player sees. So each gun is built from measurements of its photo, and painted by code with the picture's colors and pixel size.
@@ -111,6 +119,8 @@ A phone that loses the server stands still instead of playing on with zombies of
 ## 2026-12-23: Windows are drawn on the wall, not cut into it
 
 The camera looks down so steeply that through a real opening mostly the sill would show. A frame with a picture of the glass reads better, costs few triangles, and leaves the walls' seams alone. It also leaves seeing and shooting through windows for later: that changes how safe a house is, and glass that breaks has to be kept by the game server, so it is Mark's to decide.
+
+2026-12-24: undone, see "Windows are holes in the walls".
 
 ## 2026-12-23: Paintings only hang where the camera sees them
 

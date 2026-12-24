@@ -81,6 +81,8 @@ const SWING_BUFFER := 0.3
 ## A zombie this much higher or lower, on stairs, is out of a swing's reach.
 const SWING_CLIMB := 1.2
 const WALL_MASK := 0b1
+## What stops a blow: a window does too.
+const BLOW_MASK := WALL_MASK | MapChunk.PANE_LAYER
 ## Walking speed while staggered, as a share of the usual.
 const STAGGER_SPEED := 0.25
 ## How quickly being pushed back wears off: higher is quicker.
@@ -691,7 +693,7 @@ func strike(weapon: MeleeWeapon) -> int:
 		if angle > deg_to_rad(SWING_ARC):
 			continue
 		var chest := Vector3.UP * MUZZLE_HEIGHT
-		var query := PhysicsRayQueryParameters3D.create(global_position + chest, zombie.global_position + chest, WALL_MASK)
+		var query := PhysicsRayQueryParameters3D.create(global_position + chest, zombie.global_position + chest, BLOW_MASK)
 		if get_world_3d().direct_space_state.intersect_ray(query).is_empty():
 			found.append([angle, zombie])
 	found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
