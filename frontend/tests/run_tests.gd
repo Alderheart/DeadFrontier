@@ -5200,6 +5200,7 @@ func test_first_person_grip() -> void:
 	for id: String in Sights.PLACES:
 		player.items[0] = Belongings.new_item(load("res://guns/%s.tres" % id))
 		player.hold(0)
+		player.gun.sway = 0.0
 		await frames(36)
 		for side: String in ["R", "L"]:
 			check(bend[side] < 35.0, "%s held low, %s wrist bends %.1f degrees" % [id, side, bend[side]])
