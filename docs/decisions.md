@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: Trees are grown from their seed, with leaves on flat cards
+
+From eye level, the old crowns of a few big facets looked like umbrellas. A fixed set of finished tree models would have been the cheapest to place, but Mark wanted each to vary by its seed. So every tree grows its own trunk and branches, and only the clumps of leaves are ready-made. Copying a clump is one call per array, which keeps a tree at about 0.3 ms on a desktop. Solid leafy shapes instead of cards would be cheaper to draw but look like lumps again.
+
+Drawing the leaves into the shadow map cost as much as drawing the rest of the woods, because every pixel there has to look up whether it is a hole. Plain shapes cast the shadow instead, and leaves receive none.
+
 ## 2026-12-24: One pixel size, and it is the player's
 
 Mark wanted the ground and trees as fine as the models and furniture, and the same pixel size on people too. The ground had 13 pixels to a world unit, trees 21, roofs 18, fences 27, people and furniture 33, and cars and street objects 40.
