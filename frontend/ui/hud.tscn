@@ -115,6 +115,21 @@ theme_type_variation = &"BigText"
 horizontal_alignment = 1
 autowrap_mode = 2
 
+[node name="Connection" type="Label" parent="."]
+visible = false
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 190.0
+offset_top = 82.0
+offset_right = -190.0
+offset_bottom = 108.0
+theme_override_colors/font_color = Color(1, 0.75, 0.3, 1)
+theme_override_constants/outline_size = 8
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.7)
+theme_type_variation = &"BigText"
+text = "Bad connection"
+horizontal_alignment = 1
+
 [node name="Credit" type="Label" parent="."]
 anchors_preset = 3
 anchor_left = 1.0

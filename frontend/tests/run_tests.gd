@@ -23,7 +23,7 @@ func _run() -> void:
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_escape_menu", "test_items", "test_inventory", "test_magazine", "test_environment_sound", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_reload", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
-			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
+			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_bad_connection", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_far_view", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_fence_shapes", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_shop_fronts", "test_decorations", "test_church_parts", "test_building_page",
 			"test_full_map", "test_full_map_far_away", "test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
 			"test_zombie_outfits",
@@ -9024,10 +9024,7 @@ func test_game_server() -> void:
 		var pose := Wire.Pose.new()
 		pose.at = at
 		pose.flags = flags
-		var out := Wire.start(Wire.FromPhone.MOVED)
-		out.put_u8(knows)
-		Wire.put_pose(out, pose)
-		friend.send(out.data_array)
+		friend.send(Wire.moved(knows, Time.get_ticks_msec(), Time.get_ticks_msec(), pose))
 	say.call(spot)
 	check(await wait_until(func() -> bool: friend.poll(); return link.others.size() == 1 and link.others.values()[0].global_position.distance_to(spot) < 0.1), "the player sees the other one, where they are")
 	var other: OtherPlayer = link.others.values()[0]
@@ -9120,8 +9117,41 @@ func _new_server() -> GameServer:
 	return server
 
 
+## Stands between a phone and the server, and can hold up what they say, as a bad
+## connection does.
+class BadConnection extends Node:
+	var stalls := false
+	var port := 0
+	var _listener := TCPServer.new()
+	var _pairs := []
+	var _to := 0
+
+	func _init(to: int) -> void:
+		_to = to
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		_listener.listen(0, "127.0.0.1")
+		port = _listener.get_local_port()
+
+	func _physics_process(_delta: float) -> void:
+		while _listener.is_connection_available():
+			var there := StreamPeerTCP.new()
+			there.connect_to_host("127.0.0.1", _to)
+			_pairs.append([_listener.take_connection(), there])
+		for pair: Array in _pairs:
+			for end: StreamPeerTCP in pair:
+				end.poll()
+			if stalls or pair[1].get_status() == StreamPeerTCP.STATUS_CONNECTING:
+				continue
+			for i in 2:
+				if pair[i].get_status() == StreamPeerTCP.STATUS_CONNECTED:
+					if pair[i].get_available_bytes() > 0:
+						pair[1 - i].put_data(pair[i].get_data(pair[i].get_available_bytes())[1])
+				else:
+					pair[1 - i].disconnect_from_host()
+
+
 ## A phone that plays there.
-func _new_online_game(server: GameServer) -> Node3D:
+func _new_online_game(server: GameServer, port := server.port) -> Node3D:
 	var game := await new_game(7, await fixture_world())
 	for zombie in game.horde.zombies():
 		zombie.free()
@@ -9129,7 +9159,7 @@ func _new_online_game(server: GameServer) -> Node3D:
 	game.link = GameLink.new()
 	game.link.time_told.connect(game.daylight.set_hour) # as main.gd does
 	game.add_child(game.link)
-	game.link.open_at("ws://127.0.0.1:%d" % server.port, game.player)
+	game.link.open_at("ws://127.0.0.1:%d" % port, game.player)
 	check(await game.link.join(5.0), "the phone gets in")
 	game.play_online()
 	return game
@@ -9275,6 +9305,91 @@ func test_served_zombies() -> void:
 	check(await wait_until(func() -> bool: return game.link == null) and not paused, "until it gives up")
 	check(not game.horde.only_bodies and not game.horde.zombies().is_empty() and game.horde.zombies().all(func(one: Zombie) -> bool: return one.remote == null), "and then the phone has zombies of its own")
 	game.free()
+	server.get_parent().free()
+
+
+## The phone goes on by itself while the server cannot be heard, nothing unseen hurts the
+## player, and afterwards both agree again.
+func test_bad_connection() -> void:
+	print("A bad connection")
+	var server := await _new_server()
+	var line := BadConnection.new(server.port)
+	root.add_child(line)
+	var game := await _new_online_game(server, line.port)
+	var player: Player = game.player
+	var link: GameLink = game.link
+	check(await wait_until(func() -> bool: return server.guests.size() == 1 and server.guests[0].body != null and server.town.is_built(player.global_position), 1500), "the player is in")
+	var guest: GameServer.Guest = server.guests[0]
+	# From where it can walk straight to the player, with nothing in the way of a shot. The
+	# server needs a moment to know the ways.
+	var ways := [Vector3.INF]
+	await wait_until(func() -> bool:
+		for i in 48:
+			var to := Vector3(0, 0, -9 + i / 16).rotated(Vector3.UP, TAU * i / 16)
+			var chest := player.global_position + Vector3.UP * Player.MUZZLE_HEIGHT
+			var path := server.town.find_path(player.global_position + to, player.global_position)
+			if path.size() == 2 and player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(chest, chest + to * 1.2, Player.WALL_MASK)).is_empty():
+				ways[0] = to
+				return true
+		return false)
+	var way: Vector3 = ways[0]
+	check(way.is_finite(), "there is an open way to them")
+	var zombie := _serve_zombie(server, player.global_position + way)
+	zombie.max_health = 1e6
+	zombie.health = 1e6
+	zombie.target = guest.body
+	zombie.alert()
+	var seen := func() -> Zombie: return link._zombies.values()[0] if link._zombies.size() == 1 else null
+	check(await wait_until(func() -> bool: return seen.call() != null and seen.call().act == Zombie.Act.WALK, 600), "a zombie comes")
+	var shown: Zombie = seen.call()
+	check(not shown.remote.alone and not guest.body.spared, "with a good connection the server moves it")
+
+	line.stalls = true
+	guest.body.take_damage(50.0)
+	check(await wait_until(func() -> bool: return shown.remote.alone), "when the server falls silent the phone moves it")
+	var from := shown.global_position
+	await frames(30)
+	check(shown.global_position.distance_to(from) > 0.3 and shown.global_position.distance_to(player.global_position) < from.distance_to(player.global_position), "it comes on by itself")
+	check(await wait_until(func() -> bool: return guest.body.spared, 1500), "the server notices that the phone hears nothing")
+	guest.body.take_damage(50.0)
+	check(guest.me.condition.body.total() == guest.me.condition.body.most_in_all(), "and then nothing hurts the player, nor did what the phone has not heard of")
+	var ammo := player.ammo
+	var before := zombie.health
+	player.fired.emit(player.gun, shown.global_position + Vector3.UP * 1.2, shown, false)
+	line.stalls = false
+	check(await wait_until(func() -> bool: return not link.is_on_its_own() and not shown.remote.alone), "the server is heard again")
+	check(await wait_until(func() -> bool: return zombie.health < before) and ammo == player.ammo, "what was hit meanwhile counts")
+	check(await wait_until(func() -> bool: return shown.global_position.distance_to(zombie.global_position) < 0.8), "the zombie goes to where the server has it")
+	check(server.guests == [guest] and guest.put_back == 0 and not link.holding, "and nobody was put back")
+	check(await wait_until(func() -> bool: return not guest.body.spared, 1500), "then the player can be hurt again")
+	guest.catching_up = 1e6
+	guest.me.mercy = 0.0
+	await frames(2)
+	check(not guest.body.spared, "nobody gets out of being hurt for long")
+	guest.catching_up = 0.0
+
+	zombie.global_position = guest.body.global_position + way
+	line.stalls = true
+	check(await wait_until(func() -> bool: return link.unsteady and game.hud.connection.visible), "a longer silence is shown")
+	check(not paused, "while the game goes on")
+	check(await wait_until(func() -> bool: return link.holding, 600) and paused and not game.hud.connection.visible and game.hud.message.text == game.WAITING, "until it stands still")
+	line.stalls = false
+	check(await wait_until(func() -> bool: return not link.holding and not paused, 600) and not game.hud.message.visible, "and goes on when the server is back")
+
+	# Whatever got lost, they find out.
+	check(await wait_until(func() -> bool: return seen.call() != null, 1500), "the zombie is there")
+	var id: int = seen.call().remote.id
+	link._zombies[id].free()
+	link._zombies.erase(id)
+	check(await wait_until(func() -> bool: return seen.call() != null, 3000) and seen.call().remote.id == id, "a zombie the phone does not know is introduced again")
+	server.combat._zombies.erase(id)
+	guest.zombies.erase(id)
+	check(await wait_until(func() -> bool: return link._zombies.is_empty(), 3000), "and one the server does not speak of goes")
+	guest = server.guests[0]
+	guest.put_back += 1
+	check(await wait_until(func() -> bool: return server.guests.size() == 1 and server.guests[0] != guest and server.guests[0].body != null, 6000), "a phone whose moves are ignored for good comes in anew")
+	game.free()
+	line.free()
 	server.get_parent().free()
 
 
@@ -9434,10 +9549,7 @@ func test_getting_together() -> void:
 			return not heard.is_empty())
 		var pose := Wire.Pose.new()
 		pose.at = at if at.is_finite() else Wire.place(heard.at)
-		var out := Wire.start(Wire.FromPhone.MOVED)
-		out.put_u8(0)
-		Wire.put_pose(out, pose)
-		phone.send(out.data_array)
+		phone.send(Wire.moved(0, Time.get_ticks_msec(), Time.get_ticks_msec(), pose))
 		return phone
 	friend = await enter.call(Vector3.INF)
 	var gap := Wire.place(heard.at).distance_to(player.global_position)
@@ -9489,10 +9601,7 @@ func test_dying_together() -> void:
 		var pose := Wire.Pose.new()
 		pose.at = spot
 		pose.flags = flags
-		var out := Wire.start(Wire.FromPhone.MOVED)
-		out.put_u8(0)
-		Wire.put_pose(out, pose)
-		phones[0].send(out.data_array)
+		phones[0].send(Wire.moved(0, Time.get_ticks_msec(), Time.get_ticks_msec(), pose))
 	check(await wait_until(func() -> bool: say.call(); friend.poll(); return link.others.size() == 1), "a friend is there")
 	var other: OtherPlayer = link.others.values()[0]
 
