@@ -106,6 +106,21 @@ func _parts(at: Vector2i) -> Dictionary:
 	return {} if got.values().has(null) else got
 
 
+## What the full map needs of a tile: { "ok", "bytes", "overture" }. Much less than
+## request() gets, and it does not make the backend look up the rest or fix it for the game.
+func outlines(at: Vector2i) -> Dictionary:
+	if _game_url.is_empty():
+		return await _tile_bytes(at)
+	var name_of := "%d/%d/%d" % [WorldMap.ZOOM, at.x, at.y]
+	var got := await _fetch("%s/api/tiles/%s.pbf" % [Backend.url(), name_of], PARTS_TIMEOUT)
+	if got.ok:
+		# Has the buildings that OpenStreetMap lacks.
+		var reply := await _fetch("%s/api/overture/%s.json" % [Backend.url(), name_of], PARTS_TIMEOUT)
+		if reply.ok:
+			got.overture = await read_json(reply.bytes.get_string_from_utf8(), FrameBudget.new(get_tree()))
+	return got
+
+
 func _fetch_part(part: String, named: String, into: Dictionary) -> void:
 	# The browser keeps these by itself, as what is at one address never changes.
 	var reply := await _fetch(Backend.url() + "/api/map/" + named)

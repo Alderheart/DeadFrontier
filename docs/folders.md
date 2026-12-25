@@ -41,7 +41,7 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 | `library/` | The list of every decoration and world object, in groups, with what can vary about each |
 | `library/models/` | Finished models that no script makes, a folder for each group. Its `README.md` says how to add one |
 | `interactions/` | What is done by hand on a panel over the game, such as picking a lock: the panel, each kind, and their pictures |
-| `ui/` | Everything drawn on the screen: HUD, hotbar, inventory, touch controls, minimap, settings, admin menu and their pictures |
+| `ui/` | Everything drawn on the screen: HUD, hotbar, inventory, touch controls, minimap, full map, settings, admin menu and their pictures |
 | `tests/` | Tests and their saved map data. Not in the published game |
 | `tools/` | Scripts that need Godot: making models and textures, testing, building |
 

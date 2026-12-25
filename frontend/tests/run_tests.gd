@@ -24,7 +24,7 @@ func _run() -> void:
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_reload", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_church_parts", "test_building_page",
-			"test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
+			"test_full_map", "test_full_map_far_away", "test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_church_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs", "test_power_lines"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
@@ -6748,10 +6748,9 @@ func test_tap_to_shoot() -> void:
 	check(player.ammo == ammo - 1 and player.velocity.z < -1.0, "a second finger can shoot on the left half too")
 	await frames(20)
 	ammo = player.ammo
-	touch(1, game.hud.get_node("Minimap").get_global_rect().get_center(), true)
-	touch(1, Vector2.ZERO, false)
-	await frames(3)
-	check(player.ammo == ammo - 1, "taps go through the minimap, which covers ground close to the player")
+	await tap_at(game.hud.get_node("Minimap").get_global_rect().get_center(), 1)
+	check(player.ammo == ammo and game.full_map.is_open(), "a tap on the minimap opens the full map instead")
+	game.full_map.close()
 	await frames(20)
 	player.ammo = player.gun.magazine_size # or the reload button would reload
 	ammo = player.ammo
@@ -8262,6 +8261,130 @@ func test_minimap_doors() -> void:
 						missed += 1
 	check(doors > 10 and missed == 0, "every door on a real street is marked where it is (%d doors, %d missed)" % [doors, missed])
 	game.free()
+
+
+## Opening the full map in every way there is, and moving about on it.
+func test_full_map() -> void:
+	FirstPerson.wanted = true
+	var game := await new_game(7, await fixture_world())
+	var map: FullMap = game.full_map
+	var player: Player = game.player
+	keep_one_zombie(game).set_physics_process(false)
+	var here := Vector2(player.global_position.x, player.global_position.z)
+	var press := func(key: Key) -> void:
+		press_key(key, true)
+		press_key(key, false)
+		await frames(2)
+	await press.call(KEY_M)
+	check(map.is_open() and paused and not game.settings.open_button.visible, "M opens the full map, and the game waits")
+	check(map.middle.distance_to(here) < 0.1, "with the player in the middle")
+	await press.call(KEY_M)
+	check(not map.is_open() and not paused and game.settings.open_button.visible, "M closes it")
+	await press.call(KEY_M)
+	await press.call(KEY_ESCAPE)
+	check(not map.is_open() and not game.settings.is_open(), "Escape closes it, and opens no menu")
+
+	var minimap: Control = game.hud.get_node("Minimap")
+	var spot := minimap.get_global_rect().get_center()
+	await tap_at(spot)
+	check(map.is_open(), "a tap on the minimap opens it")
+	await tap_at(map._close_button.get_global_rect().get_center())
+	check(not map.is_open(), "and one on Close closes it")
+	touch(0, Vector2(100, 400), true)
+	await process_frame
+	await tap_at(spot, 1)
+	check(map.is_open(), "a tap opens it with a thumb on the stick too")
+	touch(0, Vector2(100, 400), false)
+	await process_frame
+
+	var from := map.middle
+	touch(0, Vector2(500, 300), true)
+	drag(0, Vector2(400, 260))
+	await process_frame
+	var moved := map.middle - from
+	check(moved.distance_to(Vector2(100, 40) / FullMap.PIXEL * map.meters) < 0.5, "a finger drags the map along (%s)" % moved)
+	touch(1, Vector2(600, 260), true)
+	await process_frame
+	var under := map.middle + (Vector2(400, 260) - map.size / 2.0) / FullMap.PIXEL * map.meters
+	var meters := map.meters
+	drag(1, Vector2(700, 260))
+	await process_frame
+	check(is_equal_approx(map.meters, meters * 200.0 / 300.0), "two fingers zoom")
+	check(map.on_screen(under).distance_to(Vector2(400, 260)) < 1.0, "and what is under them stays there")
+	touch(0, Vector2.ZERO, false)
+	touch(1, Vector2.ZERO, false)
+	await wait_until(func() -> bool: return not map._drawing and map._sheets.values().all(func(sheet: Variant) -> bool: return sheet.cells.is_empty()))
+	var sheet: Variant = map._sheets.values()[0]
+	check(not sheet.layers[1].is_empty() and not sheet.layers[2].is_empty(), "it shows streets and buildings")
+	map.middle = here + Vector2(5000, 0)
+	await process_frame
+	await process_frame
+	check(map._find_button.visible, "far from the player there is a button to come back")
+	await tap(map._find_button)
+	check(map.middle.distance_to(here) < 1.0, "which does")
+	map.close()
+
+	# With the mouse. The game has to have let go of it, as it does for a menu.
+	TouchControls.last_touch_msec = -1000
+	game.settings.open_menu()
+	await frames(2)
+	for down: bool in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.position = root.get_final_transform() * spot
+		click.pressed = down
+		Input.parse_input_event(click)
+		await process_frame
+	check(map.is_open() and not game.settings.is_open(), "a click on the minimap opens it from the menu")
+	game.hud.inventory.open()
+	check(not game.hud.inventory.is_open(), "the inventory stays closed behind it")
+	player.was_hit.emit(Vector3.ZERO)
+	check(not map.is_open(), "being hit closes it, for games that go on around it")
+	game.interactions.open(CarKey.new(), null, false)
+	map.open()
+	check(not map.is_open(), "it does not open over an interaction")
+	game.free()
+	paused = false
+	FirstPerson.wanted = false
+
+
+## The full map downloads what the game has not read, and leaves the game's own world alone.
+func test_full_map_far_away() -> void:
+	var game := await new_game()
+	var map: FullMap = game.full_map
+	var world := WorldMap.new(40.7945, -80.1365)
+	game.town.world = world
+	var loader := OutlinesAtOnce.new()
+	map.add_child(loader)
+	map._loader = loader
+	map._prepared = true
+	loader.lost = true
+	map.open()
+	map.middle = Vector2.ZERO
+	await frames(5)
+	check(map._words.text.begins_with("Couldn't"), "it says when a part does not come")
+	loader.lost = false
+	map._failed.clear()
+	var at := Vector2i(4544, 6155)
+	var done := func() -> bool: return map._sheets.has(at) and map._sheets[at].cells.is_empty() and not map._drawing
+	await wait_until(done)
+	check(done.call() and world.buildings.is_empty(), "a tile the game has not read is drawn from a world of its own")
+	check(map._sheets[at].source == null, "which is let go of afterwards")
+	var full := await fixture_world()
+	var light := WorldMap.new(40.7945, -80.1365)
+	light.only_outlines = true
+	await light.add_tile(at, await VectorTile.decode(FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf"), PackedStringArray(WorldMap.LAYERS)))
+	check(light.bounds == full.bounds and not light._chunk_roads.is_empty(), "with the same buildings")
+	game.free()
+	paused = false
+
+
+class OutlinesAtOnce extends MapLoader:
+	var lost := false
+
+	func outlines(_at: Vector2i) -> Dictionary:
+		await get_tree().process_frame
+		return { "ok": not lost, "bytes": PackedByteArray() if lost else FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf") }
 
 
 ## The middle of each door drawn on a chunk's part of the minimap.

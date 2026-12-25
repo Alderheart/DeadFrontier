@@ -10,6 +10,14 @@ The brick church on Love Street is one outline in the map, but in truth two chur
 
 Churches also get gables on ends that face north. The rule against those is from when the camera looked down from the south.
 
+## 2026-12-25: The full map draws far places from a light copy of the map
+
+The game only has the map tiles around the player, and Mark wants to drag the full map anywhere. Reading far tiles the usual way would fill a phone's memory with sidewalks, trees and gardens nobody walks to, and make the backend look all of that up and fix it for the game. A picture of the map from elsewhere would not match the game's look or its buildings.
+
+- **`WorldMap.only_outlines` reads the same tile with the same code, but only ground, streets, paths and buildings.** What is kept is a few flat meshes for each tile.
+- **It is redrawn only when something changes,** at the size of its own pixels, because the shader is too slow for a phone's whole screen in every frame.
+- **Sharing with the admin site's map was no option,** as that one is a web page.
+
 ## 2026-12-24: Power poles are made up along streets
 
 Mark asked for electricity poles with cables between them. The map has hardly any poles, so they are made up from the streets, like sidewalks, and the real ones of a place can be put by hand.

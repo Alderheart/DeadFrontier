@@ -109,6 +109,9 @@ var lon := 0.0
 var credit := CREDIT
 ## True when no more tiles will come, so missing ones count as empty.
 var fixed := false
+## True for one that add_tile() gives only what a map on paper would show: ground, streets,
+## paths and buildings. That takes far less time and memory, but no chunk can be built from it.
+var only_outlines := false
 ## Furniture is laid out from this, so it is different every run. See begin_run().
 var run_seed := 0
 ## Nobody leaves this area. Unlimited on a real map.
@@ -502,6 +505,17 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 			_chunk_mapped_trees.get_or_add(chunk_of(spot), []).append({ "at": spot, "place": [float(entrance[0]), float(entrance[1])] })
 		else:
 			_add_clue(spot, true)
+	if only_outlines:
+		if overture.get("available", false):
+			await _add_overture(at, overture, tile_rect, names, budget)
+		for line in paved:
+			for piece in Geometry2D.intersect_polyline_with_polygon(line, tile_polygon):
+				if piece.size() >= 2:
+					_add_road(piece, SidewalkMaker.WIDTH, true)
+			if budget:
+				await budget.check()
+		_finish_tile(at)
+		return
 	var mapped: StreetObjects = null
 	if overture.get("available", false):
 		await _add_overture(at, overture, tile_rect, names, budget)
