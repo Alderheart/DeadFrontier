@@ -9,6 +9,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - It is played in a browser and is made for phones first. Computers get WASD and the mouse. The game works out which one it is on.
 - Landscape only.
 - Use free sounds that allow commercial use and editing. Keep the source and terms with the game.
+- Keep footsteps quiet. Leave gaps between gusts of wind and let the surroundings change how much wind is heard.
 - It will be multiplayer: small groups first, one big world later. It is moved to the backend one whole system at a time; [multiplayer.md](multiplayer.md) says how far it is.
 - Players in a group cannot hurt each other. Shots pass through friends.
 - When one of a group dies, they watch the others until everyone is dead. Then the run is over.
