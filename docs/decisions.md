@@ -13,6 +13,12 @@ Mark asked for electricity poles with cables between them. The map has hardly an
 - **Cables are flat strips that turn to the camera,** one mesh for each chunk. Round ones cost several times as many triangles. Real thickness breaks up into dots a few poles away, so far cables stay about a pixel wide and get fainter.
 - **None run to houses.** They would have to find a way past trees and roofs for each house. Nobody has asked for them.
 
+## 2026-12-24: The admin site's map is drawn from the game's own tiles
+
+Mark wanted a map on the admin site with the areas designed by hand in red. A map library such as MapLibre would draw a finer one, but it is a large package in a backend that has none. The page reads the vector tiles the backend already keeps instead, so the outlines are the ones the game builds from.
+
+- **Red is worked out, not ticked off.** A building counts once anything about it was set in `buildings.json` or in the game's admin menu, so the map cannot fall out of date. It does not say whether a place is finished.
+
 ## 2026-12-24: Color, floors and no garage are details too
 
 Matching the church's block needed three things the map does not know: what color walls are, how many floors a house has, and that it has no garage. The game made these up, and a yellow house with a garage stood beside the church where a green one stands.
