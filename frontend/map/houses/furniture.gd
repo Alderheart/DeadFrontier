@@ -914,6 +914,7 @@ const BEHIND_COUNTER := 0.8
 ## Racks in a shop stand back to back, with this much to walk in between the rows.
 const RACK := Vector2(1.2, 0.42)
 const AISLE := 1.35
+const WIDEST_AISLE := 3.6
 
 
 ## A counter with a register, off to one side of the front door. People come in facing it
@@ -953,12 +954,18 @@ func _place_aisles(_type: String) -> Array:
 	if blocks > 1:
 		each = floori((reach.y - RACK.y - AISLE - LANE * 1.6 - AISLE * (blocks - 1)) / RACK.x)
 	var long := mini(floori(float(each) / blocks), FurnitureRules.AISLE_LONGEST)
+	# A shop too big to fill has fewer rows, further apart, and those nearest the door first.
+	var apart := deep + AISLE
+	var most := maxi(floori(FurnitureRules.AISLE_RACKS / (long * 2.0)), 1)
+	if rows > most:
+		apart = minf(rows * apart / most, WIDEST_AISLE + deep)
+		rows = most
 	var tint: Color = _tints.metal
 	var pieces := []
 	var racks := 0
-	for row in rows:
-		var across := (row - (rows - 1) / 2.0) * (deep + AISLE)
-		for block in blocks:
+	for block in blocks:
+		for row in rows:
+			var across := (row - (rows - 1) / 2.0) * apart
 			for count in range(long, 0, -1):
 				if racks + count * 2 > FurnitureRules.AISLE_RACKS:
 					continue
