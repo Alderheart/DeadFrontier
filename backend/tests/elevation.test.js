@@ -5,6 +5,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const zlib = require('node:zlib');
 const { Elevation, GRID, read, pack, unpack, heightIn } = require('../elevation');
 const { Store } = require('../store');
 const { Games } = require('../games');
@@ -133,4 +134,32 @@ test('a game remembers how high its starting place is', (t) => {
   store.putElevation(1, 2, tile);
   assert.deepEqual(store.elevation(1, 2), tile);
   assert.equal(store.elevation(1, 3), null);
+});
+
+test('heights that came too late for a game are there for the next one at the place', async (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'elevation-'));
+  const store = new Store(path.join(folder, 'test.sqlite'));
+  t.after(() => {
+    store.db.close();
+    fs.rmSync(folder, { recursive: true });
+  });
+  const games = new Games(store, {
+    tile: async () => zlib.gzipSync(Buffer.from('a tile')),
+    extras: { elevation: async (x, y) => store.elevation(x, y) || { available: false } },
+  }, { extraWait: 50, hasChanged: (game) => store.elevationGainedIn(game.id) });
+  const place = { lat: 36.1447, lon: -82.4168 };
+  const first = games.create(place, null);
+  assert.equal((await games.parts(first.id, 4441, 6425)).elevation, null);
+  // Nothing has come since, so the next game keeps the map, and the phone what it read.
+  const second = games.create({ ...place, after: first.id }, null);
+  assert.equal(second.same_map, true);
+  // Somewhere the service has nothing for stays as it is too.
+  store.putElevation(4441, 6425, { available: false });
+  assert.equal(games.create({ ...place, after: second.id }, null).same_map, true);
+  store.putElevation(4441, 6425, pack(new Array(COUNT).fill(510)));
+  const third = games.create({ ...place, after: second.id }, 510);
+  assert.equal(third.same_map, false);
+  assert.notEqual((await games.parts(third.id, 4441, 6425)).elevation, null);
+  // With its heights in, the map is kept again.
+  assert.equal(games.create({ ...place, after: third.id }, 510).same_map, true);
 });

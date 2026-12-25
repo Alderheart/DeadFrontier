@@ -18,7 +18,10 @@ const SERVICE = 'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElev
 // 128 steps across a tile: about 15 m at 40 degrees north, and 3DEP's own grid is 10 m
 // in most places. Finer would be four times the data for bumps nobody walks over.
 const GRID = 129;
-const TIMEOUT_MS = 15000;
+// The service can take a quarter of a minute over a tile it has not been asked for
+// lately. Nobody waits that long for it: a game goes without the heights that are not
+// there in time (see Games and at()), and a later one finds them kept.
+const TIMEOUT_MS = 60000;
 // After a failure, wait this long before asking again.
 const RETRY_MS = 60 * 1000;
 // Tiles outside this box are not asked for. It holds Alaska, Hawaii and Puerto Rico;
