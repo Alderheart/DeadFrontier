@@ -7,7 +7,6 @@ extends RefCounted
 ## is (the slot of the gear, column, row), and stands for the top left of a thing.
 
 ## The slots: first the hotbar's, weapons and then hands, and then one for each kind of gear.
-const DRESSING_HP := 20
 const WEAPON_SLOTS := 2
 const HOTBAR_SLOTS := WEAPON_SLOTS + 2
 const GEAR: Array[String] = ["backpack", "vest", "jacket", "shirt", "pants"]
@@ -148,11 +147,25 @@ func add(item: Item) -> Vector3i:
 func treat(body: BodyHealth, part: String, place: Vector3i) -> bool:
 	if part not in BodyHealth.PARTS or body.total() <= 0 or body.left[part] >= body.most[part]:
 		return false
-	var item := at(place)
-	if not item or item.id != "dressing":
+	var item := at(place) as Consumable
+	if not item or item.restores != "health" or item.amount <= 0.0:
 		return false
 	_take(place)
-	body.left[part] = minf(body.most[part], body.left[part] + DRESSING_HP)
+	body.left[part] = minf(body.most[part], body.left[part] + item.amount)
+	return true
+
+
+## Food and drink are only spent if the matching vital has room to recover.
+func consume(condition: Condition, target: String, place: Vector3i) -> bool:
+	var item := at(place) as Consumable
+	if not item or target not in ["thirst", "hunger"] or not item.targets(target) or item.amount <= 0.0 or not condition.is_alive():
+		return false
+	var current: float = condition.get(target)
+	var maximum: float = condition.get("max_" + target)
+	if current >= maximum:
+		return false
+	_take(place)
+	condition.set(target, minf(maximum, current + item.amount))
 	return true
 
 

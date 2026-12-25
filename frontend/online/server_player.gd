@@ -15,6 +15,7 @@ const EARLY := 0.3
 const ENERGY_AHEAD := 10.0
 
 signal hurt
+signal condition_changed
 ## Everything they carry has to be sent.
 signal refused
 
@@ -84,6 +85,12 @@ func act(told: Dictionary) -> void:
 				refuse()
 			# Send authoritative health even if the prediction was refused.
 			hurt.emit()
+		"consume":
+			if told.get("target") is String and belongings.consume(condition, told.target, _place(told.get("from"))):
+				_look_in_hand()
+			else:
+				refuse()
+			condition_changed.emit()
 		"turn":
 			if not belongings.turn(_place(told.get("from"))):
 				refuse()
