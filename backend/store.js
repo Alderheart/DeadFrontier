@@ -50,7 +50,7 @@ class Store {
       CREATE TABLE IF NOT EXISTS entrances (
         x INTEGER, y INTEGER, result TEXT, fetched_at INTEGER,
         PRIMARY KEY (x, y)) WITHOUT ROWID;
-      CREATE TABLE IF NOT EXISTS canopy (
+      CREATE TABLE IF NOT EXISTS tree_cover (
         x INTEGER, y INTEGER, result TEXT, fetched_at INTEGER,
         PRIMARY KEY (x, y)) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS players (
@@ -104,8 +104,8 @@ class Store {
       putGeocode: this.db.prepare('INSERT OR REPLACE INTO geocode VALUES (?, ?, ?)'),
       entrances: this.db.prepare('SELECT result, fetched_at FROM entrances WHERE x = ? AND y = ?'),
       putEntrances: this.db.prepare('INSERT OR REPLACE INTO entrances VALUES (?, ?, ?, ?)'),
-      canopy: this.db.prepare('SELECT result FROM canopy WHERE x = ? AND y = ?'),
-      putCanopy: this.db.prepare('INSERT OR REPLACE INTO canopy VALUES (?, ?, ?, ?)'),
+      canopy: this.db.prepare('SELECT result FROM tree_cover WHERE x = ? AND y = ?'),
+      putCanopy: this.db.prepare('INSERT OR REPLACE INTO tree_cover VALUES (?, ?, ?, ?)'),
       player: this.db.prepare('SELECT vitals FROM players WHERE id = ?'),
       putPlayer: this.db.prepare('INSERT OR REPLACE INTO players VALUES (?, ?, ?)'),
       forgetPlayers: this.db.prepare('DELETE FROM players WHERE saved_at < ?'),
