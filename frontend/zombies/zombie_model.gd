@@ -4,24 +4,24 @@ extends Node3D
 ## while it is off screen, so a full map of zombies costs a phone little.
 
 const WARDROBE := preload("res://zombies/wardrobe.gdshader")
-const HEADWEAR: MeshLibrary = preload("res://zombies/headwear.res")
+const HAIRSTYLES: MeshLibrary = preload("res://zombies/hairstyles.res")
 const STYLES := {
-	Zombie.Kind.MALE: ["cap", "crop", "wisps", "beanie", "crest"],
-	Zombie.Kind.FEMALE: ["loose", "cap", "ponytail", "bun", "beanie"],
-	Zombie.Kind.FAT_MALE: ["wisps", "beanie", "crop", "cap", "crest"],
-	Zombie.Kind.FAT_FEMALE: ["bun", "loose", "beanie", "crop", "cap"],
-	Zombie.Kind.MUSCULAR_MALE: ["crest", "wisps", "cap", "crop", "beanie"],
-	Zombie.Kind.MUSCULAR_FEMALE: ["ponytail", "beanie", "loose", "cap", "bun"],
-	Zombie.Kind.CRAWLER: ["wisps", "crest", "beanie", "cap", "crop"],
+	Zombie.Kind.MALE: ["part", "crop", "wisps", "short", "ponytail"],
+	Zombie.Kind.FEMALE: ["loose", "bob", "ponytail", "bun", "crop"],
+	Zombie.Kind.FAT_MALE: ["wisps", "short", "crop", "part", "loose"],
+	Zombie.Kind.FAT_FEMALE: ["bun", "loose", "part", "crop", "bob"],
+	Zombie.Kind.MUSCULAR_MALE: ["short", "wisps", "part", "crop", "ponytail"],
+	Zombie.Kind.MUSCULAR_FEMALE: ["ponytail", "crop", "loose", "bob", "bun"],
+	Zombie.Kind.CRAWLER: ["crop", "part", "short", "loose", "wisps"],
 }
 ## From low to high, four base-five digits select top, bottoms, shoes and hair.
 const CHOICES := 5
 const CLOTHES := CHOICES * CHOICES * CHOICES
 const OUTFITS := CLOTHES * CHOICES
-## The fifth digit selects a hair colour. Hats keep their own fabric colours.
+## The fifth digit selects a hair colour.
 const HAIR := {
-	"Black": Color("382e27"), "Brown": Color("785438"), "Auburn": Color("a35131"),
-	"Sandy": Color("c6a476"), "Grey": Color("c2bdb0"),
+	"Black": Color("2b2825"), "Brown": Color("624c3c"), "Blond": Color("bca680"),
+	"Grey": Color("88867f"), "White": Color("d9d5c9"),
 }
 const DAMAGE: MeshLibrary = preload("res://zombies/injuries.res")
 const UNDAMAGED_LOOKS := OUTFITS * CHOICES
@@ -29,7 +29,6 @@ const UNDAMAGED_LOOKS := OUTFITS * CHOICES
 enum Injury { TORN, FLANK, THIGH, LOWER_RIGHT, LEFT, RIGHT }
 const INJURIES := Injury.RIGHT + 1
 const LOOKS := UNDAMAGED_LOOKS * INJURIES
-const HATS := ["cap", "beanie"]
 const BODIES := {
 	Zombie.Kind.MALE: preload("res://zombies/zombie.glb"),
 	Zombie.Kind.FEMALE: preload("res://zombies/zombie_female.glb"),
@@ -163,20 +162,19 @@ func _put_on(kind: Zombie.Kind, outfit: int) -> void:
 	@warning_ignore("integer_division")
 	var style: String = STYLES[kind][outfit / CLOTHES % CHOICES]
 	var attachment := BoneAttachment3D.new()
-	attachment.name = "Headwear"
+	attachment.name = "Hair"
 	attachment.bone_name = "head"
 	_skeleton.add_child(attachment)
 	var piece := MeshInstance3D.new()
 	piece.name = "Style"
-	piece.mesh = HEADWEAR.get_item_mesh(HEADWEAR.find_item_by_name(style))
-	if style not in HATS:
-		@warning_ignore("integer_division")
-		var colour := outfit / OUTFITS % CHOICES
-		if not _hair_materials.has(colour):
-			var tint := piece.mesh.surface_get_material(0).duplicate() as StandardMaterial3D
-			tint.albedo_color = HAIR.values()[colour]
-			_hair_materials[colour] = tint
-		piece.material_override = _hair_materials[colour]
+	piece.mesh = HAIRSTYLES.get_item_mesh(HAIRSTYLES.find_item_by_name(style))
+	@warning_ignore("integer_division")
+	var colour := outfit / OUTFITS % CHOICES
+	if not _hair_materials.has(colour):
+		var tint := piece.mesh.surface_get_material(0).duplicate() as StandardMaterial3D
+		tint.albedo_color = HAIR.values()[colour]
+		_hair_materials[colour] = tint
+	piece.material_override = _hair_materials[colour]
 	attachment.add_child(piece)
 
 

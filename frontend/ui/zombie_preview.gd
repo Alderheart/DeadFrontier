@@ -1,6 +1,5 @@
 extends VBoxContainer
 ## A local fitting room for the admin sidebar. It never spawns an enemy.
-const BODY := "Model/Skeleton3D/Headwear/Style"
 
 var _kind := Zombie.Kind.MALE
 var _look := 0
@@ -105,6 +104,4 @@ func _refresh() -> void:
 	_damage.text = "Damage · " + names[_injury]
 	_model.walk(1.0)
 	_type.text = "Next type · " + Zombie.TYPES[_kind].name
-	var piece: MeshInstance3D = _model.get_node(BODY)
-	_hair.disabled = piece.material_override == null
-	_hair.text = "Hat" if _hair.disabled else "Hair · " + ZombieModel.HAIR.keys()[_colour]
+	_hair.text = "Hair · " + ZombieModel.HAIR.keys()[_colour]

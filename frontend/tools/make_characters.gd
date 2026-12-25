@@ -110,7 +110,7 @@ func _init() -> void:
 		_ids[bone] = _ids.size()
 	if "--zombies-only" not in OS.get_cmdline_user_args():
 		_player()
-	_headwear()
+	_hairstyles()
 	_zombie_male()
 	_zombie_female()
 	_zombie_crawler()
@@ -661,22 +661,22 @@ func _zombie_head(s: Sculptor, paint: Callable, drop: float) -> void:
 	s.spike(PackedVector3Array([Vector3(-0.020, 1.605, -0.100), Vector3(0.020, 1.605, -0.100), Vector3(0, 1.673, -0.100)]), Vector3(0, 1.617, -0.140), head, paint)
 
 
-## Every build has the same skull. Bake the head pieces once in head-bone
+## Every build has the same skull. Bake the hairstyles once in head-bone
 ## coordinates so the game can attach one without changing the body mesh.
-func _headwear() -> void:
+func _hairstyles() -> void:
 	var s := Sculptor.new()
 	s.pixels_per_meter = Held.PIXELS
 	s.atlas_width = 512
 	s.any_height = true
 	var paint := Paint.new(Paint.Outfit.FLANNEL)
 	var styles := {
-		"cap": _work_cap,
+		"part": _side_part.bind(paint.hair),
 		"loose": _loose.bind(paint.hair),
 		"wisps": _wisps.bind(paint.hair),
 		"bun": _bun.bind(paint.hair),
-		"crest": _crest.bind(paint.hair),
+		"short": _short.bind(paint.hair),
 		"ponytail": _ponytail.bind(paint.hair),
-		"beanie": _beanie,
+		"bob": _bob.bind(paint.hair),
 		"crop": _crop.bind(paint.hair),
 	}
 	var starts: Array[int] = []
@@ -684,7 +684,7 @@ func _headwear() -> void:
 		starts.append(s.mark())
 		style.call(s)
 		s.transform_from(starts[-1], Transform3D(Basis(), -_rest("head")))
-	var made := s.finish_apart(hash("headwear"), starts)
+	var made := s.finish_apart(hash("hairstyles"), starts)
 	var texture := PortableCompressedTexture2D.new()
 	texture.keep_compressed_buffer = true
 	texture.create_from_image(made.image, PortableCompressedTexture2D.COMPRESSION_MODE_LOSSLESS)
@@ -698,23 +698,9 @@ func _headwear() -> void:
 		library.create_item(i)
 		library.set_item_name(i, styles.keys()[i])
 		library.set_item_mesh(i, made.meshes[i])
-	var error := ResourceSaver.save(library, "res://zombies/headwear.res", ResourceSaver.FLAG_COMPRESS)
+	var error := ResourceSaver.save(library, "res://zombies/hairstyles.res", ResourceSaver.FLAG_COMPRESS)
 	if error != OK:
 		push_error(error_string(error))
-
-
-func _beanie(s: Sculptor) -> void:
-	var head := _on("head")
-	var wool := func(p: Vector3, n: Vector3, noise: float) -> Color:
-		var rib := cos(atan2(p.z, p.x) * 48.0) * 0.1
-		var light := 0.43 if p.y < 1.741 else 0.69
-		return _shade(["331f1c", "572a22", "773729", "954833", "aa5a43"], light + rib + n.y * 0.2, noise, 0.12)
-	s.loft([
-		[Sculptor.octagon(1.683, 0.118, 0.125, 0.135), head],
-		[Sculptor.octagon(1.739, 0.121, 0.128, 0.138), head],
-		[Sculptor.octagon(1.744, 0.111, 0.116, 0.126), head],
-		[Sculptor.octagon(1.808, 0.094, 0.083, 0.105), head],
-		[Sculptor.octagon(1.847, 0.041, 0.028, 0.051, -0.016), head]], wool)
 
 
 func _crop(s: Sculptor, hair: Callable) -> void:
@@ -754,15 +740,17 @@ func _loose(s: Sculptor, hair: Callable) -> void:
 
 
 func _wisps(s: Sculptor, hair: Callable) -> void:
-	# A receding hairline with clumps above the ears.
+	var head := _on("head")
+	s.loft([
+		[Sculptor.octagon(1.59, 0.082, -0.038, 0.105), head],
+		[Sculptor.octagon(1.678, 0.106, -0.009, 0.123), head],
+		[Sculptor.octagon(1.73, 0.099, -0.026, 0.115), head],
+		[Sculptor.octagon(1.757, 0.077, -0.064, 0.103), head]], hair)
 	for side: float in SIDES.values():
-		_lock(s, [Vector3(side * 0.088, 1.723, -0.010), 0.048, Vector3(side * 0.118, 1.583, -0.051)], hair)
-		_lock(s, [Vector3(side * 0.077, 1.746, 0.036), 0.050, Vector3(side * 0.142, 1.613, 0.072)], hair)
-	for lock: Array in [
-			[Vector3(-0.070, 1.72, 0.070), 0.022, Vector3(-0.125, 1.55, 0.130)],
-			[Vector3(0.020, 1.74, 0.095), 0.022, Vector3(0.030, 1.53, 0.170)],
-			[Vector3(0.085, 1.68, 0.060), 0.020, Vector3(0.140, 1.54, 0.100)]]:
-		_lock(s, lock, hair)
+		s.loft([
+			[Sculptor.octagon(1.613, 0.009, 0.041, 0.047, side * 0.094), head],
+			[Sculptor.octagon(1.685, 0.013, 0.059, 0.061, side * 0.098), head],
+			[Sculptor.octagon(1.736, 0.012, 0.023, 0.064, side * 0.086), head]], hair)
 
 
 func _bun(s: Sculptor, hair: Callable) -> void:
@@ -776,8 +764,8 @@ func _bun(s: Sculptor, hair: Callable) -> void:
 	s.loft([
 		[_shifted(Sculptor.octagon(1.735, 0.040, 0.035, 0.035), 0.125), head],
 		[_shifted(Sculptor.octagon(1.775, 0.064, 0.058, 0.058), 0.120), head],
-		[_shifted(Sculptor.octagon(1.840, 0.058, 0.052, 0.052), 0.105), head],
-		[_shifted(Sculptor.octagon(1.870, 0.028, 0.026, 0.026), 0.095), head]], hair)
+		[_shifted(Sculptor.octagon(1.816, 0.058, 0.052, 0.052), 0.127), head],
+		[_shifted(Sculptor.octagon(1.841, 0.028, 0.026, 0.026), 0.119), head]], hair)
 	for lock: Array in [
 			[Vector3(-0.095, 1.66, -0.01), 0.032, Vector3(-0.140, 1.46, -0.05)],
 			[Vector3(0.075, 1.63, 0.105), 0.036, Vector3(0.110, 1.43, 0.150)],
@@ -785,12 +773,48 @@ func _bun(s: Sculptor, hair: Callable) -> void:
 		_lock(s, lock, hair)
 
 
-func _crest(s: Sculptor, hair: Callable) -> void:
+## Close at the temples, with an uneven line above the forehead.
+func _short(s: Sculptor, hair: Callable) -> void:
 	var head := _on("head")
-	for tuft: Array in [[-0.060, 1.865, -0.085], [-0.010, 1.890, 0.000], [0.045, 1.870, 0.085], [0.090, 1.780, 0.165]]:
-		var z: float = tuft[0]
-		var y := 1.77 if z < 0.08 else 1.70
-		s.spike(PackedVector3Array([Vector3(-0.026, y, z - 0.045), Vector3(0.026, y, z - 0.045), Vector3(0.026, y, z + 0.045), Vector3(-0.026, y, z + 0.045)]), Vector3(0, tuft[1], tuft[2]), head, hair)
+	var line := _tilted(Sculptor.octagon(1.679, 0.108, 0.105, 0.126), 0.43)
+	line[0].y += 0.014
+	line[7].y += 0.021
+	line[1].y -= 0.042
+	line[6].y -= 0.034
+	s.loft([
+		[Sculptor.octagon(1.605, 0.093, -0.038, 0.118), head],
+		[line, head],
+		[Sculptor.octagon(1.754, 0.098, 0.095, 0.105), head],
+		[Sculptor.octagon(1.797, 0.058, 0.060, 0.054), head]], hair)
+
+
+func _side_part(s: Sculptor, hair: Callable) -> void:
+	_short(s, hair)
+	var head := _on("head")
+	s.loft([
+		[_tilted(Sculptor.octagon(1.704, 0.106, 0.103, 0.115), 0.21), head],
+		[Sculptor.octagon(1.769, 0.114, 0.116, 0.097, -0.006), head],
+		[Sculptor.octagon(1.812, 0.066, 0.071, 0.047, -0.028), head]], hair)
+	for lock: Array in [
+			[Vector3(0.018, 1.785, -0.089), 0.057, Vector3(-0.102, 1.683, -0.102)],
+			[Vector3(-0.049, 1.765, -0.090), 0.051, Vector3(-0.113, 1.633, -0.081)],
+			[Vector3(0.076, 1.750, -0.062), 0.033, Vector3(0.109, 1.635, -0.041)]]:
+		_lock(s, lock, hair)
+
+
+func _bob(s: Sculptor, hair: Callable) -> void:
+	_side_part(s, hair)
+	var head := _on("head")
+	s.loft([
+		[Sculptor.octagon(1.496, 0.118, -0.053, 0.145), head],
+		[Sculptor.octagon(1.597, 0.132, -0.011, 0.155), head],
+		[Sculptor.octagon(1.732, 0.114, 0.032, 0.116), head]], hair)
+	for side: float in SIDES.values():
+		s.loft([
+			[Sculptor.octagon(1.507 + side * 0.022, 0.018, 0.058, 0.085, side * 0.115), head],
+			[Sculptor.octagon(1.620, 0.026, 0.079, 0.102, side * 0.112), head],
+			[Sculptor.octagon(1.737, 0.034, 0.081, 0.079, side * 0.087), head]], hair)
+		_lock(s, [Vector3(side * 0.115, 1.604, -0.043), 0.028, Vector3(side * 0.098, 1.47, -0.087)], hair)
 
 
 func _ponytail(s: Sculptor, hair: Callable) -> void:
@@ -801,30 +825,15 @@ func _ponytail(s: Sculptor, hair: Callable) -> void:
 		[_tilted(Sculptor.octagon(1.775, 0.092, 0.088, 0.108), 0.15), head],
 		[_tilted(Sculptor.octagon(1.808, 0.046, 0.046, 0.050), 0.05), head]], hair)
 	s.loft([
-		[_shifted(Sculptor.octagon(1.775, 0.026, 0.026, 0.026), 0.105), head],
-		[_shifted(Sculptor.octagon(1.835, 0.036, 0.032, 0.036), 0.150), head],
-		[_shifted(Sculptor.octagon(1.780, 0.048, 0.030, 0.045), 0.215), head],
-		[_shifted(Sculptor.octagon(1.640, 0.042, 0.026, 0.036), 0.235), head]], hair)
+		[_shifted(Sculptor.octagon(1.699, 0.032, 0.025, 0.028), 0.102), head],
+		[_shifted(Sculptor.octagon(1.655, 0.028, 0.029, 0.029), 0.142), head],
+		[_shifted(Sculptor.octagon(1.603, 0.046, 0.042, 0.045), 0.170), head],
+		[_shifted(Sculptor.octagon(1.491, 0.036, 0.032, 0.030), 0.195), head]], hair)
 	for lock: Array in [
-			[Vector3(-0.012, 1.645, 0.235), 0.030, Vector3(-0.040, 1.40, 0.225)],
-			[Vector3(0.016, 1.645, 0.230), 0.028, Vector3(0.045, 1.47, 0.250)]]:
+			[Vector3(-0.012, 1.512, 0.193), 0.025, Vector3(-0.023, 1.365, 0.214)],
+			[Vector3(0.016, 1.506, 0.197), 0.022, Vector3(0.026, 1.39, 0.207)],
+			[Vector3(0.087, 1.734, -0.030), 0.019, Vector3(0.112, 1.56, -0.053)]]:
 		_lock(s, lock, hair)
-
-
-## A short peaked cap with a battered rim.
-func _work_cap(s: Sculptor) -> void:
-	var head := _on("head")
-	var cap := func(p: Vector3, n: Vector3, _noise: float) -> Color:
-		if p.y < 1.718:
-			return Paint.INK if n.y < 0 else Paint.CHARCOAL
-		return Paint.GOLD if p.z < -0.1 and absf(p.x) < 0.027 and p.y < 1.765 else Paint.DENIM
-	s.loft([
-		[Sculptor.octagon(1.697, 0.114, 0.123, 0.124), head],
-		[Sculptor.octagon(1.765, 0.108, 0.118, 0.117), head],
-		[Sculptor.octagon(1.816, 0.058, 0.064, 0.068), head]], cap)
-	s.loft([
-		[_tilted(Sculptor.octagon(1.700, 0.102, 0.191, -0.045), 0.1), head],
-		[_tilted(Sculptor.octagon(1.714, 0.102, 0.191, -0.045), 0.1), head]], cap)
 
 
 func _zombie_male() -> void:

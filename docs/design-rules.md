@@ -105,7 +105,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The faster a type of zombie, the larger its detection radius.** It can be changed for each type on the admin site.
 - There are about 10% more zombies everywhere than first built, at Mark's request.
 - There are three ways of walking, and each zombie gets one at random.
-- **Zombies used to be ordinary people.** Give every build at least five choices each for tops, bottoms, shoes, and hair or headwear. Mix the four independently and vary the hair colour across all builds. Muscular zombies wear everyday clothes too. Keep the skin sallow and decomposed.
+- **Zombies used to be ordinary people.** Give every build at least five choices each for tops, bottoms, shoes, and everyday hairstyles. Mix the four independently and use muted natural hair colours across all builds. Muscular zombies wear everyday clothes too. Keep the skin sallow and decomposed.
 - **Some zombies run at the player**, by chance. Every type has a running animation.
 - The animations zombies have are written down in [zombies.md](zombies.md), so that a new type gets them all. Keep it up to date.
 - **Dead zombies lie about as decoration**, placed from the run's seed: three ways of lying, and two of sitting against a wall. A few of them get up, by chance, with an animation. Until then nothing gives them away, least of all the minimap.

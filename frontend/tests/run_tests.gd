@@ -7475,23 +7475,19 @@ func test_zombie_outfits() -> void:
 			check(damaged._player.assigned_animation == swing, "the attack uses a remaining hand")
 			damaged.free()
 		check(surfaces.size() == ZombieModel.INJURIES, "every injury has a shared mesh for kind %d" % kind)
-		var colours := {}
-		for shade in ZombieModel.HAIR.size():
-			var sample := ZombieModel.new()
-			var style: int = ZombieModel.STYLES[kind].find("cap")
-			# Every build has one hat and at least one uncovered hairstyle.
-			sample.become(kind, 0, shade * ZombieModel.OUTFITS + style * ZombieModel.CLOTHES)
-			check(sample.get_node("Model/Skeleton3D/Headwear/Style").material_override == null, "a cap keeps its own colour")
-			sample.free()
-			sample = ZombieModel.new()
-			style = 0
-			while ZombieModel.STYLES[kind][style] in ZombieModel.HATS:
-				style += 1
-			sample.become(kind, 0, shade * ZombieModel.OUTFITS + style * ZombieModel.CLOTHES)
-			var tint: StandardMaterial3D = sample.get_node("Model/Skeleton3D/Headwear/Style").material_override
-			colours[tint.albedo_color] = true
-			sample.free()
-		check(colours.size() == ZombieModel.CHOICES, "kind %d has five hair colours" % kind)
+		var styles := {}
+		for style in ZombieModel.CHOICES:
+			var colours := {}
+			for shade in ZombieModel.HAIR.size():
+				var sample := ZombieModel.new()
+				sample.become(kind, 0, shade * ZombieModel.OUTFITS + style * ZombieModel.CLOTHES)
+				var hair: MeshInstance3D = sample.get_node("Model/Skeleton3D/Hair/Style")
+				var tint := hair.material_override as StandardMaterial3D
+				styles[hair.mesh] = true
+				colours[tint.albedo_color] = true
+				sample.free()
+			check(colours.size() == ZombieModel.CHOICES, "kind %d style %d takes five natural colours" % [kind, style])
+		check(styles.size() == ZombieModel.CHOICES, "kind %d has five hairstyles" % kind)
 		var combinations := {}
 		var shared: Texture2D
 		var valid := true
@@ -7508,7 +7504,7 @@ func test_zombie_outfits() -> void:
 					axes[stride.sign()] = true
 				valid = axes.has(Vector2.RIGHT) and axes.has(Vector2.DOWN) and axes.has(Vector2.ONE) and axes.has(Vector2.ZERO)
 			valid = valid and shared != null and shared == paint.get_shader_parameter("clothes")
-			var head: BoneAttachment3D = model.get_node("Model/Skeleton3D/Headwear")
+			var head: BoneAttachment3D = model.get_node("Model/Skeleton3D/Hair")
 			var piece: Mesh = head.get_node("Style").mesh
 			valid = valid and head.bone_name == "head" and piece != null and piece.surface_get_material(0).albedo_texture != null
 			combinations[[paint.get_shader_parameter("choices"), piece]] = true
@@ -8663,8 +8659,8 @@ func test_corpses_rise() -> void:
 		var dead := lay_corpse(game, Vector3(2, 0, 0), clip, false)
 		var corpse := lay_corpse(game, Vector3.ZERO, clip, true)
 		var pose := bone_at(corpse.get_node("Visual"), "head")
-		var hair: Mesh = corpse.get_node("Visual/Model/Skeleton3D/Headwear/Style").mesh
-		var tint: Material = corpse.get_node("Visual/Model/Skeleton3D/Headwear/Style").material_override
+		var hair: Mesh = corpse.get_node("Visual/Model/Skeleton3D/Hair/Style").mesh
+		var tint: Material = corpse.get_node("Visual/Model/Skeleton3D/Hair/Style").material_override
 		var clothes: Material = corpse.get_node("Visual/Model/Skeleton3D/Body").material_override
 		check(pose.y < 1.1, "%s: it is down, its head %.2f m up" % [clip, pose.y])
 		player.shoot()
@@ -8677,8 +8673,8 @@ func test_corpses_rise() -> void:
 		if zombies.size() != 1:
 			continue
 		var zombie: Zombie = zombies[0]
-		check(zombie.model.get_node("Model/Skeleton3D/Headwear/Style").material_override == tint, "its hair colour stays the same")
-		check(zombie.model.get_node("Model/Skeleton3D/Headwear/Style").mesh == hair, "it keeps its hair or hat when it rises")
+		check(zombie.model.get_node("Model/Skeleton3D/Hair/Style").material_override == tint, "its hair colour stays the same")
+		check(zombie.model.get_node("Model/Skeleton3D/Hair/Style").mesh == hair, "it keeps its hairstyle when it rises")
 		check(zombie.model.get_node("Model/Skeleton3D/Body").material_override == clothes, "it keeps its clothes when it rises")
 		check(zombie.state == Zombie.State.RISING and not zombie.met, "but the minimap waits until it is up")
 		zombie.stagger(0.5, Vector3.BACK)

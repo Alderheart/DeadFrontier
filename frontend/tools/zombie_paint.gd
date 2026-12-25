@@ -110,8 +110,8 @@ func face(p: Vector3, n: Vector3, noise: float) -> Color:
 
 ## Neutral strands take their colour from the shared material at spawn.
 func hair(p: Vector3, n: Vector3, noise: float) -> Color:
-	var strands := sin(p.x * 190.0 + p.y * 17.0 + p.z * 107.0)
-	return _tone(Color.WHITE, p, n, 0.76 + strands * 0.13 + (noise - 0.5) * 0.08)
+	var strands := sin(p.x * 190.0 + p.y * 17.0 + p.z * 107.0 + 2.2 * _decay.get_noise_3dv(p * 35.0))
+	return _tone(Color.WHITE, p, n, 0.72 + strands * 0.09 + (noise - 0.5) * 0.08)
 
 
 func _plaid(p: Vector3) -> Color:
