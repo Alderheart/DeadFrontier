@@ -4,9 +4,11 @@ extends Node3D
 ## with far less to it. Town builds every chunk around the player as a MapChunk, with rooms,
 ## furniture, fences, paths for zombies and so on, and a phone can hold only the nearest of
 ## those. From far off none of that shows. So past them the map is drawn in squares of
-## FarCell.SIZE chunks, each a single mesh of bare walls, roofs, roads and land, and one of
-## cards for trees. Nothing in it is solid, and nobody lives there: zombies and things to
-## find only come with the chunk.
+## FarCell.SIZE chunks, each a mesh of roads and land and one of flat cards that face the
+## camera, for trees and buildings. Up to FLAT_FROM a building is a plain shape instead,
+## bare walls under a roof, as a card looks wrong to someone who walks past it. Nothing
+## here can be walked into, and nobody lives there: zombies and things to find only come
+## with the chunk.
 ##
 ## A cell holds its chunks' things for good, also those of chunks that are built. The
 ## shaders leave those out, chunk by chunk (see far_hidden.gdshaderinc), so a chunk
@@ -16,7 +18,7 @@ extends Node3D
 ## about the game, so it stays on the phone when the game moves to a server.
 
 const SOLID_SHADER := preload("res://map/far/far.gdshader")
-const TREE_SHADER := preload("res://map/far/far_trees.gdshader")
+const CARD_SHADER := preload("res://map/far/far_cards.gdshader")
 const TREES := preload("res://map/far/far_trees.png")
 ## The farthest it can reach, in meters. A cell that far off needs its map tile read, and
 ## a phone holds only a few of those.
@@ -28,6 +30,12 @@ const KEEP_PAST := 200.0
 const BUILD_BUDGET_USEC := 3000
 ## The side of the square of chunks that the shaders know to be built or not.
 const WINDOW := 16
+## From this far off, in meters to the middle of its chunk, a building is a flat card.
+## A house is then about 3 mm high on a phone.
+const FLAT_FROM := 200.0
+## A cell keeps its buildings as plain shapes until it is this much farther off than
+## that, so that stepping back and forth over a line makes nothing twice.
+const SHAPES_PAST := 64.0
 
 ## How far the player wants to see, in meters. Zero builds nothing.
 var reach := 0.0:
@@ -36,12 +44,17 @@ var reach := 0.0:
 ## Built cells: Vector2i -> FarCell.
 var cells := {}
 var solid_material := ShaderMaterial.new()
-var tree_material := ShaderMaterial.new()
+## For the cards of cells that have their buildings as cards alone, and of those that
+## have them as plain shapes too, which leave out the cards of the buildings near enough.
+var card_material := ShaderMaterial.new()
+var near_card_material := ShaderMaterial.new()
 
 var _town: Town
 var _look: FarLook
-## The cell being made, if any.
+## The cell being made, if any, or the one whose buildings are being made plain shapes
+## or cards alone, which is in `cells` and on the screen meanwhile.
 var _making: FarCell
+var _remaking := false
 var _wanted: Array[Vector2i] = []
 var _planned_from := Vector2i(1 << 30, 0)
 var _planned_reach := -1.0
@@ -51,25 +64,42 @@ func _init(town: Town) -> void:
 	name = "FarView"
 	_town = town
 	solid_material.shader = SOLID_SHADER
-	solid_material.set_shader_parameter("floor_height", HousePlan.FLOOR_HEIGHT)
+	card_material.shader = CARD_SHADER
+	near_card_material.shader = CARD_SHADER
 	# Every window from afar is a sash window, the most common kind.
 	var sash: Dictionary = Windows.KINDS.sash
 	var half: float = sash.width / FarCell.WINDOW_ROOM / 2.0
-	solid_material.set_shader_parameter("window_width", Vector2(0.5 - half, 0.5 + half))
-	solid_material.set_shader_parameter("window_height", Vector2(sash.bottom, sash.top))
-	solid_material.set_shader_parameter("frame_width", Vector2(Windows.FRAME_WIDTH / FarCell.WINDOW_ROOM, Windows.FRAME_WIDTH))
-	tree_material.shader = TREE_SHADER
-	tree_material.set_shader_parameter("pictures", TREES)
-	tree_material.set_shader_parameter("kinds", float(FarCell.SPECIES.size()))
+	for material: ShaderMaterial in [solid_material, card_material, near_card_material]:
+		material.set_shader_parameter("floor_height", HousePlan.FLOOR_HEIGHT)
+		material.set_shader_parameter("window_width", Vector2(0.5 - half, 0.5 + half))
+		material.set_shader_parameter("window_height", Vector2(sash.bottom, sash.top))
+		material.set_shader_parameter("frame_width", Vector2(Windows.FRAME_WIDTH / FarCell.WINDOW_ROOM, Windows.FRAME_WIDTH))
+		material.set_shader_parameter("chunk_size", WorldMap.CHUNK_SIZE)
+		material.set_shader_parameter("flat_from", FLAT_FROM)
+	for material: ShaderMaterial in [card_material, near_card_material]:
+		material.set_shader_parameter("pictures", TREES)
+		material.set_shader_parameter("kinds", float(FarCell.SPECIES.size()))
+		material.set_shader_parameter("window_room", FarCell.WINDOW_ROOM)
+		material.set_shader_parameter("no_windows", FarCell.NO_WINDOWS)
+	# Nothing else draws the buildings of these cells, however near one is.
+	card_material.set_shader_parameter("flat_from", 0.0)
 	town.chunk_built.connect(func(_chunk: Vector2i) -> void: _tell_built())
 	town.chunk_freed.connect(func(_chunk: Vector2i) -> void: _tell_built())
 	_tell_built()
 
 
 func _exit_tree() -> void:
-	if _making:
+	_drop_making()
+
+
+## Stops what is being made. A cell that is in `cells` is not this one's to free.
+func _drop_making() -> void:
+	if _making and _remaking:
+		_making.cancel()
+	elif _making:
 		_making.free()
-		_making = null
+	_making = null
+	_remaking = false
 
 
 ## Forgets everything made, for another world.
@@ -77,9 +107,9 @@ func open() -> void:
 	for cell: FarCell in cells.values():
 		cell.queue_free()
 	cells.clear()
-	if _making:
-		_making.free()
+	if _remaking:
 		_making = null
+	_drop_making()
 	_planned_from = Vector2i(1 << 30, 0)
 
 
@@ -123,21 +153,35 @@ func work(until: int) -> void:
 	if not _look.ready:
 		# The colors come first, and reading them from the pictures takes a few frames.
 		if _look.work(until):
-			for part: String in ["frame", "pane", "ground"]:
-				var color: Color = _look.get(part)
-				solid_material.set_shader_parameter(part, Vector3(color.r, color.g, color.b))
+			for material: ShaderMaterial in [solid_material, card_material, near_card_material]:
+				for part: String in ["frame", "pane"]:
+					var color: Color = _look.get(part)
+					material.set_shader_parameter(part, Vector3(color.r, color.g, color.b))
+			solid_material.set_shader_parameter("ground", Vector3(_look.ground.r, _look.ground.g, _look.ground.b))
 		return
 	if _making == null:
 		for cell in _wanted:
 			if not cells.has(cell) and FarCell.is_ready(_town.world, cell):
 				_making = FarCell.new()
-				_making.start(_town.world, cell, _look)
+				_making.start(_town.world, cell, _look, _away(spot, cell) < FLAT_FROM)
+				break
+	if _making == null:
+		# With every cell there, those that came near or went far are made over.
+		for cell: Vector2i in cells:
+			var made: FarCell = cells[cell]
+			var away := _away(spot, cell)
+			if (away < FLAT_FROM and not made.solid) or (away > FLAT_FROM + SHAPES_PAST and made.solid):
+				_making = made
+				_remaking = true
+				made.remake(_town.world, not made.solid)
 				break
 	if _making and _making.work(until):
-		_making.show_with(solid_material, tree_material)
-		add_child(_making)
-		cells[_making.cell] = _making
+		_making.show_with(solid_material, card_material, near_card_material)
+		if not _remaking:
+			add_child(_making)
+			cells[_making.cell] = _making
 		_making = null
+		_remaking = false
 
 
 ## Works out which cells to have, nearest first, and lets go of the rest.
@@ -148,11 +192,13 @@ func _plan(spot: Vector2, here: Vector2i) -> void:
 	_wanted.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return _away(spot, a) < _away(spot, b))
 	for cell: Vector2i in cells.keys():
 		if _wanted.is_empty() or _away(spot, cell) > reach + KEEP_PAST:
+			if cells[cell] == _making:
+				_making = null
+				_remaking = false
 			cells[cell].queue_free()
 			cells.erase(cell)
-	if _making and not _wanted.has(_making.cell):
-		_making.free()
-		_making = null
+	if _making and not _remaking and not _wanted.has(_making.cell):
+		_drop_making()
 	_tell_built()
 
 
@@ -187,6 +233,6 @@ func _tell_built() -> void:
 		var at := chunk - from
 		if at.x >= 0 and at.x < WINDOW and at.y >= 0 and at.y < WINDOW:
 			rows[at.y] |= 1 << at.x
-	for material: ShaderMaterial in [solid_material, tree_material]:
+	for material: ShaderMaterial in [solid_material, card_material, near_card_material]:
 		material.set_shader_parameter("built_from", from)
 		material.set_shader_parameter("built_rows", rows)
