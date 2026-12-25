@@ -98,7 +98,13 @@ func refresh() -> void:
 	_title.text = "\n".join(lines)
 	var now := { "type": BuildingDetails.type_of(world, building), "material": BuildingDetails.material_of(world, building), "walkway": "none",
 			"color": "", "garage": "", "floors": BuildingDetails.FLOORS.keys()[clampi(world.floors_of(building), 1, 3) - 1],
-			"ceiling": "usual", "steps": "none", "columns": "none", "steeple": "none", "windows": "none" if world.windows_on(building, 0).is_empty() else "plain" }
+			"ceiling": "usual", "steps": "none", "columns": "none", "steeple": "none", "windows": "none" if world.windows_on(building, 0).is_empty() else "plain",
+			"window_sides": "all", "shopfront": "none", "awning": "none", "cornice": "none" }
+	# What the building has by itself.
+	var look := world.look_of(building)
+	for field: String in buttons:
+		if look.has(field) and not BuildingDetails.FIELDS[field].has("spot"):
+			now[field] = look[field]
 	_words.material.text = "Outside walls\n" + _source(facts.facade, saved.has("material"))
 	_words.type.text = "Type\n" + _source(facts.map_says, saved.has("type"))
 	_words.door.text = "Front door\n" + ("Put here by you." if saved.has("door") else "The game picked the wall.") + " Stand at a wall, inside or outside, to move the door there."
@@ -111,6 +117,10 @@ func refresh() -> void:
 	_words.columns.text = "Columns before the front door"
 	_words.steeple.text = "Steeple"
 	_words.windows.text = "Windows"
+	_words.window_sides.text = "Walls with windows"
+	_words.shopfront.text = "Shop front, with big windows"
+	_words.awning.text = "Roof over the sidewalk"
+	_words.cornice.text = "Top of the front wall, under a flat roof"
 	door_button.disabled = _busy
 	back_buttons.door.visible = saved.has("door")
 	back_buttons.door.disabled = _busy

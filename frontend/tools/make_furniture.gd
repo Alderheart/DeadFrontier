@@ -2,7 +2,8 @@ extends SceneTree
 ## Makes the furniture in res://map/houses/furniture.glb: dining tables and chairs,
 ## beds, nightstands, the parts couches are put together from, TV stands, desks,
 ## bookshelves, coffee tables, stools, what is in foyers, and what is in bathrooms
-## and kitchens, and pews, a lectern and a cross for churches. Run:
+## and kitchens, pews, a lectern and a cross for churches, and shelves, counters, boxes,
+## filing cabinets and plants for shops, offices and more. Run:
 ##   tools/godot.sh --script res://tools/make_furniture.gd
 ##   tools/godot.sh --import
 ##
@@ -88,6 +89,10 @@ func _init() -> void:
 		"ShoeRackLong": _shoe_rack.bind(0.95), "ShoesLong": _shoes.bind(0.95, 1), "ShoeRackShort": _shoe_rack.bind(0.65), "ShoesShort": _shoes.bind(0.65, 2),
 		"ShoeRackNarrow": _shoe_rack.bind(0.42), "ShoesNarrow": _shoes.bind(0.42, 5), "BenchNarrow": _bench.bind(0.6), "BenchPadNarrow": _bench_pad.bind(0.6),
 		"PewEnd": _pew_end, "PewSeat": _pew_seat, "PewCushion": _pew_cushion, "PewBooks": _pew_books,
+		"StoreShelf": _store_shelf, "GoodsA": _goods.bind(1), "GoodsB": _goods.bind(2), "GoodsC": _goods.bind(7),
+		"SalesCounter": _sales_counter, "Register": _register,
+		"BoxesBig": _boxes.bind(true), "BoxesSmall": _boxes.bind(false),
+		"FilingCabinet": _filing_cabinet, "PlantPot": _plant_pot, "PlantLeaves": _plant_leaves,
 		"Lectern": _lectern, "LecternThings": _lectern_things, "Cross": _cross,
 	})
 	for style in 3:
@@ -946,6 +951,198 @@ func _shoes(s: Sculptor, length: float, seed_value: int) -> void:
 				# The heel stands higher, with a dark opening.
 				_box(s, Vector3(x - 0.037, y + 0.06, -0.02), Vector3(x + 0.037, y + 0.11, 0.11),
 						func(_p: Vector3, n: Vector3, _noise: float) -> Color: return Color(PLASTIC[0]) if n.y > 0.8 else color)
+
+
+# --- Shops, offices and stores ---
+
+const GOODS_SHELVES := [0.14, 0.52, 0.88, 1.24]
+const CARDBOARD := ["7d5c3a", "977148", "ad8556", "c09a69"]
+const LEAF := ["234527", "2f5d34", "3f7743", "5a9455"]
+
+
+## A metal rack with four boards, open in front, as shops have along their walls. Two of
+## them back to back make an aisle. Painted pale, so that it can be tinted.
+func _store_shelf(s: Sculptor) -> void:
+	var metal := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		# Holes for the brackets, up the back and the posts.
+		if absf(n.z) > 0.8 and p.y > 0.2 and fposmod(p.y, 0.1) < 0.03 and fposmod(p.x + 0.6, 0.4) < 0.03:
+			return Color(METAL[1])
+		return _shade(CLOTH, 0.55, noise, 0.14)
+	_box(s, Vector3(-0.6, 0.0, 0.15), Vector3(0.6, 1.55, 0.19), metal)
+	for side: float in [-1.0, 1.0]:
+		_box(s, Vector3(side * 0.585 - 0.015, 0.0, -0.19), Vector3(side * 0.585 + 0.015, 0.14, 0.15), metal)
+	var board := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		# Price tags along the front edge.
+		if n.z < -0.8 and fposmod(p.x + 0.6, 0.24) < 0.1:
+			return Color("e8d98a") if fposmod(p.x + 0.6, 0.72) < 0.24 else Color(SHEET[3])
+		return _shade(CLOTH, 0.7 if n.y > 0.8 else 0.5, noise, 0.14)
+	for y: float in GOODS_SHELVES:
+		var deep := -0.21 if y < 0.2 else -0.17
+		_box(s, Vector3(-0.6, y - 0.045, deep), Vector3(0.6, y, 0.15), board, Vector3.ZERO, true)
+
+
+## What is left on such a rack: packets, tins and bottles, with gaps where it was looted.
+func _goods(s: Sculptor, seed_value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	for y: float in GOODS_SHELVES:
+		var x := -0.56
+		while x < 0.44:
+			var kind := rng.randi_range(0, 2)
+			var color := Color(BOOKS[rng.randi_range(0, BOOKS.size() - 1)])
+			var many := rng.randi_range(1, 3)
+			var each: float = [0.13, 0.09, 0.075][kind]
+			if rng.randf() < 0.38:
+				x += rng.randf_range(0.1, 0.3)
+				continue
+			for i in many:
+				if x + each > 0.57:
+					break
+				var z := rng.randf_range(-0.12, -0.06)
+				if kind == 0:
+					var high := rng.randf_range(0.17, 0.25)
+					var packet := func(p: Vector3, n: Vector3, noise: float) -> Color:
+						if n.z < -0.8 and absf(p.y - y - high * 0.6) < 0.035:
+							return Color(SHEET[3])
+						return color.darkened(noise * 0.15)
+					_box(s, Vector3(x, y, z), Vector3(x + each - 0.01, y + high, z + 0.15), packet)
+				else:
+					var high := 0.12 if kind == 1 else 0.24
+					var tin := func(p: Vector3, n: Vector3, noise: float) -> Color:
+						if n.y > 0.8 or kind == 1 and (p.y < y + 0.025 or p.y > y + high - 0.025):
+							return Color(STEEL[2])
+						return color.darkened(noise * 0.15)
+					var at := Vector3(x + each / 2.0, 0, z + 0.05)
+					var wide := each * 0.45
+					var top := wide if kind == 1 else wide * 0.45
+					var rings := [[_six(y, wide, at), NONE]]
+					if kind == 2:
+						rings.append([_six(y + high * 0.65, wide, at), NONE])
+					rings.append([_six(y + high, top, at), NONE])
+					s.loft(rings, tin, false)
+				x += each
+			x += 0.03
+
+
+## Six corners round a point. Shops have so many tins that eight would be too much for a phone.
+static func _six(y: float, radius: float, at: Vector3) -> PackedVector3Array:
+	var ring := PackedVector3Array()
+	for i in 6:
+		ring.append(at + Vector3(0, y, -radius).rotated(Vector3.UP, -(i + 0.5) * TAU / 6.0))
+	return ring
+
+
+## A counter to pay at or to be received at. Whoever stands behind it is at +Z.
+func _sales_counter(s: Sculptor) -> void:
+	var front := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if p.y < 0.09:
+			return Color(METAL[0])
+		if n.z < -0.8:
+			# Three sunken panels.
+			var off := maxf(absf(fposmod(p.x + 0.85, 0.5667) - 0.2833) - 0.22, absf(p.y - 0.5) - 0.3)
+			if absf(off) < 0.014:
+				return Color(WOOD[0])
+			if off < 0.0:
+				return _wood(1, 0.42).call(p, n, noise)
+		return _wood(1, 0.5).call(p, n, noise)
+	_box(s, Vector3(-0.85, 0.0, -0.26), Vector3(0.85, 0.92, 0.26), front)
+	_block(s, Vector3(-0.92, 0.92, -0.33), Vector3(0.92, 0.98, 0.3), 0.03, 0.01, _wood(0, 0.68, 0.21))
+
+
+## What stands on it: a register with its screen, and a bell.
+func _register(s: Sculptor) -> void:
+	const TOP := 0.98
+	var body := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.z > 0.8 and absf(p.y - TOP - 0.06) < 0.014 and absf(p.x - 0.4) < 0.05:
+			return Color(STEEL[3])
+		return _shade(PLASTIC, 0.8, noise)
+	_block(s, Vector3(0.18, TOP, -0.2), Vector3(0.62, TOP + 0.13, 0.22), 0.01, 0.01, body)
+	var keys := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.y > 0.3 and fposmod(p.x, 0.06) > 0.025 and fposmod(p.z, 0.06) > 0.025:
+			return Color(SHEET[2]) if p.x < 0.48 else Color(PAPER[1])
+		return _shade(PLASTIC, 0.7, noise)
+	_block(s, Vector3(0.22, TOP + 0.13, -0.05), Vector3(0.58, TOP + 0.18, 0.2), 0.01, 0.02, keys)
+	var screen := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if absf(n.z) > 0.8 and absf(p.x - 0.4) < 0.13 and absf(p.y - TOP - 0.31) < 0.045:
+			return Color("6fd08c") if absf(p.y - TOP - 0.31) < 0.018 and fposmod(p.x, 0.05) > 0.02 else Color(SCREEN[1])
+		return _shade(PLASTIC, 0.6, noise)
+	_box(s, Vector3(0.24, TOP + 0.13, -0.17), Vector3(0.56, TOP + 0.38, -0.1), screen)
+	var bell := Vector3(-0.35, 0, -0.1)
+	s.loft([[_moved(Sculptor.octagon(TOP, 0.055, 0.055, 0.055), bell), NONE], [_moved(Sculptor.octagon(TOP + 0.05, 0.045, 0.045, 0.045), bell), NONE],
+			[_moved(Sculptor.octagon(TOP + 0.075, 0.015, 0.015, 0.015), bell), NONE]], _plain(["8a6a2b", "b58f3c", "d9b862"], 0.7))
+
+
+## Cardboard boxes: a stack of three with one beside it, or two.
+func _boxes(s: Sculptor, big: bool) -> void:
+	var put := func(low: Vector3, size: Vector3, opened: bool) -> void:
+		var paint := func(p: Vector3, n: Vector3, noise: float) -> Color:
+			var off := p - low
+			if n.y > 0.8:
+				if opened and off.x > 0.03 and off.x < size.x - 0.03 and off.z > 0.03 and off.z < size.z - 0.03:
+					return Color("33261a") # empty
+				return Color("cdb58a") if absf(off.z - size.z / 2.0) < 0.03 else _shade(CARDBOARD, 0.75, noise)
+			# Tape that comes down from the top, and a label.
+			if absf(n.x) > 0.8 and absf(off.z - size.z / 2.0) < 0.03 and off.y > size.y - 0.09:
+				return Color("cdb58a")
+			if n.z < -0.8 and off.x > size.x * 0.58 and off.x < size.x * 0.86 and off.y > size.y * 0.45 and off.y < size.y * 0.75:
+				return Color(METAL[1]) if fposmod(off.y, 0.05) < 0.02 else Color(SHEET[3])
+			return _shade(CARDBOARD, 0.5 - (0.2 if off.y < 0.025 else 0.0), noise)
+		_box(s, low, low + size, paint)
+	put.call(Vector3(-0.42 if big else -0.3, 0, -0.22), Vector3(0.52, 0.4, 0.44), false)
+	if big:
+		put.call(Vector3(-0.37, 0.4, -0.2), Vector3(0.44, 0.34, 0.4), false)
+		put.call(Vector3(-0.33, 0.74, -0.15), Vector3(0.32, 0.25, 0.3), true)
+		put.call(Vector3(0.13, 0, -0.17), Vector3(0.32, 0.3, 0.36), true)
+	else:
+		put.call(Vector3(-0.22, 0.4, -0.17), Vector3(0.36, 0.28, 0.32), true)
+
+
+## A steel cabinet with four drawers, pale enough to be tinted.
+func _filing_cabinet(s: Sculptor) -> void:
+	var front := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.z < -0.8:
+			var up := fposmod(p.y - 0.04, 0.31)
+			if up < 0.02 or absf(p.x) > 0.215 or p.y < 0.04:
+				return Color(METAL[1])
+			if absf(p.x) < 0.07 and absf(up - 0.13) < 0.014:
+				return Color(METAL[2])
+			if absf(p.x) < 0.05 and absf(up - 0.215) < 0.024:
+				return Color(SHEET[3])
+			if absf(p.x - 0.17) < 0.013 and absf(up - 0.26) < 0.013:
+				return Color(METAL[0])
+		return _shade(STEEL, 0.72 + n.y * 0.15, noise, 0.14)
+	_block(s, Vector3(-0.23, 0.0, -0.3), Vector3(0.23, 1.29, 0.28), 0.01, 0.01, front)
+
+
+func _plant_pot(s: Sculptor) -> void:
+	var clay := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.y > 0.8 and Vector2(p.x, p.z).length() < 0.155:
+			return _shade(["2e2118", "3d2c1f", "4b382a"], 0.5, noise)
+		return _shade(CERAMIC, 0.45 if absf(p.y - 0.3) < 0.015 else 0.66, noise, 0.25)
+	s.loft([[_round(0.0, 0.13), NONE], [_round(0.3, 0.18), NONE], [_round(0.31, 0.2), NONE], [_round(0.37, 0.2), NONE]], clay)
+
+
+## Long leaves that bend outward from the middle of the pot, in two rounds.
+func _plant_leaves(s: Sculptor) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for i in 13:
+		var inner := i >= 8
+		var out := Vector3(0, 0, -1).rotated(Vector3.UP, i * TAU / (5.0 if inner else 8.0) + rng.randf_range(-0.25, 0.25))
+		var side := out.rotated(Vector3.UP, PI / 2.0)
+		var far := rng.randf_range(0.12, 0.2) if inner else rng.randf_range(0.28, 0.36)
+		var high := rng.randf_range(1.15, 1.4) if inner else rng.randf_range(0.8, 1.02)
+		var spine: Array[Vector3] = [out * 0.03 + Vector3(0, 0.36, 0), out * far * 0.45 + Vector3(0, 0.36 + (high - 0.36) * 0.62, 0), out * far + Vector3(0, high, 0),
+				out * (far + (0.06 if inner else 0.13)) + Vector3(0, high - (0.02 if inner else 0.12), 0)]
+		var paint := func(p: Vector3, _n: Vector3, noise: float) -> Color:
+			var off := absf((p - out * p.dot(out)).dot(side))
+			return Color(LEAF[3]) if off < 0.012 else _shade(LEAF, 0.35 + (p.y - 0.4) * 0.45, noise)
+		var rings := []
+		for k in spine.size():
+			var wide: float = [0.018, 0.065, 0.06, 0.008][k]
+			var thick := Vector3.UP * 0.006 + out * -0.006
+			rings.append([PackedVector3Array([spine[k] + side * wide, spine[k] + thick, spine[k] - side * wide, spine[k] - thick]), NONE])
+		s.loft(rings, paint, false)
 
 
 # --- Churches ---

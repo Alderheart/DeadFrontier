@@ -109,7 +109,7 @@ func _init(plan: HousePlan, walls: Array, windows: Array, seed_value: int) -> vo
 	_walls = walls
 	_windows = windows
 	_wood = _any(FurnitureRules.WOODS)
-	_tints = { "": Color.WHITE, "wood": _wood, "cabinet": _any(FurnitureRules.CABINETS), "worktop": _any(FurnitureRules.WORKTOPS), "cloth": _cloth() }
+	_tints = { "": Color.WHITE, "wood": _wood, "cabinet": _any(FurnitureRules.CABINETS), "worktop": _any(FurnitureRules.WORKTOPS), "cloth": _cloth(), "metal": _any(FurnitureRules.METALS) }
 	for level in plan.levels.size():
 		levels.append({ "pieces": [], "solids": [], "rugs": [], "paintings": [], "switches": [] })
 		for room: Dictionary in plan.levels[level].rooms:
@@ -779,7 +779,7 @@ func _in_middle(ahead: Vector2, half: Vector2, off: Vector2) -> Vector2:
 ## kitchen it is a small one.
 func _place_table(type: String) -> Array:
 	var chair := "ChairSlats" if _rng.randf() < 0.5 else "ChairPanel"
-	var tables: Array = FurnitureRules.TABLES if type == "dining" else FurnitureRules.TABLES.slice(2)
+	var tables: Array = FurnitureRules.TABLES if type in ["dining", "meeting"] else FurnitureRules.TABLES.slice(2)
 	if _rng.randf() < FurnitureRules.ROUND[type]:
 		tables = [FurnitureRules.ROUND_TABLE] + tables
 	var stools := _rng.randf() < FurnitureRules.ROUND_WITH_STOOLS
@@ -790,7 +790,7 @@ func _place_table(type: String) -> Array:
 		if minf(spare.x, spare.y) < (LANE if table[1] > 1.5 else 0.0):
 			continue
 		var places := []
-		if type != "dining":
+		if type == "kitchen":
 			places = OFFSETS.map(func(off: Vector2) -> Vector2: return _in_middle(ahead, half, off))
 		# In a tight room, people may have to squeeze past.
 		places.append_array(OFFSETS.map(func(off: Vector2) -> Vector2: return _inner.get_center() + (off * spare * 0.8).rotated(ahead.angle() + PI / 2.0)))
@@ -831,6 +831,79 @@ static func _couch_gap(deep: float, off_wall: float) -> float:
 		return most if most >= LEAST_GAP and most <= MOST_GAP else 0.0
 	# With room to walk behind it.
 	return off_wall if most - off_wall >= LANE else 0.0
+
+
+## From the middle of a counter to what is behind it, with room for whoever sells there.
+const COUNTER := Vector2(1.84, 0.64)
+const BEHIND_COUNTER := 0.8
+## Racks in a shop stand back to back, with this much to walk in between the rows.
+const RACK := Vector2(1.2, 0.42)
+const AISLE := 1.35
+
+
+## A counter with a register, off to one side of the front door. People come in facing it
+## from the front, and whoever sells stands with their back to a wall.
+func _place_sales_counter(_type: String) -> Array:
+	var door := _entries[0] if not _entries.is_empty() else _inner.get_center()
+	var half := COUNTER / 2.0
+	var best := []
+	for spot: Array in _wall_spots(COUNTER.x, func(_slide: float) -> float: return 0.0, SLIDES):
+		var ahead: Vector2 = spot[0]
+		var at := _at_wall(ahead, spot[1]) + ahead * (BEHIND_COUNTER + half.y)
+		# Near the door, but not right in front of it.
+		best.append([absf(at.distance_to(door) - 2.6) + spot[2] * 0.3, ahead, at])
+	best.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for spot: Array in best.slice(0, 24):
+		if _put([_box(spot[2], spot[1], -half, half)] as Array[Rect2]):
+			_clear.append(_box(spot[2], spot[1], Vector2(-half.x, half.y), Vector2(half.x, half.y + BEHIND_COUNTER)))
+			return [_piece("SalesCounter", spot[2], spot[1], Vector2.ZERO, 0.0, _wood), _piece("Register", spot[2], spot[1], Vector2.ZERO)]
+	return []
+
+
+## Rows of racks back to back, which run away from the front door. Like pews they are far
+## enough apart to walk between, so _can_walk() is not asked.
+func _place_aisles(_type: String) -> Array:
+	var ahead := _way_in if _way_in != Vector2.ZERO else _ways_round()[0]
+	ahead = Vector2(signf(ahead.x), 0.0) if absf(ahead.x) > absf(ahead.y) else Vector2(0.0, signf(ahead.y))
+	var reach := _reach(ahead)
+	var deep := RACK.y * 2.0
+	# Racks along the walls get room too.
+	var side := RACK.y + AISLE
+	var rows := floori((reach.x - side * 2.0 + AISLE) / (deep + AISLE))
+	var each := floori((reach.y - RACK.y - AISLE - LANE * 1.6) / RACK.x)
+	if rows < 1 or each < 1:
+		return []
+	# Long rows are broken by a way across.
+	var blocks := ceili(float(each) / FurnitureRules.AISLE_LONGEST)
+	if blocks > 1:
+		each = floori((reach.y - RACK.y - AISLE - LANE * 1.6 - AISLE * (blocks - 1)) / RACK.x)
+	var long := mini(floori(float(each) / blocks), FurnitureRules.AISLE_LONGEST)
+	var tint: Color = _tints.metal
+	var pieces := []
+	var racks := 0
+	for row in rows:
+		var across := (row - (rows - 1) / 2.0) * (deep + AISLE)
+		for block in blocks:
+			for count in range(long, 0, -1):
+				if racks + count * 2 > FurnitureRules.AISLE_RACKS:
+					continue
+				var from := LANE * 1.6 + block * (long * RACK.x + AISLE)
+				# Shorter where the counter or a doorway is in the way, at the end near the door.
+				var middle := _at_wall(ahead, across) + ahead * (from + (long - count / 2.0) * RACK.x)
+				var half := Vector2(RACK.y, count * RACK.x / 2.0)
+				var solid := _box(middle, ahead, -half, half)
+				if not _fits(solid) or not _has_room_around(solid) or _solids.any(func(other: Rect2) -> bool: return other.intersects(solid.grow(LANE - 0.02))):
+					continue
+				_solids.append(solid)
+				racks += count * 2
+				for i in count:
+					var at := middle + ahead * (i - (count - 1) / 2.0) * RACK.x
+					for facing: Vector2 in [ahead.orthogonal(), -ahead.orthogonal()]:
+						pieces.append(_piece("StoreShelf", at + facing * RACK.y / 2.0, facing, Vector2.ZERO, 0.0, tint))
+						if _rng.randf() < 0.75:
+							pieces.append(_piece("Goods" + ["A", "B", "C"][_rng.randi_range(0, 2)], at + facing * RACK.y / 2.0, facing, Vector2.ZERO))
+				break
+	return pieces
 
 
 ## How far the lectern stands from the wall behind it, and the first pew. The rows are

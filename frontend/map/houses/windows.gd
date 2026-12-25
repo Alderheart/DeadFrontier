@@ -18,6 +18,13 @@ const KINDS := {
 	"pointed": { "width": 1.5, "bottom": 0.85, "top": 3.1, "spring": 2.15, "row": 148 },
 	# For rooms with a high ceiling.
 	"tall": { "width": 1.5, "bottom": 1.2, "top": 5.4, "spring": 4.45, "row": 220 },
+	# Half a circle on top, more or less.
+	"arched": { "width": 1.5, "bottom": 0.9, "top": 3.0, "spring": 2.35, "round": true, "row": 356 },
+	# Shop windows (see Frontage).
+	"display": { "width": 2.8, "bottom": 0.55, "top": 2.8, "row": 424 },
+	"display_narrow": { "width": 1.4, "bottom": 0.55, "top": 2.8, "row": 497 },
+	# For rooms with a high ceiling, as in an old bank.
+	"arched_tall": { "width": 2.0, "bottom": 1.0, "top": 5.0, "spring": 4.0, "round": true, "row": 570 },
 }
 ## The windows each kind of room gets in each stretch of its outer wall: their
 ## kind, one for about how much wall, and the most. Rooms not named get none.
@@ -30,10 +37,16 @@ const ROOMS := {
 }
 ## For the few houses that are one open space inside.
 const NO_ROOMS := ["sash", 4.0, 4]
-## For other buildings whose windows were picked, where a hall can be as long as the street.
+## For other buildings whose windows were picked. They are all alike whatever the room, as
+## on real shops and offices, and a hall can be as long as the street.
 const PICKED := ["sash", 4.0, 40]
 ## For buildings with stained glass, in every room.
 const STAINED := ["pointed", 3.8, 8]
+const ARCHED := ["arched", 3.4, 40]
+## For the wall of a shop front, as close together as they go.
+const DISPLAY_GAP := 0.3
+## The straight pieces a round top is made of. An even number, so one corner is on top.
+const ROUND_SIDES := 6
 ## Wall kept free at a corner, beside a doorway, and beside an inner wall.
 const CORNER_GAP := 0.35
 const ROOM_GAP := 0.25
@@ -49,7 +62,7 @@ const BOARDED := 0.07
 ## Pixels to a world unit, and the width of a column.
 const PIXELS := 32.0
 const COLUMN := 96
-const PICTURE_SIZE := Vector2(480, 355)
+const PICTURE_SIZE := Vector2(480, 700)
 ## How far the frame and the sill stand out from the wall, and how wide the frame is.
 const FRAME_OUT := 0.06
 const FRAME_WIDTH := 0.125
@@ -64,17 +77,20 @@ const LIT_THROUGH := Color(0.0, 1.0, 0.0)
 
 
 ## The windows of one floor of a house, along `walls`, its outer walls there.
-## `below` holds those of the ground floor, to line up with. `style` is what was picked for
-## the building, if anything (BuildingDetails.WINDOWS).
-static func place(world: WorldMap, id: int, level: int, walls: Array[Dictionary], below: Array, style := "") -> Array[Dictionary]:
-	var plan := world.plan_of(id)
+## `below` holds those of the ground floor, to line up with. `look` is what the building has
+## of BuildingDetails (see WorldMap.look_of()).
+static func place(world: WorldMap, id: int, level: int, walls: Array[Dictionary], below: Array, look := {}) -> Array[Dictionary]:
+	var style: String = look.get("windows", "")
+	var shopfront: bool = level == 0 and look.get("shopfront", "none") != "none"
+	var only_front: bool = look.get("window_sides", "all") == "front"
+	var plan := world.plan_of(id) if level == 0 or world.has_rooms_on(id, level) else null
 	var found: Array[Dictionary] = []
 	# Each part of each room, with a box around it to look there first.
 	var parts := []
 	for room: Dictionary in plan.levels[level].rooms if plan else []:
 		for part: PackedVector2Array in room.parts:
 			parts.append([WorldMap._bounds_of(part), part, room.type])
-	var fronts := world.walls_of(id).filter(func(wall: Dictionary) -> bool: return wall.get("front", false)) if style == "front" else []
+	var fronts := world.walls_of(id).filter(func(wall: Dictionary) -> bool: return wall.get("front", false)) if style == "front" or shopfront or only_front else []
 	for wall in walls:
 		var a: Vector2 = wall.a
 		var length := a.distance_to(wall.b)
@@ -85,17 +101,24 @@ static func place(world: WorldMap, id: int, level: int, walls: Array[Dictionary]
 		if Geometry2D.is_point_in_polygon((a + wall.b) / 2.0 + out * 0.05, world.buildings[id]):
 			out = -out
 		# Also above the front door, where walls do not know that they are in front.
-		var stained := style == "stained" or fronts.any(func(front: Dictionary) -> bool:
-			var way: Vector2 = front.a.direction_to(front.b)
-			return absf(way.cross(along)) < 0.05 and absf(way.cross((a + wall.b) / 2.0 - front.a)) < 0.3)
+		var is_front := fronts.any(func(front: Dictionary) -> bool: return is_in_line(front, wall))
+		if shopfront and is_front:
+			for stretch: Dictionary in _stretches(parts, wall, length, along, out):
+				found.append_array(_display(world, id, a, along, out, stretch))
+			continue
+		if style in ["", "none"] and not world.is_house(id) or only_front and not is_front:
+			continue
+		var stained := style == "stained" or style == "front" and is_front
 		for stretch: Dictionary in _stretches(parts, wall, length, along, out):
-			var rule: Array = STAINED if stained else NO_ROOMS if plan == null else ROOMS.get(stretch.type, PICKED if not style.is_empty() and not world.is_house(id) else [])
+			var rule: Array = STAINED if stained else ARCHED if style == "arched" else PICKED if not style.is_empty() and not world.is_house(id) else NO_ROOMS if plan == null else ROOMS.get(stretch.type, [])
 			# Where no room is known, an inner wall may end.
 			if rule.is_empty() or plan and stretch.type.is_empty():
 				continue
 			var kind: String = rule[0]
 			if kind == "pointed" and wall.has("top") and world.is_main_room(id, stretch.type):
 				kind = "tall"
+			elif kind == "arched" and wall.has("top") and world.is_main_room(id, stretch.type):
+				kind = "arched_tall"
 			var room: float = stretch.to - stretch.from
 			if kind == "wide" and room < KINDS.wide.width:
 				kind = "sash"
@@ -120,6 +143,26 @@ static func place(world: WorldMap, id: int, level: int, walls: Array[Dictionary]
 				if world.is_built_up(id, middle, out):
 					continue
 				found.append({ "a": middle - along * width / 2.0, "b": middle + along * width / 2.0, "out": out, "kind": kind })
+	return found
+
+
+## True when a wall is on one line with another, such as that of the front door.
+static func is_in_line(front: Dictionary, wall: Dictionary) -> bool:
+	var way: Vector2 = front.a.direction_to(front.b)
+	return absf(way.cross(wall.a.direction_to(wall.b))) < 0.05 and absf(way.cross((wall.a + wall.b) / 2.0 - front.a)) < 0.3
+
+
+## Shop windows side by side in the middle of a stretch.
+static func _display(world: WorldMap, id: int, a: Vector2, along: Vector2, out: Vector2, stretch: Dictionary) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	var room: float = stretch.to - stretch.from
+	var kind := "display" if room >= KINDS.display.width else "display_narrow"
+	var width: float = KINDS[kind].width
+	var count := floori((room + DISPLAY_GAP) / (width + DISPLAY_GAP))
+	for i in count:
+		var middle: Vector2 = a + along * ((stretch.from + stretch.to) / 2.0 + (i - (count - 1) / 2.0) * (width + DISPLAY_GAP))
+		if not world.is_built_up(id, middle, out):
+			found.append({ "a": middle - along * width / 2.0, "b": middle + along * width / 2.0, "out": out, "kind": kind })
 	return found
 
 
@@ -224,6 +267,11 @@ static func shape_of(kind: Dictionary, inset := 0.0) -> PackedVector2Array:
 		var spring: float = kind.spring - kind.bottom
 		var knee := lerpf(spring, high, 0.62)
 		shape = PackedVector2Array([Vector2.ZERO, Vector2(wide, 0), Vector2(wide, spring), Vector2(wide * 0.8, knee), Vector2(wide / 2.0, high), Vector2(wide * 0.2, knee), Vector2(0, spring)])
+		if kind.get("round", false):
+			shape = PackedVector2Array([Vector2.ZERO, Vector2(wide, 0)])
+			for i in ROUND_SIDES + 1:
+				var way := Vector2.from_angle(PI * i / ROUND_SIDES)
+				shape.append(Vector2(wide / 2.0 * (1.0 + way.x), spring + (high - spring) * way.y))
 	if inset == 0.0:
 		return shape
 	var inner := PackedVector2Array()
@@ -236,15 +284,17 @@ static func shape_of(kind: Dictionary, inset := 0.0) -> PackedVector2Array:
 	return inner
 
 
-## The triangles of wall that a pointed window leaves of the top of its hole, each as three
+## The triangles of wall that a pointed or round window leaves of the top of its hole, each as three
 ## spots measured from the hole's start and the window's bottom.
 static func _corner_pieces(hole: Dictionary) -> Array[PackedVector2Array]:
 	var pieces: Array[PackedVector2Array] = []
 	if not KINDS[hole.kind].has("spring"):
 		return pieces
 	var shape := shape_of(KINDS[hole.kind])
-	for side: Array in [[Vector2(shape[1].x, shape[4].y), 2], [Vector2(0.0, shape[4].y), 4]]:
-		for i: int in [side[1], side[1] + 1]:
+	@warning_ignore("integer_division")
+	var top := (shape.size() + 1) / 2 # the corner in the middle
+	for side: Array in [[Vector2(shape[1].x, shape[top].y), 2], [Vector2(0.0, shape[top].y), top]]:
+		for i: int in range(side[1], side[1] + top - 2):
 			pieces.append(PackedVector2Array([side[0], shape[i], shape[i + 1]]))
 	return pieces
 

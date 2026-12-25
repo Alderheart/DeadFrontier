@@ -88,6 +88,37 @@ const WINDOWS := {
 	"plain": { "name": "Plain" },
 	"stained": { "name": "Stained glass" },
 	"front": { "name": "Stained glass in front" },
+	"arched": { "name": "Arched" },
+}
+const WINDOW_SIDES := {
+	"all": { "name": "On all sides" },
+	"front": { "name": "Only in front" },
+}
+## What a building on a shopping street has in front (see Frontage): big shop windows in a
+## frame of one color with a board for a sign over them, a roof over the sidewalk, which
+## slopes or hangs flat on rods, and a cornice along the top of the wall.
+const SHOPFRONTS := {
+	"none": { "name": "None" },
+	"black": { "name": "Black", "color": Color("2b2c2f") },
+	"white": { "name": "White", "color": Color("d2cec2") },
+	"brown": { "name": "Brown", "color": Color("5b4230") },
+	"blue": { "name": "Blue", "color": Color("34507a") },
+	"green": { "name": "Green", "color": Color("3a6b61") },
+	"red": { "name": "Red", "color": Color("8a352c") },
+}
+const AWNINGS := {
+	"none": { "name": "None" },
+	"black": { "name": "Black", "color": Color("2f3134") },
+	"white": { "name": "White", "color": Color("cfccc2") },
+	"blue": { "name": "Blue", "color": Color("3f74a8") },
+	"green": { "name": "Green", "color": Color("4d7a5c") },
+	"red": { "name": "Red", "color": Color("94392f") },
+	"flat": { "name": "Flat, on rods", "color": Color("3a3634") },
+}
+const CORNICES := {
+	"none": { "name": "None" },
+	"brick": { "name": "Brick" },
+	"stone": { "name": "White stone" },
 }
 ## How high the main room of a building of one floor is, in world units. The rooms behind it
 ## keep ceilings of the usual height.
@@ -101,7 +132,9 @@ const CEILINGS := {
 ## sidewalks that the map lacks, each a list of points. A "ring" goes around a building that
 ## the map lacks, or around a part of one that is really several. Each part then names the
 ## map's building by a "place" in it, which goes. "spots" are the power poles near it, with
-## and without transformers (see PowerLines). The admin menu has none of these.
+## and without transformers (see PowerLines). A "flag" is on those that the backend's
+## buildings.json has: they are as they should be, so Decorations adds nothing to them. The
+## admin menu has none of these.
 const FIELDS := {
 	"material": { "values": MATERIALS, "shapes": false },
 	"type": { "values": TYPES, "shapes": true },
@@ -115,12 +148,17 @@ const FIELDS := {
 	"columns": { "values": COLUMNS, "shapes": true },
 	"steeple": { "values": STEEPLES, "shapes": true },
 	"windows": { "values": WINDOWS, "shapes": true },
+	"window_sides": { "values": WINDOW_SIDES, "shapes": true },
+	"shopfront": { "values": SHOPFRONTS, "shapes": true },
+	"awning": { "values": AWNINGS, "shapes": true },
+	"cornice": { "values": CORNICES, "shapes": true },
 	"paths": { "lines": true, "shapes": true },
 	"sidewalks": { "lines": true, "shapes": true },
 	"outline": { "ring": true, "shapes": true },
 	"poles": { "spots": true, "shapes": true },
 	"transformers": { "spots": true, "shapes": true },
 	"part_of": { "place": true, "shapes": true },
+	"by_hand": { "flag": true, "shapes": true },
 }
 
 
@@ -153,6 +191,8 @@ static func read(row: Variant) -> Dictionary:
 static func _allows(field: Dictionary, value: Variant) -> bool:
 	if field.has("spot") or field.has("place"):
 		return _is_spot(value)
+	if field.has("flag"):
+		return value is bool
 	if field.has("lines"):
 		return value is Array and value.all(func(line: Variant) -> bool: return line is Array and line.size() >= 2 and line.all(_is_spot))
 	if field.has("spots"):

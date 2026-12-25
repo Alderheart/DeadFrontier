@@ -31,7 +31,7 @@ const TINTS := ["ffffff", "e3d8c4", "b8b0a6", "a7b39c", "9aa7b5", "c99a80", "6f6
 const LEAF_COLORS := ["48672f", "527637", "3d5a30", "6d9143", "5d833e", "c98a2b", "b5532a", "8f3426"]
 const BARKS := ["5a4838", "635141", "5a4434", "a19c8e", "5e4d3e", "6c5a48", "3b332c"]
 ## What the parts are called.
-const PARTS := { "wood": "Wood", "cloth": "Cloth", "cabinet": "Cabinets", "worktop": "Worktop", "vase": "Vase", "paint": "Paint", "leaves": "Leaves", "bark": "Bark", "grass": "Grass" }
+const PARTS := { "wood": "Wood", "cloth": "Cloth", "cabinet": "Cabinets", "worktop": "Worktop", "vase": "Vase", "metal": "Metal", "paint": "Paint", "leaves": "Leaves", "bark": "Bark", "grass": "Grass" }
 
 const YES_NO := { "yes": "Yes", "no": "No" }
 const LENGTHS := { "Long": "Long", "Short": "Medium", "Narrow": "Short" }
@@ -116,6 +116,7 @@ static func palette(of: Dictionary, part: String) -> Array:
 		"worktop": return FurnitureRules.WORKTOPS
 		"vase": return FurnitureRules.VASES
 		"paint": return Cars.PAINTS.keys()
+		"metal": return FurnitureRules.METALS
 		# As light as Furniture makes it.
 		"cloth": return FurnitureRules.CLOTH.map(func(color: String) -> String: return Color(color).lightened(0.35).to_html(false))
 	return TINTS
@@ -158,6 +159,14 @@ static func _furniture() -> void:
 			"adds": { "things": { "yes": [_indoors("LecternThings")] } } })
 	# Made to hang on the wall.
 	add.call("wall_cross", "Wall cross", "Church", [_indoors("Cross", "wood", 1.2)])
+
+	add.call("store_shelf", "Store shelf", "Shops and offices", [_indoors("StoreShelf", "metal")], { "options": { "goods": _option("Goods", { "A": "Some", "B": "Others", "C": "More", "none": "Empty" }) },
+			"adds": { "goods": { "A": [_indoors("GoodsA")], "B": [_indoors("GoodsB")], "C": [_indoors("GoodsC")] } } })
+	add.call("sales_counter", "Sales counter", "Shops and offices", [_indoors("SalesCounter", "wood")], { "options": { "register": _option("Register and bell", YES_NO) },
+			"adds": { "register": { "yes": [_indoors("Register")] } } })
+	add.call("boxes", "Cardboard boxes", "Shops and offices", [_indoors("Boxes{size}")], { "options": { "size": _option("Stack", { "Big": "Big", "Small": "Small" }) } })
+	add.call("filing_cabinet", "Filing cabinet", "Shops and offices", [_indoors("FilingCabinet", "metal")])
+	add.call("potted_plant", "Potted plant", "Lamps and decoration", [_indoors("PlantPot", "vase"), _indoors("PlantLeaves")])
 
 	add.call("dining_table", "Dining table", "Tables and desks", [_indoors("Table{size}", "wood")], {
 			"options": { "size": _option("Size", { "4": "Seats 4", "6": "Seats 6", "8": "Seats 8", "Round": "Round" }), "flowers": _option("Flowers", { "no": "No", "yes": "Yes" }) },
