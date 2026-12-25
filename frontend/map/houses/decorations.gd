@@ -24,6 +24,7 @@ const CHURCH_WINDOWS := ["stained", "stained", "stained", "plain"]
 const OFFICE_WINDOWS := ["plain", "plain", "office"]
 const OFFICE_TRIMS := ["none", "none", "stone", "tan"]
 const SCHOOL_TRIMS := ["none", "stone", "tan"]
+const DEPOT_TRIMS := ["none", "edge", "edge"]
 ## Flat roofs of more than this many square meters have air conditioners.
 const UNITS_FROM := 220.0
 ## Warehouses have a door for trucks for about this much of their front, up to so many. World units.
@@ -69,7 +70,7 @@ static func of(world: WorldMap, id: int) -> Dictionary:
 		"flats":
 			return { "cornice": _one(place_seed, "cornice", FLATS_CORNICES), "roof_units": units }
 		"depot":
-			return { "loading_doors": _loading_doors(world, id, place_seed), "roof_units": units }
+			return { "loading_doors": _loading_doors(world, id, place_seed), "trim": _one(place_seed, "trim", DEPOT_TRIMS), "roof_units": units }
 	return {}
 
 

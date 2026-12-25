@@ -46,7 +46,7 @@ const FIELDS = {
   shopfront: { values: ['none', 'black', 'white', 'brown', 'blue', 'green', 'red'], shapes: true },
   awning: { values: ['none', 'black', 'white', 'blue', 'green', 'red', 'flat'], shapes: true },
   cornice: { values: ['none', 'brick', 'stone'], shapes: true },
-  trim: { values: ['none', 'stone', 'tan'], shapes: true },
+  trim: { values: ['none', 'stone', 'tan', 'edge'], shapes: true },
   roof_units: { values: ['none', 'some'], shapes: true },
   loading_doors: { spots: true, shapes: true },
   service_doors: { spots: true, shapes: true },

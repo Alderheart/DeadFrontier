@@ -38,6 +38,8 @@ var lines: Array[PackedVector2Array] = []
 var cars: Array[Dictionary] = []
 var fences: Array[Dictionary] = []
 var objects: Array[Dictionary] = []
+## The ground under shelters as [line, half its width, bounds], for poles to stay off.
+var under: Array[Array] = []
 ## Made-up objects that may turn out to have no room.
 var places: Array[Dictionary] = []
 
@@ -61,7 +63,11 @@ func put(world: WorldMap, rows: Array) -> void:
 				fences.append({ "points": points, "kind": kind, "bounds": WorldMap._bounds_of(points) })
 		for field: String in ["canopies", "pavilions"]:
 			for ring: Array in details.get(field, []):
-				for spot in Shelter.posts_of(world, _points(ring)):
+				var corners := _points(ring)
+				var half := corners[0].distance_to(corners[3]) / 2.0
+				var middle := PackedVector2Array([(corners[0] + corners[3]) / 2.0, (corners[1] + corners[2]) / 2.0])
+				under.append([middle, half, WorldMap._bounds_of(corners).grow(1.0)])
+				for spot in Shelter.posts_of(world, corners):
 					objects.append(StreetObjects.object_at("ShelterPost", spot, Vector2.UP))
 		var given: Dictionary = details.get("objects", {})
 		for kind: String in given:

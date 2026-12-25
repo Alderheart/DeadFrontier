@@ -122,11 +122,13 @@ const CORNICES := {
 	"brick": { "name": "Brick" },
 	"stone": { "name": "White stone" },
 }
-## Stone or lighter brick in a band over the windows and round each of them (see WallTrim).
+## Stone or lighter brick in a band over the windows and round each of them, or only a strip
+## of metal along a flat roof (see WallTrim).
 const TRIMS := {
 	"none": { "name": "None" },
 	"stone": { "name": "White stone", "color": Color("cfcabd") },
 	"tan": { "name": "Tan brick", "color": Color("b98d62") },
+	"edge": { "name": "White roof edge", "color": Color("d9dbd8") },
 }
 const ROOF_UNITS := {
 	"none": { "name": "None" },

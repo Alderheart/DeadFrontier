@@ -921,6 +921,7 @@ const BEHIND_COUNTER := 0.8
 const RACK := Vector2(1.2, 0.42)
 const AISLE := 1.35
 const WIDEST_AISLE := 3.6
+const WAREHOUSE_AISLE := 2.2
 
 
 ## A counter with a register, off to one side of the front door. People come in facing it
@@ -991,6 +992,61 @@ func _place_aisles(_type: String) -> Array:
 						if _rng.randf() < 0.75:
 							pieces.append(_piece("Goods" + ["A", "B", "C"][_rng.randi_range(0, 2)], at + facing * RACK.y / 2.0, facing, Vector2.ZERO))
 				break
+	return pieces
+
+
+## Rows of racks and of crates in the hall of a warehouse, wide enough apart for carts. A big
+## hall gets them all over, with gaps, rather than many near the door.
+func _place_warehouse_rows(_type: String) -> Array:
+	var ahead := _way_in if _way_in != Vector2.ZERO else _ways_round()[0]
+	ahead = Vector2(signf(ahead.x), 0.0) if absf(ahead.x) > absf(ahead.y) else Vector2(0.0, signf(ahead.y))
+	var reach := _reach(ahead)
+	if reach.x * reach.y < FurnitureRules.WAREHOUSE_AREA:
+		return []
+	const METAL_RACK := Vector2(1.36, 0.47)
+	const CRATE := Vector2(1.08, 0.76)
+	const LONG := 4
+	var block := Vector2(CRATE.y * 2.0, LONG * METAL_RACK.x)
+	var margin := METAL_RACK.y + LANE * 1.6
+	var rows := floori((reach.x - margin * 2.0 + WAREHOUSE_AISLE) / (block.x + WAREHOUSE_AISLE))
+	var blocks := floori((reach.y - margin * 2.0 + WAREHOUSE_AISLE) / (block.y + WAREHOUSE_AISLE))
+	if rows < 1 or blocks < 1:
+		return []
+	var cells: Array[Vector2i] = []
+	for row in rows:
+		for n in blocks:
+			cells.append(Vector2i(row, n))
+	# The random numbers of the room, so that a seed gives the same hall every time.
+	for i in range(cells.size() - 1, 0, -1):
+		var other := _rng.randi_range(0, i)
+		var kept := cells[i]
+		cells[i] = cells[other]
+		cells[other] = kept
+	var pieces := []
+	var racks := 0
+	var spare := Vector2(reach.x - margin * 2.0 - rows * block.x, reach.y - margin * 2.0 - blocks * block.y) / Vector2(maxi(rows - 1, 1), maxi(blocks - 1, 1))
+	for cell in cells:
+		if racks + LONG * 2 > FurnitureRules.WAREHOUSE_RACKS:
+			break
+		var middle := _at_wall(ahead, (cell.x - (rows - 1) / 2.0) * (block.x + minf(spare.x, WAREHOUSE_AISLE * 2.0))) \
+				+ ahead * (margin + block.y / 2.0 + cell.y * (block.y + minf(spare.y, WAREHOUSE_AISLE * 2.0)))
+		var crates := _rng.randf() < FurnitureRules.WAREHOUSE_CRATES
+		var size := CRATE if crates else METAL_RACK
+		var solid := _box(middle, ahead, -Vector2(size.y, LONG * size.x / 2.0), Vector2(size.y, LONG * size.x / 2.0))
+		if not _fits(solid) or not _has_room_around(solid) or _solids.any(func(other: Rect2) -> bool: return other.intersects(solid.grow(LANE - 0.02))):
+			continue
+		_solids.append(solid)
+		racks += LONG * 2
+		for i in LONG:
+			for facing: Vector2 in [ahead.orthogonal(), -ahead.orthogonal()]:
+				var at := middle + ahead * (i - (LONG - 1) / 2.0) * size.x + facing * size.y / 2.0
+				if not crates:
+					pieces.append(_piece("RackLong", at, facing, Vector2.ZERO))
+					if _rng.randf() < 0.8:
+						pieces.append(_piece("RackThings" + ["A", "B"][_rng.randi_range(0, 1)], at, facing, Vector2.ZERO))
+				else:
+					for part: String in ["Crate", "CrateLid", "CrateStraw"]:
+						pieces.append(_piece(part, at, facing, Vector2.ZERO))
 	return pieces
 
 

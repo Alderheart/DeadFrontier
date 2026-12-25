@@ -15,6 +15,8 @@ const METAL := Color("9da2a3")
 const BAND := Vector2(2.86, 3.2)
 const BAND_OUT := 0.05
 const BESIDE := 0.2
+## How far the strip along a flat roof stands out, and how high it is.
+const EDGE := Vector2(0.07, 0.34)
 ## Width and height of the two kinds of door, and what is left free beside them.
 const LOADING := Vector2(4.2, 3.3)
 const SERVICE := Vector2(1.25, 2.45)
@@ -54,7 +56,10 @@ static func beside_doors(windows: Array, doors: Array[Dictionary]) -> Array:
 static func draw(world: WorldMap, id: int, walls: MeshBuilder, roof: RoofMaker) -> void:
 	var look := world.look_of(id)
 	var trim: String = look.get("trim", "none")
-	if trim != "none":
+	if trim == "edge":
+		if not RoofMaker.is_pitched(world, id):
+			_draw_edge(world, id, walls, roof)
+	elif trim != "none":
 		for level in world.floors_seen(id):
 			_draw_bands(world, id, level, walls, BuildingDetails.TRIMS[trim].color, look)
 	for door in doors_of(world, id, look):
@@ -65,6 +70,18 @@ static func draw(world: WorldMap, id: int, walls: MeshBuilder, roof: RoofMaker) 
 			_draw_service_door(parts)
 	if look.get("roof_units", "none") != "none" and not RoofMaker.is_pitched(world, id):
 		_draw_units(world, id, walls, roof)
+
+
+## Metal along the top of the walls of a flat roof, over the cut ends of its boards.
+static func _draw_edge(world: WorldMap, id: int, walls: MeshBuilder, roof: RoofMaker) -> void:
+	for top: Dictionary in world.tops_of(id):
+		var high := roof.walls_top(top.level)
+		for wall in world.shell_on(id, top.level):
+			var parts := PartMaker.new(walls, wall.a, WallFinishes.way_out(wall.a, wall.b, world.buildings[id]), Vector2(top.level, id))
+			parts.use(WallFinishes.Kind.STUCCO, BuildingDetails.TRIMS.edge.color)
+			var to: float = (wall.b - wall.a).dot(parts.along)
+			var past := (FACE + EDGE.x) * signf(to)
+			parts.box(Vector2(-past, to + past), Vector2(FACE - 0.02, FACE + EDGE.x), Vector2(high - EDGE.y, high + 0.03))
 
 
 static func _draw_bands(world: WorldMap, id: int, level: int, walls: MeshBuilder, color: Color, look: Dictionary) -> void:

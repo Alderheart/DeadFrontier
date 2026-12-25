@@ -171,6 +171,17 @@ static func _furniture() -> void:
 			"adds": { "register": { "yes": [_indoors("Register")] } } })
 	add.call("boxes", "Cardboard boxes", "Shops and offices", [_indoors("Boxes{size}")], { "options": { "size": _option("Stack", { "Big": "Big", "Small": "Small" }) } })
 	add.call("filing_cabinet", "Filing cabinet", "Shops and offices", [_indoors("FilingCabinet", "metal")])
+	add.call("lockers", "Lockers", "Shops and offices", [_indoors("Lockers", "metal")], { "options": { "open": OPEN },
+			"adds": { "open": _opening(_same_tint(["LockerDoor1", "LockerDoor2", "LockerDoor3"], "metal")) } })
+	add.call("vending_machine", "Vending machine", "Shops and offices", [_indoors("VendingMachine", "cloth")], { "options": { "snacks": _option("Snacks left", YES_NO), "open": OPEN },
+			"adds": { "snacks": { "yes": [_indoors("VendingSnacks")] }, "open": _opening([["VendingDoor", "cloth"]]) } })
+	# Made to hang on the wall.
+	add.call("first_aid_cabinet", "First-aid cabinet", "Shops and offices", [_indoors("FirstAidCabinet", "", 1.15)], { "options": { "open": OPEN },
+			"adds": { "open": _opening([["FirstAidDoor", ""]], 1.15) } })
+	add.call("workbench", "Workbench", "Garage and storage", [_indoors("Workbench")], { "options": { "things": _option("Tools and things", YES_NO), "open": OPEN },
+			"adds": { "things": { "yes": [_indoors("WorkbenchThings")] }, "open": _opening([["WorkbenchDrawer1", ""], ["WorkbenchDrawer2", ""]]) } })
+	add.call("crate", "Wooden crate", "Garage and storage", [_indoors("Crate"), _indoors("CrateStraw")], { "options": { "open": OPEN },
+			"adds": { "open": _opening([["CrateLid", ""]]) } })
 	add.call("potted_plant", "Potted plant", "Lamps and decoration", [_indoors("PlantPot", "vase"), _indoors("PlantLeaves")])
 
 	add.call("dining_table", "Dining table", "Tables and desks", [_indoors("Table{size}", "wood")], {

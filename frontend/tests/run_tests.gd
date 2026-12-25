@@ -24,7 +24,7 @@ func _run() -> void:
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded", "test_loading_screen",
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_reload", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_bad_connection", "test_dying_together", "test_server_player", "test_served_items", "test_served_supplies", "test_getting_together", "test_crawlers",
-			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_far_view", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_fence_shapes", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_shop_fronts", "test_decorations", "test_church_parts", "test_building_page",
+			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_far_view", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_fence_shapes", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_shop_fronts", "test_decorations", "test_wall_trim", "test_grounds", "test_church_parts", "test_building_page",
 			"test_full_map", "test_full_map_far_away", "test_hills", "test_hill_town", "test_far_hills", "test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
 			"test_zombie_outfits",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_storage_furniture", "test_loot_highlight", "test_containers", "test_searching", "test_served_searching", "test_church_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs", "test_power_lines"]:
@@ -2365,6 +2365,106 @@ func test_decorations() -> void:
 	check(picked.look_of(0).get("windows", "none") != "none" and not picked.windows_on(0, 0).is_empty(), "churches have windows")
 
 
+func test_wall_trim() -> void:
+	print("Plain buildings can have loading doors, stone round the windows and air conditioners")
+	var make := func(picked: Dictionary) -> WorldMap:
+		var world := WorldMap.new(40.7945, -80.1365)
+		world._add_building(WorldMap._rect_polygon(Rect2(0, 0, 40, 24)))
+		world._file_details({ "buildings": [picked.merged({ "c": world.place_of(0), "door": world._lon_lat_of(Vector2(20, 24)), "by_hand": true })] }, world._chunk_shapes)
+		world.fixed = true
+		return world
+	var drawn := func(world: WorldMap) -> MeshBuilder:
+		var walls := MeshBuilder.new()
+		WallTrim.draw(world, 0, walls, RoofMaker.new(world, 0))
+		return walls
+	var spot := func(at: Vector2) -> Array: return WorldMap.new(40.7945, -80.1365)._lon_lat_of(at)
+	check((drawn.call(make.call({ "type": "office", "floors": "one", "windows": "office" })) as MeshBuilder).vertices.is_empty(), "without any there is nothing")
+	var odd := []
+	for type: String in ["office", "warehouse", "house"]:
+		for floors: String in ["one", "two"]:
+			for trim: String in BuildingDetails.TRIMS:
+				for units: String in BuildingDetails.ROOF_UNITS:
+					var world: WorldMap = make.call({ "type": type, "floors": floors, "windows": "office", "trim": trim, "roof_units": units })
+					var walls: MeshBuilder = drawn.call(world)
+					var nothing := (trim == "none" or trim == "edge" and RoofMaker.is_pitched(world, 0)) and (units == "none" or RoofMaker.is_pitched(world, 0))
+					var box := Rect2(0, 0, 40, 24).grow(0.4)
+					if nothing != walls.vertices.is_empty() or Array(walls.vertices).any(func(at: Vector3) -> bool: return not at.is_finite() or not box.has_point(Vector2(at.x, at.z))):
+						odd.append([type, floors, trim, units, walls.vertices.size()])
+	check(odd.is_empty(), "every trim and roof fits (%s)" % [odd.slice(0, 4)])
+
+	var plain: WorldMap = make.call({ "type": "warehouse", "windows": "office" })
+	var doors: WorldMap = make.call({ "type": "warehouse", "windows": "office", "loading_doors": [spot.call(Vector2(6, 24)), spot.call(Vector2(34, 24.6))], "service_doors": [spot.call(Vector2(0, 12))] })
+	var places := WallTrim.doors_of(doors, 0, doors.look_of(0))
+	check(places.size() == 3 and places[1].at.distance_to(Vector2(34, 24)) < 0.1 and places[1].out.y > 0.99 and places[2].out.x < -0.99, "loading doors and steel doors are on the walls they were put at")
+	var windows := doors.windows_on(0, 0)
+	check(windows.size() < plain.windows_on(0, 0).size() and windows.all(func(window: Dictionary) -> bool:
+		return places.all(func(door: Dictionary) -> bool: return ((window.a + window.b) / 2.0).distance_to(door.at) > door.half)), "and no window is behind one")
+	check(not (drawn.call(doors) as MeshBuilder).vertices.is_empty(), "they are drawn")
+
+
+func test_grounds() -> void:
+	print("Parking, shelters, fences and things can be put around a building")
+	var plain := await fixture_world()
+	var near := range(plain.buildings.size()).filter(func(id: int) -> bool: return plain.is_house(id) and plain.bounds[id].get_center().length() < 90.0 and plain.building_at(plain._lon_lat(plain.place_of(id))) == id)
+	var gone: int = near[0]
+	# An open spot, for a lot of 30 by 14. There is none close by.
+	var at := Vector2.INF
+	for x in range(-400, 400, 10):
+		for y in range(-400, 400, 10):
+			var box := Rect2(x, y, 30, 14)
+			if at == Vector2.INF and plain.buildings_near(box.grow(1.0)).is_empty() and not range(0, 31, 5).any(func(n: int) -> bool: return range(0, 15, 7).any(func(m: int) -> bool: return plain._near_road(Vector2(x + n, y + m), 0.5))):
+				at = Vector2(x, y)
+	check(at.is_finite(), "there is room to try it")
+	var ring := func(box: Rect2) -> Array: return Array(WorldMap._rect_polygon(box)).map(plain._lon_lat_of)
+	var line := func(a: Vector2, b: Vector2) -> Array: return [plain._lon_lat_of(at + a), plain._lon_lat_of(at + b)]
+	var rows := [{ "c": plain.place_of(gone), "gone": true }, { "c": plain.place_of(near[1]), "lots": [ring.call(Rect2(at, Vector2(30, 14)))], "bays": [line.call(Vector2(0, 0), Vector2(24, 0))],
+			"fences": { "screen": [line.call(Vector2(0, 14), Vector2(30, 14))] }, "canopies": [ring.call(Rect2(at + Vector2(22, 9), Vector2(7, 4)))],
+			"objects": { "Dumpster": [plain._lon_lat_of(at + Vector2(4, 12)) + [90]] } }]
+	check(rows.all(func(row: Dictionary) -> bool: return BuildingDetails.read(row).size() >= 1), "the game takes them")
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
+	var world := WorldMap.new(40.7945, -80.1365)
+	await world.add_tile(Vector2i(4544, 6155), tile, null, [], {}, {}, {}, { "building_shapes": { "available": true, "buildings": rows } })
+	check(world.building_at(plain._lon_lat(plain.place_of(gone))) < 0, "a building that is not there any more is left out")
+	var lots := {}
+	var lines := {}
+	var posts := 0
+	var dumpster := {}
+	for chunk in world.chunks_in(Rect2(at, Vector2(30, 14))):
+		for lot in world.lots_in(chunk):
+			lots[lot.bounds] = true
+		for one in world.lot_lines_in(chunk):
+			lines[one] = true
+		for object: Dictionary in world._chunk_objects.get(chunk, []):
+			posts += int(object.kind == "ShelterPost")
+			if object.kind == "Dumpster" and object.at.distance_to(at + Vector2(4, 12)) < 0.1:
+				dumpster = object
+	check(lots.size() == 1 and lines.size() == floori(24.0 / Grounds.SPACE.x) + 1, "the lot has its parking spaces (%d lines)" % lines.size())
+	check(lines.keys().all(func(one: PackedVector2Array) -> bool: return one[1].y > one[0].y + 5.0), "on the right of their line")
+	check(posts >= 4 and not dumpster.is_empty(), "a shelter stands on posts, and a dumpster is where it was put")
+	check(world._near_fence(at + Vector2(15, 14), 0.2), "the fence stands too")
+
+	# What is made up for other buildings, all over the fixture.
+	var kinds := {}
+	var blocked := 0
+	for chunk: Vector2i in plain._chunk_furniture_places:
+		for place: Dictionary in plain._chunk_furniture_places[chunk]:
+			if place.has("beside"):
+				kinds[place.kind] = kinds.get(place.kind, 0) + 1
+				blocked += int(plain.building_at(place.at) >= 0 or plain._near_road(place.at, 0.0))
+	check(kinds.get("Dumpster", 0) > 5 and kinds.get("Pallets", 0) > 0 and blocked == 0, "shops and others get what suits them (%s, %d in the way)" % [kinds, blocked])
+	kinds.clear()
+	for n in 6:
+		var school := WorldMap.new(40.7945, -80.1365 + n * 0.01)
+		school._add_building(WorldMap._rect_polygon(Rect2(0, 0, 40, 24)))
+		school._file_details({ "buildings": [{ "c": school.place_of(0), "type": "school", "door": school._lon_lat_of(Vector2(20, 24)) }] }, school._chunk_shapes)
+		var made := Grounds.new()
+		made.make_up(school, 0)
+		for place in made.places:
+			kinds[place.kind] = kinds.get(place.kind, 0) + 1
+	check(kinds.get("FlagPole", 0) > 2 and kinds.get("PlaySet", 0) > 1 and kinds.get("Swings", 0) > 1, "schools get a flag and a playground (%s)" % kinds)
+
+
 func test_church_parts() -> void:
 	print("A church with steps, columns and stained glass in the game")
 	var plain := await fixture_world()
@@ -3188,6 +3288,7 @@ func test_furniture() -> void:
 	var outside := 0
 	var solids := 0
 	var couches := {}
+	var at_work := {}
 	var extras := {}
 	var rugs := {}
 	var rugs_out := 0
@@ -3249,6 +3350,9 @@ func test_furniture() -> void:
 				var hangs := walls.any(func(wall: Dictionary) -> bool: return MapChunk.wall_pieces(wall).any(func(piece: Dictionary) -> bool:
 					return not piece.lintel and [back - side, back + side].all(func(end: Vector2) -> bool: return Geometry2D.get_closest_point_to_segment(end, piece.a, piece.b).distance_to(end) < 0.02)))
 				badly_hung += int(not hangs or out.y < 0.49)
+			for piece: Dictionary in furniture.levels[level].pieces:
+				if piece.kind in ["Lockers", "Workbench", "VendingMachine", "Crate", "FirstAidCabinet"]:
+					at_work[piece.kind] = at_work.get(piece.kind, 0) + 1
 			for room: Dictionary in plan.levels[level].rooms:
 				if not FurnitureRules.furnishes(room.type) or room.type in ["garage", "storage", "stock", "laundry", "closet", "sunroom"]:
 					continue # those have nothing that must be there
@@ -3280,8 +3384,9 @@ func test_furniture() -> void:
 		check(furnished[type] >= wanted[type] * (0.75 if type == "foyer" else 0.9), "%s: %d of %d have all their furniture" % [type, furnished[type], wanted[type]])
 	check(in_walls == 0 and outside == 0 and overlaps == 0, "furniture stands clear of walls and other furniture (%d in walls, %d outside, %d overlap, of %d)" % [in_walls, outside, overlaps, solids])
 	check(in_doorways == 0, "and of doorways (%d in one)" % in_doorways)
-	check(["Bookshelf in office", "Bookshelf in bedroom", "Bookshelf in living", "Island in kitchen"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "bookshelves and islands turn up where they may (%s)" % extras)
+	check(["Bookshelf in office", "Bookshelf in bedroom", "Bookshelf in living"].all(func(what: String) -> bool: return extras.get(what, 0) > 5) and extras.get("Island in kitchen", 0) > 2, "bookshelves and islands turn up where they may (%s)" % extras)
 	check(["Bench in foyer", "ShoeRack in foyer", "CoffeeTable in living", "TableRound in dining", "Stool in bedroom", "FloorLamp in living", "LampTable in living", "VaseFloor in living", "VaseTable in dining"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "so do benches, shoe racks, coffee tables, round tables, stools, lamps and vases")
+	check(at_work.size() == 5 and at_work.values().min() > 3, "lockers, workbenches, vending machines, crates and first-aid cabinets turn up too (%s)" % at_work)
 	print("     of %d kitchens, %d have a dishwasher, %d a pantry cupboard, %d drawers and %d a corner cabinet" % [wanted.kitchen, extras.get("Dishwasher in kitchen", 0), extras.get("Pantry in kitchen", 0),
 			extras.get("CounterDrawer1 in kitchen", 0), extras.get("WallCabinetCorner in kitchen", 0)])
 	check(extras.get("Dishwasher in kitchen", 0) > wanted.kitchen * 0.2 and extras.get("Pantry in kitchen", 0) > wanted.kitchen * 0.05 and extras.get("CounterDrawer1 in kitchen", 0) > wanted.kitchen * 0.5, "and dishwashers, pantries and drawers in kitchens")

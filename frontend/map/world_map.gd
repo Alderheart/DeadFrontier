@@ -645,7 +645,7 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 		_add_backyard(yard)
 		if budget:
 			await budget.check()
-	var ways: Array[Array] = []
+	var ways: Array[Array] = grounds.under.duplicate()
 	for line in paths:
 		ways.append([line, SidewalkMaker.WIDTH / 2.0, _bounds_of(line).grow(6.0)])
 		if budget:
