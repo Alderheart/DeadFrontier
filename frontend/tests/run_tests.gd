@@ -20,7 +20,7 @@ func _run() -> void:
 	# Most of these were written for the view from above, and test what both share.
 	FirstPerson.wanted = false
 	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_jumping", "test_crouching", "test_shooting", "test_zombies_idle_until_close", "test_sneaking", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
-			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_escape_menu", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_escape_menu", "test_items", "test_inventory", "test_magazine", "test_environment_sound", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_reload", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
@@ -5159,6 +5159,33 @@ func test_vitals() -> void:
 	await record.begin()
 	check(player.health == 140.0, "a broken answer is ignored")
 	PlayerRecord._rules = kept_rules
+	game.free()
+
+
+func test_environment_sound() -> void:
+	var game := await new_game()
+	game._clear_zombies()
+	var sound: GameSound = game.sound
+	var player: Player = game.player
+	check(not sound._wind.playing and not sound._wind.stream.loop, "wind starts with quiet and cannot loop")
+	sound._gust_in = 0.0
+	sound._weather(true, 1.0)
+	check(not sound._wind.playing, "no gust starts under cover")
+	sound._weather(false, 0.1)
+	check(sound._wind.playing, "in the open a gust can start")
+	sound._weather(true, 1.0)
+	check(not sound._wind.playing and sound._gust_in >= 13.0, "a building cuts off the wind and another gust waits")
+	var before := sound._step
+	player.jump()
+	await frames(10)
+	check(sound._airborne and sound._step == before, "no step in midair")
+	await frames(35)
+	check(not sound._airborne and sound._step % 2 != before % 2, "a landing plays one footfall")
+	player.crouching = true
+	sound._stride = 2.0
+	sound._previous = player.global_position + Vector3.RIGHT * 0.05
+	sound._walk(true, 1.0 / 60.0)
+	check(sound._close.back().stream in GameSound.FLOOR and sound._close.back().volume_db < -33.0, "a crouched step on the floor is quiet")
 	game.free()
 
 

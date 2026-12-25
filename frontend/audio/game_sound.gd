@@ -6,14 +6,27 @@ const SHOTS := {
 	"bobcat": preload("bobcat.wav"), "ruger1022": preload("ruger.wav"),
 	"g19": preload("g19.wav"), "m1911": preload("m1911.wav"),
 }
-const STREET := [preload("concrete0.wav"), preload("concrete1.wav"), preload("concrete2.wav")]
-const GROUND := [preload("grass0.wav"), preload("grass1.wav"), preload("grass2.wav")]
-const FLOOR := [preload("wood0.wav"), preload("wood1.wav"), preload("wood2.wav")]
+const STREET := [
+	preload("concrete0.wav"), preload("concrete1.wav"), preload("concrete2.wav"),
+	preload("concrete3.wav"), preload("concrete4.wav"), preload("concrete5.wav"),
+]
+const GROUND := [
+	preload("grass0.wav"), preload("grass1.wav"), preload("grass2.wav"),
+	preload("grass3.wav"), preload("grass4.wav"), preload("grass5.wav"),
+]
+const FLOOR := [
+	preload("wood0.wav"), preload("wood1.wav"), preload("wood2.wav"),
+	preload("wood3.wav"), preload("wood4.wav"), preload("wood5.wav"),
+]
 const HITS := [preload("flesh0.wav"), preload("flesh1.wav"), preload("flesh2.wav")]
 const VOICES := [preload("snarl0.wav"), preload("snarl1.wav"), preload("snarl2.wav")]
 
 var _player: Player
 var _wind := AudioStreamPlayer.new()
+var _gust_in := 0.0
+var _gust_db := -30.0
+var _cover_in := 0.0
+var _shelter_db := 0.0
 var _motor := AudioStreamPlayer.new()
 var _close: Array[AudioStreamPlayer] = []
 var _world: Array[AudioStreamPlayer3D] = []
@@ -21,6 +34,7 @@ var _rng := RandomNumberGenerator.new()
 var _previous: Vector3
 var _stride := 0.0
 var _step := 0
+var _airborne := false
 var _voice := 0
 var _listen_in := 0.0
 var _reload := -1.0
@@ -44,8 +58,7 @@ func begin(player: Player, menu: InteractionMenu, vehicles: Vehicles, inventory:
 		_world.append(source)
 	add_child(_wind)
 	_wind.stream = preload("wind.ogg")
-	_wind.volume_db = -55.0
-	_wind.play()
+	_gust_in = _rng.randf_range(4.0, 12.0)
 	add_child(_motor)
 	_motor.stream = preload("motor.ogg")
 	player.fired.connect(_shot)
@@ -56,7 +69,7 @@ func begin(player: Player, menu: InteractionMenu, vehicles: Vehicles, inventory:
 	vehicles.seated_changed.connect(_seat_changed)
 	vehicles.collided.connect(_crash)
 	inventory.opened_changed.connect(func(open: bool) -> void:
-		_play(preload("pack.wav"), -17.0, 1.1 if open else 0.83))
+		_play(preload("pack.wav"), -20.0, 1.1 if open else 0.83))
 	menu.opened_changed.connect(func(open: bool) -> void:
 		if open:
 			_interaction(menu.current))
@@ -128,7 +141,7 @@ func _died() -> void:
 
 func _acted(action: Dictionary) -> void:
 	match action.do:
-		"hold", "move", "turn": _play(preload("pack.wav"), -18.0)
+		"hold", "move", "turn": _play(preload("pack.wav"), -20.0)
 		"reload": _reload = 0.0
 
 
@@ -143,7 +156,7 @@ func _interaction(which: Interaction) -> void:
 func _physics_process(delta: float) -> void:
 	var indoors := _player.town.active_building >= 0
 	var sheltered := indoors or _player.seated or not _player.is_alive()
-	_wind.volume_db = move_toward(_wind.volume_db, -35.0 if sheltered else -24.0, delta * 16.0)
+	_weather(sheltered, delta)
 	_drive(delta)
 	_hurt_in -= delta
 	_listen_in -= delta
@@ -153,6 +166,36 @@ func _physics_process(delta: float) -> void:
 		return
 	_hands()
 	_walk(indoors, delta)
+
+
+## The quiet interval starts when a gust ends. Going inside fades it out
+## and leaves the next quiet interval for when we step outside again.
+func _weather(sheltered: bool, delta: float) -> void:
+	if sheltered:
+		if _wind.playing:
+			_wind.volume_db = move_toward(_wind.volume_db, -80.0, delta * 55.0)
+			if _wind.volume_db <= -79.0:
+				_wind.stop()
+		return
+	if not _wind.playing:
+		_gust_in -= delta
+		if _gust_in > 0.0:
+			return
+		_gust_in = _rng.randf_range(13.0, 38.0)
+		_gust_db = _rng.randf_range(-34.0, -29.0)
+		_wind.pitch_scale = _rng.randf_range(0.81, 1.12)
+		_wind.volume_db = -48.0
+		_wind.play()
+		_cover_in = 0.0
+	_cover_in -= delta
+	if _cover_in <= 0.0:
+		_cover_in = 0.75
+		var at := _player.global_position
+		# Buildings break up the wind. The chunk index keeps this lookup local.
+		var nearby := Rect2(Vector2(at.x, at.z), Vector2.ZERO).grow(16.0)
+		var count := _player.town.world.buildings_near(nearby).size()
+		_shelter_db = minf(15.0, 5.0 * count)
+	_wind.volume_db = move_toward(_wind.volume_db, _gust_db - _shelter_db, delta * 12.0)
 
 
 ## Read the animation positions so a stagger pauses the reload and a weapon change cancels it.
@@ -176,19 +219,36 @@ func _walk(indoors: bool, delta: float) -> void:
 	var at := _player.global_position
 	var distance := Vector2(at.x - _previous.x, at.z - _previous.z).length()
 	_previous = at
-	if _player.seated or _player.is_staggered() or distance < delta * 0.45 or distance > delta * 12.0:
+	var landed := _airborne and not _player.is_in_air()
+	_airborne = _player.is_in_air()
+	if _airborne or _player.seated or _player.is_staggered() or distance > delta * 12.0:
+		_stride = 0.0
+		return
+	if landed:
+		_stride = 0.0
+		_footfall(at, indoors, -20.0, 0.86)
+		return
+	if distance < delta * 0.45:
 		_stride = 0.0
 		return
 	_stride += distance
-	var length := 2.15 if _player.sprinting else 1.82
+	var length := 2.4 if _player.sprinting else 2.0
 	if _stride < length:
 		return
 	_stride -= length
+	var db := -23.0 if _player.sprinting else -26.0
+	if _player.crouching:
+		db = -34.0
+	_footfall(at, indoors, db, 1.0)
+
+
+func _footfall(at: Vector3, indoors: bool, db: float, pitch: float) -> void:
 	var surface := FLOOR
 	if not indoors:
-		surface = STREET if _player.town.world.on_street(Vector2(at.x, at.z)) else GROUND
-	_step = (_step + _rng.randi_range(1, 2)) % 3
-	_play(surface[_step], -14.0 if _player.sprinting else -18.0)
+		surface = STREET if _player.town.world.on_pavement(Vector2(at.x, at.z)) else GROUND
+	# Even and odd takes are left and right shoes.
+	_step = (_step + 1 + 2 * _rng.randi_range(0, 2)) % surface.size()
+	_play(surface[_step], db + _rng.randf_range(-1.8, 0.5), pitch)
 
 
 func _seat_changed() -> void:
