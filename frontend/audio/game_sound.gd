@@ -163,7 +163,7 @@ func _hands() -> void:
 			_play(preload("release.wav"), -14.0)
 		if _reload < PlayerJoints.MAGAZINE_IN and point >= PlayerJoints.MAGAZINE_IN:
 			_play(preload("insert.wav"), -10.0)
-		if _reload < PlayerModel.RACKED and point >= PlayerModel.RACKED:
+		if _reload < PlayerJoints.RACK_RELEASE and point >= PlayerJoints.RACK_RELEASE:
 			_play(preload("rack.wav"), -12.0)
 	_reload = point
 	var swing := _player.swing_point()
