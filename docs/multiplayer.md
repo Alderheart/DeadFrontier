@@ -51,7 +51,7 @@ Ammo with weight and cost is planned but not built. It should start out on the s
 - During a bad connection the server spares a player for up to 10 seconds (`GameServer.MOST_MERCY`) and lets them say they hit zombies farther from where it has them. A cheater can pretend to have one, but not for longer.
 - A phone that fails to get a tile after several tries counts it as empty land, and then its streets differ from the others'. The server may then also put them back at walls they cannot see.
 - A test should compare what a phone builds with what the server builds. Rounding could differ between them.
-- If joining fails because of a bad connection, the phone starts a game of its own.
+- If joining fails because of a bad connection, the phone starts a game of its own, and says so.
 
 ## Still open about items and health
 

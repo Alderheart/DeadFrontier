@@ -143,6 +143,8 @@ var _retry_at := {}
 var _wanted: Array[Vector2i] = []
 ## The chunk being built, if any.
 var _building: MapChunk
+## True while build_around() is at work, so that stream() does not build the same chunks.
+var _hurrying := false
 var _plan_timer := 0.0
 var _planned_from: Array[Vector2i] = []
 var _ground: MeshInstance3D
@@ -379,15 +381,23 @@ func read_around(point: Vector2, reach: float) -> bool:
 
 
 ## Builds the chunks nearest to a point now, and waits until zombies can find paths there.
-## Any farther ones follow during play.
-func build_around(point: Vector2) -> void:
+## Any farther ones follow during play. A frame is drawn after each chunk, so that the loading
+## screen moves and the browser gets to work on the shaders. `told` hears how much is done, up to 1.
+func build_around(point: Vector2, told := Callable()) -> void:
+	_hurrying = true
 	if _building:
 		_building.release_navigation()
 		_building.free()
 		_building = null
-	for chunk in _chunks_wanted([WorldMap.chunk_of(point)], LOAD_RING):
-		if not chunks.has(chunk) and world.chunk_ready(chunk):
-			_build(chunk)
+	var wanted := _chunks_wanted([WorldMap.chunk_of(point)], LOAD_RING)
+	for i in wanted.size():
+		if chunks.has(wanted[i]) or not world.chunk_ready(wanted[i]):
+			continue
+		_build(wanted[i])
+		if told.is_valid():
+			told.call(float(i + 1) / wanted.size())
+		await get_tree().process_frame
+	_hurrying = false
 	await settle(point)
 
 
@@ -438,7 +448,7 @@ func _process(delta: float) -> void:
 
 ## Builds the map around everyone followed a little further.
 func stream(delta: float) -> void:
-	if world == null or followed.is_empty():
+	if world == null or followed.is_empty() or _hurrying:
 		return
 	# Where the land has heights, each chunk and far cell brings its own ground.
 	_ground.visible = world.ground.is_level()

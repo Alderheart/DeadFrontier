@@ -21,7 +21,7 @@ func _run() -> void:
 	FirstPerson.wanted = false
 	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_jumping", "test_crouching", "test_shooting", "test_zombies_idle_until_close", "test_sneaking", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_escape_menu", "test_items", "test_inventory", "test_survival_supplies", "test_held_supplies", "test_magazine", "test_environment_sound", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
-			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
+			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded", "test_loading_screen",
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_reload", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_bad_connection", "test_dying_together", "test_server_player", "test_served_items", "test_served_supplies", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_far_view", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_fence_shapes", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_shop_fronts", "test_decorations", "test_church_parts", "test_building_page",
@@ -4246,6 +4246,34 @@ func test_map_is_loaded() -> void:
 		loader.tile_loaded.disconnect(town._on_tile_loaded)
 	town.free()
 	loader.free()
+
+
+func test_loading_screen() -> void:
+	print("The loading screen")
+	var game: Node3D = load("res://main/main.tscn").instantiate()
+	game.run_seed = 7
+	game.offline = true
+	root.add_child(game)
+	var screen: LoadingScreen = game._loading
+	check(screen.is_visible_in_tree() and not game.started, "it covers the streets while they are built")
+	var hud: Node = game.hud
+	check(screen.get_index() > hud.message.get_index() and screen.get_index() < hud.turn_phone.get_index(), "and all but the word to turn the phone")
+	screen.say("", 0.5)
+	screen.say("", 0.2)
+	check(screen._bar.value == 0.5, "its bar never goes back")
+	if not game.started:
+		await game.map_ready
+	await frames(2)
+	check(not is_instance_valid(screen), "it is gone once the run starts")
+	var town: Town = game.town
+	for chunk: Vector2i in town.chunks.keys():
+		town.chunks[chunk].free()
+		town.chunks.erase(chunk)
+	var told: Array[float] = []
+	await town.build_around(Vector2.ZERO, func(done: float) -> void: told.append(done))
+	check(told.size() > 1 and told[-1] <= 1.0 and told[0] < told[-1], "building the streets says how far it is")
+	check(town.is_built(Vector3.ZERO) and not town._hurrying, "and builds them")
+	game.free()
 
 
 ## Gives every tile without a download.
