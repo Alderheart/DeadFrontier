@@ -20,7 +20,7 @@ func _run() -> void:
 	# Most of these were written for the view from above, and test what both share.
 	FirstPerson.wanted = false
 	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_jumping", "test_crouching", "test_shooting", "test_zombies_idle_until_close", "test_sneaking", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
-			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_escape_menu", "test_items", "test_inventory", "test_magazine", "test_environment_sound", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_escape_menu", "test_items", "test_inventory", "test_survival_supplies", "test_magazine", "test_environment_sound", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_reload", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
@@ -5760,6 +5760,83 @@ func test_zombies_fill_the_map() -> void:
 
 
 ## Opening the bag beside the hotbar and moving things about in it.
+## Supplies are real items, and can be used in the same panel as the field dressing.
+func test_survival_supplies() -> void:
+	print("Survival supplies")
+	var supplies := {
+		"water_bottle": ["thirst", 35.0, Vector2i(1, 2)],
+		"bandages": ["health", 15.0, Vector2i.ONE],
+		"bandaids": ["health", 5.0, Vector2i.ONE],
+		"canned_beans": ["hunger", 30.0, Vector2i.ONE],
+		"bag_of_chips": ["hunger", 15.0, Vector2i(1, 2)],
+	}
+	var game := await new_game()
+	var player: Player = game.player
+	var bag: Inventory = game.hud.inventory
+	var carried := player.belongings
+	for id: String in supplies:
+		var kind := load("res://items/%s.tres" % id) as Consumable
+		check(kind != null and kind.icon != null and kind.icon.get_image().detect_alpha() != Image.ALPHA_NONE and not kind.is_weapon(), "%s has its own textured item" % id)
+		check(kind.restores == supplies[id][0] and kind.amount == supplies[id][1] and kind.bag_size() == supplies[id][2], "%s has the right effect and size" % id)
+		check(game.admin.item_buttons.has(id), "%s is available in the admin menu" % id)
+		var me := ServerPlayer.new()
+		var place := me.give(id)
+		var restored := Belongings.new()
+		restored.restore(JSON.parse_string(JSON.stringify(me.belongings.save())))
+		check(place == Belongings.slot(2) and restored.at(place).id == id, "%s is given by the server and survives serialization" % id)
+
+	bag.open()
+	await frames(1)
+	var use := func(id: String, target: Vector2, dragging: bool) -> void:
+		var place: Vector3i = game.hud.hotbar.give(load("res://items/%s.tres" % id))
+		bag.refresh()
+		var start: Vector2 = bag._slots[place].get_global_rect().get_center()
+		touch(1, start, true)
+		if dragging:
+			drag(1, target)
+		touch(1, target if dragging else start, false)
+		if not dragging:
+			touch(1, target, true)
+			touch(1, target, false)
+		await frames(2)
+	var hydration := bag._area.global_position + bag._resource_rect("thirst").get_center()
+	var food := bag._area.global_position + bag._resource_rect("hunger").get_center()
+	var arm: Vector2 = bag._area.global_position + bag._bars.arms.get_center()
+	player.thirst = 30.0
+	player.hunger = 60.0
+	player.body.left.arms = 5.0
+	await use.call("water_bottle", hydration, false)
+	check(player.thirst == 65.0 and not carried.has("water_bottle"), "tap a bottle then hydration to drink it")
+	await use.call("canned_beans", food, true)
+	check(player.hunger == 90.0 and not carried.has("canned_beans"), "drag beans to food to eat them")
+	await use.call("bag_of_chips", food, false)
+	check(player.hunger == player.max_hunger and not carried.has("bag_of_chips"), "chips are consumed and hunger cannot exceed its maximum")
+	await use.call("bandages", arm, true)
+	check(player.body.left.arms == 20.0 and not carried.has("bandages"), "gauze heals only the chosen body part")
+	await use.call("bandaids", arm, false)
+	check(player.body.left.arms == 25.0 and not carried.has("bandaids"), "adhesive bandages heal a smaller amount")
+	await use.call("water_bottle", food, true)
+	check(player.thirst == 65.0 and carried.has("water_bottle"), "a wrong target cannot spend the bottle")
+	player.thirst = player.max_thirst
+	var water := carried.all().filter(func(item: Item) -> bool: return item.id == "water_bottle")[0] as Item
+	check(not player.consume("thirst", carried.find(water)) and carried.has("water_bottle"), "a full vital does not waste supplies")
+	var me := ServerPlayer.new()
+	me.condition.thirst = 50.0
+	var place := me.give("water_bottle")
+	var told := { "do": "consume", "target": "thirst", "from": [float(place.x), float(place.y), float(place.z)], "version": float(me.version) }
+	me.act(told)
+	me.act(told)
+	check(me.condition.thirst == 85.0 and not me.belongings.has("water_bottle") and me.version == int(told.version) + 1, "the server restores only once and refuses a repeated use")
+	place = me.give("bag_of_chips")
+	told.version = float(me.version)
+	told.from = [float(place.x), float(place.y), float(place.z)]
+	me.act(told)
+	check(me.belongings.has("bag_of_chips") and me.condition.thirst == 85.0, "the server refuses the wrong type of supply")
+	bag.close()
+	await frames(1)
+	game.free()
+
+
 func test_inventory() -> void:
 	var game := await new_game()
 	var player: Player = game.player
@@ -9387,6 +9464,11 @@ func test_served_items() -> void:
 	await wait_until(func() -> bool: return player.health < player.max_health and as_hurt.call())
 	me.condition.thirst = 40.0
 	check(await wait_until(func() -> bool: return absf(player.thirst - 40.0) < 1.0), "and how thirsty they are")
+	game._give_item(load("res://items/water_bottle.tres"))
+	check(await wait_until(func() -> bool: return player.belongings.has("water_bottle")) and same.call(), "the online player receives a bottle from the server")
+	var water: Item = player.belongings.all().filter(func(item: Item) -> bool: return item.id == "water_bottle")[0]
+	check(player.consume("thirst", player.belongings.find(water)), "they can drink from the inventory")
+	check(await wait_until(func() -> bool: return same.call() and player.thirst > 73.0 and absf(player.thirst - me.condition.thirst) < 1.0), "the server spends the bottle and restores hydration")
 
 	var version := me.version
 	link._socket.close()
