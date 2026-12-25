@@ -3158,7 +3158,45 @@ func test_church_furniture() -> void:
 	check(crosses >= seated * 0.9 and badly_hung == 0, "and a cross on a wall, clear of doorways (%d of %d, %d badly hung)" % [crosses, seated, badly_hung])
 	check(backwards == 0 and behind >= seated * 0.75, "every pew faces the lectern, and most have the front door behind them (%d of %d)" % [behind, seated])
 	check(in_walls == 0 and cut_off == 0, "none stand in a wall, and people can walk up to every pew (%d and %d)" % [in_walls, cut_off])
+	for thing in ModelLibrary.things().filter(func(t: Dictionary) -> bool: return t.id in ["pew", "lectern", "wall_cross"]):
+		var holes := _holes_in(ModelLibrary.pieces_of(thing, { "length": "2", "cushion": "yes", "books": "yes", "things": "yes" }))
+		check(holes == 0, "nobody can see inside the %s or through it (%d of the views do)" % [thing.name.to_lower(), holes])
 	print("  slowest step of furnishing a church: %.1f ms" % (slowest / 1000.0))
+
+
+## How many looks at a thing from all round it, from near the floor to above it, meet the
+## inside of a face first, or go right through between its foot and its top.
+func _holes_in(pieces: Array) -> int:
+	var points := PackedVector3Array()
+	for piece: Dictionary in pieces:
+		var place := Transform3D(Basis(Vector3.UP, piece.turn), piece.at)
+		for surface: Dictionary in ModelLibrary.surfaces(piece.source, piece.mesh):
+			points.append_array(place * (surface.vertices as PackedVector3Array))
+	var box := AABB(points[0], Vector3.ZERO)
+	for point in points:
+		box = box.expand(point)
+	var holes := 0
+	var rng := same_luck()
+	for i in 1500:
+		var at := box.position + box.size * Vector3(rng.randf(), rng.randf(), rng.randf())
+		var from := Vector3(0, box.position.y + rng.randf_range(0.3, 3.0), -4).rotated(Vector3.UP, rng.randf() * TAU)
+		var out := (from - at).normalized()
+		var nearest := INF
+		var inside := false
+		for n in range(0, points.size(), 3):
+			var hit: Variant = Geometry3D.ray_intersects_triangle(from, -out, points[n], points[n + 1], points[n + 2])
+			if hit is Vector3 and hit.y > 0.02 and from.distance_to(hit) < nearest:
+				nearest = from.distance_to(hit)
+				inside = (points[n + 2] - points[n]).cross(points[n + 1] - points[n]).dot(out) < 0.0
+		holes += int(inside)
+	# Straight through the middle, from the front.
+	for i in range(1, 20):
+		var from := Vector3(0.05, box.size.y * 0.8 * i / 20.0 + box.position.y, -4)
+		var met := false
+		for n in range(0, points.size(), 3):
+			met = met or Geometry3D.ray_intersects_triangle(from, Vector3.BACK, points[n], points[n + 1], points[n + 2]) is Vector3
+		holes += int(not met and from.y > 0.15)
+	return holes
 
 
 ## How many pews nobody can sit down on, coming from the front door through the main room.
