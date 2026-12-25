@@ -19,6 +19,7 @@ extends Node3D
 
 const SOLID_SHADER := preload("res://map/far/far.gdshader")
 const CARD_SHADER := preload("res://map/far/far_cards.gdshader")
+const LINE_SHADER := preload("res://map/far/far_lines.gdshader")
 const TREES := preload("res://map/far/far_trees.png")
 ## The farthest it can reach, in meters. A cell that far off needs its map tile read, and
 ## a phone holds only a few of those.
@@ -37,6 +38,12 @@ const FLAT_FROM := 200.0
 ## that, so that stepping back and forth over a line makes nothing twice.
 const SHAPES_PAST := 64.0
 
+## Power poles and cables are all there up to the first of these, in meters from the
+## camera, and from there to the second they thin out to nothing. Only cells with shapes
+## have them, so the second is short of FLAT_FROM. Past it a pole is under a pixel wide.
+const LINES_WHOLE := 140.0
+const LINES_TO := 190.0
+
 ## How far the player wants to see, in meters. Zero builds nothing.
 var reach := 0.0:
 	set(value):
@@ -48,6 +55,8 @@ var solid_material := ShaderMaterial.new()
 ## have them as plain shapes too, which leave out the cards of the buildings near enough.
 var card_material := ShaderMaterial.new()
 var near_card_material := ShaderMaterial.new()
+## Power poles and cables, in the cells nearest the player.
+var line_material := ShaderMaterial.new()
 
 var _town: Town
 var _look: FarLook
@@ -66,6 +75,9 @@ func _init(town: Town) -> void:
 	solid_material.shader = SOLID_SHADER
 	card_material.shader = CARD_SHADER
 	near_card_material.shader = CARD_SHADER
+	line_material.shader = LINE_SHADER
+	line_material.set_shader_parameter("whole_at", LINES_WHOLE)
+	line_material.set_shader_parameter("gone_at", LINES_TO)
 	# Every window from afar is a sash window, the most common kind.
 	var sash: Dictionary = Windows.KINDS.sash
 	var half: float = sash.width / FarCell.WINDOW_ROOM / 2.0
@@ -176,7 +188,7 @@ func work(until: int) -> void:
 				made.remake(_town.world, not made.solid)
 				break
 	if _making and _making.work(until):
-		_making.show_with(solid_material, card_material, near_card_material)
+		_making.show_with(solid_material, card_material, near_card_material, line_material)
 		if not _remaking:
 			add_child(_making)
 			cells[_making.cell] = _making
@@ -233,6 +245,6 @@ func _tell_built() -> void:
 		var at := chunk - from
 		if at.x >= 0 and at.x < WINDOW and at.y >= 0 and at.y < WINDOW:
 			rows[at.y] |= 1 << at.x
-	for material: ShaderMaterial in [solid_material, card_material, near_card_material]:
+	for material: ShaderMaterial in [solid_material, card_material, near_card_material, line_material]:
 		material.set_shader_parameter("built_from", from)
 		material.set_shader_parameter("built_rows", rows)

@@ -273,6 +273,7 @@ func _ready() -> void:
 	# Drawn once before play like the others (see warm_up), though no chunk uses them.
 	_materials["far"] = far.solid_material
 	_materials["far_cards"] = far.card_material
+	_materials["far_lines"] = far.line_material
 
 	# The ground goes on forever. It is one big square that follows the player.
 	_ground = MeshInstance3D.new()
@@ -498,6 +499,8 @@ func stream(delta: float) -> void:
 	var built := _building != null
 	if built and _building.work(world, Time.get_ticks_usec() + BUILD_BUDGET_USEC):
 		_add_chunk(_building)
+		# It is built in the open, most often where the player is looking.
+		_building.fade_in()
 		_building = null
 	# Otherwise get one chunk's trees and fences ready, out to a ring past the
 	# chunks built, since building a chunk looks at its neighbours too.

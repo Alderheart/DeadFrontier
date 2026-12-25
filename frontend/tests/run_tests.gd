@@ -19,7 +19,7 @@ func _run() -> void:
 	# Most of these were written for the view from above, and test what both share.
 	FirstPerson.wanted = false
 	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_jumping", "test_crouching", "test_shooting", "test_zombies_idle_until_close", "test_sneaking", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_towers", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
-			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_escape_menu", "test_items", "test_inventory", "test_survival_supplies", "test_held_supplies", "test_magazine", "test_environment_sound", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
+			"test_streaming", "test_fade_in", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_escape_menu", "test_items", "test_inventory", "test_survival_supplies", "test_held_supplies", "test_magazine", "test_environment_sound", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded", "test_loading_screen",
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_reload", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_bad_connection", "test_dying_together", "test_server_player", "test_served_items", "test_served_supplies", "test_getting_together", "test_crawlers",
@@ -4503,6 +4503,71 @@ func test_stairs() -> void:
 	game.free()
 
 
+func test_fade_in() -> void:
+	var world := await fixture_world()
+	var game := await new_game(7, world)
+	var town: Town = game.town
+	var player: Player = game.player
+	game._clear_zombies()
+	player.set_physics_process(false)
+	var all_there := func(chunk: MapChunk) -> bool:
+		return chunk._shown == 1.0 and chunk._fading.all(func(mesh: MeshInstance3D) -> bool: return mesh.get_instance_shader_parameter("faded_in") in [null, 1.0])
+	check(town.chunks.size() >= 9 and town.chunks.values().all(all_there), "what is built before play is all there at once")
+
+	# Walk on until other chunks are built, and look at each in the frame after.
+	var fresh: Array[MapChunk] = []
+	town.chunk_built.connect(func(chunk: Vector2i) -> void: fresh.append(town.chunks[chunk]))
+	player.global_position += Vector3(WorldMap.CHUNK_SIZE * 2.0, 0.0, 0.0)
+	var began := 0
+	var looked := 0
+	var fading := {}
+	for i in 1200:
+		await process_frame
+		while looked < fresh.size():
+			var chunk := fresh[looked]
+			looked += 1
+			began += int(chunk._shown < 0.2 and chunk.is_processing() and chunk._fading.all(func(mesh: MeshInstance3D) -> bool:
+				return mesh.get_instance_shader_parameter("faded_in") == chunk._shown))
+			for mesh in chunk._fading:
+				fading[String(mesh.name)] = mesh.material_override
+		if fresh.size() >= 3 and town._building == null and town._wanted.all(func(chunk: Vector2i) -> bool: return town.chunks.has(chunk)):
+			break
+	check(fresh.size() >= 3 and began == fresh.size(), "the small things of a chunk built during play start out thin (%d chunks)" % fresh.size())
+	check(["Cars", "Yards", "Bushes", "Plants"].all(func(part: String) -> bool: return fading.has(part)), "cars, yard objects, bushes and plants")
+	check(not fading.is_empty() and fading.values().all(func(material: ShaderMaterial) -> bool: return material.shader.code.contains("fade_in.gdshaderinc")), "all drawn by shaders that can leave pixels out")
+	check(not ["PowerPoles", "Cables", "Walls", "Roofs", "Ground", "Roads", "Trunks", "Leaves"].any(func(part: String) -> bool: return fading.has(part)), "what the far view has too is there at once")
+	await frames(ceili(MapChunk.FADE_IN * 60.0) + 5)
+	check(fresh.all(all_there) and not fresh.any(func(chunk: MapChunk) -> bool: return chunk.is_processing()), "and after a moment all of it is there, and the chunk is at rest")
+
+	# Power poles are in the far view, and the other street objects are not.
+	var mixed := Vector2i(1 << 30, 0)
+	var here := WorldMap.chunk_of(Vector2(player.global_position.x, player.global_position.z))
+	for chunk: Vector2i in world._chunk_objects:
+		var poles := world.poles_in(chunk).size()
+		if poles > 0 and world._chunk_objects[chunk].size() > poles and world.chunk_ready(chunk) and (chunk - here).length_squared() < (mixed - here).length_squared():
+			mixed = chunk
+	if mixed.x < 1 << 30:
+		await town.build_around(WorldMap.chunk_rect(mixed).get_center())
+	if town.chunks.has(mixed):
+		var built: MapChunk = town.chunks[mixed]
+		var poles := world.poles_in(mixed)
+		var others := world.objects_in(mixed).filter(func(object: Dictionary) -> bool: return not poles.has(object))
+		check(built.get_node("PowerPoles").mesh.surface_get_array_len(0) == StreetObjects.mesh_of(poles).surface_get_array_len(0) \
+				and built.get_node("StreetObjects").mesh.surface_get_array_len(0) == StreetObjects.mesh_of(others).surface_get_array_len(0), "power poles are drawn apart from the other street objects")
+		check(built._fading.has(built.get_node("StreetObjects")) and not built._fading.has(built.get_node("PowerPoles")), "which fade in, and poles do not")
+		var boxes := 0
+		var boxes_fading := 0
+		for chunk: MapChunk in town.chunks.values():
+			for mesh: MeshInstance3D in chunk.find_children("*", "MeshInstance3D", false, false):
+				if mesh.material_override == MapChunk.painted():
+					boxes += 1
+					boxes_fading += int(chunk._fading.has(mesh))
+		check(MapChunk.painted().shader.code.contains("fade_in.gdshaderinc") and boxes_fading == boxes, "and so can walls, hedges and crates, where there are any (%d)" % boxes)
+	else:
+		check(false, "a chunk has power poles and other street objects")
+	game.free()
+
+
 func test_streaming() -> void:
 	var world := await fixture_world()
 	var game := await new_game(7, world)
@@ -7581,7 +7646,7 @@ func _rects_alike(one: Rect2, other: Rect2, within: float) -> bool:
 func _far_mask_is_right(town: Town) -> bool:
 	var from: Vector2i = town.far.solid_material.get_shader_parameter("built_from")
 	var rows: PackedInt32Array = town.far.solid_material.get_shader_parameter("built_rows")
-	if [town.far.card_material, town.far.near_card_material].any(func(cards: ShaderMaterial) -> bool: return cards.get_shader_parameter("built_from") != from or cards.get_shader_parameter("built_rows") != rows):
+	if [town.far.card_material, town.far.near_card_material, town.far.line_material].any(func(cards: ShaderMaterial) -> bool: return cards.get_shader_parameter("built_from") != from or cards.get_shader_parameter("built_rows") != rows):
 		return false
 	var told := 0
 	for x in FarView.WINDOW:
@@ -7600,6 +7665,9 @@ func _far_shapes_are_right(far: FarView, spot: Vector2) -> bool:
 		var away := FarView._away(spot, cell)
 		var solid: bool = far.cells[cell].solid
 		if (away < FarView.FLAT_FROM and not solid) or (away > FarView.FLAT_FROM + FarView.SHAPES_PAST and solid):
+			return false
+		# Power poles and cables go with the shapes.
+		if not solid and far.cells[cell].has_node("Lines"):
 			return false
 	return true
 
@@ -7665,6 +7733,38 @@ func test_far_view() -> void:
 	check(card_corners == cards * 6 and cards > shown + trees, "every tree is a card, and every building one or more (%d cards)" % cards)
 	check(materials_right and far.card_material.get_shader_parameter("flat_from") == 0.0 and far.near_card_material.get_shader_parameter("flat_from") == FarView.FLAT_FROM \
 			and far.solid_material.get_shader_parameter("flat_from") == FarView.FLAT_FROM, "and a building is a shape or a card by the same line for both")
+
+	# Power poles and their cables, near enough to be seen.
+	var far_poles := 0
+	var standing_poles := 0
+	var far_cables := 0
+	var line_corners := 0
+	var line_triangles := 0
+	var lost_lines := 0
+	for made: FarCell in far.cells.values():
+		if not made.solid:
+			continue
+		far_poles += made.poles
+		var sticks := 0
+		for chunk in FarCell.chunks_of(made.cell):
+			standing_poles += world.poles_in(chunk).size()
+			far_cables += world.cables_in(chunk).size()
+			for pole: Dictionary in world.poles_in(chunk):
+				sticks += PowerLines.sticks_of(pole).size()
+			sticks += world.cables_in(chunk).size() * PowerLines.HOOKS.size() * FarCell.CABLE_PIECES
+		if made.has_node("Lines"):
+			var lines: Array = made.get_node("Lines").mesh.surface_get_arrays(0)
+			line_corners += lines[Mesh.ARRAY_VERTEX].size()
+			line_triangles += lines[Mesh.ARRAY_INDEX].size() / 3
+			var in_cell := FarCell.chunks_of(made.cell)
+			for owner: Vector2 in lines[Mesh.ARRAY_TEX_UV2]:
+				lost_lines += int(not in_cell.has(Vector2i(owner)))
+			lost_lines += int(made.get_node("Lines").material_override != far.line_material)
+		# Two triangles for each straight piece.
+		lost_lines += int(sticks * 2 != (made.get_node("Lines").mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX].size() / 3 if made.has_node("Lines") else 0))
+	check(far_poles == standing_poles and far_poles > 10 and far_cables > 10, "the cells near the player have their power poles and cables (%d and %d)" % [far_poles, far_cables])
+	check(lost_lines == 0 and line_triangles > 0 and line_corners < far_cables * 60, "as a few lines each, which say what chunk they are of (%d corners)" % line_corners)
+	check(FarView.LINES_TO < FarView.FLAT_FROM and far.line_material.get_shader_parameter("gone_at") == FarView.LINES_TO, "and they are gone before the cells that have none")
 
 	# What a cell holds.
 	var here := FarCell.cell_of(WorldMap.chunk_of(spot))
@@ -10635,7 +10735,7 @@ func test_far_hills() -> void:
 	while not cell.work(Time.get_ticks_usec() + 100000):
 		pass
 	var material := ShaderMaterial.new()
-	cell.show_with(material, material, material)
+	cell.show_with(material, material, material, material)
 	var arrays: Array = cell.get_node("Solid").mesh.surface_get_arrays(0)
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]

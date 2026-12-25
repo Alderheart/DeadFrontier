@@ -102,6 +102,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Real buildings can be corrected by hand.** In a building, the admin menu picks its type and what it is made of outside, with what the map data says picked at first. More details will follow, and they must stream in with the map and never be a lot to load.
 - **The player sees far, and a phone can still run it** (Mark, 2026-12-24). Past a certain range the map is "a lower detail interpretation of what it should look like", and the detail comes as the player gets close. Only buildings and the land need to be there, no zombies. Large forests, mountains and a skyline are to live in the sky later.
 - **Far away buildings and trees are flat, not 3D** (Mark, 2026-12-24). Each is a card that faces the player. Where "far away" begins is our choice: 200 m.
+- **Things do not pop in** (Mark, 2026-12-25). Mark saw power poles turn up as he walked: they belong in what is seen from afar, and "instead of things popping in, this should kind of fade in when loading in". How long a fade takes, and from how far poles are seen, are our choices: 0.8 seconds, and 190 m.
 - OpenFreeMap is the base map, with Overture's details layered on top.
 - For testing, Illinois and North Carolina are loaded ahead of time.
 
