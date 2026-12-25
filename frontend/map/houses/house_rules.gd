@@ -19,7 +19,14 @@ const THREE_FLOORS_HEIGHT := 9.0
 ## big footprint. Small lots build up, and big ones spread out.
 const TWO_FLOORS_CHANCE := Vector2(0.7, 0.35)
 const BIG_FOOTPRINT := 160.0
-const MAX_FLOORS := 3
+## Above three floors, each this much more height is another floor.
+const MORE_FLOORS_HEIGHT := 3.0
+## Not a limit on buildings, only on mistakes in the map: no real one has more.
+const MOST_FLOORS := 200
+## This many floors of a building are laid out on their own and built with the street around
+## it. All floors above repeat the last of them, and are only built around someone who is up
+## there (see UpperFloor).
+const OWN_FLOORS := 3
 
 # --- Other buildings ---
 
@@ -57,6 +64,10 @@ const ROWS := {
 ## more than one floor, and is a shop otherwise. Its floors are higher than a house's.
 const OTHER_TWO_FLOORS_HEIGHT := 6.5
 const OTHER_THREE_FLOORS_HEIGHT := 10.0
+const OTHER_MORE_FLOORS_HEIGHT := 3.5
+## Kinds that are one high room under a high roof, so height alone never means more than
+## three floors.
+const HIGH_HALLS := ["church", "depot"]
 const WIDE_HALL := 1.8
 ## The shallowest row of rooms, and the deepest side of a building that is one
 ## row along the main hall instead of having halls of its own.

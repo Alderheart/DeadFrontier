@@ -62,12 +62,12 @@ static func around(spot: Vector3, town: Town, vehicles: Array, further := 0.0) -
 	var home := town.building_at(spot)
 	var world := town.world
 	var plan := world.plan_of(home) if home >= 0 else null
-	if plan and world.furniture_of(home):
+	if plan:
 		var base := world.ground.floor_of(home)
 		var level := plan.level_at(spot.y - base)
 		# Not from the stairs.
-		if absf(spot.y - base - level * HousePlan.FLOOR_HEIGHT) < 0.6:
-			for one in world.furniture_of(home).containers(level):
+		if absf(spot.y - base - level * HousePlan.FLOOR_HEIGHT) < 0.6 and world.furniture_of(home, level):
+			for one in world.furniture_of(home, level).containers(level):
 				if one.at.distance_to(flat) < REACH + further:
 					near.append({ "key": one.key, "kind": one.kind, "building": home, "level": level,
 							"at": Vector3(one.at.x, base + level * HousePlan.FLOOR_HEIGHT + one.height, one.at.y) })

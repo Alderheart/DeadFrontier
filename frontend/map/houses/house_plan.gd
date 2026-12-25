@@ -28,11 +28,17 @@ const TOUCH := 0.03
 ## How far off a flight people walk before turning, to clear its railing. World units.
 const END_CLEAR := 1.0
 
-## One entry per floor, ground first:
+## One entry per floor, ground first, for the lowest HouseRules.OWN_FLOORS of them. The
+## floors above are all like the last one here: read any floor with on_floor(), and how many
+## there are from `floors`.
 ## "rooms": [{ "type", "parts": Array[PackedVector2Array], "area" (real m2) }]
 ## "walls": inner walls, plus the outer ones on upper floors, like
 ##   WorldMap.walls_of() with "level" added, and "outer" on the outer ones
 var levels: Array[Dictionary] = []
+## How many floors the building has inside, once the plan is done.
+var floors: int:
+	get:
+		return _floors
 ## The outline of the floors above the ground: the building's own, without its
 ## wings, so their walls stand exactly on the ones below. Empty with one floor.
 var upper_outline := PackedVector2Array()
@@ -40,7 +46,7 @@ var upper_outline := PackedVector2Array()
 ## wall's line, "kind": "sash", "wide" or "small" }. Filled in here only for flats;
 ## a house's follow from its rooms (see Windows).
 var windows: Array[Array] = []
-## Each flight: { "level": the floor it starts on, "foot_a", "foot_b": the ends
+## Each flight, from the ground up: { "level": the floor it starts on, "foot_a", "foot_b": the ends
 ## of its bottom edge, "run": Vector2 from the bottom edge to the top edge,
 ## "rail_a", "rail_b": its open side }
 var stairs: Array[Dictionary] = []
@@ -49,7 +55,8 @@ var turn := 0.0
 ## How far the layout is from the rules. 0 is perfect.
 var score := 0.0
 
-var _solid: Array[Shape3D] = []
+## Floor -> the shapes around it, see solid_floors().
+var _solid := {}
 var _rng := RandomNumberGenerator.new()
 ## The outline and main block, in real meters, turned so the front is at the
 ## top (y smallest) for each of three ways to face.
@@ -87,12 +94,12 @@ var _garage := {}
 
 
 ## Starts a plan. Call work() until it returns true, then check failed().
-func _init(outline: PackedVector2Array, outer_walls: Array[Dictionary], floors: int, seed_value: int, kind := "house", garage := {}) -> void:
+func _init(outline: PackedVector2Array, outer_walls: Array[Dictionary], wanted_floors: int, seed_value: int, kind := "house", garage := {}) -> void:
 	_rng.seed = seed_value
 	_seed = seed_value
 	_kind = kind
 	_as_flats = kind == "flats"
-	_floors = clampi(floors, 1, HouseRules.MAX_FLOORS)
+	_floors = clampi(wanted_floors, 1, HouseRules.MOST_FLOORS)
 	_outline = outline
 	_footprint = WorldMap._area(outline) / (WorldMap.SCALE * WorldMap.SCALE)
 	if _as_flats and _footprint < FlatRules.ONE_HOME_BELOW:
@@ -122,7 +129,7 @@ static func open_room(outline: PackedVector2Array, type: String) -> HousePlan:
 
 ## Does the next bit of planning, a millisecond or so. True when all done.
 func work() -> bool:
-	if _failed or levels.size() == _floors:
+	if _failed or levels.size() == _own_floors():
 		return true
 	if not _half_done.is_empty():
 		if not _half_done.has("edges"):
@@ -130,7 +137,7 @@ func work() -> bool:
 			return false
 		_add_level(_half_done)
 		_half_done = {}
-		return levels.size() == _floors
+		return levels.size() == _own_floors()
 	if _views.is_empty():
 		_failed = not _face_street(_outline, _outer_walls)
 		return _failed
@@ -181,6 +188,15 @@ func work() -> bool:
 	return false
 
 
+func _own_floors() -> int:
+	return mini(_floors, HouseRules.OWN_FLOORS)
+
+
+## The rooms and inner walls of any floor, as `levels` has them.
+func on_floor(level: int) -> Dictionary:
+	return levels[mini(level, levels.size() - 1)]
+
+
 ## True when the outline is too small or too odd to divide.
 func failed() -> bool:
 	return _failed
@@ -221,8 +237,8 @@ func _stairs_could_fit() -> bool:
 
 
 func room_at(spot: Vector2, level: int) -> Dictionary:
-	if level < levels.size():
-		for room: Dictionary in levels[level].rooms:
+	if level < _floors:
+		for room: Dictionary in on_floor(level).rooms:
 			for part: PackedVector2Array in room.parts:
 				if Geometry2D.is_point_in_polygon(spot, part):
 					return room
@@ -231,9 +247,10 @@ func room_at(spot: Vector2, level: int) -> Dictionary:
 
 ## The height a person at `point` stands at: a floor, or partway up the stairs.
 func height_at(point: Vector3) -> float:
-	var best := clampi(roundi(point.y / FLOOR_HEIGHT), 0, levels.size() - 1) * FLOOR_HEIGHT
+	var level := level_at(point.y)
+	var best := level * FLOOR_HEIGHT
 	var off := INF
-	for flight in stairs:
+	for flight in flights_at(level):
 		var climbed := climb(flight, Vector2(point.x, point.z))
 		if climbed >= 0.0:
 			var height: float = (flight.level + climbed) * FLOOR_HEIGHT
@@ -255,7 +272,7 @@ static func climb(flight: Dictionary, spot: Vector2) -> float:
 
 ## The flight a person at `point` is on, or an empty dictionary.
 func flight_at(point: Vector3) -> Dictionary:
-	for flight in stairs:
+	for flight in flights_at(level_at(point.y)):
 		var climbed := climb(flight, Vector2(point.x, point.z))
 		if climbed >= 0.0 and absf((flight.level + climbed) * FLOOR_HEIGHT - point.y) < FLOOR_HEIGHT / 2.0:
 			return flight
@@ -264,16 +281,18 @@ func flight_at(point: Vector3) -> Dictionary:
 
 ## The flight between a floor and the next one up.
 func flight_from(level: int) -> Dictionary:
-	for flight in stairs:
-		if flight.level == level:
-			return flight
-	return {}
+	return stairs[level] if level >= 0 and level < stairs.size() else {}
+
+
+## The flights that lead down and up from a floor. A tower has too many to go through all.
+func flights_at(level: int) -> Array[Dictionary]:
+	return stairs.slice(maxi(level - 1, 0), level + 1)
 
 
 ## Where someone just off the end of a flight should walk before turning, or
 ## INF for anywhere else.
 func off_stairs(spot: Vector2, level: int) -> Vector2:
-	for flight in stairs:
+	for flight in flights_at(level):
 		for top: bool in [false, true]:
 			if flight.level + int(top) == level:
 				var end := stairs_end(flight, top)
@@ -283,28 +302,33 @@ func off_stairs(spot: Vector2, level: int) -> Vector2:
 
 
 func level_at(height: float) -> int:
-	return clampi(roundi(height / FLOOR_HEIGHT), 0, levels.size() - 1)
+	return clampi(roundi(height / FLOOR_HEIGHT), 0, _floors - 1)
 
 
 ## The upper floors and the stairs as solid shapes, for dead bodies to land on.
-## The living need none, as they stand at height_at().
-func solid_floors() -> Array[Shape3D]:
-	if not _solid.is_empty():
-		return _solid
-	for level in range(1, levels.size()):
-		for room: Dictionary in levels[level].rooms:
+## The living need none, as they stand at height_at(). Of a building with many floors, only
+## those around the floor someone dies on.
+func solid_floors(near := 0) -> Array[Shape3D]:
+	var all := _floors <= HouseRules.OWN_FLOORS
+	var key := 0 if all else near
+	if _solid.has(key):
+		return _solid[key]
+	var made: Array[Shape3D] = []
+	_solid[key] = made
+	for level in range(1, _floors) if all else range(maxi(near - 1, 1), mini(near + 2, _floors)):
+		for room: Dictionary in on_floor(level).rooms:
 			if room.type == "stairs":
 				continue
 			for part: PackedVector2Array in room.parts:
 				for piece in Geometry2D.decompose_polygon_in_convex(part):
-					_solid.append(_slab(piece, func(_spot: Vector2) -> float: return level * FLOOR_HEIGHT))
-	for flight in stairs:
+					made.append(_slab(piece, func(_spot: Vector2) -> float: return level * FLOOR_HEIGHT))
+	for flight in stairs if all else stairs.slice(maxi(near - 2, 0), near + 1):
 		# A ramp through the middle of the steps, filled in below like the drawn
 		# steps, or bodies that roll off its side end up under the stairs.
 		var outline := stairs_outline(flight)
-		_solid.append(_slab(outline, func(spot: Vector2) -> float:
+		made.append(_slab(outline, func(spot: Vector2) -> float:
 			return (flight.level + (spot - flight.foot_a).dot(flight.run) / flight.run.length_squared()) * FLOOR_HEIGHT, flight.level * FLOOR_HEIGHT))
-	return _solid
+	return made
 
 
 ## A floor with its top at `height`, or reaching down to `foot`. It is thicker than the
@@ -1403,6 +1427,10 @@ func _add_level(half: Dictionary) -> void:
 		stairs.append({ "level": level, "foot_a": to_world * flight.position, "foot_b": to_world * Vector2(flight.end.x, flight.position.y),
 				"run": to_world.basis_xform(Vector2(0, flight.size.y)),
 				"rail_a": to_world * Vector2(open_x, flight.position.y), "rail_b": to_world * Vector2(open_x, flight.end.y) })
+		if level == HouseRules.OWN_FLOORS - 1:
+			# The same stairs go on up through the floors that repeat this one.
+			for above in range(level + 1, _floors - 1):
+				stairs.append(stairs[-1].merged({ "level": above }, true))
 	if drawn.has("nooks") or _stacked:
 		windows.append(FlatPlan.windows(rooms, edges.outer, to_world, walls.filter(func(w: Dictionary) -> bool: return w.get("outer", false)) if level > 0 else _outer_walls))
 	levels.append({ "rooms": rooms, "walls": walls, "bent": links.wrong })

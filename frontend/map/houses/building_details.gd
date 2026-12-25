@@ -48,6 +48,21 @@ const FLOORS := {
 	"one": { "name": "One", "count": 1 },
 	"two": { "name": "Two", "count": 2 },
 	"three": { "name": "Three", "count": 3 },
+	"four": { "name": "Four", "count": 4 },
+	"five": { "name": "Five", "count": 5 },
+	"six": { "name": "Six", "count": 6 },
+	"seven": { "name": "Seven", "count": 7 },
+	"eight": { "name": "Eight", "count": 8 },
+	"nine": { "name": "Nine", "count": 9 },
+	"ten": { "name": "Ten", "count": 10 },
+	"twelve": { "name": "12", "count": 12 },
+	"fifteen": { "name": "15", "count": 15 },
+	"twenty": { "name": "20", "count": 20 },
+	"thirty": { "name": "30", "count": 30 },
+	"forty": { "name": "40", "count": 40 },
+	"fifty": { "name": "50", "count": 50 },
+	"seventy": { "name": "70", "count": 70 },
+	"hundred": { "name": "100", "count": 100 },
 }
 ## A house can be kept from getting a made-up garage and driveway.
 const GARAGES := {

@@ -18,7 +18,7 @@ func _run() -> void:
 	check(FirstPerson.wanted, "a player sees the game in first person")
 	# Most of these were written for the view from above, and test what both share.
 	FirstPerson.wanted = false
-	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_jumping", "test_crouching", "test_shooting", "test_zombies_idle_until_close", "test_sneaking", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
+	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_jumping", "test_crouching", "test_shooting", "test_zombies_idle_until_close", "test_sneaking", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_towers", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_escape_menu", "test_items", "test_inventory", "test_survival_supplies", "test_held_supplies", "test_magazine", "test_environment_sound", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded", "test_loading_screen",
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_reload", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
@@ -756,6 +756,113 @@ func test_tall_buildings() -> void:
 	player.reset_physics_interpolation()
 	await frames(40)
 	check(town.active_building == id and town.walls_material.get_shader_parameter("reveal") == 1.0, "going in takes the floors above away")
+	game.free()
+
+
+## A tower has all of its floors, and every one can be climbed to, but only those around
+## the player are really there.
+func test_towers() -> void:
+	var guesses := { 5.0: 1, 7.0: 2, 11.0: 3, 14.0: 4, 101.0: 29, 9000.0: HouseRules.MOST_FLOORS }
+	check(guesses.keys().all(func(height: float) -> bool:
+		return WorldMap._floors_in(height, HouseRules.OTHER_TWO_FLOORS_HEIGHT, HouseRules.OTHER_THREE_FLOORS_HEIGHT, HouseRules.OTHER_MORE_FLOORS_HEIGHT) == guesses[height]), "a height stands for as many floors as fit in it")
+	var world := await fixture_world()
+	var id := -1
+	for other in world.buildings_near(Rect2(Vector2.ZERO, Vector2.ZERO).grow(250.0)):
+		var area := WorldMap._area(world.buildings[other])
+		if area > 1200.0 and area < 2600.0 and (id < 0 or world.bounds[other].get_center().length() < world.bounds[id].get_center().length()) and world.has_door(other):
+			id = other
+	world.facts_of(id).floors = 40
+	world.facts_of(id)["class"] = "apartments"
+	world._plans.erase(id)
+	world._drafts.erase(id)
+	world._windows.erase(id)
+	var plan := world.plan_of(id)
+	check(world.floors_seen(id) == 40 and plan.floors == 40, "a tower has as many floors as the map says")
+	check(plan.levels.size() == HouseRules.OWN_FLOORS and is_same(plan.on_floor(39), plan.levels[-1]), "and those high up share one layout")
+	check(plan.stairs.size() == 39 and range(39).all(func(level: int) -> bool: return plan.flight_from(level).level == level) and plan.flight_from(39).is_empty(), "stairs lead to every one of them")
+	var top := 39 * HousePlan.FLOOR_HEIGHT
+	var middle := HousePlan.stairs_end(plan.flight_from(38), true)
+	check(plan.level_at(top) == 39 and is_equal_approx(plan.height_at(Vector3(middle.x, top, middle.y)), top), "someone can stand on the highest")
+	check(plan.solid_floors(20).size() < plan.levels.reduce(func(sum: int, level: Dictionary) -> int: return sum + level.rooms.size(), 0) * 4, "a body falls on the floors around it, not on all of them")
+	var tops := world.tops_of(id)
+	check(tops[-1].level == 39 and tops.size() < 6, "only its top has a roof, and its wings")
+
+	var game := await new_game(7, world)
+	var town: Town = game.town
+	var player: Player = game.player
+	player.max_health = 1.0e6
+	player.health = 1.0e6
+	keep_one_zombie(game).set_physics_process(false)
+	var outside := world.front_door(id) + WallFinishes.way_out(world.walls_of(id)[0].a, world.walls_of(id)[0].b, world.buildings[id])
+	await town.build_around(outside)
+	var chunk: MapChunk = town.chunks[world.owners[id]]
+	var closed: StaticBody3D = chunk._closed[id]
+	var shut := closed.get_child_count()
+	check(town.upper_floors.is_empty() and shut > 0 and shut <= plan.upper_outline.size(), "from the street its upper floors are only a shell")
+	var corners := 0
+	for drawn in chunk.get_children():
+		if drawn is MeshInstance3D and drawn.mesh and drawn.material_override in [town.walls_material, town.windows_material]:
+			var uvs: PackedVector2Array = drawn.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+			for uv in uvs:
+				corners += int(uv.x >= HouseRules.OWN_FLOORS and uv.x < 40.0 and is_equal_approx(uv.y, id))
+	check(corners > 0 and corners < 37 * 1000, "which is cheap to draw (%d corners)" % corners)
+	var up := func(level: int) -> Vector3:
+		player.global_position = town.point_inside(same_luck(), id, level)
+		player.reset_physics_interpolation()
+		await wait_until(func() -> bool: return town._floors_wanted().all(func(at: Vector2i) -> bool: return town.upper_floors.has(at)), 600)
+		await frames(20)
+		return player.global_position
+	var at: Vector3 = await up.call(20)
+	var levels: Array = town.upper_floors.keys().map(func(one: Vector2i) -> int: return one.y)
+	levels.sort()
+	check(levels == [19, 20, 21], "around the player the floors are built (%s)" % [levels])
+	check(is_equal_approx(at.y, 20 * HousePlan.FLOOR_HEIGHT) and town.is_built(at) and not town.is_built(at + Vector3.UP * 5.0 * HousePlan.FLOOR_HEIGHT), "and no others")
+	var hidden: Vector2 = town.walls_material.get_shader_parameter("opened_from_to")
+	check(town.walls_material.get_shader_parameter("opened") == float(id) and is_equal_approx(hidden.x, MapChunk._wall_foot(19)) and is_equal_approx(hidden.y, MapChunk._wall_foot(22)), "the shell makes way for them")
+	check(closed.get_child_count() == shut * 2, "and is solid above and below")
+	# Out through a wall, on a floor that is built and on one that is not.
+	var space := town.get_world_3d().direct_space_state
+	for level: int in [20, 30]:
+		var walled := world.shell_on(id, level).filter(func(wall: Dictionary) -> bool:
+			var spot: Vector2 = (wall.a + wall.b) / 2.0
+			var out := WallFinishes.way_out(wall.a, wall.b, plan.upper_outline)
+			var high := level * HousePlan.FLOOR_HEIGHT + 0.5
+			var ray := PhysicsRayQueryParameters3D.create(Vector3(spot.x - out.x, high, spot.y - out.y), Vector3(spot.x + out.x, high, spot.y + out.y), 1)
+			ray.hit_from_inside = true
+			return not space.intersect_ray(ray).is_empty())
+		check(walled.size() == world.shell_on(id, level).size(), "nobody walks out of floor %d" % level)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	var from := town.point_inside(rng, id, 20)
+	var to := town.point_inside(rng, id, 21)
+	await frames(20)
+	var path := town.find_path(from, to)
+	var foot := HousePlan.stairs_end(plan.flight_from(20), false)
+	check(path.size() > 2 and Vector2(to.x, to.z).distance_to(path[-1]) < 0.5 and Array(path).any(func(point: Vector2) -> bool: return point.distance_to(foot) < 0.1), "zombies find the stairs up there")
+	check(game.horde.populated_floors.has(Vector2i(id, 20)), "and some may wait there")
+	var things: Array = world.furniture_of(id, 20).levels[20].pieces
+	check(not things.is_empty() and str(things) != str(world.furniture_of(id, 21).levels[21].pieces), "each floor is furnished its own way")
+	# On up by the stairs, with the player's own legs.
+	var flight := plan.flight_from(20)
+	player.global_position = Vector3(foot.x, 20 * HousePlan.FLOOR_HEIGHT, foot.y)
+	player.reset_physics_interpolation()
+	var way: Vector2 = flight.run.normalized()
+	for i in 240:
+		player.velocity = Vector3.ZERO
+		player.global_position += Vector3(way.x, 0, way.y) * 0.05
+		player.global_position.y = town.height_at(player.global_position)
+		await physics_frame
+		if player.global_position.y > 21 * HousePlan.FLOOR_HEIGHT - 0.01:
+			break
+	check(is_equal_approx(player.global_position.y, 21 * HousePlan.FLOOR_HEIGHT), "the stairs lead on up")
+	await wait_until(func() -> bool: return town.upper_floors.has(Vector2i(id, 22)), 600)
+	check(town.upper_floors.has(Vector2i(id, 22)), "and the next floor is built")
+	await up.call(39)
+	check(town.upper_floors.size() == 2, "at the top there is none above")
+	player.global_position = Vector3(outside.x, 0, outside.y)
+	player.reset_physics_interpolation()
+	await frames(30)
+	check(town.upper_floors.is_empty() and closed.get_child_count() == shut and town.walls_material.get_shader_parameter("opened") == -1.0 and world._furniture_above.is_empty(), "back on the street all of them are gone")
 	game.free()
 
 
@@ -2459,6 +2566,13 @@ func test_decay() -> void:
 						in_the_way += 1
 				if level == 0 and world.front_door(id).distance_to((hole.a + hole.b) / 2.0) < (hole.a as Vector2).distance_to(hole.b) / 2.0 + 0.4:
 					in_the_way += 1
+	var tower := WorldMap.new(world.lat, world.lon)
+	tower._add_building(WorldMap._rect_polygon(Rect2(0, 0, 40, 30)))
+	tower._file_details({ "buildings": [{ "c": tower.place_of(0), "type": "office", "windows": "office", "wear": "ruined" }] }, tower._chunk_shapes)
+	tower.facts_of(0).floors = 9
+	tower.fixed = true
+	var on_floor := range(tower.floors_seen(0)).map(func(level: int) -> int: return tower.windows_on(0, level).filter(func(window: Dictionary) -> bool: return window.look == "hole").size())
+	check(on_floor.size() == 9 and on_floor[0] > 0 and on_floor.slice(Decay.FLOORS).max() == 0, "a tower has holes only on its lowest floors (%s)" % [on_floor])
 	check(same, "they are as worn in every run")
 	check(levels.min() > world.buildings.size() * 0.05 and levels[1] == levels.max(), "from looked after to in ruins, and most only a little (%s)" % [levels])
 	check(holes > 20 and in_kept == 0, "only damaged ones have holes in their walls (%d holes)" % holes)

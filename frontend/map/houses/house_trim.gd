@@ -32,7 +32,9 @@ const LADDER_END := 2.5
 const IRON := Color("2e2b2a")
 const RUST := Color("5e3a27")
 ## What goes with single windows is only on this many floors, from the ground up.
-const FLOORS := 3
+const FLOORS := HouseRules.OWN_FLOORS
+## Higher buildings have no fire escape, but stairs inside that are safe from fire.
+const ESCAPE_FLOORS := 6
 ## How many windows have an air conditioner, and its size.
 const UNITS := 0.16
 const UNIT := Vector3(0.74, 0.46, 0.42)
@@ -108,7 +110,7 @@ static func _draw_gutters(world: WorldMap, id: int, walls: MeshBuilder, roof: Ro
 	var rng := _rng(world, id, "gutters")
 	var top := world.floors_seen(id) - 1
 	var high := roof.walls_top(top) - GUTTER_UNDER
-	var outline := MapChunk._outline_on(world, id, top) if world.plan_of(id) else world.buildings[id]
+	var outline := MapChunk.outline_on(world, id, top) if world.plan_of(id) else world.buildings[id]
 	for wall in world.shell_on(id, top):
 		var gone: bool = rng.randf() < GUTTERS_GONE[wear]
 		var loose: bool = rng.randf() < GUTTERS_LOOSE[wear]
@@ -209,9 +211,9 @@ static func _draw_shutter(parts: PartMaker, middle: float, y: Vector2, color: Co
 ## Where a building's fire escape is: { "at", "out", "floors" }, or nothing. It goes on the
 ## longest wall that is not in front and has room before it.
 static func escape_of(world: WorldMap, id: int, look: Dictionary) -> Dictionary:
-	if look.get("fire_escape", "none") == "none" or world.floors_seen(id) < 2:
+	if look.get("fire_escape", "none") == "none" or world.floors_seen(id) < 2 or world.floors_seen(id) > ESCAPE_FLOORS:
 		return {}
-	var outline := MapChunk._outline_on(world, id, 1) if world.plan_of(id) else world.buildings[id]
+	var outline := MapChunk.outline_on(world, id, 1) if world.plan_of(id) else world.buildings[id]
 	var fronts := world.walls_of(id).filter(func(wall: Dictionary) -> bool: return wall.get("front", false))
 	var best := {}
 	var longest := LANDING.x * 2.0 + 0.8

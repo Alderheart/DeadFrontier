@@ -97,7 +97,7 @@ func refresh() -> void:
 		lines.append(facts.name)
 	_title.text = "\n".join(lines)
 	var now := { "type": BuildingDetails.type_of(world, building), "material": BuildingDetails.material_of(world, building), "walkway": "none",
-			"color": "", "garage": "", "floors": BuildingDetails.FLOORS.keys()[clampi(world.floors_of(building), 1, 3) - 1],
+			"color": "", "garage": "", "floors": _floors_picked(world.floors_of(building)),
 			"ceiling": "usual", "steps": "none", "columns": "none", "steeple": "none", "windows": "none" if world.windows_on(building, 0).is_empty() else "plain",
 			"window_sides": "all", "shopfront": "none", "awning": "none", "cornice": "none", "trim": "none", "roof_units": "none",
 			"wear": Decay.LEVELS[Decay.wear_of(world, building)], "chimney": "none", "shutters": "none", "gutters": "none", "fire_escape": "none", "window_units": "none" }
@@ -111,7 +111,7 @@ func refresh() -> void:
 	_words.door.text = "Front door\n" + ("Put here by you." if saved.has("door") else "The game picked the wall.") + " Stand at a wall, inside or outside, to move the door there."
 	_words.walkway.text = "Walkway from the street to the front door"
 	_words.color.text = "Color of the outside walls"
-	_words.floors.text = "Floors"
+	_words.floors.text = "Floors\nIt has %d." % world.floors_of(building)
 	_words.garage.text = "Garage and driveway"
 	_words.ceiling.text = "Ceiling of the main room, in a building of one floor"
 	_words.steps.text = "Steps to the front door"
@@ -147,6 +147,14 @@ func refresh() -> void:
 func _process(_delta: float) -> void:
 	if town and town.active_building != _was_in:
 		refresh()
+
+
+## The choice with just this many floors, or "" when there is none, as for 27.
+static func _floors_picked(floors: int) -> String:
+	for value: String in BuildingDetails.FLOORS:
+		if BuildingDetails.FLOORS[value].count == floors:
+			return value
+	return ""
 
 
 ## Where what is picked comes from, in words. `mapped` is what the map says, if anything.

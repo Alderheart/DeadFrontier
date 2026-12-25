@@ -74,6 +74,8 @@ const PICTURE_SIZE := Vector2(480, 700)
 ## How far the frame and the sill stand out from the wall, and how wide the frame is.
 const FRAME_OUT := 0.06
 const FRAME_WIDTH := 0.125
+## The same for a window that is only a picture (see draw_flat()).
+const FLAT_OUT := 0.12
 const PANE_OUT := 0.04
 const SILL_OUT := 0.17
 const SILL_HEIGHT := 0.1
@@ -93,9 +95,11 @@ static func place(world: WorldMap, id: int, level: int, walls: Array[Dictionary]
 	var only_front: bool = look.get("window_sides", "all") == "front"
 	var plan := world.plan_of(id) if level == 0 or world.has_rooms_on(id, level) else null
 	var found: Array[Dictionary] = []
+	# A floor above a wing is smaller than the building, and looks out over it.
+	var outline := MapChunk.outline_on(world, id, level)
 	# Each part of each room, with a box around it to look there first.
 	var parts := []
-	for room: Dictionary in plan.levels[level].rooms if plan else []:
+	for room: Dictionary in plan.on_floor(level).rooms if plan else []:
 		for part: PackedVector2Array in room.parts:
 			parts.append([WorldMap._bounds_of(part), part, room.type])
 	var fronts := world.walls_of(id).filter(func(wall: Dictionary) -> bool: return wall.get("front", false)) if style == "front" or shopfront or only_front else []
@@ -106,7 +110,7 @@ static func place(world: WorldMap, id: int, level: int, walls: Array[Dictionary]
 			continue
 		var along: Vector2 = (wall.b - a) / length
 		var out := along.orthogonal()
-		if Geometry2D.is_point_in_polygon((a + wall.b) / 2.0 + out * 0.05, world.buildings[id]):
+		if Geometry2D.is_point_in_polygon((a + wall.b) / 2.0 + out * 0.05, outline):
 			out = -out
 		# Also above the front door, where walls do not know that they are in front.
 		var is_front := fronts.any(func(front: Dictionary) -> bool: return is_in_line(front, wall))
@@ -257,7 +261,7 @@ static func dress(windows: Array, level: int, seed_value: int, rooms: bool, wear
 		var luck := rng.randf()
 		var other := rng.randi_range(0, 2)
 		var look := 4 if luck < Decay.BOARDED[wear] else 3 if luck < Decay.BOARDED[wear] + Decay.BROKEN[wear] else usual if luck < 0.75 else other
-		return window.merged({ "look": LOOKS[look], "open": rooms and LOOKS[look] != "boarded" }))
+		return window.merged({ "look": LOOKS[look], "open": rooms and LOOKS[look] != "boarded" }, true))
 
 
 ## True when sight does not pass its glass: nobody sees through blinds or stained glass.
@@ -394,6 +398,16 @@ static func draw(builder: MeshBuilder, glass: MeshBuilder, windows: Array, id: i
 			if not window.open:
 				_add_face(builder, window, out, bottom, tag, picture)
 			_add_sill(builder, window.a, window.b, out, bottom, tag, picture)
+
+
+## Draws the windows of a floor high up as pictures and nothing more, for as long as nobody
+## is up there. They stand out a little further than the frames of real ones do, or from far
+## below they would flicker with the stone around them.
+static func draw_flat(builder: MeshBuilder, windows: Array, id: int, level: int) -> void:
+	for window: Dictionary in windows:
+		var kind: Dictionary = KINDS[window.kind]
+		var picture := Rect2(Vector2(LOOKS.find(window.look) * COLUMN, kind.row) / PICTURE_SIZE, Vector2(kind.width, kind.top - kind.bottom) * PIXELS / PICTURE_SIZE)
+		_add_picture(builder, window, window.out, MapChunk.WALL_THICKNESS / 2.0 + FLAT_OUT, level * HousePlan.FLOOR_HEIGHT + kind.bottom, Vector2(level + MapChunk.EMPTY, id), picture)
 
 
 ## The corners of a window (see shape_of()) in the world, this far out from the middle of

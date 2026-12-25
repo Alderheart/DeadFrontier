@@ -19,7 +19,7 @@ const BOARDED := [0.02, 0.06, 0.13, 0.15]
 const FLOOR_PER_HOLE := [0.0, 0.0, 420.0, 150.0]
 const MOST_HOLES := 5
 ## Only this many floors have holes, from the ground up.
-const FLOORS := 3
+const FLOORS := HouseRules.OWN_FLOORS
 const HOLES := ["hole", "hole_wide", "hole_high"]
 ## Wall kept around a hole: to a corner, and to a window, doorway or inner wall.
 const CORNER_GAP := 0.6
