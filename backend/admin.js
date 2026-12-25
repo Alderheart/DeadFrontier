@@ -29,7 +29,7 @@ const { LIBRARY_FOLDERS } = require('./variations');
 const FILES = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/admin.css': ['admin.css', 'text/css; charset=utf-8'],
-  '/departure-mono.woff2': ['departure-mono.woff2', 'font/woff2'],
+  '/jersey-25.woff2': ['jersey-25.woff2', 'font/woff2'],
   '/admin.js': ['admin.js', 'text/javascript; charset=utf-8'],
   '/buildings.js': ['buildings.js', 'text/javascript; charset=utf-8'],
   '/map.js': ['map.js', 'text/javascript; charset=utf-8'],

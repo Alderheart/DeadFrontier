@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://c81vvf5266owp"
-path="res://.godot/imported/departure_mono.otf-480c33bcdfb80042f80f923111c99ee2.fontdata"
+uid="uid://daysutkemgjkq"
+path="res://.godot/imported/jersey_25.ttf-ba8ecd5f9b5604c713db5de42fe17385.fontdata"
 
 [deps]
 
-source_file="res://ui/departure_mono.otf"
-dest_files=["res://.godot/imported/departure_mono.otf-480c33bcdfb80042f80f923111c99ee2.fontdata"]
+source_file="res://ui/jersey_25.ttf"
+dest_files=["res://.godot/imported/jersey_25.ttf-ba8ecd5f9b5604c713db5de42fe17385.fontdata"]
 
 [params]
 
