@@ -47,6 +47,11 @@ const LAND_LAYER := 0b1000_0000
 const GROUND_LAYER := LAND_LAYER | Zombie.WALL_MASK | Ragdoll.FLOOR_LAYER
 ## How far outer walls go into the ground, below the lowest place along them.
 const SKIRT := 0.3
+## Added to the floor in UV.x of what stands in for a floor high up while nobody is there.
+## The shaders leave that out where the real floor is built (see Town._open_floors()).
+const EMPTY := 0.25
+## How many floors of windows such a building gets in one job.
+const FLOORS_AT_ONCE := 4
 
 static var _painted: StandardMaterial3D
 
@@ -55,6 +60,8 @@ var nav_region := RID()
 var nav_polygon: NavigationPolygon
 ## Navmeshes of upper floors.
 var upper_regions: Array[RID] = []
+## Building -> what keeps people and bullets out of its floors past HouseRules.OWN_FLOORS.
+var _closed := {}
 ## The chunk drawn flat for the minimap, in world meters (x, z).
 var minimap_mesh: ArrayMesh
 ## The outside doors of its buildings, apart from the rest so the minimap can
@@ -130,9 +137,14 @@ func _wall_jobs(world: WorldMap, id: int) -> Array[Callable]:
 	var jobs: Array[Callable] = []
 	for level in plan.levels.size() if plan else 1:
 		jobs.append(_add_walls.bind(world, id, level, 0))
-	for level in range(1, world.floors_seen(id)):
+	var floors := world.floors_seen(id)
+	for level in range(1, mini(floors, HouseRules.OWN_FLOORS)):
 		if not world.has_rooms_on(id, level):
 			jobs.append(_add_shell.bind(world, id, level))
+	if floors > HouseRules.OWN_FLOORS:
+		jobs.append(_add_empty_walls.bind(world, id))
+		for level in range(HouseRules.OWN_FLOORS, floors, FLOORS_AT_ONCE):
+			jobs.append(_add_empty_trim.bind(world, id, level))
 	jobs.append(_add_roof.bind(world, id)) # with its gables, steeple, shop front and porch
 	return jobs
 
@@ -283,17 +295,24 @@ func _add_building(world: WorldMap, id: int) -> void:
 	var way := RoomFloors.direction_of(outline)
 	_add_floor(outline, 0.02, Vector2(0, id), RoomFloors.of("garage" if world.garages.has(id) and plan == null else "hall", place_seed), way)
 	_jobs.push_front(_add_ceilings.bind(world, id))
-	for level in maxi(world.floors_seen(id), plan.levels.size() if plan else 1):
+	var floors := world.floors_seen(id)
+	if floors > HouseRules.OWN_FLOORS:
+		_closed[id] = _add_body("Closed", WALL_LAYER)
+		close_off(world, id, [])
+		for level in range(HouseRules.OWN_FLOORS, floors, FLOORS_AT_ONCE):
+			_jobs.push_front(_add_empty_windows.bind(world, id, level))
+	for level in mini(maxi(floors, plan.levels.size() if plan else 1), HouseRules.OWN_FLOORS):
 		_jobs.push_front(_add_windows.bind(world, id, level))
 		if level > 0 and not world.has_rooms_on(id, level):
 			_add_floor(outline, level * HousePlan.FLOOR_HEIGHT, Vector2(level, id), RoomFloors.of("hall", place_seed), way)
 	if plan == null:
 		return
-	_add_floors(plan, id, place_seed, way)
+	for level in plan.levels.size():
+		_add_floors(plan, id, level, place_seed, way)
 	if not plan.stairs.is_empty() and _rail_body == null:
 		# Like fences, they stop people but not bullets.
 		_rail_body = _add_body("Rails", WATER_LAYER)
-	for flight in plan.stairs:
+	for flight in plan.stairs.slice(0, HouseRules.OWN_FLOORS):
 		_add_stairs(plan, flight, id, RoomFloors.color_of(RoomFloors.Kind.BOARDS, place_seed))
 
 
@@ -312,9 +331,9 @@ func _block_porch(porch: Porch) -> void:
 func _add_walls(world: WorldMap, id: int, level: int, from: int) -> void:
 	var walls := world.walls_on(id, level)
 	var windows := world.windows_on(id, level)
-	var outside := WallFinishes.outside_of(world, id)
-	var outline := _outline_on(world, id, level)
-	_walls.color = WallFinishes.paint_of(world._place_seed(id))
+	var outside := Decay.outside_of(world, id)
+	var outline := outline_on(world, id, level)
+	_walls.color = Decay.marked(WallFinishes.paint_of(world._place_seed(id)), Decay.wear_of(world, id))
 	for wall in walls.slice(from, from + WALLS_AT_ONCE):
 		var start := _walls.vertices.size()
 		_add_wall(wall, id, level, windows if wall.has("miters") else [])
@@ -326,16 +345,16 @@ func _add_walls(world: WorldMap, id: int, level: int, from: int) -> void:
 
 
 ## The outline of one floor of a building. Upper floors can be smaller.
-static func _outline_on(world: WorldMap, id: int, level: int) -> PackedVector2Array:
+static func outline_on(world: WorldMap, id: int, level: int) -> PackedVector2Array:
 	return world.plan_of(id).upper_outline if level > 0 and world.has_rooms_on(id, level) else world.buildings[id]
 
 
 ## The outside of a floor nobody can get to. Only drawn: there is nothing up
 ## there to stop.
 func _add_shell(world: WorldMap, id: int, level: int) -> void:
-	var outside := WallFinishes.outside_of(world, id)
-	var outline := _outline_on(world, id, level)
-	_walls.color = WallFinishes.paint_of(world._place_seed(id))
+	var outside := Decay.outside_of(world, id)
+	var outline := outline_on(world, id, level)
+	_walls.color = Decay.marked(WallFinishes.paint_of(world._place_seed(id)), Decay.wear_of(world, id))
 	for wall in world.shell_on(id, level):
 		var start := _walls.vertices.size()
 		for piece in wall_pieces(wall):
@@ -343,6 +362,70 @@ func _add_shell(world: WorldMap, id: int, level: int) -> void:
 					piece.get("first", false), piece.get("last", false))
 		var out := WallFinishes.way_out(wall.a, wall.b, outline)
 		WallFinishes.finish(_walls, start, world, id, level, wall.a, wall.b, out, outside)
+
+
+## The outside of the floors past HouseRules.OWN_FLOORS, while nobody is up there: one flat
+## piece for each wall, however many floors it covers. It is cut only where a neighbour's
+## roof is, as the part below that is covered (see WallFinishes.finish()).
+func _add_empty_walls(world: WorldMap, id: int) -> void:
+	var outside := Decay.outside_of(world, id)
+	var outline := outline_on(world, id, HouseRules.OWN_FLOORS)
+	var floors := world.floors_seen(id)
+	_walls.color = Decay.marked(WallFinishes.paint_of(world._place_seed(id)), Decay.wear_of(world, id))
+	for wall in world.shell_on(id, HouseRules.OWN_FLOORS):
+		var out := WallFinishes.way_out(wall.a, wall.b, outline)
+		# The miters reach to the left of the way from a to b.
+		var side := signf((wall.b - wall.a).orthogonal().dot(out))
+		var a: Vector2 = wall.a + wall.miters[0] * side
+		var b: Vector2 = wall.b + wall.miters[1] * side
+		if side < 0.0:
+			var other := a
+			a = b
+			b = other
+		var cuts: Array[int] = [HouseRules.OWN_FLOORS, floors]
+		for near in world.buildings_near(Rect2(wall.a, Vector2.ZERO).expand(wall.b).grow(WALL_THICKNESS * 2.0)):
+			var high := world.floors_seen(near)
+			if near != id and high > HouseRules.OWN_FLOORS and high < floors and not cuts.has(high):
+				cuts.append(high)
+		cuts.sort()
+		for i in cuts.size() - 1:
+			var bottom := _wall_foot(cuts[i])
+			var top := (cuts[i + 1] - 1) * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT
+			var start := _walls.vertices.size()
+			_walls.add_quad(Vector3(a.x, bottom, a.y), Vector3(b.x, bottom, b.y), Vector3(b.x, top, b.y), Vector3(a.x, top, a.y),
+					Vector3(out.x, 0.0, out.y), Vector2(cuts[i] + EMPTY, id), Vector2.ZERO)
+			WallFinishes.finish(_walls, start, world, id, cuts[i], wall.a, wall.b, out, outside)
+
+
+## The stone round the windows of a few of those floors, from `from` up.
+func _add_empty_trim(world: WorldMap, id: int, from: int) -> void:
+	for level in range(from, mini(from + FLOORS_AT_ONCE, world.floors_seen(id))):
+		WallTrim.draw_empty(world, id, level, _walls)
+
+
+func _add_empty_windows(world: WorldMap, id: int, from: int) -> void:
+	for level in range(from, mini(from + FLOORS_AT_ONCE, world.floors_seen(id))):
+		Windows.draw_flat(_windows, world.windows_on(id, level), id, level)
+
+
+## Makes the walls of the floors past HouseRules.OWN_FLOORS solid, apart from those in
+## `open`, which have been built and bring their own. So nobody can step out of a floor that
+## is not there yet, and a shot from one tower does not pass through the next.
+func close_off(world: WorldMap, id: int, open: Array) -> void:
+	var body: StaticBody3D = _closed.get(id)
+	if body == null:
+		return
+	for shape in body.get_children():
+		shape.free()
+	var from := -1
+	for level in range(HouseRules.OWN_FLOORS, world.floors_seen(id) + 1):
+		var shut := level < world.floors_seen(id) and not open.has(level)
+		if shut and from < 0:
+			from = level
+		elif not shut and from >= 0:
+			for wall in world.shell_on(id, from):
+				_add_blocker(body, wall.a, wall.b, _wall_foot(from), (level - 1) * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT, WALL_THICKNESS)
+			from = -1
 
 
 ## One floor's windows. The holes for the open ones are left by _add_wall().
@@ -353,10 +436,12 @@ func _add_windows(world: WorldMap, id: int, level: int) -> void:
 func _add_roof(world: WorldMap, id: int) -> void:
 	var roof := RoofMaker.new(world, id)
 	roof.draw(_roofs, _walls)
-	var outside := WallFinishes.outside_of(world, id)
+	var outside := Decay.outside_of(world, id)
 	Steeple.draw(world, id, _walls, roof, outside)
 	Frontage.draw(world, id, _walls, roof, outside)
 	WallTrim.draw(world, id, _walls, roof)
+	HouseTrim.draw(world, id, _walls, roof)
+	Decay.draw(world, id, _walls, outside)
 	var look := world.look_of(id)
 	for field: String in ["canopies", "pavilions"]:
 		for ring: Array in look.get(field, []):
@@ -369,19 +454,24 @@ func _add_roof(world: WorldMap, id: int) -> void:
 ## be on, with a hole over the stairs. Rooms beside a high one have a lower one of their own.
 func _add_ceilings(world: WorldMap, id: int) -> void:
 	var plan := world.plan_of(id)
-	_ceilings.color = CEILING_COLOR
 	for level in plan.levels.size() if plan else 1:
-		var pieces: Array[PackedVector2Array] = [plan.upper_outline if level > 0 else world.buildings[id]]
-		var flight := plan.flight_from(level) if plan else {}
-		if not flight.is_empty():
-			pieces = WorldMap._cut_out(pieces, HousePlan.stairs_outline(flight))
-		var high := world.wall_height(id) if level == 0 else WALL_HEIGHT
-		for piece in pieces:
-			_add_ceiling(piece, level * HousePlan.FLOOR_HEIGHT + high, Vector2(level, id))
-		if plan and high > WALL_HEIGHT:
-			for room: Dictionary in plan.levels[level].rooms:
-				for part: PackedVector2Array in room.parts if not world.is_main_room(id, room.type) else []:
-					_add_ceiling(part, WALL_HEIGHT, Vector2(level, id))
+		_add_ceilings_on(world, id, level)
+
+
+func _add_ceilings_on(world: WorldMap, id: int, level: int) -> void:
+	var plan := world.plan_of(id)
+	_ceilings.color = CEILING_COLOR
+	var pieces: Array[PackedVector2Array] = [plan.upper_outline if level > 0 else world.buildings[id]]
+	var flight := plan.flight_from(level) if plan else {}
+	if not flight.is_empty():
+		pieces = WorldMap._cut_out(pieces, HousePlan.stairs_outline(flight))
+	var high := world.wall_height(id) if level == 0 else WALL_HEIGHT
+	for piece in pieces:
+		_add_ceiling(piece, level * HousePlan.FLOOR_HEIGHT + high, Vector2(level, id))
+	if plan and high > WALL_HEIGHT:
+		for room: Dictionary in plan.levels[level].rooms:
+			for part: PackedVector2Array in room.parts if not world.is_main_room(id, room.type) else []:
+				_add_ceiling(part, WALL_HEIGHT, Vector2(level, id))
 
 
 func _add_ceiling(piece: PackedVector2Array, height: float, uv: Vector2) -> void:
@@ -397,7 +487,7 @@ static func _wall_foot(level: int) -> float:
 ## One floor's furniture, only as what is bumped into. Town draws it once the player
 ## comes in, since the roof hides it until then.
 func _add_furniture(world: WorldMap, id: int, level: int) -> void:
-	var furniture := world.furniture_of(id)
+	var furniture := world.furniture_of(id, level)
 	for solid: Dictionary in furniture.levels[level].solids:
 		if _furniture_body == null:
 			# Like street objects, it stops people but not bullets.
@@ -538,32 +628,31 @@ static func _add_blocker(body: StaticBody3D, p: Vector2, q: Vector2, bottom: flo
 ## landings, which belong to no room. UV holds the floor and the building's number,
 ## for houses/building_floor.gdshader, and UV2 what the floor is made of and which way
 ## that lies.
-func _add_floors(plan: HousePlan, id: int, place_seed: int, way: float) -> void:
-	for level in plan.levels.size():
-		var height := level * HousePlan.FLOOR_HEIGHT
-		var uv := Vector2(level, id)
-		var from := _floors.vertices.size()
-		for room: Dictionary in plan.levels[level].rooms:
-			if room.type == "stairs":
-				continue
-			var made := RoomFloors.of(room.type, place_seed)
-			for part: PackedVector2Array in room.parts:
-				_add_floor(part, height + 0.03, uv, made, way)
-		if level == 0:
+func _add_floors(plan: HousePlan, id: int, level: int, place_seed: int, way: float) -> void:
+	var height := level * HousePlan.FLOOR_HEIGHT
+	var uv := Vector2(level, id)
+	var from := _floors.vertices.size()
+	for room: Dictionary in plan.on_floor(level).rooms:
+		if room.type == "stairs":
 			continue
-		# Zombies do not see through _floors.
-		var slab := ConcavePolygonShape3D.new()
-		slab.backface_collision = true
-		slab.set_faces(_floors.vertices.slice(from))
-		var shape := CollisionShape3D.new()
-		shape.shape = slab
-		_add_body("Slab", Zombie.WALL_MASK).add_child(shape)
-		var landing: Array[PackedVector2Array] = [plan.upper_outline]
-		var below := plan.flight_from(level - 1)
-		if not below.is_empty():
-			landing = WorldMap._cut_out(landing, HousePlan.stairs_outline(below))
-		for piece in landing:
-			_add_floor(piece, height - 0.08, uv, RoomFloors.of("hall", place_seed), way)
+		var made := RoomFloors.of(room.type, place_seed)
+		for part: PackedVector2Array in room.parts:
+			_add_floor(part, height + 0.03, uv, made, way)
+	if level == 0:
+		return
+	# Zombies do not see through _floors.
+	var slab := ConcavePolygonShape3D.new()
+	slab.backface_collision = true
+	slab.set_faces(_floors.vertices.slice(from))
+	var shape := CollisionShape3D.new()
+	shape.shape = slab
+	_add_body("Slab", Zombie.WALL_MASK).add_child(shape)
+	var landing: Array[PackedVector2Array] = [plan.upper_outline]
+	var below := plan.flight_from(level - 1)
+	if not below.is_empty():
+		landing = WorldMap._cut_out(landing, HousePlan.stairs_outline(below))
+	for piece in landing:
+		_add_floor(piece, height - 0.08, uv, RoomFloors.of("hall", place_seed), way)
 
 
 func _add_floor(outline: PackedVector2Array, height: float, uv: Vector2, made: Dictionary, way: float) -> void:
@@ -1034,7 +1123,8 @@ func _bake_part(world: WorldMap, part: Vector2i) -> void:
 		_block_walls(source, world.walls_on(id, 0))
 		var plan := world.plan_of(id)
 		if plan:
-			for flight in plan.stairs:
+			# They are all in one place, however many floors there are.
+			for flight in plan.flights_at(1):
 				source.add_obstruction_outline(_stairs_obstacle(flight))
 		if world.furniture_of(id):
 			_block_furniture(source, world.furniture_of(id), 0)
@@ -1163,15 +1253,15 @@ func _add_upper_navigation(world: WorldMap, nav_maps: Array[RID]) -> void:
 func _add_floor_navigation(world: WorldMap, id: int, level: int, nav_map: RID) -> void:
 	var plan := world.plan_of(id)
 	var source := NavigationMeshSourceGeometryData2D.new()
-	for room: Dictionary in plan.levels[level].rooms:
+	for room: Dictionary in plan.on_floor(level).rooms:
 		for part: PackedVector2Array in room.parts:
 			# Grown a little, so rooms run into each other.
 			for grown in Geometry2D.offset_polygon(part, 0.05):
 				source.add_traversable_outline(grown)
 	_block_walls(source, world.walls_on(id, level))
-	for flight in plan.stairs:
+	for flight in plan.flights_at(level):
 		source.add_obstruction_outline(_stairs_obstacle(flight))
-	_block_furniture(source, world.furniture_of(id), level)
+	_block_furniture(source, world.furniture_of(id, level), level)
 	var polygon := NavigationPolygon.new()
 	_bake(polygon, source)
 	var region := NavigationServer2D.region_create()

@@ -41,6 +41,7 @@ const DesignMap = (() => {
     type: 'Type', material: 'Walls', color: 'Color', floors: 'Floors', garage: 'Garage', walkway: 'Walkway', steps: 'Steps',
     columns: 'Columns', steeple: 'Steeple', windows: 'Windows', window_sides: 'Windows on',
     shopfront: 'Shop front', awning: 'Awning', cornice: 'Cornice', trim: 'Bands round windows', roof_units: 'On the roof',
+    wear: 'Wear', chimney: 'Chimney', shutters: 'Shutters', gutters: 'Gutters', fire_escape: 'Fire escape', window_units: 'In the windows',
     loading_doors: 'Loading doors', service_doors: 'Steel doors', canopies: 'Flat shelters', pavilions: 'Sloping shelters', lots: 'Parking lots', bays: 'Parking spaces',
     fences: 'Fences', objects: 'Things around it', gone: 'Not there any more', by_hand: 'Decorations', door: 'Door', paths: 'Paths', sidewalks: 'Sidewalks', outline: 'Outline', part_of: 'Part of a building of the map',
   };

@@ -36,6 +36,9 @@ const READ_BUDGET_MS := 4.0
 const LOADING_BUDGET_MS := 100.0
 ## Microseconds a frame spent building chunks.
 const BUILD_BUDGET_USEC := 3000
+## Floors high up are built this many above and below somebody, and kept until they are one
+## further away than that.
+const FLOORS_AROUND := 1
 const RETRY_TIME := 5.0
 const MAX_FAILURES := 3
 const WALLS_SHADER := preload("res://map/houses/building_walls.gdshader")
@@ -47,6 +50,9 @@ const ROOF_TILES := preload("res://map/houses/roof_tiles.png")
 ## A chunk was built, or taken down when the player moved away.
 signal chunk_built(chunk: Vector2i)
 signal chunk_freed(chunk: Vector2i)
+## The same for a floor high up in a building (see UpperFloor).
+signal floor_built(building: int, level: int)
+signal floor_freed(building: int, level: int)
 
 const CROWN_SHADER := preload("res://map/trees/tree_crown.gdshader")
 const GROUND_SHADER := preload("res://map/ground/ground.gdshader")
@@ -124,10 +130,13 @@ var cars_material := ShaderMaterial.new()
 var yards_material := ShaderMaterial.new()
 ## The zombies' navigation map. Each chunk adds its piece.
 var nav_map := RID()
-## The same for each floor number, starting with nav_map for the ground.
+## The same for each floor number, starting with nav_map for the ground. Those of high
+## floors are added as somebody gets there.
 var nav_maps: Array[RID] = []
 ## Built chunks: Vector2i -> MapChunk.
 var chunks := {}
+## Built floors past HouseRules.OWN_FLOORS: Vector2i(building, floor) -> UpperFloor.
+var upper_floors := {}
 ## What is drawn past them, out to the fog. FirstPerson says how far that is.
 var far: FarView
 ## Tiles that downloaded but failed too often, counted as empty.
@@ -145,6 +154,9 @@ var _retry_at := {}
 var _wanted: Array[Vector2i] = []
 ## The chunk being built, if any.
 var _building: MapChunk
+## The floor being built high up, if any.
+var _building_floor: UpperFloor
+var _floors_timer := 0.0
 ## True while build_around() is at work, so that stream() does not build the same chunks.
 var _hurrying := false
 var _plan_timer := 0.0
@@ -174,14 +186,7 @@ var _close_walls_in := Vector2i(-1, -1)
 
 
 func _ready() -> void:
-	for level in HouseRules.MAX_FLOORS:
-		var map := NavigationServer2D.map_create()
-		NavigationServer2D.map_set_cell_size(map, MapChunk.NAV_CELL)
-		# Chunks share their edges exactly (see MapChunk), and searching for
-		# near-miss edges takes tens of milliseconds on every change.
-		NavigationServer2D.map_set_use_edge_connections(map, false)
-		NavigationServer2D.map_set_active(map, true)
-		nav_maps.append(map)
+	_nav_map_on(HouseRules.OWN_FLOORS - 1)
 	nav_map = nav_maps[0]
 	walls_material.shader = WALLS_SHADER
 	walls_material.set_shader_parameter("pictures", WALLS)
@@ -245,7 +250,7 @@ func _ready() -> void:
 	pools.shader = POOL_SHADER
 	cars_material.shader = CAR_SHADER
 	cars_material.set_shader_parameter("albedo_texture", CARS)
-	for level in HouseRules.MAX_FLOORS:
+	for level in HouseRules.OWN_FLOORS:
 		_furniture.append(_add_furnishing("Furniture%d" % level, FURNITURE))
 		_rugs.append(_add_furnishing("Rugs%d" % level, Furniture.RUG_PICTURE))
 		_rugs[level].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -288,6 +293,19 @@ func _ready() -> void:
 	_ground.mesh = plane
 	_ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_ground)
+
+
+## The navigation map of a floor number, made if it is the first time.
+func _nav_map_on(level: int) -> RID:
+	while nav_maps.size() <= level:
+		var map := NavigationServer2D.map_create()
+		NavigationServer2D.map_set_cell_size(map, MapChunk.NAV_CELL)
+		# Chunks share their edges exactly (see MapChunk), and searching for
+		# near-miss edges takes tens of milliseconds on every change.
+		NavigationServer2D.map_set_use_edge_connections(map, false)
+		NavigationServer2D.map_set_active(map, true)
+		nav_maps.append(map)
+	return nav_maps[level]
 
 
 ## The pixel-art ground material for a texture holding one or more tiles (see
@@ -347,6 +365,11 @@ func _exit_tree() -> void:
 	if _building:
 		_building.release_navigation()
 		_building.free()
+	for floor_there: UpperFloor in upper_floors.values():
+		floor_there.release_navigation()
+	if _building_floor:
+		_building_floor.release_navigation()
+		_building_floor.free()
 	for map in nav_maps:
 		NavigationServer2D.free_rid(map)
 	nav_maps.clear()
@@ -463,6 +486,13 @@ func stream(delta: float) -> void:
 	_plan_timer -= delta
 	if here != _planned_from or _plan_timer <= 0.0:
 		_plan(here)
+	# First the floors around someone high up, who walks into the next one within seconds.
+	_floors_timer -= delta
+	if _floors_timer <= 0.0:
+		_floors_timer = 0.1
+		_drop_floors()
+	if _build_floors(Time.get_ticks_usec() + BUILD_BUDGET_USEC):
+		return
 	# One chunk at a time, nearest first, a bit each frame so it never stalls the game.
 	if _building == null:
 		for wanted in _wanted:
@@ -562,10 +592,107 @@ func _add_chunk(node: MapChunk) -> void:
 	chunk_built.emit(node.chunk)
 
 
+## The floors past HouseRules.OWN_FLOORS that somebody is on or next to, those they are on
+## first: [Vector2i(building, floor)].
+func _floors_wanted(around := FLOORS_AROUND) -> Array[Vector2i]:
+	var wanted: Array[Vector2i] = []
+	for away in around + 1:
+		for someone in followed:
+			var id := building_at(someone.global_position)
+			if id < 0 or world.floors_seen(id) <= HouseRules.OWN_FLOORS or not chunks.has(world.owners[id]):
+				continue
+			var plan := world.plan_of(id)
+			if plan == null:
+				continue
+			var here := plan.level_at(someone.global_position.y - world.ground.floor_of(id))
+			for level: int in [here + away, here - away]:
+				if level >= HouseRules.OWN_FLOORS and level < plan.floors and not wanted.has(Vector2i(id, level)):
+					wanted.append(Vector2i(id, level))
+	return wanted
+
+
+## Builds those floors until a time in microseconds. False when there was nothing to do.
+func _build_floors(until: int) -> bool:
+	if _building_floor == null:
+		for at in _floors_wanted():
+			if not upper_floors.has(at):
+				_building_floor = UpperFloor.new()
+				_building_floor.begin(world, at.x, at.y, _materials.merged({ "furniture": _furniture[0].material_override, "rugs": _rugs[0].material_override }), _nav_map_on(at.y))
+				break
+	if _building_floor == null:
+		return false
+	if _building_floor.work(world, until):
+		var made := _building_floor
+		_building_floor = null
+		var at := Vector2i(made.building, made.level)
+		add_child(made)
+		upper_floors[at] = made
+		for ceilings in made.find_children(MapChunk.CEILINGS, "", false, false):
+			ceilings.visible = first_person
+		_open_floors(at.x)
+		floor_built.emit(at.x, at.y)
+	return true
+
+
+## Frees the floors that nobody is near any more, all of them with `all`.
+func _drop_floors(all := false) -> void:
+	if upper_floors.is_empty() and _building_floor == null:
+		return
+	var kept := [] as Array[Vector2i] if all else _floors_wanted(FLOORS_AROUND + 1)
+	if _building_floor and not kept.has(Vector2i(_building_floor.building, _building_floor.level)):
+		_building_floor.release_navigation()
+		_building_floor.free()
+		_building_floor = null
+	for at: Vector2i in upper_floors.keys():
+		if not kept.has(at):
+			upper_floors[at].queue_free()
+			upper_floors[at].release_navigation()
+			upper_floors.erase(at)
+			_open_floors(at.x)
+			floor_freed.emit(at.x, at.y)
+			world.forget_furniture_above(at.x, at.y)
+
+
+## Takes away what stands in for the floors of a building that are built now, and puts it
+## back for the others.
+func _open_floors(building: int) -> void:
+	var levels: Array[int] = []
+	for at: Vector2i in upper_floors:
+		if at.x == building:
+			levels.append(at.y)
+	levels.sort()
+	if chunks.has(world.owners[building]):
+		chunks[world.owners[building]].close_off(world, building, levels)
+	# The shaders know one building and one stretch of floors, which is all that one player
+	# needs. The game server draws nothing.
+	if player == null or building_at(player.global_position) != building and walls_material.get_shader_parameter("opened") != float(building):
+		return
+	var low := 0.0
+	var high := 0.0
+	if not levels.is_empty():
+		var here := roundi((player.global_position.y - world.ground.floor_of(building)) / HousePlan.FLOOR_HEIGHT)
+		var first := 0
+		for i in levels.size():
+			if absi(levels[i] - here) < absi(levels[first] - here):
+				first = i
+		var last := first
+		while first > 0 and levels[first - 1] == levels[first] - 1:
+			first -= 1
+		while last < levels.size() - 1 and levels[last + 1] == levels[last] + 1:
+			last += 1
+		low = MapChunk._wall_foot(levels[first])
+		high = MapChunk._wall_foot(levels[last] + 1) if levels[last] + 1 < world.floors_seen(building) else INF
+	for material: ShaderMaterial in [walls_material, windows_material]:
+		material.set_shader_parameter("opened", -1.0 if levels.is_empty() else float(building))
+		material.set_shader_parameter("opened_from_to", Vector2(low, high))
+
+
 ## Draws a building's walls anew, once something about how they look has changed. They are
 ## one mesh with those of its whole chunk, so all of these are made again, a bit each
-## frame, also while the game is paused. Nothing solid changes.
+## frame, also while the game is paused. Nothing solid changes. Floors high up are built
+## again instead.
 func repaint(id: int) -> void:
+	_drop_floors(true)
 	var chunk := world.owners[id]
 	var spare := MapChunk.new()
 	spare.start_walls(world, chunk)
@@ -806,9 +933,15 @@ func together(spot: Vector3, feet: Vector3) -> bool:
 	return home < 0 or (home == building_at(feet) and absf(spot.y - feet.y) < HousePlan.FLOOR_HEIGHT * 0.7)
 
 
-## True when the chunk under a point is built.
+## True when the chunk under a point is built, and for one high up in a building its floor too.
 func is_built(point: Vector3) -> bool:
-	return chunks.has(WorldMap.chunk_of(Vector2(point.x, point.z)))
+	if not chunks.has(WorldMap.chunk_of(Vector2(point.x, point.z))):
+		return false
+	var home := building_at(point)
+	if home < 0 or world.floors_seen(home) <= HouseRules.OWN_FLOORS:
+		return true
+	var level := roundi((point.y - world.ground.floor_of(home)) / HousePlan.FLOOR_HEIGHT)
+	return level < HouseRules.OWN_FLOORS or upper_floors.has(Vector2i(home, level))
 
 
 ## The building at a point on the ground, or -1.
@@ -856,7 +989,7 @@ func solid_floors_at(point: Vector3) -> Array[Shape3D]:
 	var plan := world.plan_of(home) if home >= 0 else null
 	var floors: Array[Shape3D] = []
 	if plan:
-		floors.append_array(plan.solid_floors())
+		floors.append_array(plan.solid_floors(plan.level_at(point.y - world.ground.floor_of(home))))
 	for porch in world.porches_near(Rect2(point.x, point.z, 0, 0).grow(4.0)):
 		floors.append_array(porch.solid())
 	return floors
@@ -882,7 +1015,7 @@ func floor_heights_at(point: Vector3) -> PackedFloat32Array:
 	var plan := world.plan_of(home) if home >= 0 else null
 	var heights := PackedFloat32Array()
 	if plan:
-		heights.resize(plan.solid_floors().size())
+		heights.resize(plan.solid_floors(plan.level_at(point.y - world.ground.floor_of(home))).size())
 		heights.fill(world.ground.floor_of(home))
 	for porch in world.porches_near(Rect2(point.x, point.z, 0, 0).grow(4.0)):
 		for shape in porch.solid():
@@ -944,6 +1077,8 @@ func find_path(from: Vector3, to: Vector3) -> PackedVector2Array:
 
 
 func _walk(level: int, from: Vector2, to: Vector2) -> PackedVector2Array:
+	if level >= nav_maps.size():
+		return PackedVector2Array() # nobody has been up there yet
 	return NavigationServer2D.map_get_path(nav_maps[level], from, to, true)
 
 
@@ -976,7 +1111,7 @@ func is_free_inside(building: int, level: int, spot: Vector2, margin: float) -> 
 		return false # over a part of the house that does not go up
 	if level == 0 and world.garages.has(building) and world._near_car(spot, margin):
 		return false
-	var furniture := world.furniture_of(building)
+	var furniture := world.furniture_of(building, level)
 	return furniture == null or not furniture.blocks(spot, level, margin - 0.1)
 
 
@@ -984,7 +1119,7 @@ func is_free_inside(building: int, level: int, spot: Vector2, margin: float) -> 
 func near_wall(building: int, spot: Vector2, margin: float, level := 0) -> bool:
 	var plan := world.plan_of(building)
 	if plan:
-		for flight in plan.stairs:
+		for flight in plan.flights_at(maxi(level, 1)):
 			var outline := HousePlan.stairs_outline(flight)
 			if Geometry2D.is_point_in_polygon(spot, outline):
 				return true
@@ -1094,6 +1229,9 @@ func _furnish_nearby(delta: float) -> void:
 ## Someone searched something on this floor of a building. If it is not drawn now, it will be
 ## right when it is.
 func redraw_furniture(building: int, level: int) -> void:
+	if upper_floors.has(Vector2i(building, level)):
+		upper_floors[Vector2i(building, level)].draw_furniture(world, _furniture[0].material_override)
+		return
 	var drawn: MeshInstance3D = null
 	if building == _shown_building and level < _furniture.size():
 		drawn = _furniture[level]
@@ -1117,7 +1255,8 @@ func _show_furniture() -> void:
 		for drawn: MeshInstance3D in [_furniture[level], _rugs[level]]:
 			var open := 1.0
 			if first_person:
-				pass # the floors between hide them
+				# The floors between hide them. From high up there is no need to draw them at all.
+				open = float(_shown_level <= level + 1)
 			elif level > _shown_level:
 				open = 1.0 - _reveal
 			elif level == _shown_level and level > 0:

@@ -70,6 +70,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - A building there must match from every street side, windows too (Mark, 2026-12-24, on stained glass where the real one has plain windows). Look at each side in Street View before setting it.
 - **Erwin grows along South Main Avenue** (Mark, 2026-12-25): the two blocks after the hotel, up to Gay Street, are matched too.
 - **The Iona Street section is matched next** (Mark, 2026-12-25): the utilities warehouse, its yard and office, the white house and the churchyard. Mark welcomes more decorations outside of buildings, made to be used again, and five more kinds of furniture there that can be looted.
+- **Buildings have deteriorated** (Mark, 2026-12-25), all over the map. Damage may be drawn flat on the walls or be parts that are missing, as we see fit. Mark also welcomed five more building details and five more kinds of furniture. Our choices: four steps from looked after to in ruins, most buildings only a little worn, holes to see and shoot through but not to walk through, and which pieces were added.
 - **Other buildings on the map use the new pieces as well** (Mark, 2026-12-25): furniture and building decorations made for Erwin, old and new, turn up wherever they suit the kind of building.
 - **What we build for one real building must be reusable for others** (Mark, 2026-12-24, about the parts of that church). So a part is a detail that can be picked for any building, and is never made for one alone.
 - **Extra detail must not make the map slow to load.** It is streamed in with the map, and only what differs from the map data is stored.
@@ -273,7 +274,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - No gable faces north, where it would hide a player behind the house. That end slopes back instead. Churches are the exception.
 - Zombies use stairs, both ways. Bullets pass over stair railings.
 - Inside a building, only the floor the player is on is shown.
-- From outside, no building is taller than the three floors that can be climbed inside, even where the real one is. Parts of a house that have only a ground floor stay low.
+- **Buildings have no floor limit** (Mark, 2026-12-25: "there should be basically no floor limit"). A building has as many floors as the real one, from outside, from far away and inside, and every floor can be climbed. Parts of a house that have only a ground floor stay low.
 - A female zombie has 18 health and a male 35. She is also drawn 6% shorter.
 - A fat male has 70 health and a fat female 45: four and three hits from the M1911. About one zombie in five is fat. They are as fast as the others.
 - One zombie in 27 is muscular. The man has 140 health and the woman 100: eight and six hits from the M1911. They hit for 42 and 36, so one hit to the head or two to the torso kill, and wind up about as fast as a standard zombie. They always run, at 7.0 and 7.4 m/s, so a player who walks (5.4) is caught and one who sprints (8.6) gets away. They walk at 4.0.

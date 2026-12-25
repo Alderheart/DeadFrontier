@@ -4,7 +4,8 @@ extends SceneTree
 ## bookshelves, coffee tables, stools, what is in foyers, and what is in bathrooms
 ## and kitchens, metal racks, pews, a lectern and a cross for churches, and shelves, counters, boxes,
 ## filing cabinets and plants for shops, offices and more, and lockers, a workbench, a
-## vending machine, a crate and a first-aid cabinet. Run:
+## vending machine, a crate and a first-aid cabinet, and a dresser, a wardrobe, washing
+## machines, a safe and a trash can. Run:
 ##   tools/godot.sh --script res://tools/make_furniture.gd
 ##   tools/godot.sh --import
 ##
@@ -97,6 +98,9 @@ func _init() -> void:
 		"FilingCabinet": _filing_cabinet, "PlantPot": _plant_pot, "PlantLeaves": _plant_leaves,
 		"Lockers": _lockers, "Workbench": _workbench, "WorkbenchThings": _workbench_things, "VendingMachine": _vending_machine, "VendingSnacks": _vending_snacks,
 		"Crate": _crate, "CrateStraw": _crate_straw, "FirstAidCabinet": _first_aid_cabinet,
+		"Dresser": _dresser, "DresserThings": _dresser_things, "Wardrobe": _wardrobe, "WardrobeClothes": _wardrobe_clothes,
+		"Washer": _washer.bind([0.0]), "WasherDryer": _washer.bind([-WASHER.x / 2.0 - 0.01, WASHER.x / 2.0 + 0.01]),
+		"Safe": _safe, "TrashCan": _trash_can, "TrashThings": _trash_things,
 		"Lectern": _lectern, "LecternThings": _lectern_things, "Cross": _cross,
 	})
 	# What opens is a piece of its own, made closed. FurnitureRules.OPENS says how it moves.
@@ -112,6 +116,10 @@ func _init() -> void:
 		"DeskDrawer1": _desk_drawer.bind(0.06, 0.345), "DeskDrawer2": _desk_drawer.bind(0.36, 0.515), "DeskDrawer3": _desk_drawer.bind(0.53, 0.685),
 		"LockerDoor1": _locker_door.bind(0), "LockerDoor2": _locker_door.bind(1), "LockerDoor3": _locker_door.bind(2),
 		"WorkbenchDrawer1": _workbench_drawer.bind(-0.68, -0.23), "WorkbenchDrawer2": _workbench_drawer.bind(-0.21, 0.24),
+		"DresserDrawer1": _dresser_drawer.bind(-0.525, 0.525, 0.13), "DresserDrawer2": _dresser_drawer.bind(-0.525, 0.525, 0.395),
+		"DresserDrawer3": _dresser_drawer.bind(-0.525, -0.005, 0.66), "DresserDrawer4": _dresser_drawer.bind(0.005, 0.525, 0.66),
+		"WardrobeDoorLeft": _wardrobe_door.bind(-1.0), "WardrobeDoorRight": _wardrobe_door.bind(1.0), "SafeDoor": _safe_door,
+		"WasherDoor": _washer_door.bind(0.0), "WasherDoorLeft": _washer_door.bind(-WASHER.x / 2.0 - 0.01), "WasherDoorRight": _washer_door.bind(WASHER.x / 2.0 + 0.01),
 		"VendingDoor": _vending_door, "CrateLid": _crate_lid, "FirstAidDoor": _first_aid_door,
 		"RackLong": _rack.bind(1.3), "RackShort": _rack.bind(0.85), "RackThingsA": _rack_things.bind(1.3, 1), "RackThingsB": _rack_things.bind(1.3, 6), "RackThingsShort": _rack_things.bind(0.85, 3),
 	})
@@ -1706,6 +1714,228 @@ func _first_aid_door(s: Sculptor) -> void:
 		return _shade(CERAMIC, 0.75, noise, 0.2)
 	_front(s, Vector3(FIRST_AID[0].x, FIRST_AID[0].y, -0.09), Vector3(FIRST_AID[1].x, FIRST_AID[1].y, -0.072), paint, 0.0)
 	_handle(s, Vector3(0.195, middle.y, -0.09), 0.07, 1)
+
+
+# --- Bedroom, laundry and more ---
+
+const DRESSER := Vector3(1.1, 0.95, 0.48)
+const WARDROBE := Vector3(1.12, 1.96, 0.6)
+const WASHER := Vector3(0.68, 0.9, 0.64)
+## How high the middle of a washer's round window is.
+const WASHER_HOLE := 0.44
+const SAFE := Vector3(0.58, 0.74, 0.54)
+const WHITEWARE := ["9fa5a5", "bcc2c1", "d3d7d5", "e4e7e5"]
+
+
+## A chest with two wide drawers under two narrow ones.
+func _dresser(s: Sculptor) -> void:
+	var half := DRESSER / 2.0
+	_case(s, Vector3(-half.x, 0.1, -half.z + 0.04), Vector3(half.x, 0.92, half.z), 0.025, _wood(1, 0.45), _wood(0, 0.2), [0.385, 0.65], ["back", "bottom", "top"])
+	_block(s, Vector3(-half.x - 0.03, 0.92, -half.z), Vector3(half.x + 0.03, 0.96, half.z), 0.02, 0.01, _wood(0, 0.62), Vector3.ZERO, true)
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-half.z + 0.09, half.z - 0.05]:
+			_leg(s, Vector3(x * (half.x - 0.05), 0.0, z), Vector3(x * (half.x - 0.05), 0.1, z), 0.07, _wood(1, 0.3))
+
+
+func _dresser_drawer(s: Sculptor, from: float, to: float, y: float) -> void:
+	var front := -DRESSER.z / 2.0 + 0.018
+	_drawer(s, Vector3(from, y, front), Vector3(to, y + 0.245, 0.19), _wood(0, 0.56), _wood(2, 0.7), 0.035, 0.0)
+	# Two round knobs, or one on a narrow drawer.
+	var wide := to - from
+	for t: float in ([0.22, 0.78] if wide > 0.7 else [0.5]):
+		_box(s, Vector3(from + wide * t - 0.02, y + 0.105, front - 0.022), Vector3(from + wide * t + 0.02, y + 0.145, front + 0.012), _plain(METAL, 0.8), Vector3.ZERO, true)
+
+
+## A picture in a frame, a box for jewelry and a folded shirt.
+func _dresser_things(s: Sculptor) -> void:
+	var frame := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.z < -0.6 and absf(p.x + 0.3) < 0.07 and absf(p.y - 1.07) < 0.085:
+			return Color("6f8fa3") if p.y > 1.07 else (Color("c79f7d") if absf(p.x + 0.3) < 0.03 else Color("52704a"))
+		return _shade(WOOD, 0.25, noise)
+	_box(s, Vector3(-0.4, 0.96, 0.02), Vector3(-0.2, 1.18, 0.05), frame, Vector3(0, 0, 0.05))
+	_block(s, Vector3(0.02, 0.96, -0.06), Vector3(0.22, 1.05, 0.1), 0.01, 0.01, _wood(0, 0.35))
+	_block(s, Vector3(0.28, 0.96, -0.14), Vector3(0.5, 1.02, 0.12), 0.03, 0.01, _cloth(0.7, ["42586e", "527089", "6787a1", "7d9cb4"]))
+
+
+## A tall cupboard for clothes with a shelf over the rail.
+func _wardrobe(s: Sculptor) -> void:
+	var half := WARDROBE / 2.0
+	_case(s, Vector3(-half.x, 0.07, -half.z + 0.04), Vector3(half.x, 1.9, half.z), 0.03, _wood(1, 0.45), _wood(1, 0.2), [1.62], ["back", "bottom", "top"])
+	_box(s, Vector3(-half.x + 0.02, 0.0, -half.z + 0.08), Vector3(half.x - 0.02, 0.07, half.z), _wood(0, 0.2))
+	_block(s, Vector3(-half.x - 0.03, 1.9, -half.z), Vector3(half.x + 0.03, 1.97, half.z), 0.02, 0.02, _wood(0, 0.6), Vector3.ZERO, true)
+	_box(s, Vector3(-half.x + 0.03, 1.5, -0.015), Vector3(half.x - 0.03, 1.53, 0.015), _plain(METAL, 0.7), Vector3.ZERO, true)
+
+
+func _wardrobe_door(s: Sculptor, side: float) -> void:
+	_door(s, side, WARDROBE.x / 2.0 - 0.012, 0.09, 1.885, -WARDROBE.z / 2.0 + 0.018, _wood(1, 0.56), 0.95)
+
+
+## What still hangs in it, and a box on the shelf.
+func _wardrobe_clothes(s: Sculptor) -> void:
+	const COLORS := [["3a4350", "4a5563", "5c6878"], ["6e2f2b", "853b35", "9a4a42"], ["8b8370", "a39a84", "b9b09a"], ["35503f", "43634f", "527660"], ["4b3c2f", "5d4b3b", "705c49"]]
+	const AT := [-0.4, -0.3, -0.16, 0.14, 0.3]
+	for i in AT.size():
+		var low: float = 0.5 + [0.0, 0.16, 0.3, 0.08, 0.24][i]
+		var x: float = AT[i]
+		s.loft([[_outline(Vector3(x - 0.035, 0, -0.2), Vector3(x + 0.035, 0, 0.2), low, 0.01, 0.0), NONE], [_outline(Vector3(x - 0.03, 0, -0.19), Vector3(x + 0.03, 0, 0.19), 1.36, 0.01, 0.0), NONE],
+				[_outline(Vector3(x - 0.012, 0, -0.05), Vector3(x + 0.012, 0, 0.05), 1.48, 0.005, 0.0), NONE]], _cloth(0.55, COLORS[i]))
+	_block(s, Vector3(-0.4, 1.62, -0.16), Vector3(0.02, 1.82, 0.18), 0.0, 0.0, _plain(["8f6d45", "a5804f", "b99260"], 0.5))
+
+
+## Machines that open in front, each with its middle at one of `middles`. The first is a
+## washer, with a drawer for soap, and the second a dryer.
+func _washer(s: Sculptor, middles: Array) -> void:
+	var half := WASHER / 2.0
+	for i in middles.size():
+		var x: float = middles[i]
+		var white := func(p: Vector3, n: Vector3, noise: float) -> Color:
+			if n.z < -0.8 and p.y > 0.755 and p.y < 0.88:
+				var at := p.x - x
+				# A knob, lights, and the soap drawer or the dryer's filter.
+				var knob := Vector2(at - 0.02, p.y - 0.815).length()
+				if knob < 0.04:
+					return Color(METAL[1]) if absf(at - 0.02) > 0.007 or p.y < 0.815 else Color(SHEET[3])
+				if at > 0.12 and at < 0.27 and absf(p.y - 0.815) < 0.026:
+					return Color(SCREEN[1]) if fposmod(at, 0.05) > 0.016 else Color("5fae78")
+				if at < -0.09 and at > -0.3 and (absf(p.y - 0.785) < 0.007 or absf(at + 0.095) < 0.007) and i == 0:
+					return Color(WHITEWARE[0])
+				return _shade(WHITEWARE, 0.4, noise, 0.1)
+			var rust := _blotch(p, 6.0, 9.0 + i)
+			if p.y < 0.16 and rust > 0.56:
+				return _shade(["6b4327", "85552f", "9c6a3c"], rust, noise)
+			return _shade(WHITEWARE, 0.72 + n.y * 0.12, noise, 0.12)
+		_case(s, Vector3(x - half.x, 0.03, -half.z + 0.02), Vector3(x + half.x, WASHER.y - 0.02, half.z), 0.12, white, _plain(STEEL, 0.32, 0.2), [], ["back", "bottom"])
+		_box(s, Vector3(x - half.x + 0.04, 0.0, -half.z + 0.07), Vector3(x + half.x - 0.04, 0.03, half.z), _plain(PLASTIC, 0.3))
+		# The panel round the opening, which the open front of the case leaves out.
+		var low := Vector2(-half.x + 0.115, 0.145)
+		var high := Vector2(half.x - 0.115, WASHER.y - 0.135)
+		var ways: Array[float] = []
+		for step in 12:
+			ways.append(TAU * (step + 0.5) / 12.0 - PI)
+		for corner: Vector2 in [low, high, Vector2(low.x, high.y), Vector2(high.x, low.y)]:
+			ways.append((corner - Vector2(0.0, WASHER_HOLE)).angle())
+		ways.sort()
+		for step in ways.size():
+			var panel := PackedVector3Array()
+			for end: Array in [[step, false], [step, true], [step + 1, true], [step + 1, false]]:
+				var way := Vector2.from_angle(ways[end[0] % ways.size()])
+				var far := minf((high.x if way.x > 0.0 else low.x) / way.x, ((high.y if way.y > 0.0 else low.y) - WASHER_HOLE) / way.y)
+				var at := way * (far if end[1] else 0.195)
+				panel.append(Vector3(x + at.x, WASHER_HOLE + at.y, -half.z + 0.022))
+			s.face(panel, Vector3(x, WASHER_HOLE, 0.0), white)
+		_box(s, Vector3(x - half.x, WASHER.y - 0.02, -half.z + 0.01), Vector3(x + half.x, WASHER.y, half.z), _plain(WHITEWARE, 0.85, 0.1), Vector3.ZERO, true)
+
+
+## The front with the round window in it.
+func _washer_door(s: Sculptor, x: float) -> void:
+	const AT := WASHER_HOLE
+	const ROUND := 0.24
+	var front := -WASHER.z / 2.0
+	var pane := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		var far := Vector2(p.x - x, p.y - AT).length()
+		if absf(n.z) > 0.8:
+			if far < ROUND - 0.055:
+				var shine := absf(p.x - x + (p.y - AT) * 0.6 + 0.05) < 0.02
+				return _shade(MIRROR, 0.7, noise) if shine else _shade(SCREEN, 0.8, noise)
+			return _shade(STEEL, 0.75 if far < ROUND - 0.02 else 0.45, noise, 0.15)
+		return _shade(STEEL, 0.5, noise, 0.15)
+	var rings := []
+	for end: Array in [[front - 0.03, ROUND - 0.03], [front - 0.005, ROUND], [front + 0.02, ROUND]]:
+		var ring := PackedVector3Array()
+		for i in 12:
+			var way := Vector2.from_angle(TAU * (i + 0.5) / 12.0)
+			ring.append(Vector3(x + way.x * end[1], AT + way.y * end[1], end[0]))
+		rings.append([ring, NONE])
+	s.loft(rings, pane)
+	_handle(s, Vector3(x + ROUND - 0.045, AT, front - 0.03), 0.12, 1, _plain(PLASTIC, 0.6))
+
+
+## A thick steel box on small feet.
+func _safe(s: Sculptor) -> void:
+	var half := SAFE / 2.0
+	var steel := _safe_paint()
+	_case(s, Vector3(-half.x, 0.04, -half.z + 0.05), Vector3(half.x, SAFE.y, half.z), 0.06, steel, _plain(["33302b", "443f38", "565047"], 0.5), [0.4], ["back", "bottom"])
+	for x: float in [-half.x + 0.04, half.x - 0.12]:
+		for z: float in [-half.z + 0.09, half.z - 0.12]:
+			_box(s, Vector3(x, 0.0, z), Vector3(x + 0.08, 0.04, z + 0.08), _plain(METAL, 0.2))
+
+
+func _safe_paint() -> Callable:
+	return func(p: Vector3, n: Vector3, noise: float) -> Color:
+		var scratch := _blotch(Vector3(p.x * 0.4, p.y, p.z * 0.4), 16.0, 12.0)
+		return _shade(STEEL, 0.5, noise) if scratch > 0.74 else _shade(["23302c", "2d3d38", "384c46", "455c55"], 0.55 + n.y * 0.2, noise, 0.16)
+
+
+## Its door, with a gold line round it, a dial and a handle of three spokes.
+func _safe_door(s: Sculptor) -> void:
+	var half := SAFE / 2.0
+	var low := Vector3(-half.x + 0.03, 0.07, -half.z)
+	var high := Vector3(half.x - 0.03, SAFE.y - 0.03, -half.z + 0.05)
+	var middle := Vector2(0.0, 0.4)
+	var steel := _safe_paint()
+	var paint := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		var edge := minf(minf(p.x - low.x, high.x - p.x), minf(p.y - low.y, high.y - p.y))
+		if n.z < -0.8 and edge > 0.035 and edge < 0.055:
+			return _shade(["8a6a2c", "a98538", "c5a04c"], 0.6, noise)
+		if n.z > 0.8 and edge > 0.05:
+			return _shade(STEEL, 0.4, noise)
+		return steel.call(p, n, noise)
+	_front(s, low, high, paint, 0.0)
+	var dial := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		var off := Vector2(p.x, p.y) - middle - Vector2(0.0, 0.12)
+		if n.z < -0.8 and off.length() > 0.032 and fposmod(off.angle(), TAU / 10.0) < 0.2:
+			return Color(SHEET[3])
+		return _shade(PLASTIC, 0.6, noise)
+	s.loft([[_dial(middle + Vector2(0.0, 0.12), 0.055, low.z - 0.03), NONE], [_dial(middle + Vector2(0.0, 0.12), 0.062, low.z), NONE]], dial)
+	var bright := _plain(STEEL, 0.75)
+	s.loft([[_dial(middle - Vector2(0.0, 0.07), 0.025, low.z - 0.055), NONE], [_dial(middle - Vector2(0.0, 0.07), 0.03, low.z), NONE]], bright)
+	for i in 3:
+		var way := Vector2.from_angle(TAU * i / 3.0 + 0.5)
+		var from := middle - Vector2(0.0, 0.07)
+		var side := way.orthogonal() * 0.012
+		var near := PackedVector3Array()
+		var far := PackedVector3Array()
+		for corner: Vector2 in [from + side, from + way * 0.1 + side, from + way * 0.1 - side, from - side]:
+			near.append(Vector3(corner.x, corner.y, low.z - 0.05))
+			far.append(Vector3(corner.x, corner.y, low.z - 0.03))
+		s.loft([[near, NONE], [far, NONE]], bright)
+	for y: float in [0.16, 0.58]:
+		_box(s, Vector3(high.x - 0.01, y, low.z - 0.012), Vector3(high.x + 0.02, y + 0.08, low.z + 0.03), _plain(METAL, 0.6), Vector3.ZERO, true)
+
+
+static func _dial(at: Vector2, radius: float, z: float) -> PackedVector3Array:
+	var ring := PackedVector3Array()
+	for i in 10:
+		var way := Vector2.from_angle(TAU * i / 10.0) * radius
+		ring.append(Vector3(at.x + way.x, at.y + way.y, z))
+	return ring
+
+
+## A round bin of ribbed metal, with a bag over its rim. It is pale, to be tinted.
+func _trash_can(s: Sculptor) -> void:
+	var ribbed := func(p: Vector3, _n: Vector3, noise: float) -> Color:
+		var around := fposmod(atan2(p.x, p.z) * 18.0 / TAU, 1.0)
+		return _shade(STEEL, 0.42 if around < 0.25 else 0.68, noise, 0.14)
+	s.loft([[_round(0.0, 0.135), NONE], [_round(0.52, 0.175), NONE]], ribbed, false, false)
+	var bag := _cloth(0.45, ["b7b7b0", "cbcbc4", "dedfd8"])
+	s.loft([[_round(0.46, 0.178), NONE], [_round(0.53, 0.188), NONE], [_round(0.54, 0.165), NONE]], bag, false, false)
+	# The inside, seen from above.
+	var ring := _round(0.54, 0.166)
+	var deep := _round(0.2, 0.14)
+	for i in ring.size():
+		var j := (i + 1) % ring.size()
+		var wall := PackedVector3Array([ring[i], ring[j], deep[j], deep[i]])
+		s.face(wall, (ring[i] + deep[j]) * Vector3(1, 0.5, 1), func(p: Vector3, n: Vector3, noise: float) -> Color: return bag.call(p, n, noise).darkened(clampf((0.6 - p.y) * 1.4, 0.0, 0.7)))
+	s.face(deep, Vector3(0, 0.0, 0), _plain(PLASTIC, 0.4))
+
+
+## Crumpled paper, a can and a bottle that stick out of it.
+func _trash_things(s: Sculptor) -> void:
+	for ball: Array in [[Vector3(-0.05, 0.42, 0.03), 0.09, SHEET], [Vector3(0.07, 0.4, -0.05), 0.08, ["a98a5e", "bb9b6c", "c9aa7a"]], [Vector3(0.03, 0.46, 0.07), 0.065, SHEET]]:
+		var at: Vector3 = ball[0]
+		var wide: float = ball[1]
+		s.loft([[_six(at.y, wide * 0.6, at * Vector3(1, 0, 1)), NONE], [_six(at.y + wide * 0.7, wide, at * Vector3(1, 0, 1) + Vector3(0.01, 0, -0.008)), NONE], [_six(at.y + wide * 1.5, wide * 0.5, at * Vector3(1, 0, 1)), NONE]], _cloth(0.6, ball[2]))
+	s.loft([[_six(0.4, 0.035, Vector3(-0.06, 0, -0.08)), NONE], [_six(0.56, 0.035, Vector3(-0.08, 0, -0.09)), NONE], [_six(0.62, 0.014, Vector3(-0.088, 0, -0.095)), NONE]], _plain(["2d5a3a", "3a7049", "4c8a5c"], 0.5))
 
 
 # --- Churches ---

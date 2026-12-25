@@ -17,6 +17,30 @@ Mark asked for a pass on rivers, which were flat blue shapes draped over the hil
 - **Paths stay flat.** A second level of navmesh on decks would let zombies tell on from under. It is a large change to how paths are found for a case that is rare today, so a zombie under a bridge waits below its target.
 - **Nobody leaves a deck except at its ends.** With no gravity, stepping off the side would leave a player standing in the air or dropped 10 m at once. Tall invisible sides were the cheap answer; falling is Mark's to decide.
 
+## 2026-12-25: Damage is painted by the shaders, and holes in walls are windows
+
+Mark asked for buildings that have deteriorated, and left it to us whether as flat textures or as missing parts. It is both.
+
+- **The shaders of walls and roofs draw the damage** from one number in the alpha of each building's color. Extra pictures for damage would have had to be loaded and drawn over the walls. This way there are no more draw calls and nothing repeats, at the cost of a few more sums for each pixel. How much that costs on a phone was not measured.
+- **A hole in a wall is a window without a frame.** Walls, bullets, sight, furniture and the game server already deal with open windows, so all of them agree on holes without new code.
+- **Nobody walks through a hole.** Zombies' paths and floor plans would have to know about every one, and houses could no longer be shut. A breach to walk through would be a doorway, and could be added as one.
+- **Wear depends on the place, not on the run**, as the shape of a building does. The map stays the same place to return to.
+
+## 2026-12-25: Towers have all their floors, but only those near you are built
+
+Mark asked for the three-floor limit to go: "there should be basically no floor limit". The view from above, which was the reason for it, is gone. This replaces "Tall buildings stop at three floors outside too".
+
+- **Only the floors next to somebody are built.** A floor of a big building has some 40,000 to 60,000 triangles of furniture, and takes 100 to 130 ms to make on a desktop, so forty at once would be far too much for a phone. The three lowest are built with the street as before. The rest are a shell: one flat piece for each wall, however many floors it covers, and a picture for each window. In the test town, 37 such floors came to about 2,800 triangles. The floor someone is on and the ones above and below are made real (`UpperFloor`), and the shaders leave the shell out there.
+- **Floors from the third up share one layout.** Real towers repeat too, planning a tower costs no more than planning a house, and the stairs line up by themselves. Furniture, bodies and zombies differ from floor to floor.
+- **The shell is solid.** A player can reach a floor before it is built, and would otherwise walk out through its walls.
+- **Climbing only the lower floors** was the other way to keep it cheap, and would have been the fallback had this been too slow.
+- **Where the map has a height but no floors, the height is divided** by 3 m a floor for homes and 3.5 m for others. Churches and warehouses are high halls, so theirs never counts for more than three. `HouseRules.MOST_FLOORS` (200) is only there for mistakes in the map.
+- **Not done:** elevators; a building that gets narrower further up is as wide as its base all the way; rooms high up cannot be seen into from the street or from another tower. Not measured on a phone.
+
+## 2026-12-25: Tennessee is loaded ahead instead of Illinois
+
+Runs start in Erwin, so Mark asked for Tennessee's map data to be loaded ahead, and said that Chicago's can go. All of Illinois went, as it was loaded only for testing around Chicago, and its list of hospitals went with it. Chicago can still be played: its map is fetched when somebody first goes there, like anywhere else. North Carolina stays.
+
 ## 2026-12-25: What stands around a building belongs to the building
 
 Mark asked for the Iona Street section of Erwin, with more decorations outside that can be used again, and five new kinds of furniture. Most of that section is a warehouse with its yard, a utility office and their parking lots.
@@ -93,6 +117,7 @@ Mark asked for far away buildings and trees to be flat and not 3D. Trees were ca
 - **Only the cells around the player have shapes at all.** Hiding a shape in the shader would still send its vertices to the phone. So a cell far off is made with cards alone, and made over when the player comes near. Standing at the church in Erwin, that leaves 21,500 vertices of the far view's 36,500 at 500 m, and 47,500 of 103,000 at 1 km. The chunks around the player are several times that, so it is not measured to be faster on a phone.
 - **It does not save draw calls.** A cell is two meshes either way. Painting everything far off onto one ring around the player would save those too, but the ring has to be painted again as the player moves, and things on it slide against each other between paintings.
 - **Steeples stay shapes.** They are thin, few, and seen from farther than anything else.
+
 ## 2026-12-25: Every building gets decorations, but not those set by hand
 
 Mark asked for two more blocks of Erwin, with models that can be reused, and for the rest of the map to use them. Until now a detail such as a steeple showed only where someone had picked it.
@@ -753,6 +778,8 @@ The other option was taller buildings that only look taller, which is far less w
 ## 2026-12-23: Tall buildings stop at three floors outside too
 
 Mark asked for buildings to show their full height from outside. Real heights were the other option, but the camera is only about 21 m up and floors are 3.6 m, so a five-floor building would reach into its view, and pulling the camera back would make everything smaller. Three is also as far as the player can climb, so a building looks the same outside as in. To follow Mark's rule that walls never move, the camera tilts further behind a tall building instead.
+
+Replaced on 2026-12-25: towers have all their floors.
 
 ## 2026-12-22: SQLite, behind one file
 

@@ -26,8 +26,8 @@ const COPING := Color("9f9b92")
 ## How steep roofs are: meters up for each meter in.
 const PITCH := Vector2(0.42, 0.62)
 const CHURCH_PITCH := 0.85
-## The most a roof rises above its walls, and the highest its ridge may be. Higher
-## ones would come close to the camera.
+## The most a roof rises above its walls, and the highest its ridge may be on a
+## building of up to three floors. Taller ones only go by the first.
 const MOST_RISE := 4.6
 const HIGHEST := 15.4
 ## The most a roof over a low wing rises beside the wall of the next floor, with a
@@ -87,6 +87,8 @@ var _pitch := 0.5
 var _hipped := false
 var _hipped_wings := false
 var _color := GRAVEL_COLOR
+## What the shader adds to the number of its cover, for how worn it is (see Decay).
+var _worn := 0.0
 ## Where the roof being drawn may be, in the frame, and the height of its walls.
 var _mask: Array[PackedVector2Array] = []
 ## The outside of its walls, which gables stand on, and the floor above, which hides them.
@@ -103,6 +105,8 @@ var _finish := {}
 ## True for buildings with a sloping roof, and false for those with a flat one.
 static func is_pitched(world: WorldMap, id: int) -> bool:
 	var kind := world.kind_of(id)
+	if world.floors_of(id) > HouseRules.OWN_FLOORS and not kind in ["house", "church"]:
+		return false # towers are flat on top
 	return kind in ["house", "church"] or kind.is_empty() \
 			or (kind == "flats" and WorldMap._area(world.buildings[id]) / (WorldMap.SCALE * WorldMap.SCALE) < PITCHED_FLATS)
 
@@ -141,7 +145,8 @@ func _init(world: WorldMap, id: int, tops: Array[Dictionary] = []) -> void:
 func draw(roofs: MeshBuilder, walls: MeshBuilder) -> void:
 	_roofs = roofs
 	_walls = walls
-	_finish = WallFinishes.outside_of(_world, _id)
+	_finish = Decay.outside_of(_world, _id)
+	_worn = Decay.wear_of(_world, _id) / 100.0
 	_walls.color = _finish.color
 	for top: Dictionary in _world.tops_of(_id):
 		_base = walls_top(top.level)
@@ -247,7 +252,7 @@ func _cut_blocks(top: Dictionary, highest: bool) -> void:
 	var above: PackedVector2Array = _frame * (top.above as PackedVector2Array)
 	var made: Array[Dictionary] = []
 	var pitch := _pitch
-	var most := minf(MOST_RISE, HIGHEST - walls_top(top.level))
+	var most := minf(MOST_RISE, HIGHEST - walls_top(top.level)) if top.level < HouseRules.OWN_FLOORS else MOST_RISE
 	for found in rectangles(outline):
 		var rect: Rect2 = found.rect
 		var fresh: Rect2 = found.fresh
@@ -593,7 +598,7 @@ func _add_slope(shape: PackedVector2Array, climb: Vector2, start: float, uphill:
 	for room in _mask:
 		for piece in Geometry2D.intersect_polygons(shape, room):
 			var triangles := _triangles(piece)
-			_roofs.color = Color(_color, cover / 10.0)
+			_roofs.color = Color(_color, cover / 10.0 + _worn)
 			for i in range(0, triangles.size(), 3):
 				var corners: Array[Vector3] = []
 				var tiles: Array[Vector2] = []
@@ -651,7 +656,7 @@ func _add_board(a: Vector3, b: Vector3, out: Vector3) -> void:
 ## The row of bent tiles over a ridge or hip, from one height above the walls to another.
 func _add_cap(a: Vector2, b: Vector2, low: float, high: float) -> void:
 	const WIDTH := 0.17
-	_roofs.color = Color(_color.darkened(0.12), cover / 10.0)
+	_roofs.color = Color(_color.darkened(0.12), cover / 10.0 + _worn)
 	for part in _kept(a, b, low, high):
 		var side := (part.b - part.a as Vector2).orthogonal().normalized() * WIDTH
 		var length: float = part.a.distance_to(part.b)
@@ -795,7 +800,7 @@ func _add_gable_piece(one: Vector2, two: Vector2, foot: Vector2, peak: Vector2, 
 ## A flat roof with a low wall round it.
 func _draw_flat(top: Dictionary) -> void:
 	var outline: PackedVector2Array = top.outline
-	_roofs.color = Color(_color, cover / 10.0)
+	_roofs.color = Color(_color, cover / 10.0 + _worn)
 	var triangles := Geometry2D.triangulate_polygon(outline)
 	# Clear of the tops of the walls.
 	var height := _base + 0.06
@@ -811,14 +816,15 @@ func _draw_flat(top: Dictionary) -> void:
 		var a := outline[i - 1]
 		var b := outline[i]
 		if a.distance_to(b) > 0.001:
-			_draw_parapet(a, b, one, two)
+			_draw_parapet(a, b, one, two, outline)
 
 
 ## The low wall round a flat roof, along one side of it. `one` and `two` go from its ends
-## to its corners. Left out where a taller house stands against it.
-func _draw_parapet(a: Vector2, b: Vector2, one: Vector2, two: Vector2) -> void:
+## to its corners, and `outline` is that of the roof, as a wing below reaches further out.
+## Left out where a taller house stands against it.
+func _draw_parapet(a: Vector2, b: Vector2, one: Vector2, two: Vector2, outline: PackedVector2Array) -> void:
 	var level := int(_uv.x)
-	var out := WallFinishes.way_out(a, b, _world.buildings[_id])
+	var out := WallFinishes.way_out(a, b, outline)
 	var along := (b - a).normalized()
 	var side := along.orthogonal() * MapChunk.WALL_THICKNESS / 2.0
 	var length := a.distance_to(b)
