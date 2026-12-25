@@ -112,9 +112,9 @@ func _make_trunk() -> MeshInstance3D:
 	return lid
 
 
-## Nothing highlights its trunk once that is empty.
-func show_looted(is_empty: bool) -> void:
-	_model.get_node(^"Trunk").mesh = _trunks[kind][int(is_empty)]
+## Only a trunk that can be looted and is not empty is highlighted.
+func highlight_trunk(on: bool) -> void:
+	_model.get_node(^"Trunk").mesh = _trunks[kind][0 if on else 1]
 
 
 ## How far a spot on the ground is from its sides.

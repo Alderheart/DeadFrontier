@@ -3,11 +3,16 @@ class_name LootRules
 ## the whole game: nothing else knows of these numbers. They are our own first guess, not
 ## Mark's. See docs/looting.md.
 
+## One in this many pieces of furniture and trunks can be looted. The others are not
+## highlighted and do not open. Mark asked for about 1 in 15.
+const ONE_IN := 15
+
 ## Every kind of container.
 ##
 ## name: what the panel calls it.
 ## room: how many cells it has, across and down. The panel has room for 5 by 6.
-## tries, chance: so many times something may be in it, and how likely it is each time.
+## tries, chance: so many times something may be in it, and how likely it is each time. If
+##     that leaves it empty it gets one thing after all, as so few can be looted.
 ## finds: the ids of items, and how common each is beside the others.
 const KINDS := {
 	"drawers": { "name": "Drawers", "room": Vector2i(4, 2), "tries": 2, "chance": 0.35,
@@ -75,7 +80,7 @@ static func fill(kind: String, rng: RandomNumberGenerator) -> Gear:
 	for item in Item.all():
 		known[item.id] = item
 	for i in int(rule.tries):
-		if rng.randf() < rule.chance:
+		if rng.randf() < rule.chance or (i == rule.tries - 1 and made.contents.is_empty()):
 			var id: String = rule.finds.keys()[rng.rand_weighted(PackedFloat32Array(rule.finds.values()))]
 			# Without room for it there is simply less.
 			made.stow(Belongings.new_item(known[id]))

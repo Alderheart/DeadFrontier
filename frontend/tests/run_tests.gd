@@ -3389,7 +3389,8 @@ func test_loot_highlight() -> void:
 
 	check(Cars.KINDS.keys().all(func(kind: String) -> bool: return Cars._parts.has(kind + "Trunk") and is_marked.call(Cars._parts[kind + "Trunk"][3])), "every kind of car has a trunk to loot")
 	var car := Cars.stand("Sedan", Color.WHITE, Vector2.ZERO, Vector2.UP, 0)
-	var arrays := Cars.mesh_of([car, car]).surface_get_arrays(0)
+	var lucky := _run_with(Containers.key_of("trunk", car.at))
+	var arrays := Cars.mesh_of([car, car], null, {}, lucky).surface_get_arrays(0)
 	var uv2s: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
 	var lit := Array(uv2s).filter(func(mark: Vector2) -> bool: return mark.x > 0.5).size()
 	check(uv2s.size() == arrays[Mesh.ARRAY_VERTEX].size() and lit == Cars._parts.SedanTrunk[0].size() * 2, "and nothing else of it is marked")
@@ -3398,6 +3399,14 @@ func test_loot_highlight() -> void:
 		var lid: MeshInstance3D = vehicle._model.get_node("Trunk")
 		check(vehicle._wheels.size() == 4 and is_marked.call(lid.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]), "a working %s has one too" % kind)
 		vehicle.free()
+
+
+## The seed of a run in which this container can be looted.
+func _run_with(key: String) -> int:
+	var run := 0
+	while not Containers.is_lootable(key, run):
+		run += 1
+	return run
 
 
 ## Every piece that is highlighted can be searched, and what it may hold makes sense.
@@ -3417,7 +3426,7 @@ func test_containers() -> void:
 			full += int(not room.contents.is_empty())
 			for item: Item in room.contents.values():
 				found[item.id] = found.get(item.id, 0) + 1
-		check(found.size() == kinds[kind].finds.size(), "%s: something in %d%%, and all of its things turn up %s" % [kind, full / 4, found])
+		check(found.size() == kinds[kind].finds.size() and full == 400, "%s: never empty, and all of its things turn up %s" % [kind, found])
 
 	var world := await fixture_world()
 	var pieces := 0
@@ -3440,6 +3449,10 @@ func test_containers() -> void:
 					if not furniture._container_of[level].has(i):
 						stray[kind] = true
 	print("     ", seen)
+	var chosen := keys.keys().filter(func(key: String) -> bool: return Containers.is_lootable(key, 7))
+	var next_run := keys.keys().filter(func(key: String) -> bool: return Containers.is_lootable(key, 8))
+	print("     %d of %d can be looted, 1 in %.1f" % [chosen.size(), keys.size(), float(keys.size()) / chosen.size()])
+	check(absf(float(keys.size()) / chosen.size() - LootRules.ONE_IN) < 2.0 and chosen != next_run, "about 1 in 15 can be looted, and others in the next run")
 	check(pieces > 1000 and stray.is_empty(), "all %d lootable pieces belong to a container %s" % [pieces, stray.keys()])
 	check(twice == 0, "no two containers are taken for the same one (%d of %d)" % [twice, keys.size()])
 
@@ -3450,7 +3463,7 @@ func test_containers() -> void:
 		if some.is_empty():
 			continue
 		var marked := func(searched: Dictionary) -> Array:
-			var arrays := furniture.mesh_of(0, searched).surface_get_arrays(0)
+			var arrays := furniture.mesh_of(0, searched, _run_with(some[0].key)).surface_get_arrays(0)
 			return [Array(arrays[Mesh.ARRAY_TEX_UV2]).filter(func(mark: Vector2) -> bool: return mark.x > 0.5).size(), arrays[Mesh.ARRAY_VERTEX]]
 		var before: Array = marked.call({})
 		var ajar: Array = marked.call({ some[0].key: false })
@@ -3562,14 +3575,26 @@ func test_searching() -> void:
 	bag.close()
 
 	# A car that broke down, and one that works.
-	var wreck: Dictionary = game.town.world.cars_near(Rect2(player.position.x, player.position.z, 0, 0).grow(150.0)).filter(func(car: Dictionary) -> bool: return game.town.world.building_at(car.at) < 0)[0]
-	var behind := Containers._back_of(wreck.kind, wreck.at, wreck.turn)
-	var stand: Vector2 = behind + (behind - wreck.at).normalized() * 0.8
-	var near := Containers.around(Vector3(stand.x, game.town.world.ground.at(stand), stand.y), game.town, [])
-	check(near.any(func(one: Dictionary) -> bool: return one.kind == "trunk"), "the trunk of a car on the street can be searched from behind it")
+	var wrecks: Array = game.town.world.cars_near(Rect2(player.position.x, player.position.z, 0, 0).grow(400.0)).filter(func(car: Dictionary) -> bool: return game.town.world.building_at(car.at) < 0)
+	var to_loot := func(car: Dictionary) -> bool: return Containers.is_lootable(Containers.key_of("trunk", car.at), game.town.world.run_seed)
+	var behind_it := func(car: Dictionary) -> Vector2:
+		var back := Containers._back_of(car.kind, car.at, car.turn)
+		return back + (back - car.at).normalized() * 0.8
+	var opens := func(car: Dictionary) -> bool:
+		var at: Vector2 = behind_it.call(car)
+		return Containers.around(Vector3(at.x, game.town.world.ground.at(at), at.y), game.town, []).any(func(one: Dictionary) -> bool: return one.get("car") == car)
+	var some: Array = wrecks.filter(to_loot)
+	check(not some.is_empty() and some.size() < wrecks.size() / 5, "few cars on the street can be looted (%d of %d)" % [some.size(), wrecks.size()])
+	check(some.all(opens), "their trunks can be searched from behind them")
+	check(not wrecks.any(func(car: Dictionary) -> bool: return not to_loot.call(car) and opens.call(car)), "and those of the others cannot")
+	var wreck: Dictionary = some[0]
+	var stand: Vector2 = behind_it.call(wreck)
 	var front: Vector2 = wreck.at * 2.0 - stand
 	check(not Containers.around(Vector3(front.x, game.town.world.ground.at(front), front.y), game.town, []).any(func(one: Dictionary) -> bool: return one.get("car") == wreck), "but not from its front")
-	var car := Vehicle.new("Sedan", Cars.stand("Sedan", Color.WHITE, Vector2(5, 5), Vector2.UP, 0), VehicleState.new(2, 99))
+	var lock := 1
+	while not Containers.is_lootable("vehicle %d" % lock, game.town.world.run_seed):
+		lock += 1
+	var car := Vehicle.new("Sedan", Cars.stand("Sedan", Color.WHITE, Vector2(5, 5), Vector2.UP, 0), VehicleState.new(2, lock))
 	game.vehicles._add(car)
 	var at_back := Containers._trunk_of(car) + car.global_basis.z * 0.8
 	at_back.y = car.global_position.y
@@ -9632,7 +9657,9 @@ func _new_server() -> GameServer:
 	server.combat.horde.spawned.connect(func(zombie: Zombie) -> void:
 		if not zombie.has_meta("wanted"):
 			zombie.free.call_deferred())
-	server.use_world(await fixture_world(), 7)
+	var world := await fixture_world()
+	world.begin_run(7) # as load_game() does
+	server.use_world(world, 7)
 	return server
 
 
