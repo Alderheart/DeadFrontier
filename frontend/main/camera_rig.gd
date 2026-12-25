@@ -47,8 +47,6 @@ var tilt := USUAL_TILT
 var lead := Vector3.ZERO
 var rise := 1.0
 
-## How far left of the player the middle of the view is, in meters.
-var view_shift := 0.0
 ## Looks through the eyes of the target, a Player or an OtherPlayer, instead of from above. Set by FirstPerson.
 var first_person := false:
 	set(value):
@@ -145,24 +143,3 @@ func _update_tilt(at: Vector3, delta: float) -> void:
 	tilt = clampf(_tilt_goal + (off + push) * fade, USUAL_TILT, MOST_TILT)
 	camera.position = Vector3(0.0, sin(tilt), cos(tilt)) * _distance * _rise
 	camera.rotation.x = -tilt
-
-
-## Draws the player part of the way across the screen, from 0 at the left edge to
-## 1 at the right. This slides the picture and leaves the camera above the player.
-## Moving the camera aside would make walking north drift sideways on screen.
-func place_player(across: float) -> void:
-	if first_person:
-		view_shift = 0.0
-		camera.projection = Camera3D.PROJECTION_PERSPECTIVE
-		return
-	var screen := Vector2(get_window().size)
-	var shift := (across - 0.5) * 2.0 # from the middle, in half screens
-	var half_height := tan(deg_to_rad(camera.fov) / 2.0)
-	var half_width := half_height * screen.x / maxf(screen.y, 1.0)
-	view_shift = shift * half_width * camera.position.length()
-	if is_zero_approx(shift):
-		camera.projection = Camera3D.PROJECTION_PERSPECTIVE
-		return
-	camera.projection = Camera3D.PROJECTION_FRUSTUM
-	camera.size = half_height * 2.0 * camera.near
-	camera.frustum_offset = Vector2(-shift * half_width * camera.near, 0)

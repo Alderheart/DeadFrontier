@@ -185,7 +185,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The player can aim down the sights of every gun.** Every shot then goes exactly where the sights point, but the gun sways. How much is a stat of each gun, `sway`, on the admin site.
 - **Space jumps and Ctrl crouches.** Space does not shoot. Crouching, walking in a crouch and jumping each have an animation of their own.
 - In first person the left thumb moves, the right one looks around, and a button fires. The settings have a slider for how fast looking around goes.
-- From before first person, and not in use since: touch controls came in styles to experiment with. In **Two sticks**, the right thumb aims with a stick that has two tiers: pushing it aims without firing, and only a push all the way fires. A thin red band in its art shows where. While it aims without firing, a line shows where the player is aiming: solid, thin and turning smoothly with the stick. Aim assist stays, and the line shows what it picked. It is about a third bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction. The stick only starts in a small area in the bottom left corner; a tap anywhere else on the left shoots too, except on the minimap. Nothing is drawn for the taps: no hint, and no mark under the finger.
+- **There is one set of touch controls** (Mark, 2026-12-25): the left thumb moves with a stick, a finger on the right looks around, and a button fires. Two sticks and Tap to shoot, from when the game was seen from above, are gone.
 
 ## Interactions
 
@@ -318,7 +318,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - A lock pick works from the hands or a pocket, and is not used up. Working cars have locks of level 2, and each its own. The key is in the car.
 - A working car stands on the street if there is one near, and can be any of the five kinds, in a color by chance. Once unlocked it stays so. The engine keeps running after the player gets out, and nothing turns it off yet.
 - A player in a car is not drawn, and zombies can still hurt them through the driver's door. Being hit does not throw them off balance there, and they cannot shoot, swing or reload.
-- With thumbs, a car goes where the left stick points on the screen, faster the further it is pushed. The sprint button becomes the brake, and held on, reverse: then the tail goes where the stick points. This is the same in both touch styles. With keys, W and S are the pedals and A and D turn the wheel, whichever way the car stands.
+- With thumbs, a car goes where the left stick points on the screen, faster the further it is pushed. The sprint button becomes the brake, and held on, reverse: then the tail goes where the stick points. With keys, W and S are the pedals and A and D turn the wheel, whichever way the car stands.
 - Top speeds are 17 (minivan), 18.5 (pickup), 19 (SUV), 20 (sedan) and 25 m/s (sports car). A sprinting player does 8.6. Heavy cars lose less speed when they hit a zombie.
 - Running over zombies does 7 damage for each m/s above 4, so 9 m/s kills a male zombie, 14 a fat one and 24 the strongest. Slower cars only shove them aside. Friends are not hurt.
 - Crashing costs speed but hurts neither the driver nor the car. Walls, trees, wrecks, fences and water stop it. There is no fuel.
