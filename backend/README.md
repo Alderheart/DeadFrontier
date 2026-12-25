@@ -28,11 +28,11 @@ node server.js            # the game's part on 127.0.0.1:8070, the admin site on
 | `GET /api/overture/14/{x}/{y}.json` | Overture buildings (use, height, floors; outlines of ones OpenStreetMap lacks), fences, businesses, street objects (`street`), and what a few buildings are made of (`facades`) |
 | `GET /api/medical/14/{x}/{y}.json` | Buildings in the tile that are hospitals or clinics: a point inside each, `kind` (`hospital` or `clinic`), `type` and name |
 | `GET /api/medical?state=IL&city=Springfield&kind=hospital` | `{ "places": [...] }`, every hospital and clinic on the lists, with name, type, address and building. Leave out what you do not want to filter by |
-| `GET /api/canopy/14/{x}/{y}.json` | Percent tree canopy on a 30 x 30 grid over the tile (USFS NLCD Tree Canopy Cover, contiguous US only), which sets how many trees grow |
+| `GET /api/canopy/14/{x}/{y}.json` | Percent of the ground under trees on a 128 x 128 grid over the tile (Meta and WRI tree heights, worldwide), which sets how many trees grow |
 
 Everything fetched is kept in one SQLite database, `cache/backend.sqlite`, through `store.js` (Node's built-in `node:sqlite`). Tiles come from [OpenFreeMap](https://openfreemap.org) and are kept for 30 days, so each one is downloaded once for all players; if OpenFreeMap is down, older tiles are still served. Address lookups go to Nominatim (at most one a second, as its rules ask), with Photon as a backup.
 
-Tree canopy comes from the USDA Forest Service's [NLCD Tree Canopy Cover](https://data.fs.usda.gov/geodata/rastergateway/treecanopycover/) (public domain, 30 m pixels), sampled through its public image service in one request per tile and kept in SQLite (`canopy.js`). Outside the contiguous US there is none, and the game uses its base tree density.
+Tree canopy comes from the [High Resolution Canopy Height Maps v2](https://registry.opendata.aws/dataforgood-fb-forestsv2) by Meta and the World Resources Institute (CC BY 4.0, so they must stay credited in the game). `canopy.js` reads the heights of each tile straight out of the files in their public bucket, 1 to 3 MB in five requests, and keeps in SQLite only how much of each cell has trees of 3 m or more. Where there is none, the game grows a usual number of trees.
 
 ## Hospitals and clinics
 

@@ -32,14 +32,8 @@ const DEAD_ZONE := 0.2
 ## A finger cannot be felt right up to the edge of the screen, so a full push of
 ## the aim stick ends at least this far from it.
 const EDGE_ROOM := 8.0
-## Made by tools/make_controls.gd.
-const BASE := preload("res://ui/stick_base.png")
-const MOVE_KNOB := preload("res://ui/stick_move.png")
-const AIM_BASE := preload("res://ui/stick_aim_base.png")
-const AIM_BASE_FIRING := preload("res://ui/stick_aim_base_firing.png")
-const AIM_KNOB := preload("res://ui/stick_aim.png")
-const AIM_KNOB_FIRING := preload("res://ui/stick_aim_firing.png")
-## How wide one pixel of that art is drawn.
+const FIRE := preload("res://ui/field/fire.svg")
+## Pixel scale of the held items.
 const PIXEL := 2.0
 ## The middle of the fire button, from the bottom right corner, and how close to it a
 ## finger has to land.
@@ -95,7 +89,7 @@ static var last_touch_msec := -1000
 
 func _ready() -> void:
 	_show_eye_buttons()
-	texture_filter = TEXTURE_FILTER_NEAREST # the buttons inherit this
+	texture_filter = TEXTURE_FILTER_LINEAR # the buttons inherit this
 	_place_buttons()
 	_set_touch_mode(_is_phone_or_tablet())
 
@@ -107,7 +101,7 @@ func _input(event: InputEvent) -> void:
 		_set_touch_mode(true)
 		if not event.pressed:
 			_fingers.erase(event.index)
-		elif enabled and gun_panel.get_global_rect().has_point(event.position):
+		elif enabled and gun_panel.visible and gun_panel.get_global_rect().has_point(event.position):
 			player.reload()
 		elif blockers.any(func(c: Control) -> bool: return c.is_visible_in_tree() and c.get_global_rect().has_point(event.position)):
 			pass
@@ -276,19 +270,16 @@ func _update_sticks() -> void:
 func _draw() -> void:
 	if not enabled:
 		return
-	_draw_stick(true, BASE, MOVE_KNOB, REACH)
-	if first_person and player.driving:
-		pass
-	elif first_person:
-		_draw_art(AIM_KNOB_FIRING if player.fire_held else AIM_KNOB, size + FIRE_AT, 1.0 if player.fire_held else RESTING)
-	elif not STYLES[style].taps and not player.driving:
-		if player.stick_firing:
-			_draw_stick(false, AIM_BASE_FIRING, AIM_KNOB_FIRING, AIM_REACH)
-		else:
-			_draw_stick(false, AIM_BASE, AIM_KNOB, AIM_REACH)
+	_draw_stick(true, REACH)
+	if player.driving:
+		return
+	if first_person:
+		TouchButton.draw_pad(self, size + FIRE_AT, FIRE_RADIUS - 9, FIRE, player.fire_held)
+	elif not STYLES[style].taps:
+		_draw_stick(false, AIM_REACH)
 
 
-func _draw_stick(left: bool, base_art: Texture2D, knob_art: Texture2D, reach: float) -> void:
+func _draw_stick(left: bool, reach: float) -> void:
 	var center := Vector2(110.0 if left else size.x - 110.0, size.y - 110.0)
 	var knob := center
 	var alpha := RESTING
@@ -297,10 +288,13 @@ func _draw_stick(left: bool, base_art: Texture2D, knob_art: Texture2D, reach: fl
 			center = finger.origin
 			knob = center + (finger.now - center).limit_length(reach)
 			alpha = 1.0
-	_draw_art(base_art, center, alpha)
-	_draw_art(knob_art, knob, alpha)
-
-
-func _draw_art(art: Texture2D, at: Vector2, alpha := 1.0) -> void:
-	var extent := art.get_size() * PIXEL
-	draw_texture_rect(art, Rect2(at - extent / 2.0, extent), false, Color(1, 1, 1, alpha))
+	var ink := Color(ItemSlot.ACCENT if not left and player.stick_firing else Color("eeeee3"), alpha)
+	draw_circle(center, reach, Color("10161438"), true, -1, true)
+	draw_circle(center, reach, ink, false, 1, true)
+	for axis in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+		draw_line(center + axis * (reach - 7), center + axis * reach, ink, 2, true)
+	if left:
+		draw_circle(knob, 24, Color("15191566"), true, -1, true)
+		draw_circle(knob, 24, ink, false, 2, true)
+	else:
+		TouchButton.draw_pad(self, knob, 32, FIRE, player.stick_firing)

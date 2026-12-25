@@ -3,14 +3,17 @@ extends TouchButton
 ## Brings the sights of the gun up to the eye when tapped, and down again when tapped
 ## once more. It is no button to hold, because the same thumb looks around and fires.
 
-const ART := preload("res://ui/aim.png")
-const ART_ON := preload("res://ui/aim_on.png")
+const ART := preload("res://ui/field/aim.svg")
 
 var _was_on := false
 
 
 func _art() -> Texture2D:
-	return ART_ON if player.aim_on else ART
+	return ART
+
+
+func _active() -> bool:
+	return player.aim_on
 
 
 func _is_useful() -> bool:

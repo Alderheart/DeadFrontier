@@ -9,12 +9,19 @@ extends RefCounted
 ##    nearest one.
 ## 3. A path goes where it was drawn, and on from its last point like that, without a turn.
 ## 4. None goes through a building. One that would is left out.
+##
+## It also paves the ground from the walls of buildings on a main street to the kerb.
 
 ## How far from the door the turn is.
 const STEPS := 2.5
 const LONGEST := 45.0 * WorldMap.SCALE
 ## How far the end is under a street, whose edge is drawn over it.
 const UNDER_ROAD := 1.0
+## A wall this close to a street, and this much in line with it, has pavement up to the kerb.
+const PAVED := 6.0 * WorldMap.SCALE
+const IN_LINE := 0.95
+## How far pavement goes past the ends of its wall, to fill corners and gaps between shops.
+const PAST_END := 2.5 * WorldMap.SCALE
 ## Bits smaller than this are only rounding.
 const SPECK := 0.03
 
@@ -22,6 +29,8 @@ const SPECK := 0.03
 ## "width", "tag" }] }. Each piece is straight, and none lies over another of the same
 ## building.
 var walkways: Array[Dictionary] = []
+## The same for pavement.
+var pavements: Array[Dictionary] = []
 
 var _world: WorldMap
 ## [a, b, how far before it a walkway ends] of streets and sidewalks.
@@ -32,9 +41,12 @@ var _goals: Array[Array] = []
 ## WorldMap.add_tile() reads them, and `walks` the lines of sidewalks.
 func make(world: WorldMap, spots: Array[Vector2], streets: Array[Dictionary], walks: Array[PackedVector2Array], budget: FrameBudget = null) -> void:
 	_world = world
+	var paved: Array[PackedVector2Array] = []
 	for spot in spots:
 		var id := world.building_at(spot)
-		var shape := world.shape_of(id) if id >= 0 else {}
+		var shape := world.look_of(id) if id >= 0 else {}
+		if Frontage.is_on_main_street(shape):
+			_pave(id, streets, paved)
 		if not shape.has("paths") and (not shape.has("door") or shape.get("walkway", "none") == "none"):
 			continue
 		_find_goals(world.bounds[id].grow(LONGEST), streets, walks)
@@ -53,6 +65,38 @@ func make(world: WorldMap, spots: Array[Vector2], streets: Array[Dictionary], wa
 				_lay(line, BuildingDetails.WALKWAYS.narrow.width * WorldMap.SCALE, laid)
 		if budget:
 			await budget.check()
+
+
+## Concrete from each wall along a street to the kerb. `paved` holds what is there already.
+func _pave(id: int, streets: Array[Dictionary], paved: Array[PackedVector2Array]) -> void:
+	_find_goals(_world.bounds[id].grow(PAVED), streets, [])
+	var outline := _world.buildings[id]
+	for i in outline.size():
+		var a := outline[i]
+		var b := outline[(i + 1) % outline.size()]
+		if a.distance_to(b) < 2.0:
+			continue
+		var out := WallFinishes.way_out(a, b, outline)
+		if _world.is_built_up(id, (a + b) / 2.0, out):
+			continue
+		var gap := 0.0
+		for goal in _goals:
+			if absf(out.dot((goal[1] - goal[0]).normalized())) > sqrt(1.0 - IN_LINE * IN_LINE):
+				continue
+			for from: Vector2 in [a, b, (a + b) / 2.0]:
+				var on: Variant = Geometry2D.segment_intersects_segment(from, from + out * (PAVED + goal[2]), goal[0], goal[1])
+				if on != null:
+					gap = maxf(gap, from.distance_to(on) - goal[2])
+		if gap < SidewalkMaker.WIDTH / 2.0:
+			continue
+		var along := a.direction_to(b)
+		var line := PackedVector2Array([a - along * PAST_END + out * gap / 2.0, b + along * PAST_END + out * gap / 2.0])
+		var taken := paved.duplicate()
+		for near in _world.buildings_near(WorldMap._bounds_of(line).grow(gap)):
+			taken.append(_world.buildings[near])
+		var before := taken.size()
+		_lay(line, gap, taken, pavements)
+		paved.append_array(taken.slice(before))
 
 
 func _find_goals(around: Rect2, streets: Array[Dictionary], walks: Array[PackedVector2Array]) -> void:
@@ -109,7 +153,7 @@ func _is_clear(line: PackedVector2Array) -> bool:
 	return true
 
 
-func _lay(line: PackedVector2Array, width: float, laid: Array[PackedVector2Array]) -> void:
+func _lay(line: PackedVector2Array, width: float, laid: Array[PackedVector2Array], into := walkways) -> void:
 	var walkway := { "points": line, "width": width, "pieces": [] }
 	for i in range(1, line.size()):
 		var out := (line[i] - line[i - 1]).normalized()
@@ -129,4 +173,4 @@ func _lay(line: PackedVector2Array, width: float, laid: Array[PackedVector2Array
 			walkway.pieces.append({ "outline": part, "bounds": WorldMap._bounds_of(part), "points": PackedVector2Array([line[i - 1], end]),
 					"out": out, "width": width, "tag": float(laid.size()) })
 	if not walkway.pieces.is_empty():
-		walkways.append(walkway)
+		into.append(walkway)

@@ -272,7 +272,7 @@ func _add_strip(points: PackedVector2Array, half_width: float, height: float) ->
 # --- Buildings ---
 
 static func _has_steeple(world: WorldMap, id: int) -> bool:
-	return BuildingDetails.STEEPLES.get(world.shape_of(id).get("steeple", "none"), BuildingDetails.STEEPLES.none).color.a > 0.0
+	return BuildingDetails.STEEPLES.get(world.look_of(id).get("steeple", "none"), BuildingDetails.STEEPLES.none).color.a > 0.0
 
 
 ## A building: its cards if those are being made, and its plain shape if asked for.
@@ -287,8 +287,9 @@ func _add_building(world: WorldMap, id: int, with_shape: bool) -> void:
 	var flat := roof.cover == RoofMaker.Cover.GRAVEL
 	var walls := _look.wall(finish.kind, finish.color)
 	var covered := _look.roof(roof.cover, roof.cover_color())
-	var style: String = world.shape_of(id).get("windows", "")
-	var windows := style != "none" and (WINDOWED.has(world.kind_of(id)) or not style.is_empty())
+	var look := world.look_of(id)
+	var style: String = look.get("windows", "")
+	var windows: bool = style != "none" and (WINDOWED.has(world.kind_of(id)) or not style.is_empty() or look.get("shopfront", "none") != "none")
 	# A hall with a high ceiling has one row of windows too, higher ones.
 	var rows := MapChunk.WALL_HEIGHT / world.wall_height(id)
 	if _cards:

@@ -218,6 +218,8 @@ func _add_zombies(page: VBoxContainer) -> void:
 	show_force.call(_force.value)
 	_force.value_changed.connect(show_force)
 	page.add_child(_force)
+	page.add_child(heading("Appearance preview"))
+	page.add_child(preload("res://ui/zombie_preview.gd").new())
 
 
 func _add_world(page: VBoxContainer) -> void:

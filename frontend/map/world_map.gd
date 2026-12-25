@@ -57,7 +57,7 @@ const BACK_DOOR_AREA := 40.0
 ## Buildings this big get a wide front entrance. Real square meters.
 const BIG_ENTRANCE_AREA := 600.0
 const WIDE_DOOR := 2.4
-const CREDIT := "© OpenStreetMap contributors, OpenFreeMap, Overture Maps Foundation"
+const CREDIT := "© OpenStreetMap contributors, OpenFreeMap, Overture Maps Foundation, Meta, WRI"
 const LAYERS := ["building", "transportation", "landcover", "landuse", "park", "water", "waterway"]
 ## Outdoor ground drawn from the map. Water stops people walking (bridges and
 ## other roads over it do not), and woods and parks grow trees.
@@ -67,27 +67,34 @@ const AREA_COLORS := {
 	"wood": Color("3d4830"),
 	"water": Color("35586f"),
 }
-## Kind -> [grid spacing, chance of a tree in each grid square]. World units.
-const TREE_GRID := { "wood": [9.0, 0.66], "park": [16.0, 0.385], "grass": [16.0, 0.22], "yard": [14.0, 0.242] }
+## How many trees grow follows how much of the ground is under trees in real life (see
+## canopy_at). Each tree stands for this much of that, about a crown 8 real meters wide.
+## The game's own crowns are smaller, so their shade does not add up to the real one, but
+## their number does, and even a thick wood stays quick to draw. World units, squared.
+const GROUND_PER_TREE := 98.0
+## More trees than in real life, everywhere, because Mark asked for it.
+const MORE_TREES := 1.1
+## Trees off the streets have at most one place in each square of a grid this wide. World units.
+const TREE_SPACING := 9.0
+## Trees where the map has no kind of area are those of a wood from this share on, and
+## those of a yard below it.
+const WOODED := 0.6
+## The share of the ground taken to be under trees where that is not known, by kind of
+## area. A place in several kinds counts as the first of them.
+const USUAL_CANOPY := { "wood": 0.8, "park": 0.147, "grass": 0.084, "yard": 0.12 }
 ## Streets that get a row of trees along each side, between kerb and sidewalk.
 const TREE_LINED := ["minor", "tertiary", "secondary"]
-## Spacing between street trees, and the chance each place has one. World units.
+## Spacing between the places for street trees, and how wide a strip of ground each row of
+## them stands for. World units.
 const STREET_TREE_STEP := 18.0
-const STREET_TREE_CHANCE := 0.715
+const STREET_TREE_STRIP := 11.0
+## The share of the ground taken to be under trees along a street where that is not known.
+const USUAL_STREET_CANOPY := 0.354
 ## Street trees keep this far from other trees. World units.
 const STREET_TREE_GAP := 6.0
 ## Where trees are mapped one by one, no street trees are made up this close to
 ## one. World units.
 const MAPPED_TREE_REACH := 20.0
-## Tree canopy from the map (the share of ground under trees, see canopy_at)
-## only ever adds to those chances: an area up to CANOPY_TYPICAL keeps them, and
-## a leafier one gets more, up to CANOPY_HIGHEST times them at CANOPY_FULL.
-## Without canopy data the chances stay as they are.
-const CANOPY_TYPICAL := 0.1
-const CANOPY_FULL := 0.5
-const CANOPY_HIGHEST := 2.0
-## Canopy is averaged over this many grid steps each way (about 80 m a step).
-const CANOPY_REACH := 1
 const MAX_TREE_CHANCE := 0.95
 ## Kinds of fence, the first three from Overture: kind -> [height, thickness], world units.
 const FENCE_SHAPES := { "fence": [1.4, 0.1], "wall": [1.7, 0.3], "hedge": [1.5, 0.7],
@@ -209,13 +216,16 @@ var _chunk_fences_reaching := {}
 var _overture_tiles := {}
 ## Building id -> its facts, once matched.
 var _facts := {}
+## Building -> what look_of() says, once it is final, and the porches it gets by itself.
+var _looks := {}
+var _made_porches := {}
 ## Chunk -> trees mapped one by one in OpenStreetMap: { "at", "place" }, where
 ## `place` names the spot for PlaceSeed.
 var _chunk_mapped_trees := {}
 ## Chunk -> places along its streets that may get a tree: { "at", "place",
 ## "street", "tile" }.
 var _chunk_street_tree_places := {}
-## Tile -> { "grid", "values" }: percent tree canopy (see the backend's canopy.js).
+## Tile -> { "grid", "values" }: percent of the ground under trees (see the backend's canopy.js).
 var _canopy := {}
 ## Chunk -> its Grove, grown ahead in idle frames and taken when it is built.
 var _groves := {}
@@ -552,9 +562,27 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 		var spot := _lon_lat(row.c)
 		_chunk_medical.get_or_add(chunk_of(spot), []).append({ "at": spot, "kind": str(row.kind), "name": str(row.n) })
 	# Before the driveways, which keep off them.
+	var public := made_up.duplicate()
+	for row: Dictionary in overture.get("buildings", []) if overture.get("available", false) else []:
+		if row.has("c") and Decorations.PORCHES.has(str(row.get("st", ""))):
+			public.append(_lon_lat(row.c))
+	for spot: Vector2 in public:
+		var id := building_at(spot)
+		# Near the edge of the tile, streets that are not read yet may be closer.
+		if id >= 0 and not _made_porches.has(id) and tile_rect.grow(-WalkwayMaker.LONGEST).encloses(bounds[id]) and not shape_of(id).has("by_hand"):
+			_made_porches[id] = Decorations.porch_of(self, id)
+			_walls_for_now.erase(id)
+			made_up.append(spot)
+		if budget:
+			await budget.check()
 	for spot in made_up:
 		var id := building_at(spot)
-		var porch := Porch.of(self, id) if id >= 0 else null
+		if id < 0 or _porches.has(id):
+			continue
+		var porch := Porch.of(self, id)
+		if porch and not shape_of(id).has("door") and _is_in_street(porch):
+			porch = null
+			_made_porches.erase(id) # nor a walkway
 		if porch:
 			_add_porch(id, porch)
 			paths.append(porch.middle_line())
@@ -563,6 +591,9 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 	for walkway in walkway_maker.walkways:
 		_add_walkway(walkway)
 		paths.append(walkway.points)
+	# Not among the paths, which the kerb goes down for.
+	for pavement in walkway_maker.pavements:
+		_add_walkway(pavement)
 	var driveway_maker := DrivewayMaker.new()
 	await driveway_maker.make(self, tile_rect, names, edge_buildings, streets, lanes, paths, budget)
 	for id in driveway_maker.outbuildings:
@@ -759,6 +790,18 @@ func _add_porch(id: int, porch: Porch) -> void:
 	_add_road(porch.middle_line(), porch.half * 2.0, true, false, "porch")
 	for chunk in chunks_in(porch.bounds.grow(2.0)):
 		_chunk_porches.get_or_add(chunk, []).append(porch)
+
+
+## True when a made-up porch would stand on a street or a sidewalk along one.
+func _is_in_street(porch: Porch) -> bool:
+	for chunk in chunks_in(porch.bounds):
+		for road: Dictionary in roads_in(chunk):
+			if road.footpath and not road.made in ["walk", "join"]:
+				continue
+			for line in Geometry2D.offset_polyline(road.points, road.width / 2.0):
+				if not Geometry2D.intersect_polygons(line, porch.outline).is_empty():
+					return true
+	return false
 
 
 ## What stands before a building's front door, or null.
@@ -1228,6 +1271,22 @@ func shape_of(id: int) -> Dictionary:
 	return _filed_in(id, _chunk_shapes).get("details", {})
 
 
+## Everything of BuildingDetails that a building has on the outside: what was picked for it,
+## and else what Decorations gives it.
+func look_of(id: int) -> Dictionary:
+	if _looks.has(id):
+		return _looks[id]
+	var picked := shape_of(id)
+	if picked.has("by_hand"):
+		return picked
+	var look := Decorations.of(self, id)
+	look.merge(_made_porches.get(id, {}))
+	look.merge(picked, true)
+	if _settled(owners[id]):
+		_looks[id] = look
+	return look
+
+
 ## How high the walls of a building's ground floor are. Only one without a floor above can
 ## have a high ceiling.
 func wall_height(id: int) -> float:
@@ -1577,8 +1636,7 @@ func trees_in(chunk: Vector2i) -> Array:
 	for found: Dictionary in _chunk_street_tree_places.get(chunk, []):
 		var spot: Vector2 = found.at
 		var rng := PlaceSeed.rng(found.place, "street tree")
-		# Canopy maps miss many street trees, so they count for half here.
-		if rng.randf() > minf(STREET_TREE_CHANCE * sqrt(tree_density(spot)), MAX_TREE_CHANCE):
+		if rng.randf() > tree_chance(spot, USUAL_STREET_CANOPY, STREET_TREE_STEP * STREET_TREE_STRIP):
 			continue
 		if not _is_near_tree(spot) and _room_for_tree(spot, 0.8):
 			trees.append(_grow_tree(spot, "street", rng))
@@ -1587,7 +1645,8 @@ func trees_in(chunk: Vector2i) -> Array:
 	return trees
 
 
-## The trees of woods, parks, lawns and yards in a chunk.
+## The trees of a chunk that do not belong to a street. Where the real tree cover is
+## known they grow wherever it says, on mapped woods and lawns or not.
 func _ground_trees_in(chunk: Vector2i) -> Array:
 	if _ground_tree_cache.has(chunk):
 		return _ground_tree_cache[chunk]
@@ -1595,23 +1654,31 @@ func _ground_trees_in(chunk: Vector2i) -> Array:
 		return _ground_trees_for_now[chunk]
 	var trees := []
 	var box := chunk_rect(chunk)
-	for kind: String in TREE_GRID:
-		var mine := areas_in(chunk).filter(func(area: Dictionary) -> bool: return area.kind == kind)
-		if mine.is_empty():
+	var areas := areas_in(chunk).filter(func(area: Dictionary) -> bool: return USUAL_CANOPY.has(area.kind))
+	for square in PlaceSeed.squares(self, box, TREE_SPACING):
+		var rng := PlaceSeed.rng(square.place, "tree")
+		var roll := rng.randf()
+		var spot: Vector2 = square.corner + Vector2(rng.randf_range(0.15, 0.85), rng.randf_range(0.15, 0.85)) * square.size
+		if not box.has_point(spot):
 			continue
-		for square in PlaceSeed.squares(self, box, TREE_GRID[kind][0]):
-			var rng := PlaceSeed.rng(square.place, kind)
-			var roll := rng.randf()
-			var spot: Vector2 = square.corner + Vector2(rng.randf_range(0.15, 0.85), rng.randf_range(0.15, 0.85)) * square.size
-			if roll > minf(TREE_GRID[kind][1] * tree_density(spot), MAX_TREE_CHANCE):
-				continue
-			if not box.has_point(spot) or not mine.any(func(area: Dictionary) -> bool: return Geometry2D.is_point_in_polygon(spot, area.polygon)):
-				continue
-			if _room_for_tree(spot, 1.2):
-				trees.append(_grow_tree(spot, kind, rng))
+		var kind := _ground_kind(spot, areas)
+		if roll > tree_chance(spot, USUAL_CANOPY.get(kind, 0.0), square.size.x * square.size.y):
+			continue
+		if _room_for_tree(spot, 1.2):
+			if kind.is_empty():
+				kind = "wood" if canopy_at(spot) >= WOODED else "yard"
+			trees.append(_grow_tree(spot, kind, rng))
 	var cache := _ground_tree_cache if _settled(chunk) else _ground_trees_for_now
 	cache[chunk] = trees
 	return trees
+
+
+## The kind of ground at a spot, for the trees on it, or "" where the map has none.
+func _ground_kind(spot: Vector2, areas: Array) -> String:
+	for kind: String in USUAL_CANOPY:
+		if areas.any(func(area: Dictionary) -> bool: return area.kind == kind and Geometry2D.is_point_in_polygon(spot, area.polygon)):
+			return kind
+	return ""
 
 
 ## True where a made-up street tree would crowd others.
@@ -1652,8 +1719,8 @@ func _grow_tree(spot: Vector2, kind: String, rng: RandomNumberGenerator) -> Dict
 	return tree
 
 
-## The share of ground under trees around a spot, from 0 to 1, or -1 where the
-## map has no canopy data.
+## The share of the ground under trees at a spot, from 0 to 1, or -1 where the map does
+## not say. Between the middles of the data's cells it changes smoothly.
 func canopy_at(spot: Vector2) -> float:
 	var place := _tile_position_of(spot)
 	var at := Vector2i(place.floor())
@@ -1662,28 +1729,27 @@ func canopy_at(spot: Vector2) -> float:
 	var data: Dictionary = _canopy[at]
 	var grid: int = data.grid
 	var values: Array = data.values
-	var cell := Vector2i(((place - Vector2(at)) * grid).floor())
+	var on := (place - Vector2(at)) * grid - Vector2(0.5, 0.5)
+	var cell := Vector2i(on.floor())
+	var part := on - Vector2(cell)
 	var total := 0.0
-	var count := 0
-	for dy in range(-CANOPY_REACH, CANOPY_REACH + 1):
-		for dx in range(-CANOPY_REACH, CANOPY_REACH + 1):
-			var c := cell + Vector2i(dx, dy)
-			if c.x < 0 or c.y < 0 or c.x >= grid or c.y >= grid:
-				continue
+	var weights := 0.0
+	for dy in 2:
+		for dx in 2:
+			var c := (cell + Vector2i(dx, dy)).clampi(0, grid - 1)
 			var value := float(values[c.y * grid + c.x])
 			if value >= 0.0:
-				total += value
-				count += 1
-	return total / count / 100.0 if count > 0 else -1.0
+				var weight := (part.x if dx else 1.0 - part.x) * (part.y if dy else 1.0 - part.y)
+				total += value * weight
+				weights += weight
+	return total / weights / 100.0 if weights > 0.0 else -1.0
 
 
-## How many times the base chances of a tree apply around a spot, from its
-## canopy. Never below 1, and 1 where nothing is known.
-func tree_density(spot: Vector2) -> float:
-	var canopy := canopy_at(spot)
-	if canopy < 0.0:
-		return 1.0
-	return lerpf(1.0, CANOPY_HIGHEST, clampf((canopy - CANOPY_TYPICAL) / (CANOPY_FULL - CANOPY_TYPICAL), 0.0, 1.0))
+## The chance that a tree grows at a spot which stands for `ground` square units, from
+## how much is under trees there, or `usual` where that is not known.
+func tree_chance(spot: Vector2, usual: float, ground: float) -> float:
+	var share := canopy_at(spot)
+	return minf((share if share >= 0.0 else usual) * ground / GROUND_PER_TREE * MORE_TREES, MAX_TREE_CHANCE)
 
 
 ## True when a tree can stand here: off roads and paths, clear of buildings,
@@ -1919,8 +1985,9 @@ func walls_of(id: int) -> Array[Dictionary]:
 				nearest = away
 				found.edge = i
 	var by_hand := {}
-	if shape_of(id).has("door"):
-		by_hand = on_outline(id, _lon_lat(shape_of(id).door))
+	var set_door: Variant = shape_of(id).get("door", _made_porches.get(id, {}).get("door"))
+	if set_door != null:
+		by_hand = on_outline(id, _lon_lat(set_door))
 	var choices: Array[Dictionary] = []
 	for i in outline.size():
 		var a := outline[i - 1]
@@ -2311,14 +2378,16 @@ func windows_on(id: int, level: int) -> Array:
 	if not cache.has(id):
 		var floors := []
 		var plan := plan_of(id)
-		var style: String = shape_of(id).get("windows", "")
-		if style == "none":
+		var look := look_of(id)
+		var style: String = look.get("windows", "")
+		var shopfront: bool = look.get("shopfront", "none") != "none"
+		if style == "none" and not shopfront:
 			pass
-		elif plan and not plan.windows.is_empty() and not style in ["stained", "front"]:
+		elif plan and not plan.windows.is_empty() and not shopfront and not style in ["stained", "front", "arched"]:
 			floors = plan.windows.map(func(windows: Array) -> Array: return Windows.facing_out(windows, buildings[id]))
-		elif (is_house(id) or not style.is_empty()) and not fixed_plans.has(id):
+		elif (is_house(id) or shopfront or not style.is_empty()) and not fixed_plans.has(id):
 			for i in floors_seen(id):
-				floors.append(Windows.place(self, id, i, shell_on(id, i), floors[0] if i > 0 else [], style) if i == 0 or has_rooms_on(id, i) else floors[0])
+				floors.append(Windows.place(self, id, i, shell_on(id, i), floors[0] if i > 0 else [], look) if i == 0 or shopfront or has_rooms_on(id, i) else floors[0])
 		# Floors that are only seen from outside repeat the ground floor's.
 		var dressed := []
 		for i in maxi(floors_seen(id), plan.levels.size() if plan else 1) if not floors.is_empty() else 0:

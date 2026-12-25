@@ -117,7 +117,7 @@ func _wall_jobs(world: WorldMap, id: int) -> Array[Callable]:
 	for level in range(1, world.floors_seen(id)):
 		if not world.has_rooms_on(id, level):
 			jobs.append(_add_shell.bind(world, id, level))
-	jobs.append(_add_roof.bind(world, id)) # with its gables, steeple and porch
+	jobs.append(_add_roof.bind(world, id)) # with its gables, steeple, shop front and porch
 	return jobs
 
 
@@ -315,6 +315,7 @@ func _add_roof(world: WorldMap, id: int) -> void:
 	roof.draw(_roofs, _walls)
 	var outside := WallFinishes.outside_of(world, id)
 	Steeple.draw(world, id, _walls, roof, outside)
+	Frontage.draw(world, id, _walls, roof, outside)
 	if world.porch_of(id):
 		world.porch_of(id).draw(_walls, _roofs, roof, outside)
 

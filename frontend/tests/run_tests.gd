@@ -24,8 +24,9 @@ func _run() -> void:
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_reload", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
-			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_far_view", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_fence_shapes", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_church_parts", "test_building_page",
+			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_far_view", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_fence_shapes", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_shop_fronts", "test_decorations", "test_church_parts", "test_building_page",
 			"test_full_map", "test_full_map_far_away", "test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
+			"test_zombie_outfits",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_storage_furniture", "test_church_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs", "test_power_lines"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
@@ -833,7 +834,7 @@ func test_real_map() -> void:
 			rng.seed = attempt
 			var rect := world.bounds[building]
 			var point := Vector2(rng.randf_range(rect.position.x, rect.end.x), rng.randf_range(rect.position.y, rect.end.y))
-			if Geometry2D.is_point_in_polygon(point, world.buildings[building]) and not town.near_wall(building, point, 0.7):
+			if Geometry2D.is_point_in_polygon(point, world.buildings[building]) and not town.near_wall(building, point, 0.7) and not (world.furniture_of(building) and world.furniture_of(building).blocks(point, 0, 0.5)):
 				inside = Vector3(point.x, 0, point.y)
 				break
 		if inside == Vector3.INF or not reachable(town, game.player.global_position, inside, 1.0):
@@ -929,22 +930,43 @@ func test_trees() -> void:
 	var world := WorldMap.new(40.7945, -80.1365)
 	var at := Vector2i(WorldMap.tile_position(40.7945, -80.1365).floor())
 	var spot := Vector2.ZERO
-	check(world.canopy_at(spot) == -1.0 and world.tree_density(spot) == 1.0, "with no canopy data, the base density holds")
-	var bare := []
-	bare.resize(900)
-	bare.fill(0)
-	world._canopy[at] = { "grid": 30, "values": bare }
-	check(is_equal_approx(world.tree_density(spot), 1.0), "bare ground keeps the base density (x%.2f)" % world.tree_density(spot))
-	var leafy := []
-	leafy.resize(900)
-	leafy.fill(60)
-	world._canopy[at] = { "grid": 30, "values": leafy }
-	check(is_equal_approx(world.tree_density(spot), WorldMap.CANOPY_HIGHEST), "leafy ground grows more (x%.2f)" % world.tree_density(spot))
-	var unknown := []
-	unknown.resize(900)
-	unknown.fill(-1)
-	world._canopy[at] = { "grid": 30, "values": unknown }
-	check(world.tree_density(spot) == 1.0, "cells with no data count as unknown")
+	var usual := world.tree_chance(spot, 0.2, 81.0)
+	check(world.canopy_at(spot) == -1.0 and is_equal_approx(usual, 0.2 * 81.0 / WorldMap.GROUND_PER_TREE * 1.1), "with no tree data, a usual share of trees grows, and 10%% more (%.2f)" % usual)
+	world._canopy[at] = even_canopy(0)
+	check(world.tree_chance(spot, 0.2, 81.0) == 0.0, "no trees grow where there are none in real life")
+	world._canopy[at] = even_canopy(20)
+	check(is_equal_approx(world.tree_chance(spot, 0.8, 81.0), usual), "the data counts, whatever is usual")
+	world._canopy[at] = even_canopy(-1)
+	check(world.canopy_at(spot) == -1.0, "cells with no data count as unknown")
+
+	# The west half of the tile is a wood and the east half is bare, whatever the map says is there.
+	var halves := even_canopy(0)
+	for i in halves.values.size():
+		halves.values[i] = 90 if i % 128 < 64 else 0
+	var town := await fixture_world()
+	town._canopy[at] = halves
+	var box := town.tile_rect_of(at)
+	var west := 0
+	var east := 0
+	var fullest := 0
+	for chunk in WorldMap.chunks_in(box.grow(-WorldMap.CHUNK_SIZE)):
+		var trees := town.trees_in(chunk)
+		fullest = maxi(fullest, trees.size())
+		for tree: Dictionary in trees:
+			if tree.at.x < box.get_center().x - 20.0:
+				west += 1
+			elif tree.at.x > box.get_center().x + 20.0:
+				east += 1
+	check(west > 1000 and east == 0, "trees stand where they do in real life (%d in the wooded half, %d in the bare one)" % [west, east])
+	check(fullest <= 64, "a thick wood stays quick to draw (%d trees in the fullest chunk)" % fullest)
+
+
+## Tree data for a tile that has the same percent everywhere.
+func even_canopy(percent: int) -> Dictionary:
+	var values := []
+	values.resize(128 * 128)
+	values.fill(percent)
+	return { "grid": 128, "values": values }
 
 
 ## The same tile read by runs that start at different addresses.
@@ -2238,7 +2260,7 @@ func test_porches() -> void:
 	check(not world._room_for_tree(Vector2(12, 22), 0.2), "nothing grows on it")
 	var windows := world.windows_on(0, 0)
 	check(windows.size() >= 6 and windows.all(func(window: Dictionary) -> bool: return window.kind == "pointed"), "every window has stained glass (%d)" % windows.size())
-	check(make.call(Vector2(24, 20), { "type": "church" }).windows_on(0, 0).is_empty(), "without it a church has none")
+	check(make.call(Vector2(24, 20), { "type": "church", "by_hand": true }).windows_on(0, 0).is_empty(), "without it a church set by hand has none")
 	check(not make.call(Vector2(24, 20), { "type": "shop", "windows": "plain" }).windows_on(0, 0).is_empty(), "a shop can have plain ones")
 	check(make.call(Vector2(24, 20), { "type": "house", "windows": "none" }).windows_on(0, 0).is_empty(), "and a house none")
 	var high: float = BuildingDetails.CEILINGS.high.height
@@ -2274,6 +2296,73 @@ func test_porches() -> void:
 				if walls.vertices.size() == steps or highest < roof.walls_top() + 8.0 or highest > 40.0 or walls.vertices.size() > 12000:
 					odd.append([type, size, columns, highest, walls.vertices.size()])
 	check(odd.is_empty(), "all of it fits every type and size (%s)" % [odd.slice(0, 4)])
+
+
+func test_shop_fronts() -> void:
+	print("Any building can look like one on a main street")
+	# Its front, 24 wide, is 6 away from the middle of a street that is 10 wide.
+	var make := func(picked: Dictionary) -> WorldMap:
+		var world := WorldMap.new(40.7945, -80.1365)
+		world._add_building(WorldMap._rect_polygon(Rect2(0, 0, 24, 20)))
+		world._file_details({ "buildings": [picked.merged({ "c": world.place_of(0), "door": world._lon_lat_of(Vector2(12, 20)) })] }, world._chunk_shapes)
+		world.fixed = true
+		return world
+	var world: WorldMap = make.call({ "type": "shop", "floors": "two", "shopfront": "black", "awning": "blue", "cornice": "stone", "windows": "arched", "window_sides": "front" })
+	var low := world.windows_on(0, 0)
+	check(low.size() >= 4 and low.all(func(window: Dictionary) -> bool: return window.kind.begins_with("display") and window.out.y > 0.99), "shop windows fill the front, and nothing the other walls (%d)" % low.size())
+	var high := world.windows_on(0, 1)
+	check(high.size() >= 4 and high.all(func(window: Dictionary) -> bool: return window.kind == "arched" and window.out.y > 0.99), "above them are arched ones (%d)" % high.size())
+	var odd := []
+	for type: String in ["shop", "offices", "church", "house"]:
+		for shopfront: String in BuildingDetails.SHOPFRONTS:
+			for awning: String in BuildingDetails.AWNINGS:
+				for cornice: String in BuildingDetails.CORNICES:
+					var other: WorldMap = make.call({ "type": type, "shopfront": shopfront, "awning": awning, "cornice": cornice, "by_hand": true })
+					var walls := MeshBuilder.new()
+					Frontage.draw(other, 0, walls, RoofMaker.new(other, 0), WallFinishes.outside_of(other, 0))
+					var nothing := shopfront == "none" and awning == "none" and (cornice == "none" or RoofMaker.is_pitched(other, 0))
+					if nothing != walls.vertices.is_empty() or walls.vertices.size() > 12000 or Array(walls.vertices).any(func(at: Vector3) -> bool: return not at.is_finite() or at.y < 0.0 or at.z > 22.5):
+						odd.append([type, shopfront, awning, cornice, walls.vertices.size()])
+	check(odd.is_empty(), "every shop front, awning and cornice fits (%s)" % [odd.slice(0, 4)])
+
+	var street := PackedVector2Array([Vector2(-60, 29), Vector2(80, 29)])
+	var streets: Array[Dictionary] = [{ "points": street, "bounds": WorldMap._bounds_of(street).grow(10.0), "half": 5.0, "level": "" }]
+	var spots: Array[Vector2] = [Vector2(12, 10)]
+	var none: Array[PackedVector2Array] = []
+	var maker := WalkwayMaker.new()
+	await maker.make(world, spots, streets, none)
+	check(maker.pavements.size() == 1 and maker.pavements[0].pieces[0].bounds.position.y < 20.05 and absf(maker.pavements[0].pieces[0].bounds.end.y - 24.0 - WalkwayMaker.UNDER_ROAD) < 0.05, "the ground is paved from its front to just under the street")
+	maker = WalkwayMaker.new()
+	await maker.make(make.call({ "type": "house", "by_hand": true }), spots, streets, none)
+	check(maker.pavements.is_empty(), "but not before a house")
+
+
+func test_decorations() -> void:
+	print("Buildings nobody set by hand get decorations that suit them")
+	var world := await fixture_world()
+	var again := await fixture_world()
+	again.begin_run(5)
+	var seen := {}
+	var same := true
+	for id in world.buildings.size():
+		var look := world.look_of(id)
+		same = same and look == again.look_of(id)
+		for field: String in look:
+			check(BuildingDetails.FIELDS.has(field), "%s can be picked" % field) if not BuildingDetails.FIELDS.has(field) else null
+			if not look[field] is String or look[field] != "none":
+				seen.get_or_add(world.kind_of(id), {})[field] = seen.get(world.kind_of(id), {}).get(field, 0) + 1
+	check(same, "they are the same in every run")
+	check(seen.get("shop", {}).get("shopfront", 0) > 3 and seen.shop.get("awning", 0) > 0 and seen.shop.get("cornice", 0) > 0, "shops have shop fronts, awnings and cornices (%s)" % [seen.get("shop")])
+	check(not seen.has("house"), "houses have none (%s)" % [seen.get("house")])
+	var shop := range(world.buildings.size()).filter(func(id: int) -> bool: return world.kind_of(id) == "shop" and world.look_of(id).get("shopfront", "none") != "none")[0] as int
+	var picked := WorldMap.new(world.lat, world.lon)
+	picked._add_building(world.buildings[shop])
+	picked._file_details({ "buildings": [{ "c": picked.place_of(0), "type": "shop", "by_hand": true }] }, picked._chunk_shapes)
+	check(picked.look_of(0).get("shopfront", "none") == "none", "one set by hand only has what was picked")
+	picked = WorldMap.new(world.lat, world.lon)
+	picked._add_building(world.buildings[shop])
+	picked._file_details({ "buildings": [{ "c": picked.place_of(0), "type": "church" }] }, picked._chunk_shapes)
+	check(picked.look_of(0).get("windows", "none") != "none" and not picked.windows_on(0, 0).is_empty(), "churches have windows")
 
 
 func test_church_parts() -> void:
@@ -3161,7 +3250,7 @@ func test_furniture() -> void:
 					return not piece.lintel and [back - side, back + side].all(func(end: Vector2) -> bool: return Geometry2D.get_closest_point_to_segment(end, piece.a, piece.b).distance_to(end) < 0.02)))
 				badly_hung += int(not hangs or out.y < 0.49)
 			for room: Dictionary in plan.levels[level].rooms:
-				if not FurnitureRules.furnishes(room.type) or room.type in ["garage", "storage", "stock", "laundry"]:
+				if not FurnitureRules.furnishes(room.type) or room.type in ["garage", "storage", "stock", "laundry", "closet", "sunroom"]:
 					continue # those have nothing that must be there
 				wanted[room.type] = wanted.get(room.type, 0) + 1
 				var inside: Array = furniture.levels[level].pieces.filter(func(p: Dictionary) -> bool: return room.parts.any(func(part: PackedVector2Array) -> bool: return Geometry2D.is_point_in_polygon(p.at, part)))
@@ -3175,6 +3264,9 @@ func test_furniture() -> void:
 					"half_bath", "bath", "ensuite": whole = all.contains("Toilet") and all.contains("Sink") and all.contains("Shower") == (room.type != "half_bath")
 					"office": whole = all.contains("Desk") and all.contains("Computer") and all.contains("OfficeChair")
 					"kitchen": whole = all.contains("Fridge") and all.contains("Stove") and all.contains("WorktopSink")
+					"shop": whole = all.contains("SalesCounter") and all.contains("StoreShelf")
+					"classroom": whole = all.contains("Desk")
+					"meeting": whole = all.contains("Table") and all.contains("Chair")
 					"assembly": whole = all.contains("PewSeat") and all.contains("Lectern")
 					"foyer": whole = all.contains("Bench") or all.contains("ShoeRack") # the doors may leave no room for both
 				for kind in ["Bookshelf", "Island", "Bench", "ShoeRack", "CoffeeTable", "TableRound", "Stool", "FloorLamp", "LampTable", "VaseFloor", "VaseTable", "Dishwasher", "Pantry", "CounterDrawer1", "WallCabinetCorner"]:
@@ -3895,7 +3987,8 @@ func test_admin_menu() -> void:
 	var map_rect := minimap.get_global_rect()
 	check(screen.encloses(map_rect) and map_rect.position.x < 30.0 and map_rect.position.y < 30.0, "the minimap is in the top left")
 	var gun_rect: Rect2 = game.hud.gun_panel.get_global_rect()
-	check(gun_rect.position.x >= map_rect.end.x and gun_rect.position.x < map_rect.end.x + 20.0 and gun_rect.position.y < 30.0, "with the gun panel just right of it")
+	var quick: Rect2 = game.hud.hotbar.get_global_rect()
+	check(screen.encloses(gun_rect) and gun_rect.end.y <= quick.position.y and absf(gun_rect.get_center().x - quick.get_center().x) < 2, "gun readout centered above the hotbar")
 	var gear_rect := settings.open_button.get_global_rect()
 	check(gear_rect.position.x == map_rect.position.x and gear_rect.position.y >= map_rect.end.y and gear_rect.position.y < map_rect.end.y + 20.0, "and the gear just under it")
 	check(game.town.chunks.values().any(func(c: MapChunk) -> bool: return c.minimap_mesh != null), "chunks bring their minimap drawing")
@@ -3905,7 +3998,16 @@ func test_admin_menu() -> void:
 	Input.parse_input_event(key)
 	await frames(2)
 	check(admin.is_visible_in_tree() and paused, "the ` key opens Admin and pauses the game")
+	admin.show_category("Zombies")
+	await frames(2)
+	var preview := admin._pages["Zombies"].get_node("Appearance") as VBoxContainer
+	check(preview.get_node("SubViewport") != null, "the admin zombie preview opens")
+	preview.call("_next_outfit")
+	preview.call("_next_colour")
+	preview.call("_next_type")
 	admin.show_category("World")
+	await frames(2)
+	check(not preview.has_node("SubViewport"), "the hidden preview releases its stage")
 	admin._update_info()
 	check(admin._info.text.contains("Chunks built"), "it shows where you are")
 	var geocoder := Geocoder.new()
@@ -4991,7 +5093,7 @@ func test_vitals() -> void:
 	keep_one_zombie(game).set_physics_process(false)
 	var window := root.size
 	# A wide phone, 16:9 and a tablet.
-	for shape: Array in [[Vector2i(1170, 540), 4], [Vector2i(960, 540), 2], [Vector2i(960, 720), 2]]:
+	for shape: Array in [[Vector2i(1170, 540), 4], [Vector2i(960, 540), 4], [Vector2i(960, 720), 4]]:
 		root.size = shape[0]
 		await process_frame
 		await process_frame
@@ -5001,6 +5103,12 @@ func test_vitals() -> void:
 		check(bars.cell("energy").position.y == 0.0 and (bars.cell("thirst").position.y == 0.0) == (shape[1] == 4), "%d to a row" % shape[1])
 		for other: Control in [game.hud.gun_panel, game.settings.open_button, game.hud.get_node("Minimap")]:
 			check(not rect.intersects(other.get_global_rect()), "clear of %s" % other.name)
+	game.touch._set_touch_mode(true)
+	await frames(2)
+	var touch_rect := bars.get_global_rect()
+	check(bars.cell("thirst").position.y > 0 and touch_rect.size.x < 110, "touch meters use two compact rows")
+	check(touch_rect.position.y >= game.hud.get_node("Minimap").get_global_rect().end.y and not touch_rect.intersects(game.settings.open_button.get_global_rect()), "touch meters sit under the map and clear of settings")
+	game.touch._set_touch_mode(false)
 	root.size = window
 
 	player.use_vitals({}, {})
@@ -5335,7 +5443,7 @@ func test_magazine() -> void:
 	var player: Player = game.player
 	var reload_frames := ceili(player.gun.reload_time * Engine.physics_ticks_per_second) + 2
 	var panel: GunPanel = game.hud.gun_panel
-	check(panel.icon.texture != null and panel.gun_name.text == "Beretta 21A Bobcat", "the panel shows the gun")
+	check(panel.visible and panel.gun_name.text == "Beretta 21A Bobcat", "the panel shows the gun")
 	check(panel.ammo.text == "7 / 7", "and a full magazine")
 	Input.action_press("shoot")
 	await frames(2)
@@ -5607,8 +5715,8 @@ func test_zombies_fill_the_map() -> void:
 	await frames(1)
 	check(bar._slots.size() == 4 and bar._slots[0].item == game.player.gun and bar._slots[1].item == game.player.items[1] and game.player.items[1] is MeleeWeapon, "four slots, the gun in the first and a melee weapon in the second")
 	var places := bar._slots.map(func(s: ItemSlot) -> Vector2: return s.position)
-	check(places[1].x == places[0].x and places[1].y > places[0].y, "the two weapons are one above the other")
-	check(places[2] == Vector2(places[3].x, places[0].y) and places[2].x > places[0].x and places[3].y == places[1].y, "with the hands beside them")
+	for i in range(1, places.size()):
+		check(places[i].y == places[0].y and places[i].x > bar._slots[i - 1].get_rect().end.x, "quick slots in one row with no overlap")
 	var screen := game.get_viewport().get_visible_rect()
 	check(absf(bar.get_global_rect().get_center().x - screen.get_center().x) < 2.0 and screen.end.y - bar.get_global_rect().end.y < 20.0, "at the bottom middle")
 	var key := InputEventKey.new()
@@ -5654,6 +5762,13 @@ func test_inventory() -> void:
 	check(bag.is_open() and paused and player.move_stick == Vector2.ZERO, "a second finger on it opens the inventory, pauses and lets go of the stick")
 	check(bag._words.text.is_empty(), "it does not explain itself")
 	check(bag._slots.size() == 4 + 5 + 8, "it has the hotbar, five slots for gear, and the room in what is worn")
+	var tap := func(at: Vector2) -> void:
+		touch(1, at, true)
+		touch(1, at, false)
+		await frames(2)
+	var bounds := bag._area.get_global_rect()
+	await tap.call(middle.call(Belongings.slot(Belongings.slot_for("shirt"))))
+	check(bag._storage == Belongings.slot_for("pants"), "a shirt without pockets leaves the jeans open")
 	carried.add(load("res://gear/backpack.tres").duplicate())
 	carried.add(load("res://gear/vest.tres").duplicate())
 	bag._show_items()
@@ -5669,17 +5784,16 @@ func test_inventory() -> void:
 	await frames(1)
 	rects = bag._slots.values().map(func(s: ItemSlot) -> Rect2: return s.get_global_rect())
 	check(rects.all(func(r: Rect2) -> bool: return screen.encloses(r) and rects.filter(func(o: Rect2) -> bool: return o.intersects(r)).size() == 1), "and so it does with cargo pants, the highest")
+	check(bag._summary.text.ends_with("0 / 49") and not bag._summary.get_global_rect().intersects(bag._close.get_global_rect()), "storage counts all pockets and leaves the close button clear")
 	var pocket_at := func(x: int, y: int) -> Vector2: return bag._slots[Belongings.cell(Belongings.slot_for("pants"), Vector2i(x, y))].position
 	check(pocket_at.call(2, 0).y == pocket_at.call(0, 0).y and pocket_at.call(0, 2).x == pocket_at.call(0, 0).x and pocket_at.call(2, 2) == Vector2(pocket_at.call(2, 0).x, pocket_at.call(0, 2).y), "whose four pockets make a square")
 	player.items[Belongings.slot_for("pants")] = jeans_worn
 	bag._show_items()
 	await frames(1)
+	await tap.call(middle.call(Belongings.slot(pack)))
+	check(bag._storage == pack and bag._slots.size() == 9 + 25 and bag._area.get_global_rect() == bounds, "only the backpack opens and both cards stay fixed")
 	check(bag._slots[in_pack.call(0, 0)].global_position.x > bag._body.get_global_rect().end.x, "with the body on the left")
 
-	var tap := func(at: Vector2) -> void:
-		touch(1, at, true)
-		touch(1, at, false)
-		await frames(2)
 	var drop := func(from: Vector3i, to: Vector3i) -> void:
 		touch(1, middle.call(from), true)
 		drag(1, middle.call(from).lerp(middle.call(to), 0.5))
@@ -5697,6 +5811,7 @@ func test_inventory() -> void:
 	check(player.items[1] == null and carried.at(in_pack.call(0, 0)) == hammer and player.held == null, "dragging a weapon to the backpack takes it out of the hand")
 	check(bar._slots[1].item == null, "and the hotbar shows that")
 	check(not bag._slots[in_pack.call(1, 0)].visible and not bag._slots[in_pack.call(2, 0)].visible, "it is one slot of three cells")
+	check(bag._summary.text.ends_with("4 / 41"), "storage counts the hammer and the starting dressing")
 	await tap.call(middle.call(in_pack.call(0, 0)))
 	check(hammer.turned and hammer.extent() == Vector2i(1, 3) and carried.find(hammer) == in_pack.call(0, 0), "a tap turns it")
 	await tap.call(middle.call(in_pack.call(0, 0)))
@@ -5710,7 +5825,9 @@ func test_inventory() -> void:
 	var jeans := carried.gear_in(pants)
 	check(jeans.cells_of_room().all(func(c: Vector2i) -> bool: return not carried.fits(Belongings.cell(pants, c), hammer, false) and not carried.fits(Belongings.cell(pants, c), hammer, true)), "nor does it fit in jeans, whose pockets are 2x2")
 	check(jeans.cells_of_room().filter(func(c: Vector2i) -> bool: return carried.fits(Belongings.cell(pants, c), pistol)).size() == 2, "a pistol fits in each pocket, but not across the two")
-	await drop.call(in_pack.call(2, 2), Belongings.cell(Belongings.slot_for("vest"), Vector2i(1, 0)))
+	var vest_slot := Belongings.slot(Belongings.slot_for("vest"))
+	await drop.call(in_pack.call(2, 2), vest_slot)
+	check(bag._storage == vest_slot.x and not bag._slots.has(in_pack.call(0, 0)), "dragging onto a vest switches the grid")
 	check(carried.find(hammer).x == Belongings.slot_for("vest") and not hammer.turned, "in the vest, which is two cells high, it lies down by itself")
 	await tap.call(middle.call(carried.find(hammer)))
 	check(not hammer.turned and bag._words.text.contains("no room"), "and there is no room to turn it there")
@@ -5719,7 +5836,14 @@ func test_inventory() -> void:
 	check(player.items[3] == null and carried.find(hammer) != Belongings.NOWHERE, "a weapon does not go in the hands")
 	await drop.call(Belongings.slot(2), Belongings.slot(1))
 	check(player.items[2] == thing and player.items[1] == null, "nor anything else in a weapon slot")
-	await drop.call(carried.find(hammer), in_pack.call(1, 0))
+	touch(1, middle.call(carried.find(hammer)), true)
+	drag(1, middle.call(Belongings.slot(pack)))
+	await frames(1)
+	check(bag._storage == pack and carried.find(hammer).x == vest_slot.x, "hovering while dragging opens the pack before moving the hammer")
+	var target_cell: Vector2 = middle.call(in_pack.call(1, 0))
+	drag(1, target_cell)
+	touch(1, target_cell, false)
+	await frames(2)
 	await drop.call(in_pack.call(0, 0), Belongings.slot(0))
 	check(player.items[0] == hammer and carried.at(in_pack.call(0, 0)) == pistol, "dropping on a full slot swaps the two")
 	check(carried.move(Belongings.slot(2), in_pack.call(3, 0)) and carried.move(in_pack.call(0, 0), in_pack.call(2, 0)), "a pistol dropped partly on a small thing")
@@ -5735,6 +5859,7 @@ func test_inventory() -> void:
 	check(player.items[3] == backpack and backpack.contents.size() == 4 and not bag._slots.has(in_pack.call(0, 0)), "taken off, it keeps its things and its room is gone")
 	check(not carried.fits(Belongings.slot(Belongings.slot_for("vest")), backpack), "it cannot be worn as something else")
 	await drop.call(Belongings.slot(3), Belongings.slot(pack))
+	await tap.call(middle.call(Belongings.slot(pack)))
 	check(carried.at(in_pack.call(2, 0)) == pistol and bag._slots.has(in_pack.call(0, 0)), "put on again, all is where it was")
 	var other: Gear = load("res://gear/backpack.tres").duplicate()
 	player.items[2] = other
@@ -5745,14 +5870,29 @@ func test_inventory() -> void:
 	await drop.call(in_pack.call(2, 0), Belongings.slot(1))
 	check(player.items[1] == pistol, "a pistol goes back in the hotbar")
 
-	# The tabs.
-	await tap.call(bag._tabs["Health"].get_global_rect().get_center())
-	check(bag.tab == "Health" and bag._health.visible and not bag._inventory.visible and bag._body.visible, "the Health tab shows the body without the slots")
-	check(bag._bars.keys() == BodyHealth.PARTS and bag._bars.values().all(func(b: Rect2) -> bool: return Rect2(Vector2.ZERO, Inventory.AREA).encloses(b) and not Rect2(bag._body.position, bag._body.size).intersects(b)), "with a bar for each part beside it")
-	await tap.call(middle.call(Belongings.slot(0)))
-	check(bag._picked == Belongings.NOWHERE, "and what is hidden cannot be touched")
-	await tap.call(bag._tabs["Inventory"].get_global_rect().get_center())
-	check(bag.tab == "Inventory" and bag._inventory.visible, "the other goes back")
+	check(bag._inventory.visible and bag._body.visible and bag._bars.keys() == BodyHealth.PARTS, "health and gear share one panel")
+	check(bag._bars.values().all(func(b: Rect2) -> bool: return Rect2(Vector2.ZERO, bag._area.size).encloses(b) and not bag._body.get_rect().intersects(b)), "body bars fit beside the character")
+	check(bag._slots.values().all(func(slot: ItemSlot) -> bool: return slot.global_position.x >= bag._area.global_position.x + Inventory.RIGHT), "all equipment and storage are on the right")
+	var medicine: Item = carried.all().filter(func(item: Item) -> bool: return item.id == "dressing")[0]
+	await tap.call(middle.call(Belongings.slot(pants)))
+	check(bag._storage == pants and bag._storage_name.text.ends_with("1 / 8") and bag._area.get_global_rect() == bounds, "jeans show their own capacity without resizing")
+	var medicine_at: Vector2 = middle.call(carried.find(medicine))
+	await tap.call(medicine_at)
+	await tap.call(bag._area.global_position + bag._bars.head.get_center())
+	check(carried.has("dressing"), "full health does not waste a dressing")
+	player.body.left.arms = 0.0
+	player.body.left.legs = 31.0
+	await tap.call(medicine_at)
+	await tap.call(bag._area.global_position + bag._bars.arms.get_center())
+	check(player.body.left.arms == 20.0 and player.body.left.legs == 31.0 and not carried.has("dressing"), "treatment consumes one dressing and restores only the selected part")
+	var dressing := player.take_item(load("res://items/dressing.tres"))
+	bag.refresh()
+	var target: Vector2 = bag._area.global_position + bag._bars.legs.get_center()
+	touch(1, middle.call(dressing), true)
+	drag(1, target)
+	touch(1, target, false)
+	await frames(2)
+	check(player.body.left.legs == player.body.most.legs and not carried.has("dressing"), "dragging medicine onto a limb caps healing at its maximum")
 	bar.select(1)
 	touch(0, Vector2(100, 340), false)
 	var way_out := bag._close.get_global_rect().get_center()
@@ -6748,6 +6888,7 @@ func test_far_view() -> void:
 	await _see_far(game, FirstPerson.FOG_SURE)
 	await frames(5)
 	check(far.cells.is_empty(), "and no farther than the chunks keeps none")
+	await see_first_person(game, false)
 	game.free()
 	FirstPerson.set_fog_distance(FirstPerson.FOG_SURE)
 
@@ -7243,10 +7384,11 @@ func test_pixel_size() -> void:
 	check(lights.all(func(light: float) -> bool: return light > 0.02 and light < 0.5), "the ground's average brightness is right %s" % [lights])
 	# Parts of models that are finer on purpose: name -> how many times as fine.
 	var finer := {}
+	var icon_detail := 1.0 / Item.METERS_PER_PIXEL / PlayerModel.HELD_SCALE / PixelSize.for_scale(ZombieModel.SCALE)
 	for id: String in PlayerModel.WEAPONS:
 		# Each icon pixel spans two texels on a firearm and one on a melee weapon.
 		var density := 2.0 if Sights.PLACES.has(id) else 1.0
-		finer[PlayerModel.WEAPONS[id]] = density / Item.METERS_PER_PIXEL / PlayerModel.HELD_SCALE / PixelSize.for_scale(ZombieModel.SCALE)
+		finer[PlayerModel.WEAPONS[id]] = density * icon_detail
 	var sizes := {
 		"ground tiles": Town.GRASS.get_width() / float(Town.GRASS_TILES.x) / Town.GROUND_TILE,
 		"roads": Town.ASPHALT.get_width() / Town.GROUND_TILE, "paths": Town.CONCRETE.get_width() / Town.GROUND_TILE,
@@ -7275,7 +7417,7 @@ func test_pixel_size() -> void:
 			var material := part.mesh.surface_get_material(0) as BaseMaterial3D
 			var texture: Texture2D = material.albedo_texture if material and material.albedo_texture else load(path.get_basename() + ".png")
 			sizes["%s in %s" % [part.name, path.get_file()]] = pixels_per_meter(part, texture) / models[path]
-			sizes["%s in %s" % [part.name, path.get_file()]] /= finer.get(str(part.name), 1.0)
+			sizes["%s in %s" % [part.name, path.get_file()]] /= icon_detail if path.begins_with("res://zombies/") else finer.get(str(part.name), 1.0)
 			# Their hands are finer than the rest of them.
 			if path.ends_with("player.glb") and part.name in ["Body", "Woman"]:
 				sizes.erase("%s in %s" % [part.name, path.get_file()])
@@ -7383,12 +7525,57 @@ func test_shared_walls() -> void:
 	check(flickers < 1.5, "no two faces lie in the same place (%.2f m2) %s" % [flickers, where.slice(0, 5)])
 
 
+func test_zombie_outfits() -> void:
+	for kind: Zombie.Kind in ZombieModel.BODIES:
+		var colours := {}
+		for shade in ZombieModel.HAIR.size():
+			var sample := ZombieModel.new()
+			var style: int = ZombieModel.STYLES[kind].find("cap")
+			# Every build has one hat and at least one uncovered hairstyle.
+			sample.become(kind, 0, shade * ZombieModel.OUTFITS + style * ZombieModel.CLOTHES)
+			check(sample.get_node("Model/Skeleton3D/Headwear/Style").material_override == null, "a cap keeps its own colour")
+			sample.free()
+			sample = ZombieModel.new()
+			style = 0
+			while ZombieModel.STYLES[kind][style] in ZombieModel.HATS:
+				style += 1
+			sample.become(kind, 0, shade * ZombieModel.OUTFITS + style * ZombieModel.CLOTHES)
+			var tint: StandardMaterial3D = sample.get_node("Model/Skeleton3D/Headwear/Style").material_override
+			colours[tint.albedo_color] = true
+			sample.free()
+		check(colours.size() == ZombieModel.CHOICES, "kind %d has five hair colours" % kind)
+		var combinations := {}
+		var shared: Texture2D
+		var valid := true
+		for outfit in ZombieModel.OUTFITS:
+			var model := ZombieModel.new()
+			model.become(kind, 0, outfit)
+			var body: MeshInstance3D = model.get_node("Model/Skeleton3D/Body")
+			var paint := body.material_override as ShaderMaterial
+			if outfit == 0:
+				shared = paint.get_shader_parameter("clothes")
+				var strides: PackedVector2Array = body.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]
+				var axes := {}
+				for stride in strides:
+					axes[stride.sign()] = true
+				valid = axes.has(Vector2.RIGHT) and axes.has(Vector2.DOWN) and axes.has(Vector2.ONE) and axes.has(Vector2.ZERO)
+			valid = valid and shared != null and shared == paint.get_shader_parameter("clothes")
+			var head: BoneAttachment3D = model.get_node("Model/Skeleton3D/Headwear")
+			var piece: Mesh = head.get_node("Style").mesh
+			valid = valid and head.bone_name == "head" and piece != null and piece.surface_get_material(0).albedo_texture != null
+			combinations[[paint.get_shader_parameter("choices"), piece]] = true
+			model.free()
+		check(valid and combinations.size() == ZombieModel.OUTFITS and ZombieModel.CHOICES >= 5,
+			"kind %d mixes %d outfits using shared textures" % [kind, combinations.size()])
+
+
 func test_zombie_kinds() -> void:
 	var game := await new_game()
 	game._clear_zombies()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1
 	var seen := {}
+	var outfits := {}
 	var strong: Array[Zombie.Kind] = [Zombie.Kind.MUSCULAR_MALE, Zombie.Kind.MUSCULAR_FEMALE]
 	var slowest := INF
 	var fastest := 0.0
@@ -7404,6 +7591,7 @@ func test_zombie_kinds() -> void:
 		game.horde.spawn(Vector3(999, 0, 999), rng)
 		var zombie: Zombie = game.get_child(-1)
 		seen[[zombie.kind, zombie.walk]] = true
+		outfits[zombie.outfit] = true
 		if zombie.kind in strong:
 			slowest_strong = minf(slowest_strong, zombie.run_speed if zombie.runs else 0.0)
 			fastest_strong = maxf(fastest_strong, zombie.run_speed)
@@ -7418,6 +7606,12 @@ func test_zombie_kinds() -> void:
 			runners += int(zombie.runs)
 			others += 1
 		zombie.free()
+	for stride: int in [1, ZombieModel.CHOICES, ZombieModel.CHOICES * ZombieModel.CHOICES, ZombieModel.CLOTHES, ZombieModel.OUTFITS]:
+		var choices := {}
+		for outfit: int in outfits:
+			@warning_ignore("integer_division")
+			choices[outfit / stride % ZombieModel.CHOICES] = true
+		check(choices.size() == ZombieModel.CHOICES, "the horde uses every choice at stride %d" % stride)
 	check(seen.size() == Zombie.Kind.size() * ZombieModel.WALKS.size(), "every kind turns up with every walk")
 	check(slowest >= 2.17 and fastest <= 3.17 and fastest - slowest > 0.7, "at speeds of %.2f to %.2f m/s" % [slowest, fastest])
 	check(runners > others * 0.08 and runners < others * 0.20, "some of them run (%d of %d)" % [runners, others])
@@ -8499,6 +8693,7 @@ func test_corpse_places() -> void:
 func lay_corpse(game: Node3D, at: Vector3, clip: String, rises: bool) -> Corpse:
 	var corpse := Corpse.new()
 	corpse.clip = clip
+	corpse.outfit = 588 + 3 * ZombieModel.OUTFITS
 	corpse.place = [at, clip]
 	corpse.position = at
 	corpse.survivors = game.horde.survivors
@@ -8520,6 +8715,9 @@ func test_corpses_rise() -> void:
 		var dead := lay_corpse(game, Vector3(2, 0, 0), clip, false)
 		var corpse := lay_corpse(game, Vector3.ZERO, clip, true)
 		var pose := bone_at(corpse.get_node("Visual"), "head")
+		var hair: Mesh = corpse.get_node("Visual/Model/Skeleton3D/Headwear/Style").mesh
+		var tint: Material = corpse.get_node("Visual/Model/Skeleton3D/Headwear/Style").material_override
+		var clothes: Material = corpse.get_node("Visual/Model/Skeleton3D/Body").material_override
 		check(pose.y < 1.1, "%s: it is down, its head %.2f m up" % [clip, pose.y])
 		player.shoot()
 		await frames(60)
@@ -8531,6 +8729,9 @@ func test_corpses_rise() -> void:
 		if zombies.size() != 1:
 			continue
 		var zombie: Zombie = zombies[0]
+		check(zombie.model.get_node("Model/Skeleton3D/Headwear/Style").material_override == tint, "its hair colour stays the same")
+		check(zombie.model.get_node("Model/Skeleton3D/Headwear/Style").mesh == hair, "it keeps its hair or hat when it rises")
+		check(zombie.model.get_node("Model/Skeleton3D/Body").material_override == clothes, "it keeps its clothes when it rises")
 		check(zombie.state == Zombie.State.RISING and not zombie.met, "but the minimap waits until it is up")
 		zombie.stagger(0.5, Vector3.BACK)
 		check(not zombie.is_staggered(), "a blow does not make it reel yet")
@@ -8911,6 +9112,7 @@ func _new_online_game(server: GameServer) -> Node3D:
 func _serve_zombie(server: GameServer, at: Vector3, kind := Zombie.Kind.MALE) -> Zombie:
 	var zombie: Zombie = Horde.ZOMBIE.instantiate()
 	zombie.set_meta("wanted", true)
+	zombie.outfit = 417 + 4 * ZombieModel.OUTFITS
 	zombie.kind = kind
 	server.combat.horde.add(zombie, at)
 	return zombie
@@ -8940,6 +9142,7 @@ func test_served_zombies() -> void:
 	zombie.type.notice_range = 0.0
 	check(await wait_until(func() -> bool: return seen.call() != null), "a zombie on the server comes to the phone")
 	var shown: Zombie = seen.call()
+	check(shown.outfit == zombie.outfit, "the phone sees the same outfit as the server")
 	check(shown.remote != null and shown.kind == zombie.kind and shown.global_position.distance_to(zombie.global_position) < 0.3, "of the same kind and in the same place")
 
 	# Hitting them.
@@ -9089,6 +9292,13 @@ func test_server_player() -> void:
 	for nonsense: Variant in [{}, { "do": "move", "version": 3.0 }, { "do": "move", "from": "x", "to": [1.0], "version": 3.0 }, { "do": "hold", "slot": 1e9, "version": 3.0 }, { "do": "turn", "from": [99.0, 0.0, 0.0], "version": 3.0 }]:
 		me.act(nonsense)
 	check(me.belongings.all().size() == 4, "nonsense changes nothing")
+	var medic := ServerPlayer.new()
+	medic.condition.body.left.arms = 0.0
+	medic.belongings.slots[2] = Belongings.new_item(load("res://items/dressing.tres"))
+	var treatment := {"do": "treat", "part": "arms", "from": [2.0, -1.0, -1.0], "version": 0.0}
+	medic.act(treatment)
+	medic.act(treatment)
+	check(medic.condition.body.left.arms == 20.0 and medic.belongings.slots[2] == null and medic.version == 1, "server consumes medicine and rejects a second use")
 	var strange := Belongings.new()
 	strange.restore([{ "id": "hammer" }, { "id": "no such thing" }, { "id": "bobcat" }, 5, { "id": "jeans" }, { "id": "vest", "holds": [["a"], [0.0, 0.0, { "id": "ruger1022", "turned": 3 }], [90.0, 0.0, { "id": "lock_pick" }]] }])
 	check(strange.slots[1] == null and strange.slots[2] == null and strange.slots[4] == null, "and nobody comes in with what cannot be")
@@ -9139,6 +9349,15 @@ func test_served_items() -> void:
 			return is_equal_approx(player.body.left[part], me.condition.body.left[part]))
 	server.guests[0].body.take_damage(20.0)
 	check(await wait_until(func() -> bool: return player.health < player.max_health and as_hurt.call()), "the server says where a hit landed")
+	var injured: String = BodyHealth.PARTS.filter(func(part: String) -> bool: return player.body.left[part] < player.body.most[part])[0]
+	var bag: Inventory = game.hud.inventory
+	bag.open()
+	var medicine: Item = player.belongings.all().filter(func(item: Item) -> bool: return item.id == "dressing")[0]
+	check(player.treat(injured, player.belongings.find(medicine)), "the online player can apply their dressing")
+	bag.close()
+	check(await wait_until(func() -> bool: return same.call() and as_hurt.call() and not me.belongings.has("dressing")), "the server confirms treatment and consumption")
+	server.guests[0].body.take_damage(10.0)
+	await wait_until(func() -> bool: return player.health < player.max_health and as_hurt.call())
 	me.condition.thirst = 40.0
 	check(await wait_until(func() -> bool: return absf(player.thirst - 40.0) < 1.0), "and how thirsty they are")
 

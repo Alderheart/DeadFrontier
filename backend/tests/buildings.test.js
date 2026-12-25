@@ -53,14 +53,14 @@ test('the admin map gets every building changed by hand, once', (t) => {
   const ring = [[AT[0] - 1e-4, AT[1] - 1e-4], [AT[0] + 1e-4, AT[1] - 1e-4], [AT[0] + 1e-4, AT[1] + 1e-4], [AT[0] - 1e-4, AT[1] + 1e-4]];
   const far = [-82.419097, 36.143629];
   const { store, buildings } = setUp(t, [{ name: 'The shop', at: AT, details: { type: 'shop', outline: ring } }]);
-  assert.deepEqual(buildings.all(), [{ c: AT, name: 'The shop', ring, details: { type: 'shop', outline: ring } }]);
+  assert.deepEqual(buildings.all(), [{ c: AT, name: 'The shop', ring, details: { type: 'shop', outline: ring, by_hand: true } }]);
   buildings.change({ at: AT, change: { material: 'brick' } });
   buildings.change({ at: far, change: { type: 'church' } });
   const traced = [[far[0] - 1e-4, far[1] - 1e-4], [far[0] + 1e-4, far[1] - 1e-4], [far[0], far[1] + 1e-4]];
   const [x, y] = tileOf(...far);
   store.db.prepare('INSERT INTO overture_rows VALUES (?, ?, ?, ?)').run(x, y, 'b', JSON.stringify({ c: far, g: { type: 'Polygon', coordinates: [traced] } }));
   const [shop, church, ...rest] = buildings.all();
-  assert.deepEqual(shop.details, { type: 'shop', outline: ring, material: 'brick' });
+  assert.deepEqual(shop.details, { type: 'shop', outline: ring, by_hand: true, material: 'brick' });
   assert.deepEqual(church, { c: far, name: undefined, ring: traced, details: { type: 'church' } });
   assert.equal(rest.length, 0);
   buildings.change({ at: far, change: { type: null } });
@@ -137,7 +137,8 @@ test('a door is a point near its building', (t) => {
 test('places made by hand come with the code, and what is picked counts instead', (t) => {
   const paths = [[AT, [AT[0], AT[1] + 1e-4]]];
   const { buildings } = setUp(t, [{ name: 'Church', at: AT, details: { material: 'brick', type: 'church', paths } }]);
-  const church = { c: AT, material: 'brick', type: 'church', paths };
+  // The mark that keeps the game from adding decorations of its own.
+  const church = { c: AT, material: 'brick', type: 'church', paths, by_hand: true };
   assert.deepEqual(buildings.tile(...TILE).buildings, [church]);
   const near = [AT[0] + 1e-5, AT[1]];
   assert.deepEqual(buildings.change({ at: near, change: { material: 'stucco' } }), { ...church, material: 'stucco' });
