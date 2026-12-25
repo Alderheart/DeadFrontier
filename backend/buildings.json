@@ -1,7 +1,7 @@
 [
   {
     "name": "First Christian Church, Erwin, Tennessee",
-    "at": [-82.419097, 36.143629],
+    "at": [-82.419017, 36.143604],
     "details": {
       "material": "brick",
       "type": "church",
@@ -12,7 +12,25 @@
       "steeple": "green",
       "windows": "stained",
       "paths": [[[-82.4191425, 36.1436047], [-82.4189925, 36.1434892]]],
-      "sidewalks": [[[-82.419225, 36.1431681], [-82.418825, 36.143516], [-82.4190375, 36.1437358]]]
+      "sidewalks": [[[-82.419225, 36.1431681], [-82.418825, 36.143516], [-82.4190375, 36.1437358]]],
+      "outline": [[-82.4188864, 36.1435845], [-82.418983, 36.1434978], [-82.4191493, 36.1436235], [-82.4190494, 36.1437113]],
+      "part_of": [-82.419097, 36.143629]
+    }
+  },
+  {
+    "name": "The wing between it and its classrooms",
+    "at": [-82.419153, 36.143694],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "school",
+      "floors": "one",
+      "door": [-82.4190895, 36.1437419],
+      "walkway": "wide",
+      "steps": "brick",
+      "windows": "plain",
+      "outline": [[-82.4190494, 36.1437113], [-82.4191493, 36.1436235], [-82.4191707, 36.1436105], [-82.4192566, 36.1436755], [-82.4191386, 36.1437794]],
+      "part_of": [-82.419097, 36.143629]
     }
   },
   {
@@ -174,17 +192,100 @@
     }
   },
   {
-    "name": "The other brick church, on Love Street",
-    "at": [-82.41823, 36.143554],
+    "name": "The brick church on Love Street, its older half",
+    "at": [-82.4182, 36.143639],
     "details": {
       "material": "brick",
       "color": "red",
       "type": "church",
       "floors": "two",
-      "door": [-82.4181047, 36.143718],
+      "door": [-82.4181751, 36.1437517],
+      "walkway": "narrow",
+      "steps": "concrete",
+      "windows": "stained",
+      "outline": [[-82.4182481, 36.1436928], [-82.4181622, 36.1437621], [-82.4180442, 36.1436755], [-82.4181783, 36.1435628], [-82.4182355, 36.1435135], [-82.4183548, 36.1436037]],
+      "part_of": [-82.41823, 36.143554]
+    }
+  },
+  {
+    "name": "Its entrance on Main Avenue",
+    "at": [-82.418312, 36.143667],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "office",
+      "floors": "two",
+      "door": [-82.4183178, 36.1436993],
+      "walkway": "narrow",
+      "steps": "concrete",
+      "windows": "stained",
+      "outline": [[-82.4183768, 36.1436235], [-82.4183285, 36.1436668], [-82.4183446, 36.1436755], [-82.418291, 36.1437231], [-82.4182481, 36.1436928], [-82.4183548, 36.1436037]],
+      "part_of": [-82.41823, 36.143554]
+    }
+  },
+  {
+    "name": "Its door to the classrooms",
+    "at": [-82.418303, 36.143517],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "office",
+      "floors": "two",
+      "door": [-82.4183258, 36.1435368],
+      "walkway": "narrow",
+      "steps": "concrete",
+      "columns": "two",
+      "windows": "plain",
+      "outline": [[-82.4183553, 36.1435108], [-82.4182963, 36.1435628], [-82.4182499, 36.143524], [-82.4183098, 36.1434715]],
+      "part_of": [-82.41823, 36.143554]
+    }
+  },
+  {
+    "name": "Its classrooms at the corner of Iona Street",
+    "at": [-82.418401, 36.143484],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "school",
+      "floors": "two",
+      "door": [-82.4184666, 36.1434729],
+      "walkway": "narrow",
+      "steps": "concrete",
+      "windows": "plain",
+      "outline": [[-82.4184948, 36.1434935], [-82.4184144, 36.1435585], [-82.4183098, 36.1434715], [-82.4183822, 36.1434112]],
+      "part_of": [-82.41823, 36.143554]
+    }
+  },
+  {
+    "name": "Its classrooms along Iona Street",
+    "at": [-82.418182, 36.14335],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "school",
+      "floors": "two",
+      "door": [-82.4183699, 36.1433722],
+      "walkway": "narrow",
+      "steps": "concrete",
+      "windows": "plain",
+      "outline": [[-82.4181139, 36.1431773], [-82.4183983, 36.1433939], [-82.4182499, 36.143524], [-82.4181408, 36.1434415], [-82.4179656, 36.1433046]],
+      "part_of": [-82.41823, 36.143554]
+    }
+  },
+  {
+    "name": "Its newer half",
+    "at": [-82.417945, 36.143465],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "church",
+      "floors": "two",
+      "door": [-82.4178377, 36.1435563],
       "walkway": "wide",
       "steps": "concrete",
-      "windows": "stained"
+      "windows": "front",
+      "outline": [[-82.4177492, 36.1434892], [-82.4179656, 36.1433046], [-82.4181408, 36.1434415], [-82.4179262, 36.1436235]],
+      "part_of": [-82.41823, 36.143554]
     }
   },
   {
