@@ -15,6 +15,17 @@ Mark shot a zombie that did not move, and died to something that was not there. 
 
 Not done: friends stand still in a gap, as nobody knows where they go.
 
+## 2026-12-25: Every building gets decorations, but not those set by hand
+
+Mark asked for two more blocks of Erwin, with models that can be reused, and for the rest of the map to use them. Until now a detail such as a steeple showed only where someone had picked it.
+
+- **`Decorations` picks for the others**, by the kind of building and its place, never by the run. The alternative, writing picks for every town into the backend, would be a lot to load and to keep up.
+- **A building in `buildings.json` gets only what is written there.** Otherwise a real shop without an awning could get one, and each entry would have to say "none" to everything. The backend adds the mark `by_hand` to each, so nobody can forget it.
+- **What Mark picks in the game changes only that detail.** The rest of the building's default look stays, so nothing else jumps when one thing is picked.
+- **Five kinds of furniture**, by how many rooms can use them: store shelves with goods, a sales counter, cardboard boxes, a filing cabinet and a potted plant. Goods on a shelf are a mesh of their own, so that a shelf can be empty.
+- **Shops have at most 64 shelves in their aisles**, and tins have six sides. A big shop came to about 85,000 triangles before that, as much as the whole street.
+- **Sidewalks downtown reach the shops.** The rule that sidewalks keep off buildings stays for houses. Real main streets are paved up to the wall, so a building with a shop front, awning or cornice paves the ground up to a street close by.
+
 ## 2026-12-24: Real tree cover alone decides how many trees grow
 
 Mark asked for real tree data to decide the density, and for 10% more trees on top. The Forest Service map used so far ([2026-12-22](#2026-12-22-tree-density-comes-from-the-forest-services-canopy-map)) was averaged over about 240 m, could only add trees, and trees grew only along streets and where the map has a wood, park or yard. Around Erwin it has none of those, so its wooded hills were bare.

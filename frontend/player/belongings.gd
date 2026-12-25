@@ -7,6 +7,7 @@ extends RefCounted
 ## is (the slot of the gear, column, row), and stands for the top left of a thing.
 
 ## The slots: first the hotbar's, weapons and then hands, and then one for each kind of gear.
+const DRESSING_HP := 20
 const WEAPON_SLOTS := 2
 const HOTBAR_SLOTS := WEAPON_SLOTS + 2
 const GEAR: Array[String] = ["backpack", "vest", "jacket", "shirt", "pants"]
@@ -133,7 +134,7 @@ func add(item: Item) -> Vector3i:
 		if fits(place, item) and slots[place.x] == null:
 			_put(place, item, false)
 			return place
-	if _stow(item):
+	if stow(item):
 		return find(item)
 	if item is Gear:
 		for i in range(WEAPON_SLOTS, HOTBAR_SLOTS):
@@ -141,6 +142,18 @@ func add(item: Item) -> Vector3i:
 				_put(slot(i), item, false)
 				return slot(i)
 	return NOWHERE
+
+
+## Only accessible medicine can be consumed. Both peers use the same rule.
+func treat(body: BodyHealth, part: String, place: Vector3i) -> bool:
+	if part not in BodyHealth.PARTS or body.total() <= 0 or body.left[part] >= body.most[part]:
+		return false
+	var item := at(place)
+	if not item or item.id != "dressing":
+		return false
+	_take(place)
+	body.left[part] = minf(body.most[part], body.left[part] + DRESSING_HP)
+	return true
 
 
 ## Moves a thing. One thing in the way trades places with it, or goes elsewhere in
@@ -302,7 +315,7 @@ func _take(place: Vector3i) -> void:
 
 
 ## Puts a thing in the first room for it in worn gear. Long things stand if they can.
-func _stow(item: Item) -> bool:
+func stow(item: Item) -> bool:
 	for i in range(HOTBAR_SLOTS, SLOTS):
 		var gear := gear_in(i)
 		if gear == null:
@@ -336,7 +349,7 @@ func _try_move(from: Vector3i, to: Vector3i, turned: bool) -> bool:
 		if _is_free(from, other, way):
 			_put(from, other, way)
 			return true
-	return is_cell(from) and _stow(other)
+	return is_cell(from) and stow(other)
 
 
 ## Enough to undo a move with.

@@ -3,13 +3,11 @@ extends Control
 ## The picture of one slot and what is in it, in the hotbar and in the inventory.
 ## It only draws; whoever shows it handles taps.
 
-## Made by tools/make_controls.gd. Weapons get a wide slot, as guns are long.
-const ART := {
-	false: [preload("res://ui/slot_item.png"), preload("res://ui/slot_item_chosen.png")],
-	true: [preload("res://ui/slot_weapon.png"), preload("res://ui/slot_weapon_chosen.png")],
-}
-## Thickness of the rim, in pixels of the art. The rest repeats in larger slots.
-const RIM := 4.0
+const FIELD_FONT := preload("res://ui/field/label.tres")
+
+const CELL := Vector2(23, 23)
+const WEAPON := Vector2(48, 23)
+const ACCENT := Color("f6a153")
 ## Room between the edge of the slot and the icon, in pixels of the art.
 const MARGIN := 3.5
 ## The same for weapons, which need the room.
@@ -18,15 +16,14 @@ const WEAPON_MARGIN := 2.5
 ## same for all, so a small pistol looks small beside a large one. The hammer just fits.
 const WEAPON_SCALE := 0.335
 
-const MEANT_FOR := Color(0, 0, 0, 0.4)
+const MEANT_FOR := Color(0.83, 0.87, 0.81, 0.28)
 
 ## How wide one pixel of the art is drawn.
 var pixel := TouchControls.PIXEL
 var wide := false
+var quick := false
 ## What belongs in an empty slot, drawn faintly.
 var meant_for: Texture2D
-## Set by cover(): it then stands for several cells of gear.
-var _is_large := false
 ## The key that picks the slot, written in its corner. 0 for none.
 var number := 0
 var item: Item:
@@ -45,7 +42,7 @@ var lifted := false:
 
 
 static func size_of(for_weapon: bool, pixel_size: float) -> Vector2:
-	return ART[for_weapon][0].get_size() * pixel_size
+	return (WEAPON if for_weapon else CELL) * pixel_size
 
 
 func _init(for_weapon := false, pixel_size := TouchControls.PIXEL) -> void:
@@ -57,7 +54,6 @@ func _init(for_weapon := false, pixel_size := TouchControls.PIXEL) -> void:
 
 ## Makes one slot of several cells of gear, which are `gap` apart.
 func cover(cells: Vector2i, gap: float) -> void:
-	_is_large = cells != Vector2i.ONE
 	size = room_of(cells, pixel, gap)
 	queue_redraw()
 
@@ -67,27 +63,31 @@ static func room_of(cells: Vector2i, pixel_size: float, gap: float) -> Vector2:
 
 
 func _draw() -> void:
-	var art: Texture2D = ART[wide][int(chosen)]
-	if _is_large:
-		var steel := StyleBoxTexture.new()
-		steel.texture = art
-		steel.set_texture_margin_all(RIM)
-		steel.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
-		steel.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * pixel)
-		draw_style_box(steel, Rect2(Vector2.ZERO, size / pixel))
-		draw_set_transform(Vector2.ZERO)
+	var rect := Rect2(Vector2.ZERO, size)
+	var occupied := item != null and not lifted
+	var fill := Color("3a332cf5") if occupied else Color("191715e8")
+	if quick:
+		draw_rect(rect, Color("633b1ebd") if chosen else Color("16131090"))
+		draw_rect(Rect2(0, size.y - 2, size.x, 2), Color("c4cbc580"))
 	else:
-		draw_texture_rect(art, Rect2(Vector2.ZERO, size), false)
+		draw_rect(rect, Color("55351ef5") if chosen else fill)
+		draw_rect(rect.grow(-0.5), ACCENT if chosen else Color("675a4e"), false, 1)
+	if chosen:
+		draw_rect(Rect2(0, size.y - 3, size.x, 3), ACCENT)
 	if item and item.icon and not lifted:
 		var margin := WEAPON_MARGIN if item.is_weapon() else MARGIN
 		draw_item(self, item, Rect2(Vector2.ZERO, size).grow(-margin * pixel), pixel, item.turned)
 	elif meant_for:
 		draw_icon(self, meant_for, Rect2(Vector2.ZERO, size).grow(-MARGIN * pixel), false, MEANT_FOR)
+	if occupied and item is Gear and not item.pockets.is_empty() and meant_for:
+		# Four small cells identify wearable containers even when empty.
+		draw_rect(Rect2(size.x - 15, 0, 15, 15), Color("171411f0"))
+		for i in 4:
+			draw_rect(Rect2(size.x - 12 + i % 2 * 5, 3 + i / 2 * 5, 4, 4), ACCENT)
 	if number > 0:
-		var font := get_theme_default_font()
-		draw_string_outline(font, Vector2(6, 15), str(number), HORIZONTAL_ALIGNMENT_LEFT, -1, TextSizes.of(TextSizes.SMALL), 3, Color(0, 0, 0, 0.8))
-		draw_string(font, Vector2(6, 15), str(number), HORIZONTAL_ALIGNMENT_LEFT, -1, TextSizes.of(TextSizes.SMALL))
+		var ink := Color("151914") if chosen else Color("eeeadd")
+		draw_rect(Rect2(0, 0, 15, 16), ACCENT if chosen else Color("101413e6"))
+		draw_string(FIELD_FONT, Vector2(4, 12), str(number), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ink)
 
 
 ## Draws an item in the middle of the room given: weapons at their real size next to each

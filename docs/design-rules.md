@@ -63,6 +63,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The first place to get right is the First Christian Church in Erwin, Tennessee**, and runs start there. It should match the real one, with its door in the right place and walkways up to the building, and its white columns, front steps, steeple and stained-glass windows.
 - **The whole block around that church should match the real one** (Mark, 2026-12-24): both sides of its street, building by building.
 - A building there must match from every street side, windows too (Mark, 2026-12-24, on stained glass where the real one has plain windows). Look at each side in Street View before setting it.
+- **Erwin grows along South Main Avenue** (Mark, 2026-12-25): the two blocks after the hotel, up to Gay Street, are matched too.
+- **Other buildings on the map use the new pieces as well** (Mark, 2026-12-25): furniture and building decorations made for Erwin, old and new, turn up wherever they suit the kind of building.
 - **What we build for one real building must be reusable for others** (Mark, 2026-12-24, about the parts of that church). So a part is a detail that can be picked for any building, and is never made for one alone.
 - **Extra detail must not make the map slow to load.** It is streamed in with the map, and only what differs from the map data is stored.
 - A door someone put by hand comes before all of this. Otherwise doors go where the map data suggests: a marked entrance, then the end of a driveway or path, then the side facing the street.
@@ -83,7 +85,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - There are floor lamps, tables with a lamp, and vases in different colors. Claude chose which rooms they stand in.
 - Houses can have a foyer, with a sitting bench and a shoe rack.
 - **Churches have pews, a stand for the pastor and a cross on the wall.** Pieces made for one real building are made to be used in others too.
-- Each kind of furniture lists the room types it can stand in, and rooms are laid out procedurally from the seed. Couches come in many variations. Other kinds of room stay empty for now.
+- Each kind of furniture lists the room types it can stand in, and rooms are laid out procedurally from the seed. Couches come in many variations. New furniture is chosen for how many kinds of room can use it (Mark, 2026-12-25).
 - **Nothing dims the rooms of a building the player is not in.** Only window glass still darkens with distance, as it mirrors the sky. Mark had asked for dim insides for the view from above, and had them removed once the game was first person.
 - **Hospitals and medical clinics are the real ones.** They come from outside lists of addresses, kept in the backend and placed on the game's map, not from what the map data calls a building.
 - **Buildings with two or more floors show all of them from outside**, until the player goes in. The walls are seamless: no gaps at corners, and no line or step between floors.

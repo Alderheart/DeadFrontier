@@ -197,8 +197,9 @@ func _add_building(world: WorldMap, id: int) -> void:
 	var flat := roof.cover == RoofMaker.Cover.GRAVEL
 	var walls := _look.wall(finish.kind, finish.color)
 	var covered := _look.roof(roof.cover, roof.cover_color())
-	var style: String = world.shape_of(id).get("windows", "")
-	var windows := style != "none" and (WINDOWED.has(world.kind_of(id)) or not style.is_empty())
+	var look := world.look_of(id)
+	var style: String = look.get("windows", "")
+	var windows: bool = style != "none" and (WINDOWED.has(world.kind_of(id)) or not style.is_empty() or look.get("shopfront", "none") != "none")
 	# A hall with a high ceiling has one row of windows too, higher ones.
 	var rows := MapChunk.WALL_HEIGHT / world.wall_height(id)
 	# Each part is a box of its own, from the ground up. Where a low wing stands
@@ -213,7 +214,7 @@ func _add_building(world: WorldMap, id: int) -> void:
 		_add_flat(top.outline, base + (0.06 if flat else 0.0))
 	for block in roof.blocks:
 		_add_roof_block(roof, block, walls)
-	if BuildingDetails.STEEPLES.get(world.shape_of(id).get("steeple", "none"), BuildingDetails.STEEPLES.none).color.a > 0.0:
+	if BuildingDetails.STEEPLES.get(look.get("steeple", "none"), BuildingDetails.STEEPLES.none).color.a > 0.0:
 		# Seen from far off more than anything else of a town, so it is the one detail here.
 		var parts := MeshBuilder.new()
 		Steeple.draw(world, id, parts, roof, finish)

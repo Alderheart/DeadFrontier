@@ -216,6 +216,9 @@ var _chunk_fences_reaching := {}
 var _overture_tiles := {}
 ## Building id -> its facts, once matched.
 var _facts := {}
+## Building -> what look_of() says, once it is final, and the porches it gets by itself.
+var _looks := {}
+var _made_porches := {}
 ## Chunk -> trees mapped one by one in OpenStreetMap: { "at", "place" }, where
 ## `place` names the spot for PlaceSeed.
 var _chunk_mapped_trees := {}
@@ -559,9 +562,27 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 		var spot := _lon_lat(row.c)
 		_chunk_medical.get_or_add(chunk_of(spot), []).append({ "at": spot, "kind": str(row.kind), "name": str(row.n) })
 	# Before the driveways, which keep off them.
+	var public := made_up.duplicate()
+	for row: Dictionary in overture.get("buildings", []) if overture.get("available", false) else []:
+		if row.has("c") and Decorations.PORCHES.has(str(row.get("st", ""))):
+			public.append(_lon_lat(row.c))
+	for spot: Vector2 in public:
+		var id := building_at(spot)
+		# Near the edge of the tile, streets that are not read yet may be closer.
+		if id >= 0 and not _made_porches.has(id) and tile_rect.grow(-WalkwayMaker.LONGEST).encloses(bounds[id]) and not shape_of(id).has("by_hand"):
+			_made_porches[id] = Decorations.porch_of(self, id)
+			_walls_for_now.erase(id)
+			made_up.append(spot)
+		if budget:
+			await budget.check()
 	for spot in made_up:
 		var id := building_at(spot)
-		var porch := Porch.of(self, id) if id >= 0 else null
+		if id < 0 or _porches.has(id):
+			continue
+		var porch := Porch.of(self, id)
+		if porch and not shape_of(id).has("door") and _is_in_street(porch):
+			porch = null
+			_made_porches.erase(id) # nor a walkway
 		if porch:
 			_add_porch(id, porch)
 			paths.append(porch.middle_line())
@@ -570,6 +591,9 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 	for walkway in walkway_maker.walkways:
 		_add_walkway(walkway)
 		paths.append(walkway.points)
+	# Not among the paths, which the kerb goes down for.
+	for pavement in walkway_maker.pavements:
+		_add_walkway(pavement)
 	var driveway_maker := DrivewayMaker.new()
 	await driveway_maker.make(self, tile_rect, names, edge_buildings, streets, lanes, paths, budget)
 	for id in driveway_maker.outbuildings:
@@ -766,6 +790,18 @@ func _add_porch(id: int, porch: Porch) -> void:
 	_add_road(porch.middle_line(), porch.half * 2.0, true, false, "porch")
 	for chunk in chunks_in(porch.bounds.grow(2.0)):
 		_chunk_porches.get_or_add(chunk, []).append(porch)
+
+
+## True when a made-up porch would stand on a street or a sidewalk along one.
+func _is_in_street(porch: Porch) -> bool:
+	for chunk in chunks_in(porch.bounds):
+		for road: Dictionary in roads_in(chunk):
+			if road.footpath and not road.made in ["walk", "join"]:
+				continue
+			for line in Geometry2D.offset_polyline(road.points, road.width / 2.0):
+				if not Geometry2D.intersect_polygons(line, porch.outline).is_empty():
+					return true
+	return false
 
 
 ## What stands before a building's front door, or null.
@@ -1233,6 +1269,22 @@ func facts_of(id: int) -> Dictionary:
 ## is built with it. The rest of BuildingDetails is in saved_details().
 func shape_of(id: int) -> Dictionary:
 	return _filed_in(id, _chunk_shapes).get("details", {})
+
+
+## Everything of BuildingDetails that a building has on the outside: what was picked for it,
+## and else what Decorations gives it.
+func look_of(id: int) -> Dictionary:
+	if _looks.has(id):
+		return _looks[id]
+	var picked := shape_of(id)
+	if picked.has("by_hand"):
+		return picked
+	var look := Decorations.of(self, id)
+	look.merge(_made_porches.get(id, {}))
+	look.merge(picked, true)
+	if _settled(owners[id]):
+		_looks[id] = look
+	return look
 
 
 ## How high the walls of a building's ground floor are. Only one without a floor above can
@@ -1933,8 +1985,9 @@ func walls_of(id: int) -> Array[Dictionary]:
 				nearest = away
 				found.edge = i
 	var by_hand := {}
-	if shape_of(id).has("door"):
-		by_hand = on_outline(id, _lon_lat(shape_of(id).door))
+	var set_door: Variant = shape_of(id).get("door", _made_porches.get(id, {}).get("door"))
+	if set_door != null:
+		by_hand = on_outline(id, _lon_lat(set_door))
 	var choices: Array[Dictionary] = []
 	for i in outline.size():
 		var a := outline[i - 1]
@@ -2325,14 +2378,16 @@ func windows_on(id: int, level: int) -> Array:
 	if not cache.has(id):
 		var floors := []
 		var plan := plan_of(id)
-		var style: String = shape_of(id).get("windows", "")
-		if style == "none":
+		var look := look_of(id)
+		var style: String = look.get("windows", "")
+		var shopfront: bool = look.get("shopfront", "none") != "none"
+		if style == "none" and not shopfront:
 			pass
-		elif plan and not plan.windows.is_empty() and not style in ["stained", "front"]:
+		elif plan and not plan.windows.is_empty() and not shopfront and not style in ["stained", "front", "arched"]:
 			floors = plan.windows.map(func(windows: Array) -> Array: return Windows.facing_out(windows, buildings[id]))
-		elif (is_house(id) or not style.is_empty()) and not fixed_plans.has(id):
+		elif (is_house(id) or shopfront or not style.is_empty()) and not fixed_plans.has(id):
 			for i in floors_seen(id):
-				floors.append(Windows.place(self, id, i, shell_on(id, i), floors[0] if i > 0 else [], style) if i == 0 or has_rooms_on(id, i) else floors[0])
+				floors.append(Windows.place(self, id, i, shell_on(id, i), floors[0] if i > 0 else [], look) if i == 0 or shopfront or has_rooms_on(id, i) else floors[0])
 		# Floors that are only seen from outside repeat the ground floor's.
 		var dressed := []
 		for i in maxi(floors_seen(id), plan.levels.size() if plan else 1) if not floors.is_empty() else 0:
