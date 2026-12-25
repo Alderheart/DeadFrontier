@@ -196,7 +196,7 @@ func _has_room(spot: Vector2, margin: float) -> bool:
 
 func draw_picture(spot: Vector2, row: int, column: int, size: float, color: Color, flipped: bool) -> void:
 	var half := PICTURE * size / 2.0
-	var foot := Vector3(spot.x, 0.02, spot.y)
+	var foot := Vector3(spot.x, 0.02 + _ground_under(spot), spot.y)
 	var top := foot + Vector3(0, cos(LEAN), -sin(LEAN)) * PICTURE * size
 	var side := Vector3(half, 0, 0)
 	var left := column / SHEET.x
@@ -241,6 +241,7 @@ func draw_bush(spot: Vector2, recipe: Dictionary, radius: float, rng: RandomNumb
 ## smaller top, each corner nudged so no two look alike.
 func _add_clump(middle: Vector2, radius: float, height: float, turn: float, color: Color, rng: RandomNumberGenerator) -> void:
 	const SIDES := 7
+	var from := leaves.vertices.size()
 	var rings: Array[PackedVector3Array] = []
 	for ring: Vector2 in [Vector2(0.75, 0.0), Vector2(1.0, 0.45), Vector2(0.6, 0.88)]:
 		var points := PackedVector3Array()
@@ -260,3 +261,10 @@ func _add_clump(middle: Vector2, radius: float, height: float, turn: float, colo
 			TreeKit._face(leaves, rings[level][j], rings[level + 1][j], rings[level + 1][i], centre)
 		leaves.color = color.lightened(rng.randf_range(0.0, 0.08))
 		TreeKit._face(leaves, rings[2][i], rings[2][j], peak, centre)
+	Terrain.lift(leaves, from, _ground_under(middle))
+
+
+## How high the ground is where a plant grows. 0 for one drawn without a world, as for
+## the model library.
+func _ground_under(spot: Vector2) -> float:
+	return _world.ground.at(spot) if _world else 0.0

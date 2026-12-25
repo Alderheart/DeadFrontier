@@ -12,7 +12,7 @@
 //   POST /api/games                  <- { lat, lon, after?, ended? } -> { id, seed, lat, lon, age, same_map } (games.js)
 //   GET /api/games/{id}              -> { id, seed, lat, lon, age }, to join it
 //   GET /api/games/{id}/newest       -> the same, of the game its players went on to
-//   GET /api/games/{id}/tiles/14/{x}/{y}.json -> { tile, entrances, overture, canopy, medical, building_shapes, building_details }
+//   GET /api/games/{id}/tiles/14/{x}/{y}.json -> { tile, entrances, overture, canopy, elevation, medical, building_shapes, building_details }
 //       the hash of each part of a tile, the same for everyone in the game
 //       building_details is the newest, even in a game under way (buildings.js)
 //   WebSocket /api/games/{id}/play   -> the game's own server (rooms.js)
@@ -34,6 +34,8 @@
 //   GET /api/medical/14/{x}/{y}.json -> { available, places: [{ c: [lon, lat], kind, type, n }] }
 //     buildings that are hospitals or clinics (medical.js)
 //   GET /api/medical?state=IL&city=...&kind=hospital -> { places: [{ name, kind, type, address, ... }] }
+//   GET /api/elevation/14/{x}/{y}.json -> { available, grid, values }
+//     how high the land is on a grid over the tile, from USGS 3DEP (elevation.js)
 //   GET /api/canopy/14/{x}/{y}.json  -> { available, grid, values }
 //     percent tree canopy on a grid over the tile, from USFS NLCD (canopy.js)
 //
@@ -53,6 +55,7 @@ const zlib = require('node:zlib');
 const { Store } = require('./store');
 const { Overture } = require('./overture');
 const { Canopy } = require('./canopy');
+const { Elevation } = require('./elevation');
 const { medicalTile, medicalPlaces } = require('./medical');
 const { Tuning } = require('./tuning');
 const { Variations } = require('./variations');
@@ -92,11 +95,12 @@ const variations = new Variations(store);
 const overture = new Overture(store, CACHE);
 // tileBounds is a function declaration below, so it is ready here.
 const canopy = new Canopy(store, tileBounds);
+const elevation = new Elevation(store, tileBounds);
 const buildings = new Buildings(store);
 const keys = new Keys(store);
 const games = new Games(store, {
   tile,
-  extras: { entrances, overture: async (x, y) => overture.tile(x, y), canopy: (x, y) => canopy.tile(x, y), medical: async (x, y) => medicalTile(x, y), building_shapes: async (x, y) => buildings.shapes(x, y) },
+  extras: { entrances, overture: async (x, y) => overture.tile(x, y), canopy: (x, y) => canopy.tile(x, y), elevation: (x, y) => elevation.tile(x, y), medical: async (x, y) => medicalTile(x, y), building_shapes: async (x, y) => buildings.shapes(x, y) },
   live: { building_details: (x, y) => buildings.tile(x, y) },
 }, { hasChanged: (game) => buildings.changedShapeSince(game) });
 // The program that runs one game. Found by the path this was started with, which on the
@@ -341,7 +345,9 @@ async function player(request, response, id) {
 async function game(request, response, rest) {
   if (!rest) {
     if (request.method !== 'POST') return sendJson(response, 405, { error: 'POST only' });
-    const made = games.create(await readJson(request));
+    const sent = await readJson(request);
+    const known = Number.isFinite(sent?.lat) && Number.isFinite(sent?.lon) && Math.abs(sent.lat) <= 85 && Math.abs(sent.lon) <= 180;
+    const made = games.create(sent, known ? await elevation.at(sent.lat, sent.lon) : null);
     return made ? sendJson(response, 200, made) : sendJson(response, 400, { error: 'lat and lon must be a place on the map' });
   }
   if (request.method !== 'GET' && request.method !== 'HEAD') return sendJson(response, 405, { error: 'GET only' });
@@ -423,6 +429,14 @@ const server = http.createServer(async (request, response) => {
       const size = 1 << ZOOM;
       if (z !== ZOOM || x >= size || y >= size) return sendJson(response, 404, { error: `only zoom ${ZOOM} tiles` });
       return sendJson(response, 200, await entrances(x, y));
+    }
+
+    const heights = url.pathname.match(/^\/api\/elevation\/(\d+)\/(\d+)\/(\d+)\.json$/);
+    if (heights) {
+      const [z, x, y] = heights.slice(1).map(Number);
+      const size = 1 << ZOOM;
+      if (z !== ZOOM || x >= size || y >= size) return sendJson(response, 404, { error: `only zoom ${ZOOM} tiles` });
+      return sendJson(response, 200, await elevation.tile(x, y));
     }
 
     const trees = url.pathname.match(/^\/api\/canopy\/(\d+)\/(\d+)\/(\d+)\.json$/);

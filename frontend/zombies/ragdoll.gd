@@ -102,10 +102,12 @@ var _thrown := Vector3.ZERO
 
 
 ## Turns a zombie's model into a body lying in `parent`. `floors` is what it can
-## land on besides the ground, in world space. `moving` is how the
-## zombie was moving. `knockback` is how fast, and which way, the hit throws the
-## part of it nearest to `at`.
-static func drop(model: ZombieModel, parent: Node, floors: Array[Shape3D], moving: Vector3, knockback: Vector3, at: Vector3) -> Ragdoll:
+## land on besides the ground, in world space, each raised by its number in `heights`
+## if that is given. `moving` is how the zombie was moving. `knockback` is how fast, and
+## which way, the hit throws the part of it nearest to `at`. `ground` is how high the
+## flat floor under it all is (see Town.fall_floor_at()).
+static func drop(model: ZombieModel, parent: Node, floors: Array[Shape3D], moving: Vector3, knockback: Vector3, at: Vector3,
+		heights := PackedFloat32Array(), ground := 0.0) -> Ragdoll:
 	var ragdoll := Ragdoll.new()
 	ragdoll.name = "Ragdoll"
 	ragdoll.position = model.global_position
@@ -113,7 +115,7 @@ static func drop(model: ZombieModel, parent: Node, floors: Array[Shape3D], movin
 	ragdoll._make_room()
 	ragdoll.add_to_group("ragdolls")
 	ragdoll._take(model)
-	ragdoll._build(floors)
+	ragdoll._build(floors, heights, ground)
 	ragdoll._throw(moving, knockback * force_scale, at)
 	return ragdoll
 
@@ -148,7 +150,7 @@ func _take(model: ZombieModel) -> void:
 	_skeleton = model.get_node("Model/Skeleton3D")
 
 
-func _build(floors: Array[Shape3D]) -> void:
+func _build(floors: Array[Shape3D], heights := PackedFloat32Array(), under := 0.0) -> void:
 	_indoors = not floors.is_empty()
 	add_child(_physics)
 	# The ground and upper floors have no colliders of their own, since people never fall.
@@ -157,9 +159,9 @@ func _build(floors: Array[Shape3D]) -> void:
 	ground.collision_mask = 0
 	var slab := BoxShape3D.new()
 	slab.size = FLOOR_SIZE
-	_add_shape(ground, slab, Transform3D(Basis(), Vector3.DOWN * FLOOR_SIZE.y / 2.0))
-	for shape in floors:
-		_add_shape(ground, shape, Transform3D(Basis(), -Vector3(global_position.x, 0, global_position.z)))
+	_add_shape(ground, slab, Transform3D(Basis(), Vector3.UP * (under - FLOOR_SIZE.y / 2.0)))
+	for i in floors.size():
+		_add_shape(ground, floors[i], Transform3D(Basis(), Vector3(-global_position.x, heights[i] if i < heights.size() else 0.0, -global_position.z)))
 	# On the ground, however high up the zombie died.
 	ground.position.y = -global_position.y
 	_physics.add_child(ground)

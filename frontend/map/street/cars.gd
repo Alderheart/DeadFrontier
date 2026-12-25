@@ -140,12 +140,13 @@ static func has_room(world: WorldMap, car: Dictionary) -> bool:
 
 # --- Building ---
 
-static func add_solids(body: StaticBody3D, car: Dictionary) -> void:
-	StreetObjects.add_boxes(body, SOLIDS[car.kind], car.at, car.turn)
+static func add_solids(body: StaticBody3D, car: Dictionary, height := 0.0) -> void:
+	StreetObjects.add_boxes(body, SOLIDS[car.kind], car.at, car.turn, height)
 
 
-## All the cars given, as one mesh, with their paint in the vertex colors.
-static func mesh_of(some: Array) -> ArrayMesh:
+## All the cars given, as one mesh, with their paint in the vertex colors. With the
+## `ground` given, each stands on it and leans with the slope.
+static func mesh_of(some: Array, ground: Terrain = null) -> ArrayMesh:
 	if some.is_empty():
 		return null
 	var vertices := PackedVector3Array()
@@ -155,7 +156,13 @@ static func mesh_of(some: Array) -> ArrayMesh:
 	for car: Dictionary in some:
 		var part := _part(car.kind)
 		var turn := Basis(Vector3.UP, car.turn)
-		vertices.append_array(Transform3D(turn, Vector3(car.at.x, 0, car.at.y)) * part[0])
+		var height := 0.0
+		if ground:
+			height = ground.under(car.at)
+			# One in a garage stands on its floor, which is level.
+			if height == ground.at(car.at):
+				turn = Basis(Quaternion(Vector3.UP, ground.normal_at(car.at))) * turn
+		vertices.append_array(Transform3D(turn, Vector3(car.at.x, height, car.at.y)) * part[0])
 		normals.append_array(Transform3D(turn, Vector3.ZERO) * part[1])
 		uvs.append_array(part[2])
 		var paint := PackedColorArray()

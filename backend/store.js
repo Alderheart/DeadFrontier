@@ -5,6 +5,7 @@
 //   tiles           OpenFreeMap vector tiles, gzipped
 //   geocode         address lookups
 //   entrances       doors and single trees from Overpass, per tile
+//   elevation       how high the land is, on a grid over each tile (elevation.js)
 //   players         each player's health, energy, thirst and hunger, by the id
 //                   their browser made up
 //   games           worlds players share: seed and starting place (games.js)
@@ -53,10 +54,13 @@ class Store {
       CREATE TABLE IF NOT EXISTS canopy (
         x INTEGER, y INTEGER, result TEXT, fetched_at INTEGER,
         PRIMARY KEY (x, y)) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS elevation (
+        x INTEGER, y INTEGER, result TEXT, fetched_at INTEGER,
+        PRIMARY KEY (x, y)) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS players (
         id TEXT PRIMARY KEY, vitals TEXT, saved_at INTEGER) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS games (
-        id TEXT PRIMARY KEY, seed INTEGER, lat REAL, lon REAL, made_at INTEGER, seen_at INTEGER) WITHOUT ROWID;
+        id TEXT PRIMARY KEY, seed INTEGER, lat REAL, lon REAL, made_at INTEGER, seen_at INTEGER, next TEXT, ground REAL) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS game_tiles (
         game TEXT, x INTEGER, y INTEGER, part TEXT, hash TEXT,
         PRIMARY KEY (game, x, y, part)) WITHOUT ROWID;
@@ -89,8 +93,10 @@ class Store {
         PRIMARY KEY (area, extra)) WITHOUT ROWID;
     `);
     // Added after the first games were stored.
-    if (!this.db.prepare('PRAGMA table_info(games)').all().some((column) => column.name === 'next')) {
-      this.db.exec('ALTER TABLE games ADD COLUMN next TEXT');
+    for (const [name, type] of [['next', 'TEXT'], ['ground', 'REAL']]) {
+      if (!this.db.prepare('PRAGMA table_info(games)').all().some((column) => column.name === name)) {
+        this.db.exec(`ALTER TABLE games ADD COLUMN ${name} ${type}`);
+      }
     }
     // Accuracy was one number before it was split into standing and moving.
     this.db.exec(`
@@ -106,11 +112,13 @@ class Store {
       putEntrances: this.db.prepare('INSERT OR REPLACE INTO entrances VALUES (?, ?, ?, ?)'),
       canopy: this.db.prepare('SELECT result FROM canopy WHERE x = ? AND y = ?'),
       putCanopy: this.db.prepare('INSERT OR REPLACE INTO canopy VALUES (?, ?, ?, ?)'),
+      elevation: this.db.prepare('SELECT result FROM elevation WHERE x = ? AND y = ?'),
+      putElevation: this.db.prepare('INSERT OR REPLACE INTO elevation VALUES (?, ?, ?, ?)'),
       player: this.db.prepare('SELECT vitals FROM players WHERE id = ?'),
       putPlayer: this.db.prepare('INSERT OR REPLACE INTO players VALUES (?, ?, ?)'),
       forgetPlayers: this.db.prepare('DELETE FROM players WHERE saved_at < ?'),
-      game: this.db.prepare('SELECT id, seed, lat, lon, made_at FROM games WHERE id = ?'),
-      putGame: this.db.prepare('INSERT INTO games (id, seed, lat, lon, made_at, seen_at) VALUES (?, ?, ?, ?, ?, ?)'),
+      game: this.db.prepare('SELECT id, seed, lat, lon, ground, made_at FROM games WHERE id = ?'),
+      putGame: this.db.prepare('INSERT INTO games (id, seed, lat, lon, ground, made_at, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)'),
       nextGame: this.db.prepare('SELECT next FROM games WHERE id = ?'),
       setNextGame: this.db.prepare('UPDATE games SET next = ? WHERE id = ? AND next IS NULL'),
       sawGame: this.db.prepare('UPDATE games SET seen_at = ? WHERE id = ?'),
@@ -193,6 +201,16 @@ class Store {
     this.statements.putCanopy.run(x, y, JSON.stringify(result), Date.now());
   }
 
+  // A tile's grid of heights (see elevation.js), or null.
+  elevation(x, y) {
+    const row = this.statements.elevation.get(x, y);
+    return row ? JSON.parse(row.result) : null;
+  }
+
+  putElevation(x, y, result) {
+    this.statements.putElevation.run(x, y, JSON.stringify(result), Date.now());
+  }
+
   // A player's { health, energy, thirst, hunger } as last saved, or null.
   player(id) {
     const row = this.statements.player.get(id);
@@ -208,16 +226,16 @@ class Store {
     return Number(this.statements.forgetPlayers.run(before).changes);
   }
 
-  // { id, seed, lat, lon, made_at } or null.
+  // { id, seed, lat, lon, ground, made_at } or null.
   game(id) {
     const row = this.statements.game.get(id);
     return row ? { ...row } : null;
   }
 
   // Adds a game, with the same map data as another one if given.
-  putGame({ id, seed, lat, lon }, mapFrom = null) {
+  putGame({ id, seed, lat, lon, ground = null }, mapFrom = null) {
     this.together(() => {
-      this.statements.putGame.run(id, seed, lat, lon, Date.now(), Date.now());
+      this.statements.putGame.run(id, seed, lat, lon, ground, Date.now(), Date.now());
       if (mapFrom) this.statements.copyGameTiles.run(id, mapFrom);
     });
   }

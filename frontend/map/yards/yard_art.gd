@@ -287,7 +287,7 @@ static func add_rim(builder: MeshBuilder, pool: Dictionary) -> void:
 
 ## The water of some pools. Each vertex carries its place in the pool, and what
 ## yards/pool.gdshader needs to work out the walls and floor under it.
-static func water_of(pools: Array) -> ArrayMesh:
+static func water_of(pools: Array, ground: Terrain = null) -> ArrayMesh:
 	if pools.is_empty():
 		return null
 	var vertices := PackedVector3Array()
@@ -298,8 +298,9 @@ static func water_of(pools: Array) -> ArrayMesh:
 	for pool: Dictionary in pools:
 		var frame := Transform2D(pool.along, (pool.along as Vector2).orthogonal() * -1.0, pool.middle)
 		var outline: PackedVector2Array = pool.outline
+		var height := RIM_HEIGHT * 0.6 + (ground.at(pool.middle) if ground else 0.0)
 		for index in Geometry2D.triangulate_polygon(outline):
-			vertices.append(Vector3(outline[index].x, RIM_HEIGHT * 0.6, outline[index].y))
+			vertices.append(Vector3(outline[index].x, height, outline[index].y))
 			normals.append(Vector3.UP)
 			uvs.append(outline[index] * frame)
 			halves.append(pool.half)

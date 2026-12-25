@@ -24,6 +24,12 @@ float patches(vec2 p) {
 	return mix(mix(hash(cell), hash(cell + vec2(1.0, 0.0)), f.x), mix(hash(cell + vec2(0.0, 1.0)), hash(cell + vec2(1.0, 1.0)), f.x), f.y);
 }
 
+varying vec3 slope;
+
+void vertex() {
+	slope = NORMAL;
+}
+
 void fragment() {
 	vec2 pixel = floor(UV * PIXELS_PER_UNIT);
 	vec2 place = pixel + floor(COLOR.r * 977.0);
@@ -38,5 +44,5 @@ void fragment() {
 	float shade = 1.0 - 0.3 * worn - 0.1 * hash(place + 9.0);
 	ALBEDO = mix(color, yellow, COLOR.g) * brightness * shade * IN_SUN;
 	ROUGHNESS = 0.95;
-	NORMAL = up(VIEW_MATRIX);
+	NORMAL = up_the_slope(VIEW_MATRIX, slope);
 }

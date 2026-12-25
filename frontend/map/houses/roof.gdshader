@@ -44,7 +44,7 @@ float hash(vec2 p) {
 void vertex() {
 	kind = floor(COLOR.a * 10.0 + 0.5);
 	building = mod(floor(UV.y + 0.5), 101.0);
-	below_ceiling = abs(UV.y - indoors) < 0.5 ? (UV.x - 1.0) * floor_height + wall_height - (MODEL_MATRIX * vec4(VERTEX, 1.0)).y : -1.0;
+	below_ceiling = abs(UV.y - indoors) < 0.5 ? (UV.x - 1.0) * floor_height + wall_height - ((MODEL_MATRIX * vec4(VERTEX, 1.0)).y - CUSTOM0.x) : -1.0;
 	bool here = abs(UV.y - active_building) < 0.5;
 	fading = here && abs(UV.x - level) < 0.5 ? 1.0 : 0.0;
 	above = here && UV.x > level + 0.5 ? 1.0 : 0.0;

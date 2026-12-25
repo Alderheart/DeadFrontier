@@ -202,7 +202,12 @@ func _put(kind: Kind, at: Vector3, velocity: Vector3, size: float, life: float, 
 		place = POOLS + _next
 		_next = (_next + 1) % PIECES
 	multimesh.set_instance_transform(place, Transform3D(Basis(velocity, Vector3(_clock + delay, life, size), spatter), at))
-	multimesh.set_instance_custom_data(place, Color(kind, _rng.randf(), 0, 0))
+	# What lies on the ground leans with it: how much it rises to the east and to the south.
+	var rise := Vector2.ZERO
+	if town and kind in [Kind.POOL, Kind.STAIN] and town.building_at(at) < 0:
+		var up := town.world.ground.normal_at(Vector2(at.x, at.z))
+		rise = Vector2(-up.x, -up.z) / up.y
+	multimesh.set_instance_custom_data(place, Color(kind, _rng.randf(), rise.x, rise.y))
 	_over_at = maxf(_over_at, _clock + delay + life)
 	show()
 	set_process(true)
@@ -210,8 +215,12 @@ func _put(kind: Kind, at: Vector3, velocity: Vector3, size: float, life: float, 
 
 ## The floor under a point no higher than a chest.
 func _floor_at(point: Vector3) -> float:
-	var height := town.height_at(point + Vector3.DOWN) if town else 0.0
-	return height + INDOORS if height > 0.0 or town and town.building_at(point) >= 0 else 0.0
+	if town == null:
+		return 0.0
+	var height := town.height_at(point + Vector3.DOWN)
+	# Outdoors on level ground, spatter lies at 0, where it fits between the layers of a road.
+	var outdoors := town.building_at(point) < 0 and height == town.world.ground.at(Vector2(point.x, point.z))
+	return height + (0.0 if outdoors else INDOORS)
 
 
 ## How far spatter can go before it would show on the other side of a wall.

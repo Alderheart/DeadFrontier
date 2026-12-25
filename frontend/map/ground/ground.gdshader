@@ -33,6 +33,7 @@ uniform float edge_width = 0.5;
 uniform float blend_pixels = 18.0;
 
 varying vec3 world_pos;
+varying vec3 slope;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -63,6 +64,7 @@ vec3 tile_colour(vec2 local, vec2 cell, vec2 along, vec2 down) {
 
 void vertex() {
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	slope = NORMAL;
 }
 
 void fragment() {
@@ -110,6 +112,6 @@ void fragment() {
 		}
 	}
 	ALBEDO = in_sun ? colour * IN_SUN : colour;
-	NORMAL = up(VIEW_MATRIX);
+	NORMAL = up_the_slope(VIEW_MATRIX, slope);
 	ROUGHNESS = 0.95;
 }

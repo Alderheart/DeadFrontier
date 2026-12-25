@@ -15,6 +15,7 @@ uniform vec4 tint : source_color = vec4(1.3, 1.26, 1.16, 1.0);
 // Flat, because hash() makes a tiny difference between two pixels into another slab,
 // and slabs would flicker as the camera moves.
 varying flat float path;
+varying vec3 slope;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -22,6 +23,7 @@ float hash(vec2 p) {
 
 void vertex() {
 	path = UV2.y;
+	slope = NORMAL;
 }
 
 void fragment() {
@@ -58,5 +60,5 @@ void fragment() {
 	ALBEDO = colour * tint.rgb * IN_SUN;
 	ROUGHNESS = 0.95;
 	// Also where a sharp bend folds the path over, so that every part is lit alike.
-	NORMAL = up(VIEW_MATRIX);
+	NORMAL = up_the_slope(VIEW_MATRIX, slope);
 }

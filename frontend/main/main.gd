@@ -184,7 +184,7 @@ func _ready() -> void:
 	player.town = town
 	blood.town = town
 	blood.player = player
-	player.position = Vector3(start.x, 0, start.y)
+	player.position = Vector3(start.x, world.ground.under(start), start.y)
 	player.reset_physics_interpolation()
 	hud.set_credit(world.credit)
 	camera_rig.global_position = player.position
@@ -366,8 +366,9 @@ func _load_world() -> WorldMap:
 	game_id = game.id if served else ""
 	clock = DayClock.new(run_seed, game.age)
 	var map := _last_world
-	if map == null or map.lat != lat or map.lon != lon or (served and not game.same_map):
-		map = WorldMap.new(lat, lon)
+	var height := game.ground if served else 0.0
+	if map == null or map.lat != lat or map.lon != lon or map.ground.datum != height or (served and not game.same_map):
+		map = WorldMap.new(lat, lon, height)
 	map.begin_run(run_seed)
 	var loader := MapLoader.new()
 	loader.name = "MapLoader"
