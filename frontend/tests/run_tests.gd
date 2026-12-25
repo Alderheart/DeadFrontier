@@ -2618,6 +2618,9 @@ func game_with_fences_check(world: WorldMap) -> void:
 	check(game.player.get_world_3d().direct_space_state.intersect_ray(query).is_empty(), "bullets fly over fences")
 	query.collision_mask = 0b10000
 	check(not game.player.get_world_3d().direct_space_state.intersect_ray(query).is_empty(), "but people cannot walk through them")
+	var drawn: MeshInstance3D = town.chunks[chunk_with].get_node_or_null("Yards")
+	var corners: PackedVector3Array = drawn.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] if drawn else PackedVector3Array()
+	check(Array(corners).any(func(at: Vector3) -> bool: return at.y > 1.0 and Vector2(at.x, at.z).distance_to(fence.points[0]) < 0.3), "and the map's fences are drawn, board by board")
 	game.free()
 
 
@@ -6946,7 +6949,7 @@ func test_pixel_size() -> void:
 		var spray: Array = Foliage.clump(kind, 0) if kind != "needles" else Foliage.bough(3.0, 0)
 		var across: float = absf(spray[2][1].x - spray[2][0].x) * Foliage.SHEET.x
 		sizes[kind + " on trees"] = across / spray[0][0].distance_to(spray[0][1])
-	for part: String in ["privacy", "picket", "chain", "railing"]:
+	for part: String in ["fence", "privacy", "picket", "chain", "railing"]:
 		var place: Rect2i = YardArt.PLACES[part]
 		sizes[part + " fences across"] = place.size.x / YardArt.PANEL
 		sizes[part + " fences up"] = place.size.y / WorldMap.FENCE_SHAPES[part][0]

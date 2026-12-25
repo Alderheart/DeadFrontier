@@ -1086,6 +1086,11 @@ func _privacy(x: int, y: int, size: Vector2i) -> Color:
 	return _shade(WOOD, light, x, y, 0.15)
 
 
+## The same, but lower.
+func _fence(x: int, y: int, size: Vector2i) -> Color:
+	return _privacy(x, y, size)
+
+
 ## White pickets. YardArt cuts them to a point, so the paint goes on past their edges.
 func _picket(x: int, y: int, size: Vector2i) -> Color:
 	var across := mini(x % 10, 6)

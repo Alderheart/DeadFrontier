@@ -9,15 +9,16 @@ const PICTURE := preload("res://map/yards/yard.png")
 const SHEET := Vector2i(186, 184)
 const PLACES := {
 	"privacy": Rect2i(0, 0, 80, 56), "picket": Rect2i(81, 0, 80, 36), "railing": Rect2i(81, 37, 80, 30), "chain": Rect2i(0, 57, 80, 45),
-	"wood_top": Rect2i(81, 68, 80, 9), "picket_top": Rect2i(81, 111, 80, 9), "steel_top": Rect2i(81, 121, 80, 7),
+	"wood_top": Rect2i(81, 68, 80, 9), "picket_top": Rect2i(81, 111, 80, 9), "steel_top": Rect2i(81, 121, 80, 7), "fence": Rect2i(81, 129, 80, 47),
 	"stone_side": Rect2i(81, 83, 80, 3), "stone": Rect2i(81, 87, 80, 23), "boards": Rect2i(0, 104, 80, 80),
 	"wood_post": Rect2i(162, 0, 7, 60), "picket_post": Rect2i(170, 0, 7, 40), "steel_post": Rect2i(178, 0, 5, 48),
 }
 ## What the upper sides of each kind of fence are painted with, and how much its posts
 ## stand out above it.
-const TOPS := { "privacy": "wood_top", "picket": "picket_top", "chain": "steel_top", "railing": "wood_top" }
-const POSTS := { "privacy": "wood_post", "picket": "picket_post", "chain": "steel_post", "railing": "wood_post" }
-const POST_OVER := { "privacy": 0.08, "picket": 0.06, "chain": 0.08, "railing": 0.1 }
+const TOPS := { "fence": "wood_top", "privacy": "wood_top", "picket": "picket_top", "chain": "steel_top", "railing": "wood_top" }
+## The kinds of fence that are drawn here. "fence" is any that the map marks.
+const POSTS := { "fence": "wood_post", "privacy": "wood_post", "picket": "picket_post", "chain": "steel_post", "railing": "wood_post" }
+const POST_OVER := { "fence": 0.08, "privacy": 0.08, "picket": 0.06, "chain": 0.08, "railing": 0.1 }
 ## What each picture covers from left to right, in world units.
 const PANEL := 2.4
 ## One pixel of the pictures, which is also what the parts of fences are measured in.
@@ -37,7 +38,7 @@ static var _panels := {}
 ## A length of fence: posts, and panels between them. Every board is solid, because
 ## people look down on fences from close by.
 static func add_fence(builder: MeshBuilder, fence: Dictionary) -> void:
-	builder.color = fence.tint
+	builder.color = fence.get("tint", Color.WHITE)
 	var points: PackedVector2Array = fence.points
 	var post: float = PLACES[POSTS[fence.kind]].size.x * PIXEL
 	var started := false
@@ -89,7 +90,7 @@ static func _build_panel(into: MeshBuilder, kind: String, boards: int) -> void:
 	var tall: float = WorldMap.FENCE_SHAPES[kind][0] / PIXEL
 	var wide := float(boards * BOARD)
 	match kind:
-		"privacy":
+		"privacy", "fence":
 			# The gaps between boards are painted, but each has its corners cut off.
 			_add_upright(into, kind, [Vector2(0, 0), Vector2(0, tall - 2), Vector2(wide, tall - 2), Vector2(wide, 0)], -2.0, 0.0, 0.0, tall)
 			for i in boards:
