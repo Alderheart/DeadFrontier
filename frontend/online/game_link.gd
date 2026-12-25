@@ -449,7 +449,7 @@ func _add_zombie(id: int, told: Dictionary) -> void:
 	zombie.remote.clock = _shown_time
 	zombie.kind = int(told.kind) as Zombie.Kind
 	zombie.walk = int(told.walk)
-	zombie.outfit = clampi(int(told.get("outfit", 0)), 0, ZombieModel.OUTFITS - 1)
+	zombie.outfit = clampi(int(told.get("outfit", 0)), 0, ZombieModel.LOOKS - 1)
 	zombie.pace = told.pace
 	zombie.run_luck = told.luck
 	zombie.rises_with = told.rises

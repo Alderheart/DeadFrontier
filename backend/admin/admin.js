@@ -222,6 +222,19 @@ function card(listId, stats, thing) {
   });
   const bars = make('div', { className: 'bars' }, ...stats.map((stat) => barRow(thing, stat)));
   const body = make('div', { id: `body-${thing.id}` }, summary, ...stats.map((stat) => statRow(thing, stat)), reset);
+  if (listId === 'zombies') {
+    // Load alternate strips on demand. Previewing a look never edits stats.
+    const walking = toggle.querySelector('.zombie');
+    const next = make('button', { type: 'button', textContent: 'Next look · 1/5' });
+    let look = 0;
+    next.addEventListener('click', () => {
+      look = (look + 1) % 5;
+      const suffix = look ? `_${look}` : '';
+      walking.style.backgroundImage = `url("zombies/${thing.id}${suffix}.png?v=${VERSION}")`;
+      next.textContent = `Next look · ${look + 1}/5`;
+    });
+    body.prepend(next);
+  }
   toggle.setAttribute('aria-controls', body.id);
   const section = make('section', { className: 'card' }, make('h3', {}, toggle), bars, body);
 

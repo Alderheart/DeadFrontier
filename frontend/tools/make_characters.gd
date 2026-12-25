@@ -660,13 +660,13 @@ func _headwear() -> void:
 	var paint := Paint.new(Paint.Outfit.FLANNEL)
 	var styles := {
 		"cap": _work_cap,
-		"loose": _loose.bind(paint.hair.bind(Color("3e332b"))),
-		"wisps": _wisps.bind(paint.hair.bind(Color("736759"))),
-		"bun": _bun.bind(paint.hair.bind(Color("a79d88"))),
-		"crest": _crest.bind(paint.hair.bind(Color("372921"))),
-		"ponytail": _ponytail.bind(paint.hair.bind(Color("7a4c34"))),
+		"loose": _loose.bind(paint.hair),
+		"wisps": _wisps.bind(paint.hair),
+		"bun": _bun.bind(paint.hair),
+		"crest": _crest.bind(paint.hair),
+		"ponytail": _ponytail.bind(paint.hair),
 		"beanie": _beanie,
-		"crop": _crop,
+		"crop": _crop.bind(paint.hair),
 	}
 	var starts: Array[int] = []
 	for style: Callable in styles.values():
@@ -706,10 +706,8 @@ func _beanie(s: Sculptor) -> void:
 		[Sculptor.octagon(1.847, 0.041, 0.028, 0.051, -0.016), head]], wool)
 
 
-func _crop(s: Sculptor) -> void:
+func _crop(s: Sculptor, hair: Callable) -> void:
 	var head := _on("head")
-	var hair := func(p: Vector3, n: Vector3, noise: float) -> Color:
-		return _shade(["30271f", "504334", "695844", "887458", "a18d70"], 0.42 + n.y * 0.23 + 0.11 * sin(172.0 * p.x + 64.0 * p.y), noise)
 	s.loft([
 		[Sculptor.octagon(1.602, 0.108, -0.015, 0.119), head],
 		[_tilted(Sculptor.octagon(1.686, 0.117, 0.109, 0.131), 0.23), head],

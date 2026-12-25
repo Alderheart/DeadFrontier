@@ -3857,7 +3857,16 @@ func test_admin_menu() -> void:
 	Input.parse_input_event(key)
 	await frames(2)
 	check(admin.is_visible_in_tree() and paused, "the ` key opens Admin and pauses the game")
+	admin.show_category("Zombies")
+	await frames(2)
+	var preview := admin._pages["Zombies"].get_node("Appearance") as VBoxContainer
+	check(preview.get_node("SubViewport") != null, "the admin zombie preview opens")
+	preview.call("_next_outfit")
+	preview.call("_next_colour")
+	preview.call("_next_type")
 	admin.show_category("World")
+	await frames(2)
+	check(not preview.has_node("SubViewport"), "the hidden preview releases its stage")
 	admin._update_info()
 	check(admin._info.text.contains("Chunks built"), "it shows where you are")
 	var geocoder := Geocoder.new()
@@ -7084,6 +7093,23 @@ func test_shared_walls() -> void:
 
 func test_zombie_outfits() -> void:
 	for kind: Zombie.Kind in ZombieModel.BODIES:
+		var colours := {}
+		for shade in ZombieModel.HAIR.size():
+			var sample := ZombieModel.new()
+			var style: int = ZombieModel.STYLES[kind].find("cap")
+			# Every build has one hat and at least one uncovered hairstyle.
+			sample.become(kind, 0, shade * ZombieModel.OUTFITS + style * ZombieModel.CLOTHES)
+			check(sample.get_node("Model/Skeleton3D/Headwear/Style").material_override == null, "a cap keeps its own colour")
+			sample.free()
+			sample = ZombieModel.new()
+			style = 0
+			while ZombieModel.STYLES[kind][style] in ZombieModel.HATS:
+				style += 1
+			sample.become(kind, 0, shade * ZombieModel.OUTFITS + style * ZombieModel.CLOTHES)
+			var tint: StandardMaterial3D = sample.get_node("Model/Skeleton3D/Headwear/Style").material_override
+			colours[tint.albedo_color] = true
+			sample.free()
+		check(colours.size() == ZombieModel.CHOICES, "kind %d has five hair colours" % kind)
 		var combinations := {}
 		var shared: Texture2D
 		var valid := true
@@ -7146,7 +7172,7 @@ func test_zombie_kinds() -> void:
 			runners += int(zombie.runs)
 			others += 1
 		zombie.free()
-	for stride: int in [1, ZombieModel.CHOICES, ZombieModel.CHOICES * ZombieModel.CHOICES, ZombieModel.CLOTHES]:
+	for stride: int in [1, ZombieModel.CHOICES, ZombieModel.CHOICES * ZombieModel.CHOICES, ZombieModel.CLOTHES, ZombieModel.OUTFITS]:
 		var choices := {}
 		for outfit: int in outfits:
 			@warning_ignore("integer_division")
@@ -8233,7 +8259,7 @@ func test_corpse_places() -> void:
 func lay_corpse(game: Node3D, at: Vector3, clip: String, rises: bool) -> Corpse:
 	var corpse := Corpse.new()
 	corpse.clip = clip
-	corpse.outfit = 588
+	corpse.outfit = 588 + 3 * ZombieModel.OUTFITS
 	corpse.place = [at, clip]
 	corpse.position = at
 	corpse.survivors = game.horde.survivors
@@ -8256,6 +8282,7 @@ func test_corpses_rise() -> void:
 		var corpse := lay_corpse(game, Vector3.ZERO, clip, true)
 		var pose := bone_at(corpse.get_node("Visual"), "head")
 		var hair: Mesh = corpse.get_node("Visual/Model/Skeleton3D/Headwear/Style").mesh
+		var tint: Material = corpse.get_node("Visual/Model/Skeleton3D/Headwear/Style").material_override
 		var clothes: Material = corpse.get_node("Visual/Model/Skeleton3D/Body").material_override
 		check(pose.y < 1.1, "%s: it is down, its head %.2f m up" % [clip, pose.y])
 		player.shoot()
@@ -8268,6 +8295,7 @@ func test_corpses_rise() -> void:
 		if zombies.size() != 1:
 			continue
 		var zombie: Zombie = zombies[0]
+		check(zombie.model.get_node("Model/Skeleton3D/Headwear/Style").material_override == tint, "its hair colour stays the same")
 		check(zombie.model.get_node("Model/Skeleton3D/Headwear/Style").mesh == hair, "it keeps its hair or hat when it rises")
 		check(zombie.model.get_node("Model/Skeleton3D/Body").material_override == clothes, "it keeps its clothes when it rises")
 		check(zombie.state == Zombie.State.RISING and not zombie.met, "but the minimap waits until it is up")
@@ -8650,7 +8678,7 @@ func _new_online_game(server: GameServer) -> Node3D:
 func _serve_zombie(server: GameServer, at: Vector3, kind := Zombie.Kind.MALE) -> Zombie:
 	var zombie: Zombie = Horde.ZOMBIE.instantiate()
 	zombie.set_meta("wanted", true)
-	zombie.outfit = 417
+	zombie.outfit = 417 + 4 * ZombieModel.OUTFITS
 	zombie.kind = kind
 	server.combat.horde.add(zombie, at)
 	return zombie

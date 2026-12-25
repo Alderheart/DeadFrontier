@@ -18,6 +18,13 @@ const STYLES := {
 const CHOICES := 5
 const CLOTHES := CHOICES * CHOICES * CHOICES
 const OUTFITS := CLOTHES * CHOICES
+## The fifth digit selects a hair colour. Hats keep their own fabric colours.
+const HAIR := {
+	"Black": Color("382e27"), "Brown": Color("785438"), "Auburn": Color("a35131"),
+	"Sandy": Color("c6a476"), "Grey": Color("c2bdb0"),
+}
+const LOOKS := OUTFITS * CHOICES
+const HATS := ["cap", "beanie"]
 const BODIES := {
 	Zombie.Kind.MALE: preload("res://zombies/zombie.glb"),
 	Zombie.Kind.FEMALE: preload("res://zombies/zombie_female.glb"),
@@ -81,6 +88,7 @@ var thickness := {}
 var joints := {}
 ## Reuse one material per combination and one texture per body in a crowd.
 static var _materials := {}
+static var _hair_materials := {}
 var _player: AnimationPlayer
 var _skeleton: Skeleton3D
 var _head := -1
@@ -137,7 +145,7 @@ func _put_on(kind: Zombie.Kind, outfit: int) -> void:
 	mesh.material_override = _materials[key]
 
 	@warning_ignore("integer_division")
-	var style: String = STYLES[kind][outfit / CLOTHES]
+	var style: String = STYLES[kind][outfit / CLOTHES % CHOICES]
 	var attachment := BoneAttachment3D.new()
 	attachment.name = "Headwear"
 	attachment.bone_name = "head"
@@ -145,6 +153,14 @@ func _put_on(kind: Zombie.Kind, outfit: int) -> void:
 	var piece := MeshInstance3D.new()
 	piece.name = "Style"
 	piece.mesh = HEADWEAR.get_item_mesh(HEADWEAR.find_item_by_name(style))
+	if style not in HATS:
+		@warning_ignore("integer_division")
+		var colour := outfit / OUTFITS
+		if not _hair_materials.has(colour):
+			var tint := piece.mesh.surface_get_material(0).duplicate() as StandardMaterial3D
+			tint.albedo_color = HAIR.values()[colour]
+			_hair_materials[colour] = tint
+		piece.material_override = _hair_materials[colour]
 	attachment.add_child(piece)
 
 

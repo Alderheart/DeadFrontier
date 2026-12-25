@@ -42,25 +42,31 @@ func _draw_all() -> void:
 
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUTPUT))
 	for kind: Zombie.Kind in Zombie.TYPES:
-		var model := ZombieModel.new()
-		# They face -Z. This turns the face to the camera and a little to the side.
-		model.rotation.y = PI - 0.5
-		stage.add_child(model)
-		model.become(kind, 0)
-		model.walk(1.0)
-		var clips: AnimationPlayer = model.get_node("Model/AnimationPlayer")
-		clips.play(clips.assigned_animation, 0.0)
-		clips.speed_scale = 0.0
-		var strip := Image.create_empty(FRAME.x * FRAMES, FRAME.y, false, Image.FORMAT_RGBA8)
-		for i in FRAMES:
-			clips.seek(clips.current_animation_length * i / FRAMES, true)
-			for wait in 3:
-				await process_frame
-			var picture := stage.get_texture().get_image()
-			picture.convert(Image.FORMAT_RGBA8)
-			strip.blit_rect(picture, Rect2i(Vector2i.ZERO, FRAME), Vector2i(FRAME.x * i, 0))
-		var id: String = Zombie.TYPES[kind].id
-		var error := strip.save_png(ProjectSettings.globalize_path(OUTPUT + id + ".png"))
-		print("%s: %s" % [id, error_string(error)])
-		model.free()
+		for look in ZombieModel.CHOICES:
+			var model := ZombieModel.new()
+			# They face -Z. This turns the face to the camera and a little to the side.
+			model.rotation.y = PI - 0.5
+			stage.add_child(model)
+			# Cycle through all four wardrobe slots and the hair palette.
+			var outfit := look * (1 + ZombieModel.CHOICES + ZombieModel.CHOICES ** 2 + ZombieModel.CLOTHES)
+			var colour := (look + int(kind)) % ZombieModel.CHOICES
+			model.become(kind, 0, outfit + ZombieModel.OUTFITS * colour)
+			model.walk(1.0)
+			var clips: AnimationPlayer = model.get_node("Model/AnimationPlayer")
+			clips.play(clips.assigned_animation, 0.0)
+			clips.speed_scale = 0.0
+			var strip := Image.create_empty(FRAME.x * FRAMES, FRAME.y, false, Image.FORMAT_RGBA8)
+			for i in FRAMES:
+				clips.seek(clips.current_animation_length * i / FRAMES, true)
+				for wait in 3:
+					await process_frame
+				var picture := stage.get_texture().get_image()
+				picture.convert(Image.FORMAT_RGBA8)
+				strip.blit_rect(picture, Rect2i(Vector2i.ZERO, FRAME), Vector2i(FRAME.x * i, 0))
+			var id: String = Zombie.TYPES[kind].id
+			if look > 0:
+				id += "_%d" % look
+			var error := strip.save_png(ProjectSettings.globalize_path(OUTPUT + id + ".png"))
+			print("%s: %s" % [id, error_string(error)])
+			model.free()
 	quit()

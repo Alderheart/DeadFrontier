@@ -108,9 +108,10 @@ func face(p: Vector3, n: Vector3, noise: float) -> Color:
 	return _flesh(p, n, noise, light)
 
 
-func hair(p: Vector3, n: Vector3, _noise: float, base: Color) -> Color:
+## Neutral strands take their colour from the shared material at spawn.
+func hair(p: Vector3, n: Vector3, noise: float) -> Color:
 	var strands := sin(p.x * 190.0 + p.y * 17.0 + p.z * 107.0)
-	return _tone(base, p, n, 0.64 + strands * 0.14)
+	return _tone(Color.WHITE, p, n, 0.76 + strands * 0.13 + (noise - 0.5) * 0.08)
 
 
 func _plaid(p: Vector3) -> Color:

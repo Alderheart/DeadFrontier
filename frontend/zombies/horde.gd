@@ -188,7 +188,7 @@ func _lay_corpse(spot: Dictionary) -> void:
 		return
 	var fate: RandomNumberGenerator = spot.luck
 	corpse.kind = Zombie.random_kind(fate)
-	corpse.outfit = posmod(hash(fate.state), ZombieModel.OUTFITS)
+	corpse.outfit = posmod(hash(fate.state), ZombieModel.LOOKS)
 	# Never right where the run starts, before the player has looked around.
 	corpse.rises = fate.randf() < Corpse.RISE_CHANCE and distance_to_nearest(corpse.position) > MIN_INDOOR_DISTANCE
 	if only_bodies:
@@ -265,7 +265,7 @@ func spawn(at: Vector3, from: RandomNumberGenerator, corpse: Corpse = null) -> Z
 	zombie.walk = from.randi() % ZombieModel.WALKS.size()
 	zombie.run_luck = from.randf()
 	# Read the generator state without advancing the gameplay sequence.
-	zombie.outfit = posmod(hash(from.state), ZombieModel.OUTFITS)
+	zombie.outfit = posmod(hash(from.state), ZombieModel.LOOKS)
 	if corpse:
 		zombie.kind = corpse.kind
 		zombie.outfit = corpse.outfit
