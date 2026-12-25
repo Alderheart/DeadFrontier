@@ -7734,6 +7734,8 @@ func test_zombie_outfits() -> void:
 				sample.become(kind, 0, shade * ZombieModel.OUTFITS + style * ZombieModel.CLOTHES)
 				var hair: MeshInstance3D = sample.get_node("Model/Skeleton3D/Hair/Style")
 				var tint := hair.material_override as StandardMaterial3D
+				check(tint.albedo_color == ZombieModel.HAIR.values()[shade],
+					"kind %d style %d uses the selected hair colour %d" % [kind, style, shade])
 				styles[hair.mesh] = true
 				colours[tint.albedo_color] = true
 				sample.free()

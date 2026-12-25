@@ -6,13 +6,13 @@ extends Node3D
 const WARDROBE := preload("res://zombies/wardrobe.gdshader")
 const HAIRSTYLES: MeshLibrary = preload("res://zombies/hairstyles.res")
 const STYLES := {
-	Zombie.Kind.MALE: ["part", "crop", "wisps", "short", "ponytail"],
-	Zombie.Kind.FEMALE: ["loose", "bob", "ponytail", "bun", "crop"],
-	Zombie.Kind.FAT_MALE: ["wisps", "short", "crop", "part", "loose"],
-	Zombie.Kind.FAT_FEMALE: ["bun", "loose", "part", "crop", "bob"],
-	Zombie.Kind.MUSCULAR_MALE: ["short", "wisps", "part", "crop", "ponytail"],
-	Zombie.Kind.MUSCULAR_FEMALE: ["ponytail", "crop", "loose", "bob", "bun"],
-	Zombie.Kind.CRAWLER: ["crop", "part", "short", "loose", "wisps"],
+	Zombie.Kind.MALE: ["part", "swept", "wisps", "short", "ponytail"],
+	Zombie.Kind.FEMALE: ["loose", "bob", "ponytail", "bun", "swept"],
+	Zombie.Kind.FAT_MALE: ["wisps", "short", "swept", "part", "loose"],
+	Zombie.Kind.FAT_FEMALE: ["bun", "loose", "part", "swept", "bob"],
+	Zombie.Kind.MUSCULAR_MALE: ["short", "wisps", "part", "swept", "ponytail"],
+	Zombie.Kind.MUSCULAR_FEMALE: ["ponytail", "swept", "loose", "bob", "bun"],
+	Zombie.Kind.CRAWLER: ["swept", "part", "short", "loose", "wisps"],
 }
 ## From low to high, four base-five digits select top, bottoms, shoes and hair.
 const CHOICES := 5

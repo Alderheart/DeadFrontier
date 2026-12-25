@@ -677,7 +677,7 @@ func _hairstyles() -> void:
 		"short": _short.bind(paint.hair),
 		"ponytail": _ponytail.bind(paint.hair),
 		"bob": _bob.bind(paint.hair),
-		"crop": _crop.bind(paint.hair),
+		"swept": _swept.bind(paint.hair),
 	}
 	var starts: Array[int] = []
 	for style: Callable in styles.values():
@@ -703,17 +703,27 @@ func _hairstyles() -> void:
 		push_error(error_string(error))
 
 
-func _crop(s: Sculptor, hair: Callable) -> void:
+## Swept back from a receding hairline, with a few damp locks at the nape.
+func _swept(s: Sculptor, hair: Callable) -> void:
 	var head := _on("head")
+	var roots := Sculptor.octagon(1.67, 0.108, 0.096, 0.122)
+	roots[0] = Vector3(0.04, 1.743, -0.097)
+	roots[7] = Vector3(-0.035, 1.738, -0.099)
+	roots[1] = Vector3(0.105, 1.701, -0.027)
+	roots[6] = Vector3(-0.107, 1.694, -0.030)
+	roots[3].y = 1.574
+	roots[4].y = 1.558
 	s.loft([
-		[Sculptor.octagon(1.602, 0.108, -0.015, 0.119), head],
-		[_tilted(Sculptor.octagon(1.686, 0.117, 0.109, 0.131), 0.23), head],
-		[Sculptor.octagon(1.772, 0.115, 0.119, 0.106, 0.012), head],
-		[Sculptor.octagon(1.816, 0.068, 0.075, 0.064, 0.023), head]], hair)
+		[roots, head],
+		[_tilted(Sculptor.octagon(1.745, 0.101, 0.098, 0.137), 0.32), head],
+		[_tilted(Sculptor.octagon(1.793, 0.076, 0.071, 0.113), 0.13), head],
+		[_shifted(Sculptor.octagon(1.814, 0.042, 0.037, 0.052), 0.018), head]], hair)
 	for lock: Array in [
-			[Vector3(0.015, 1.777, -0.086), 0.065, Vector3(0.091, 1.644, -0.116)],
-			[Vector3(-0.052, 1.762, -0.080), 0.043, Vector3(-0.094, 1.646, -0.088)],
-			[Vector3(0.086, 1.766, -0.034), 0.041, Vector3(0.119, 1.57, -0.047)]]:
+			[Vector3(0.006, 1.757, -0.085), 0.033, Vector3(-0.018, 1.715, -0.110)],
+			[Vector3(-0.089, 1.715, 0.018), 0.026, Vector3(-0.109, 1.603, 0.061)],
+			[Vector3(0.088, 1.702, 0.022), 0.028, Vector3(0.112, 1.619, 0.072)],
+			[Vector3(0.058, 1.660, 0.105), 0.038, Vector3(0.078, 1.513, 0.125)],
+			[Vector3(-0.053, 1.661, 0.107), 0.043, Vector3(-0.075, 1.487, 0.131)]]:
 		_lock(s, lock, hair)
 
 
