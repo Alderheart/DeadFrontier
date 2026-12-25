@@ -38,7 +38,7 @@ const DesignMap = (() => {
   // What each detail is called. One not named here shows under its own name.
   const WORDS = {
     type: 'Type', material: 'Walls', color: 'Color', floors: 'Floors', garage: 'Garage', walkway: 'Walkway', steps: 'Steps',
-    columns: 'Columns', steeple: 'Steeple', windows: 'Windows', door: 'Door', paths: 'Paths', sidewalks: 'Sidewalks', outline: 'Outline',
+    columns: 'Columns', steeple: 'Steeple', windows: 'Windows', door: 'Door', paths: 'Paths', sidewalks: 'Sidewalks', outline: 'Outline', part_of: 'Part of a building of the map',
   };
 
   // Key -> { layers, paths, failedAt }. Kept while the page is open.

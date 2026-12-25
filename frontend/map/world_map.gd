@@ -622,23 +622,35 @@ func _add_building(outline: PackedVector2Array) -> int:
 
 
 ## Adds the buildings that the map lacks and someone outlined by hand. Once the map has one
-## too, the map's stays and the rest of what was picked goes to it. `names` holds this
-## tile's own buildings and `edges` its neighbors', so which tile was read first is no matter.
+## too, the map's stays and the rest of what was picked goes to it. Only the parts of a
+## building that was split by hand replace the map's. `names` holds this tile's own buildings
+## and `edges` its neighbors', so which tile was read first is no matter.
 func _add_missing_buildings(shapes: Dictionary, names: Dictionary, edges: Array[PackedVector2Array], tile_rect: Rect2) -> void:
+	var drawn := []
 	for row: Variant in shapes.get("buildings", []):
-		var points: Variant = BuildingDetails.read(row).get("outline")
-		if points == null or not BuildingDetails._is_spot(row.get("c")):
+		var shape := BuildingDetails.read(row)
+		if not shape.has("outline") or not BuildingDetails._is_spot(row.get("c")):
 			continue
-		var outline := _tidy(PackedVector2Array(points.map(_lon_lat)))
+		var outline := _tidy(PackedVector2Array(shape.outline.map(_lon_lat)))
 		if outline.size() < 3 or not tile_rect.has_point(_middle(outline)):
 			continue
+		drawn.append([outline, row.c])
+		if shape.has("part_of"):
+			var spot := _lon_lat(shape.part_of)
+			for id in buildings_near(Rect2(spot, Vector2.ZERO)):
+				if names.has(id) and Geometry2D.is_point_in_polygon(spot, buildings[id]):
+					names.erase(id)
+					_drop_building(id)
+	var mapped := names.duplicate() # as parts of one building touch each other
+	for building: Array in drawn:
+		var outline: PackedVector2Array = building[0]
 		var others := _overlapping(outline)
-		if others.any(func(id: int) -> bool: return names.has(id)) or edges.any(func(edge: PackedVector2Array) -> bool:
+		if others.any(func(id: int) -> bool: return mapped.has(id)) or edges.any(func(edge: PackedVector2Array) -> bool:
 			return not Geometry2D.intersect_polygons(outline, edge).is_empty()):
 			continue # already there
 		for id in others.filter(func(other: int) -> bool: return _traced.has(other)):
 			_drop_building(id)
-		names[_add_building(outline)] = [row.c]
+		names[_add_building(outline)] = [building[1]]
 
 
 ## The buildings that an outline runs into.
@@ -2198,7 +2210,7 @@ func windows_on(id: int, level: int) -> Array:
 		var style: String = shape_of(id).get("windows", "")
 		if style == "none":
 			pass
-		elif plan and not plan.windows.is_empty() and style != "stained":
+		elif plan and not plan.windows.is_empty() and not style in ["stained", "front"]:
 			floors = plan.windows.map(func(windows: Array) -> Array: return Windows.facing_out(windows, buildings[id]))
 		elif (is_house(id) or not style.is_empty()) and not fixed_plans.has(id):
 			for i in floors_seen(id):

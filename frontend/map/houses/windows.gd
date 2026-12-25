@@ -30,6 +30,8 @@ const ROOMS := {
 }
 ## For the few houses that are one open space inside.
 const NO_ROOMS := ["sash", 4.0, 4]
+## For other buildings whose windows were picked, where a hall can be as long as the street.
+const PICKED := ["sash", 4.0, 40]
 ## For buildings with stained glass, in every room.
 const STAINED := ["pointed", 3.8, 8]
 ## Wall kept free at a corner, beside a doorway, and beside an inner wall.
@@ -72,6 +74,7 @@ static func place(world: WorldMap, id: int, level: int, walls: Array[Dictionary]
 	for room: Dictionary in plan.levels[level].rooms if plan else []:
 		for part: PackedVector2Array in room.parts:
 			parts.append([WorldMap._bounds_of(part), part, room.type])
+	var fronts := world.walls_of(id).filter(func(wall: Dictionary) -> bool: return wall.get("front", false)) if style == "front" else []
 	for wall in walls:
 		var a: Vector2 = wall.a
 		var length := a.distance_to(wall.b)
@@ -81,8 +84,12 @@ static func place(world: WorldMap, id: int, level: int, walls: Array[Dictionary]
 		var out := along.orthogonal()
 		if Geometry2D.is_point_in_polygon((a + wall.b) / 2.0 + out * 0.05, world.buildings[id]):
 			out = -out
+		# Also above the front door, where walls do not know that they are in front.
+		var stained := style == "stained" or fronts.any(func(front: Dictionary) -> bool:
+			var way: Vector2 = front.a.direction_to(front.b)
+			return absf(way.cross(along)) < 0.05 and absf(way.cross((a + wall.b) / 2.0 - front.a)) < 0.3)
 		for stretch: Dictionary in _stretches(parts, wall, length, along, out):
-			var rule: Array = STAINED if style == "stained" else NO_ROOMS if plan == null else ROOMS.get(stretch.type, NO_ROOMS if not style.is_empty() and not world.is_house(id) else [])
+			var rule: Array = STAINED if stained else NO_ROOMS if plan == null else ROOMS.get(stretch.type, PICKED if not style.is_empty() and not world.is_house(id) else [])
 			# Where no room is known, an inner wall may end.
 			if rule.is_empty() or plan and stretch.type.is_empty():
 				continue
@@ -98,7 +105,7 @@ static func place(world: WorldMap, id: int, level: int, walls: Array[Dictionary]
 			if room < width:
 				continue
 			var count := clampi(roundi(room / rule[1]), 1, mini(rule[2], floori(room / (width + ROOM_GAP * 2.0)) + 1))
-			if style == "stained" and wall.get("front", false):
+			if stained and wall.get("front", false):
 				count = 1 # one on each side of the front door
 			if count * (width + ROOM_GAP) > room + ROOM_GAP:
 				count -= 1
@@ -143,7 +150,8 @@ static func _stretches(parts: Array, wall: Dictionary, length: float, along: Vec
 				if part[0].has_point(spot) and Geometry2D.is_point_in_polygon(spot, part[1]):
 					here = part
 					break
-		if stretches.is_empty() or not is_same(here, last):
+		# Two empty ones are not the same array, but still the same stretch of no room.
+		if stretches.is_empty() or not (is_same(here, last) or here.is_empty() and last.is_empty()):
 			stretches.append({ "type": here[2] if not here.is_empty() else "", "from": from + ROOM_GAP, "to": to - ROOM_GAP })
 			last = here
 		else:

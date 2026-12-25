@@ -21,7 +21,8 @@ const PLACES = require('./buildings.json');
 // Field -> what it can be, and whether walls depend on it, or the ground around them. In
 // the game's order. A `spot` is a point near the building, [lon, lat]. `lines` are paths or
 // sidewalks, each a list of such points, and a `ring` goes around a building that the map
-// lacks. Only buildings.json can give those.
+// lacks, or around one part of a building that is really several. Each part has the `place`
+// of the map's building, which it replaces. Only buildings.json can give those.
 const FIELDS = {
   material: { values: ['siding', 'brick', 'stucco', 'blocks'], shapes: false },
   type: { values: ['house', 'apartments', 'shop', 'office', 'school', 'church', 'warehouse', 'hospital', 'clinic', 'garage', 'shed'], shapes: true },
@@ -34,10 +35,11 @@ const FIELDS = {
   steps: { values: ['none', 'brick', 'concrete'], shapes: true },
   columns: { values: ['none', 'two', 'four', 'six'], shapes: true },
   steeple: { values: ['none', 'green', 'gray', 'white'], shapes: true },
-  windows: { values: ['none', 'plain', 'stained'], shapes: true },
+  windows: { values: ['none', 'plain', 'stained', 'front'], shapes: true },
   paths: { lines: true, shapes: true },
   sidewalks: { lines: true, shapes: true },
   outline: { ring: true, shapes: true },
+  part_of: { place: true, shapes: true },
 };
 const SHAPES = Object.keys(FIELDS).filter((field) => FIELDS[field].shapes);
 // A building is named by a point inside it. Phones round it a little differently, so

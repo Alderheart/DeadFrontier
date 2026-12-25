@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-25: A building can be split into its real parts
+
+The brick church on Love Street is one outline in the map, but in truth two churches with classrooms between them. With one choice of windows for all of it, the classrooms had stained glass, which Mark noticed. Windows for each wall would have fixed only that. The parts also differ in floors and roof, so each is now a building of its own. The price is that they do not connect inside.
+
+Churches also get gables on ends that face north. The rule against those is from when the camera looked down from the south.
+
 ## 2026-12-24: The admin site's map is drawn from the game's own tiles
 
 Mark wanted a map on the admin site with the areas designed by hand in red. A map library such as MapLibre would draw a finer one, but it is a large package in a backend that has none. The page reads the vector tiles the backend already keeps instead, so the outlines are the ones the game builds from.

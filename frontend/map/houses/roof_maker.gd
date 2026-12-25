@@ -35,7 +35,8 @@ const HIGHEST := 15.4
 const WING_RISE := 2.0
 const LEAN_RISE := 1.1
 ## A side that faces north by more than this never gets a gable. It would hide the
-## players behind it, and the camera cannot see it anyway.
+## players behind it, and the camera cannot see it anyway. That is from before the game
+## was seen in first person, so churches, which are known by their gables, go without.
 const NORTH := 0.35
 ## Smaller leftovers of an outline than this get no block of their own. Real meters.
 const MIN_BLOCK_AREA := 3.0
@@ -437,7 +438,8 @@ func _end_of(block: Dictionary, end: int, hipped: bool, outline: PackedVector2Ar
 		buried += int(Geometry2D.is_point_in_polygon(spot, outline))
 	if buried == 5:
 		return End.OPEN
-	return End.HIP if hipped or _to_world.basis_xform(out).y < -NORTH else End.GABLE
+	var north := _to_world.basis_xform(out).y < -NORTH and _world.kind_of(_id) != "church"
+	return End.HIP if hipped or north else End.GABLE
 
 
 ## Gives a plain house's roof one turn: a lower gable from its ridge to one side, the
