@@ -105,6 +105,21 @@ func _init(outline: PackedVector2Array, outer_walls: Array[Dictionary], floors: 
 		_outline = garage.rest
 
 
+## A building that is one open room of a kind, such as a garage that stands apart, as a plan
+## for Furniture to go by.
+static func open_room(outline: PackedVector2Array, type: String) -> HousePlan:
+	var none: Array[Dictionary] = []
+	var plan := HousePlan.new(outline, none, 1, 0)
+	var longest := 0.0
+	for i in outline.size():
+		var edge := outline[i] - outline[i - 1]
+		if edge.length() > longest:
+			longest = edge.length()
+			plan.turn = fposmod(edge.angle(), PI / 2.0)
+	plan.levels.append({ "rooms": [{ "type": type, "parts": [outline] as Array[PackedVector2Array], "area": plan._footprint }], "walls": none })
+	return plan
+
+
 ## Does the next bit of planning, a millisecond or so. True when all done.
 func work() -> bool:
 	if _failed or levels.size() == _floors:
@@ -169,6 +184,40 @@ func work() -> bool:
 ## True when the outline is too small or too odd to divide.
 func failed() -> bool:
 	return _failed
+
+
+## What will stand above the ground floor, told before a single room is drawn: { "levels":
+## how many floors the plan will have, or 0 if it will fail, "above": what `upper_outline`
+## will be, empty for one floor }. Drawing the rooms takes about forty times as long, and
+## the far view asks this for every building in sight (see WorldMap.tops_from_afar()).
+##
+## Both follow from the plan's first step, which finds the block and the wings. Only
+## flats can still turn out otherwise, where FlatPlan gives up on an odd outline.
+func foresee() -> Dictionary:
+	if _views.is_empty() and not _failed:
+		work()
+	var seen := { "levels": 0, "above": PackedVector2Array() }
+	if _failed:
+		return seen
+	seen.levels = _floors
+	if _floors > 1 and _kind == "house" and not _stairs_could_fit():
+		seen.levels = 1
+	if seen.levels > 1:
+		# As _add_level() makes it. The wings are the same whichever view is drawn.
+		var view: Dictionary = _views[0]
+		seen.above = _outline_above(_outline, view.merged({ "wings": [] }, true) if _as_flats else view)
+	return seen
+
+
+## False when _sketch_ground() has nowhere to put stairs in the block: not the tight
+## ones, and not with the block turned sideways.
+func _stairs_could_fit() -> bool:
+	var size: Vector2 = _views[0].block.size
+	for way in 2:
+		if size[1 - way] >= HouseRules.TIGHT_STAIR_LENGTH + HouseRules.TIGHT_LANDING * 2.0 \
+				and size[way] - HouseRules.HALL_WIDTH - HouseRules.STAIR_WIDTH >= HouseRules.ROOMS.bedroom.side:
+			return true
+	return false
 
 
 func room_at(spot: Vector2, level: int) -> Dictionary:

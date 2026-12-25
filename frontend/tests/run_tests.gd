@@ -14,7 +14,8 @@ func _run() -> void:
 	# Not whatever was last picked on this computer.
 	TouchControls.style = TouchControls.DEFAULT_STYLE
 	FirstPerson.look_speed = 1.0
-	FirstPerson.fog_distance = FirstPerson.FOG_USUAL
+	# Most tests see as far as the chunks around the player, and no far view is made.
+	FirstPerson.fog_distance = FirstPerson.FOG_SURE
 	check(FirstPerson.wanted, "a player sees the game in first person")
 	# Most of these were written for the view from above, and test what both share.
 	FirstPerson.wanted = false
@@ -23,9 +24,9 @@ func _run() -> void:
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_reload", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
-			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_fence_shapes", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_church_parts", "test_building_page",
+			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_far_view", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_fence_shapes", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_church_parts", "test_building_page",
 			"test_full_map", "test_full_map_far_away", "test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
-			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_church_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs", "test_power_lines"]:
+			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_storage_furniture", "test_church_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs", "test_power_lines"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -3160,8 +3161,8 @@ func test_furniture() -> void:
 					return not piece.lintel and [back - side, back + side].all(func(end: Vector2) -> bool: return Geometry2D.get_closest_point_to_segment(end, piece.a, piece.b).distance_to(end) < 0.02)))
 				badly_hung += int(not hangs or out.y < 0.49)
 			for room: Dictionary in plan.levels[level].rooms:
-				if not FurnitureRules.furnishes(room.type):
-					continue
+				if not FurnitureRules.furnishes(room.type) or room.type in ["garage", "storage", "stock", "laundry"]:
+					continue # those have nothing that must be there
 				wanted[room.type] = wanted.get(room.type, 0) + 1
 				var inside: Array = furniture.levels[level].pieces.filter(func(p: Dictionary) -> bool: return room.parts.any(func(part: PackedVector2Array) -> bool: return Geometry2D.is_point_in_polygon(p.at, part)))
 				var kinds := inside.map(func(p: Dictionary) -> String: return p.kind)
@@ -3176,7 +3177,7 @@ func test_furniture() -> void:
 					"kitchen": whole = all.contains("Fridge") and all.contains("Stove") and all.contains("WorktopSink")
 					"assembly": whole = all.contains("PewSeat") and all.contains("Lectern")
 					"foyer": whole = all.contains("Bench") or all.contains("ShoeRack") # the doors may leave no room for both
-				for kind in ["Bookshelf", "Island", "Bench", "ShoeRack", "CoffeeTable", "TableRound", "Stool", "FloorLamp", "LampTable", "VaseFloor", "VaseTable"]:
+				for kind in ["Bookshelf", "Island", "Bench", "ShoeRack", "CoffeeTable", "TableRound", "Stool", "FloorLamp", "LampTable", "VaseFloor", "VaseTable", "Dishwasher", "Pantry", "CounterDrawer1", "WallCabinetCorner"]:
 					if all.contains(kind):
 						extras[kind + " in " + room.type] = extras.get(kind + " in " + room.type, 0) + 1
 				furnished[room.type] = furnished.get(room.type, 0) + int(whole)
@@ -3189,6 +3190,9 @@ func test_furniture() -> void:
 	check(in_doorways == 0, "and of doorways (%d in one)" % in_doorways)
 	check(["Bookshelf in office", "Bookshelf in bedroom", "Bookshelf in living", "Island in kitchen"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "bookshelves and islands turn up where they may (%s)" % extras)
 	check(["Bench in foyer", "ShoeRack in foyer", "CoffeeTable in living", "TableRound in dining", "Stool in bedroom", "FloorLamp in living", "LampTable in living", "VaseFloor in living", "VaseTable in dining"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "so do benches, shoe racks, coffee tables, round tables, stools, lamps and vases")
+	print("     of %d kitchens, %d have a dishwasher, %d a pantry cupboard, %d drawers and %d a corner cabinet" % [wanted.kitchen, extras.get("Dishwasher in kitchen", 0), extras.get("Pantry in kitchen", 0),
+			extras.get("CounterDrawer1 in kitchen", 0), extras.get("WallCabinetCorner in kitchen", 0)])
+	check(extras.get("Dishwasher in kitchen", 0) > wanted.kitchen * 0.2 and extras.get("Pantry in kitchen", 0) > wanted.kitchen * 0.05 and extras.get("CounterDrawer1 in kitchen", 0) > wanted.kitchen * 0.5, "and dishwashers, pantries and drawers in kitchens")
 	# Few kitchens are wide enough for one. The rest get a square table.
 	check(extras.get("TableRound in kitchen", 0) > 0, "a round table fits in some kitchens")
 	check(vases.size() == FurnitureRules.VASES.size(), "vases come in every color (%d)" % vases.size())
@@ -3211,6 +3215,50 @@ func test_furniture() -> void:
 			moved += int(str(world.furniture_of(id).levels) != str(again.furniture_of(id).levels))
 			same = same and str(world.plan_of(id).levels) == str(again.plan_of(id).levels)
 	check(moved > houses * 0.9 and same, "and other furniture in the same rooms with another (%d of %d)" % [moved, houses])
+
+
+## Garages, in houses and apart, and other rooms to keep things in.
+func test_storage_furniture() -> void:
+	var world := await fixture_world()
+	var garages := { true: 0, false: 0 }
+	var racks := { true: 0, false: 0 }
+	var in_cars := 0
+	var in_doorways := 0
+	var outside := 0
+	for id: int in world.garages:
+		var garage: Dictionary = world.garages[id]
+		if garages[garage.attached] >= 80:
+			continue
+		var furniture := world.furniture_of(id)
+		if furniture == null:
+			continue
+		garages[garage.attached] += 1
+		var here: Array = furniture.levels[0].pieces.filter(func(piece: Dictionary) -> bool: return piece.kind.begins_with("Rack") and Geometry2D.is_point_in_polygon(piece.at, garage.shape))
+		racks[garage.attached] += int(not here.is_empty())
+		for solid: Dictionary in furniture.levels[0].solids:
+			var outline := Furniture.outline(solid)
+			if not Geometry2D.is_point_in_polygon(solid.at, garage.shape):
+				continue
+			outside += int(not Geometry2D.clip_polygons(outline, garage.shape).is_empty())
+			in_cars += int(garage.cars.any(func(car: Dictionary) -> bool: return not Geometry2D.intersect_polygons(car.outline, outline).is_empty()))
+			in_doorways += int(furniture.blocks(garage.door_at, 0, garage.door_width / 2.0) and _solid_near(solid, garage.door_at))
+	print("     racks in %d of %d garages in houses and %d of %d apart" % [racks[true], garages[true], racks[false], garages[false]])
+	check(garages.values().min() > 50 and racks[true] > garages[true] * 0.4 and racks[false] > garages[false] * 0.4, "garages have metal racks, in houses and apart")
+	check(in_cars == 0 and in_doorways == 0 and outside == 0, "clear of the cars, the door and the walls (%d, %d, %d)" % [in_cars, in_doorways, outside])
+
+	# Whatever opens is a mesh of its own, and stands where the thing it belongs to does.
+	var lone := []
+	for piece: String in FurnitureRules.OPENS:
+		Furniture.load_parts()
+		if not Furniture._parts.has(piece):
+			lone.append(piece)
+			continue
+		var closed: PackedVector3Array = Furniture._parts[piece][0]
+		var open: PackedVector3Array = FurnitureRules.opened(piece) * closed
+		var reach := func(points: PackedVector3Array) -> float: return Array(points).map(func(p: Vector3) -> float: return -p.z).max()
+		if reach.call(open) < reach.call(closed) + 0.15:
+			lone.append(piece)
+	check(lone.is_empty(), "drawers and doors open towards whoever stands there, all but %s" % [lone])
 
 
 func test_church_furniture() -> void:
@@ -6525,39 +6573,220 @@ func test_fog_distance() -> void:
 	var town: Town = game.town
 	var environment: Environment = game.first_person.environment
 	var camera := root.get_camera_3d()
-	check(is_equal_approx(environment.fog_depth_end, FirstPerson.FOG_USUAL) and town.load_ring == 1, "the fog starts out where it always was")
-	var few := town.chunks.size()
+	await frames(20)
+	check(is_equal_approx(environment.fog_depth_end, FirstPerson.FOG_SURE) and town.far.cells.is_empty(), "with the fog no farther than the chunks around the player, nothing is made for afar")
+	check(FirstPerson.FOG_SURE < WorldMap.CHUNK_SIZE and FirstPerson.FOG_USUAL > FirstPerson.FOG_SURE and FirstPerson.FOG_USUAL <= FirstPerson.FOG_FARTHEST, "a new player sees far past them")
 	game.settings.open_menu()
 	game.settings.open()
 	game.settings.fog_distance.value = game.settings.fog_distance.max_value
-	check(FirstPerson._saved("fog_distance", 0.0, FirstPerson.FOG_NEAREST, FirstPerson.FOG_FARTHEST) == FirstPerson.FOG_FARTHEST, "the slider's setting is saved on the device")
+	check(FirstPerson._saved("view_distance", 0.0, FirstPerson.FOG_NEAREST, FirstPerson.FOG_FARTHEST) == FirstPerson.FOG_FARTHEST, "the slider's setting is saved on the device")
 	var shown_too_far := false
-	for i in 1500:
+	for i in 4000:
 		await process_frame
-		shown_too_far = shown_too_far or environment.fog_depth_end > maxf(town.built_to(), FirstPerson.FOG_USUAL)
+		shown_too_far = shown_too_far or environment.fog_depth_end > maxf(town.far.built_to(), FirstPerson.FOG_SURE)
 		if environment.fog_depth_end == FirstPerson.FOG_FARTHEST:
 			break
 	check(paused and environment.fog_depth_end == FirstPerson.FOG_FARTHEST, "the fog moves away behind the open settings")
-	check(town.built_to() >= FirstPerson.FOG_FARTHEST and town.chunks.size() > few and not shown_too_far, "once the streets up to it are built (%d chunks, from %d)" % [town.chunks.size(), few])
+	check(town.far.built_to() >= FirstPerson.FOG_FARTHEST and not shown_too_far, "never past what is made to be seen from afar (%d cells)" % town.far.cells.size())
+	check(town.chunks.size() < 26, "which takes no more chunks than walking about does (%d)" % town.chunks.size())
 	check(camera.far > FirstPerson.FOG_FARTHEST, "and the camera sees that far")
-	var distant: Array[Vector2i] = game.horde._distant.duplicate()
-	check(not distant.is_empty(), "zombies do not fill the streets far away")
-	game.horde._waiting.clear()
-	game.player.global_position = Vector3(distant[0].x + 0.5, 0, distant[0].y + 0.5) * WorldMap.CHUNK_SIZE
-	game.horde._process(0.0)
-	check(game.horde._waiting.size() == 1 and game.horde._distant.size() == distant.size() - 1, "until the player comes nearer")
-	game.player.global_position = Vector3.ZERO
+	check(game.horde.populated.keys().all(func(chunk: Vector2i) -> bool: return town.chunks.has(chunk)), "nobody is put where only the far view is")
 	game.settings.fog_distance.value = game.settings.fog_distance.min_value
-	for i in 240:
+	for i in 900:
 		await process_frame
+		if environment.fog_depth_end == FirstPerson.FOG_NEAREST:
+			break
 	check(environment.fog_depth_end == FirstPerson.FOG_NEAREST and camera.far < FirstPerson.FOG_NEAREST + 2.0, "it comes close too, and nothing past it is drawn")
 	game.settings.close()
 	await frames(40)
-	check(town.chunks.size() < 26 and town.load_ring == 1, "and the map keeps fewer chunks again (%d)" % town.chunks.size())
+	check(town.far.cells.is_empty(), "nor kept")
 	FirstPerson.set_fog_distance(FirstPerson.FOG_USUAL)
+	await frames(10)
 	await see_first_person(game, false)
-	check(camera.far > 1000.0, "from above it draws as far as before")
+	check(camera.far > 1000.0 and town.far.reach == 0.0, "from above it draws as far as before, without the far view")
+	FirstPerson.set_fog_distance(FirstPerson.FOG_SURE)
 	game.free()
+
+
+## The far view's own tests use the fog that a new player has.
+func _see_far(game: Node3D, meters: float) -> void:
+	FirstPerson.set_fog_distance(meters)
+	for i in 4000:
+		await process_frame
+		if game.town.far.built_to() >= meters:
+			break
+
+
+func _rects_alike(one: Rect2, other: Rect2, within: float) -> bool:
+	return one.position.distance_to(other.position) < within and one.end.distance_to(other.end) < within
+
+
+## True when the far view's shaders are told of just the chunks that are built.
+func _far_mask_is_right(town: Town) -> bool:
+	var from: Vector2i = town.far.solid_material.get_shader_parameter("built_from")
+	var rows: PackedInt32Array = town.far.solid_material.get_shader_parameter("built_rows")
+	if town.far.tree_material.get_shader_parameter("built_from") != from or town.far.tree_material.get_shader_parameter("built_rows") != rows:
+		return false
+	var told := 0
+	for x in FarView.WINDOW:
+		for y in FarView.WINDOW:
+			var built := (rows[y] >> x) & 1 == 1
+			if built != town.chunks.has(from + Vector2i(x, y)):
+				return false
+			told += int(built)
+	return told == town.chunks.size()
+
+
+func test_far_view() -> void:
+	var game := await new_game(7, await fixture_world())
+	game._clear_zombies()
+	await see_first_person(game)
+	var town: Town = game.town
+	var far := town.far
+	var world: WorldMap = town.world
+	var player: Player = game.player
+	player.set_physics_process(false)
+	await _see_far(game, FirstPerson.FOG_USUAL)
+	var spot := Vector2(player.global_position.x, player.global_position.z)
+	var wanted := FarView._cells_within(spot, FirstPerson.FOG_USUAL)
+	check(wanted.size() > 4 and wanted.all(func(cell: Vector2i) -> bool: return far.cells.has(cell)), "the map is drawn from afar as far as the player wants to see (%d cells)" % far.cells.size())
+	check(is_equal_approx(game.first_person.environment.fog_depth_end, FirstPerson.FOG_USUAL) or far.built_to() >= FirstPerson.FOG_USUAL, "and the fog can go that far")
+	var standing := 0
+	var shown := 0
+	var trees := 0
+	for cell: Vector2i in far.cells:
+		shown += far.cells[cell].buildings
+		trees += far.cells[cell].trees
+		for chunk in FarCell.chunks_of(cell):
+			for id in world.buildings_in(chunk):
+				standing += int(world.owners[id] == chunk and world.buildings[id].size() >= 3)
+	check(shown == standing and shown > 100, "with each of its buildings once (%d)" % shown)
+	check(trees > 100, "and its trees (%d)" % trees)
+	check(far.find_children("*", "CollisionObject3D", true, false).is_empty() and far.find_children("*", "NavigationRegion3D", true, false).is_empty(), "nothing of it is solid or walked on")
+	var shadows := 0
+	for drawn: MeshInstance3D in far.find_children("*", "MeshInstance3D", true, false):
+		shadows += int(drawn.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	check(shadows == 0, "and nothing casts a shadow")
+
+	# What a cell holds.
+	var here := FarCell.cell_of(WorldMap.chunk_of(spot))
+	var arrays: Array = far.cells[here].get_node("Solid").mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var owners: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	var chunks := FarCell.chunks_of(here)
+	var strangers := 0
+	var backwards := 0
+	var kinds := {}
+	var cut_windows := 0
+	var windowed := 0
+	for i in range(0, points.size(), 3):
+		strangers += int(not chunks.has(Vector2i(owners[i])) or owners[i] != owners[i + 1] or owners[i] != owners[i + 2])
+		backwards += int((points[i + 1] - points[i]).cross(points[i + 2] - points[i]).dot(normals[i]) > 1.0e-6)
+		var kind := roundi(colors[i].a * (FarLook.Kind.size() - 1))
+		kinds[kind] = true
+		if kind == FarLook.Kind.WALL and uvs[i].x > FarCell.BLIND / 2.0:
+			windowed += 1
+			# Windows stand in the middle of a wall: as far from one end as from the other.
+			var low := minf(uvs[i].x, minf(uvs[i + 1].x, uvs[i + 2].x))
+			var high := maxf(uvs[i].x, maxf(uvs[i + 1].x, uvs[i + 2].x))
+			cut_windows += int(absf(low + high - roundf(low + high)) > 0.001 or high - low < FarCell.NO_WINDOWS / FarCell.WINDOW_ROOM - 0.001)
+	check(strangers == 0, "every corner of a cell says which of its chunks it belongs to")
+	check(backwards == 0, "and every triangle faces the way it is lit from")
+	# Not every cell has a park or a wood in it.
+	for cell: FarCell in far.cells.values():
+		for color: Color in cell.get_node("Solid").mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]:
+			kinds[roundi(color.a * (FarLook.Kind.size() - 1))] = true
+	check([FarLook.Kind.GROUND, FarLook.Kind.STRIP, FarLook.Kind.WALL, FarLook.Kind.ROOF].all(func(kind: int) -> bool: return kinds.has(kind)), "they hold land, roads, walls and roofs")
+	check(windowed > 20 and cut_windows == 0, "no window is cut off at a corner (%d walls)" % (windowed / 2))
+
+	# Built chunks are left out of it, in the frame that they come and go.
+	check(_far_mask_is_right(town) and town.chunks.size() >= 9, "its shaders are told which chunks are built (%d)" % town.chunks.size())
+	var before: Array = town.chunks.keys()
+	player.global_position += Vector3(WorldMap.CHUNK_SIZE * 3.0, 0.0, WorldMap.CHUNK_SIZE)
+	var always := true
+	for i in 1200:
+		await process_frame
+		always = always and _far_mask_is_right(town)
+		if far.built_to() >= FirstPerson.FOG_USUAL and town._building == null and town.chunks.has(WorldMap.chunk_of(Vector2(player.global_position.x, player.global_position.z)) + Vector2i.ONE):
+			break
+	check(always and town.chunks.keys() != before, "also in every frame of a walk into other chunks")
+	check(far.built_to() >= FirstPerson.FOG_USUAL, "and the far view follows")
+
+	# Stepping back lets go of nothing that is still near enough, and going on does.
+	var kept := far.cells.size()
+	await _see_far(game, FirstPerson.FOG_USUAL - FarView.KEEP_PAST / 2.0)
+	await frames(5)
+	check(far.cells.size() == kept, "a little less far keeps what is made")
+	await _see_far(game, FirstPerson.FOG_SURE)
+	await frames(5)
+	check(far.cells.is_empty(), "and no farther than the chunks keeps none")
+	game.free()
+	FirstPerson.set_fog_distance(FirstPerson.FOG_SURE)
+
+	# A building is from afar what it is nearby, though nothing in it is planned by then.
+	world = await fixture_world()
+	var same_tops := 0
+	var same_roofs := 0
+	var winged := 0
+	var pitched := 0
+	var with_windows := 0
+	var windows_alike := 0
+	var counted := 0
+	var planned := 0
+	for id: int in range(0, world.buildings.size(), 9):
+		var afar_tops := world.tops_from_afar(id)
+		var afar := RoofMaker.new(world, id, afar_tops)
+		planned += int(world._plans.has(id) or world._plans_for_now.has(id))
+		var near_tops := world.tops_of(id)
+		var near := RoofMaker.new(world, id)
+		counted += 1
+		winged += int(near_tops.size() > 1)
+		var alike := afar_tops.size() == near_tops.size()
+		for i in near_tops.size() if alike else 0:
+			# Not point for point: which way the plan is turned moves a wall by a hand's
+			# width, and cutting a wing off can leave a spike with nothing in it.
+			var area := absf(WorldMap._area(near_tops[i].outline))
+			alike = alike and afar_tops[i].level == near_tops[i].level and absf(absf(WorldMap._area(afar_tops[i].outline)) - area) < 0.02 * area + 0.1
+		same_tops += int(alike)
+		if near.cover != RoofMaker.Cover.GRAVEL:
+			pitched += 1
+			alike = afar.cover == near.cover and afar.cover_color() == near.cover_color() and afar.blocks.size() == near.blocks.size()
+			for i in near.blocks.size() if alike else 0:
+				var one := afar.blocks[i]
+				var other := near.blocks[i]
+				# A gable across the roof is over the front door, which planning the rooms can move.
+				alike = alike and one.level == other.level and one.along == other.along and one.lean == other.lean and one.ends == other.ends \
+						and absf(one.rise - other.rise) < 0.1 and _rects_alike(one.rect, other.rect, 1.2 if one.cross else 0.3)
+			same_roofs += int(alike)
+		var style: String = world.shape_of(id).get("windows", "")
+		var from_afar := style != "none" and (FarCell.WINDOWED.has(world.kind_of(id)) or not style.is_empty())
+		with_windows += int(from_afar)
+		windows_alike += int(from_afar == (not world.windows_on(id, 0).is_empty()))
+	check(planned == 0, "the far view plans no rooms")
+	check(winged > 10 and same_tops == counted, "a house has its lower wings from afar too (%d of %d, %d with wings)" % [same_tops, counted, winged])
+	check(pitched > 20 and same_roofs == pitched, "and its roof (%d of %d)" % [same_roofs, pitched])
+	check(with_windows > 20 and windows_alike >= counted * 0.9, "windows are on the buildings that have them (%d of %d)" % [windows_alike, counted])
+
+	# Its colors.
+	var look := FarLook.new()
+	var steps := 0
+	while not look.work(Time.get_ticks_usec() + 3000):
+		steps += 1
+	check(look.ready and steps > 0, "the pictures are read for their colors a few at a time (%d steps)" % steps)
+	var kept_color := FarLook.stored(Color(0.25, 0.64, 4.0), FarLook.Kind.ROOF)
+	check(kept_color.is_equal_approx(Color(0.5, 0.8, 1.0, 0.6)), "a color is kept as its root, with what it is of")
+	var round_trip := true
+	for light: float in [0.0, 0.004, 0.05, 0.3, 0.8, 1.0]:
+		round_trip = round_trip and absf(FarLook.light_of(FarLook.albedo_of(light)) - light) < 0.0005
+	check(round_trip, "light and what a shader writes for it go both ways")
+	var red := look.wall(WallFinishes.Kind.BRICK, Color("98563f"))
+	var painted := look.wall(WallFinishes.Kind.PAINT, Color("98563f"))
+	check(look.mortar > 0.05 and look.mortar < 0.5 and red.g > painted.g * 0.9 and red.r < painted.r * 1.2, "brick is seen with its mortar (%.2f of it)" % look.mortar)
+	check(look.road.get_luminance() < look.sidewalk.get_luminance() and look.sidewalk.get_luminance() < look.driveway.get_luminance(), "roads are darker than sidewalks, and those than driveways")
+	check(look.frame.get_luminance() > look.pane.get_luminance() * 1.5, "a window is a light frame around dark panes")
 
 
 func test_first_person_by_touch() -> void:
