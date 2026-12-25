@@ -29,6 +29,7 @@ var settings: SettingsMenu
 var interactions: InteractionMenu
 var full_map: FullMap
 var vehicles: Vehicles
+var sound := GameSound.new()
 var admin: AdminMenu
 ## The backend's game this is, or empty when the player is on their own.
 var game_id := ""
@@ -220,11 +221,14 @@ func _ready() -> void:
 	vehicles.camera_rig = camera_rig
 	add_child(vehicles)
 	vehicles.begin()
+	add_child(sound)
+	sound.begin(player, interactions, vehicles, hud.inventory)
 	vehicles.seated_changed.connect(first_person.refresh)
 	vehicles.seated_changed.connect(_on_seated)
 	player.belongings_replaced.connect(func() -> void:
 		hud.hotbar.select(hud.hotbar.selected)
 		hud.inventory.refresh())
+	horde.spawned.connect(sound.hear_zombie)
 	horde.name = "Horde"
 	horde.town = town
 	horde.run_seed = run_seed
@@ -266,6 +270,8 @@ func play_online() -> void:
 	link.watching.connect(_watch)
 	link.ended.connect(_on_everyone_died)
 	link.given.connect(_on_given)
+	link.friend_fired.connect(sound.shot_at)
+	link.friend_struck.connect(sound.blow_at)
 	link.came.connect(func(other: OtherPlayer) -> void: _say_of_friends("%s joined you." % other.called))
 	link.went.connect(func(other: OtherPlayer) -> void: _say_of_friends("%s left." % other.called))
 	vehicles.play_online(link)

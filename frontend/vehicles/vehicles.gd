@@ -11,6 +11,7 @@ extends Node3D
 
 ## The player got in or out, or can drive now.
 signal seated_changed
+signal collided(speed_lost: float)
 
 ## How near the car's side the player must be.
 const REACH := 1.6
@@ -319,8 +320,12 @@ func _drive(delta: float) -> void:
 	if player.driving and not player.busy:
 		pedals = _pedals()
 	if player.driving:
+		var before := driven.motion.speed
 		driven.drive(pedals[0], pedals[1], delta, town)
 		_run_over(delta)
+		var lost := absf(before - driven.motion.speed)
+		if lost > 4.0:
+			collided.emit(lost)
 	_carry_player()
 	var share := driven.motion.speed / driven.motion.top
 	var way := driven.ahead() * share

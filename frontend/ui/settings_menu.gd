@@ -92,6 +92,7 @@ func _ready() -> void:
 
 	_add_friends()
 	_add_controls()
+	_add_volume()
 	admin_tab.toggle_mode = true
 	admin_tab.toggled.connect(show_admin)
 	settings.bottom.add_child(admin_tab)
@@ -146,6 +147,25 @@ func _add_slider(slider: HSlider, least: float, most: float, step: float, now: f
 		changes.call(value)
 		words.text = says.call(value))
 	settings.rows.add_child(slider)
+
+
+func _add_volume() -> void:
+	var saved := ConfigFile.new()
+	saved.load(TouchControls.SETTINGS)
+	var percent: Variant = saved.get_value("audio", "volume", 80.0)
+	var volume := HSlider.new()
+	_add_slider(volume, 0.0, 100.0, 1.0, percent if percent is float else 80.0, _set_volume,
+			func(value: float) -> String: return "Sound: %d%%" % int(value))
+	_set_volume(volume.value)
+	volume.value_changed.connect(func(value: float) -> void:
+		saved.load(TouchControls.SETTINGS)
+		saved.set_value("audio", "volume", value)
+		saved.save(TouchControls.SETTINGS))
+
+
+func _set_volume(value: float) -> void:
+	AudioServer.set_bus_mute(0, value == 0.0)
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(value, 1.0) / 100.0))
 
 
 ## True while the small menu or the settings are open.

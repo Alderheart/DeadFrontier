@@ -51,6 +51,8 @@ signal car_told(told: Dictionary)
 signal put_back(at: Vector3)
 ## The admin menu's item is in this place, or Belongings.NOWHERE.
 signal given(place: Vector3i)
+signal friend_fired(here: Vector3, power: float)
+signal friend_struck(weapon: MeleeWeapon, here: Vector3)
 
 ## The same person after a dropped connection or a reload of the page. Only this game's
 ## server hears it, and it does not give away the id in PlayerRecord, which is secret.
@@ -413,6 +415,7 @@ func _hear_of(kind: int, told: Dictionary) -> void:
 			var to := Wire.place(told.to)
 			if others.has(id):
 				others[id].show_shot(to, told.power, told.reach)
+				friend_fired.emit(others[id].global_position, told.power)
 				if told.hit and Blood.current:
 					Blood.current.shot(to, others[id].global_position.direction_to(to), told.power * (Gun.HEADSHOT if told.head else 1.0))
 		Wire.FromServer.BLOWS:
@@ -431,6 +434,8 @@ func _show_blows(id: int, told: Dictionary) -> void:
 		return
 	for item in Item.all():
 		if item.id == told.weapon and item is MeleeWeapon:
+			if not told.hits.is_empty():
+				friend_struck.emit(item, Wire.place(told.hits[0].at))
 			for hit: Dictionary in told.hits:
 				Blood.current.struck(Wire.place(hit.at), Wire.place(hit.away), -others[id].global_basis.x, item)
 

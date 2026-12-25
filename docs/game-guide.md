@@ -31,7 +31,13 @@ flowchart LR
 
 ## Frontend
 
-Files are grouped by what they are about: `main/`, `player/`, `zombies/`, `guns/`, `items/`, `gear/`, `map/`, `vehicles/`, `interactions/` and `ui/` in `frontend/`. See [folders.md](folders.md).
+Files are grouped by what they are about: `main/`, `player/`, `zombies/`, `guns/`, `items/`, `gear/`, `map/`, `vehicles/`, `interactions/`, `audio/` and `ui/` in `frontend/`. See [folders.md](folders.md).
+
+### Sound
+
+Each run owns a `GameSound`. It follows the player's hands for reloads and swings and measures distance walked for footsteps. The active building and street map choose the surface. It uses separate random numbers for pitch and sample choices so playing a sound cannot change the run.
+
+Shots from friends use the power already sent for the flash. Hits, falling bodies and nearby pursuers play in 3D relative to the camera. Zombie hearing still runs separately, including when the sound slider in Settings is at zero. For new guns, add the matching ID to `GameSound.SHOTS` and record any new [sound sources](sound-sources.md).
 
 ### A run: `main.gd`
 

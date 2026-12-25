@@ -123,6 +123,10 @@ Each type now has a field of view of 130 degrees and sees about 1.6 times as far
 
 Idle zombies used to drift round all the time. Nobody can sneak up on something that keeps spinning, so they now stand still and turn now and then.
 
+## 2026-12-24: Mix the layers before the game ships
+
+A gunshot has a crack, a lower blast, a mechanical click and short reflections. Mixing these into one sample keeps them together on a slow phone and leaves room for the next shot. Reload clicks stay separate because the hands can stop mid-reload. The phone keeps eight players each for close sounds and sounds in the world so a crowd cannot cut off a reload.
+
 ## 2026-12-24: The admin site draws the models itself, from what each build writes
 
 Mark wanted every decoration and world object in one place, with a way to make versions of each. Pictures, as for the zombies, cannot show a color or shape somebody just picked, and get out of date. Running the game itself in the page would look exactly right, but it is a download of many megabytes and cannot fill a page with small pictures. So each build writes the meshes out, and a small WebGL viewer without packages draws them with copies of the game's shaders. Those copies are the price: a change to how a shader colors things has to be made in both.
