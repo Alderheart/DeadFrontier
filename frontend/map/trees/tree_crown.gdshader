@@ -6,6 +6,7 @@ render_mode cull_disabled;
 
 #include "res://map/pixel_size.gdshaderinc"
 #include "res://map/trees/clear_view.gdshaderinc"
+#include "res://map/fade_in.gdshaderinc"
 
 // Read as plain numbers, not as colour, so every renderer sees the same values.
 uniform sampler2D albedo_texture : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -22,7 +23,7 @@ void vertex() {
 }
 
 void fragment() {
-	if (is_cleared(world_pos, CAMERA_POSITION_WORLD, FRAGCOORD.xy)) {
+	if (is_cleared(world_pos, CAMERA_POSITION_WORLD, FRAGCOORD.xy) || is_thinned(faded_in, FRAGCOORD.xy)) {
 		discard;
 	}
 	vec3 n = abs(world_normal);

@@ -4,6 +4,16 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-25: Power poles are seen from afar, and small things fade in
+
+Mark saw power poles pop in while walking, and asked for them in the far view and for things to fade in when they load. A pole is the tallest thing on a street and stands against the sky, and until now it came with its chunk, 64 to 128 m off.
+
+- **Far poles and cables are lines, not models or pictures.** A pole's model is some hundreds of triangles, and a picture of one on a card would turn its crossarm with the player. Three or four thick lines that face the camera look the same from 64 m, and the cables were lines already.
+- **Only the cells around the player have them, and they thin out to nothing by 190 m.** Past that a pole is under a pixel wide. So they cost about 4,600 vertices around the church in Erwin, whatever the view distance, and they come out of the air gradually by distance, which is what was asked for.
+- **What the far view lacks fades in by time, with a dither pattern, when its chunk is built.** Fading by distance would need no state, but a chunk is not built at a set distance: it comes when the player crosses into the next one, and later when the game is busy. Real see-through blending would need these meshes sorted and drawn without depth. The pattern costs nothing more in shaders that already leave pixels out, which most of them did.
+- **Buildings, ground and trees still swap in one frame.** The far view draws them where the chunk will, so there is little to see, and fading the chunk in while the far version is taken away would leave a hole for that moment. Fading one out as the other comes in means telling the far shaders how far each chunk has come. Not done until the swap is what bothers someone.
+- **Not faded: sidewalks, driveways and road paint,** which lie flat and are seen at a low angle from that far, and shadows, which the far view never has.
+
 ## 2026-12-25: What stands around a building belongs to the building
 
 Mark asked for the Iona Street section of Erwin, with more decorations outside that can be used again, and five new kinds of furniture. Most of that section is a warehouse with its yard, a utility office and their parking lots.

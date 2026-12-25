@@ -52,6 +52,15 @@ const HOOKS: Array[Array] = [
 ]
 ## The first three hang this much lower on the second crossarm.
 const SIDE_ARM := 1.1
+## A pole from afar, when it is a few thick lines (see sticks_of()): how high it is and
+## half as thick, then half the length, the height and half the thickness of its crossarm,
+## and for a transformer's cans how far from the pole they are, their bottom, their top
+## and half their thickness. All as the model has them.
+const POLE := [12.06, 0.17]
+const ARM := [1.28, 11.35, 0.07]
+const CANS := [0.56, 9.85, 10.78, 0.29]
+## What a line of a pole is made of.
+enum Stick { CABLE, TIMBER, POST, CAN }
 ## Straight pieces that a cable is drawn in.
 const PIECES := 8
 
@@ -311,25 +320,52 @@ static func hooks_on(pole: Dictionary, way: Vector2) -> PackedVector3Array:
 	return hooks
 
 
+## A pole as a few thick lines, for where it is too far off to draw its model:
+## [from, to, half as thick, which Stick]. It stands at height 0.
+static func sticks_of(pole: Dictionary) -> Array[Array]:
+	var foot := Vector3(pole.at.x, 0.0, pole.at.y)
+	var along := Vector3(pole.along.x, 0.0, pole.along.y)
+	var across := along.cross(Vector3.UP)
+	var sticks: Array[Array] = [[foot, foot + Vector3.UP * POLE[0], POLE[1], Stick.POST]]
+	var arms: Array[Vector3] = [across * ARM[0] + Vector3.UP * ARM[1]]
+	if pole.kind == "PowerPoleCorner":
+		arms.append(along * ARM[0] + Vector3.UP * (ARM[1] - SIDE_ARM))
+	for arm in arms:
+		sticks.append([foot + arm * Vector3(-1.0, 1.0, -1.0), foot + arm, ARM[2], Stick.TIMBER])
+	if pole.kind == "PowerPoleTransformer":
+		for side: float in [-1.0, 1.0]:
+			var can := foot + across * CANS[0] * side
+			sticks.append([can + Vector3.UP * CANS[1], can + Vector3.UP * CANS[2], CANS[3], Stick.CAN])
+	return sticks
+
+
+## The line each cable between two poles hangs along, in order of HOOKS, as that many
+## straight pieces. `rise` is how high the ground is at the foot of each pole.
+static func hang(a: Dictionary, b: Dictionary, rise: Vector2, pieces := PIECES) -> Array[PackedVector3Array]:
+	var way: Vector2 = (b.at - a.at).normalized()
+	var from := hooks_on(a, way)
+	var to := hooks_on(b, way)
+	var lines: Array[PackedVector3Array] = []
+	for i in HOOKS.size():
+		from[i].y += rise.x
+		to[i].y += rise.y
+		var sag: float = HOOKS[i][3] * from[i].distance_to(to[i])
+		var points := PackedVector3Array()
+		for n in pieces + 1:
+			var t := float(n) / pieces
+			points.append(from[i].lerp(to[i], t) + Vector3.DOWN * sag * 4.0 * t * (1.0 - t))
+		lines.append(points)
+	return lines
+
+
 ## Adds the cables between two poles for cables.gdshader, which makes each as wide as it
 ## must be: the normal is the way it runs, UV.x which side of it a corner is on, and
 ## UV.y half its thickness.
 static func draw(builder: MeshBuilder, a: Dictionary, b: Dictionary, ground: Terrain = null) -> void:
-	var way: Vector2 = (b.at - a.at).normalized()
-	var from := hooks_on(a, way)
-	var to := hooks_on(b, way)
-	if ground:
-		# Each pole stands on the ground at its foot.
-		var rise := Vector2(ground.at(a.at), ground.at(b.at))
-		for i in HOOKS.size():
-			from[i].y += rise.x
-			to[i].y += rise.y
+	# Each pole stands on the ground at its foot.
+	var lines := hang(a, b, Vector2(ground.at(a.at), ground.at(b.at)) if ground else Vector2.ZERO)
 	for i in HOOKS.size():
-		var sag: float = HOOKS[i][3] * from[i].distance_to(to[i])
-		var points := PackedVector3Array()
-		for n in PIECES + 1:
-			var t := float(n) / PIECES
-			points.append(from[i].lerp(to[i], t) + Vector3.DOWN * sag * 4.0 * t * (1.0 - t))
+		var points := lines[i]
 		for n in PIECES:
 			# The same at a point for the pieces on both sides of it, so that they meet.
 			var ways: Array[Vector3] = []

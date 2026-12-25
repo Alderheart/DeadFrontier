@@ -9,6 +9,8 @@ extends Node3D
 ## a plain roof. A card that faces the camera looks wrong from close by, when the player
 ## walks past it. Which of the two is drawn goes by how far off a building's chunk is
 ## (FarView.FLAT_FROM). The other cells have the cards alone, and that is most of them.
+## A solid cell also has "Lines": its power poles and their cables, which are too thin to
+## be seen from farther off.
 ##
 ## Every vertex carries the chunk it belongs to in UV2. The shaders leave out those of
 ## chunks that are built in full, so nothing is drawn twice and nothing is missing
@@ -54,6 +56,8 @@ const STRIPS := 3
 const GROUND_SKIRT := 6.0
 ## How far below the lowest ground at its corners a building's walls reach.
 const FOOTING := 0.3
+## Straight pieces that a cable is drawn in: PowerLines.PIECES would be wasted this far off.
+const CABLE_PIECES := 3
 const CORNERS: Array[Vector2] = [Vector2(-1.0, 0.0), Vector2(1.0, 0.0), Vector2(1.0, 1.0), Vector2(-1.0, 0.0), Vector2(1.0, 1.0), Vector2(-1.0, 1.0)]
 
 var cell: Vector2i
@@ -63,6 +67,7 @@ var solid := false
 var buildings := 0
 var trees := 0
 var cards := 0
+var poles := 0
 
 var _look: FarLook
 var _jobs: Array[Callable] = []
@@ -75,6 +80,10 @@ var _cards: MeshBuilder
 var _box := PackedFloat32Array()
 var _roof := PackedFloat32Array()
 var _roof_color := PackedByteArray()
+## Power poles and cables as lines for far_lines.gdshader, and which of their corners
+## make its triangles. Only a `solid` cell has them.
+var _lines: MeshBuilder
+var _line_corners := PackedInt32Array()
 ## How far a card reaches from the one spot that all its vertices are at.
 var _reach := TREE_REACH
 ## The chunk whose things are being added, as vertices carry it.
@@ -127,13 +136,19 @@ func remake(world: WorldMap, with_shapes: bool) -> void:
 func cancel() -> void:
 	_jobs.clear()
 	_solid = null
+	_lines = null
 
 
 func _plan(world: WorldMap, with_shapes: bool) -> void:
 	_jobs.clear()
 	_solid = MeshBuilder.new()
 	_solid_next = with_shapes
+	_lines = MeshBuilder.new() if with_shapes else null
+	_line_corners = PackedInt32Array()
+	poles = 0
 	for chunk in chunks_of(cell):
+		if with_shapes:
+			_jobs.append(_add_lines.bind(world, chunk))
 		_jobs.append(_add_ground.bind(world, chunk))
 		_jobs.append(_add_land.bind(world, chunk))
 		_jobs.append(_add_roads.bind(world, chunk))
@@ -156,10 +171,13 @@ func work(until: int) -> bool:
 
 ## Puts what was made on the screen, in place of what was there. `near_cards` is for a
 ## cell whose buildings are also there as plain shapes.
-func show_with(shapes: Material, far_cards: Material, near_cards: Material) -> void:
+func show_with(shapes: Material, far_cards: Material, near_cards: Material, lines: Material) -> void:
 	solid = _solid_next
 	_put("Solid", _solid.commit() if _solid else null, shapes, 0.0)
 	_solid = null
+	# Its lines are widened on the screen, by less than a meter.
+	_put("Lines", _commit_lines(), lines, 1.0)
+	_lines = null
 	if _cards:
 		_put("Cards", _commit_cards(), far_cards, _reach)
 		_cards = null
@@ -207,6 +225,59 @@ func _commit_cards() -> ArrayMesh:
 	_roof = PackedFloat32Array()
 	_roof_color = PackedByteArray()
 	return mesh
+
+
+func _commit_lines() -> ArrayMesh:
+	if _lines == null or _line_corners.is_empty():
+		return null
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = _lines.vertices
+	arrays[Mesh.ARRAY_NORMAL] = _lines.normals
+	arrays[Mesh.ARRAY_COLOR] = _lines.colors
+	arrays[Mesh.ARRAY_TEX_UV] = _lines.uvs
+	arrays[Mesh.ARRAY_TEX_UV2] = _lines.uv2s
+	arrays[Mesh.ARRAY_INDEX] = _line_corners
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_line_corners = PackedInt32Array()
+	return mesh
+
+
+# --- Power lines ---
+
+## The power poles of a chunk and the cables it draws, as MapChunk has them, but each a
+## thick line (see far_lines.gdshader). They stand on the far view's ground.
+func _add_lines(world: WorldMap, chunk: Vector2i) -> void:
+	_owner = Vector2(chunk)
+	for pole: Dictionary in world.poles_in(chunk):
+		poles += 1
+		var rise := Vector3.UP * world.ground.far_at(pole.at)
+		for stick in PowerLines.sticks_of(pole):
+			_add_line(PackedVector3Array([stick[0] + rise, stick[1] + rise]), stick[2], stick[3])
+	for cable in world.cables_in(chunk):
+		var lines := PowerLines.hang(cable[0], cable[1], Vector2(world.ground.far_at(cable[0].at), world.ground.far_at(cable[1].at)), CABLE_PIECES)
+		for i in lines.size():
+			_add_line(lines[i], PowerLines.HOOKS[i][2], PowerLines.Stick.CABLE)
+
+
+## A line through some points, half as thick as told, with two corners at each point.
+func _add_line(points: PackedVector3Array, half: float, stick: PowerLines.Stick) -> void:
+	var first := _lines.vertices.size()
+	var made_of := 0.0 if stick == PowerLines.Stick.CABLE else (1.0 if stick == PowerLines.Stick.CAN else 0.5)
+	var upright := 1.0 if stick == PowerLines.Stick.POST or stick == PowerLines.Stick.CAN else 0.0
+	for i in points.size():
+		# The same at a point for the pieces on both sides of it, so that they meet.
+		var way := (points[mini(i + 1, points.size() - 1)] - points[maxi(i - 1, 0)]).normalized()
+		for side: float in [-1.0, 1.0]:
+			_lines.vertices.push_back(points[i])
+			_lines.normals.push_back(way)
+			_lines.colors.push_back(Color(made_of, upright, 0.0))
+			_lines.uvs.push_back(Vector2(side, half))
+			_lines.uv2s.push_back(_owner)
+		if i > 0:
+			var at := first + i * 2
+			_line_corners.append_array([at - 2, at, at + 1, at - 2, at + 1, at - 1])
 
 
 # --- The ground ---

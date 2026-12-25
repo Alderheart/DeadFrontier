@@ -1135,6 +1135,12 @@ func _add_power_lines(lines: PowerLines) -> void:
 		_chunk_open_ends.get_or_add(chunk_of(end.at), []).append(end)
 
 
+## The power poles that stand in a chunk. Unlike objects_in(), this works nothing out,
+## so the far view can ask it for chunks that are never built.
+func poles_in(chunk: Vector2i) -> Array:
+	return _chunk_objects.get(chunk, []).filter(func(object: Dictionary) -> bool: return object.kind.begins_with("PowerPole"))
+
+
 ## The stretches of cable that a chunk draws, as [pole, pole]. Those that cross from one
 ## tile to the next are tied together here, once both are read.
 func cables_in(chunk: Vector2i) -> Array[Array]:

@@ -4,6 +4,8 @@ render_mode cull_disabled;
 // as in a bus shelter's glass, and tinted by the vertex color where there is one. Like tree crowns, whatever is between the camera and
 // the player thins out in a dither pattern so the player stays in view.
 
+#include "res://map/fade_in.gdshaderinc"
+
 uniform sampler2D albedo_texture : source_color, filter_nearest;
 uniform vec3 player_pos;
 uniform float clear_radius = 1.7;
@@ -25,10 +27,8 @@ void fragment() {
 	float along = dot(offset, sight);
 	float off_line = length(offset - sight * along);
 	float keep = along > 0.4 ? smoothstep(clear_radius * 0.5, clear_radius, off_line) : 1.0;
-	// 4 x 4 ordered dither.
-	int index = int(mod(FRAGCOORD.x, 4.0)) + int(mod(FRAGCOORD.y, 4.0)) * 4;
-	float pattern[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
-	if (keep < (pattern[index] + 0.5) / 16.0) {
+	// Less of it is there too while its chunk fades in.
+	if (is_thinned(min(keep, faded_in), FRAGCOORD.xy)) {
 		discard;
 	}
 	ALBEDO = colour.rgb * COLOR.rgb;
