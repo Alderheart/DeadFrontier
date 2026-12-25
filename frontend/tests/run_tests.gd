@@ -5857,6 +5857,7 @@ func test_environment_sound() -> void:
 	check(sound._wind.playing, "in the open a gust can start")
 	sound._weather(true, 1.0)
 	check(not sound._wind.playing and sound._gust_in >= 13.0, "a building cuts off the wind and another gust waits")
+	game.settings.footsteps_changed.emit(100.0)
 	var before := sound._step
 	player.jump()
 	await frames(10)
@@ -5868,12 +5869,37 @@ func test_environment_sound() -> void:
 	sound._previous = player.global_position + Vector3.RIGHT * 0.05
 	sound._walk(true, 1.0 / 60.0)
 	check(sound._close.back().stream in GameSound.FLOOR and sound._close.back().volume_db < -33.0, "a crouched step on the floor is quiet")
+	var full: float = sound._close.back().volume_db
+	game.settings.footsteps_changed.emit(50.0)
+	sound._footfall(player.global_position, true, -34.0, 1.0)
+	check(sound._close.back().volume_db < full - 3.0, "the footsteps slider turns down movement")
+	var previous := sound._close.back() as AudioStreamPlayer
+	game.settings.footsteps_changed.emit(0.0)
+	sound._footfall(player.global_position, true, -20.0, 0.86)
+	check(sound._close.back() == previous, "zero also silences landing")
+	sound._shot(player.gun, Vector3.ZERO, null, false)
+	check(sound._close.back().stream in GameSound.SHOTS[player.gun.id], "muting footsteps leaves the gun audible")
 	game.free()
 
 
 func test_shot_effects() -> void:
 	var game := await new_game()
 	var player: Player = game.player
+	var sound: GameSound = game.sound
+	var distinct := {}
+	for id: String in GameSound.SHOTS:
+		var takes: Array = GameSound.SHOTS[id]
+		for clip: AudioStream in takes:
+			distinct[clip] = true
+		var prior: AudioStream
+		var alternates := true
+		for i in 12:
+			var next := sound._report(id, 1.0)
+			alternates = alternates and next in takes and next != prior
+			prior = next
+		check(alternates, "%s plays its own recordings without immediate repeats" % id)
+	check(distinct.size() == GameSound.SHOTS.size() * 3, "each gun has three separate recordings")
+	check(sound._report("", 2.0) in GameSound.SHOTS.g19, "older servers can still send power alone")
 	var trail: BulletTrail = player._trails[0]
 	player.gun = player.gun.duplicate()
 	player.gun.power = 1.0
@@ -5882,7 +5908,7 @@ func test_shot_effects() -> void:
 	player.set_physics_process(false)
 	player.shoot()
 	var way := -player.global_basis.z
-	check(game.sound._close.back().stream == GameSound.SHOTS[player.gun.id], "the shot plays the held gun's own sound")
+	check(game.sound._close.back().stream in GameSound.SHOTS[player.gun.id], "the shot plays the held gun's own sound")
 	var weak_flash := player.muzzle_flash.scale.x
 	var weak_trail := trail.scale.x
 	check(player.muzzle_flash.visible and trail.visible, "a shot flashes and sends off a trail")
@@ -10263,8 +10289,11 @@ func test_dying_together() -> void:
 	game.settings.close()
 	check(not player.busy, "and the player can go on after it")
 
+	var heard: Array[String] = []
+	link.friend_fired.connect(func(_at: Vector3, gun_id: String, _power: float) -> void: heard.append(gun_id))
 	friend.send(Wire.json(Wire.FromPhone.SHOT, { "version": 0, "gun": player.gun.id, "to": Wire.list(player.global_position + Vector3.UP * 1.6) }))
 	check(await wait_until(func() -> bool: friend.poll(); return other._flash.visible), "the friend's shot is seen")
+	check(heard == [player.gun.id], "the server identifies the friend's gun for playback")
 	check(player.health == player.max_health, "and passes through the player")
 
 	player.take_damage(1e6, "head")

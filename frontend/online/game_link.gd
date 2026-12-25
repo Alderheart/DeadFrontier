@@ -72,7 +72,7 @@ signal given(place: Vector3i)
 ## opened: see Wire.
 signal found(told: Dictionary)
 signal searched(all: Array)
-signal friend_fired(here: Vector3, power: float)
+signal friend_fired(here: Vector3, gun_id: String, power: float)
 signal friend_struck(weapon: MeleeWeapon, here: Vector3)
 
 ## The same person after a dropped connection or a reload of the page. Only this game's
@@ -479,7 +479,7 @@ func _hear_of(kind: int, told: Dictionary) -> void:
 			var to := Wire.place(told.to)
 			if others.has(id):
 				others[id].show_shot(to, told.power, told.reach)
-				friend_fired.emit(others[id].global_position, told.power)
+				friend_fired.emit(others[id].global_position, told.get("gun", ""), told.power)
 				if told.hit and Blood.current:
 					Blood.current.shot(to, others[id].global_position.direction_to(to), told.power * (Gun.HEADSHOT if told.head else 1.0))
 		Wire.FromServer.BLOWS:

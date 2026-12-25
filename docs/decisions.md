@@ -28,6 +28,18 @@ Mark asked for the three-floor limit to go: "there should be basically no floor 
 
 Runs start in Erwin, so Mark asked for Tennessee's map data to be loaded ahead, and said that Chicago's can go. All of Illinois went, as it was loaded only for testing around Chicago, and its list of hospitals went with it. Chicago can still be played: its map is fetched when somebody first goes there, like anywhere else. North Carolina stays.
 
+## 2026-12-25: Recognizing a gun by ear
+
+Using the same layers across the four shots masked the differences between the guns. Each now has its own mix of three recorded discharges and mechanical sounds. See [sound sources](sound-sources.md) for the models and substitutes.
+
+A friend’s shot used to be chosen by power, which gave both .22s the Bobcat sound. The server already knows which gun fired. Sending that ID lets each phone play the right sound without depending on the order in which a change of weapon and a shot arrive.
+
+## 2026-12-25: Softer shoes and fuller gunshots
+
+The scrape in the earlier footsteps still stood out after lowering the volume. The new mix uses muted footfalls and fabric with a softer attack. The Footsteps slider starts at 65% and can silence the player’s steps and landings while keeping nearby threats audible.
+
+The guns now combine field recordings with short bass pulses. Higher harmonics carry some of the weight on small speakers. Short reflections leave space between shots fired 0.22 seconds apart.
+
 ## 2026-12-25: What stands around a building belongs to the building
 
 Mark asked for the Iona Street section of Erwin, with more decorations outside that can be used again, and five new kinds of furniture. Most of that section is a warehouse with its yard, a utility office and their parking lots.
