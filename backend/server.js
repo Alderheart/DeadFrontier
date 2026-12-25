@@ -33,7 +33,7 @@
 //     (traffic lights, stop signs, crossings...) from Overture
 //   GET /api/medical/14/{x}/{y}.json -> { available, places: [{ c: [lon, lat], kind, type, n }] }
 //     buildings that are hospitals or clinics (medical.js)
-//   GET /api/medical?state=IL&city=...&kind=hospital -> { places: [{ name, kind, type, address, ... }] }
+//   GET /api/medical?state=TN&city=...&kind=hospital -> { places: [{ name, kind, type, address, ... }] }
 //   GET /api/elevation/14/{x}/{y}.json -> { available, grid, values }
 //     how high the land is on a grid over the tile, from USGS 3DEP (elevation.js)
 //   GET /api/canopy/14/{x}/{y}.json  -> { available, grid, values }

@@ -4,6 +4,10 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-25: Tennessee is loaded ahead instead of Illinois
+
+Runs start in Erwin, so Mark asked for Tennessee's map data to be loaded ahead, and said that Chicago's can go. All of Illinois went, as it was loaded only for testing around Chicago, and its list of hospitals went with it. Chicago can still be played: its map is fetched when somebody first goes there, like anywhere else. North Carolina stays.
+
 ## 2026-12-25: What stands around a building belongs to the building
 
 Mark asked for the Iona Street section of Erwin, with more decorations outside that can be used again, and five new kinds of furniture. Most of that section is a warehouse with its yard, a utility office and their parking lots.
