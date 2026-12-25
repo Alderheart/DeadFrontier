@@ -149,6 +149,41 @@ const ROOF_UNITS := {
 	"none": { "name": "None" },
 	"some": { "name": "Air conditioners" },
 }
+## How worn a building is, and what is missing from it (see Decay).
+const WEARS := {
+	"kept": { "name": "Well kept" },
+	"worn": { "name": "Worn" },
+	"damaged": { "name": "Damaged" },
+	"ruined": { "name": "Ruined" },
+}
+## What houses and flats have on the outside (see HouseTrim).
+const CHIMNEYS := {
+	"none": { "name": "None" },
+	"brick": { "name": "Brick", "color": Color("8a4f3d") },
+	"stone": { "name": "Stone", "color": Color("8d8a82") },
+}
+const SHUTTERS := {
+	"none": { "name": "None" },
+	"black": { "name": "Black", "color": Color("2c2e31") },
+	"white": { "name": "White", "color": Color("d0cdc2") },
+	"green": { "name": "Green", "color": Color("39584a") },
+	"blue": { "name": "Blue", "color": Color("3d5673") },
+	"red": { "name": "Red", "color": Color("7c332b") },
+	"brown": { "name": "Brown", "color": Color("5a4131") },
+}
+const GUTTERS := {
+	"none": { "name": "None" },
+	"white": { "name": "White", "color": Color("cfcdc4") },
+	"brown": { "name": "Brown", "color": Color("4f3e33") },
+}
+const FIRE_ESCAPES := {
+	"none": { "name": "None" },
+	"iron": { "name": "Iron stairs" },
+}
+const WINDOW_UNITS := {
+	"none": { "name": "None" },
+	"some": { "name": "Air conditioners" },
+}
 ## How high the main room of a building of one floor is, in world units. The rooms behind it
 ## keep ceilings of the usual height.
 const CEILINGS := {
@@ -190,6 +225,12 @@ const FIELDS := {
 	"cornice": { "values": CORNICES, "shapes": true },
 	"trim": { "values": TRIMS, "shapes": true },
 	"roof_units": { "values": ROOF_UNITS, "shapes": true },
+	"wear": { "values": WEARS, "shapes": true },
+	"chimney": { "values": CHIMNEYS, "shapes": true },
+	"shutters": { "values": SHUTTERS, "shapes": true },
+	"gutters": { "values": GUTTERS, "shapes": true },
+	"fire_escape": { "values": FIRE_ESCAPES, "shapes": true },
+	"window_units": { "values": WINDOW_UNITS, "shapes": true },
 	"loading_doors": { "spots": true, "shapes": true },
 	"service_doors": { "spots": true, "shapes": true },
 	"canopies": { "rings": true, "shapes": true },

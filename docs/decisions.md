@@ -13,6 +13,15 @@ Mark saw power poles pop in while walking, and asked for them in the far view an
 - **What the far view lacks fades in by time, with a dither pattern, when its chunk is built.** Fading by distance would need no state, but a chunk is not built at a set distance: it comes when the player crosses into the next one, and later when the game is busy. Real see-through blending would need these meshes sorted and drawn without depth. The pattern costs nothing more in shaders that already leave pixels out, which most of them did.
 - **Buildings, ground and trees still swap in one frame.** The far view draws them where the chunk will, so there is little to see, and fading the chunk in while the far version is taken away would leave a hole for that moment. Fading one out as the other comes in means telling the far shaders how far each chunk has come. Not done until the swap is what bothers someone.
 - **Not faded: sidewalks, driveways and road paint,** which lie flat and are seen at a low angle from that far, and shadows, which the far view never has.
+## 2026-12-25: Damage is painted by the shaders, and holes in walls are windows
+
+Mark asked for buildings that have deteriorated, and left it to us whether as flat textures or as missing parts. It is both.
+
+- **The shaders of walls and roofs draw the damage** from one number in the alpha of each building's color. Extra pictures for damage would have had to be loaded and drawn over the walls. This way there are no more draw calls and nothing repeats, at the cost of a few more sums for each pixel. How much that costs on a phone was not measured.
+- **A hole in a wall is a window without a frame.** Walls, bullets, sight, furniture and the game server already deal with open windows, so all of them agree on holes without new code.
+- **Nobody walks through a hole.** Zombies' paths and floor plans would have to know about every one, and houses could no longer be shut. A breach to walk through would be a doorway, and could be added as one.
+- **Wear depends on the place, not on the run**, as the shape of a building does. The map stays the same place to return to.
+
 ## 2026-12-25: Towers have all their floors, but only those near you are built
 
 Mark asked for the three-floor limit to go: "there should be basically no floor limit". The view from above, which was the reason for it, is gone. This replaces "Tall buildings stop at three floors outside too".
@@ -104,6 +113,7 @@ Mark asked for far away buildings and trees to be flat and not 3D. Trees were ca
 - **Only the cells around the player have shapes at all.** Hiding a shape in the shader would still send its vertices to the phone. So a cell far off is made with cards alone, and made over when the player comes near. Standing at the church in Erwin, that leaves 21,500 vertices of the far view's 36,500 at 500 m, and 47,500 of 103,000 at 1 km. The chunks around the player are several times that, so it is not measured to be faster on a phone.
 - **It does not save draw calls.** A cell is two meshes either way. Painting everything far off onto one ring around the player would save those too, but the ring has to be painted again as the player moves, and things on it slide against each other between paintings.
 - **Steeples stay shapes.** They are thin, few, and seen from farther than anything else.
+
 ## 2026-12-25: Every building gets decorations, but not those set by hand
 
 Mark asked for two more blocks of Erwin, with models that can be reused, and for the rest of the map to use them. Until now a detail such as a steeple showed only where someone had picked it.

@@ -4,7 +4,7 @@ render_mode cull_disabled;
 // counts as in UV.x (one above the highest under it) and its building's number in
 // UV.y, and fades like the walls. UV2 is the place on the slope in meters, across it and
 // up it. The color is the roof's own, and its alpha times ten says what covers it
-// (RoofMaker.Cover).
+// (RoofMaker.Cover), and what that leaves over times a hundred how worn it is (Decay).
 //
 // roof_tiles.png holds a square for each kind of tile. Red is how light a pixel is,
 // green a number for the tile it is in, and blue is set where that tile began in the
@@ -12,6 +12,7 @@ render_mode cull_disabled;
 // repeat, so the repeat does not show.
 
 #include "res://map/pixel_size.gdshaderinc"
+#include "res://map/houses/decay.gdshaderinc"
 
 uniform sampler2D tiles : filter_nearest, repeat_enable;
 // The same picture, for how light a pixel is. The rest are numbers and cannot be blended.
@@ -33,6 +34,9 @@ varying float below_ceiling;
 varying flat float fading;
 varying flat float above;
 varying flat float kind;
+varying flat int wear;
+// Above this in decay_patches() tiles have come off, by wear.
+const float COMES_OFF[4] = { 2.0, 0.74, 0.64, 0.56 };
 // A whole number and flat, because luck() makes a tiny difference between two pixels
 // into another shade, and tiles would flicker as the camera moves.
 varying flat float building;
@@ -43,6 +47,7 @@ float hash(vec2 p) {
 
 void vertex() {
 	kind = floor(COLOR.a * 10.0 + 0.5);
+	wear = int(max(COLOR.a * 100.0 - kind * 10.0, 0.0) + 0.5);
 	building = mod(floor(UV.y + 0.5), 101.0);
 	below_ceiling = abs(UV.y - indoors) < 0.5 ? (UV.x - 1.0) * floor_height + wall_height - ((MODEL_MATRIX * vec4(VERTEX, 1.0)).y - CUSTOM0.x) : -1.0;
 	bool here = abs(UV.y - active_building) < 0.5;
@@ -88,6 +93,30 @@ void fragment() {
 		float warm = fract(luck * 17.0) - 0.5;
 		colour *= mix(1.0, shade, kind < 2.5 ? 1.0 : 0.15) * pixel.r * 1.6;
 		colour *= vec3(1.0 + warm * 0.2, 1.0, 1.0 - warm * 0.2);
+		if (wear > 0 && kind < 2.5) {
+			vec2 place = at + building * 53.0;
+			float off = decay_patches(place, 70.0) - COMES_OFF[wear];
+			// Whole tiles go, so the edge of a patch follows them.
+			float gone = off + (luck - 0.5) * 0.14;
+			if (gone > 0.0) {
+				// Tar paper, and further in the boards that it was nailed to. In a ruin those
+				// fall in as well, and only the rafters are left.
+				float rafter = mod(at.x, 24.0);
+				if (wear == 3 && off + (decay_hash(vec2(floor(at.y / 7.0), floor(at.x / 24.0))) - 0.5) * 0.06 > 0.1) {
+					if (rafter > 4.0) {
+						discard;
+					}
+					colour = vec3(0.13, 0.1, 0.07);
+				} else if (gone > 0.07) {
+					colour = vec3(0.17, 0.135, 0.095) * (0.75 + 0.5 * decay_hash(vec2(floor(at.y / 7.0), floor(at.x / 72.0))));
+					colour *= mod(at.y, 7.0) < 1.0 ? 0.3 : 1.0;
+				} else {
+					colour = vec3(0.045, 0.045, 0.048) * (0.8 + 0.4 * decay_hash(at));
+				}
+			} else if (decay_patches(place + 400.0, 40.0) > 0.86 - float(wear) * 0.08) {
+				colour = mix(colour, vec3(0.055, 0.075, 0.025), 0.65); // moss
+			}
+		}
 	}
 	ALBEDO = colour;
 	ROUGHNESS = 0.95;

@@ -199,6 +199,17 @@ static func _furniture() -> void:
 	add.call("nightstand", "Nightstand", "Bedroom", [], { "options": { "lamp": _option("Lamp", YES_NO), "open": OPEN },
 			"adds": { "lamp": { "yes": [_indoors("Nightstand", "wood")], "no": [_indoors("NightstandPlain", "wood")] }, "open": _opening(_same_tint(FurnitureRules.NIGHTSTAND_DRAWERS, "wood")) } })
 
+	add.call("dresser", "Dresser", "Bedroom", [_indoors("Dresser", "wood")], { "options": { "things": _option("Things on it", YES_NO), "open": OPEN },
+			"adds": { "things": { "yes": [_indoors("DresserThings")] }, "open": _opening(_same_tint(["DresserDrawer1", "DresserDrawer2", "DresserDrawer3", "DresserDrawer4"], "wood")) } })
+	add.call("wardrobe", "Wardrobe", "Bedroom", [_indoors("Wardrobe", "wood")], { "options": { "clothes": _option("Clothes", YES_NO), "open": OPEN },
+			"adds": { "clothes": { "yes": [_indoors("WardrobeClothes")] }, "open": _opening(_same_tint(["WardrobeDoorLeft", "WardrobeDoorRight"], "wood")) } })
+	add.call("washer", "Washing machine", "Bathroom", [_indoors("Washer")], { "options": { "open": OPEN }, "adds": { "open": _opening([["WasherDoor", ""]]) } })
+	add.call("washer_dryer", "Washer and dryer", "Bathroom", [_indoors("WasherDryer")], { "options": { "open": OPEN },
+			"adds": { "open": _opening([["WasherDoorLeft", ""], ["WasherDoorRight", ""]]) } })
+	add.call("safe", "Safe", "Shops and offices", [_indoors("Safe")], { "options": { "open": OPEN }, "adds": { "open": _opening([["SafeDoor", ""]]) } })
+	add.call("indoor_trash_can", "Indoor trash can", "Shops and offices", [_indoors("TrashCan", "metal")], { "options": { "trash": _option("Trash", YES_NO) },
+			"adds": { "trash": { "yes": [_indoors("TrashThings")] } } })
+
 	add.call("bookshelf", "Bookshelf", "Shelves and TV", [_indoors("Bookshelf", "wood")], { "options": { "books": _option("Books", { "A": "Full", "B": "Half full", "none": "Empty" }) },
 			"adds": { "books": { "A": [_indoors("BooksA")], "B": [_indoors("BooksB")] } } })
 	add.call("low_bookshelf", "Low bookshelf", "Shelves and TV", [_indoors("BookshelfLow", "wood")], { "options": { "books": _option("Books", YES_NO) },

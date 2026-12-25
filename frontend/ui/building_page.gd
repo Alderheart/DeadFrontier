@@ -99,7 +99,8 @@ func refresh() -> void:
 	var now := { "type": BuildingDetails.type_of(world, building), "material": BuildingDetails.material_of(world, building), "walkway": "none",
 			"color": "", "garage": "", "floors": _floors_picked(world.floors_of(building)),
 			"ceiling": "usual", "steps": "none", "columns": "none", "steeple": "none", "windows": "none" if world.windows_on(building, 0).is_empty() else "plain",
-			"window_sides": "all", "shopfront": "none", "awning": "none", "cornice": "none", "trim": "none", "roof_units": "none" }
+			"window_sides": "all", "shopfront": "none", "awning": "none", "cornice": "none", "trim": "none", "roof_units": "none",
+			"wear": Decay.LEVELS[Decay.wear_of(world, building)], "chimney": "none", "shutters": "none", "gutters": "none", "fire_escape": "none", "window_units": "none" }
 	# What the building has by itself.
 	var look := world.look_of(building)
 	for field: String in buttons:
@@ -123,6 +124,12 @@ func refresh() -> void:
 	_words.cornice.text = "Top of the front wall, under a flat roof"
 	_words.trim.text = "Bands round the windows"
 	_words.roof_units.text = "On a flat roof"
+	_words.wear.text = "How worn it is"
+	_words.chimney.text = "Chimney, on a sloping roof"
+	_words.shutters.text = "Shutters beside the windows"
+	_words.gutters.text = "Gutters along a sloping roof"
+	_words.fire_escape.text = "Fire escape, on a building with more floors"
+	_words.window_units.text = "In some windows"
 	door_button.disabled = _busy
 	back_buttons.door.visible = saved.has("door")
 	back_buttons.door.disabled = _busy
