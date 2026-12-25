@@ -167,8 +167,7 @@ func _process_modification_with_delta(delta: float) -> void:
 		var view := Transform3D(turn, head.origin + turn * Vector3(0, .12, -.09))
 		var right := skeleton.get_bone_global_pose(skeleton.find_bone("hand_R")).orthonormalized()
 		var left := skeleton.get_bone_global_pose(skeleton.find_bone("hand_L")).orthonormalized()
-		_tuck_shoulder(skeleton, "R", view, right.interpolate_with(view * SupplyMotion.right(supply_id, supply_point), supply_weight), false)
-		_tuck_shoulder(skeleton, "L", view, left.interpolate_with(view * SupplyMotion.left(supply_id, supply_point), supply_weight), false)
+		_supply_arms(skeleton, view, right, left, false)
 
 	if magazine_out > 0.0:
 		var in_gun := skeleton.get_bone_global_pose(skeleton.find_bone("hand_R"))
@@ -252,16 +251,39 @@ func _follow_eyes(skeleton: Skeleton3D) -> void:
 		right.basis = turn_grip * right.basis
 		left.basis = turn_grip * left.basis
 	if supply_weight > 0.0:
-		right = right.interpolate_with(view * SupplyMotion.right(supply_id, supply_point), supply_weight)
-		left = left.interpolate_with(view * SupplyMotion.left(supply_id, supply_point), supply_weight)
-	_tuck_shoulder(skeleton, "R", view, right)
-	_tuck_shoulder(skeleton, "L", view, left)
+		_supply_arms(skeleton, view, right, left, true)
+	else:
+		_tuck_shoulder(skeleton, "R", view, right)
+		_tuck_shoulder(skeleton, "L", view, left)
 	# On a run the body leans, which would bring the face in front of the eyes.
 	var head := skeleton.find_bone("head")
 	var straight := skeleton.get_bone_global_rest(head)
 	straight.origin = middle + view.basis * (straight.origin - Vector3(0, eyes, 0))
 	straight.basis = view.basis * straight.basis
 	skeleton.set_bone_global_pose(head, straight)
+
+
+func _supply_arms(skeleton: Skeleton3D, view: Transform3D, right: Transform3D, left: Transform3D, tuck: bool) -> void:
+	# The world camera is ahead of the eyes. Compose the action slightly
+	# higher in first person, while friends see the anatomically lower gesture.
+	if tuck:
+		view.origin += view.basis * Vector3(0, .065, 0)
+	var left_goal := view * SupplyMotion.left(supply_id, supply_point)
+	if not tuck:
+		left_goal.origin += view.basis * Vector3(0, .15, .09) * SupplyMotion.mouth_reach(supply_id, supply_point, false)
+		var release := .53 if supply_id == "water_bottle" else .48 if supply_id in SupplyModels.SODAS else 1.0
+		var active := smoothstep(0.0, .07, supply_point) * (1.0 - smoothstep(release - .08, release, supply_point))
+		left_goal = left.interpolate_with(left_goal, active)
+	_tuck_shoulder(skeleton, "L", view, left.interpolate_with(left_goal, supply_weight), tuck)
+	var right_goal := SupplyMotion.right(supply_id, supply_point)
+	if SupplyMotion.medical(supply_id):
+		var into := view.affine_inverse()
+		var forearm := into * skeleton.get_bone_global_pose(skeleton.find_bone("forearm_L"))
+		var wrist := into * skeleton.get_bone_global_pose(skeleton.find_bone("hand_L"))
+		right_goal = SupplyMotion.medical_right(supply_id, supply_point, forearm, wrist)
+	if not tuck:
+		right_goal.origin += Vector3(0, .15, .09) * SupplyMotion.mouth_reach(supply_id, supply_point, true)
+	_tuck_shoulder(skeleton, "R", view, right.interpolate_with(view * right_goal, supply_weight), tuck)
 
 
 ## Moves a shoulder out of view of the camera, which is at `view`, and bends the arm so that

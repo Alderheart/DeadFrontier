@@ -11,4 +11,4 @@ icon = ExtResource("2")
 cells = Vector2i(1, 1)
 restores = "health"
 amount = 20.0
-use_seconds = 2.5
+use_seconds = 5.8

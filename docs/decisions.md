@@ -99,7 +99,7 @@ Mark asked for two more blocks of Erwin, with models that can be reused, and for
 
 The five new survival supplies use the existing treatment gesture instead of a second menu or a new hotbar control. Mark asked for the items, but has not set their balance or how to find them. For this pass the defaults are +35 hydration for water, +30 food for beans, +15 food for chips, +15 HP per bandage and +5 HP per bandaid. The original field dressing keeps its +20 HP and its id. Water and chips use two vertical cells; the small supplies each use one. These are game values, open to tuning. A use spends one item; no new wound system, empty containers, loot tables, or held models in that initial pass.
 
-The follow-up adds held models and timed use for supplies (including field dressing). It uses the existing attack control and the two hand slots, with 1.7–3.4-second gestures, slowed walking, and interruption without a spent item. No new control, loot source, or empty-container system. The server validates start and completion using the same SupplyUse rules; the instant inventory gesture remains for explicit targeting.
+The follow-up adds held models and timed use for supplies (including field dressing). It uses the existing attack control and the two hand slots, with timed gestures (originally 1.7–3.4 seconds), slowed walking, and interruption without a spent item. No new control, loot source, or empty-container system. The server validates start and completion using the same SupplyUse rules; the instant inventory gesture remains for explicit targeting.
 
 ## 2026-12-24: Real tree cover alone decides how many trees grow
 
@@ -798,3 +798,10 @@ Shooting stuttered. The browser was compiling the trail's shader on the first sh
 ## 2026-12-21: GDScript, not C#
 
 Mark chose it. It also keeps us on the standard version of Godot.
+
+
+## 2026-12-24: More drinks and packaged food
+
+Mark asked for four sodas based on Coke, Pepsi, Sprite and Fanta, canned corn and tomatoes, trail mix and pretzels. Their labels use fictional names with distinct familiar palettes instead of real logos. The sodas share the pull-tab can gesture and restore 25 hydration each (less than water); corn and trail mix restore 25 food, tomatoes 20 and pretzels 15. Cans take one cell and bags two vertical cells. These are provisional game values. The added items use the existing server-validated consumption system and admin item menu; they do not change loot spawning.
+
+The supply-animation pass lengthens every held use to 4.4–6.6 seconds. The support hand follows animated package contact points, where the primary hand has a package-specific grip. This makes openings and food pickups track the object even while the player turns; treatment instead follows the posed forearm. It retains the same normalized progress on the wire and the same server-side completion rules.
