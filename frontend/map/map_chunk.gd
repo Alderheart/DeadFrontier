@@ -628,13 +628,13 @@ func _own_yards(world: WorldMap) -> Array:
 	return world.backyards_in(chunk).filter(func(yard: Dictionary) -> bool: return WorldMap.chunk_of(yard.bounds.get_center()) == chunk)
 
 
-## Fences of backyards, porches and pools. The slabs of patios are drawn along with
+## Fences, porches and pools. The slabs of patios are drawn along with
 ## driveways, tables and garden beds along with street objects, and colliders come
 ## with other fences and water.
 func _add_yards(world: WorldMap, materials: Dictionary) -> void:
 	var builder := MeshBuilder.new()
 	for fence: Dictionary in world.fences_of(chunk):
-		if fence.has("made"):
+		if YardArt.POSTS.has(fence.kind):
 			YardArt.add_fence(builder, fence)
 	var pools := []
 	for yard in _own_yards(world):
@@ -803,14 +803,14 @@ func _add_fences(world: WorldMap) -> void:
 		var shape_of: Array = WorldMap.FENCE_SHAPES[fence.kind]
 		var height: float = shape_of[0]
 		var thickness: float = shape_of[1]
-		boxes.color = FENCE_COLORS[fence.kind] # those of backyards are drawn by _add_yards()
+		boxes.color = FENCE_COLORS[fence.kind] # all but walls and hedges are drawn by _add_yards()
 		var points: PackedVector2Array = fence.points
 		for i in range(1, points.size()):
 			var a := points[i - 1]
 			var b := points[i]
 			if a.distance_to(b) < 0.05:
 				continue
-			if not fence.has("made"):
+			if not YardArt.POSTS.has(fence.kind):
 				boxes.add_box(a, b, 0.0, height, thickness, Vector2.ZERO, Vector2.ZERO)
 			var shape := CollisionShape3D.new()
 			var box := BoxShape3D.new()

@@ -6,7 +6,7 @@ A small choice that belongs to one function is better as a comment there.
 
 ## 2026-12-25: Fences are built board by board
 
-They were boxes with a picture of a fence on each side and on top. That was cheap and fine from high above, but in first person the player looks down on them from close by, and saw the flat strip on top and both pictures through each other. A better picture could not fix that, so every picket and baluster is now a solid shape. The gaps in board fences are still painted, because only their tops show.
+They were boxes with a picture of a fence on each side and on top. That was cheap and fine from high above, but in first person the player looks down on them from close by, and saw the flat strip on top and both pictures through each other. A better picture could not fix that, so every picket and baluster is now a solid shape. The gaps in board fences are still painted, because only their tops show. Fences that the map marks are drawn as low board fences, since it does not say what they are made of.
 
 The streets built around the player hold about 36,000 more triangles for it in a small town, a fifth more than before. Building a chunk takes no longer, since panels are copied. If phones struggle, draw the old boxes for fences far away.
 
