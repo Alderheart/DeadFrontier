@@ -265,7 +265,7 @@ func _ready() -> void:
 	add_child(far)
 	# Drawn once before play like the others (see warm_up), though no chunk uses them.
 	_materials["far"] = far.solid_material
-	_materials["far_trees"] = far.tree_material
+	_materials["far_cards"] = far.card_material
 
 	# The ground goes on forever. It is one big square that follows the player.
 	_ground = MeshInstance3D.new()
