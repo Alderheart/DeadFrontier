@@ -5,9 +5,10 @@ extends Node
 ## The player is moved here, at once, and the server only puts them back if they could
 ## not have got there.
 ##
-## The server runs the zombies, so nothing goes on without it. While the connection is
-## gone the game stands still, and if it does not come back, this gives up and the player
-## goes on alone.
+## The server runs the zombies. When it falls silent for a moment the phone goes on by
+## itself, the zombies too, and afterwards everything moves to where the server has it. If the
+## silence lasts, the game stands still, and if the connection does not come back, this
+## gives up and the player goes on alone.
 
 ## Seconds between tries.
 const FIRST_WAIT := 1.0
@@ -18,13 +19,29 @@ const OPENING_TIME := 25.0
 const PATIENCE := 25.0
 ## So many tries that fail at once, before ever getting in, and there is no server.
 const MOST_TRIES := 3
-## The server says something many times a second. After this long without, the game
-## stands still, ...
-const QUIET := 2.0
+## The server says something many times a second. Once what is shown is this many seconds
+## past the last it said, the phone goes on by itself, ...
+const ON_ITS_OWN := 0.15
+## ... after this long without a word the player is told, ...
+const UNSTEADY := 1.0
+## ... then the game stands still, as it would be too far from what the server has, ...
+const QUIET := 5.0
 ## ... and after this long the connection counts as gone.
 const DEAF := 10.0
 ## How quickly the idea of the server's clock follows when messages take longer.
 const CLOCK_DRIFT := 0.02
+## What is shown is OtherPlayer.DELAY old, or up to this much if messages come unevenly.
+const LONGEST_DELAY := 0.5
+## Seconds between two messages, and a little more.
+const BETWEEN := 0.08
+## A message later than this was held up by a stall and says nothing about the others.
+const HELD_UP := 0.6
+## How quickly the delay may change, in seconds a second. What is seen gets faster or slower by as much.
+const DELAY_CHANGE := 0.1
+## The server mentions each zombie several times a second. One it has not for this long is
+## not there any more, and one that it goes on about for this long should be here.
+const LOST := 3.0
+const STRANGE := 1.5
 
 ## Tells the player something, for some seconds.
 signal said(text: String, seconds: float)
@@ -35,7 +52,7 @@ signal others_changed
 ## Someone joined or left the game, while the player was in it.
 signal came(other: OtherPlayer)
 signal went(other: OtherPlayer)
-## `holding` changed.
+## `holding` or `unsteady` changed.
 signal held
 ## There is no getting back in. Not sent before start().
 signal gave_up
@@ -72,7 +89,11 @@ var others := {}
 var cars := {}
 ## True while the game has to stand still, waiting for the server.
 var holding := false
+## True while the server has said nothing for a while, but the game goes on.
+var unsteady := false
 var _zombies := {}
+## Zombies the server speaks of that are not here: number -> since when.
+var _strangers := {}
 ## Where bodies got up before there was a horde to tell.
 var _risen: Array[Vector3] = []
 var _address := ""
@@ -97,6 +118,13 @@ var _put_back := 0
 ## How far the server's clock is ahead of this one, in seconds.
 var _clock := 0.0
 var _has_clock := false
+## The server's time in the newest message, in milliseconds.
+var _heard := 0
+## Seconds the game has run. On a phone too slow for it, less than have passed.
+var _played := 0.0
+## How uneven the messages come lately, in seconds, and how old what is shown is because of it.
+var _unevenness := 0.0
+var _delay := OtherPlayer.DELAY
 var _other_builds := 0
 
 
@@ -174,6 +202,8 @@ func _connect() -> void:
 	_opening = 0.0
 	_silence = 0.0
 	_put_back = 0
+	_heard = 0
+	_unevenness = 0.0
 	if _socket.connect_to_url(_address) != OK:
 		_lost()
 
@@ -183,6 +213,7 @@ func is_open() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	_played += delta
 	if _started and not _welcomed:
 		_gone_for += delta
 		if _gone_for > PATIENCE:
@@ -216,20 +247,22 @@ func _physics_process(delta: float) -> void:
 	if _silence > DEAF:
 		_lost()
 		return
-	_hold(_silence > QUIET)
+	_hold(_silence > QUIET, _silence > UNSTEADY)
+	_delay = move_toward(_delay, clampf(BETWEEN + _unevenness, OtherPlayer.DELAY, LONGEST_DELAY), DELAY_CHANGE * delta)
 	_since_sent += delta
 	if _since_sent >= 1.0 / Wire.RATE - 0.001:
 		_since_sent = 0.0
 		_tell()
-	var now := _shown_time()
+	var now := shown_time()
 	for other: OtherPlayer in others.values():
 		other.show_at(now)
 
 
-func _hold(wait: bool) -> void:
-	if wait == holding:
+func _hold(wait: bool, bad := false) -> void:
+	if wait == holding and bad == unsteady:
 		return
 	holding = wait
+	unsteady = bad
 	held.emit()
 
 
@@ -266,10 +299,7 @@ func _tell() -> void:
 		pose.flags |= Wire.Pose.DEAD
 	if get_tree().paused and not holding:
 		pose.flags |= Wire.Pose.PAUSED
-	var out := Wire.start(Wire.FromPhone.MOVED)
-	out.put_u8(_put_back)
-	Wire.put_pose(out, pose)
-	_socket.send(out.data_array)
+	_socket.send(Wire.moved(_put_back, _heard, roundi(_played * 1000.0), pose))
 
 
 func _on_fired(with: Gun, to: Vector3, zombie: Zombie, in_head: bool) -> void:
@@ -341,6 +371,11 @@ func _hear(message: PackedByteArray) -> void:
 				var state := Wire.get_zombie(from)
 				if is_instance_valid(_zombies.get(id)):
 					_zombies[id].remote.hear(time, state)
+				elif horde:
+					_wonder_about(id)
+			for id: int in _zombies.keys():
+				if not is_instance_valid(_zombies[id]) or time - _zombies[id].remote.heard_at > LOST:
+					_remove_zombie(id)
 		Wire.FromServer.PUT_BACK:
 			_put_back = from.get_u8()
 			player.global_position = Wire.get_place(from)
@@ -349,6 +384,16 @@ func _hear(message: PackedByteArray) -> void:
 			player.reset_physics_interpolation()
 		_:
 			_hear_of(kind, Wire.read_json(message))
+
+
+## The server speaks of a zombie that is not here. That is normal for a moment after it
+## died here first. After that it must not go on unseen, so the server has to introduce it.
+func _wonder_about(id: int) -> void:
+	if not _strangers.has(id):
+		_strangers[id] = _now()
+	elif _now() - _strangers[id] > STRANGE:
+		_strangers[id] = _now()
+		_say(Wire.FromPhone.WHO, { "id": id })
 
 
 ## The same for what comes as JSON.
@@ -367,6 +412,7 @@ func _hear_of(kind: int, told: Dictionary) -> void:
 			_gone_for = 0.0
 			if told.has("hour"):
 				time_told.emit(told.hour)
+			_strangers.clear()
 			for known: int in _zombies.keys():
 				_remove_zombie(known) # the server tells of them anew
 			for at: Array in told.get("risen", []):
@@ -392,6 +438,7 @@ func _hear_of(kind: int, told: Dictionary) -> void:
 			if is_instance_valid(_zombies.get(id)):
 				_zombies[id].die(Wire.place(told.push), Wire.place(told.at))
 			_zombies.erase(id)
+			_strangers.erase(id)
 		Wire.FromServer.TIME:
 			time_told.emit(told.hour)
 		Wire.FromServer.RISEN:
@@ -446,7 +493,10 @@ func _add_zombie(id: int, told: Dictionary) -> void:
 	var zombie: Zombie = Horde.ZOMBIE.instantiate()
 	zombie.remote = ZombiePuppet.new()
 	zombie.remote.id = id
-	zombie.remote.clock = _shown_time
+	zombie.remote.clock = shown_time
+	zombie.remote.is_left_alone = _is_left_alone
+	zombie.remote.heard_at = _heard / 1000.0
+	zombie.remote.health = told.health
 	zombie.kind = int(told.kind) as Zombie.Kind
 	zombie.walk = int(told.walk)
 	zombie.outfit = clampi(int(told.get("outfit", 0)), 0, ZombieModel.LOOKS - 1)
@@ -457,12 +507,16 @@ func _add_zombie(id: int, told: Dictionary) -> void:
 	horde.add(zombie, Wire.place(told.at))
 	zombie.rotation.y = told.turn
 	_zombies[id] = zombie
+	_strangers.erase(id)
+	# It can die here first, while the server is silent.
+	zombie.killed.connect(func(_push: Vector3, _at: Vector3) -> void: _zombies.erase(id))
 
 
 func _remove_zombie(id: int) -> void:
 	if is_instance_valid(_zombies.get(id)):
 		_zombies[id].queue_free()
 	_zombies.erase(id)
+	_strangers.erase(id)
 
 
 func _remove_body(at: Vector3) -> void:
@@ -477,11 +531,32 @@ func _set_clock(time: float) -> void:
 	var ahead := time - _now()
 	_clock = ahead if not _has_clock or ahead > _clock else lerpf(_clock, ahead, CLOCK_DRIFT)
 	_has_clock = true
+	_heard = maxi(_heard, roundi(time * 1000.0))
+	var late := _clock - ahead
+	if late < HELD_UP:
+		_unevenness = maxf(late, _unevenness - _unevenness * CLOCK_DRIFT)
 
 
 ## What time it is on the server's clock for what is seen here.
-func _shown_time() -> float:
-	return _now() + _clock - OtherPlayer.DELAY
+func shown_time() -> float:
+	return _now() + _clock - _delay
+
+
+## Whether a zombie, last heard of in that state, has to go on by itself. One that is after a
+## friend stands still instead, as nobody here knows where they go.
+func _is_left_alone(zombie: Zombie, state: Zombie.State, already: bool) -> bool:
+	if not is_on_its_own():
+		return false
+	if already or state != Zombie.State.CHASING:
+		return true
+	var away := zombie.global_position.distance_to(player.global_position)
+	return player.is_alive() and not others.values().any(func(other: OtherPlayer) -> bool:
+		return zombie.global_position.distance_to(other.global_position) < away)
+
+
+## True while the server has not said yet what should be shown now.
+func is_on_its_own() -> bool:
+	return _started and _has_clock and shown_time() > _heard / 1000.0 + ON_ITS_OWN
 
 
 static func _now() -> float:

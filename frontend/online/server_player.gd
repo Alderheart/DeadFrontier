@@ -27,6 +27,8 @@ var version := 0
 var at := Vector3.INF
 ## The admin menu's.
 var invincible := false
+## Seconds of a bad connection during which nothing will hurt them. See GameServer.
+var mercy := GameServer.MOST_MERCY
 var _held: Item
 var _reload_left := 0.0
 ## A swing has begun that has not hit yet.

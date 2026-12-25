@@ -6,7 +6,8 @@ class_name Wire
 ## Read what arrives as if a cheater wrote it: nothing here may fail on nonsense.
 
 ## From the phone. HELLO is first: { "build", "key", "look" }, where the key says that
-## a new connection is the same person coming back. MOVED is a Pose, and LOOK changes
+## a new connection is the same person coming back. MOVED is the last PUT_BACK the phone
+## knows of, the server's time in the newest message it has, how long its game has run, and a Pose. LOOK changes
 ## how the player looks: { "name", "body", "hand", "weapon", "outfit" }. The phone says what its
 ## player's attacks hit, as only it knows what they saw, and the server checks that they
 ## can have. SHOT: { "gun", "to", "zombie", "at", "head" }, the last three only for a hit. BLOW:
@@ -15,13 +16,14 @@ class_name Wire
 ## [{ "zombie", "at" }] }, by the car the player drives. START comes before the first
 ## MOVED of each connection: { "condition", "carries", "hand" }, how the player is, for a
 ## server that does not know. ACT: see ServerPlayer.act(). GIVE: { "id" }, an item from the
-## admin menu. TIME: { "hour" }, which is the admin menu's too.
-enum FromPhone { HELLO, MOVED, LOOK, SHOT, BLOW, CLEAR, CAR, RAN_OVER, START, ACT, GIVE, TIME }
+## admin menu. TIME: { "hour" }, which is the admin menu's too. WHO: { "id" }, a zombie
+## the phone hears of but does not have.
+enum FromPhone { HELLO, MOVED, LOOK, SHOT, BLOW, CLEAR, CAR, RAN_OVER, START, ACT, GIVE, TIME, WHO }
 ## From the server. WELCOME: { "id", "risen", "friends", "at" }: where bodies that got up had been
 ## lying, whether anyone else is there, and where the player is to begin, if the server has a
 ## place for them. OTHERS: the time and everyone else's Pose.
 ## LOOKS: { "id", "look", "new" }, the last being true for someone who just came. LEFT: { "id" }. PUT_BACK: where the player really is.
-## ZOMBIE: { "id", "at", "kind", "walk", "pace", "luck", "rises", "turn" }, one that comes
+## ZOMBIE: { "id", "at", "kind", "walk", "pace", "luck", "rises", "turn", "health" }, one that comes
 ## near. ZOMBIES: the time and the ZombieState of those that did something. GONE: { "id" },
 ## no longer near. DIED: { "id", "push", "at" }. RISEN: { "at" }. HURT: { "health" } and
 ## STAGGERED: { "id", "seconds", "push" }, which player a zombie hit. SHOTS: { "id", "to",
@@ -42,10 +44,13 @@ const CLOSE_OTHER_BUILD := 4001
 const CLOSE_FULL := 4002
 const CLOSE_REPLACED := 4003
 const CLOSE_NONSENSE := 4004
+## Phone and server no longer agree. Coming back starts both afresh.
+const CLOSE_OUT_OF_STEP := 4005
 ## Longer messages are not read.
 const MAX_BYTES := 16384
 const BUILD_FILE := "res://online/build.txt"
 const POSE_BYTES := 19
+const MOVED_BYTES := 10 + POSE_BYTES
 const ZOMBIE_BYTES := 17
 
 
@@ -94,6 +99,16 @@ static func start(kind: int) -> StreamPeerBuffer:
 	var out := StreamPeerBuffer.new()
 	out.put_u8(kind)
 	return out
+
+
+## Everything a phone says when it says where its player is.
+static func moved(put_back: int, heard: int, played: int, pose: Pose) -> PackedByteArray:
+	var out := start(FromPhone.MOVED)
+	out.put_u8(put_back)
+	out.put_u32(heard)
+	out.put_u32(played)
+	put_pose(out, pose)
+	return out.data_array
 
 
 static func json(kind: int, value: Dictionary) -> PackedByteArray:

@@ -4,6 +4,17 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-25: On a bad connection the phone goes on by itself, and is corrected afterwards
+
+Mark shot a zombie that did not move, and died to something that was not there. Both came from a connection that stalled for a few seconds: the phone's zombies stood where they were last heard of, while the server's went on and attacked. He asked for the phone to keep running by itself and go back to what the server says if the two differ too much. This is known as client-side prediction with server reconciliation.
+
+- **The phone's zombies think for themselves in a gap**, with the code they have anyway. Carrying on in a straight line would have been simpler, but they would walk through walls. They only do so in gaps, as doing it all the time would show attacks that the server then takes back.
+- **The server hurts nobody whose phone cannot show it.** A hit counts once the phone has heard of the moment it landed. A phone could pretend to hear nothing, so this lasts 10 seconds in all, and comes back slowly.
+- **It ends after 5 seconds**, when the game stands still as it did before after 2. The longer both go on apart, the more has to be undone.
+- **What a phone sends in a burst is played back by the phone's own time.** Otherwise the server refused shots because a reload had not finished on its clock.
+
+Not done: friends stand still in a gap, as nobody knows where they go.
+
 ## 2026-12-24: Real tree cover alone decides how many trees grow
 
 Mark asked for real tree data to decide the density, and for 10% more trees on top. The Forest Service map used so far ([2026-12-22](#2026-12-22-tree-density-comes-from-the-forest-services-canopy-map)) was averaged over about 240 m, could only add trees, and trees grew only along streets and where the map has a wood, park or yard. Around Erwin it has none of those, so its wooded hills were bare.
@@ -326,6 +337,8 @@ A game server that has just started takes the phone's word for what its player h
 Phones show zombies a moment late. A server that worked out hits by itself would have to remember where every zombie was and rebuild what each player saw, and would still miss at times where the player saw a hit. Instead the phone says which zombie was hit and where, and the server refuses what cannot be. A cheater can aim perfectly, but cannot shoot through walls, faster than the gun, or harder.
 
 A phone that loses the server stands still instead of playing on with zombies of its own, because two different streets full of zombies cannot be joined again. After 25 seconds it does take over, so that nobody loses a run to a bad connection or an update.
+
+2026-12-25: for the first 5 seconds it now goes on, see "On a bad connection the phone goes on by itself".
 
 ## 2026-12-23: Windows are drawn on the wall, not cut into it
 
