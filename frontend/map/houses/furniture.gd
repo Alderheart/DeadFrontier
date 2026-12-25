@@ -56,6 +56,10 @@ const HUNG := Basis(Vector3.LEFT, Vector3.FORWARD, Vector3.DOWN)
 ## faces -Z, as with StreetObjects.
 var levels: Array[Dictionary] = []
 
+## Level -> its containers, and which one each piece belongs to, by its number.
+var _containers := {}
+var _container_of := {}
+
 ## The triangles of each piece, read from the model once.
 static var _parts := {}
 ## Piece and tint -> the vertex colors _tinted() gave them.
@@ -1393,20 +1397,69 @@ static func outline(solid: Dictionary) -> PackedVector2Array:
 	return points
 
 
-## One floor's furniture as one mesh, or null when there is none.
-func mesh_of(level: int) -> ArrayMesh:
+## What can be searched on one floor, once all rooms are done, as [{ "key", "kind", "at",
+## "height" }]: see Containers. The drawers and doors of something stand in the same spot
+## as it does, and so do the goods on a shelf.
+func containers(level: int) -> Array[Dictionary]:
+	if level >= levels.size():
+		return []
+	if _containers.has(level):
+		return _containers[level]
+	var made: Array[Dictionary] = []
+	var of := {}
+	# Spot, and whether it hangs over the counter there -> the container.
+	var by_spot := {}
+	var pieces: Array = levels[level].pieces
+	for i in pieces.size():
+		if LootRules.FURNITURE.has(pieces[i].kind):
+			var about: Array = LootRules.FURNITURE[pieces[i].kind]
+			var one := { "kind": about[0], "at": pieces[i].at, "height": about[1] * SIZE }
+			by_spot[_spot_of(pieces[i])] = one
+			made.append(one)
+	for i in pieces.size():
+		var one: Variant = by_spot.get(_spot_of(pieces[i]))
+		if one and FurnitureRules.lootable(pieces[i].kind):
+			of[i] = one
+			if pieces[i].kind == LootRules.ONLY_DRAWERS:
+				one.kind = "drawers"
+	for one in made:
+		# One hanging over another in the same spot is told apart by the height.
+		one.key = Containers.key_of(one.kind + str(roundi(one.height)), one.at, level)
+	_containers[level] = made
+	_container_of[level] = of
+	return made
+
+
+static func _spot_of(piece: Dictionary) -> Array:
+	return [piece.at.snapped(Vector2.ONE * 0.01), piece.kind.begins_with("Wall")]
+
+
+## One floor's furniture as one mesh, or null when there is none. `searched` is
+## WorldMap.searched: those drawers and doors stand open, and what is empty is not
+## highlighted.
+func mesh_of(level: int, searched := {}) -> ArrayMesh:
 	var builder := MeshBuilder.new()
 	if level >= levels.size():
 		return null
 	var height := level * HousePlan.FLOOR_HEIGHT + 0.03
-	for piece: Dictionary in levels[level].pieces:
+	if not searched.is_empty():
+		containers(level)
+	for i in levels[level].pieces.size():
+		var piece: Dictionary = levels[level].pieces[i]
 		var part := _part(piece.kind)
 		var turn := Basis(Vector3.UP, piece.turn)
-		builder.vertices.append_array(Transform3D(turn * SIZE, Vector3(piece.at.x, height, piece.at.y)) * part[0])
+		var place := Transform3D(turn * SIZE, Vector3(piece.at.x, height, piece.at.y))
+		var container: Variant = _container_of[level].get(i) if not searched.is_empty() else null
+		var is_searched: bool = container != null and searched.has(container.key)
+		if is_searched and FurnitureRules.OPENS.has(piece.kind):
+			var ajar := FurnitureRules.opened(piece.kind, lerpf(LootRules.AJAR.x, LootRules.AJAR.y, hash([container.key, piece.kind]) % 100 / 99.0))
+			place *= ajar
+			turn *= ajar.basis
+		builder.vertices.append_array(place * part[0])
 		builder.normals.append_array(Transform3D(turn, Vector3.ZERO) * part[1])
 		builder.uvs.append_array(part[2])
 		builder.colors.append_array(_tinted(piece.kind, piece.tint))
-		if part.size() > 3:
+		if part.size() > 3 and not (is_searched and searched[container.key]):
 			builder.uv2s.append_array(part[3])
 		else:
 			builder.uv2s.resize(builder.vertices.size())

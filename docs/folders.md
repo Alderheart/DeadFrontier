@@ -30,6 +30,7 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 | `gear/` | What can be worn: one `.tres` file and icon each, and the code they share |
 | `items/` | What all items share, and items that are not guns |
 | `items/models/` | The same for items that are not guns |
+| `loot/` | Searching furniture and trunks: what each holds, what is in reach, and the player's side of it. The highlight is in `map/`, as furniture and cars are drawn with it |
 | `map/` | The world as a whole: what is where, chunks, streaming, paths |
 | `map/data/` | Fetching and decoding map data, and looking up addresses |
 | `map/far/` | The map as seen from far off, past the chunks: its cells, colors, shaders and the pictures of trees |

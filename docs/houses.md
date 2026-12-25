@@ -114,9 +114,9 @@ Rooms not named here stay empty for now.
 - **Extras:** padded or wooden stools in most kinds of room, bookshelves in offices, bedrooms and living and family rooms, an armchair in some of these, and sometimes a desk in a bedroom.
 - **Rugs:** three flat pictures, Persian, braided and round, or striped. They lie in most bedrooms and living and family rooms, in front of the couch, across the foot of a double bed or beside a single one. Nothing has to make way for them, and people walk over them.
 
-**What opens.** Every drawer and door of the kitchen, bathroom cabinets, nightstands and desks is a piece of its own, made closed, over a hollow inside with shelves. `OPENS` in `furniture_rules.gd` says how each one moves, and `opened()` where it is then. Nothing in the game opens them yet: they are there for looting. The Models tab of the admin site shows them open. The things on a rack are a piece of their own too, so that it can be shown empty.
+**What opens.** Every drawer and door of the kitchen, bathroom cabinets, nightstands and desks is a piece of its own, made closed, over a hollow inside with shelves. `OPENS` in `furniture_rules.gd` says how each one moves, and `opened()` where it is then. They stand open once someone has searched them: see [looting.md](looting.md). The Models tab of the admin site shows them open. The things on a rack are a piece of their own too, so that it can be shown empty.
 
-**What can be looted** is highlighted in yellow from up close: everything in `OPENS` and in `LOOTABLE` in `furniture_rules.gd`. A new piece to loot needs only its name there.
+**What can be looted** is highlighted in yellow from up close: everything in `OPENS` and in `LOOTABLE` in `furniture_rules.gd`. A new piece to loot needs its name there, and in `FURNITURE` in `loot_rules.gd` if it is not a drawer or door of another one.
 
 All furniture is drawn 21% bigger than it was modelled, which is 10% twice. `SIZE` in `furniture.gd` changes all of it at once.
 

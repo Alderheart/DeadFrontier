@@ -74,6 +74,15 @@ Mark asked for real tree data to decide the density, and for 10% more trees on t
 
 Trees in 1 km around, before and after: Erwin 771 and 5,317, Oak Park 1,354 and 3,494, Portland 1,213 and 1,659, downtown Chicago 644 and 526, Phoenix 768 and 272. In a wooded part of Erwin a view went from about 45,000 to 80,000 triangles, and from 73 to 78 draw calls. That is still under what the church's street takes.
 
+## 2026-12-25: What is searched opens in the inventory
+
+We asked Mark whether things should show in a panel or lie inside the drawer to be picked up. Mark has not answered, and we went on with the panel, which was our suggestion. Things here have sizes and must be fitted into pockets, so a player needs to see their pockets while choosing. Small things in a dark drawer would also be hard to hit with a thumb. If Mark prefers the other way, `Containers` and the server's part can stay.
+
+- **The container takes the place of the body** in the inventory, so that both fit a phone.
+- **A container is a piece of gear that nobody wears.** Then moving, turning and swapping work as they do between pockets, on the phone and on the server, with no rules of their own.
+- **What is inside is decided when it is first opened**, not when the building is made. A server would otherwise fill thousands of cupboards nobody looks into.
+- **Friends share what there is.** Each finding their own would need no waiting, but the same cupboard would then hold different things for two people standing before it.
+
 ## 2026-12-25: The yellow on loot is drawn by the shaders of furniture and cars
 
 Mark wants lootable furniture highlighted in yellow. The usual outline is a second, slightly bigger copy of the thing behind it. Furniture stands against walls and in rows, which hide most of such an outline, and each copy costs a phone more to draw. Instead `Loot` marks the pieces when their model is read, and the shaders draw a yellow line along their edges and a light tint over them, at no draw call more.
@@ -87,7 +96,7 @@ Mark wants lootable furniture highlighted in yellow. The usual outline is a seco
 
 Mark wants looting next, and asked for furniture with drawers first. Drawers used to be painted on the front of a box, which looks flat in first person and can never open. Now each drawer and door is a mesh of its own over a hollow body, and `FurnitureRules.OPENS` says how it moves. The closed pieces still go into the one mesh of a floor, so they cost no draw calls. Whatever opens one later can leave that piece out of the mesh and draw it by itself.
 
-How looting works is not decided. It is Mark's to say.
+How looting works came later that day: see the entry above.
 
 ## 2026-12-25: Far off, the map is drawn in plain cells and not built in chunks
 

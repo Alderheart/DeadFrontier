@@ -29,6 +29,7 @@ var settings: SettingsMenu
 var interactions: InteractionMenu
 var full_map: FullMap
 var vehicles: Vehicles
+var searching: Searching
 var sound := GameSound.new()
 var admin: AdminMenu
 ## The backend's game this is, or empty when the player is on their own.
@@ -221,8 +222,18 @@ func _ready() -> void:
 	vehicles.hud = hud
 	vehicles.interactions = interactions
 	vehicles.camera_rig = camera_rig
+	searching = Searching.new()
+	searching.name = "Searching"
+	searching.player = player
+	searching.town = town
+	searching.hud = hud
+	searching.vehicles = vehicles
+	searching.interactions = interactions
+	vehicles.searching = searching
+	add_child(searching)
 	add_child(vehicles)
 	vehicles.begin()
+	searching.begin(run_seed)
 	add_child(sound)
 	sound.begin(player, interactions, vehicles, hud.inventory)
 	vehicles.seated_changed.connect(first_person.refresh)
@@ -277,6 +288,7 @@ func play_online() -> void:
 	link.came.connect(func(other: OtherPlayer) -> void: _say_of_friends("%s joined you." % other.called))
 	link.went.connect(func(other: OtherPlayer) -> void: _say_of_friends("%s left." % other.called))
 	vehicles.play_online(link)
+	searching.play_online(link)
 	link.start(horde)
 	settings.can_invite(true)
 	if link.found_friends:
@@ -306,6 +318,7 @@ func _go_alone() -> void:
 	_watch(null)
 	horde.take_over()
 	vehicles.go_alone()
+	searching.go_alone()
 	_fit_screen()
 	if state == State.DEAD:
 		_show_game_over()

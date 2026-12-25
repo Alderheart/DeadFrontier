@@ -27,7 +27,7 @@ func _run() -> void:
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_far_view", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_fence_shapes", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_shop_fronts", "test_decorations", "test_church_parts", "test_building_page",
 			"test_full_map", "test_full_map_far_away", "test_hills", "test_hill_town", "test_far_hills", "test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
 			"test_zombie_outfits",
-			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_storage_furniture", "test_loot_highlight", "test_church_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs", "test_power_lines"]:
+			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_storage_furniture", "test_loot_highlight", "test_containers", "test_searching", "test_served_searching", "test_church_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs", "test_power_lines"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -3398,6 +3398,279 @@ func test_loot_highlight() -> void:
 		var lid: MeshInstance3D = vehicle._model.get_node("Trunk")
 		check(vehicle._wheels.size() == 4 and is_marked.call(lid.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]), "a working %s has one too" % kind)
 		vehicle.free()
+
+
+## Every piece that is highlighted can be searched, and what it may hold makes sense.
+func test_containers() -> void:
+	print("What can be searched, and what is in it")
+	var ids := Item.all().map(func(item: Item) -> String: return item.id)
+	var kinds := LootRules.KINDS
+	check(kinds.values().all(func(rule: Dictionary) -> bool: return rule.finds.keys().all(func(id: String) -> bool: return ids.has(id))), "everything to find is an item there is")
+	check(kinds.values().all(func(rule: Dictionary) -> bool: return rule.room.x <= 5 and rule.room.y <= 6), "every container fits the panel")
+	check(LootRules.FURNITURE.keys().all(func(piece: String) -> bool: return FurnitureRules.lootable(piece) and kinds.has(LootRules.FURNITURE[piece][0])), "every container is highlighted and has rules")
+	var luck := same_luck()
+	for kind: String in kinds:
+		var found := {}
+		var full := 0
+		for i in 400:
+			var room := LootRules.fill(kind, luck)
+			full += int(not room.contents.is_empty())
+			for item: Item in room.contents.values():
+				found[item.id] = found.get(item.id, 0) + 1
+		check(found.size() == kinds[kind].finds.size(), "%s: something in %d%%, and all of its things turn up %s" % [kind, full / 4, found])
+
+	var world := await fixture_world()
+	var pieces := 0
+	var stray := {}
+	var keys := {}
+	var twice := 0
+	var seen := {}
+	for id in mini(world.buildings.size(), 250):
+		var furniture := world.furniture_of(id)
+		for level in furniture.levels.size() if furniture else 0:
+			var here := furniture.containers(level)
+			for one in here:
+				twice += int(keys.has(one.key))
+				keys[one.key] = true
+				seen[one.kind] = seen.get(one.kind, 0) + 1
+			for i in furniture.levels[level].pieces.size():
+				var kind: String = furniture.levels[level].pieces[i].kind
+				if FurnitureRules.lootable(kind):
+					pieces += 1
+					if not furniture._container_of[level].has(i):
+						stray[kind] = true
+	print("     ", seen)
+	check(pieces > 1000 and stray.is_empty(), "all %d lootable pieces belong to a container %s" % [pieces, stray.keys()])
+	check(twice == 0, "no two containers are taken for the same one (%d of %d)" % [twice, keys.size()])
+
+	# A cabinet with doors, before and after it is searched, and once it is empty.
+	for id in 250:
+		var furniture := world.furniture_of(id)
+		var some: Array = furniture.containers(0).filter(func(one: Dictionary) -> bool: return one.kind == "drawers") if furniture else []
+		if some.is_empty():
+			continue
+		var marked := func(searched: Dictionary) -> Array:
+			var arrays := furniture.mesh_of(0, searched).surface_get_arrays(0)
+			return [Array(arrays[Mesh.ARRAY_TEX_UV2]).filter(func(mark: Vector2) -> bool: return mark.x > 0.5).size(), arrays[Mesh.ARRAY_VERTEX]]
+		var before: Array = marked.call({})
+		var ajar: Array = marked.call({ some[0].key: false })
+		var bare: Array = marked.call({ some[0].key: true })
+		check(ajar[0] == before[0] and ajar[1] != before[1], "searched drawers stand open, still highlighted")
+		check(bare[0] < before[0] and bare[1] == ajar[1], "and lose the highlight once they are empty")
+		break
+
+
+## A container near the player that takes something large, and a place to stand before it.
+func _container_near(town: Town, from: Vector3) -> Array:
+	var world := town.world
+	for id in world.buildings_near(Rect2(from.x, from.z, 0, 0).grow(40.0)):
+		var furniture := world.furniture_of(id) if town.chunks.has(world.owners[id]) else null
+		for one in furniture.containers(0) if furniture else []:
+			var middle := Vector3(one.at.x, world.ground.floor_of(id), one.at.y)
+			for i in 12:
+				var spot := middle + Vector3(1.1, 0, 0).rotated(Vector3.UP, i * TAU / 12.0)
+				if town.is_free_inside(id, 0, Vector2(spot.x, spot.z), 0.5) \
+						and Containers.around(spot, town, []).any(func(near: Dictionary) -> bool: return near.key == one.key):
+					return [one, spot]
+	return []
+
+
+func test_searching() -> void:
+	print("Searching furniture and trunks")
+	var game := await new_game(7, await fixture_world())
+	for zombie in game.horde.zombies():
+		zombie.free()
+	var player: Player = game.player
+	var searching: Searching = game.searching
+	var bag: Inventory = game.hud.inventory
+	var buttons: ActionButtons = game.hud.actions
+	var found := _container_near(game.town, player.global_position)
+	if found.is_empty():
+		check(false, "there is something to search near the start")
+		return
+	player.global_position = found[1]
+	var to: Vector2 = found[0].at - Vector2(player.position.x, player.position.z)
+	player.look = Vector2(atan2(-to.x, -to.y), -0.7)
+	await frames(12)
+	check(buttons.offered.has("search"), "in front of furniture there is a button to search it")
+	player.first_person = true
+	player.look.x = wrapf(player.look.x + PI, -PI, PI)
+	searching._wait = 0
+	await frames(2)
+	check(searching.nearest.get("key") != found[0].key, "not with the back to it")
+	player.look.x = wrapf(player.look.x + PI, -PI, PI)
+	searching._wait = 0
+	await frames(2)
+	check(not searching.nearest.is_empty(), "looking at it again there is")
+
+	var carried := player.belongings
+	var key: String = searching.nearest.key
+	var room := LootRules.empty(searching.nearest.kind)
+	room.pockets = [Rect2i(0, 0, 5, 4)]
+	room.stow(Belongings.new_item(load("res://items/canned_beans.tres")))
+	room.stow(Belongings.new_item(load("res://items/water_bottle.tres")))
+	room.stow(Belongings.new_item(load("res://items/hammer.tres")))
+	searching._containers.opened[key] = room
+	press_key(KEY_E, true)
+	press_key(KEY_E, false)
+	await frames(3)
+	check(bag.is_open() and paused and carried.found == room, "E opens it, in the inventory")
+	check(game.town.world.searched == { key: false }, "it now stands open")
+	var cells := bag._slots.keys().filter(func(place: Vector3i) -> bool: return place.x == Belongings.FOUND)
+	var panel := Rect2(bag._area.global_position, Vector2(Inventory.LEFT, Inventory.HEIGHT))
+	check(cells.size() == 20 and cells.all(func(place: Vector3i) -> bool: return panel.encloses(bag._slots[place].get_global_rect())), "its room is in the left panel")
+	check(not cells.any(func(place: Vector3i) -> bool: return bag._slots[place].get_global_rect().intersects(Rect2(bag._area.global_position + Inventory.TAKE_ALL.position, Inventory.TAKE_ALL.size))), "clear of the button")
+	check(not carried.has("canned_beans") and carried.save().size() == Belongings.SLOTS and not JSON.stringify(carried.save()).contains("canned_beans"), "what is in it is not the player's yet")
+
+	var middle := func(place: Vector3i) -> Vector2: return bag._slots[place].get_global_rect().get_center()
+	var place_of := func(id: String) -> Vector3i:
+		for corner in room.contents:
+			if room.contents[corner].id == id:
+				return Belongings.cell(Belongings.FOUND, corner)
+		return Belongings.NOWHERE
+	var tap_at := func(at: Vector2) -> void:
+		touch(1, at, true)
+		touch(1, at, false)
+		await frames(2)
+	await tap_at.call(middle.call(place_of.call("canned_beans")))
+	check(carried.has("canned_beans") and place_of.call("canned_beans") == Belongings.NOWHERE, "a tap takes something")
+	var beans: Vector3i = carried.find(carried.all().filter(func(item: Item) -> bool: return item.id == "canned_beans")[0])
+	touch(1, middle.call(beans), true)
+	drag(1, middle.call(Belongings.cell(Belongings.FOUND, Vector2i(4, 3))))
+	touch(1, middle.call(Belongings.cell(Belongings.FOUND, Vector2i(4, 3))), false)
+	await frames(2)
+	check(not carried.has("canned_beans") and place_of.call("canned_beans") == Belongings.cell(Belongings.FOUND, Vector2i(4, 3)), "and dragging puts it back")
+	for i in Belongings.HOTBAR_SLOTS:
+		if carried.slots[i] == null:
+			carried.slots[i] = Belongings.new_item(load("res://items/pocket_knife.tres") if i < 2 else load("res://items/bandaids.tres"))
+	carried.slots[Belongings.slot_for("pants")] = null
+	bag.refresh()
+	await tap_at.call(middle.call(place_of.call("hammer")))
+	check(place_of.call("hammer") != Belongings.NOWHERE and bag._words.text.contains("no room"), "without room it stays there, and the player is told")
+	carried.slots[Belongings.slot_for("pants")] = Belongings.new_item(load("res://gear/jeans.tres"))
+	carried.slots[Belongings.slot_for("backpack")] = Belongings.new_item(load("res://gear/backpack.tres"))
+	bag.refresh()
+	await tap_at.call(bag._area.global_position + Inventory.TAKE_ALL.get_center())
+	check(room.contents.is_empty() and carried.has("hammer") and carried.has("water_bottle") and carried.has("canned_beans"), "one button takes all of it")
+	check(game.town.world.searched == { key: true }, "it is empty now, and not highlighted")
+	press_key(KEY_E, true)
+	press_key(KEY_E, false)
+	await frames(3)
+	check(not bag.is_open() and not paused and carried.found == null and searching.opened.is_empty(), "E shuts it")
+	bag.open()
+	check(not bag._slots.keys().any(func(place: Vector3i) -> bool: return place.x == Belongings.FOUND) and bag._body.visible, "the inventory by itself shows the body as before")
+	bag.close()
+
+	# A car that broke down, and one that works.
+	var wreck: Dictionary = game.town.world.cars_near(Rect2(player.position.x, player.position.z, 0, 0).grow(150.0)).filter(func(car: Dictionary) -> bool: return game.town.world.building_at(car.at) < 0)[0]
+	var behind := Containers._back_of(wreck.kind, wreck.at, wreck.turn)
+	var stand: Vector2 = behind + (behind - wreck.at).normalized() * 0.8
+	var near := Containers.around(Vector3(stand.x, game.town.world.ground.at(stand), stand.y), game.town, [])
+	check(near.any(func(one: Dictionary) -> bool: return one.kind == "trunk"), "the trunk of a car on the street can be searched from behind it")
+	var front: Vector2 = wreck.at * 2.0 - stand
+	check(not Containers.around(Vector3(front.x, game.town.world.ground.at(front), front.y), game.town, []).any(func(one: Dictionary) -> bool: return one.get("car") == wreck), "but not from its front")
+	var car := Vehicle.new("Sedan", Cars.stand("Sedan", Color.WHITE, Vector2(5, 5), Vector2.UP, 0), VehicleState.new(2, 99))
+	game.vehicles._add(car)
+	var at_back := Containers._trunk_of(car) + car.global_basis.z * 0.8
+	at_back.y = car.global_position.y
+	var has_trunk := func() -> bool: return Containers.around(at_back, game.town, game.vehicles.all).any(func(one: Dictionary) -> bool: return one.has("vehicle"))
+	check(not has_trunk.call(), "the trunk of a locked car is shut")
+	car.state.unlock()
+	check(has_trunk.call(), "and can be searched once its lock is picked")
+	game.free()
+
+
+func test_served_searching() -> void:
+	print("The game server decides what is found")
+	var server := await _new_server()
+	var game := await _new_online_game(server)
+	var player: Player = game.player
+	var searching: Searching = game.searching
+	var bag: Inventory = game.hud.inventory
+	check(await wait_until(func() -> bool: return server.guests.size() == 1 and server.guests[0].body != null and server.town.is_built(player.global_position)), "the player is in")
+	var guest: GameServer.Guest = server.guests[0]
+	var me := guest.me
+	var same := func() -> bool: return JSON.stringify(me.belongings.save()) == JSON.stringify(player.belongings.save())
+	var found := _container_near(game.town, player.global_position)
+	if found.is_empty():
+		check(false, "there is something to search near the start")
+		return
+	var spot: Vector3 = found[1]
+	guest.pose.at = spot
+	guest.body.global_position = spot
+	player.global_position = spot
+	check(await wait_until(func() -> bool: return server.town.chunks.has(server.town.world.owners[server.town.building_at(spot)])), "the server has the building")
+	var container: Dictionary = Containers.around(spot, game.town, []).filter(func(one: Dictionary) -> bool: return one.key == found[0].key)[0]
+	var room := LootRules.empty(container.kind)
+	room.pockets = [Rect2i(0, 0, 3, 2)]
+	for id: String in ["canned_beans", "bandaids", "lock_pick"]:
+		room.stow(Belongings.new_item(load("res://items/%s.tres" % id)))
+	server.loot.containers.opened[container.key] = room
+	searching.search(container)
+	check(await wait_until(bag.is_open), "the server lets them open it")
+	var theirs := func() -> Array: return player.belongings.found.contents.values().map(func(item: Item) -> String: return item.id) if player.belongings.found else []
+	check(theirs.call() == ["canned_beans", "bandaids", "lock_pick"] and me.belongings.found == room, "and says what is in it")
+	check(await wait_until(func() -> bool: return game.town.world.searched.get(container.key) == false), "it stands open for everyone")
+
+	# A friend opens the same one. Their phone is only its connection.
+	var friend := WebSocketPeer.new()
+	friend.inbound_buffer_size = 1 << 18
+	friend.connect_to_url("ws://127.0.0.1:%d" % server.port)
+	await wait_until(func() -> bool: friend.poll(); return friend.get_ready_state() == WebSocketPeer.STATE_OPEN)
+	friend.send(Wire.json(Wire.FromPhone.HELLO, { "build": Wire.build(), "key": "a friend's own key" }))
+	friend.send(Wire.json(Wire.FromPhone.START, { "condition": player.vitals(), "carries": Belongings.new().save(), "hand": 0 }))
+	var pose := Wire.Pose.new()
+	pose.at = spot
+	friend.send(Wire.moved(0, Time.get_ticks_msec(), 0, pose))
+	var heard := {}
+	var listen := func() -> void:
+		friend.poll()
+		while friend.get_available_packet_count() > 0:
+			var message := friend.get_packet()
+			if message[0] in [Wire.FromServer.FOUND, Wire.FromServer.SEARCHED, Wire.FromServer.CARRIED]:
+				heard[int(message[0])] = Wire.read_json(message)
+	check(await wait_until(func() -> bool: listen.call(); return heard.has(Wire.FromServer.SEARCHED) and server.guests.size() == 2 and server.guests[1].pose != null), "someone who joins hears what was searched")
+	friend.send(Wire.json(Wire.FromPhone.SEARCH, { "kind": container.kind, "at": Wire.list(container.at), "count": 1 }))
+	check(await wait_until(func() -> bool: listen.call(); return heard.has(Wire.FromServer.FOUND)) and heard[Wire.FromServer.FOUND].get("holds", []).size() == 3, "a friend can open the same one")
+	var from := func(id: String) -> Vector3i: return Belongings.cell(Belongings.FOUND, player.belongings.found.contents.keys().filter(func(corner: Vector2i) -> bool: return player.belongings.found.contents[corner].id == id)[0])
+	heard.clear()
+	bag._take([from.call("canned_beans")])
+	check(player.belongings.has("canned_beans") and await wait_until(func() -> bool: listen.call(); return me.belongings.has("canned_beans") and heard.has(Wire.FromServer.FOUND)) and me.version == 0 and same.call(), "taking something works at once, and the server agrees")
+	check(heard[Wire.FromServer.FOUND].holds.size() == 2, "the friend sees it go")
+	var other: ServerPlayer = server.guests[1].me
+	var pick: Vector3i = from.call("lock_pick")
+	friend.send(Wire.json(Wire.FromPhone.ACT, { "do": "take", "from": [pick.x, pick.y, pick.z], "version": 0 }))
+	await frames(10)
+	check(not other.belongings.has("lock_pick"), "what they did before they knew does not count")
+	friend.send(Wire.json(Wire.FromPhone.ACT, { "do": "take", "from": [pick.x, pick.y, pick.z], "version": other.version }))
+	check(await wait_until(func() -> bool: return theirs.call() == ["bandaids"]) and other.belongings.has("lock_pick") and bag.is_open(), "what they take now goes from the player's panel")
+	check(same.call(), "and nobody has it twice")
+
+	# The server puts right a phone that is wrong about what is there.
+	player.belongings.found.stow(Belongings.new_item(load("res://items/canned_beans.tres")))
+	bag._take([from.call("canned_beans")])
+	check(await wait_until(func() -> bool: return player.belongings.all().filter(func(item: Item) -> bool: return item.id == "canned_beans").size() == 1 and theirs.call() == ["bandaids"] and same.call()), "what is not in it cannot be taken")
+	bag._take([from.call("bandaids")])
+	check(await wait_until(func() -> bool: return game.town.world.searched.get(container.key) == true) and same.call(), "the last thing goes, and it is not highlighted any more")
+	bag.close()
+	check(await wait_until(func() -> bool: return me.belongings.found == null), "shut here is shut there")
+
+	heard.clear()
+	var far := spot + Vector3(12, 0, 0)
+	server.guests[1].pose.at = far
+	friend.send(Wire.json(Wire.FromPhone.ACT, { "do": "turn", "from": [Belongings.FOUND, 0, 0], "version": other.version }))
+	check(await wait_until(func() -> bool: return other.belongings.found == null), "walking away shuts it")
+	friend.send(Wire.json(Wire.FromPhone.SEARCH, { "kind": container.kind, "at": Wire.list(container.at), "count": 2 }))
+	check(await wait_until(func() -> bool: listen.call(); return heard.get(Wire.FromServer.FOUND, {}).has("refused")) and other.belongings.found == null, "and from there it does not open")
+	for nonsense: Dictionary in [{ "kind": 3, "at": "here", "count": 1 }, { "kind": "trunk", "count": "x" }, { "at": [1, 2], "kind": [], "count": 2 }]:
+		friend.send(Wire.json(Wire.FromPhone.SEARCH, nonsense))
+	await frames(10)
+	check(server.guests.size() == 2, "nonsense does no harm")
+	game.link.close()
+	game._go_alone()
+	check(searching.link == null and searching._containers.is_empty(container.key), "someone who plays on alone finds it still empty")
+	game.free()
+	server.get_parent().free()
 
 
 func test_church_furniture() -> void:

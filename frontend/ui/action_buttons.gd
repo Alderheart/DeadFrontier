@@ -11,6 +11,7 @@ const ACTIONS := {
 	"pick": { "icon": preload("res://ui/use_lock.png"), "key": KEY_E, "letter": "E", "word": "Pick the lock" },
 	"enter": { "icon": preload("res://ui/use_door.png"), "key": KEY_E, "letter": "E", "word": "Get in" },
 	"start": { "icon": preload("res://ui/use_key.png"), "key": KEY_E, "letter": "E", "word": "Start" },
+	"search": { "icon": preload("res://ui/use_search.png"), "key": KEY_E, "letter": "E", "word": "Search" },
 	"leave": { "icon": preload("res://ui/use_leave.png"), "key": KEY_F, "letter": "F", "word": "Get out" },
 }
 const EXTENT := 80.0

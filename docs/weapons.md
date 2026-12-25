@@ -66,7 +66,7 @@ Weakest first. Mark placed both.
 | Large guns being awkward indoors | Every gun handles the same everywhere |
 | Zooming out, and not firing on the move, for snipers | Neither. Zooming out also changes where zombies may spawn unseen: see "Where the player is drawn" in the [game guide](game-guide.md#if-you-change-this-check-that) |
 | A progression system | None |
-| Weapons and ammo to find | The player starts with the Bobcat and a pocket knife, and finds nothing |
+| Weapons and ammo to find | The player starts with the Bobcat and a pocket knife. Pistols, knives and hammers can be found in furniture and trunks: see [looting.md](looting.md). Rifles and ammo cannot |
 | A currency, and somewhere to buy | Neither |
 
 ## Not decided

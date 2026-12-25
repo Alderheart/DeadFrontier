@@ -42,7 +42,7 @@ It used about 230 MB of memory. So one small group fits easily, and running the 
 | **Admin menu** | The server gives the items, makes someone invincible, changes the time and clears the zombies, for anyone who asks, as everyone has the menu | Only for people who are allowed. That needs to know who a player is. Changing buildings already needs a key from the admin site, because it lasts |
 | **Who a player is** | A random id in the browser, which only the backend sees. The game server gets a key made from it, good for one game, and the others only a number and a name | Accounts, if they are wanted |
 
-Finding items in the world and ammo with weight and cost are planned but not built. They should start out on the server. Eating, drinking and treatment already run on the server; supplies come from the admin menu for now.
+Ammo with weight and cost is planned but not built. It should start out on the server, as searching did (`ServerLoot`, see [looting.md](looting.md)). Eating, drinking and treatment already run there too.
 
 ## Still open about the world and movement
 
@@ -57,7 +57,8 @@ Finding items in the world and ammo with weight and cost are planned but not bui
 
 - A server that has just started believes what the phone says its player has. So a cheater can bring anything into a game, but cannot get more once in it.
 - The backend still gets the bars from the phone. The game server should save them, once it knows who a player is.
-- Nothing can be dropped, found or handed to a friend yet. All of that belongs on the server.
+- Nothing can be dropped on the ground or handed to a friend yet, only left in a container. That belongs on the server too.
+- What is in containers is lost when the server stops, as the rest of the game is.
 - When someone goes on alone after losing the server, they keep what they had.
 
 ## Still open about zombies

@@ -68,6 +68,22 @@ func in_the_way(corner: Vector2i, extent: Vector2i) -> Array[Vector2i]:
 	return found
 
 
+## Puts a thing in the first room for it. Long things stand if they can. False when there
+## is no room.
+func stow(item: Item) -> bool:
+	if item == self:
+		return false
+	var stands := item.bag_size().x > item.bag_size().y
+	for turned: bool in [stands, not stands]:
+		var extent := item.extent_when(turned)
+		for corner in cells_of_room():
+			if encloses(corner, extent) and in_the_way(corner, extent).is_empty():
+				item.turned = turned
+				contents[corner] = item
+				return true
+	return false
+
+
 ## True when a thing is in here, or in something that is.
 func holds(item: Item) -> bool:
 	for inside: Item in contents.values():

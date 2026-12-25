@@ -46,7 +46,7 @@ var state: VehicleState
 ## Where it stands, as in Cars.stand().
 var place: Dictionary
 
-## Kind -> the lid of its trunk, as a mesh marked as loot.
+## Kind -> the lid of its trunk, as a mesh marked as loot and as one that is not.
 static var _trunks := {}
 
 var _model: Node3D
@@ -79,7 +79,8 @@ func _init(of_kind: String, at: Dictionary, with: VehicleState) -> void:
 	var all: Node = MODELS.instantiate()
 	_model = all.get_node(NodePath(kind))
 	if not _trunks.has(kind):
-		_trunks[kind] = Loot.marked(all.get_node(NodePath(kind + "Trunk")).mesh)
+		var lid: Mesh = all.get_node(NodePath(kind + "Trunk")).mesh
+		_trunks[kind] = [Loot.marked(lid), lid]
 	all.remove_child(_model)
 	all.free()
 	_model.owner = null
@@ -106,9 +107,14 @@ func _init(of_kind: String, at: Dictionary, with: VehicleState) -> void:
 func _make_trunk() -> MeshInstance3D:
 	var lid := MeshInstance3D.new()
 	lid.name = "Trunk"
-	lid.mesh = _trunks[kind]
+	lid.mesh = _trunks[kind][0]
 	lid.material_override = _material
 	return lid
+
+
+## Nothing highlights its trunk once that is empty.
+func show_looted(is_empty: bool) -> void:
+	_model.get_node(^"Trunk").mesh = _trunks[kind][int(is_empty)]
 
 
 ## How far a spot on the ground is from its sides.

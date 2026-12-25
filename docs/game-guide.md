@@ -99,6 +99,8 @@ To try it on one computer: `frontend/tools/export_web.sh`, then run the backend 
 | `Cars` | Picks broken-down cars for the streets: which kind, its color and how it stopped, and whether it has room |
 | `PlaceSeed` | Random numbers fixed to a place on Earth, for everything made up |
 | `Loot` | Marks in a mesh what can be looted, for `loot.gdshaderinc` to highlight in yellow: furniture named in `FurnitureRules`, and the trunks of cars |
+| `Containers` | What can be searched from where someone stands, and what is in it. [looting.md](looting.md) explains it |
+| `Searching` | Lets the player search what they look at. The `Inventory` shows it, and with a game server `ServerLoot` decides what is found |
 | `TreeKit` | Grows a tree from its seed: trunk, limbs, twigs, and leaves at their ends. A kind of tree is a recipe in `SPECIES`, and `MIX` says which kinds grow where |
 | `Foliage` | The ready-made clumps and boughs of leaves that `TreeKit` copies into place |
 | `Grove` | Grows the meshes of one chunk's trees, a few trees at a time |

@@ -105,6 +105,9 @@ class Guest:
 	var watched: Guest
 	## The car they sit in.
 	var car: Vehicle
+	## The container they have open, or empty, and which of their asks opened it.
+	var container := {}
+	var search_count := 0
 
 	func is_alive() -> bool:
 		return body != null and body.alive
@@ -134,6 +137,7 @@ var port := 0
 var has_world := false
 var combat: ServerCombat
 var vehicles: ServerVehicles
+var loot: ServerLoot
 ## The game everyone goes on to once all are dead: { "next", "same_map" }.
 var ended := {}
 ## What time of day it is, for everyone.
@@ -159,6 +163,7 @@ func _ready() -> void:
 	add_child(combat)
 	vehicles = ServerVehicles.new(self)
 	add_child(vehicles)
+	loot = ServerLoot.new(self)
 
 
 ## Lets players in, on a free port of this computer only. Returns false when it cannot.
@@ -345,11 +350,14 @@ func _hear(guest: Guest, message: PackedByteArray) -> bool:
 			_start(guest, Wire.read_json(message))
 		Wire.FromPhone.ACT:
 			if guest.me:
+				loot.check_reach(guest)
 				var request := Wire.read_json(message)
 				if guest.car and request.get("do") in ["start_supply", "finish_supply"]:
 					guest.me.refuse()
 				else:
 					guest.me.act(request)
+		Wire.FromPhone.SEARCH:
+			loot.asked(guest, Wire.read_json(message))
 		Wire.FromPhone.WHO:
 			var id: Variant = Wire.read_json(message).get("id")
 			if id is float:
@@ -397,6 +405,7 @@ func _greet(guest: Guest, hello: Dictionary) -> bool:
 			guest.send(_look_of(other))
 	tell_others(guest, _look_of(guest, true))
 	vehicles.introduce(guest)
+	loot.introduce(guest)
 	if not ended.is_empty():
 		guest.send(Wire.json(Wire.FromServer.OVER, ended))
 	return true
@@ -441,6 +450,7 @@ func _start(guest: Guest, told: Dictionary) -> void:
 	guest.me.hurt.connect(_on_hurt.bind(guest))
 	guest.me.condition_changed.connect(_tell_condition.bind(guest))
 	guest.me.refused.connect(_tell_carried.bind(guest))
+	guest.me.container_touched.connect(loot.share.bind(guest))
 	if is_back:
 		_tell_condition(guest)
 		guest.me.refuse()
@@ -455,6 +465,7 @@ func _on_hurt(guest: Guest) -> void:
 
 
 func _die(guest: Guest) -> void:
+	loot.shut(guest)
 	guest.me.condition.body.share_out(0.0)
 	guest.body.alive = false
 	# Their phone says nothing more that counts.
@@ -470,6 +481,7 @@ func _tell_condition(guest: Guest) -> void:
 
 func _tell_carried(guest: Guest) -> void:
 	guest.send(Wire.json(Wire.FromServer.CARRIED, guest.me.carried()))
+	loot.tell(guest)
 
 
 func _may_sprint(guest: Guest) -> bool:
@@ -635,6 +647,8 @@ func _drop(guest: Guest, code := -1, reason := "") -> bool:
 		guest.me.hurt.disconnect(_on_hurt)
 		guest.me.condition_changed.disconnect(_tell_condition)
 		guest.me.refused.disconnect(_tell_carried)
+		guest.me.container_touched.disconnect(loot.share)
+		loot.shut(guest)
 	vehicles.get_out(guest)
 	if code >= 0:
 		guest.socket.close(code, reason)
