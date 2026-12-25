@@ -52,6 +52,15 @@ Mark asked for real tree data to decide the density, and for 10% more trees on t
 
 Trees in 1 km around, before and after: Erwin 771 and 5,317, Oak Park 1,354 and 3,494, Portland 1,213 and 1,659, downtown Chicago 644 and 526, Phoenix 768 and 272. In a wooded part of Erwin a view went from about 45,000 to 80,000 triangles, and from 73 to 78 draw calls. That is still under what the church's street takes.
 
+## 2026-12-25: The yellow on loot is drawn by the shaders of furniture and cars
+
+Mark wants lootable furniture highlighted in yellow. The usual outline is a second, slightly bigger copy of the thing behind it. Furniture stands against walls and in rows, which hide most of such an outline, and each copy costs a phone more to draw. Instead `Loot` marks the pieces when their model is read, and the shaders draw a yellow line along their edges and a light tint over them, at no draw call more.
+
+- **It fades out between 9 and 15 units.** Otherwise every window and parked car down a street would glow.
+- **It shines a little by itself**, so that it is found at night.
+- **What is highlighted** is whatever has a drawer or door, and racks, boxes, store shelves, filing cabinets and cash registers. Bookshelves and shoe racks are not. Mark named the kitchen set, nightstands, desks, racks and boxes; the rest is our choice.
+- **A trunk's lid is a mesh of its own**, as drawers are: the hatch on an SUV or minivan, and the tailgate of a pickup. There is no hollow under it yet, so it cannot be shown open.
+
 ## 2026-12-25: Drawers and doors are meshes of their own
 
 Mark wants looting next, and asked for furniture with drawers first. Drawers used to be painted on the front of a box, which looks flat in first person and can never open. Now each drawer and door is a mesh of its own over a hollow body, and `FurnitureRules.OPENS` says how it moves. The closed pieces still go into the one mesh of a floor, so they cost no draw calls. Whatever opens one later can leave that piece out of the mesh and draw it by itself.

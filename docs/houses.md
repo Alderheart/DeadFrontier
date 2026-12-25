@@ -116,6 +116,8 @@ Rooms not named here stay empty for now.
 
 **What opens.** Every drawer and door of the kitchen, bathroom cabinets, nightstands and desks is a piece of its own, made closed, over a hollow inside with shelves. `OPENS` in `furniture_rules.gd` says how each one moves, and `opened()` where it is then. Nothing in the game opens them yet: they are there for looting. The Models tab of the admin site shows them open. The things on a rack are a piece of their own too, so that it can be shown empty.
 
+**What can be looted** is highlighted in yellow from up close: everything in `OPENS` and in `LOOTABLE` in `furniture_rules.gd`. A new piece to loot needs only its name there.
+
 All furniture is drawn 21% bigger than it was modelled, which is 10% twice. `SIZE` in `furniture.gd` changes all of it at once.
 
 Doorways stay clear, and nothing is placed that would cut off a part of the room. If the best arrangement does not fit, smaller ones are tried. The arrangements are in `map/houses/furniture.gd`.

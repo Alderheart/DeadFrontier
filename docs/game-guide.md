@@ -97,6 +97,7 @@ To try it on one computer: `frontend/tools/export_web.sh`, then run the backend 
 | `YardArt` | Draws a chunk's fences, porches, patios and pools. A fence is copied from ready-made panels and posts, whose shapes are cut to fit the boards painted in `yard.png` |
 | `Cars` | Picks broken-down cars for the streets: which kind, its color and how it stopped, and whether it has room |
 | `PlaceSeed` | Random numbers fixed to a place on Earth, for everything made up |
+| `Loot` | Marks in a mesh what can be looted, for `loot.gdshaderinc` to highlight in yellow: furniture named in `FurnitureRules`, and the trunks of cars |
 | `TreeKit` | Grows a tree from its seed: trunk, limbs, twigs, and leaves at their ends. A kind of tree is a recipe in `SPECIES`, and `MIX` says which kinds grow where |
 | `Foliage` | The ready-made clumps and boughs of leaves that `TreeKit` copies into place |
 | `Grove` | Grows the meshes of one chunk's trees, a few trees at a time |
@@ -380,7 +381,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | Where streets, mapped sidewalks or crosswalks are drawn | `SidewalkMaker`, which lines up with all three, and `test_made_sidewalks`. `LaneLines` stops for junctions and crosswalks as `StreetObjects` finds them (`test_lane_lines`). `CurbMaker` follows the asphalt that `MeshBuilder.add_strip()` draws, and is lowered at paths and driveways (`test_curbs`) |
 | Something flat on the ground, or something tall | Flat things lie millimetres apart, at the heights in `MapChunk._add_roads()` and `_add_street_objects()`, and `CurbMaker.LOWERED`; give each its own or they flicker. From afar they lie a centimeter apart, in the same order (`FarCell.LAND` to `ROAD`). Indoors, from the bottom: a room's floor, rugs (`Furniture.RUG_HEIGHT`), then blood (`Blood.INDOORS`). The camera's `near` is 4 m to keep them apart, so nothing may come that close to it. That also limits how tall buildings can be: a fifth floor would reach it |
 | A kind of street object | Its class in `overture.js`, its mesh in `make_street_objects.gd`, and `KINDS`, `SOLIDS`, `REACH`, `KERB_GAP`, `WALL_GAP` and `LOW` in `street_objects.gd` |
-| A kind of car | Its mesh in `make_cars.gd`, broken and clean, and `KINDS` and `SOLIDS` in `cars.gd` |
+| A kind of car | Its mesh and the lid of its trunk in `make_cars.gd`, broken and clean, and `KINDS` and `SOLIDS` in `cars.gd` |
 | A type of zombie, or an animation for them | [zombies.md](zombies.md) |
 | A way for zombies to walk | A pose in `make_characters.gd` and its stride in `ZombieModel.WALKS`. `test_zombie_kinds` fails if the feet skate |
 | The head of a zombie model | `HEAD_MIDDLE` and `HEAD_RADIUS` in `zombie_model.gd`, and `test_headshots` |

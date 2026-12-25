@@ -287,13 +287,13 @@ static func _power_pole() -> void:
 static func _cars() -> void:
 	for mesh: String in Vehicle.KINDS:
 		var values := { "old": "Broken down" }
-		var adds := { "old": [_piece("cars", mesh, "paint")] }
+		var adds := { "old": [_piece("cars", mesh, "paint"), _piece("cars", mesh + "Trunk", "paint")] }
 		if Cars.KINDS.has("Crashed" + mesh):
 			values.crashed = "Crashed"
-			adds.crashed = [_piece("cars", "Crashed" + mesh, "paint")]
+			adds.crashed = [_piece("cars", "Crashed" + mesh, "paint"), _piece("cars", "Crashed" + mesh + "Trunk", "paint")]
 		values.clean = "Clean"
 		# With its wheels, which are meshes of their own.
-		adds.clean = [_piece("clean_cars", mesh, "paint")]
+		adds.clean = [_piece("clean_cars", mesh, "paint"), _piece("clean_cars", mesh + "Trunk", "paint")]
 		_add(mesh.to_snake_case(), Vehicle.KINDS[mesh], "cars", "Cars", [], { "options": { "condition": _option("Condition", values) }, "adds": { "condition": adds } })
 
 
