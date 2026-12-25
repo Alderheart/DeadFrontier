@@ -346,6 +346,9 @@ const BROWN := Color("c47a45")
 ## would not show on grass.
 const FRIEND := Color("ffff45")
 const FRIEND_SHADE := Color("8dae3b")
+## The player's own arrow, on the full map.
+const OWN := Color("5cc8ff")
+const OWN_SHADE := Color("2f86c9")
 
 
 func _init() -> void:
@@ -474,7 +477,8 @@ func _init() -> void:
 	_save("minimap_frame", _minimap_frame())
 	_save("minimap_north", _minimap_north())
 	_save("minimap_cross", _minimap_cross())
-	_save("minimap_friend", _minimap_friend())
+	_save("minimap_friend", _minimap_arrow(FRIEND, FRIEND_SHADE))
+	_save("map_player", _minimap_arrow(OWN, OWN_SHADE))
 	for blip: Array in [["minimap_zombie_idle", Color("8cd973")], ["minimap_zombie_awake", Color("ff4d40")]]:
 		var dot := _canvas(5)
 		dot.fill_rect(Rect2i(1, 1, 3, 3), blip[1])
@@ -722,15 +726,15 @@ func _minimap_cross() -> Image:
 	return cross
 
 
-## Another player's arrow, pointing up.
-func _minimap_friend() -> Image:
+## A player's arrow, pointing up.
+func _minimap_arrow(color: Color, shaded: Color) -> Image:
 	var arrow := _canvas(Minimap.ARROW)
-	_paint(arrow, FRIEND, func(at: Vector2) -> bool:
+	_paint(arrow, color, func(at: Vector2) -> bool:
 		return absf(at.x) < (5.6 + at.y) * 0.36 and at.y < 3.6 + absf(at.x) * 0.3)
-	_paint(arrow, FRIEND_SHADE, func(at: Vector2) -> bool:
+	_paint(arrow, shaded, func(at: Vector2) -> bool:
 		var pixel := Vector2i((at + Vector2.ONE * Minimap.ARROW / 2.0).floor())
 		return arrow.get_pixelv(pixel).a > 0.0 and at.x > 0.4)
-	_outline(arrow, [FRIEND, FRIEND_SHADE])
+	_outline(arrow, [color, shaded])
 	return arrow
 
 

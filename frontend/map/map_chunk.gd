@@ -1145,55 +1145,30 @@ const MINIMAP_USES := {
 
 
 func _add_minimap(world: WorldMap) -> void:
-	var points := PackedVector2Array()
-	var colors := PackedColorArray()
-	var add := func(outline: PackedVector2Array, color: Color) -> void:
-		var triangles := Geometry2D.triangulate_polygon(outline)
-		for index in triangles:
-			points.append(outline[index])
-			colors.append(color)
-	for area: Dictionary in world.areas_in(chunk):
-		if not WorldMap.HIDDEN_AREAS.has(area.kind):
-			add.call(area.polygon, Color(WorldMap.AREA_COLORS[area.kind].lightened(0.08), MINIMAP_WATER if area.kind == "water" else MINIMAP_AREA))
-	for stream: Dictionary in world.streams_in(chunk):
-		var line: PackedVector2Array = stream.points
-		for i in range(1, line.size()):
-			var side: Vector2 = (line[i] - line[i - 1]).orthogonal().normalized() * stream.width / 2.0
-			add.call(PackedVector2Array([line[i - 1] - side, line[i] - side, line[i] + side, line[i - 1] + side]), Color(WorldMap.AREA_COLORS.water.lightened(0.08), MINIMAP_WATER))
+	var flat := FlatMap.new()
+	flat.add_ground(world, chunk)
 	for tree: Dictionary in world.trees_in(chunk):
-		add.call(_circle(tree.at, maxf(tree.radius, MINIMAP_TREE_RADIUS)), MINIMAP_TREE)
-	for road: Dictionary in world.roads_in(chunk):
-		var line: PackedVector2Array = road.points
-		var half_width: float = road.width / 2.0
-		var color := MINIMAP_PATH if road.footpath else MINIMAP_ROAD
-		for i in range(1, line.size()):
-			var side := (line[i] - line[i - 1]).orthogonal().normalized() * half_width
-			add.call(PackedVector2Array([line[i - 1] - side, line[i] - side, line[i] + side, line[i - 1] + side]), color)
-		# A round joint at each point, so bends and junctions leave no notch.
-		for point in line:
-			add.call(_circle(point, half_width), color)
+		flat.add_circle(tree.at, maxf(tree.radius, MINIMAP_TREE_RADIUS), MINIMAP_TREE)
+	flat.add_roads(world, chunk)
 	for yard in _own_yards(world):
 		if not yard.patio.is_empty():
-			add.call(yard.patio.outline, MINIMAP_PATH)
+			flat.add(yard.patio.outline, MINIMAP_PATH)
 		if not yard.pool.is_empty():
-			add.call(yard.pool.around, MINIMAP_PATH)
-			add.call(yard.pool.outline, Color(WorldMap.AREA_COLORS.water.lightened(0.08), MINIMAP_WATER))
+			flat.add(yard.pool.around, MINIMAP_PATH)
+			flat.add(yard.pool.outline, Color(WorldMap.AREA_COLORS.water.lightened(0.08), MINIMAP_WATER))
 	for crate in world.crates_near(WorldMap.chunk_rect(chunk)):
 		if WorldMap.chunk_of(crate.rect.get_center()) == chunk:
-			add.call(WorldMap._rect_polygon(crate.rect), MINIMAP_CRATE)
+			flat.add(WorldMap._rect_polygon(crate.rect), MINIMAP_CRATE)
 	for car: Dictionary in world.cars_in(chunk):
-		add.call(car.outline, MINIMAP_CAR)
-	for id in world.buildings_in(chunk):
-		if world.owners[id] == chunk:
-			add.call(world.buildings[id], Color(MINIMAP_USES.get(world.use_of(id), MINIMAP_BUILDING), MINIMAP_ROOF))
+		flat.add(car.outline, MINIMAP_CAR)
+	flat.add_buildings(world, chunk)
 	for fence: Dictionary in world.fences_of(chunk):
 		var line: PackedVector2Array = fence.points
 		for i in range(1, line.size()):
 			if line[i - 1].distance_to(line[i]) > 0.05:
-				add.call(_box_outline(line[i - 1], line[i], 0.6), FENCE_COLORS[fence.kind])
-	minimap_mesh = _flat_mesh(points, colors)
-	points.clear()
-	colors.clear()
+				flat.add(_box_outline(line[i - 1], line[i], 0.6), FENCE_COLORS[fence.kind])
+	minimap_mesh = flat.mesh()
+	var doors := FlatMap.new()
 	for id in world.buildings_in(chunk):
 		if world.owners[id] != chunk:
 			continue
@@ -1202,8 +1177,8 @@ func _add_minimap(world: WorldMap) -> void:
 			if wall.door and not wall.get("closed", false) and _on_outline(world.buildings[id], (wall.a + wall.b) / 2.0):
 				var at: Vector2 = wall.get("door_at", (wall.a + wall.b) / 2.0)
 				var half: Vector2 = (wall.b - wall.a).normalized() * maxf(MINIMAP_DOOR_LENGTH, wall.get("door_width", 0.0)) / 2.0
-				add.call(_box_outline(at - half, at + half, MINIMAP_DOOR_THICKNESS), MINIMAP_DOOR)
-	minimap_doors = _flat_mesh(points, colors)
+				doors.add(_box_outline(at - half, at + half, MINIMAP_DOOR_THICKNESS), MINIMAP_DOOR)
+	minimap_doors = doors.mesh()
 
 
 static func _on_outline(outline: PackedVector2Array, spot: Vector2) -> bool:
@@ -1211,19 +1186,6 @@ static func _on_outline(outline: PackedVector2Array, spot: Vector2) -> bool:
 		if Geometry2D.get_closest_point_to_segment(spot, outline[i - 1], outline[i]).distance_to(spot) < 0.1:
 			return true
 	return false
-
-
-## Colored triangles for the minimap, or null when there are none.
-static func _flat_mesh(points: PackedVector2Array, colors: PackedColorArray) -> ArrayMesh:
-	if points.is_empty():
-		return null
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = points
-	arrays[Mesh.ARRAY_COLOR] = colors
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
 
 
 static func _box_outline(a: Vector2, b: Vector2, thickness: float) -> PackedVector2Array:

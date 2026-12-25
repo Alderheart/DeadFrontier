@@ -27,6 +27,7 @@ var _restarting := false
 var started := false
 var settings: SettingsMenu
 var interactions: InteractionMenu
+var full_map: FullMap
 var vehicles: Vehicles
 var admin: AdminMenu
 ## The backend's game this is, or empty when the player is on their own.
@@ -95,6 +96,16 @@ func _ready() -> void:
 	interactions.name = "Interactions"
 	interactions.opened_changed.connect(_on_interaction_toggled)
 	hud.add_child(interactions)
+	full_map = FullMap.new()
+	full_map.town = town
+	full_map.player = player
+	full_map.minimap = minimap
+	full_map.can_open = _can_open_map
+	full_map.opened_changed.connect(_on_map_toggled)
+	full_map.back_clicked.connect(first_person.catch_mouse)
+	# Only happens with others there, as the game waits otherwise.
+	player.was_hit.connect(full_map.close.unbind(1))
+	hud.add_child(full_map)
 	# After the interactions, so that it still counts the fingers on the screen.
 	settings = SettingsMenu.new()
 	settings.name = "Settings"
@@ -158,6 +169,7 @@ func _ready() -> void:
 	elif town.world == null:
 		world.begin_run(run_seed)
 		town.open(world)
+	full_map.game_id = game_id
 	if not game_id.is_empty():
 		link = GameLink.new()
 		link.name = "GameLink"
@@ -468,7 +480,7 @@ func _on_interaction_toggled(open: bool) -> void:
 
 ## The sticks are only there while the player can use them.
 func _update_touch() -> void:
-	touch.enabled = state != State.DEAD and (not player.seated or player.driving) and not interactions.is_open() and not hud.inventory.is_open() and not settings.is_open()
+	touch.enabled = state != State.DEAD and (not player.seated or player.driving) and not interactions.is_open() and not hud.inventory.is_open() and not settings.is_open() and not full_map.is_open()
 
 
 ## In or out of a car, or it has started.
@@ -490,6 +502,8 @@ func _spawn_vehicle(kind: String) -> void:
 
 
 func _on_inventory_toggled(open: bool) -> void:
+	if open:
+		full_map.close()
 	# Lets go of the sticks, as the game will not see the thumbs leave them.
 	_update_touch()
 	# The inventory has no background, so these would show through between its slots.
@@ -499,9 +513,23 @@ func _on_inventory_toggled(open: bool) -> void:
 	_fit_screen()
 
 
+func _can_open_map() -> bool:
+	return started and state != State.DEAD and not interactions.is_open() and not hud.inventory.is_open() \
+			and not hud.turn_phone.visible and not (link != null and link.holding)
+
+
+func _on_map_toggled(open: bool) -> void:
+	if open:
+		settings.close()
+	settings.open_button.visible = not open
+	_update_touch()
+	_fit_screen()
+
+
 func _on_settings_toggled(open: bool) -> void:
 	if open:
 		hud.inventory.close()
+		full_map.close()
 	_update_touch()
 	_fit_screen()
 
@@ -532,7 +560,9 @@ func restart() -> void:
 func _fit_screen() -> void:
 	var window := get_window()
 	var upright := player.touch_mode and window.size.y > window.size.x
-	var in_menu := upright or (settings != null and settings.is_open()) or hud.inventory.is_open()
+	if upright and full_map != null:
+		full_map.close()
+	var in_menu := upright or (settings != null and settings.is_open()) or hud.inventory.is_open() or (full_map != null and full_map.is_open())
 	# With others there, the game goes on around someone in a menu.
 	var together := link != null and not link.others.is_empty()
 	get_tree().paused = (in_menu and not together) or (link != null and link.holding)
@@ -553,6 +583,7 @@ func _use_stats() -> void:
 func _on_player_died() -> void:
 	state = State.DEAD
 	interactions.close()
+	full_map.close()
 	vehicles.leave()
 	_update_touch()
 	if link == null:
