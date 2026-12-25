@@ -4,6 +4,22 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-25: The land has the real heights of the USGS, and everything stands on it
+
+Mark asked for real elevation of the US, with buildings, roads and everything else fitted to it. Until now the world was one level plane.
+
+- **Heights come from the USGS's 3DEP service, a small grid for each map tile.** The backend asks its image service for 129 by 129 heights over a tile, one about every 15 m, and keeps them like the tile's other extras. They are public domain and cover the whole country from one address. The files of the finer surveys (1 m, 10 m) are hundreds of megabytes each, and the game could not show more than this: a tile's heights come to about 15 KB. Terrain tiles made for web maps (Mapzen's Terrarium on AWS) cover the world, but at this zoom they are the same US data and coarser data elsewhere. So outside the US the world stays level for now.
+- **A grid has 129 points so that neighbours share their edges.** Both tiles have the same heights along the line where they meet, and the curve through them (Catmull-Rom) uses only those there, so the land has no step at a tile's edge whichever tile is read first.
+- **Heights count from the game's starting place**, which the backend works out and puts on the game. Erwin is 510 m above the sea, and numbers that big would cost the precision of everything drawn. Everyone in a game has the same zero, and the game server gets it too.
+- **The ground is triangles on a 4 m lattice, and everything asks those triangles.** One surface is drawn, stops bullets and carries people. The alternative, asking the smooth curve for people and drawing triangles, leaves feet a little in or over the ground.
+- **A building stands level, and the ground is flattened around it** to the lowest floor nearby. The other ways are worse: floors that follow the slope need every room, stair and piece of furniture tilted, and a level building on untouched ground has the hill coming through its floor on one side. Real builders flatten the lot as well. Where the ground falls away, the outer walls go on down like a foundation.
+- **Buildings that share a wall share a floor.** Real rows step down a steep street. But what two neighbours hide of each other's walls, and where a roof meets a higher wall, is worked out by plain heights above the floor (`WallFinishes`, `RoofMaker`), and all of that would need real heights. On most streets a row is short and the step would be small. It is the first thing to redo if a steep downtown looks wrong.
+- **Meshes of a building are made at 0 and lifted afterwards, on the phone's processor.** The floor's height goes into each vertex (`CUSTOM0`), for shaders that need the height above the floor. The other way, leaving meshes at 0 and lifting in every shader from a texture of floor heights, would touch each of some twenty shaders and every collider and light anyway.
+- **Flat things are cut along the ground's triangles** (`Terrain.drape()`). A road is a few long triangles, and only lifting its corners would let it cut through a rise or hang over a dip. Cutting makes it lie on the ground exactly, a few millimeters above it as before, and costs more triangles only where there are hills.
+- **People still have no gravity and paths are still found flat.** Heights come from `Town.height_at()`, now over the ground. So the ground's collider is not on the layer that stops people, or they would catch on every edge of it. It does stop bullets, sight and falling bodies. Slopes do not slow anyone down.
+- **From afar the land is coarser and not flattened for buildings** (16 m, the land as the tiles have it). Flattening needs every building near every point, which is too slow for the hundreds of chunks in sight, and at that distance a house standing a little into a slope looks right. The cost is a small shift of the ground around buildings as a chunk takes over.
+- **Not done:** hills past the far view, which is where mountains would show; bridges, which dip to the land under them; slower walking uphill; and it is not measured on a phone. A chunk on a hill has about a thousand more triangles of ground and its roads are cut finer.
+
 ## 2026-12-25: Far buildings are flat cards that draw their own box
 
 Mark asked for far away buildings and trees to be flat and not 3D. Trees were cards already. Buildings were bare walls under a roof, and made up 86% of the vertices of a far cell.

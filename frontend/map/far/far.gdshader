@@ -45,7 +45,8 @@ void fragment() {
 		// UV.y is the height above the ground, less where a floor is higher than
 		// floor_height and its windows are too. UV.x counts the windows along the wall.
 		colour *= foot_of_wall(UV.y);
-		if (UV.x > NO_WINDOWS) {
+		// Below zero is what goes on down from the floor to the ground of a hill.
+		if (UV.x > NO_WINDOWS && UV.y >= 0.0) {
 			colour = with_windows(colour, UV, fwidth(UV));
 		}
 	} else if (kind == STRIP) {
@@ -56,8 +57,8 @@ void fragment() {
 		ROUGHNESS = WATER_ROUGHNESS;
 		SPECULAR = WATER_SPECULAR;
 	}
-	if (kind == GROUND || kind == STRIP || kind == WATER) {
-		// Lit from above whichever way its triangles face, like the ground nearby.
+	if (kind == WATER) {
+		// Level, whatever it lies on.
 		NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	}
 	ALBEDO = colour;

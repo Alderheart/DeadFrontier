@@ -19,7 +19,7 @@ Other threads change the game meanwhile. Before changing something in the system
 Everyone in a game has the same world, sees the others and fights the same zombies, which run on the game's own server. The server also keeps every player's health, bars, ammo and items. It forgets them when it ends, and the backend stores only the bars, as the phone reports them.
 
 - **Must still move to a server:** what is kept of a player between games. Nothing proves who a player is but the secret in their browser.
-- **Must be identical on the server and every phone:** the map, houses, furniture and cars. The same code builds them in both places, from the seed and map the backend gives. See [the game guide](game-guide.md#a-run-maingd).
+- **Must be identical on the server and every phone:** the map, houses, furniture and cars. The same code builds them in both places, from the seed and map the backend gives. The heights of the land come with that map, and the height they count from is on the game (`ground`), so hills are the same for everyone. See [the game guide](game-guide.md#a-run-maingd).
 - **Stays on the phone:** drawing, camera, controls, minimap, blood, ragdolls, bullet trails and menus.
 
 ## How heavy the server is

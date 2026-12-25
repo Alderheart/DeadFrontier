@@ -37,7 +37,7 @@ uniform float no_windows = 2.4;
 global uniform float own_light;
 
 // A tree: from 0 at the left to 1 at the right, and from 0 at the foot to 1 at the top.
-// A building: meters to the right of its middle, and meters up.
+// A building: meters to the right of its middle, and meters up from its floor.
 varying vec2 place;
 varying vec3 side;
 // The number of a tree's picture. Below zero for a building.
@@ -165,7 +165,8 @@ void fragment() {
 			shown = abs(shown) < 0.0001 ? 0.0001 : shown;
 			float along = (place.x - (on_end ? end_at : -end_side * end_half)) / shown;
 			float half_length = on_end ? box.w : box.z;
-			if (details.z > 0.0 && half_length * 2.0 >= no_windows) {
+			// Below zero is what goes on down from the floor to the ground of a hill.
+			if (details.z > 0.0 && half_length * 2.0 >= no_windows && place.y >= 0.0) {
 				// As many windows as fit stand in the middle of the wall, as on the
 				// plain shape (see FarCell._add_walls()).
 				float room = half_length * 2.0 / window_room;

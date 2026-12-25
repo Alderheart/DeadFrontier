@@ -57,7 +57,7 @@ const BACK_DOOR_AREA := 40.0
 ## Buildings this big get a wide front entrance. Real square meters.
 const BIG_ENTRANCE_AREA := 600.0
 const WIDE_DOOR := 2.4
-const CREDIT := "© OpenStreetMap contributors, OpenFreeMap, Overture Maps Foundation, Meta, WRI"
+const CREDIT := "© OpenStreetMap contributors, OpenFreeMap, Overture Maps Foundation, Meta, WRI, USGS"
 const LAYERS := ["building", "transportation", "landcover", "landuse", "park", "water", "waterway"]
 ## Outdoor ground drawn from the map. Water stops people walking (bridges and
 ## other roads over it do not), and woods and parks grow trees.

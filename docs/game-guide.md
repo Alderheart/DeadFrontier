@@ -4,11 +4,11 @@ How the game fits together. For what it should be like, see [design-rules.md](de
 
 ## The short version
 
-You are dropped on a real street. The map streams in around you from OpenStreetMap and Overture data. Zombies stand about outdoors and wait unseen in buildings until they see you or hear your gun. When you die, the run is over.
+You are dropped on a real street. The map streams in around you from OpenStreetMap and Overture data, on the real hills of the place where the USGS has measured them. Zombies stand about outdoors and wait unseen in buildings until they see you or hear your gun. When you die, the run is over.
 
 ```mermaid
 flowchart LR
-  OFM[OpenFreeMap, Overpass, Overture] --> BE[backend<br/>server.js, overture.js]
+  OFM[OpenFreeMap, Overpass, Overture, USGS] --> BE[backend<br/>server.js, overture.js]
   BE <--> DB[(SQLite<br/>store.js)]
   US[CMS, HRSA, NPPES] -->|medical-list.js| BE
   BE -->|/api/guns, /api/melee, /api/gear, /api/zombies| P
@@ -74,6 +74,7 @@ To try it on one computer: `frontend/tools/export_web.sh`, then run the backend 
 | `MapLoader` | Downloads tiles and their extras, as the backend fixed them for this game. Without a backend it goes to OpenFreeMap directly, and there are no extras |
 | `VectorTile` | Decodes a tile |
 | `WorldMap` | Knows what is where: buildings, doors, roads, water, trees, fences. No nodes and no drawing |
+| `Terrain` | Knows how high the ground is: the land as the map tiles give it, levelled around buildings. Also how high each building's floor is, and how flat things are laid on a slope. It is `WorldMap.ground` |
 | `HousePlan` | Lays out one building: rooms, inner walls and stairs on each floor. The rules it follows are in `HouseRules` |
 | `Windows` | Where a house's windows go, by the room behind each wall, and how any building's are drawn |
 | `FlatPlan` | Sketches a block of flats for `HousePlan`: hallways, repeated homes and their windows. Its rules are in `FlatRules` and [apartments.md](apartments.md) |
@@ -109,6 +110,13 @@ To try it on one computer: `frontend/tools/export_web.sh`, then run the backend 
 | `FrameBudget` | Spreads slow work over frames |
 
 - **Coordinates:** meters from the starting place, X east and Z south. On the ground, `Vector2(x, y)` means world `(x, z)`. Real places are multiplied by `WorldMap.SCALE`.
+- **Hills:** each map tile comes with the real heights of its land (`elevation`, from the USGS), and `Terrain` makes the ground from them. Heights count from the land at the game's starting place (`Terrain.datum`, which the backend puts on the game as `ground`), so a run starts near 0, and they are multiplied by `WorldMap.SCALE` like everything else. Outside the United States, or without a backend, there are none: `is_level()` is true, the ground is `Town`'s one big plane as it always was, and every height below is 0.
+  - **The ground is triangles**, on a lattice of 4 m that is counted from the starting place, 16 squares to a chunk. `Terrain.at()` is the height on those triangles, so what is drawn, what stops bullets and where people stand are the same surface. Each chunk draws its own piece (`Ground`), which is also its collider.
+  - **A building stands level.** `floor_of(id)` is the height of its ground floor, and buildings that share a wall share it, because their walls, roofs and upper floors are worked out as one row. Around a building the ground is levelled to the lowest floor near it, and eases back to the land over a few meters, so the ground never comes up through a floor. It can be lower than a floor, so inside a building ask `under()` or `floor_of()` and not `at()`. Outer walls go on down to the lowest ground along them (`drop_along()`), with a block under each door to step on.
+  - **How things get their height:** a building's meshes are made as if it stood at 0 and then lifted (`MeshBuilder.raise()`), which also writes the floor's height into the mesh (`CUSTOM0`), because the wall and roof shaders need heights above the floor. Its colliders hang on a body at that height. Flat things outdoors, such as roads, sidewalks, paint, water and lawns, are made flat and then laid on the ground by `Terrain.drape()`, which cuts their triangles along the ground's own. Things that stand, such as trees, cars, poles and crates, are lifted whole to `under()` of their spot.
+  - **People have no gravity:** the player and zombies take their height from `Town.height_at()` each step, which is the ground or the floor plus whatever `HousePlan` and `Porch` add. So the ground is not on the layer that stops people, and paths are still found flat.
+  - **Not settled yet** applies here too: a chunk's lattice and a row's floor are kept for good only once the tiles around are read (`forget_unsettled()`).
+  - **What it does not do:** bridges and overpasses dip to the land under them, as the heights are of bare earth. A row of buildings on a steep street stands on one level instead of stepping down. A pool is lifted whole, so on a slope one side of its rim is in the ground. A car that is driven leans with the hill only in its model.
 - **Order matters:** a chunk is built only when every tile within `CHUNK_MARGIN` of it has been read, because doors depend on nearby roads and paths. Results that depend on neighbours are kept only once those tiles are in (`_settled`).
 - **Seams:** neighbouring chunks' navmeshes join only where their edges match exactly, so points on a shared edge go through `WorldMap.seam_point()`. A mismatch in a hall cuts a house in two for zombies.
 - **Failed bakes:** Godot cannot bake about one square in 500 as it is, and would leave it without paths. `MapChunk._bake()` tries again a centimeter further from everything, so bake navmeshes through it.
@@ -120,6 +128,7 @@ To try it on one computer: `frontend/tools/export_web.sh`, then run the backend 
   - **Handing over:** a cell holds the things of all its chunks for good, and every vertex says which chunk it belongs to (`UV2`). `FarView` tells the shaders which chunks are built (`far_hidden.gdshaderinc`), and they leave those out. So a chunk and its far version swap in the very frame that `Town` adds or frees the chunk (`chunk_built`, `chunk_freed`), with nothing to make or throw away then. For that a far building must be what the chunk will build: its walls, wings and roof come from the same code (`WallFinishes`, `WorldMap.tops_from_afar()`, `RoofMaker`). Only its windows are a pattern.
   - **Flat from 200 m:** Mark wants far buildings and trees flat. A building's card is a box under a roof, one for each block of the roof, and the shader draws on it what that box looks like from where the camera is: the two walls that face it, each lit its own way, and the outline of the roof. Nearer than `FarView.FLAT_FROM` a card that turns with the player looks wrong, so the cells around the player are `solid`: their mesh of land also has the buildings as bare walls under a roof, as the chunk will build them. Which of the two is drawn goes by how far off a building's chunk is, and both shaders ask the same question (`is_flat()` in `far_hidden.gdshaderinc`), so it is always one and never both. `FarView` makes a cell over when it comes near or is left behind. Steeples are thin and stay shapes everywhere.
   - **Without planning rooms:** a plan takes milliseconds and the far view shows hundreds of buildings, so nothing it asks may call `plan_of()`. `tops_from_afar()` knows which parts of a house have a floor above from the plan's first step alone (`HousePlan.foresee()`).
+  - **On hills:** a cell has ground of its own for each chunk, as the one plane is hidden there. It is the land on a lattice of 16 m (`Terrain.FAR_STEP`) and not levelled for buildings, which would take a lattice for every chunk in sight. Roads, water and land are draped on that, trees stand on it, and a building stands at its `floor_of()`, with walls and cards that go on down to the ground at its corners. The near and the far ground differ by a little where one takes over, so each chunk's far ground has strips hanging from its sides (`GROUND_SKIRT`) that close the gap.
   - **When it is made:** a few jobs a frame, and only in frames in which `Town` builds and prepares nothing, nearest cell first. A cell waits for the map tiles under it, which `Town._plan()` asks for after its own. `FirstPerson` keeps the fog in front of whatever is still missing (`FarView.built_to()`).
   - **Its colors** are not picked: `FarLook` works each out from the picture and by the rule of the shader that draws the same thing nearby. From far off that shader reads the small copies of its picture, whose smallest is the picture's average, so the rule is the shader's own for that one pixel. In this renderer (Compatibility), what a shader writes to `ALBEDO` is taken for a color as a picture stores it and turned into light afterwards, so the averages are of stored colors and not of light.
 - **Building ids:** a building's id is its index in `WorldMap.buildings`. It is also written into the mesh (`UV.y`), which is how the shaders know which building the player is in.
@@ -337,6 +346,7 @@ Plain Node with no packages. Routes are listed in [`backend/README.md`](../backe
 - A kind of row added later has a name in `overture_extras`. On start, the server adds it to stored areas that lack it, in the background, and leaves their other rows alone.
 - `buildings.js`: what was picked for single buildings, by tile. Only changes are stored, under a point inside the building, as OpenStreetMap's tiles have no lasting ids. `Games` sends it as two parts: `building_shapes`, fixed for a game, and `building_details`, which is `live`. After a change of shape, the next game at the place gets a fresh map (`hasChanged`).
 - `keys.js`: which devices may change buildings. The admin site makes a link with a key, and `AdminKey` keeps it in the browser.
+- `elevation.js`: the heights of the land for a tile, from the USGS's 3DEP service. Only the United States has them. It also tells a new game how high its starting place is (`ground`).
 - `canopy.js`: works out how much of the ground is under trees from a worldwide map of tree heights. Where that has nothing, the game grows a usual number of trees.
 - `store.js`: the only file that touches the database.
 
@@ -349,9 +359,10 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | 1 world | 1 | Walls, tree trunks, crates, cars | People and bullets |
 | 2 player | 2 | The player | Zombies |
 | 3 zombies | 4 | Zombies | People and bullets |
-| 4 house walls | 8 | Walls and trunks, as well as layer 1 | Zombies' sight |
+| 4 house walls | 8 | Walls and trunks, as well as layer 1, and the ground of a world with hills | Zombies' sight |
 | 5 water and fences | 16 | Water, fences, stair railings, street objects and furniture | People, not bullets |
 | 6 ragdoll floor | 32 | The ground and floors under a falling body | Only falling bodies |
+| 8 land | 128 | The ground of a world with hills (`MapChunk.LAND_LAYER`) | Bullets and blows, not people |
 
 ## If you change this, check that
 
@@ -364,7 +375,8 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | A model of a decoration or world object, new or renamed | `ModelLibrary`, or it is missing on the admin site (`test_model_library`). An option's values are kept with saved versions, so do not rename those |
 | How a shader colors furniture, street objects, cars, trees or plants | The copy in `backend/admin/model_viewer.js` |
 | A piece of furniture | Its mesh in `make_furniture.gd`, the rooms it may stand in and its size in `furniture_rules.gd`, its arrangement in `furniture.gd`, its place in `ModelLibrary`, and `test_furniture`. A drawer or door is a mesh of its own, with a line in `FurnitureRules.OPENS` |
-| Anything placed or measured by height | The player and zombies can be upstairs, so compare heights as well as places on the map |
+| Anything placed or measured by height | The player and zombies can be upstairs, so compare heights as well as places on the map. On hills nothing is at 0: a floor is `floor_of()` above it, and a spot outdoors `Terrain.at()` (`test_hills`, `test_hill_town`) |
+| Something new on the map | It needs its height. Flat on the ground: make it flat and `drape()` it. Standing: lift it to `Terrain.under()`. Part of a building: add it to the builders that `MapChunk._stand_on()` raises, and its colliders to the building's body. A shader that reads `VERTEX.y` of a building must take `CUSTOM0.x` off. If it is seen from afar, `FarCell` needs the same (`test_far_hills`) |
 | Walls or doors | `wall_pieces()` feeds the mesh, colliders and navmesh. The drawn pieces must share their corner points exactly, or slots and specks show between them (`test_doorway_walls`). Also `Town.sight_angle()`, `building_walls.gdshader`, `offline_house.txt`, and the door marks in `_add_minimap` (`test_minimap_doors`) |
 | How a wall, roof, road, sidewalk, driveway, water or land is colored: its shader, its picture or its tint in `Town` | `FarLook` has the same rule for the far view, or a house changes color as its chunk is built. `tools/check_far_colors.gd` draws each both ways and says which are off. It draws, so it needs a screen. From `frontend/`: `xvfb-run -a godot --rendering-method gl_compatibility --script res://tools/check_far_colors.gd` |
 | What a building looks like from outside: its walls, how high they are, its roof, which buildings have windows | `FarCell._add_building()` draws the same from afar, and `test_far_view` compares the two. It draws it twice: as a shape (`far.gdshader`) and as cards (`_add_building_cards()`, `far_cards.gdshader`). What walls and roofs share is in `far_surface.gdshaderinc` |
@@ -376,7 +388,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | The shape, height or overhang of roofs | `Town.sight_angle()`, the camera's `near` (`RoofMaker.HIGHEST`), and `test_roofs`. A new kind of tile goes in `ROOF_TILES` in `make_textures.gd`, `RoofMaker.Cover` and `COLORS`, and `kinds` in `roof.gdshader` |
 | The floors or stairs of a house, or a porch | `HousePlan.height_at()` and `Porch.height_at()` for the living and `solid_floors()` and `solid()` for dead bodies |
 | Where streets, mapped sidewalks or crosswalks are drawn | `SidewalkMaker`, which lines up with all three, and `test_made_sidewalks`. `LaneLines` stops for junctions and crosswalks as `StreetObjects` finds them (`test_lane_lines`). `CurbMaker` follows the asphalt that `MeshBuilder.add_strip()` draws, and is lowered at paths and driveways (`test_curbs`) |
-| Something flat on the ground, or something tall | Flat things lie millimetres apart, at the heights in `MapChunk._add_roads()` and `_add_street_objects()`, and `CurbMaker.LOWERED`; give each its own or they flicker. From afar they lie a centimeter apart, in the same order (`FarCell.LAND` to `ROAD`). Indoors, from the bottom: a room's floor, rugs (`Furniture.RUG_HEIGHT`), then blood (`Blood.INDOORS`). The camera's `near` is 4 m to keep them apart, so nothing may come that close to it. That also limits how tall buildings can be: a fifth floor would reach it |
+| Something flat on the ground, or something tall | Flat things lie millimetres apart, at the heights in `MapChunk._add_roads()` and `_add_street_objects()`, and `CurbMaker.LOWERED`; give each its own or they flicker. From afar they lie a centimeter apart, in the same order (`FarCell.LAND` to `ROAD`). On hills these are heights above the ground, which `drape()` adds. Indoors, from the bottom: a room's floor, rugs (`Furniture.RUG_HEIGHT`), then blood (`Blood.INDOORS`). The camera's `near` is 4 m to keep them apart, so nothing may come that close to it. That also limits how tall buildings can be: a fifth floor would reach it |
 | A kind of street object | Its class in `overture.js`, its mesh in `make_street_objects.gd`, and `KINDS`, `SOLIDS`, `REACH`, `KERB_GAP`, `WALL_GAP` and `LOW` in `street_objects.gd` |
 | A kind of car | Its mesh in `make_cars.gd`, broken and clean, and `KINDS` and `SOLIDS` in `cars.gd` |
 | A type of zombie, or an animation for them | [zombies.md](zombies.md) |
@@ -385,7 +397,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | Bones or the size of the zombie models | `PARTS` in `ragdoll.gd` |
 | What can be picked for a building | A line in `FIELDS` in `backend/buildings.js` and in `BuildingDetails`, which must agree (`test_building_details`), and its words in `BuildingPage.refresh()`. If walls or the ground depend on it, set `shapes`, and read it from `WorldMap.look_of()`, which adds what `Decorations` gives a building, or `shape_of()` for only what was picked |
 | Another way to design a place by hand, such as placed decorations | `all()` in `backend/buildings.js` and `admin/map.js`, or the admin site's map does not show it in red |
-| What a tile's extras hold, or a new extra | Both ends: `extras` where `server.js` makes `Games`, `overture.js` or `canopy.js`, and `MapLoader` with `WorldMap.add_tile()` |
+| What a tile's extras hold, or a new extra | Both ends: `extras` where `server.js` makes `Games`, `overture.js`, `canopy.js` or `elevation.js`, and `MapLoader` with `WorldMap.add_tile()` |
 | A type of zombie's stats | `backend/zombies.json` and its `.tres` file must agree (`test_zombie_stats`). A new stat goes in `STATS` in `zombies.js`, `ZombieType` and `ZombieType.use_stats()` |
 | A gun's stats | `backend/guns.json` and its `.tres` file must agree (`test_gun_stats`). A new stat goes in `STATS` in `guns.js`, `Gun` and `Gun.use_stats()` |
 | A melee weapon's stats | `backend/melee.json` and its `.tres` file must agree (`test_melee_stats`). A new stat goes in `STATS` in `melee.js`, `MeleeWeapon` and `MeleeWeapon.use_stats()` |

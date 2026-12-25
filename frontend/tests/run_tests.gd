@@ -25,7 +25,7 @@ func _run() -> void:
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_reload", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_far_view", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_fence_shapes", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_shop_fronts", "test_decorations", "test_church_parts", "test_building_page",
-			"test_full_map", "test_full_map_far_away", "test_hills", "test_hill_town", "test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
+			"test_full_map", "test_full_map_far_away", "test_hills", "test_hill_town", "test_far_hills", "test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
 			"test_zombie_outfits",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_storage_furniture", "test_church_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs", "test_power_lines"]:
 		if only.is_empty() or only.has(test):
@@ -9744,3 +9744,94 @@ func test_hill_town() -> void:
 	var stands := zombie.global_position
 	check(absf(spot.y - ground.at(Vector2(spot.x, spot.z))) < 0.001 and absf(stands.y - town.height_at(stands)) < 0.01, "zombies stand on it too")
 	game.free()
+
+
+## From afar the land has its hills too, and what stands on it stands on them.
+func test_far_hills() -> void:
+	print("Hills from afar")
+	var world := await hill_world()
+	var ground := world.ground
+	var look := FarLook.new()
+	while not look.work(Time.get_ticks_usec() + 100000):
+		pass
+	var at := FarCell.cell_of(WorldMap.chunk_of(Vector2.ZERO))
+	var cell := FarCell.new()
+	cell.start(world, at, look, true)
+	while not cell.work(Time.get_ticks_usec() + 100000):
+		pass
+	var material := ShaderMaterial.new()
+	cell.show_with(material, material, material)
+	var arrays: Array = cell.get_node("Solid").mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var covered := 0.0
+	var off := 0.0
+	var lying := 0
+	var hanging := 0
+	var backwards := 0
+	var afloat := 0
+	var feet := 0
+	var low := INF
+	var high := -INF
+	for i in range(0, points.size(), 3):
+		backwards += int((points[i + 1] - points[i]).cross(points[i + 2] - points[i]).dot(normals[i]) > 1.0e-6)
+		var kind := roundi(colors[i].a * (FarLook.Kind.size() - 1))
+		for k in range(i, i + 3):
+			var point := points[k]
+			var land := ground.far_at(Vector2(point.x, point.z))
+			if kind == FarLook.Kind.GROUND or kind == FarLook.Kind.STRIP or kind == FarLook.Kind.WATER:
+				if point.y < land - 1.0:
+					# The strips that hang from the sides of each chunk's ground.
+					hanging += 1
+					continue
+				lying += 1
+				off = maxf(off, maxf(land - point.y, point.y - land - FarCell.ROAD))
+				low = minf(low, point.y)
+				high = maxf(high, point.y)
+			elif kind == FarLook.Kind.WALL and uvs[k].y < 0.0:
+				feet += 1
+				afloat += int(point.y > land + 0.001)
+		# Bare ground is right on the land, and parks and woods a little over it.
+		if kind == FarLook.Kind.GROUND and normals[i].y > 0.5 and absf(points[i].y - ground.far_at(Vector2(points[i].x, points[i].z))) < 0.001:
+			covered += absf(Vector2(points[i + 1].x - points[i].x, points[i + 1].z - points[i].z).cross(Vector2(points[i + 2].x - points[i].x, points[i + 2].z - points[i].z))) / 2.0
+	var whole := FarCell.rect_of(at).get_area()
+	check(absf(covered - whole) < 1.0, "a far cell has ground under all of it (%.0f of %.0f square meters)" % [covered, whole])
+	check(high - low > 10.0, "which rises and falls as the land does (%.1f m)" % (high - low))
+	check(off < 0.001 and lying > 1000, "land and roads lie on it (%d corners, %.4f m off at most)" % [lying, off])
+	check(hanging == 16 * 4 * 4 * 3, "the sides of each chunk's ground hang down, so that nothing gapes where chunks take over (%d corners)" % hanging)
+	check(backwards == 0, "every triangle faces the way it is lit from")
+	check(feet > 100 and afloat == 0, "walls reach down into the ground (%d corners)" % feet)
+	var cards: Array = cell.get_node("Cards").mesh.surface_get_arrays(0)
+	var spots: PackedVector3Array = cards[Mesh.ARRAY_VERTEX]
+	var shades: PackedColorArray = cards[Mesh.ARRAY_COLOR]
+	var corners: PackedVector2Array = cards[Mesh.ARRAY_TEX_UV]
+	var box: PackedFloat32Array = cards[Mesh.ARRAY_CUSTOM0]
+	var roof: PackedFloat32Array = cards[Mesh.ARRAY_CUSTOM1]
+	var floors := {}
+	for chunk in FarCell.chunks_of(at):
+		for id in world.buildings_in(chunk):
+			floors[snappedf(ground.floor_of(id), 0.001)] = true
+	var trees_off := 0.0
+	var trees := 0
+	var homeless := 0
+	var short := 0
+	var buildings := 0
+	for i in spots.size():
+		var spot := spots[i]
+		var land := ground.far_at(Vector2(spot.x, spot.z))
+		if shades[i].a < 0.9:
+			trees += 1
+			trees_off = maxf(trees_off, absf(spot.y - land))
+			continue
+		buildings += 1
+		homeless += int(not floors.has(snappedf(spot.y, 0.001)))
+		if corners[i].y < 0.0:
+			# The foot of a card: as far below the floor as its share of the card's height.
+			short += int(spot.y + corners[i].y * (box[i * 4 + 3] + roof[i * 4]) > minf(land, spot.y - FarCell.FOOTING) + 0.001)
+	check(trees > 100 and trees_off < 0.001, "trees stand on it (%d corners)" % trees)
+	check(buildings > 100 and homeless == 0, "a building's cards stand as high as its floor (%d corners)" % buildings)
+	check(short == 0, "and go on down from there into the ground")
+	cell.free()
+
