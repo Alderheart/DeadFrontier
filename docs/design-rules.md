@@ -186,6 +186,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Tabs at the top switch between the types of weapon, so only one type shows at a time. Zombies show their model.
 - Every card starts collapsed, showing only bars with its stats.
 - **Every decoration and world object can be seen in one place there, in groups**, and different versions of each can be made. Weapons are not part of this.
+- **A map there shows in red which areas had a design pass by hand** (Mark, 2026-12-24).
 - New models and decorations need not be added to the whole map. Mark is narrowing the game to a smaller part of the real world with more made by hand.
 
 ## Size and speed
