@@ -8,7 +8,7 @@ extends Node
 ## the same everywhere, and never knows which of them can get up.
 
 const ZOMBIE := preload("res://zombies/zombie.tscn")
-## From the middle of the view. Far enough to be past the corners of a wide phone.
+## From a player. Far enough to be past the corners of a wide phone.
 const MIN_SPAWN_DISTANCE := 26.0
 ## Indoors they are out of sight, so they may be closer.
 const MIN_INDOOR_DISTANCE := 10.0
@@ -40,8 +40,6 @@ var zombie_group := "zombies"
 var corpse_group := "corpses"
 ## Draws those just added only if they can be seen. The game server draws none.
 var has_screen := true
-## How far the middle of the view is to the left of the player, in meters.
-var view_shift := 0.0
 ## True on a phone whose zombies come from the game server.
 var only_bodies := false
 ## Chunks that have had their zombies put in. Leaving a chunk empties it, so
@@ -216,12 +214,10 @@ func remove_body(at: Vector3) -> void:
 			corpse.hide()
 
 
-## True when a spot outdoors is too far away to be on screen. The player is not
-## always drawn in the middle, so it also measures from the middle of the view.
+## True when a spot outdoors is too far away to be on screen from above.
 func out_of_view(spot: Vector3) -> bool:
 	for one in survivors:
-		var middle := one.global_position + Vector3.LEFT * view_shift
-		if minf(spot.distance_to(one.global_position), spot.distance_to(middle)) < MIN_SPAWN_DISTANCE:
+		if spot.distance_to(one.global_position) < MIN_SPAWN_DISTANCE:
 			return false
 	return true
 

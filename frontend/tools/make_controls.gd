@@ -382,27 +382,6 @@ func _init() -> void:
 	_outline(move, [ICON])
 	_save("stick_move", move)
 
-	# The aim stick has two tiers: a plain floor to aim in, and a band round it
-	# where it fires. Pushed that far, the band and the crosshair light up.
-	for firing: bool in [false, true]:
-		var suffix := "_firing" if firing else ""
-		var ring := _canvas(98)
-		_plate(ring, 0.3)
-		_fire_band(ring, firing)
-		_save("stick_aim_base" + suffix, ring)
-
-		var aim := _canvas(45)
-		_knob(aim)
-		var sight := RED if firing else ICON
-		_paint(aim, sight, func(at: Vector2) -> bool:
-			var circle := absf(at.length() - 8.5) < 1.0
-			var tick := minf(absf(at.x), absf(at.y)) < 1.0 and at.length() > 5.0 and at.length() < 15.0
-			return circle or tick)
-		var dot := ICON if firing else RED
-		_paint(aim, dot, func(at: Vector2) -> bool: return at.length() < 2.0)
-		_outline(aim, [ICON, RED])
-		_save("stick_aim" + suffix, aim)
-
 	var sprint := _canvas(40)
 	_knob(sprint)
 	_stamp(sprint, RUNNER, YELLOW)
@@ -554,26 +533,6 @@ func _plate(image: Image, floor_alpha: float) -> void:
 				image.set_pixel(x, y, _steel(shade, 0.75))
 			else:
 				image.set_pixel(x, y, Color(STEEL[0] if grit < 0.85 else STEEL[2], floor_alpha))
-
-
-## Red plating just inside the rim, from where Player.FIRE_PUSH is reached. It is
-## cut into segments, so it reads as a band and not as a second rim.
-func _fire_band(image: Image, lit: bool) -> void:
-	var middle := Vector2(image.get_size()) / 2.0
-	var start := TouchControls.AIM_REACH / TouchControls.PIXEL * Player.FIRE_PUSH
-	for y in image.get_height():
-		for x in image.get_width():
-			var at := Vector2(x + 0.5, y + 0.5) - middle
-			var out := _octagon(at)
-			if out < start - 1.0 or middle.x - out < 6.0:
-				continue
-			var across := minf(absf(absf(at.x) - absf(at.y)) / sqrt(2.0), minf(absf(at.x), absf(at.y)))
-			if out < start or across < 1.0:
-				image.set_pixel(x, y, Color(OUTLINE, 0.6))
-			else:
-				var worn := _grit(x + 200, y) < 0.2
-				var red := RED if lit else RED.darkened(0.25)
-				image.set_pixel(x, y, Color(red.darkened(0.25) if worn else red, 0.85 if lit else 0.65))
 
 
 ## A raised button: lit slanted edges around a flat, worn top.

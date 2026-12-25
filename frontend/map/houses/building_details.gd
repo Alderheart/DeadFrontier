@@ -76,6 +76,7 @@ const COLUMNS := {
 	"two": { "name": "Two", "count": 2 },
 	"four": { "name": "Four", "count": 4 },
 	"six": { "name": "Six", "count": 6 },
+	"glass": { "name": "Two, with a glass gable", "count": 2 },
 }
 const STEEPLES := {
 	"none": { "name": "None", "color": Color.TRANSPARENT },
@@ -89,6 +90,7 @@ const WINDOWS := {
 	"stained": { "name": "Stained glass" },
 	"front": { "name": "Stained glass in front" },
 	"arched": { "name": "Arched" },
+	"office": { "name": "Tall office windows" },
 }
 const WINDOW_SIDES := {
 	"all": { "name": "On all sides" },
@@ -120,6 +122,18 @@ const CORNICES := {
 	"brick": { "name": "Brick" },
 	"stone": { "name": "White stone" },
 }
+## Stone or lighter brick in a band over the windows and round each of them, or only a strip
+## of metal along a flat roof (see WallTrim).
+const TRIMS := {
+	"none": { "name": "None" },
+	"stone": { "name": "White stone", "color": Color("cfcabd") },
+	"tan": { "name": "Tan brick", "color": Color("b98d62") },
+	"edge": { "name": "White roof edge", "color": Color("d9dbd8") },
+}
+const ROOF_UNITS := {
+	"none": { "name": "None" },
+	"some": { "name": "Air conditioners" },
+}
 ## How high the main room of a building of one floor is, in world units. The rooms behind it
 ## keep ceilings of the usual height.
 const CEILINGS := {
@@ -133,8 +147,15 @@ const CEILINGS := {
 ## the map lacks, or around a part of one that is really several. Each part then names the
 ## map's building by a "place" in it, which goes. "spots" are the power poles near it, with
 ## and without transformers (see PowerLines). A "flag" is on those that the backend's
-## buildings.json has: they are as they should be, so Decorations adds nothing to them. The
-## admin menu has none of these.
+## buildings.json has: they are as they should be, so Decorations adds nothing to them.
+##
+## The rest are for what is around a building or on its walls. "loading_doors" and
+## "service_doors" are spots on them (see WallTrim). "rings" are several rings: roofs on
+## posts, flat or sloping (see Shelter), and lots paved for cars, where "bays" are the lines
+## that parking spaces begin at. "fences" has lines under each kind of fence, and "objects"
+## spots under each kind of thing, with the way it faces in degrees as a third number (see
+## Grounds). "gone" is a flag for a building that the map still has and the real place does
+## not. The admin menu has none of these.
 const FIELDS := {
 	"material": { "values": MATERIALS, "shapes": false },
 	"type": { "values": TYPES, "shapes": true },
@@ -152,6 +173,17 @@ const FIELDS := {
 	"shopfront": { "values": SHOPFRONTS, "shapes": true },
 	"awning": { "values": AWNINGS, "shapes": true },
 	"cornice": { "values": CORNICES, "shapes": true },
+	"trim": { "values": TRIMS, "shapes": true },
+	"roof_units": { "values": ROOF_UNITS, "shapes": true },
+	"loading_doors": { "spots": true, "shapes": true },
+	"service_doors": { "spots": true, "shapes": true },
+	"canopies": { "rings": true, "shapes": true },
+	"pavilions": { "rings": true, "shapes": true },
+	"lots": { "rings": true, "shapes": true },
+	"bays": { "lines": true, "shapes": true },
+	"fences": { "lines_of": WorldMap.FENCE_SHAPES, "shapes": true },
+	"objects": { "things": StreetObjects.AROUND_BUILDINGS, "shapes": true },
+	"gone": { "flag": true, "shapes": true },
 	"paths": { "lines": true, "shapes": true },
 	"sidewalks": { "lines": true, "shapes": true },
 	"outline": { "ring": true, "shapes": true },
@@ -194,12 +226,23 @@ static func _allows(field: Dictionary, value: Variant) -> bool:
 	if field.has("flag"):
 		return value is bool
 	if field.has("lines"):
-		return value is Array and value.all(func(line: Variant) -> bool: return line is Array and line.size() >= 2 and line.all(_is_spot))
+		return _are_lines(value, 2)
+	if field.has("rings"):
+		return _are_lines(value, 4)
+	if field.has("lines_of"):
+		return value is Dictionary and value.keys().all(func(kind: Variant) -> bool: return field.lines_of.has(kind) and _are_lines(value[kind], 2))
+	if field.has("things"):
+		return value is Dictionary and value.keys().all(func(kind: Variant) -> bool: return kind in field.things and value[kind] is Array \
+				and value[kind].all(func(spot: Variant) -> bool: return spot is Array and spot.size() in [2, 3] and _is_spot(spot.slice(0, 2)) and (spot.size() == 2 or spot[2] is float or spot[2] is int)))
 	if field.has("spots"):
 		return value is Array and value.all(_is_spot)
 	if field.has("ring"):
 		return value is Array and value.size() >= 3 and value.all(_is_spot)
 	return value is String and field.values.has(value)
+
+
+static func _are_lines(value: Variant, corners: int) -> bool:
+	return value is Array and value.all(func(line: Variant) -> bool: return line is Array and line.size() >= corners and line.all(_is_spot))
 
 
 static func _is_spot(value: Variant) -> bool:

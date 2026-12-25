@@ -115,6 +115,8 @@ static func _add(to: Array[Dictionary], kind: String, tries: Array[Array], mappe
 
 ## True when something fits where it would stand.
 static func has_room(world: WorldMap, place: Dictionary) -> bool:
+	if place.has("beside"):
+		return Grounds.has_room(world, place) # it belongs to a building
 	var at: Vector2 = place.at
 	# Of places too close together, the luckiest stays.
 	for other in world.furniture_places_near(at, BENCHES_APART):

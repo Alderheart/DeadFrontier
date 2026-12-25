@@ -67,6 +67,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The whole block around that church should match the real one** (Mark, 2026-12-24): both sides of its street, building by building.
 - A building there must match from every street side, windows too (Mark, 2026-12-24, on stained glass where the real one has plain windows). Look at each side in Street View before setting it.
 - **Erwin grows along South Main Avenue** (Mark, 2026-12-25): the two blocks after the hotel, up to Gay Street, are matched too.
+- **The Iona Street section is matched next** (Mark, 2026-12-25): the utilities warehouse, its yard and office, the white house and the churchyard. Mark welcomes more decorations outside of buildings, made to be used again, and five more kinds of furniture there that can be looted.
 - **Other buildings on the map use the new pieces as well** (Mark, 2026-12-25): furniture and building decorations made for Erwin, old and new, turn up wherever they suit the kind of building.
 - **What we build for one real building must be reusable for others** (Mark, 2026-12-24, about the parts of that church). So a part is a detail that can be picked for any building, and is never made for one alone.
 - **Extra detail must not make the map slow to load.** It is streamed in with the map, and only what differs from the map data is stored.
@@ -82,7 +83,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Apartment buildings look like apartments: units that repeat**, laid out by a set of rules, and with windows. The rules are in [apartments.md](apartments.md).
 - Rooms are furnished by what they are: a table and chairs in a dining room, a bed and nightstand in a bedroom, a couch and a TV on its stand in a living room, a sink and toilet in a half bath, and a shower as well in a full one. A home office has a desk with a computer and an office chair. A kitchen has a full set: counters, an island, a stovetop and a sink. Bookshelves decorate home offices, bedrooms and living rooms.
 - **Kitchens are a set of pieces that connect**: counters with drawers, cabinets, a stovetop, a refrigerator and a dishwasher (Mark, 2026-12-25). Nightstands and office desks have drawers too. There are metal racks for garages and the like, and stacks of paper boxes. All of it can be looted.
-- **Whatever can be looted is highlighted in yellow** (Mark, 2026-12-25): that furniture, and the trunks of cars, which can be looted too. How searching works and what is found is our choice so far: see [looting.md](looting.md).
+- **Whatever can be looted is highlighted in yellow** (Mark, 2026-12-25): that furniture, and the trunks of cars, which can be looted too. **Only about 1 in 15 things can be looted** (Mark, 2026-12-25), and only those are highlighted. How searching works and what is found is our choice so far: see [looting.md](looting.md).
 - Rugs in bedrooms and living rooms are flat sprites on the ground, not models. So are paintings on walls, for performance.
 - **A house has a limited number of each kind of room.** It never has three living rooms, for example.
 - **There are light switches near doorways where it makes sense**, as a small texture for decoration.
@@ -185,7 +186,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The player can aim down the sights of every gun.** Every shot then goes exactly where the sights point, but the gun sways. How much is a stat of each gun, `sway`, on the admin site.
 - **Space jumps and Ctrl crouches.** Space does not shoot. Crouching, walking in a crouch and jumping each have an animation of their own.
 - In first person the left thumb moves, the right one looks around, and a button fires. The settings have a slider for how fast looking around goes.
-- From before first person, and not in use since: touch controls came in styles to experiment with. In **Two sticks**, the right thumb aims with a stick that has two tiers: pushing it aims without firing, and only a push all the way fires. A thin red band in its art shows where. While it aims without firing, a line shows where the player is aiming: solid, thin and turning smoothly with the stick. Aim assist stays, and the line shows what it picked. It is about a third bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction. The stick only starts in a small area in the bottom left corner; a tap anywhere else on the left shoots too, except on the minimap. Nothing is drawn for the taps: no hint, and no mark under the finger.
+- **There is one set of touch controls** (Mark, 2026-12-25): the left thumb moves with a stick, a finger on the right looks around, and a button fires. Two sticks and Tap to shoot, from when the game was seen from above, are gone.
 
 ## Interactions
 
@@ -318,7 +319,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - A lock pick works from the hands or a pocket, and is not used up. Working cars have locks of level 2, and each its own. The key is in the car.
 - A working car stands on the street if there is one near, and can be any of the five kinds, in a color by chance. Once unlocked it stays so. The engine keeps running after the player gets out, and nothing turns it off yet.
 - A player in a car is not drawn, and zombies can still hurt them through the driver's door. Being hit does not throw them off balance there, and they cannot shoot, swing or reload.
-- With thumbs, a car goes where the left stick points on the screen, faster the further it is pushed. The sprint button becomes the brake, and held on, reverse: then the tail goes where the stick points. This is the same in both touch styles. With keys, W and S are the pedals and A and D turn the wheel, whichever way the car stands.
+- With thumbs, a car goes where the left stick points on the screen, faster the further it is pushed. The sprint button becomes the brake, and held on, reverse: then the tail goes where the stick points. With keys, W and S are the pedals and A and D turn the wheel, whichever way the car stands.
 - Top speeds are 17 (minivan), 18.5 (pickup), 19 (SUV), 20 (sedan) and 25 m/s (sports car). A sprinting player does 8.6. Heavy cars lose less speed when they hit a zombie.
 - Running over zombies does 7 damage for each m/s above 4, so 9 m/s kills a male zombie, 14 a fat one and 24 the strongest. Slower cars only shove them aside. Friends are not hurt.
 - Crashing costs speed but hurts neither the driver nor the car. Walls, trees, wrecks, fences and water stop it. There is no fuel.

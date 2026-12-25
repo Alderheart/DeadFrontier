@@ -33,6 +33,8 @@ const COLUMNS_HIGH := 4.3
 const BEAM := 0.55
 const GABLE_STEEP := 0.5
 const EAVES := 0.28
+const GLASS_STEEP := 0.8
+const GLASS := Color("86a3ad")
 
 const FACE := MapChunk.WALL_THICKNESS / 2.0
 
@@ -60,6 +62,7 @@ var building: int:
 	get:
 		return _id
 var _stone_steps := false
+var _glass := false
 
 
 ## The porch that was picked for a building, or null. Like walkways, it needs a door
@@ -73,6 +76,7 @@ static func of(world: WorldMap, id: int) -> Porch:
 	var porch := Porch.new()
 	porch._id = id
 	porch._stone_steps = steps == "concrete"
+	porch._glass = shape.get("columns", "none") == "glass"
 	return porch if porch._fit(world, world._lon_lat(shape.door), steps != "none", count) else null
 
 
@@ -168,7 +172,9 @@ func draw(walls: MeshBuilder, roofs: MeshBuilder, roof: RoofMaker, finish: Dicti
 	if height > 0.0:
 		_draw_steps(parts, finish)
 		_draw_rails(parts)
-	if not columns.is_empty():
+	if _glass:
+		_draw_glass_gable(parts, roof)
+	elif not columns.is_empty():
 		_draw_portico(parts, roofs, roof)
 
 
@@ -213,6 +219,42 @@ func _draw_rails(parts: PartMaker) -> void:
 			var thick := BAR * (1.6 if i == 0 or i == bars else 0.6)
 			var low := foot - drop * i / bars
 			line.box(Vector2(t - thick, t + thick) * turned, Vector2(-thick, thick), Vector2(maxf(low - 0.1, 0.0), low + RAIL_HIGH - 0.02))
+
+
+## A steep gable of glass in a white steel frame, over the doors of newer offices.
+func _draw_glass_gable(parts: PartMaker, roof: RoofMaker) -> void:
+	var front := deep - COLUMN_IN
+	var side := half - COLUMN_IN
+	var low := minf(height + MapChunk.DOOR_TOP + 0.35, roof.walls_top() - 0.2)
+	var rise := side * GLASS_STEEP
+	const BAR := 0.09
+	parts.use(WallFinishes.Kind.PAINT, PartMaker.WHITE)
+	for way: float in [-1.0, 1.0]:
+		parts.box(Vector2(side - BAR, side + BAR) * way, Vector2(front - BAR, front + BAR), Vector2(height, low))
+		parts.box(Vector2(side - BAR, side + BAR) * way, Vector2(FACE, front + BAR), Vector2(low, low + BAR * 2.0))
+	for s: float in [FACE + BAR, front]:
+		parts.box(Vector2(-side, side), Vector2(s - BAR, s + BAR), Vector2(low, low + BAR * 1.9))
+	# Panes on both slopes and in the gable, with bars over them, seen from both sides.
+	var foot := low + BAR * 2.0
+	parts.use(WallFinishes.Kind.PAINT, GLASS)
+	var slopes := [[parts.place(-side, FACE, foot), parts.place(-side, front, foot), parts.place(0.0, front, foot + rise), parts.place(0.0, FACE, foot + rise)],
+			[parts.place(side, FACE, foot), parts.place(side, front, foot), parts.place(0.0, front, foot + rise), parts.place(0.0, FACE, foot + rise)],
+			[parts.place(-side, front, foot), parts.place(side, front, foot), parts.place(0.0, front, foot + rise)]]
+	for from: Vector3 in [parts.place(0.0, FACE + 0.3, foot), parts.place(0.0, front + 20.0, foot + 40.0)]:
+		for pane: Array in slopes:
+			var corners: Array[Vector3] = []
+			corners.assign(pane)
+			parts.face(corners, from)
+	parts.use(WallFinishes.Kind.PAINT, PartMaker.WHITE)
+	var bars := maxi(roundi((front - FACE) / 0.85), 2)
+	for i in bars + 1:
+		var s := lerpf(FACE + 0.04, front + 0.04, float(i) / bars)
+		for way: float in [-1.0, 1.0]:
+			parts.box(Vector2(side * way, 0.0), Vector2(s - 0.04, s + 0.04), Vector2(foot - 0.05, foot + 0.05), rise)
+	parts.box(Vector2(-0.06, 0.06), Vector2(FACE, front + 0.09), Vector2(foot + rise - 0.04, foot + rise + 0.08))
+	for t: float in [-side * 0.5, 0.0, side * 0.5]:
+		parts.box(Vector2(t - 0.035, t + 0.035), Vector2(front - 0.03, front + 0.03), Vector2(foot, foot + rise * (1.0 - absf(t) / side)))
+	parts.box(Vector2(-side * 0.5, side * 0.5), Vector2(front - 0.03, front + 0.03), Vector2(foot + rise * 0.5 - 0.035, foot + rise * 0.5 + 0.035))
 
 
 func _draw_portico(parts: PartMaker, roofs: MeshBuilder, roof: RoofMaker) -> void:

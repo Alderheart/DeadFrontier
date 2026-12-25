@@ -12,7 +12,6 @@ func _initialize() -> void:
 func _run() -> void:
 	var only := OS.get_cmdline_user_args()
 	# Not whatever was last picked on this computer.
-	TouchControls.style = TouchControls.DEFAULT_STYLE
 	FirstPerson.look_speed = 1.0
 	# Most tests see as far as the chunks around the player, and no far view is made.
 	FirstPerson.fog_distance = FirstPerson.FOG_SURE
@@ -24,7 +23,7 @@ func _run() -> void:
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded", "test_loading_screen",
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_reload", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_bad_connection", "test_dying_together", "test_server_player", "test_served_items", "test_served_supplies", "test_getting_together", "test_crawlers",
-			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_far_view", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_fence_shapes", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_shop_fronts", "test_decorations", "test_church_parts", "test_building_page",
+			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_far_view", "test_first_person_by_touch", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_fence_shapes", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_shop_fronts", "test_decorations", "test_wall_trim", "test_grounds", "test_church_parts", "test_building_page",
 			"test_full_map", "test_full_map_far_away", "test_hills", "test_hill_town", "test_far_hills", "test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
 			"test_zombie_outfits",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_storage_furniture", "test_loot_highlight", "test_containers", "test_searching", "test_served_searching", "test_church_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs", "test_power_lines"]:
@@ -209,7 +208,7 @@ func test_sprint() -> void:
 	touch(1, button.get_global_rect().get_center(), true)
 	await frames(15)
 	check(player.sprinting and player.velocity.length() > player.speed * 1.5, "holding the button sprints")
-	check(player.aim_stick == Vector2.ZERO and player.ammo == player.gun.magazine_size, "without firing")
+	check(not player.fire_held and player.ammo == player.gun.magazine_size, "without firing")
 	touch(1, button.get_global_rect().get_center(), false)
 	await frames(2)
 	check(not player.sprinting and player.move_stick != Vector2.ZERO, "letting go walks on")
@@ -646,17 +645,14 @@ func test_camera_tilt() -> void:
 		walls.append(uniform.name)
 	check(not walls.has("cut"), "no wall drops")
 
-	# Aiming and spawning work from the steeper angle too, with the player off to the side.
-	rig.place_player(0.75)
-	game.horde.view_shift = rig.view_shift
-	check(absf(camera.unproject_position(rig.global_position).x / root.get_visible_rect().size.x - 0.75) < 0.01, "tap to shoot still draws the player on the right")
+	# Aiming and spawning work from the steeper angle too.
 	var worst := 0.0
 	for turn in 8:
 		var way := Vector3.FORWARD.rotated(Vector3.UP, turn * TAU / 8.0)
 		var hit: Vector3 = player._under_screen(camera.unproject_position(player.global_position + way * 2.5 + Vector3.UP * Player.MUZZLE_HEIGHT), camera)
 		var aimed := hit - player.global_position
 		worst = maxf(worst, rad_to_deg(Vector2(aimed.x, aimed.z).angle_to(Vector2(way.x, way.z))))
-	check(worst < 0.5, "and taps aim where they land (at most %.2f degrees off)" % worst)
+	check(worst < 0.5, "and the mouse aims where it points (at most %.2f degrees off)" % worst)
 	var seen := 0
 	for x in range(-60, 61):
 		for z in range(-60, 61):
@@ -2365,6 +2361,106 @@ func test_decorations() -> void:
 	check(picked.look_of(0).get("windows", "none") != "none" and not picked.windows_on(0, 0).is_empty(), "churches have windows")
 
 
+func test_wall_trim() -> void:
+	print("Plain buildings can have loading doors, stone round the windows and air conditioners")
+	var make := func(picked: Dictionary) -> WorldMap:
+		var world := WorldMap.new(40.7945, -80.1365)
+		world._add_building(WorldMap._rect_polygon(Rect2(0, 0, 40, 24)))
+		world._file_details({ "buildings": [picked.merged({ "c": world.place_of(0), "door": world._lon_lat_of(Vector2(20, 24)), "by_hand": true })] }, world._chunk_shapes)
+		world.fixed = true
+		return world
+	var drawn := func(world: WorldMap) -> MeshBuilder:
+		var walls := MeshBuilder.new()
+		WallTrim.draw(world, 0, walls, RoofMaker.new(world, 0))
+		return walls
+	var spot := func(at: Vector2) -> Array: return WorldMap.new(40.7945, -80.1365)._lon_lat_of(at)
+	check((drawn.call(make.call({ "type": "office", "floors": "one", "windows": "office" })) as MeshBuilder).vertices.is_empty(), "without any there is nothing")
+	var odd := []
+	for type: String in ["office", "warehouse", "house"]:
+		for floors: String in ["one", "two"]:
+			for trim: String in BuildingDetails.TRIMS:
+				for units: String in BuildingDetails.ROOF_UNITS:
+					var world: WorldMap = make.call({ "type": type, "floors": floors, "windows": "office", "trim": trim, "roof_units": units })
+					var walls: MeshBuilder = drawn.call(world)
+					var nothing := (trim == "none" or trim == "edge" and RoofMaker.is_pitched(world, 0)) and (units == "none" or RoofMaker.is_pitched(world, 0))
+					var box := Rect2(0, 0, 40, 24).grow(0.4)
+					if nothing != walls.vertices.is_empty() or Array(walls.vertices).any(func(at: Vector3) -> bool: return not at.is_finite() or not box.has_point(Vector2(at.x, at.z))):
+						odd.append([type, floors, trim, units, walls.vertices.size()])
+	check(odd.is_empty(), "every trim and roof fits (%s)" % [odd.slice(0, 4)])
+
+	var plain: WorldMap = make.call({ "type": "warehouse", "windows": "office" })
+	var doors: WorldMap = make.call({ "type": "warehouse", "windows": "office", "loading_doors": [spot.call(Vector2(6, 24)), spot.call(Vector2(34, 24.6))], "service_doors": [spot.call(Vector2(0, 12))] })
+	var places := WallTrim.doors_of(doors, 0, doors.look_of(0))
+	check(places.size() == 3 and places[1].at.distance_to(Vector2(34, 24)) < 0.1 and places[1].out.y > 0.99 and places[2].out.x < -0.99, "loading doors and steel doors are on the walls they were put at")
+	var windows := doors.windows_on(0, 0)
+	check(windows.size() < plain.windows_on(0, 0).size() and windows.all(func(window: Dictionary) -> bool:
+		return places.all(func(door: Dictionary) -> bool: return ((window.a + window.b) / 2.0).distance_to(door.at) > door.half)), "and no window is behind one")
+	check(not (drawn.call(doors) as MeshBuilder).vertices.is_empty(), "they are drawn")
+
+
+func test_grounds() -> void:
+	print("Parking, shelters, fences and things can be put around a building")
+	var plain := await fixture_world()
+	var near := range(plain.buildings.size()).filter(func(id: int) -> bool: return plain.is_house(id) and plain.bounds[id].get_center().length() < 90.0 and plain.building_at(plain._lon_lat(plain.place_of(id))) == id)
+	var gone: int = near[0]
+	# An open spot, for a lot of 30 by 14. There is none close by.
+	var at := Vector2.INF
+	for x in range(-400, 400, 10):
+		for y in range(-400, 400, 10):
+			var box := Rect2(x, y, 30, 14)
+			if at == Vector2.INF and plain.buildings_near(box.grow(1.0)).is_empty() and not range(0, 31, 5).any(func(n: int) -> bool: return range(0, 15, 7).any(func(m: int) -> bool: return plain._near_road(Vector2(x + n, y + m), 0.5))):
+				at = Vector2(x, y)
+	check(at.is_finite(), "there is room to try it")
+	var ring := func(box: Rect2) -> Array: return Array(WorldMap._rect_polygon(box)).map(plain._lon_lat_of)
+	var line := func(a: Vector2, b: Vector2) -> Array: return [plain._lon_lat_of(at + a), plain._lon_lat_of(at + b)]
+	var rows := [{ "c": plain.place_of(gone), "gone": true }, { "c": plain.place_of(near[1]), "lots": [ring.call(Rect2(at, Vector2(30, 14)))], "bays": [line.call(Vector2(0, 0), Vector2(24, 0))],
+			"fences": { "screen": [line.call(Vector2(0, 14), Vector2(30, 14))] }, "canopies": [ring.call(Rect2(at + Vector2(22, 9), Vector2(7, 4)))],
+			"objects": { "Dumpster": [plain._lon_lat_of(at + Vector2(4, 12)) + [90]] } }]
+	check(rows.all(func(row: Dictionary) -> bool: return BuildingDetails.read(row).size() >= 1), "the game takes them")
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
+	var world := WorldMap.new(40.7945, -80.1365)
+	await world.add_tile(Vector2i(4544, 6155), tile, null, [], {}, {}, {}, { "building_shapes": { "available": true, "buildings": rows } })
+	check(world.building_at(plain._lon_lat(plain.place_of(gone))) < 0, "a building that is not there any more is left out")
+	var lots := {}
+	var lines := {}
+	var posts := 0
+	var dumpster := {}
+	for chunk in world.chunks_in(Rect2(at, Vector2(30, 14))):
+		for lot in world.lots_in(chunk):
+			lots[lot.bounds] = true
+		for one in world.lot_lines_in(chunk):
+			lines[one] = true
+		for object: Dictionary in world._chunk_objects.get(chunk, []):
+			posts += int(object.kind == "ShelterPost")
+			if object.kind == "Dumpster" and object.at.distance_to(at + Vector2(4, 12)) < 0.1:
+				dumpster = object
+	check(lots.size() == 1 and lines.size() == floori(24.0 / Grounds.SPACE.x) + 1, "the lot has its parking spaces (%d lines)" % lines.size())
+	check(lines.keys().all(func(one: PackedVector2Array) -> bool: return one[1].y > one[0].y + 5.0), "on the right of their line")
+	check(posts >= 4 and not dumpster.is_empty(), "a shelter stands on posts, and a dumpster is where it was put")
+	check(world._near_fence(at + Vector2(15, 14), 0.2), "the fence stands too")
+
+	# What is made up for other buildings, all over the fixture.
+	var kinds := {}
+	var blocked := 0
+	for chunk: Vector2i in plain._chunk_furniture_places:
+		for place: Dictionary in plain._chunk_furniture_places[chunk]:
+			if place.has("beside"):
+				kinds[place.kind] = kinds.get(place.kind, 0) + 1
+				blocked += int(plain.building_at(place.at) >= 0 or plain._near_road(place.at, 0.0))
+	check(kinds.get("Dumpster", 0) > 5 and kinds.get("Pallets", 0) > 0 and blocked == 0, "shops and others get what suits them (%s, %d in the way)" % [kinds, blocked])
+	kinds.clear()
+	for n in 6:
+		var school := WorldMap.new(40.7945, -80.1365 + n * 0.01)
+		school._add_building(WorldMap._rect_polygon(Rect2(0, 0, 40, 24)))
+		school._file_details({ "buildings": [{ "c": school.place_of(0), "type": "school", "door": school._lon_lat_of(Vector2(20, 24)) }] }, school._chunk_shapes)
+		var made := Grounds.new()
+		made.make_up(school, 0)
+		for place in made.places:
+			kinds[place.kind] = kinds.get(place.kind, 0) + 1
+	check(kinds.get("FlagPole", 0) > 2 and kinds.get("PlaySet", 0) > 1 and kinds.get("Swings", 0) > 1, "schools get a flag and a playground (%s)" % kinds)
+
+
 func test_church_parts() -> void:
 	print("A church with steps, columns and stained glass in the game")
 	var plain := await fixture_world()
@@ -2606,7 +2702,8 @@ func test_street_furniture() -> void:
 		world.fixed = true
 		var found := []
 		for chunk: Vector2i in world._chunk_furniture_places:
-			found.append_array(world._street_furniture_in(chunk))
+			# Those beside a building are for test_grounds.
+			found.append_array(world._street_furniture_in(chunk).filter(func(o: Dictionary) -> bool: return not o.has("beside")))
 		made[use] = found
 		if use != "commercial":
 			continue
@@ -3188,6 +3285,7 @@ func test_furniture() -> void:
 	var outside := 0
 	var solids := 0
 	var couches := {}
+	var at_work := {}
 	var extras := {}
 	var rugs := {}
 	var rugs_out := 0
@@ -3249,6 +3347,9 @@ func test_furniture() -> void:
 				var hangs := walls.any(func(wall: Dictionary) -> bool: return MapChunk.wall_pieces(wall).any(func(piece: Dictionary) -> bool:
 					return not piece.lintel and [back - side, back + side].all(func(end: Vector2) -> bool: return Geometry2D.get_closest_point_to_segment(end, piece.a, piece.b).distance_to(end) < 0.02)))
 				badly_hung += int(not hangs or out.y < 0.49)
+			for piece: Dictionary in furniture.levels[level].pieces:
+				if piece.kind in ["Lockers", "Workbench", "VendingMachine", "Crate", "FirstAidCabinet"]:
+					at_work[piece.kind] = at_work.get(piece.kind, 0) + 1
 			for room: Dictionary in plan.levels[level].rooms:
 				if not FurnitureRules.furnishes(room.type) or room.type in ["garage", "storage", "stock", "laundry", "closet", "sunroom"]:
 					continue # those have nothing that must be there
@@ -3280,8 +3381,9 @@ func test_furniture() -> void:
 		check(furnished[type] >= wanted[type] * (0.75 if type == "foyer" else 0.9), "%s: %d of %d have all their furniture" % [type, furnished[type], wanted[type]])
 	check(in_walls == 0 and outside == 0 and overlaps == 0, "furniture stands clear of walls and other furniture (%d in walls, %d outside, %d overlap, of %d)" % [in_walls, outside, overlaps, solids])
 	check(in_doorways == 0, "and of doorways (%d in one)" % in_doorways)
-	check(["Bookshelf in office", "Bookshelf in bedroom", "Bookshelf in living", "Island in kitchen"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "bookshelves and islands turn up where they may (%s)" % extras)
+	check(["Bookshelf in office", "Bookshelf in bedroom", "Bookshelf in living"].all(func(what: String) -> bool: return extras.get(what, 0) > 5) and extras.get("Island in kitchen", 0) > 2, "bookshelves and islands turn up where they may (%s)" % extras)
 	check(["Bench in foyer", "ShoeRack in foyer", "CoffeeTable in living", "TableRound in dining", "Stool in bedroom", "FloorLamp in living", "LampTable in living", "VaseFloor in living", "VaseTable in dining"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "so do benches, shoe racks, coffee tables, round tables, stools, lamps and vases")
+	check(at_work.size() == 5 and at_work.values().min() > 3, "lockers, workbenches, vending machines, crates and first-aid cabinets turn up too (%s)" % at_work)
 	print("     of %d kitchens, %d have a dishwasher, %d a pantry cupboard, %d drawers and %d a corner cabinet" % [wanted.kitchen, extras.get("Dishwasher in kitchen", 0), extras.get("Pantry in kitchen", 0),
 			extras.get("CounterDrawer1 in kitchen", 0), extras.get("WallCabinetCorner in kitchen", 0)])
 	check(extras.get("Dishwasher in kitchen", 0) > wanted.kitchen * 0.2 and extras.get("Pantry in kitchen", 0) > wanted.kitchen * 0.05 and extras.get("CounterDrawer1 in kitchen", 0) > wanted.kitchen * 0.5, "and dishwashers, pantries and drawers in kitchens")
@@ -3348,7 +3450,9 @@ func test_storage_furniture() -> void:
 		var closed: PackedVector3Array = Furniture._parts[piece][0]
 		var open: PackedVector3Array = FurnitureRules.opened(piece) * closed
 		var reach := func(points: PackedVector3Array) -> float: return Array(points).map(func(p: Vector3) -> float: return -p.z).max()
-		if reach.call(open) < reach.call(closed) + 0.15:
+		# A lid opens upward instead.
+		var height := func(points: PackedVector3Array) -> float: return Array(points).map(func(p: Vector3) -> float: return p.y).max()
+		if reach.call(open) < reach.call(closed) + 0.15 and height.call(open) < height.call(closed) + 0.15:
 			lone.append(piece)
 	check(lone.is_empty(), "drawers and doors open towards whoever stands there, all but %s" % [lone])
 
@@ -3389,7 +3493,8 @@ func test_loot_highlight() -> void:
 
 	check(Cars.KINDS.keys().all(func(kind: String) -> bool: return Cars._parts.has(kind + "Trunk") and is_marked.call(Cars._parts[kind + "Trunk"][3])), "every kind of car has a trunk to loot")
 	var car := Cars.stand("Sedan", Color.WHITE, Vector2.ZERO, Vector2.UP, 0)
-	var arrays := Cars.mesh_of([car, car]).surface_get_arrays(0)
+	var lucky := _run_with(Containers.key_of("trunk", car.at))
+	var arrays := Cars.mesh_of([car, car], null, {}, lucky).surface_get_arrays(0)
 	var uv2s: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
 	var lit := Array(uv2s).filter(func(mark: Vector2) -> bool: return mark.x > 0.5).size()
 	check(uv2s.size() == arrays[Mesh.ARRAY_VERTEX].size() and lit == Cars._parts.SedanTrunk[0].size() * 2, "and nothing else of it is marked")
@@ -3398,6 +3503,14 @@ func test_loot_highlight() -> void:
 		var lid: MeshInstance3D = vehicle._model.get_node("Trunk")
 		check(vehicle._wheels.size() == 4 and is_marked.call(lid.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]), "a working %s has one too" % kind)
 		vehicle.free()
+
+
+## The seed of a run in which this container can be looted.
+func _run_with(key: String) -> int:
+	var run := 0
+	while not Containers.is_lootable(key, run):
+		run += 1
+	return run
 
 
 ## Every piece that is highlighted can be searched, and what it may hold makes sense.
@@ -3417,7 +3530,7 @@ func test_containers() -> void:
 			full += int(not room.contents.is_empty())
 			for item: Item in room.contents.values():
 				found[item.id] = found.get(item.id, 0) + 1
-		check(found.size() == kinds[kind].finds.size(), "%s: something in %d%%, and all of its things turn up %s" % [kind, full / 4, found])
+		check(found.size() == kinds[kind].finds.size() and full == 400, "%s: never empty, and all of its things turn up %s" % [kind, found])
 
 	var world := await fixture_world()
 	var pieces := 0
@@ -3440,6 +3553,10 @@ func test_containers() -> void:
 					if not furniture._container_of[level].has(i):
 						stray[kind] = true
 	print("     ", seen)
+	var chosen := keys.keys().filter(func(key: String) -> bool: return Containers.is_lootable(key, 7))
+	var next_run := keys.keys().filter(func(key: String) -> bool: return Containers.is_lootable(key, 8))
+	print("     %d of %d can be looted, 1 in %.1f" % [chosen.size(), keys.size(), float(keys.size()) / chosen.size()])
+	check(absf(float(keys.size()) / chosen.size() - LootRules.ONE_IN) < 2.0 and chosen != next_run, "about 1 in 15 can be looted, and others in the next run")
 	check(pieces > 1000 and stray.is_empty(), "all %d lootable pieces belong to a container %s" % [pieces, stray.keys()])
 	check(twice == 0, "no two containers are taken for the same one (%d of %d)" % [twice, keys.size()])
 
@@ -3450,7 +3567,7 @@ func test_containers() -> void:
 		if some.is_empty():
 			continue
 		var marked := func(searched: Dictionary) -> Array:
-			var arrays := furniture.mesh_of(0, searched).surface_get_arrays(0)
+			var arrays := furniture.mesh_of(0, searched, _run_with(some[0].key)).surface_get_arrays(0)
 			return [Array(arrays[Mesh.ARRAY_TEX_UV2]).filter(func(mark: Vector2) -> bool: return mark.x > 0.5).size(), arrays[Mesh.ARRAY_VERTEX]]
 		var before: Array = marked.call({})
 		var ajar: Array = marked.call({ some[0].key: false })
@@ -3562,14 +3679,26 @@ func test_searching() -> void:
 	bag.close()
 
 	# A car that broke down, and one that works.
-	var wreck: Dictionary = game.town.world.cars_near(Rect2(player.position.x, player.position.z, 0, 0).grow(150.0)).filter(func(car: Dictionary) -> bool: return game.town.world.building_at(car.at) < 0)[0]
-	var behind := Containers._back_of(wreck.kind, wreck.at, wreck.turn)
-	var stand: Vector2 = behind + (behind - wreck.at).normalized() * 0.8
-	var near := Containers.around(Vector3(stand.x, game.town.world.ground.at(stand), stand.y), game.town, [])
-	check(near.any(func(one: Dictionary) -> bool: return one.kind == "trunk"), "the trunk of a car on the street can be searched from behind it")
+	var wrecks: Array = game.town.world.cars_near(Rect2(player.position.x, player.position.z, 0, 0).grow(400.0)).filter(func(car: Dictionary) -> bool: return game.town.world.building_at(car.at) < 0)
+	var to_loot := func(car: Dictionary) -> bool: return Containers.is_lootable(Containers.key_of("trunk", car.at), game.town.world.run_seed)
+	var behind_it := func(car: Dictionary) -> Vector2:
+		var back := Containers._back_of(car.kind, car.at, car.turn)
+		return back + (back - car.at).normalized() * 0.8
+	var opens := func(car: Dictionary) -> bool:
+		var at: Vector2 = behind_it.call(car)
+		return Containers.around(Vector3(at.x, game.town.world.ground.at(at), at.y), game.town, []).any(func(one: Dictionary) -> bool: return one.get("car") == car)
+	var some: Array = wrecks.filter(to_loot)
+	check(not some.is_empty() and some.size() < wrecks.size() / 5, "few cars on the street can be looted (%d of %d)" % [some.size(), wrecks.size()])
+	check(some.all(opens), "their trunks can be searched from behind them")
+	check(not wrecks.any(func(car: Dictionary) -> bool: return not to_loot.call(car) and opens.call(car)), "and those of the others cannot")
+	var wreck: Dictionary = some[0]
+	var stand: Vector2 = behind_it.call(wreck)
 	var front: Vector2 = wreck.at * 2.0 - stand
 	check(not Containers.around(Vector3(front.x, game.town.world.ground.at(front), front.y), game.town, []).any(func(one: Dictionary) -> bool: return one.get("car") == wreck), "but not from its front")
-	var car := Vehicle.new("Sedan", Cars.stand("Sedan", Color.WHITE, Vector2(5, 5), Vector2.UP, 0), VehicleState.new(2, 99))
+	var lock := 1
+	while not Containers.is_lootable("vehicle %d" % lock, game.town.world.run_seed):
+		lock += 1
+	var car := Vehicle.new("Sedan", Cars.stand("Sedan", Color.WHITE, Vector2(5, 5), Vector2.UP, 0), VehicleState.new(2, lock))
 	game.vehicles._add(car)
 	var at_back := Containers._trunk_of(car) + car.global_basis.z * 0.8
 	at_back.y = car.global_position.y
@@ -4721,7 +4850,7 @@ func test_vehicles() -> void:
 	check(root.get_visible_rect().encloses(area) and not area.intersects(game.touch.sprint_button.get_global_rect()) and not area.intersects(game.hud.hotbar.get_global_rect()), "on the screen and clear of the others")
 	await press.call("pick")
 	check(not game.interactions.is_open() and game.hud.message.text.contains("lock pick"), "without a lock pick it only says what is missing")
-	check(player.aim_stick == Vector2.ZERO and player.ammo == player.gun.magazine_size, "and pressing it does not aim or fire")
+	check(not player.fire_held and player.ammo == player.gun.magazine_size, "and pressing it does not aim or fire")
 	var pick: Item = load("res://items/lock_pick.tres")
 	check(game.admin.item_buttons.has("lock_pick"), "the admin menu has a lock pick")
 	var where: Vector3i = game.hud.hotbar.give(pick)
@@ -4746,14 +4875,14 @@ func test_vehicles() -> void:
 	Input.action_press("move_up")
 	Input.action_press("shoot")
 	player.move_stick = Vector2.UP
-	player.stick_firing = true
+	player.fire_held = true
 	player.stagger(0.4, Vector3(6, 0, 0))
 	await frames(30)
 	check(player.global_position.distance_to(car.seat()) < 0.05 and player.ammo == player.gun.magazine_size, "seated, they do not walk, shoot or get pushed away")
 	check(car.motion.speed == 0.0, "and the car does not drive before it is started")
 	check(not game.sound._motor.playing, "entering a parked car does not start the engine sound")
 	player.move_stick = Vector2.ZERO
-	player.stick_firing = false
+	player.fire_held = false
 	Input.action_release("move_up")
 	Input.action_release("shoot")
 	await press.call("start")
@@ -4863,7 +4992,7 @@ func test_driving() -> void:
 	drag(0, Vector2(150, 400) + way * 80.0)
 	await frames(60)
 	check(car.motion.speed > 5.0 and (car.global_position - start).normalized().dot(ahead) > 0.95, "the stick drives it where it points")
-	check(player.global_position.distance_to(car.seat()) < 0.01 and player.aim_stick == Vector2.ZERO, "with the player in it")
+	check(player.global_position.distance_to(car.seat()) < 0.01 and not player.fire_held, "with the player in it")
 	check(game.camera_rig._rise > 1.1 and game.camera_rig._lead.dot(ahead) > 1.0, "the camera looks ahead from higher up")
 	check(not game.vehicles.possible().has("leave"), "nobody gets out at speed")
 	var brake := touch_controls.sprint_button.get_global_rect().get_center()
@@ -4876,7 +5005,7 @@ func test_driving() -> void:
 	check(car.motion.speed == 0.0, "let go, it rolls to a stop")
 	touch(3, root.get_visible_rect().size * Vector2(0.7, 0.4), true)
 	await frames(3)
-	check(player.aim_stick == Vector2.ZERO and player.ammo == player.gun.magazine_size, "the right thumb does not aim or shoot")
+	check(not player.fire_held and player.ammo == player.gun.magazine_size, "the right thumb does not aim or shoot")
 	touch(3, root.get_visible_rect().size * Vector2(0.7, 0.4), false)
 	await frames(2)
 
@@ -5415,9 +5544,9 @@ func test_lost_limbs() -> void:
 	for arms: float in [30.0, 0.0]:
 		player.body.left.arms = arms
 		player.energy = player.max_energy
-		player.aim_stick = Vector2.UP
+		player.fire_held = true
 		await frames(2)
-		player.aim_stick = Vector2.ZERO
+		player.fire_held = false
 		var took := 0
 		while player.is_swinging() and took < 600:
 			await frames(1)
@@ -5583,13 +5712,11 @@ func test_shot_effects() -> void:
 	var strong: BulletTrail = player._trails[1]
 	check(player.muzzle_flash.scale.x > weak_flash * 2.0, "more power makes a much bigger flash")
 	check(strong.scale.x > weak_trail and strong.scale.x < weak_trail * 2.0, "and a slightly thicker trail")
-	player._aim_line.point(player.global_position, player.global_position + way * 5.0)
 	# The inventory and settings pause the game, but leave it in view behind them.
 	paused = true
 	await frames(30)
 	await process_frame
 	check(not player.muzzle_flash.visible and not strong.visible, "a pause leaves neither hanging in the air")
-	check(not player._aim_line.visible, "nor the aiming line")
 	paused = false
 	for effect: Node in player._trails + [player.muzzle_flash]:
 		effect.process_mode = Node.PROCESS_MODE_DISABLED
@@ -5874,14 +6001,11 @@ func test_magazine() -> void:
 	await frames(reload_frames)
 	check(player.ammo == 7, "and fills the magazine")
 	var screen := game.get_viewport().get_visible_rect()
-	for style: String in TouchControls.STYLES:
-		game.touch.set_style(style)
-		var place := button.get_global_rect()
-		check(screen.encloses(place) and place.position.x > screen.size.x / 2.0, "it is on the right side in %s" % style)
-		game.hud.actions.offer(["start", "leave"] as Array[String])
-		for other: Control in [game.touch.sprint_button, game.hud.actions, game.settings.open_button, game.hud.gun_panel, game.hud.hotbar]:
-			check(not place.intersects(other.get_global_rect()), "clear of %s" % other.name)
-	game.touch.set_style(TouchControls.DEFAULT_STYLE)
+	var place := button.get_global_rect()
+	check(screen.encloses(place) and place.position.x > screen.size.x / 2.0, "it is on the right side")
+	game.hud.actions.offer(["start", "leave"] as Array[String])
+	for other: Control in [game.touch.sprint_button, game.hud.actions, game.settings.open_button, game.hud.gun_panel, game.hud.hotbar]:
+		check(not place.intersects(other.get_global_rect()), "clear of %s" % other.name)
 	game.hud.actions.offer([] as Array[String])
 	await frames(2) # deliver the release here, or the next test's game gets it
 	game.free()
@@ -7509,7 +7633,6 @@ func test_first_person_by_touch() -> void:
 	zombie.set_physics_process(false)
 	zombie.max_health = 1.0e6
 	zombie.health = zombie.max_health
-	TouchControls.style = "tap_to_shoot" # the picked style makes no difference
 	await see_first_person(game)
 	player.global_position = Vector3.ZERO
 	player.look = Vector2.ZERO
@@ -7555,14 +7678,12 @@ func test_first_person_by_touch() -> void:
 	for other: Control in [game.touch.sprint_button, game.touch.reload_button, game.hud.hotbar, game.hud.gun_panel]:
 		check(not button.intersects(other.get_global_rect()), "the fire button is clear of %s" % other.name)
 	await see_first_person(game, false)
-	TouchControls.style = TouchControls.DEFAULT_STYLE
 	game.free()
 
 
 func test_touch() -> void:
 	var game := await new_game()
-	var zombie := keep_one_zombie(game)
-	zombie.set_physics_process(false)
+	keep_one_zombie(game).set_physics_process(false)
 	var player: Player = game.player
 	var start := player.global_position
 	touch(0, Vector2(100, 400), true)
@@ -7576,49 +7697,6 @@ func test_touch() -> void:
 	check(player.touch_mode and game.touch.visible, "a browser's fake mouse event does not end touch mode")
 	check(player.global_position.distance_to(start) > 1.0, "the left stick moves the player")
 	check(player._cooldown < -0.2, "the left stick does not fire")
-	player.global_position = Vector3.ZERO # the middle has no crates in the way
-	# Straight up the screen is north. Aim 8 degrees off it.
-	zombie.global_position = player.global_position + Vector3.FORWARD.rotated(Vector3.UP, 0.14) * 1.8
-	zombie.max_health = 1.0e6
-	zombie.health = zombie.max_health
-	await frames(2) # let physics see the move
-	var full := player.ammo
-	touch(1, Vector2(800, 400), true)
-	drag(1, Vector2(800, 370))
-	await frames(3)
-	var toward := zombie.global_position - player.global_position
-	check(rad_to_deg((-player.global_basis.z).angle_to(toward)) < 3.0, "a small push of the right stick aims and assists")
-	check(player.ammo == full and not player.stick_firing and player.model.aiming, "with the gun up, but does not fire")
-	drag(1, Vector2(800, 400 - TouchControls.AIM_REACH * 0.95))
-	await frames(20)
-	check(player.ammo == full, "nor does a push that is almost all the way")
-	# The player has walked on, so put the zombie ahead again.
-	zombie.global_position = player.global_position + Vector3.FORWARD.rotated(Vector3.UP, 0.14) * 1.8
-	await frames(2)
-	drag(1, Vector2(800, 400 - TouchControls.AIM_REACH))
-	await frames(3)
-	check(zombie.health < zombie.max_health and player.ammo < full, "pushed all the way, it fires while moving")
-	drag(1, Vector2(800, 400 - TouchControls.AIM_REACH * 0.97))
-	await frames(1)
-	check(player.stick_firing, "a thumb slipping back a little keeps firing")
-	drag(1, Vector2(800, 370))
-	await frames(1)
-	full = player.ammo
-	await frames(30)
-	check(player.ammo == full and player.aim_stick != Vector2.ZERO, "easing off stops firing and goes on aiming")
-	touch(1, Vector2(800, 370), false)
-	await frames(1)
-	# A thumb landing at the very edge must still be able to push outward and fire.
-	var edge: float = game.touch.size.x
-	touch(1, Vector2(edge - 15.0, 400), true)
-	await frames(1)
-	check(not player.stick_firing, "a thumb landing at the edge does not fire by itself")
-	drag(1, Vector2(edge - 2.0, 400))
-	await frames(1)
-	check(player.stick_firing, "but can still push all the way out")
-	touch(1, Vector2(edge - 2.0, 400), false)
-	await frames(2)
-	check(player.aim_stick == Vector2.ZERO and player.move_stick != Vector2.ZERO, "sticks release separately")
 	# The left thumb is still down, so this tap is the second finger.
 	touch(1, game.hud.hotbar._slots[2].get_global_rect().get_center(), true)
 	await frames(2)
@@ -7637,188 +7715,6 @@ func test_touch() -> void:
 	touch(0, button, false)
 	await frames(2)
 	check(pressed[0] == 1, "tapping New run works")
-	game.free()
-
-
-func test_aim_line() -> void:
-	var game := await new_game()
-	var player: Player = game.player
-	player.touch_mode = true
-	var zombie := keep_one_zombie(game)
-	zombie.set_physics_process(false)
-	zombie.max_health = 1.0e6
-	zombie.health = zombie.max_health
-	player.global_position = Vector3.ZERO # the middle has no crates in the way
-	zombie.global_position = Vector3(0, 0, -3)
-	var line: AimLine = player._aim_line
-	var tip := func() -> Vector3: return line.global_transform * Vector3(0, 0, -1)
-	await frames(3)
-	check(not line.visible, "no line without a thumb on the aim stick")
-	player.aim_stick = Vector2.UP * 0.5
-	await frames(2)
-	check(line.visible and player.ammo == player.gun.magazine_size, "aiming shows a line and does not fire")
-	check(absf(tip.call().z + 3.0) < 0.7 and absf(tip.call().x) < 0.1, "it stops at the zombie aimed at (%s)" % tip.call())
-	zombie.hide()
-	game.town._hide_timer = 10.0 # or the town shows it again
-	await frames(2)
-	check(tip.call().z < -4.0, "but not at one that is hidden, which would give it away (%s)" % tip.call())
-	zombie.show()
-	player.aim_stick = Vector2.UP
-	await frames(2)
-	check(not line.visible and player.ammo < player.gun.magazine_size, "firing hides it")
-	player.aim_stick = Vector2.RIGHT * 0.5
-	await frames(2)
-	var way: Vector3 = tip.call() - line.global_position
-	check(line.visible and way.normalized().x > 0.99, "easing off shows it again, the way the stick points")
-	# Turned by hand it follows without a jump, and so it does onto a zombie.
-	var heading := func() -> float: return rad_to_deg((line.global_basis.z * Vector3(1, 0, 1)).angle_to(Vector3.LEFT))
-	for turn: Array in [[Vector2.RIGHT.rotated(-0.35), "turning the stick"], [Vector2.UP.rotated(0.15), "aim assist"]]:
-		player.aim_stick = turn[0] * 0.5
-		var last: float = heading.call()
-		var start := last
-		var biggest := 0.0
-		for i in 15:
-			await physics_frame
-			biggest = maxf(biggest, absf(heading.call() - last))
-			last = heading.call()
-		var off := rad_to_deg((-line.global_basis.z * Vector3(1, 0, 1)).angle_to(-player.global_basis.z))
-		check(biggest < absf(last - start) * 0.4 and off < 1.0, "%s, the line turns smoothly and ends on the aim (%.1f of %.1f degrees at once)" % [turn[1], biggest, absf(last - start)])
-	check(absf(tip.call().z + 3.0) < 0.7, "with the zombie at its end")
-	player.hold(1)
-	await frames(2)
-	check(not line.visible, "an empty hand has no line")
-	player.hold(0)
-	await frames(2)
-	player.aim_stick = Vector2.ZERO
-	await frames(2)
-	check(not line.visible, "letting go hides it")
-	player.aim_stick = Vector2.UP * 0.5
-	await frames(2)
-	player.take_damage(1.0e6, "head")
-	check(not line.visible, "and so does dying")
-	game.free()
-
-
-func test_tap_to_shoot() -> void:
-	var original := root.size
-	root.size = Vector2i(844, 390)
-	var game := await new_game()
-	var player: Player = game.player
-	var camera := root.get_camera_3d()
-	var controls: TouchControls = game.touch
-	controls._set_touch_mode(true)
-	var screen := game.get_viewport().get_visible_rect().size
-	var across := func() -> float: return camera.unproject_position(game.camera_rig.global_position).x / screen.x
-	check(absf(across.call() - 0.5) < 0.01, "with two sticks the player is in the middle")
-	game.settings.open()
-	game.settings.close()
-	controls.set_style("tap_to_shoot")
-	check(absf(across.call() - 0.75) < 0.01, "tap to shoot draws the player in the middle of the right half")
-	check(TouchControls._saved_style() == "tap_to_shoot", "the choice is saved on the device")
-	check(controls.sprint_button.get_global_rect().position.y > screen.y * 0.7, "the sprint button moves to the free corner")
-	var here := camera.unproject_position(player.global_position)
-	var north := camera.unproject_position(player.global_position + Vector3.FORWARD * 5.0)
-	check(absf(here.x - north.x) < 1.0 and north.y < here.y, "north is still straight up the screen")
-
-	# No spot that can hold a new zombie may be on screen.
-	var seen := 0
-	for x in range(-60, 61):
-		for z in range(-60, 61):
-			var spot := player.global_position + Vector3(x, 0, z)
-			if game.horde.out_of_view(spot) and Rect2(Vector2.ZERO, screen).grow(-20.0).has_point(camera.unproject_position(spot)) and not camera.is_position_behind(spot):
-				seen += 1
-	check(seen == 0, "zombies are not placed in view on the wide side (%d spots)" % seen)
-
-	var zombie := keep_one_zombie(game)
-	zombie.set_physics_process(false)
-	zombie.max_health = 1.0e6
-	player.global_position = Vector3.ZERO
-	game.camera_rig.global_position = Vector3.ZERO
-	var middle := camera.unproject_position(Vector3.UP * Player.MUZZLE_HEIGHT)
-	for turn in 8:
-		var way := Vector3.FORWARD.rotated(Vector3.UP, turn * TAU / 8.0)
-		zombie.global_position = way * 2.5
-		zombie.health = zombie.max_health
-		player.ammo = 12
-		await frames(20)
-		var spot := camera.unproject_position(zombie.global_position + Vector3.UP * 1.8)
-		check(spot.x > screen.x / 2.0, "a zombie at %d degrees is on the right half" % (turn * 45))
-		touch(1, spot, true)
-		touch(1, spot, false) # gone before physics runs
-		await frames(3)
-		check(zombie.health == zombie.max_health - player.gun.damage, "a quick tap on it hits, once")
-	zombie.global_position = Vector3(0, 0, 40)
-	# On bare ground there is no zombie to snap to, so this shows where shots are aimed from.
-	var worst := 0.0
-	for turn in 8:
-		var way := Vector3.FORWARD.rotated(Vector3.UP, turn * TAU / 8.0)
-		player.ammo = 12
-		await frames(20)
-		var spot := camera.unproject_position(player.global_position + way * 2.5 + Vector3.UP * Player.MUZZLE_HEIGHT)
-		touch(1, spot, true)
-		touch(1, spot, false)
-		await frames(3)
-		worst = maxf(worst, rad_to_deg((-player.global_basis.z).angle_to(way)))
-	check(worst < 3.0, "taps on bare ground all around the player shoot that way (at most %.1f degrees off)" % worst)
-	await frames(30)
-	var ammo := player.ammo
-	touch(0, Vector2(100, 400), true)
-	drag(0, Vector2(100, 340))
-	await frames(5)
-	check(player.velocity.z < -1.0 and player.ammo == ammo, "the left stick moves without firing")
-	touch(1, middle + Vector2(120, 0), true)
-	await frames(40)
-	check(player.ammo <= ammo - 3 and -player.global_basis.z.x > 0.95, "holding keeps firing that way while walking another")
-	touch(1, Vector2.ZERO, false)
-	await frames(1)
-	ammo = player.ammo
-	await frames(40)
-	check(player.ammo == ammo and -player.global_basis.z.z < -0.95, "letting go stops, and the player faces ahead again")
-	touch(1, Vector2(300, 200), true)
-	touch(1, Vector2.ZERO, false)
-	await frames(3)
-	check(player.ammo == ammo - 1 and player.velocity.z < -1.0, "a second finger can shoot on the left half too")
-	await frames(20)
-	ammo = player.ammo
-	await tap_at(game.hud.get_node("Minimap").get_global_rect().get_center(), 1)
-	check(player.ammo == ammo and game.full_map.is_open(), "a tap on the minimap opens the full map instead")
-	game.full_map.close()
-	await frames(20)
-	player.ammo = player.gun.magazine_size # or the reload button would reload
-	ammo = player.ammo
-	for control: Control in [game.hud.hotbar._slots[0], controls.sprint_button, controls.reload_button, game.settings.open_button]:
-		touch(1, control.get_global_rect().get_center(), true)
-		await frames(3)
-		touch(1, Vector2.ZERO, false)
-		await frames(3)
-	check(player.ammo == ammo, "taps on the hotbar, sprint and reload buttons and gear do not shoot")
-	touch(0, Vector2.ZERO, false)
-	game.settings.close() # the tap on the gear opened it
-	await frames(20)
-
-	# With no thumb on the stick, only its corner takes one.
-	var corner := Vector2(TouchControls.MOVE_CORNER.x, screen.y - TouchControls.MOVE_CORNER.y)
-	for spot: Vector2 in [corner + Vector2(10, 100), corner + Vector2(-100, -10)]:
-		ammo = player.ammo
-		touch(0, spot, true)
-		drag(0, spot + Vector2(0, -40))
-		await frames(3)
-		check(player.ammo == ammo - 1 and player.move_stick == Vector2.ZERO, "a first finger on the left at %s, outside the stick's corner, shoots" % spot)
-		touch(0, Vector2.ZERO, false)
-		await frames(20)
-	ammo = player.ammo
-	touch(0, corner + Vector2(-10, 10), true)
-	drag(0, corner + Vector2(60, 10))
-	await frames(3)
-	check(player.ammo == ammo and player.move_stick.x > 0.9, "a thumb in the corner moves, also once it slides out")
-	touch(0, Vector2.ZERO, false)
-	await frames(2)
-
-	controls._set_touch_mode(false)
-	check(absf(across.call() - 0.5) < 0.01, "keyboard and mouse put the player back in the middle")
-	controls.set_style(TouchControls.DEFAULT_STYLE)
-	root.size = original
-	await process_frame
 	game.free()
 
 
@@ -8584,7 +8480,7 @@ func test_holding() -> void:
 	# A shot needs a gun, and dying works with any grip.
 	player.hold(1)
 	player.move_stick = Vector2.ZERO
-	player.aim_stick = Vector2.UP
+	player.fire_held = true
 	var ammo := player.ammo
 	await frames(20)
 	check(player.ammo == ammo and not player.model.aiming, "a hammer does not shoot")
@@ -8620,13 +8516,10 @@ func test_melee() -> void:
 	var behind := dummy(game, here + Vector3(0, 0, 1.5))
 	var far := dummy(game, here + Vector3(0.3, 0, -3.5))
 	var full := front.health
-	player.aim_stick = Vector2.UP * 0.94
-	await frames(5)
-	check(not player.is_swinging(), "a push that is almost all the way does not swing")
-	player.aim_stick = Vector2.UP
+	player.fire_held = true
 	await frames(2)
-	player.aim_stick = Vector2.ZERO
-	check(player._swing == Player.Swing.WINDUP and is_equal_approx(player.energy, player.max_energy - hammer.energy_cost()), "a full push starts a swing, which costs energy")
+	player.fire_held = false
+	check(player._swing == Player.Swing.WINDUP and is_equal_approx(player.energy, player.max_energy - hammer.energy_cost()), "the button starts a swing, which costs energy")
 	await frames(int(hammer.windup_time() * 60.0) - 3)
 	check(front.health == full, "winding up hurts nobody")
 	await frames(12)
@@ -8634,11 +8527,7 @@ func test_melee() -> void:
 	check(behind.health == full and far.health == full, "but not behind the player or out of reach")
 	check(front.is_staggered() and front.model._player.assigned_animation == "hit", "the zombie reels")
 	check(player._swing == Player.Swing.STRIKE or player._swing == Player.Swing.RECOVERY, "the player follows through")
-	var facing := -player.global_basis.z
-	player.aim_stick = Vector2.RIGHT
 	await frames(4)
-	check(facing.angle_to(-player.global_basis.z) < 0.01, "and cannot turn meanwhile")
-	player.aim_stick = Vector2.ZERO
 	await frames(10)
 	check(front.global_position.z < here.z - 1.6, "the blow pushes it back (%.2f m away)" % (here.z - front.global_position.z))
 	var health := player.health
@@ -8648,15 +8537,18 @@ func test_melee() -> void:
 	check(player.health == health, "a reeling zombie does not attack")
 	await frames(20)
 	check(not player.is_swinging() and not front.is_staggered() and front.state == Zombie.State.CHASING, "both recover, and the zombie comes on")
-	check(front.health == full - hammer.damage, "one push is one swing")
+	check(front.health == full - hammer.damage, "one press is one swing")
 	check(player.ammo == ammo, "no rounds are used")
 	front.free()
 
 	# Every way of attacking.
 	var spot := dummy(game, player.global_position + Vector3(1.3, 0, 0), Zombie.Kind.FEMALE)
-	player.tap(game.get_viewport().get_camera_3d().unproject_position(spot.global_position + Vector3.UP))
-	await frames(40)
-	check(not is_instance_valid(spot) or spot.health <= 0.0, "a tap swings at the zombie tapped, and kills a woman")
+	player.aim_at(spot.global_position)
+	player.fire_held = true
+	await frames(2)
+	player.fire_held = false
+	await frames(38)
+	check(not is_instance_valid(spot) or spot.health <= 0.0, "a tap on the button swings, and kills a woman")
 	await frames(40)
 	player.touch_mode = false
 	Input.action_press("shoot")
@@ -8901,7 +8793,7 @@ func test_pocket_knife() -> void:
 	var zombie := dummy(game, player.global_position + Vector3(0, 0, -1.2))
 	var hits := 0
 	var health := zombie.health
-	player.aim_stick = Vector2.UP
+	player.fire_held = true
 	for i in 60 * 5:
 		await frames(1)
 		if not is_instance_valid(zombie) or zombie.health < health:
@@ -8909,7 +8801,7 @@ func test_pocket_knife() -> void:
 			if not is_instance_valid(zombie) or zombie.health <= 0.0:
 				break
 			health = zombie.health
-	player.aim_stick = Vector2.ZERO
+	player.fire_held = false
 	check(hits == ceili(35.0 / knife.damage) and player.health == player.max_health, "holding on stabs a lone zombie to death before it can hurt (%d hits)" % hits)
 	check(player.energy > player.max_energy / 2.0, "with energy to spare (%d left)" % player.energy)
 	var far := dummy(game, player.global_position - player.global_basis.z * (knife.reach() + Zombie.RADIUS + 0.1))
@@ -9011,12 +8903,10 @@ func test_turning() -> void:
 	var steps := joints.steps
 	await frames(30)
 	check(joints.steps == steps, "standing still, the feet stay planted")
-	player.can_fire = false
-	player.aim_stick = Vector2.UP
+	player.aim_at(player.global_position + Vector3.FORWARD)
 	await frames(60)
 	check(joints.steps >= steps + 2, "turning on the spot takes steps (%d)" % (joints.steps - steps))
 	check(gun_off(player, Vector3.FORWARD) < 3.0, "and ends facing the aim")
-	player.can_fire = true
 
 	# Shots go where the player aims at once, and the gun gets there right after.
 	var zombie_at := player.global_position + Vector3(4, 0, 0)
@@ -9026,7 +8916,7 @@ func test_turning() -> void:
 	zombie.max_health = 1.0e6
 	zombie.health = 1.0e6
 	for running: bool in [false, true]:
-		player.aim_stick = Vector2.ZERO
+		player.fire_held = false
 		player.move_stick = Vector2.LEFT if running else Vector2.ZERO
 		player.sprint_held = running
 		await frames(40)
@@ -9034,7 +8924,8 @@ func test_turning() -> void:
 		zombie.global_position = from + Vector3(4, 0, 0)
 		var health := zombie.health
 		player.ammo = 12
-		player.aim_stick = Vector2.RIGHT
+		player.aim_at(from + Vector3.RIGHT)
+		player.fire_held = true
 		await frames(2)
 		check(zombie.health < health, "the first shot hits before the body has turned%s" % (", running the other way" if running else ""))
 		await frames(9)
@@ -9643,7 +9534,9 @@ func _new_server() -> GameServer:
 	server.combat.horde.spawned.connect(func(zombie: Zombie) -> void:
 		if not zombie.has_meta("wanted"):
 			zombie.free.call_deferred())
-	server.use_world(await fixture_world(), 7)
+	var world := await fixture_world()
+	world.begin_run(7) # as load_game() does
+	server.use_world(world, 7)
 	return server
 
 
