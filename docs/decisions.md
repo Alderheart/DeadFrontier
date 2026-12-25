@@ -4,6 +4,15 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: Power poles are made up along streets
+
+Mark asked for electricity poles with cables between them. The map has hardly any poles, so they are made up from the streets, like sidewalks, and the real ones of a place can be put by hand.
+
+- **A line on every ordinary street, on its north side.** A side picked at random for each street would look livelier, but the map cuts a street into pieces, and each would pick its own.
+- **A tile decides alone where its poles stand,** so that everyone in a game gets the same ones whichever tile comes first. Only the one cable across the edge waits for both tiles.
+- **Cables are flat strips that turn to the camera,** one mesh for each chunk. Round ones cost several times as many triangles. Real thickness breaks up into dots a few poles away, so far cables stay about a pixel wide and get fainter.
+- **None run to houses.** They would have to find a way past trees and roofs for each house. Nobody has asked for them.
+
 ## 2026-12-24: Color, floors and no garage are details too
 
 Matching the church's block needed three things the map does not know: what color walls are, how many floors a house has, and that it has no garage. The game made these up, and a yellow house with a garage stood beside the church where a green one stands.

@@ -221,6 +221,13 @@ static func _street() -> void:
 	for section: String in kinds:
 		for mesh: String in kinds[section]:
 			_add(mesh.to_snake_case(), kinds[section][mesh], "street", section, [_piece("street", mesh)])
+	_power_pole()
+
+
+static func _power_pole() -> void:
+	_add("power_pole", "Power pole", "street", "Signs and lights", [_piece("street", "PowerPole")], {
+			"options": { "carries": _option("Carries", { "cables": "Cables", "transformers": "Transformers", "corner": "Cables both ways" }) },
+			"adds": { "carries": { "transformers": [_piece("street", "Transformers")], "corner": [_piece("street", "SideArm")] } } })
 
 
 static func _cars() -> void:

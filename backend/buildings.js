@@ -21,7 +21,8 @@ const PLACES = require('./buildings.json');
 // Field -> what it can be, and whether walls depend on it, or the ground around them. In
 // the game's order. A `spot` is a point near the building, [lon, lat]. `lines` are paths or
 // sidewalks, each a list of such points, and a `ring` goes around a building that the map
-// lacks. Only buildings.json can give those.
+// lacks. `spots` are the real power poles near it, plain ones and those with transformers.
+// Only buildings.json can give those.
 const FIELDS = {
   material: { values: ['siding', 'brick', 'stucco', 'blocks'], shapes: false },
   type: { values: ['house', 'apartments', 'shop', 'office', 'school', 'church', 'warehouse', 'hospital', 'clinic', 'garage', 'shed'], shapes: true },
@@ -37,6 +38,8 @@ const FIELDS = {
   paths: { lines: true, shapes: true },
   sidewalks: { lines: true, shapes: true },
   outline: { ring: true, shapes: true },
+  poles: { spots: true, shapes: true },
+  transformers: { spots: true, shapes: true },
 };
 const SHAPES = Object.keys(FIELDS).filter((field) => FIELDS[field].shapes);
 // A building is named by a point inside it. Phones round it a little differently, so

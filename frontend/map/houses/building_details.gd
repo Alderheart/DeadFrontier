@@ -92,7 +92,8 @@ const WINDOWS := {
 ## ground around them depend on it. Those that do are the same for everyone in a game, and
 ## show only in the next one. A "spot" is a point, [lon, lat], and "lines" are paths or
 ## sidewalks that the map lacks, each a list of points. A "ring" goes around a building that
-## the map lacks. The admin menu has neither.
+## the map lacks, and "spots" are the power poles near it, with and without transformers
+## (see PowerLines). The admin menu has none of these.
 const FIELDS := {
 	"material": { "values": MATERIALS, "shapes": false },
 	"type": { "values": TYPES, "shapes": true },
@@ -108,6 +109,8 @@ const FIELDS := {
 	"paths": { "lines": true, "shapes": true },
 	"sidewalks": { "lines": true, "shapes": true },
 	"outline": { "ring": true, "shapes": true },
+	"poles": { "spots": true, "shapes": true },
+	"transformers": { "spots": true, "shapes": true },
 }
 
 
@@ -142,6 +145,8 @@ static func _allows(field: Dictionary, value: Variant) -> bool:
 		return _is_spot(value)
 	if field.has("lines"):
 		return value is Array and value.all(func(line: Variant) -> bool: return line is Array and line.size() >= 2 and line.all(_is_spot))
+	if field.has("spots"):
+		return value is Array and value.all(_is_spot)
 	if field.has("ring"):
 		return value is Array and value.size() >= 3 and value.all(_is_spot)
 	return value is String and field.values.has(value)

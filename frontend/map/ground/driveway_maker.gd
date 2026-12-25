@@ -470,6 +470,8 @@ func _is_clear(driveway: Dictionary, gap := WALL_GAP) -> bool:
 			if _touch(shape, _strip(crossing.at - over, crossing.at + over, StreetObjects.CROSSING_DEPTH / 2.0 + CROSSING_GAP)):
 				return false
 	for object: Dictionary in _world.mapped_objects_near(box.grow(OBJECT_GAP)):
+		if object.has("made"):
+			continue # a power pole of a neighbouring tile, which may be read later just as well
 		if WorldMap._distance_to_line(object.at, line) < driveway.half + FLARE + object.reach + OBJECT_GAP:
 			return false
 	return true

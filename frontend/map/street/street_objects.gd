@@ -32,6 +32,9 @@ const SOLIDS := {
 	"Bench": [[Vector2.ZERO, Vector2(0.95, 0.34), 0.9]],
 	"Mailbox": [[Vector2.ZERO, Vector2(0.34, 0.32), 1.3]],
 	"TrashCan": [[Vector2.ZERO, Vector2(0.32, 0.32), 1.1]],
+	"PowerPole": [[Vector2.ZERO, Vector2(0.2, 0.2), 6.0]],
+	"PowerPoleTransformer": [[Vector2.ZERO, Vector2(0.2, 0.2), 6.0]],
+	"PowerPoleCorner": [[Vector2.ZERO, Vector2(0.2, 0.2), 6.0]],
 	"PatioTable": [[Vector2.ZERO, Vector2(1.2, 1.2), 0.8]],
 	"PoolLadder": [[Vector2.ZERO, Vector2(0.4, 0.2), 0.9]],
 	"GardenGreens": [[Vector2.ZERO, Vector2(1.3, 0.6), 0.6]],
@@ -41,6 +44,7 @@ const SOLIDS := {
 ## How far each reaches from its middle, for keeping them apart.
 const REACH := {
 	"TrafficLight": 0.35, "StopSign": 0.35, "StreetLight": 0.3, "BusStop": 0.35, "BusShelter": 1.9, "Hydrant": 0.35, "Bench": 1.0, "Mailbox": 0.5, "TrashCan": 0.45,
+	"PowerPole": 0.35, "PowerPoleTransformer": 0.35, "PowerPoleCorner": 0.35,
 	"PatioTable": 1.4, "PoolLadder": 0.5, "GardenGreens": 1.45, "GardenTomatoes": 1.45, "GardenFlowers": 1.45,
 }
 ## How far each stands back from the road's edge. World units.
@@ -53,6 +57,8 @@ const WALL_GAP := {
 }
 ## Kinds low enough to stand under the leaves of a tree.
 const LOW: Array[String] = ["Hydrant", "Bench", "Mailbox", "TrashCan", "PatioTable", "PoolLadder", "GardenGreens", "GardenTomatoes", "GardenFlowers"]
+## Kinds made of several meshes. The others are one, of the same name.
+const MADE_OF := { "PowerPoleTransformer": ["PowerPole", "Transformers"], "PowerPoleCorner": ["PowerPole", "SideArm"] }
 ## Things marked within this of a street's edge go in the strip of grass beside
 ## it, since that is where the sidewalk is drawn. See SidewalkMaker.
 const SIDEWALK_EDGE := 5.4
@@ -590,11 +596,12 @@ static func mesh_of(some: Array) -> ArrayMesh:
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	for object: Dictionary in some:
-		var part := _part(object.kind)
 		var turn := Basis(Vector3.UP, object.turn)
-		vertices.append_array(Transform3D(turn, Vector3(object.at.x, 0, object.at.y)) * part[0])
-		normals.append_array(Transform3D(turn, Vector3.ZERO) * part[1])
-		uvs.append_array(part[2])
+		for mesh_name: String in MADE_OF.get(object.kind, [object.kind]):
+			var part := _part(mesh_name)
+			vertices.append_array(Transform3D(turn, Vector3(object.at.x, 0, object.at.y)) * part[0])
+			normals.append_array(Transform3D(turn, Vector3.ZERO) * part[1])
+			uvs.append_array(part[2])
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices

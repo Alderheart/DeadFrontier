@@ -51,8 +51,9 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 ## Map
 
 - Streets, buildings, parks and water come from real map data.
-- **Never invent fences, except around backyards.** Anywhere else, draw one only where the map data has it. The same goes for traffic lights, stop signs, crosswalks and other street objects, except benches and trash cans in cities.
+- **Never invent fences, except around backyards.** Anywhere else, draw one only where the map data has it. The same goes for traffic lights, stop signs, crosswalks and other street objects, except benches and trash cans in cities, and power poles.
 - **City streets get a bench now and then, and some intersections a trash can.** Only occasionally: most intersections must have none.
+- **Streets have power poles, with cables connecting them** (Mark, 2026-12-24). On the block around the church in Erwin they stand where the real ones do, as near as we could tell by looking.
 - Broken-down cars stand about at random: sedans, pickup trucks, SUVs, minivans and sports cars, and crashed sedans, pickups and SUVs. How common each kind and color is follows real roads.
 - Every kind of car also has a clean model that is not broken, to use for vehicles later.
 - **What is made up stays put.** Trees, plants, sidewalks, cars and the like are the same at a place wherever the run started and from whichever way the player comes.
@@ -215,6 +216,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - A jump goes 0.75 m high, takes 0.62 seconds and costs no energy. It gets the player over nothing: fences and furniture still stop them. Phones have a button for jumping and one for crouching, left of the fire button.
 - Aiming down the sights: hold the right mouse button, or tap a button left of the fire button to bring the gun up and again to bring it down. It takes 0.18 seconds. The player walks at 60% speed and cannot sprint. Things look 1.35 times nearer with a pistol and 1.8 times with a rifle, and looking around is as much slower. Shots do not snap to zombies for thumbs there, as that would undo the sway. The crosshair goes away, and shots land where the sights point. A reload or a hit that staggers lowers the gun until it is over. On a phone, pressing sprint or taking something else in hand lowers it for good.
 - Sway moves the gun on the screen and leaves the view still. It drifts slowly, at most this many degrees from the middle: Ruger 0.35, Glock 19 0.6, M1911 0.7, Bobcat 0.8. A head 10 m away is about 0.75 degrees from its middle to its edge. Walking makes it up to twice as far, and lost arms twice.
+- Power poles stand along one side of every ordinary street, about 30 real meters apart, and are 12 m high. They are weathered wood with three cables at the top and three lower ones. About three in ten have transformers. They stop people and not bullets, and cables stop nothing. No cables run to the houses yet.
 - Changes on the admin site count once they are saved, and for each player from their next run. Only Mark can sign in.
 - Zombies that hear a shot walk to where it was fired, and chase only once they see the player. Sound goes through walls.
 - A zombie sees 65 degrees to either side of straight ahead: a standard one 12 m far, a crawler 17.5. That is less than the quietest gun is heard. Outside that it notices the player only when they touch. Every weapon reaches it before that. How a player moves makes no noise, so sprinting up behind one works as well as walking. Idle ones stand still and only now and then turn to look another way. How wide and how far each type sees can be changed on the admin site.
