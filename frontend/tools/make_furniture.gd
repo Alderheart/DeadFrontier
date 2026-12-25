@@ -2,7 +2,7 @@ extends SceneTree
 ## Makes the furniture in res://map/houses/furniture.glb: dining tables and chairs,
 ## beds, nightstands, the parts couches are put together from, TV stands, desks,
 ## bookshelves, coffee tables, stools, what is in foyers, and what is in bathrooms
-## and kitchens, pews, a lectern and a cross for churches, and shelves, counters, boxes,
+## and kitchens, metal racks, pews, a lectern and a cross for churches, and shelves, counters, boxes,
 ## filing cabinets and plants for shops, offices and more. Run:
 ##   tools/godot.sh --script res://tools/make_furniture.gd
 ##   tools/godot.sh --import
@@ -70,11 +70,11 @@ func _init() -> void:
 		"CoverDouble": _cover.bind(1.8), "CoverSingle": _cover.bind(1.15),
 		"Nightstand": _nightstand.bind(true), "NightstandPlain": _nightstand.bind(false),
 		"TvSmall": _tv.bind(1.6, 1.25), "TvBig": _tv.bind(2.3, 1.7),
-		"Toilet": _toilet, "SinkPedestal": _sink_pedestal, "SinkCabinet": _sink_cabinet, "Shower": _shower,
+		"Toilet": _toilet, "SinkPedestal": _sink_pedestal, "SinkCabinet": _sink_cabinet, "SinkDoorLeft": _sink_door.bind(-1.0), "SinkDoorRight": _sink_door.bind(1.0), "Shower": _shower,
 		"Desk": _desk, "Computer": _computer, "OfficeChair": _office_chair,
 		"Bookshelf": _bookshelf.bind(1.0, SHELVES), "BooksA": _books.bind(1.0, SHELVES, 1), "BooksB": _books.bind(1.0, SHELVES, 2),
 		"BookshelfLow": _bookshelf.bind(1.2, SHELVES_LOW), "BooksLow": _books.bind(1.2, SHELVES_LOW, 3),
-		"CounterDoors": _counter.bind(0.7, 2, 0), "CounterDrawers": _counter.bind(0.7, 1, 3), "CounterCorner": _counter.bind(0.66, 0, 0),
+		"CounterCase": _counter.bind(false), "CounterSink": _counter.bind(true), "CounterCorner": _counter_corner,
 		"Worktop": _worktop.bind(Vector2(0.7, 0.66), false), "WorktopSink": _worktop.bind(Vector2(0.7, 0.66), true), "WorktopCorner": _worktop.bind(Vector2(0.66, 0.66), false),
 		"KitchenTap": _kitchen_tap, "Stove": _stove, "Hood": _hood, "Fridge": _fridge, "WallCabinet": _wall_cabinet, "Microwave": _microwave,
 		"IslandLong": _island.bind(2.1), "IslandShort": _island.bind(1.4), "Stool": _stool,
@@ -94,6 +94,19 @@ func _init() -> void:
 		"BoxesBig": _boxes.bind(true), "BoxesSmall": _boxes.bind(false),
 		"FilingCabinet": _filing_cabinet, "PlantPot": _plant_pot, "PlantLeaves": _plant_leaves,
 		"Lectern": _lectern, "LecternThings": _lectern_things, "Cross": _cross,
+	})
+	# What opens is a piece of its own, made closed. FurnitureRules.OPENS says how it moves.
+	pieces.merge({
+		"CounterDrawer1": _counter_drawer.bind(0.12, 0.38), "CounterDrawer2": _counter_drawer.bind(0.395, 0.655), "CounterDrawer3": _counter_drawer.bind(0.67, 0.845),
+		"CounterDoorLeft": _counter_door.bind(-1.0), "CounterDoorRight": _counter_door.bind(1.0),
+		"Dishwasher": _dishwasher, "DishwasherDoor": _dishwasher_door, "OvenDoor": _oven_door, "StoveDrawer": _stove_drawer,
+		"FridgeDoor": _fridge_door, "FreezerDoor": _freezer_door,
+		"WallDoorLeft": _wall_door.bind(-1.0), "WallDoorRight": _wall_door.bind(1.0), "WallCabinetCorner": _wall_corner, "WallCornerDoor": _wall_corner_door,
+		"Pantry": _pantry, "PantryDoorLeft": _pantry_door.bind(-1.0, false), "PantryDoorRight": _pantry_door.bind(1.0, false),
+		"PantryTopLeft": _pantry_door.bind(-1.0, true), "PantryTopRight": _pantry_door.bind(1.0, true),
+		"NightstandDrawer1": _nightstand_drawer.bind(0.14, 0.325), "NightstandDrawer2": _nightstand_drawer.bind(0.34, 0.515),
+		"DeskDrawer1": _desk_drawer.bind(0.06, 0.345), "DeskDrawer2": _desk_drawer.bind(0.36, 0.515), "DeskDrawer3": _desk_drawer.bind(0.53, 0.685),
+		"RackLong": _rack.bind(1.3), "RackShort": _rack.bind(0.85), "RackThingsA": _rack_things.bind(1.3, 1), "RackThingsB": _rack_things.bind(1.3, 6), "RackThingsShort": _rack_things.bind(0.85, 3),
 	})
 	for style in 3:
 		pieces["CouchArm%d" % style] = _couch_arm.bind(style)
@@ -181,6 +194,96 @@ func _leg(s: Sculptor, foot: Vector3, top: Vector3, thick: float, paint: Callabl
 	s.loft(rings, paint, false, true)
 
 
+# --- What opens ---
+
+const HANDLE := 0.025
+
+
+## A cupboard without a front: hollow, open towards -Z, with boards `thick` and a shelf at
+## each height in `shelves`. `hidden` names the outer faces nobody can see, to leave out.
+func _case(s: Sculptor, low: Vector3, high: Vector3, thick: float, paint: Callable, lining: Callable, shelves := [], hidden := ["back", "bottom"]) -> void:
+	var middle := (low + high) / 2.0
+	var outer := AABB(low, high - low)
+	var inner := AABB(low + Vector3(thick, thick, 0), high - low - Vector3(thick * 2.0, thick * 2.0, thick))
+	for side: Array in [["left", 0, 0], ["right", 0, 1], ["bottom", 1, 0], ["top", 1, 1], ["back", 2, 1]]:
+		if not side[0] in hidden:
+			s.face(_side(outer, side[1], side[2]), middle, paint)
+		# Seen from within, so it looks away from a spot beyond it.
+		var face := _side(inner, side[1], side[2])
+		s.face(face, face[0] + face[2] - inner.get_center(), lining)
+	var a := inner.position
+	var b := inner.end
+	for edge: Array in [[low.x, low.y, a.x, high.y], [b.x, low.y, high.x, high.y], [a.x, low.y, b.x, a.y], [a.x, b.y, b.x, high.y]]:
+		s.face(PackedVector3Array([Vector3(edge[0], edge[1], low.z), Vector3(edge[2], edge[1], low.z), Vector3(edge[2], edge[3], low.z), Vector3(edge[0], edge[3], low.z)]), middle, paint)
+	for y: float in shelves:
+		_box(s, Vector3(a.x, y - 0.02, low.z + 0.03), Vector3(b.x, y, b.z), lining, Vector3.ZERO, true)
+
+
+## One side of a box: the low or high end of an axis.
+static func _side(box: AABB, axis: int, end: int) -> PackedVector3Array:
+	var points := PackedVector3Array()
+	for corner: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
+		var at := Vector3.ZERO
+		at[axis] = end
+		at[(axis + 1) % 3] = corner.x
+		at[(axis + 2) % 3] = corner.y
+		points.append(box.position + at * box.size)
+	return points
+
+
+## The front of a drawer or a door: a board with a frame round a sunken panel, or a flat one
+## when `frame` is 0.
+func _front(s: Sculptor, low: Vector3, high: Vector3, paint: Callable, frame := 0.055) -> void:
+	var middle := (low + high) / 2.0
+	var whole := AABB(low, high - low)
+	for side: Array in [[0, 0], [0, 1], [1, 0], [1, 1], [2, 1]]:
+		s.face(_side(whole, side[0], side[1]), middle, paint)
+	if frame == 0.0:
+		s.face(_side(whole, 2, 0), middle, paint)
+		return
+	const SUNK := 0.012
+	var a := low + Vector3(frame, frame, 0)
+	var b := high - Vector3(frame, frame, 0)
+	for edge: Array in [[low.x, low.y, a.x, high.y], [b.x, low.y, high.x, high.y], [a.x, low.y, b.x, a.y], [a.x, b.y, b.x, high.y]]:
+		s.face(PackedVector3Array([Vector3(edge[0], edge[1], low.z), Vector3(edge[2], edge[1], low.z), Vector3(edge[2], edge[3], low.z), Vector3(edge[0], edge[3], low.z)]), middle, paint)
+	var panel := AABB(Vector3(a.x, a.y, low.z), Vector3(b.x - a.x, b.y - a.y, SUNK))
+	for side: Array in [[0, 0], [0, 1], [1, 0], [1, 1]]:
+		var face := _side(panel, side[0], side[1])
+		var away := Vector3.ZERO
+		away[side[0]] = 1.0 if side[1] else -1.0
+		s.face(face, (face[0] + face[2]) / 2.0 + away, func(p: Vector3, n: Vector3, noise: float) -> Color: return paint.call(p, n, noise).darkened(0.22))
+	var sunk := _side(panel, 2, 1)
+	s.face(sunk, sunk[0] + Vector3(0, 0, 1), paint)
+
+
+## A drawer, from the front board at `low` to the back of its box at `high`.
+func _drawer(s: Sculptor, low: Vector3, high: Vector3, paint: Callable, lining: Callable, frame := 0.0, handle := 0.16) -> void:
+	const BOARD := 0.02
+	const THIN := 0.015
+	_front(s, low, Vector3(high.x, high.y, low.z + BOARD), paint, frame)
+	var a := Vector3(low.x + 0.035, low.y + 0.02, low.z + BOARD)
+	var b := Vector3(high.x - 0.035, high.y - 0.035, high.z)
+	_box(s, a, Vector3(b.x, a.y + THIN, b.z), lining, Vector3.ZERO, true)
+	_box(s, a, Vector3(a.x + THIN, b.y, b.z), lining)
+	_box(s, Vector3(b.x - THIN, a.y, a.z), b, lining)
+	_box(s, Vector3(a.x + THIN, a.y, b.z - THIN), Vector3(b.x - THIN, b.y, b.z), lining)
+	_handle(s, Vector3((low.x + high.x) / 2.0, (low.y + high.y) / 2.0, low.z), handle, 0)
+
+
+## A bar to pull on, `length` along an axis, standing off the front at `at`.
+func _handle(s: Sculptor, at: Vector3, length: float, axis: int, paint := Callable()) -> void:
+	var half := Vector3(0.011, 0.011, 0.0)
+	half[axis] = length / 2.0
+	_box(s, at - half - Vector3(0, 0, HANDLE), at + half, paint if paint.is_valid() else _plain(METAL, 0.75), Vector3.ZERO, true)
+
+
+## Rows of wires with gaps between them, as in an oven or a dishwasher.
+func _wires(p: Vector3, _n: Vector3, noise: float) -> Color:
+	var x := floori(p.x * PIXELS_PER_METER)
+	var z := floori((p.z + p.y) * PIXELS_PER_METER)
+	return _shade(STEEL, 0.7, noise, 0.2) if posmod(x, 3) == 0 or posmod(z, 6) == 0 else Color.TRANSPARENT
+
+
 # --- Dining room ---
 
 func _table(s: Sculptor, length: float, width: float, trestle: bool) -> void:
@@ -259,17 +362,10 @@ func _cover(s: Sculptor, width: float) -> void:
 	_block(s, Vector3(-x, 0.26, -1.12), Vector3(x, 0.61, 0.38), 0.1, 0.07, quilt)
 
 
+## A small cupboard for two drawers beside a bed, with a lamp or books on it.
 func _nightstand(s: Sculptor, lamp: bool) -> void:
-	var drawers := func(p: Vector3, n: Vector3, noise: float) -> Color:
-		if n.z < -0.8:
-			for y: float in [0.24, 0.42]:
-				if absf(p.x) < 0.045 and absf(p.y - y) < 0.016:
-					return Color(METAL[3])
-			if absf(p.y - 0.33) < 0.013 or absf(p.x) > 0.205 or p.y < 0.155 or p.y > 0.5:
-				return Color(WOOD[0])
-		return _wood(0, 0.45).call(p, n, noise)
-	_block(s, Vector3(-0.25, 0.12, -0.21), Vector3(0.25, 0.53, 0.21), 0.03, 0.0, drawers)
-	_block(s, Vector3(-0.28, 0.53, -0.24), Vector3(0.28, 0.57, 0.23), 0.04, 0.01, _wood(0, 0.6))
+	_case(s, Vector3(-0.25, 0.12, -0.19), Vector3(0.25, 0.53, 0.21), 0.02, _wood(0, 0.42), _wood(0, 0.2), [], ["bottom", "top"])
+	_block(s, Vector3(-0.28, 0.53, -0.24), Vector3(0.28, 0.57, 0.23), 0.04, 0.01, _wood(0, 0.6), Vector3.ZERO, true)
 	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 		_leg(s, Vector3(corner.x * 0.21, 0, corner.y * 0.17), Vector3(corner.x * 0.19, 0.14, corner.y * 0.15), 0.06, _wood(1, 0.3))
 	if not lamp:
@@ -279,6 +375,10 @@ func _nightstand(s: Sculptor, lamp: bool) -> void:
 	var foot := _plain(METAL, 0.6)
 	s.loft([[Sculptor.octagon(0.57, 0.09, 0.09, 0.09), NONE], [Sculptor.octagon(0.63, 0.05, 0.05, 0.05), NONE], [Sculptor.octagon(0.8, 0.025, 0.025, 0.025), NONE]], foot, false)
 	s.loft([[Sculptor.octagon(0.76, 0.16, 0.16, 0.16), NONE], [Sculptor.octagon(0.98, 0.1, 0.1, 0.1), NONE]], _plain(SHADE, 0.6))
+
+
+func _nightstand_drawer(s: Sculptor, from: float, to: float) -> void:
+	_drawer(s, Vector3(-0.235, from, -0.21), Vector3(0.235, to, 0.17), _wood(0, 0.52), _wood(2, 0.7), 0.0, 0.09)
 
 
 # --- Living room ---
@@ -438,16 +538,23 @@ func _sink_pedestal(s: Sculptor) -> void:
 
 
 func _sink_cabinet(s: Sculptor) -> void:
-	var doors := func(p: Vector3, n: Vector3, noise: float) -> Color:
-		if n.z < -0.8:
-			if absf(p.x) < 0.013 or absf(p.x) > 0.4 or p.y < 0.14 or p.y > 0.72:
-				return Color(WOOD[0])
-			if absf(absf(p.x) - 0.06) < 0.014 and absf(p.y - 0.5) < 0.05:
-				return Color(METAL[3])
-		return _wood(1, 0.5).call(p, n, noise)
-	_block(s, Vector3(-0.43, 0.08, -0.22), Vector3(0.43, 0.77, 0.25), 0.03, 0.0, doors)
+	_case(s, Vector3(-0.43, 0.08, -0.2), Vector3(0.43, 0.77, 0.25), 0.02, _wood(1, 0.45), _wood(1, 0.2), [0.4], ["back", "bottom", "top"])
+	_box(s, Vector3(-0.41, 0.0, -0.14), Vector3(0.41, 0.08, 0.25), _plain(METAL, 0.1, 0.1))
 	_block(s, Vector3(-0.46, 0.77, -0.25), Vector3(0.46, 0.85, 0.26), 0.05, 0.015, _basin(Vector2(0.26, 0.15), -0.04))
 	_tap_and_mirror(s, 0.26, 0.85, 0.8)
+
+
+func _sink_door(s: Sculptor, side: float) -> void:
+	_door(s, side, 0.415, 0.1, 0.75, -0.22, _wood(1, 0.55), 0.6)
+
+
+## One of a pair of doors that meet in the middle, hinged at `side` times `half`. The handle
+## is at the height `grip`.
+func _door(s: Sculptor, side: float, half: float, from: float, to: float, front: float, paint: Callable, grip: float) -> void:
+	var a := side * 0.006
+	var b := side * half
+	_front(s, Vector3(minf(a, b), from, front), Vector3(maxf(a, b), to, front + 0.02), paint)
+	_handle(s, Vector3(side * 0.035, grip, front), 0.13, 1)
 
 
 ## A tray with glass on three sides, open at the front, and a tiled back.
@@ -501,20 +608,17 @@ func _box(s: Sculptor, low: Vector3, high: Vector3, paint: Callable, lean := Vec
 	s.loft(rings, paint, bottom)
 
 
+## A desk on a cupboard for three drawers at one end, and a board at the other.
 func _desk(s: Sculptor) -> void:
-	var drawers := func(p: Vector3, n: Vector3, noise: float) -> Color:
-		if n.z < -0.8:
-			for y: float in [0.2, 0.4, 0.59]:
-				if absf(p.x - 0.5) < 0.06 and absf(p.y - y) < 0.016:
-					return Color(METAL[3])
-			if absf(p.y - 0.3) < 0.013 or absf(p.y - 0.5) < 0.013 or absf(p.x - 0.5) > 0.175 or p.y < 0.07:
-				return Color(WOOD[0])
-		return _wood(0, 0.42).call(p, n, noise)
-	_block(s, Vector3(-0.75, 0.7, -0.35), Vector3(0.75, 0.77, 0.35), 0.05, 0.015, _wood(0, 0.58, 0.24))
-	_block(s, Vector3(0.3, 0.03, -0.29), Vector3(0.7, 0.7, 0.3), 0.02, 0.0, drawers)
+	_block(s, Vector3(-0.75, 0.7, -0.35), Vector3(0.75, 0.77, 0.35), 0.05, 0.015, _wood(0, 0.58, 0.24), Vector3.ZERO, true)
+	_case(s, Vector3(0.3, 0.03, -0.27), Vector3(0.7, 0.7, 0.3), 0.02, _wood(1, 0.4), _wood(1, 0.2), [], ["bottom", "top"])
 	_block(s, Vector3(-0.7, 0.0, -0.29), Vector3(-0.64, 0.7, 0.3), 0.01, 0.0, _wood(1, 0.42))
 	# A panel at the back, seen when the desk looks out into the room.
-	_box(s, Vector3(-0.64, 0.25, 0.24), Vector3(0.3, 0.7, 0.28), _wood(0, 0.36))
+	_box(s, Vector3(-0.64, 0.25, 0.24), Vector3(0.3, 0.7, 0.28), _wood(0, 0.36), Vector3.ZERO, true)
+
+
+func _desk_drawer(s: Sculptor, from: float, to: float) -> void:
+	_drawer(s, Vector3(0.31, from, -0.29), Vector3(0.69, to, 0.24), _wood(0, 0.5), _wood(2, 0.7), 0.0, 0.12)
 
 
 ## What stands on the desk: a screen, a keyboard, a mouse, papers and the computer.
@@ -621,32 +725,31 @@ func _books(s: Sculptor, width: float, shelves: Array, seed_value: int) -> void:
 
 # --- Kitchen ---
 
-## The cupboard under a worktop, in pale paint. `drawers` go across it instead
-## of `doors`.
-func _counter(s: Sculptor, width: float, doors: int, drawers: int) -> void:
-	var x := width / 2.0
-	var front := func(p: Vector3, n: Vector3, noise: float) -> Color:
-		if n.z < -0.8:
-			if p.y < 0.1:
-				return Color(METAL[0])
-			if drawers > 0:
-				var step := 0.76 / drawers
-				var up := fposmod(p.y - 0.1, step)
-				if up < 0.025 or absf(p.x) > x - 0.025:
-					return Color(CLOTH[0])
-				if absf(p.x) < 0.09 and absf(up - step * 0.68) < 0.014:
-					return Color(METAL[2])
-			elif doors > 0:
-				if absf(p.x) < 0.013 or absf(p.x) > x - 0.025 or p.y < 0.125 or p.y > 0.835:
-					return Color(CLOTH[0])
-				if absf(absf(p.x) - 0.06) < 0.014 and absf(p.y - 0.68) < 0.07:
-					return Color(METAL[2])
-				# A sunken panel in each door.
-				var off := Vector2(absf(absf(p.x) - x / 2.0) - x / 2.0 + 0.09, absf(p.y - 0.48) - 0.27)
-				if maxf(off.x, off.y) < 0.0 and maxf(off.x, off.y) > -0.025:
-					return Color(CLOTH[1])
-		return _shade(CLOTH, 0.72, noise, 0.14)
-	_box(s, Vector3(-x, 0.0, -0.29), Vector3(x, 0.86, 0.33), front)
+## Paint for cabinets, pale so that it can be tinted. The inside is a little darker.
+func _cabinet_paint(light := 0.72) -> Callable:
+	return func(_p: Vector3, _n: Vector3, noise: float) -> Color: return _shade(CLOTH, light, noise, 0.14)
+
+
+## The cupboard under a worktop, for three drawers or for a drawer over two doors. With a `sink`
+## above it, a fixed board takes the place of the top drawer.
+func _counter(s: Sculptor, sink: bool) -> void:
+	_case(s, Vector3(-0.35, 0.1, -0.28), Vector3(0.35, 0.86, 0.33), 0.02, _cabinet_paint(), _cabinet_paint(0.3), [0.36] if sink else [], ["back", "bottom", "top"])
+	_box(s, Vector3(-0.35, 0.0, -0.21), Vector3(0.35, 0.1, 0.33), _plain(METAL, 0.1, 0.1))
+	if sink:
+		_front(s, Vector3(-0.335, 0.67, -0.3), Vector3(0.335, 0.845, -0.28), _cabinet_paint(), 0.0)
+
+
+## Nobody can reach this one, so it is only a block.
+func _counter_corner(s: Sculptor) -> void:
+	_box(s, Vector3(-0.33, 0.0, -0.29), Vector3(0.33, 0.86, 0.33), _cabinet_paint())
+
+
+func _counter_drawer(s: Sculptor, from: float, to: float) -> void:
+	_drawer(s, Vector3(-0.335, from, -0.3), Vector3(0.335, to, 0.26), _cabinet_paint(), _wood(2, 0.75), 0.05 if to - from > 0.2 else 0.0)
+
+
+func _counter_door(s: Sculptor, side: float) -> void:
+	_door(s, side, 0.335, 0.12, 0.655, -0.3, _cabinet_paint(), 0.55)
 
 
 func _worktop(s: Sculptor, size: Vector2, sink: bool) -> void:
@@ -672,23 +775,21 @@ func _kitchen_tap(s: Sculptor) -> void:
 	_box(s, Vector3(0.06, 0.92, 0.2), Vector3(0.1, 0.99, 0.24), steel)
 
 
-## An oven with four burners on top, a pot and a pan.
+## An oven with four burners on top, a pot and a pan. Its door and the drawer under it are
+## pieces of their own.
 func _stove(s: Sculptor) -> void:
-	var front := func(p: Vector3, n: Vector3, noise: float) -> Color:
-		if n.z < -0.8:
-			if p.y < 0.08:
-				return Color(METAL[0])
-			if p.y > 0.78:
-				var knob := fposmod(p.x + 0.35, 0.14) - 0.07
-				return Color(METAL[0]) if Vector2(knob, p.y - 0.84).length() < 0.03 else _shade(STEEL, 0.45, noise, 0.15)
-			if absf(p.y - 0.71) < 0.014 and absf(p.x) < 0.26:
-				return Color(STEEL[4])
-			if absf(p.x) < 0.23 and absf(p.y - 0.44) < 0.14:
-				return _shade(SCREEN, 0.85 if fposmod(p.x + p.y, 0.4) < 0.05 else 0.4, noise, 0.15)
-			if absf(p.y - 0.235) < 0.013:
-				return Color(METAL[1])
-		return _shade(STEEL, 0.6, noise, 0.15)
-	_box(s, Vector3(-0.345, 0.0, -0.32), Vector3(0.345, 0.9, 0.33), front)
+	var steel := _plain(STEEL, 0.5, 0.22)
+	var enamel := _plain(["1d2126", "272c32", "32383f"], 0.5, 0.2)
+	_case(s, Vector3(-0.345, 0.0, -0.29), Vector3(0.345, 0.22, 0.33), 0.02, steel, enamel, [], ["back", "bottom", "top"])
+	_case(s, Vector3(-0.345, 0.22, -0.29), Vector3(0.345, 0.78, 0.33), 0.045, steel, enamel, [], ["back", "bottom", "top"])
+	_box(s, Vector3(-0.295, 0.49, -0.25), Vector3(0.295, 0.5, 0.26), _wires, Vector3.ZERO, true)
+	var knobs := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.z < -0.8 and absf(p.x) < 0.05 and absf(p.y - 0.84) < 0.027:
+			return Color("3ddc84") if absf(p.y - 0.84) < 0.013 and absf(p.x) < 0.026 else Color(SCREEN[0])
+		return _shade(STEEL, 0.45, noise, 0.15)
+	_box(s, Vector3(-0.345, 0.78, -0.32), Vector3(0.345, 0.9, 0.33), knobs, Vector3.ZERO, true)
+	for x: float in [-0.27, -0.16, 0.16, 0.27]:
+		_box(s, Vector3(x - 0.024, 0.816, -0.35), Vector3(x + 0.024, 0.864, -0.32), _plain(PLASTIC, 0.7), Vector3.ZERO, true)
 	var top := func(p: Vector3, n: Vector3, noise: float) -> Color:
 		if n.y > 0.8:
 			var at := Vector2(absf(p.x) - 0.17, absf(p.z + 0.02) - 0.14)
@@ -699,7 +800,7 @@ func _stove(s: Sculptor) -> void:
 				return Color(METAL[3])
 		return _shade(PLASTIC, 0.55, noise)
 	_box(s, Vector3(-0.345, 0.9, -0.32), Vector3(0.345, 0.925, 0.3), top)
-	_box(s, Vector3(-0.345, 0.9, 0.29), Vector3(0.345, 1.06, 0.33), front)
+	_box(s, Vector3(-0.345, 0.9, 0.29), Vector3(0.345, 1.06, 0.33), steel)
 	var pot := func(p: Vector3, n: Vector3, noise: float) -> Color:
 		if n.y > 0.8 and Vector2(p.x + 0.17, p.z - 0.12).length() < 0.075:
 			return _shade(["7d4a26", "93592f", "a96c3a"], 0.5, noise)
@@ -713,40 +814,152 @@ func _stove(s: Sculptor) -> void:
 	_box(s, Vector3(0.15, 0.95, -0.44), Vector3(0.19, 0.975, -0.26), _plain(PLASTIC, 0.8), Vector3.ZERO, true)
 
 
+func _oven_door(s: Sculptor) -> void:
+	var door := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if absf(n.z) > 0.8 and absf(p.x) < 0.23 and absf(p.y - 0.46) < 0.13:
+			return _shade(SCREEN, 0.85 if fposmod(p.x + p.y, 0.4) < 0.05 else 0.4, noise, 0.15)
+		return _shade(STEEL, 0.7, noise, 0.22)
+	_front(s, Vector3(-0.34, 0.23, -0.32), Vector3(0.34, 0.77, -0.29), door, 0.0)
+	_handle(s, Vector3(0, 0.7, -0.32), 0.54, 0, _plain(STEEL, 0.9))
+
+
+func _stove_drawer(s: Sculptor) -> void:
+	_drawer(s, Vector3(-0.34, 0.04, -0.32), Vector3(0.34, 0.215, 0.25), _plain(STEEL, 0.7, 0.22), _plain(METAL, 0.6), 0.0, 0.3)
+
+
+## It stands under a worktop, as wide as a counter.
+func _dishwasher(s: Sculptor) -> void:
+	var tub := _plain(STEEL, 0.45, 0.15)
+	_case(s, Vector3(-0.35, 0.1, -0.28), Vector3(0.35, 0.86, 0.33), 0.03, _plain(STEEL, 0.5, 0.22), tub, [], ["back", "bottom", "top"])
+	_box(s, Vector3(-0.35, 0.0, -0.21), Vector3(0.35, 0.1, 0.33), _plain(METAL, 0.1, 0.1))
+	for y: float in [0.2, 0.52]:
+		_box(s, Vector3(-0.3, y, -0.24), Vector3(0.3, y + 0.012, 0.27), _wires, Vector3.ZERO, true)
+		# The low rail at the front and back of each rack.
+		for z: float in [-0.24, 0.255]:
+			_box(s, Vector3(-0.3, y + 0.08, z), Vector3(0.3, y + 0.1, z + 0.015), _plain(STEEL, 0.75), Vector3.ZERO, true)
+		for x: float in [-0.3, 0.285]:
+			_box(s, Vector3(x, y, -0.24), Vector3(x + 0.015, y + 0.1, -0.225), _plain(STEEL, 0.75))
+
+
+func _dishwasher_door(s: Sculptor) -> void:
+	var door := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.z < -0.8 and p.y > 0.765:
+			if absf(p.x - 0.24) < 0.014 and absf(p.y - 0.805) < 0.014:
+				return Color("3ddc84")
+			if p.x < -0.1 and fposmod(p.x, 0.075) < 0.026 and absf(p.y - 0.805) < 0.014:
+				return Color(STEEL[4])
+			return _shade(METAL, 0.45, noise, 0.15)
+		if n.z > 0.8 and absf(p.x) < 0.1 and absf(p.y - 0.45) < 0.07:
+			return Color(METAL[2]) # where the soap goes
+		return _shade(STEEL, 0.7, noise, 0.22)
+	_front(s, Vector3(-0.34, 0.12, -0.31), Vector3(0.34, 0.85, -0.28), door, 0.0)
+	_handle(s, Vector3(0, 0.72, -0.31), 0.5, 0, _plain(STEEL, 0.9))
+
+
 ## The hood over the stove, narrow enough to see the burners under it.
 func _hood(s: Sculptor) -> void:
-	var steel := _plain(STEEL, 0.55, 0.15)
+	var steel := _plain(STEEL, 0.5, 0.22)
 	s.loft([[_outline(Vector3(-0.33, 0, 0.0), Vector3(0.33, 0, 0.33), 1.62, 0.02, 0.0), NONE], [_outline(Vector3(-0.33, 0, 0.0), Vector3(0.33, 0, 0.33), 1.68, 0.02, 0.0), NONE],
 			[_outline(Vector3(-0.13, 0, 0.13), Vector3(0.13, 0, 0.33), 1.86, 0.02, 0.0), NONE], [_outline(Vector3(-0.13, 0, 0.13), Vector3(0.13, 0, 0.33), 2.3, 0.02, 0.0), NONE]], steel)
 
 
+## A fridge with the freezer on top. It is empty, and has shelves for what may be found in it.
 func _fridge(s: Sculptor) -> void:
-	var front := func(p: Vector3, n: Vector3, noise: float) -> Color:
+	var steel := _plain(STEEL, 0.68, 0.14)
+	var white := _plain(CERAMIC, 0.5, 0.12)
+	_case(s, Vector3(-0.41, 0.05, -0.33), Vector3(0.41, 1.275, 0.32), 0.04, steel, white, [0.42, 0.72, 1.0], ["back", "bottom", "top"])
+	_case(s, Vector3(-0.41, 1.275, -0.33), Vector3(0.41, 1.85, 0.32), 0.04, steel, white, [1.58])
+	_box(s, Vector3(-0.39, 0.0, -0.31), Vector3(0.39, 0.05, 0.3), _plain(METAL, 0.1, 0.1))
+	# The drawer for vegetables.
+	_box(s, Vector3(-0.36, 0.1, -0.26), Vector3(0.36, 0.33, 0.25), _plain(["b9cfd4", "cbdde0", "dbe8ea"], 0.5, 0.2))
+
+
+func _fridge_door(s: Sculptor) -> void:
+	var door := func(p: Vector3, n: Vector3, noise: float) -> Color:
 		if n.z < -0.8:
-			if absf(p.y - 1.28) < 0.013 or p.y < 0.06:
-				return Color(METAL[0])
-			if absf(p.x + 0.33) < 0.014 and ((p.y > 0.85 and p.y < 1.22) or (p.y > 1.34 and p.y < 1.58)):
-				return Color(METAL[1])
 			# Notes and magnets.
 			if absf(p.x - 0.12) < 0.07 and absf(p.y - 1.1) < 0.09:
 				return Color(PAPER[2]) if absf(p.x - 0.12) < 0.014 and p.y > 1.16 else Color(SHEET[3])
 			if absf(p.x + 0.08) < 0.05 and absf(p.y - 1.02) < 0.05:
 				return Color("e8cf6a")
-			if absf(p.x - 0.2) < 0.026 and absf(p.y - 1.5) < 0.026:
-				return Color("4a7fb0")
-		return _shade(STEEL, 0.72 + n.y * 0.15, noise, 0.14)
-	_block(s, Vector3(-0.41, 0.0, -0.4), Vector3(0.41, 1.85, 0.32), 0.02, 0.02, front)
+		return _shade(CERAMIC, 0.6, noise, 0.12) if n.z > 0.8 else _shade(STEEL, 0.72, noise, 0.14)
+	_cold_door(s, 0.07, 1.265, door, [0.35, 0.75], 1.02)
+
+
+func _freezer_door(s: Sculptor) -> void:
+	var door := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.z < -0.8 and absf(p.x - 0.2) < 0.026 and absf(p.y - 1.5) < 0.026:
+			return Color("4a7fb0")
+		return _shade(CERAMIC, 0.6, noise, 0.12) if n.z > 0.8 else _shade(STEEL, 0.72, noise, 0.14)
+	_cold_door(s, 1.285, 1.845, door, [1.42], 1.46)
+
+
+## A thick door with ledges for bottles inside it. It is hinged on the right.
+func _cold_door(s: Sculptor, from: float, to: float, paint: Callable, ledges: Array, grip: float) -> void:
+	_front(s, Vector3(-0.405, from, -0.4), Vector3(0.405, to, -0.335), paint, 0.0)
+	_handle(s, Vector3(-0.34, grip, -0.4), 0.3, 1, _plain(METAL, 0.45))
+	for y: float in ledges:
+		_box(s, Vector3(-0.33, y, -0.335), Vector3(0.33, y + 0.07, -0.265), _plain(CERAMIC, 0.4, 0.12), Vector3.ZERO, true)
 
 
 func _wall_cabinet(s: Sculptor) -> void:
-	var doors := func(p: Vector3, n: Vector3, noise: float) -> Color:
-		if n.z < -0.8:
-			if absf(p.x) < 0.013 or absf(p.x) > 0.325 or p.y < 1.525 or p.y > 2.075:
-				return Color(CLOTH[0])
-			if absf(absf(p.x) - 0.06) < 0.014 and absf(p.y - 1.62) < 0.05:
-				return Color(METAL[2])
-		return _shade(CLOTH, 0.72 + n.y * 0.12, noise, 0.14)
-	_box(s, Vector3(-0.35, 1.5, 0.03), Vector3(0.35, 2.1, 0.33), doors, Vector3.ZERO, true)
+	_case(s, Vector3(-0.35, 1.5, 0.05), Vector3(0.35, 2.1, 0.33), 0.02, _cabinet_paint(), _cabinet_paint(0.3), [1.8], ["back"])
+
+
+func _wall_door(s: Sculptor, side: float) -> void:
+	_door(s, side, 0.34, 1.51, 2.09, 0.03, _cabinet_paint(), 1.62)
+
+
+## The wall cabinet where two rows meet: five-sided, with its door across the corner. The
+## other wall is on its +X side.
+const CORNER_FRONT := [Vector2(-0.33, 0.05), Vector2(0.05, -0.33)]
+
+
+func _wall_corner(s: Sculptor) -> void:
+	const LOW := 1.5
+	const HIGH := 2.1
+	const THICK := 0.02
+	var outside := PackedVector2Array([CORNER_FRONT[0], CORNER_FRONT[1], Vector2(0.33, -0.33), Vector2(0.33, 0.33), Vector2(-0.33, 0.33)])
+	var inside := PackedVector2Array([Vector2(-0.31, 0.03), Vector2(0.03, -0.31), Vector2(0.31, -0.31), Vector2(0.31, 0.31), Vector2(-0.31, 0.31)])
+	var at := func(points: PackedVector2Array, y: float) -> PackedVector3Array:
+		var ring := PackedVector3Array()
+		for p in points:
+			ring.append(Vector3(p.x, y, p.y))
+		return ring
+	var middle := Vector3(0.1, (LOW + HIGH) / 2.0, 0.1)
+	s.face(at.call(outside, LOW), middle, _cabinet_paint())
+	s.face(at.call(outside, HIGH), middle, _cabinet_paint())
+	for i: int in [1, 4]: # its two ends; the others are walls or the door
+		var a := outside[i]
+		var b := outside[(i + 1) % 5]
+		s.face(PackedVector3Array([Vector3(a.x, LOW, a.y), Vector3(b.x, LOW, b.y), Vector3(b.x, HIGH, b.y), Vector3(a.x, HIGH, a.y)]), middle, _cabinet_paint())
+	for i in range(1, 5):
+		var a := inside[i]
+		var b := inside[(i + 1) % 5]
+		var wall := PackedVector3Array([Vector3(a.x, LOW, a.y), Vector3(b.x, LOW, b.y), Vector3(b.x, HIGH, b.y), Vector3(a.x, HIGH, a.y)])
+		s.face(wall, (wall[0] + wall[2]) - middle, _cabinet_paint(0.3))
+	for y: float in [LOW + THICK, 1.8]:
+		s.loft([[at.call(inside, y - THICK), NONE], [at.call(inside, y), NONE]], _cabinet_paint(0.3))
+	s.face(at.call(inside, HIGH - 0.005), Vector3(0.1, HIGH + 1.0, 0.1), _cabinet_paint(0.3))
+
+
+func _wall_corner_door(s: Sculptor) -> void:
+	var from := s.mark()
+	var half: float = CORNER_FRONT[0].distance_to(CORNER_FRONT[1]) / 2.0 - 0.012
+	_front(s, Vector3(-half, 1.51, -0.02), Vector3(half, 2.09, 0.0), _cabinet_paint())
+	_handle(s, Vector3(-half + 0.035, 1.62, -0.02), 0.13, 1)
+	var middle: Vector2 = (CORNER_FRONT[0] + CORNER_FRONT[1]) / 2.0
+	s.transform_from(from, Transform3D(Basis(Vector3.UP, PI / 4.0), Vector3(middle.x, 0, middle.y)))
+
+
+## A cupboard from the floor up, as deep as the counters.
+func _pantry(s: Sculptor) -> void:
+	_case(s, Vector3(-0.35, 0.1, -0.28), Vector3(0.35, 2.1, 0.33), 0.02, _cabinet_paint(), _cabinet_paint(0.3), [0.5, 0.9, 1.4, 1.75])
+	_box(s, Vector3(-0.35, 0.0, -0.21), Vector3(0.35, 0.1, 0.33), _plain(METAL, 0.1, 0.1))
+
+
+func _pantry_door(s: Sculptor, side: float, top: bool) -> void:
+	_door(s, side, 0.335, 1.4 if top else 0.12, 2.085 if top else 1.385, -0.3, _cabinet_paint(), 1.51 if top else 1.05)
 
 
 func _microwave(s: Sculptor) -> void:
@@ -762,23 +975,13 @@ func _microwave(s: Sculptor) -> void:
 	_block(s, Vector3(-0.25, 0.92, -0.12), Vector3(0.25, 1.2, 0.27), 0.01, 0.01, front)
 
 
-## The base of an island. The stools are at -Z, under the edge of its top, and the
-## doors on the other side.
+## The panel on the side of an island where the stools are, at -Z. Behind it stand counters,
+## which open to the other side.
 func _island(s: Sculptor, length: float) -> void:
 	var x := length / 2.0
-	var panels := func(p: Vector3, n: Vector3, noise: float) -> Color:
-		if absf(n.y) < 0.5:
-			if p.y < 0.1:
-				return Color(METAL[0])
-			var across := fposmod((p.x if absf(n.z) > 0.8 else p.z + 0.1) + length / 2.0, 0.7)
-			if across < 0.025 or p.y > 0.835 or p.y < 0.125:
-				return Color(CLOTH[0])
-			if n.z > 0.8 and absf(across - 0.6) < 0.014 and absf(p.y - 0.68) < 0.07:
-				return Color(METAL[2])
-			if absf(absf(across - 0.36) - 0.24) < 0.013 and p.y > 0.2 and p.y < 0.76:
-				return Color(CLOTH[1])
-		return _shade(CLOTH, 0.72, noise, 0.14)
-	_box(s, Vector3(-x, 0.0, -0.2), Vector3(x, 0.86, 0.44), panels)
+	for i in roundi(length / 0.7):
+		_front(s, Vector3(-x + i * 0.7, 0.1, -0.2), Vector3(-x + (i + 1) * 0.7, 0.86, -0.17), _cabinet_paint(), 0.07)
+	_box(s, Vector3(-x, 0.0, -0.19), Vector3(x, 0.1, -0.16), _plain(METAL, 0.1, 0.1))
 
 
 func _stool(s: Sculptor) -> void:
@@ -787,6 +990,109 @@ func _stool(s: Sculptor) -> void:
 	for side: float in [-1.0, 1.0]:
 		_box(s, Vector3(-0.14, 0.24, side * 0.145 - 0.015), Vector3(0.14, 0.27, side * 0.145 + 0.015), _wood(0, 0.35))
 	s.loft([[Sculptor.octagon(0.63, 0.18, 0.18, 0.18), NONE], [Sculptor.octagon(0.67, 0.19, 0.19, 0.19), NONE], [Sculptor.octagon(0.7, 0.16, 0.16, 0.16), NONE]], _wood(0, 0.6))
+
+
+# --- Garages and storage ---
+
+const RACK_SHELVES := [0.12, 0.56, 1.0, 1.44, 1.86]
+const RACK_DEPTH := 0.45
+## The kinds of things in _rack_thing(), the common ones more often.
+const RACK_LUCK := [0, 0, 0, 1, 1, 2, 3, 4, 4, 5, 5, 6, 6]
+const CARTON := ["8a6238", "a0764a", "b48a5c", "c49c6e"]
+
+
+## An open rack of steel, pale enough to be tinted.
+func _rack(s: Sculptor, width: float) -> void:
+	var x := width / 2.0
+	var z := RACK_DEPTH / 2.0
+	# Posts have a row of holes to hang the shelves in.
+	var post := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		return Color(METAL[2]) if absf(n.y) < 0.5 and fposmod(p.y, 0.1) < 0.025 else _shade(STEEL, 0.5, noise, 0.15)
+	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		var at := Vector3(corner.x * (x - 0.02), 0, corner.y * (z - 0.02))
+		_box(s, at - Vector3(0.02, 0, 0.02), at + Vector3(0.02, 1.92, 0.02), post)
+	for y: float in RACK_SHELVES:
+		_box(s, Vector3(-x + 0.01, y - 0.045, -z + 0.01), Vector3(x - 0.01, y, z - 0.01), _plain(STEEL, 0.62, 0.15), Vector3.ZERO, true)
+	# A cross of flat bars keeps it from leaning.
+	for side: float in [-1.0, 1.0]:
+		_leg(s, Vector3(side * (x - 0.03), 0.2, z - 0.008), Vector3(-side * (x - 0.03), 1.8, z - 0.008), 0.02, _plain(STEEL, 0.4), 1.0)
+
+
+## What people keep in a garage, on a rack `width` wide.
+func _rack_things(s: Sculptor, width: float, seed_value: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var last := -1
+	for i in RACK_SHELVES.size():
+		var y: float = RACK_SHELVES[i]
+		var space: float = 0.38 if i < RACK_SHELVES.size() - 1 else 0.3
+		var x := -width / 2.0 + 0.07
+		while true:
+			var kind: int = RACK_LUCK[rng.randi_range(0, RACK_LUCK.size() - 1)]
+			if kind == last:
+				continue
+			var wide: float = [rng.randf_range(0.28, 0.4), 0.17, 0.42, 0.27, 0.3, 0.3, 0.12][kind]
+			if x + wide > width / 2.0 - 0.06:
+				break
+			last = kind
+			_rack_thing(s, kind, Vector3(x + wide / 2.0, y, rng.randf_range(-0.03, 0.03)), wide, space, rng)
+			x += wide + rng.randf_range(0.03, 0.1)
+
+
+func _rack_thing(s: Sculptor, kind: int, at: Vector3, wide: float, space: float, rng: RandomNumberGenerator) -> void:
+	var half := wide / 2.0
+	match kind:
+		0: # a carton with tape across its top
+			var high := space * rng.randf_range(0.55, 0.85)
+			var carton := func(p: Vector3, n: Vector3, noise: float) -> Color:
+				if (n.y > 0.8 or p.y > at.y + high - 0.06) and absf(p.x - at.x) < 0.026 and absf(n.x) < 0.5:
+					return _shade(["c9b48a", "d8c69e"], 0.5, noise)
+				return _shade(CARTON, 0.55 + n.y * 0.2, noise, 0.2)
+			_box(s, at + Vector3(-half, 0, -0.15), at + Vector3(half, high, 0.15), carton)
+		1: # a tin of paint, with a drip
+			var color := Color(BOOKS[rng.randi_range(0, 4)])
+			var tin := func(p: Vector3, n: Vector3, noise: float) -> Color:
+				if n.y > 0.8 or p.y > at.y + 0.16 or p.y < at.y + 0.025:
+					return _shade(STEEL, 0.6, noise, 0.2)
+				return color.darkened(noise * 0.15) if p.y < at.y + 0.13 or p.x > at.x + 0.03 else Color(SHEET[2])
+			s.loft([[_moved(Sculptor.octagon(0.0, half, half, half), at), NONE], [_moved(Sculptor.octagon(0.19, half, half, half), at), NONE]], tin, false)
+		2: # a toolbox
+			var red := func(p: Vector3, n: Vector3, noise: float) -> Color:
+				if absf(p.y - at.y - 0.13) < 0.013 and absf(n.y) < 0.5:
+					return Color(METAL[0])
+				if n.z < -0.6 and absf(absf(p.x - at.x) - 0.12) < 0.02 and absf(p.y - at.y - 0.125) < 0.035:
+					return Color(STEEL[3])
+				return _shade(["7c2420", "992f28", "b23c32"], 0.5 + n.y * 0.3, noise, 0.2)
+			_block(s, at + Vector3(-half, 0, -0.11), at + Vector3(half, 0.21, 0.11), 0.01, 0.045, red)
+			_box(s, at + Vector3(-0.1, 0.24, -0.015), at + Vector3(0.1, 0.265, 0.015), _plain(PLASTIC, 0.6), Vector3.ZERO, true)
+			for x: float in [-0.1, 0.075]:
+				_box(s, at + Vector3(x, 0.2, -0.015), at + Vector3(x + 0.025, 0.25, 0.015), _plain(PLASTIC, 0.6))
+		3: # a petrol can
+			var can := _plain(["8c2b22", "a8382b", "c14a39"], 0.5, 0.2)
+			_block(s, at + Vector3(-half, 0, -0.09), at + Vector3(half, 0.26, 0.09), 0.03, 0.05, can)
+			_leg(s, at + Vector3(0.07, 0.24, 0), at + Vector3(0.12, 0.33, 0), 0.05, _plain(["c9a02f", "e0b93f"], 0.5), 1.0)
+			_box(s, at + Vector3(-0.09, 0.28, -0.012), at + Vector3(0.05, 0.305, 0.012), can, Vector3.ZERO, true)
+			_box(s, at + Vector3(-0.09, 0.25, -0.012), at + Vector3(-0.065, 0.29, 0.012), can)
+		4: # a folded tarpaulin
+			var tarp := func(p: Vector3, n: Vector3, noise: float) -> Color:
+				if absf(n.y) < 0.5 and fposmod(p.y - at.y, 0.05) < 0.025:
+					return Color("22456b")
+				return _shade(["2c5683", "35669a", "4277ad"], 0.5, noise, 0.25)
+			_block(s, at + Vector3(-half, 0, -0.15), at + Vector3(half, 0.125, 0.15), 0.03, 0.015, tarp)
+		5: # jars of screws
+			for k in 3:
+				var foot := at + Vector3((k - 1) * 0.1, 0, [0.03, -0.05, 0.05][k])
+				var jar := func(p: Vector3, n: Vector3, noise: float) -> Color:
+					if p.y > at.y + 0.115:
+						return Color(BOOKS[k * 3 % 4])
+					return _shade(MIRROR, 0.8, noise, 0.2) if p.y > at.y + 0.075 else _shade(["6b5a3c", "8a7a58", "7b848a"], 0.5, noise, 0.9)
+				s.loft([[_moved(Sculptor.octagon(0.0, 0.042, 0.042, 0.042), foot), NONE], [_moved(Sculptor.octagon(0.145, 0.042, 0.042, 0.042), foot), NONE]], jar, false)
+		6: # a bottle of motor oil
+			var label := Color(BOOKS[[1, 3, 6][rng.randi_range(0, 2)]])
+			var bottle := func(p: Vector3, n: Vector3, noise: float) -> Color:
+				return label.darkened(noise * 0.15) if absf(n.z) > 0.6 and absf(p.y - at.y - 0.1) < 0.05 else _shade(PLASTIC, 0.8, noise)
+			_block(s, at + Vector3(-half, 0, -0.045), at + Vector3(half, 0.21, 0.045), 0.015, 0.04, bottle)
+			_box(s, at + Vector3(0.0, 0.21, -0.02), at + Vector3(0.04, 0.25, 0.02), _plain(["c9a02f", "e0b93f"], 0.5))
 
 
 # --- Tables, stools and the foyer ---

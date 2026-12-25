@@ -4,6 +4,23 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-25: Every building gets decorations, but not those set by hand
+
+Mark asked for two more blocks of Erwin, with models that can be reused, and for the rest of the map to use them. Until now a detail such as a steeple showed only where someone had picked it.
+
+- **`Decorations` picks for the others**, by the kind of building and its place, never by the run. The alternative, writing picks for every town into the backend, would be a lot to load and to keep up.
+- **A building in `buildings.json` gets only what is written there.** Otherwise a real shop without an awning could get one, and each entry would have to say "none" to everything. The backend adds the mark `by_hand` to each, so nobody can forget it.
+- **What Mark picks in the game changes only that detail.** The rest of the building's default look stays, so nothing else jumps when one thing is picked.
+- **Five kinds of furniture**, by how many rooms can use them: store shelves with goods, a sales counter, cardboard boxes, a filing cabinet and a potted plant. Goods on a shelf are a mesh of their own, so that a shelf can be empty.
+- **Shops have at most 64 shelves in their aisles**, and tins have six sides. A big shop came to about 85,000 triangles before that, as much as the whole street.
+- **Sidewalks downtown reach the shops.** The rule that sidewalks keep off buildings stays for houses. Real main streets are paved up to the wall, so a building with a shop front, awning or cornice paves the ground up to a street close by.
+
+## 2026-12-25: Drawers and doors are meshes of their own
+
+Mark wants looting next, and asked for furniture with drawers first. Drawers used to be painted on the front of a box, which looks flat in first person and can never open. Now each drawer and door is a mesh of its own over a hollow body, and `FurnitureRules.OPENS` says how it moves. The closed pieces still go into the one mesh of a floor, so they cost no draw calls. Whatever opens one later can leave that piece out of the mesh and draw it by itself.
+
+How looting works is not decided. It is Mark's to say.
+
 ## 2026-12-25: Far off, the map is drawn in plain cells and not built in chunks
 
 Mark asked for a long draw distance that a phone can still run. He suggested that past some range the map be "a lower detail interpretation of what it should look like", with detail filling in as the player comes near, and no zombies there. He also pointed at the sky as the place for forests, mountains and a skyline.

@@ -234,7 +234,7 @@ func _add_building(world: WorldMap, id: int) -> void:
 	# Big buildings take a while, so their walls are jobs of their own.
 	if world.porch_of(id):
 		_block_porch(world.porch_of(id))
-	for level in plan.levels.size() if plan else 0:
+	for level in plan.levels.size() if plan else int(world.furniture_of(id) != null):
 		_jobs.push_front(_add_furniture.bind(world, id, level))
 	for job in _wall_jobs(world, id):
 		_jobs.push_front(job)
@@ -891,6 +891,7 @@ func _bake_part(world: WorldMap, part: Vector2i) -> void:
 		if plan:
 			for flight in plan.stairs:
 				source.add_obstruction_outline(_stairs_obstacle(flight))
+		if world.furniture_of(id):
 			_block_furniture(source, world.furniture_of(id), 0)
 	for crate in world.crates_near(near):
 		source.add_obstruction_outline(WorldMap._rect_polygon(crate.rect))

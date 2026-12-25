@@ -13,6 +13,8 @@ const FRAME_OUT := 0.07
 const POST := 0.26
 const SIGN := Vector2(2.92, 3.62)
 const LEDGE := 0.1
+## How much what lies over something else sticks out past it.
+const LONGER := 0.01
 ## A sloping awning, from the wall down to its edge, with the strip hanging from that.
 const AWNING_TOP := 3.66
 const AWNING_EDGE := 2.95
@@ -57,8 +59,8 @@ static func draw(world: WorldMap, id: int, walls: MeshBuilder, roof: RoofMaker, 
 			_draw_cornice(_parts(walls, front, Vector2(world.floors_seen(id), id)), front, roof.walls_top(), cornice, finish)
 
 
-## The walls in front, as { "a", "b", "out", "length", "doors": [from, to] of each doorway,
-## measured from a }. `a` is on the left of someone who looks out.
+## The walls in front, as { "a", "b", "out", "length", "ends": how far what
+## is on them reaches, "doors": [from, to] of each doorway }, both measured from a. `a` is on the left of someone who looks out.
 static func fronts_of(world: WorldMap, id: int) -> Array[Dictionary]:
 	var walls := world.walls_of(id)
 	var found: Array[Dictionary] = []
@@ -77,7 +79,14 @@ static func fronts_of(world: WorldMap, id: int) -> Array[Dictionary]:
 			var at: float = (wall.door_at - a).dot(along)
 			var half: float = wall.get("door_width", WorldMap.DOOR_WIDTH) / 2.0
 			doors.append(Vector2(at - half, at + half))
-		found.append({ "a": a, "b": b, "out": out, "length": a.distance_to(b), "doors": doors })
+		var length := a.distance_to(b)
+		# Round the corner, but not over the front of a shop next door.
+		var ends := Vector2(0.0, length)
+		if world.building_at(a - along * 0.4 - out * 0.4) < 0:
+			ends.x -= FACE
+		if world.building_at(b + along * 0.4 - out * 0.4) < 0:
+			ends.y += FACE
+		found.append({ "a": a, "b": b, "out": out, "length": length, "ends": ends, "doors": doors })
 	return found
 
 
@@ -92,7 +101,7 @@ static func _draw_frame(parts: PartMaker, world: WorldMap, id: int, front: Dicti
 	var high: float = Windows.KINDS.display.top
 	var low: float = Windows.KINDS.display.bottom
 	var out := FACE + FRAME_OUT
-	var ends := Vector2(-FACE, front.length + FACE)
+	var ends: Vector2 = front.ends
 	# Everything with glass or a doorway in it, from left to right, as [from, to, is a door].
 	var open := []
 	for door: Vector2 in front.doors:
@@ -122,13 +131,15 @@ static func _draw_frame(parts: PartMaker, world: WorldMap, id: int, front: Dicti
 			from = open[i][1]
 	parts.box(ends, Vector2(FACE, out + 0.03), SIGN)
 	parts.use(WallFinishes.Kind.STUCCO, color.lightened(0.18))
+	# A little longer than the board, so no two faces lie in the same place.
+	ends += Vector2(-LONGER, LONGER)
 	parts.box(ends, Vector2(FACE, out + LEDGE), Vector2(SIGN.y, SIGN.y + 0.08))
-	parts.box(ends, Vector2(FACE, out + LEDGE * 0.6), Vector2(SIGN.x - 0.05, SIGN.x + 0.02))
+	parts.box(ends, Vector2(FACE + LONGER, out + LEDGE * 0.6), Vector2(SIGN.x - 0.05, SIGN.x + 0.02))
 
 
 ## Sheet metal that slopes down to the street, with ribs, and closed at both ends.
 static func _draw_awning(parts: PartMaker, front: Dictionary, color: Color) -> void:
-	var t := Vector2(-FACE, front.length + FACE)
+	var t: Vector2 = front.ends
 	var s := Vector2(FACE, FACE + AWNING_OUT)
 	var inside := parts.place((t.x + t.y) / 2.0, s.x + 0.3, AWNING_EDGE)
 	parts.use(WallFinishes.Kind.STUCCO, color)
@@ -150,7 +161,7 @@ static func _draw_awning(parts: PartMaker, front: Dictionary, color: Color) -> v
 
 ## A flat roof on rods that go up to the wall.
 static func _draw_canopy(parts: PartMaker, front: Dictionary, color: Color, walls_top: float) -> void:
-	var t := Vector2(-FACE, front.length + FACE)
+	var t: Vector2 = front.ends
 	parts.use(WallFinishes.Kind.STUCCO, color)
 	parts.box(t, Vector2(FACE, FACE + CANOPY_OUT), CANOPY)
 	parts.box(Vector2(t.x - 0.03, t.y + 0.03), Vector2(FACE, FACE + CANOPY_OUT + 0.04), Vector2(CANOPY.y - 0.04, CANOPY.y + 0.04))
@@ -169,7 +180,7 @@ static func _draw_canopy(parts: PartMaker, front: Dictionary, color: Color, wall
 ## A front wall that goes on above the roof, with a ledge on top of it, a band under that,
 ## and a row of small blocks between them.
 static func _draw_cornice(parts: PartMaker, front: Dictionary, walls_top: float, kind: String, finish: Dictionary) -> void:
-	var ends := Vector2(-FACE, front.length + FACE)
+	var ends: Vector2 = front.ends
 	var foot := walls_top + RoofMaker.PARAPET
 	var top := foot + RAISED
 	var stone := kind == "stone"
@@ -179,13 +190,14 @@ static func _draw_cornice(parts: PartMaker, front: Dictionary, walls_top: float,
 		parts.use(WallFinishes.Kind.STUCCO, STONE)
 	else:
 		parts.use(finish.kind, finish.color.darkened(0.12))
+	var over := ends + Vector2(-LONGER, LONGER)
 	var under := top - (0.34 if stone else 0.22)
-	parts.box(Vector2(ends.x, ends.y), Vector2(-FACE, FACE + (0.3 if stone else 0.16)), Vector2(under, top))
+	parts.box(over, Vector2(-FACE - LONGER, FACE + (0.3 if stone else 0.16)), Vector2(under, top))
 	if stone:
-		parts.box(Vector2(ends.x, ends.y), Vector2(FACE, FACE + 0.16), Vector2(under - 0.14, under))
-		parts.box(Vector2(ends.x, ends.y), Vector2(FACE, FACE + 0.05), Vector2(under - 0.7, under - 0.14))
+		parts.box(over, Vector2(FACE, FACE + 0.16), Vector2(under - 0.14, under))
+		parts.box(over, Vector2(FACE - LONGER, FACE + 0.05), Vector2(under - 0.7, under - 0.14))
 	else:
-		parts.box(Vector2(ends.x, ends.y), Vector2(FACE, FACE + 0.1), Vector2(under - 0.52, under - 0.4))
+		parts.box(over, Vector2(FACE, FACE + 0.1), Vector2(under - 0.52, under - 0.4))
 	var teeth := maxi(roundi((ends.y - ends.x) / TOOTH), 1)
 	var wide := TOOTH * (0.42 if stone else 0.5)
 	var hang := Vector2(under - 0.14 - 0.16, under - 0.14) if stone else Vector2(under - 0.24, under)

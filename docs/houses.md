@@ -64,7 +64,15 @@ They keep clear of corners, doorways and inner walls, and there is none where an
 
 Each has a look: bare glass, curtains, blinds, smashed or boarded up. All but the boarded ones are holes in the wall, on floors that have rooms.
 
-Shops, offices, schools and churches have none, unless plain windows or stained glass are picked for one in the admin menu. Stained glass goes in every room, in pointed windows, which are taller in a room with a high ceiling: one on each side of the front door, and a row along the other walls.
+Other buildings go by one look for the whole building (`windows`): plain, arched, stained glass or none, all alike whatever the room behind them, as on real ones. `window_sides` can leave them to the front alone. Offices, schools and churches have some by default, and so do the floors above shops (see "Decorations"). Stained glass goes in every room, in pointed windows, which are taller in a room with a high ceiling: one on each side of the front door, and a row along the other walls.
+
+A building with a shop front has big shop windows side by side along its front, on the ground floor.
+
+## Decorations
+
+[`frontage.gd`](../frontend/map/houses/frontage.gd) draws what makes a building look like one on a main street: a frame and sign board round the shop windows, an awning or a flat canopy, and a cornice of brick or stone. The front is every wall in line with the front door. The ground between such a building and a street close by is paved up to the kerb (`WalkwayMaker`).
+
+Each is a detail that can be picked for any building, like steeples and porches. Where nobody picked anything, [`decorations.gd`](../frontend/map/houses/decorations.gd) does, by the kind of building and its place: shop fronts for shops, windows and some steeples for churches, porches with columns for churches and public buildings, cornices for offices, schools and flats. How common each is stands at the top of that file. Buildings in `backend/buildings.json` get only what is written there. `WorldMap.look_of()` gives the result.
 
 ## Walls and floors
 
@@ -84,21 +92,29 @@ Rooms not named here stay empty for now.
 
 - **Living room:** a TV stand against a wall and a couch facing it, against the wall across or out in the room when that is too far. Couches have two to four seats, in three styles and many colours. Some turn a corner or have an armchair beside them.
 - **Dining room:** a table in the middle for as many people as fit, with chairs around it.
-- **Bedroom:** a double bed in the middle of a wall with nightstands, or a single bed in the corner of a small room.
+- **Bedroom:** a double bed in the middle of a wall with nightstands of two drawers, or a single bed in the corner of a small room.
 - **Bathroom:** a toilet, a sink with a mirror (on a cabinet, or on a foot where space is tight), and in full ones a shower in a corner. Each has room to stand in front of it.
 
-- **Office:** a desk with a computer and an office chair, against a wall or looking out into the room, and usually bookshelves. Shops, offices and schools get the same, with more desks in big rooms.
-- **Kitchen:** a row of counters with a fridge, a stove and a sink, along one wall, round a corner or on two walls. Bigger kitchens get more counters, and most of those with room get an island with stools or a small table.
+- **Office:** a desk of three drawers with a computer and an office chair, against a wall or looking out into the room, and usually bookshelves. Shops, offices and schools get the same, with more desks in big rooms.
+- **Kitchen:** a row of counters with a fridge, a stove and a sink, along one wall, round a corner or on two walls. The parts of a row (`COUNTERS`) are all as high and as deep as each other, so any may stand beside any. Counters have three drawers, or a drawer over two doors, with cabinets on the wall above them, also across the corner. Nothing hangs in front of a window. Where there is room, a dishwasher goes beside the sink and a tall pantry cupboard at the end, past the fridge. Bigger kitchens get more counters, and most of those with room get an island with stools or a small table. An island is made of the same counters.
+- **Garage, storage, stock room and some laundries:** metal racks with cartons, paint, tools and the like. A garage that stands apart has no plan, so `HousePlan.open_room()` makes one of a single room for its furniture. Racks keep clear of the cars and never cut off more of the floor than those already do.
+- **Shop:** a sales counter with a register near the front door, rows of store shelves back to back with aisles to walk through, and more shelves and boxes along the walls. `AISLE_RACKS` keeps the biggest shops from having too many for a phone.
+- **Stock room, storage:** store shelves with goods and stacks of cardboard boxes. Boxes also turn up in garages, closets, laundries and offices.
+- **Classroom, meeting room:** a desk, bookshelves and a filing cabinet, or a big table with chairs.
 - **Church:** a wooden cross on the wall across from the front door, the pastor's stand before it, and rows of pews facing both, with an aisle down the middle and at the sides. The cross and the stand move along the wall when a doorway is in the middle. If the front door is on a side that leaves room for only a few rows, the pews may face another way. Rows are further apart than in a real church, so that people and zombies can walk between them. Some churches have cushions on the pews, and there are hymn books in the racks behind them.
 - **Foyer:** a sitting bench and a rack of shoes, in the biggest size that leaves the doors and stairs free. A few have doors on every side and room for only one of them, or none.
 - **Round tables:** some dining rooms and most small kitchen tables, with chairs or stools around them.
 - **Coffee tables** stand in front of most couches.
 - **Lamps:** a floor lamp in many living rooms, bedrooms and offices, and a small table with a lamp, at the end of the couch if there is room. They give no light.
+- **Filing cabinets** in offices, classrooms and storage rooms, in five colors of metal like the store shelves (`METALS`).
+- **Potted plants** in offices, meeting rooms, shops, churches, foyers, sun rooms and living rooms.
 - **Vases** in eight colors, on the floor in most kinds of room, some with dry branches. Half of the dining tables have a small one with flowers.
 - **Light switches:** a tiny flat picture on the wall beside a doorway, in nearly every room of every building except closets. Of a room's doorways, it takes one on a wall the camera sees if it can, and the way in rather than the door to a closet or bathroom. They do nothing.
 - **Paintings:** a lake, flowers and a ship, flat pictures without a model. They only hang on walls that face the camera, which looks north, because the others are never seen. They keep off doorways and tall furniture, and rather take inner walls. They are in the same picture file as the rugs, so they cost no extra draw call.
 - **Extras:** padded or wooden stools in most kinds of room, bookshelves in offices, bedrooms and living and family rooms, an armchair in some of these, and sometimes a desk in a bedroom.
 - **Rugs:** three flat pictures, Persian, braided and round, or striped. They lie in most bedrooms and living and family rooms, in front of the couch, across the foot of a double bed or beside a single one. Nothing has to make way for them, and people walk over them.
+
+**What opens.** Every drawer and door of the kitchen, bathroom cabinets, nightstands and desks is a piece of its own, made closed, over a hollow inside with shelves. `OPENS` in `furniture_rules.gd` says how each one moves, and `opened()` where it is then. Nothing in the game opens them yet: they are there for looting. The Models tab of the admin site shows them open. The things on a rack are a piece of their own too, so that it can be shown empty.
 
 All furniture is drawn 21% bigger than it was modelled, which is 10% twice. `SIZE` in `furniture.gd` changes all of it at once.
 

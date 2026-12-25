@@ -32,7 +32,7 @@ const ITEMS := {
 	"store shelf": { "place": "wall", "rooms": { "stock": [0.95, 6, 9.0], "shop": [0.9, 6, 22.0], "classroom": [0.3, 1] },
 			"tall": true, "kinds": [{ "size": Vector2(1.2, 0.42), "pieces": [["StoreShelf", "metal"], ["GoodsA", ""]] }, { "size": Vector2(1.2, 0.42), "pieces": [["StoreShelf", "metal"], ["GoodsB", ""]] },
 					{ "size": Vector2(1.2, 0.42), "pieces": [["StoreShelf", "metal"], ["GoodsC", ""]] }] },
-	"boxes": { "place": "wall", "corner": true, "rooms": { "stock": [0.9, 5, 14.0], "storage": [0.8, 3, 9.0], "shop": [0.5, 2, 60.0], "office": [0.2, 1], "closet": [0.3, 1], "laundry": [0.25, 1] },
+	"boxes": { "place": "wall", "corner": true, "rooms": { "garage": [0.6, 2, 18.0], "stock": [0.9, 5, 14.0], "storage": [0.8, 3, 9.0], "shop": [0.5, 2, 60.0], "office": [0.2, 1], "closet": [0.3, 1], "laundry": [0.25, 1] },
 			"kinds": [{ "size": Vector2(0.92, 0.48), "pieces": [["BoxesBig", ""]] }, { "size": Vector2(0.6, 0.48), "pieces": [["BoxesSmall", ""]] }] },
 	"meeting table": { "place": "table", "rooms": { "meeting": [1.0, 1] } },
 	"pews": { "place": "pews", "rooms": { "assembly": [1.0, 1] } },
@@ -49,9 +49,9 @@ const ITEMS := {
 	"toilet": { "place": "wall", "rooms": { "half_bath": [1.0, 1], "bath": [1.0, 1], "ensuite": [1.0, 1] },
 			"kinds": [{ "size": Vector2(0.62, 0.74), "pieces": [["Toilet", ""]] }] },
 	"bathroom sink": { "place": "wall", "biggest": true, "rooms": { "bath": [1.0, 1], "ensuite": [1.0, 1] },
-			"kinds": [{ "size": Vector2(0.94, 0.52), "pieces": [["SinkCabinet", ""]] }, { "size": Vector2(0.62, 0.46), "pieces": [["SinkPedestal", ""]] }] },
+			"kinds": [{ "size": Vector2(0.94, 0.52), "pieces": [["SinkCabinet", ""], ["SinkDoorLeft", ""], ["SinkDoorRight", ""]] }, { "size": Vector2(0.62, 0.46), "pieces": [["SinkPedestal", ""]] }] },
 	"half bath sink": { "place": "wall", "rooms": { "half_bath": [1.0, 1] },
-			"kinds": [{ "size": Vector2(0.94, 0.52), "pieces": [["SinkCabinet", ""]] }, { "size": Vector2(0.62, 0.46), "pieces": [["SinkPedestal", ""]] }] },
+			"kinds": [{ "size": Vector2(0.94, 0.52), "pieces": [["SinkCabinet", ""], ["SinkDoorLeft", ""], ["SinkDoorRight", ""]] }, { "size": Vector2(0.62, 0.46), "pieces": [["SinkPedestal", ""]] }] },
 	"kitchen island": { "place": "island", "rooms": { "kitchen": [0.8, 1] } },
 	"kitchen table": { "place": "table", "rooms": { "kitchen": [0.6, 1] } },
 	"coffee table": { "place": "coffee_table", "rooms": { "living": [0.8, 1], "family": [0.7, 1] } },
@@ -73,6 +73,11 @@ const ITEMS := {
 			"main_bedroom": [0.2, 1], "sunroom": [0.9, 3, 7.0], "shop": [0.4, 1], "classroom": [0.5, 1], "assembly": [0.7, 2, 60.0] },
 			"kinds": [{ "size": Vector2(0.5, 0.5), "pieces": [["PlantPot", "vase"], ["PlantLeaves", ""]] }] },
 	"armchair": { "place": "armchair", "rooms": { "office": [0.35, 1], "living": [0.3, 1], "family": [0.3, 1], "main_bedroom": [0.35, 1] } },
+	"metal rack": { "place": "wall", "tall": true,
+			"rooms": { "garage": [0.95, 3, 14.0], "storage": [0.8, 2, 9.0], "stock": [0.8, 4, 16.0], "laundry": [0.4, 1] }, "kinds": [
+			{ "size": Vector2(1.34, 0.47), "pieces": [["RackLong", ""], ["RackThingsA", ""]] },
+			{ "size": Vector2(1.34, 0.47), "pieces": [["RackLong", ""], ["RackThingsB", ""]] },
+			{ "size": Vector2(0.89, 0.47), "pieces": [["RackShort", ""], ["RackThingsShort", ""]] }] },
 	# Flat, so they take no room and always go in last.
 	"painting": { "place": "painting", "flat": true, "rooms": { "living": [0.85, 2, 30.0], "family": [0.7, 2, 30.0], "dining": [0.75, 1], "main_bedroom": [0.6, 1],
 			"bedroom": [0.45, 1], "office": [0.6, 1], "foyer": [0.6, 1] } },
@@ -101,13 +106,13 @@ const PAINTINGS := { "lake": Rect2(0, 270, 56, 42), "flowers": Rect2(58, 270, 34
 ## How high the middle of a painting hangs, and the furniture that reaches so high
 ## that none may hang behind it.
 const PAINTING_HEIGHT := 1.72
-const TALL := ["Bookshelf", "BookshelfLow", "StoreShelf", "FilingCabinet", "PlantLeaves", "TvBig", "TvSmall", "Nightstand", "Computer", "FloorLamp", "TableLamp", "VaseBranches"]
+const TALL := ["Bookshelf", "BookshelfLow", "StoreShelf", "FilingCabinet", "PlantLeaves", "TvBig", "TvSmall", "Nightstand", "Computer", "FloorLamp", "TableLamp", "VaseBranches", "RackLong", "RackShort"]
 ## A light switch, in the same picture, and how high it is.
 const SWITCH := Rect2(100, 96, 6, 8)
 const SWITCH_HEIGHT := 1.15
 ## Rooms without one, and what else would hide one.
 const NO_SWITCH := ["stairs", "closet"]
-const HIDES_SWITCH := ["Fridge", "Shower", "WallCabinet", "Hood", "Microwave", "BedDouble"]
+const HIDES_SWITCH := ["Fridge", "Shower", "WallCabinet", "Hood", "Microwave", "BedDouble", "Pantry", "WallCabinetCorner"]
 
 ## [piece, length, width, chairs on each long side, chairs at the ends]
 const TABLES := [["Table8", 3.0, 1.2, 3, 1], ["Table6", 2.2, 1.1, 2, 1], ["Table4", 1.5, 1.0, 1, 1], ["Table4", 1.5, 1.0, 1, 0], ["Table4", 1.5, 1.0, 0, 1]]
@@ -133,19 +138,54 @@ const PEW_CUSHIONS := 0.6
 const PEW_BOOKS := 0.6
 ## [length, stools]
 const ISLANDS := [[2.1, 3], [1.4, 2]]
-## Each part of a row of kitchen counters: how wide it is, and its pieces.
+## The drawers and doors of each thing that opens, as their pieces stand in the same spot.
+const THREE_DRAWERS := [["CounterDrawer1", "cabinet"], ["CounterDrawer2", "cabinet"], ["CounterDrawer3", "cabinet"]]
+const COUNTER_DOORS := [["CounterDoorLeft", "cabinet"], ["CounterDoorRight", "cabinet"]]
+const WALL_CABINET := [["WallCabinet", "cabinet"], ["WallDoorLeft", "cabinet"], ["WallDoorRight", "cabinet"]]
+const NIGHTSTAND_DRAWERS := ["NightstandDrawer1", "NightstandDrawer2"]
+const DESK_DRAWERS := ["DeskDrawer1", "DeskDrawer2", "DeskDrawer3"]
+## Each part of a row of kitchen counters: how wide it is, and its pieces. All are as high
+## and as deep as each other, so that any may stand beside any.
 const COUNTERS := {
-	"fridge": [0.84, [["Fridge", ""]]],
-	"sink": [0.7, [["CounterDoors", "cabinet"], ["WorktopSink", "worktop"], ["KitchenTap", ""]]],
-	"stove": [0.7, [["Stove", ""], ["Hood", ""]]],
-	"counter": [0.7, [["CounterDrawers", "cabinet"], ["Worktop", "worktop"]]],
-	"cupboard": [0.7, [["CounterDoors", "cabinet"], ["Worktop", "worktop"], ["WallCabinet", "cabinet"]]],
-	"microwave": [0.7, [["CounterDoors", "cabinet"], ["Worktop", "worktop"], ["Microwave", ""]]],
-	"corner": [0.66, [["CounterCorner", "cabinet"], ["WorktopCorner", "worktop"]]],
+	"fridge": [0.84, [["Fridge", ""], ["FridgeDoor", ""], ["FreezerDoor", ""]]],
+	"sink": [0.7, [["CounterSink", "cabinet"], ["WorktopSink", "worktop"], ["KitchenTap", ""]] + COUNTER_DOORS],
+	"stove": [0.7, [["Stove", ""], ["OvenDoor", ""], ["StoveDrawer", ""], ["Hood", ""]]],
+	"dishwasher": [0.7, [["Dishwasher", ""], ["DishwasherDoor", ""], ["Worktop", "worktop"]] + WALL_CABINET],
+	"drawers": [0.7, [["CounterCase", "cabinet"], ["Worktop", "worktop"]] + THREE_DRAWERS + WALL_CABINET],
+	"cupboard": [0.7, [["CounterCase", "cabinet"], ["Worktop", "worktop"], ["CounterDrawer3", "cabinet"]] + COUNTER_DOORS + WALL_CABINET],
+	"microwave": [0.7, [["CounterCase", "cabinet"], ["Worktop", "worktop"], ["CounterDrawer3", "cabinet"], ["Microwave", ""]] + COUNTER_DOORS],
+	"pantry": [0.7, [["Pantry", "cabinet"], ["PantryDoorLeft", "cabinet"], ["PantryDoorRight", "cabinet"], ["PantryTopLeft", "cabinet"], ["PantryTopRight", "cabinet"]]],
+	"corner": [0.66, [["CounterCorner", "cabinet"], ["WorktopCorner", "worktop"], ["WallCabinetCorner", "cabinet"], ["WallCornerDoor", "cabinet"]]],
 }
+## What stands under the top of an island, from one end to the other.
+const UNDER_ISLAND := { "drawers": THREE_DRAWERS, "cupboard": [["CounterDrawer3", "cabinet"], ["CounterDoorLeft", "cabinet"], ["CounterDoorRight", "cabinet"]] }
+## How many kitchens have a dishwasher, and a pantry cupboard, when there is room.
+const DISHWASHER := 0.95
+const PANTRY := 0.5
 const COUNTER_DEPTH := 0.66
 ## What hangs on the wall over the counters, and is left out at a window.
-const HANGING := ["WallCabinet", "Hood"]
+const HANGING := ["WallCabinet", "WallDoorLeft", "WallDoorRight", "WallCabinetCorner", "WallCornerDoor", "Hood"]
+## The parts of a row that reach up to the wall cabinets, and would hide a window.
+const TALL_PARTS := ["fridge", "pantry"]
+
+## How each drawer and door opens, in the models' own units. They are made closed, as pieces
+## of their own, so that whatever is searched can be shown open: opened() gives the way
+## there. Nothing in the game opens them yet.
+##   "slide": how far it comes out. "swing": round an upright hinge at (x, z), and how far.
+##   "drop": round a level hinge at (y, z) below it, and how far.
+const OPENS := {
+	"CounterDrawer1": ["slide", 0.42], "CounterDrawer2": ["slide", 0.42], "CounterDrawer3": ["slide", 0.42],
+	"CounterDoorLeft": ["swing", Vector2(-0.335, -0.29), 100.0], "CounterDoorRight": ["swing", Vector2(0.335, -0.29), -100.0],
+	"WallDoorLeft": ["swing", Vector2(-0.34, 0.04), 100.0], "WallDoorRight": ["swing", Vector2(0.34, 0.04), -100.0],
+	"WallCornerDoor": ["swing", Vector2(0.03, -0.33), -85.0],
+	"PantryDoorLeft": ["swing", Vector2(-0.335, -0.29), 100.0], "PantryDoorRight": ["swing", Vector2(0.335, -0.29), -100.0],
+	"PantryTopLeft": ["swing", Vector2(-0.335, -0.29), 100.0], "PantryTopRight": ["swing", Vector2(0.335, -0.29), -100.0],
+	"SinkDoorLeft": ["swing", Vector2(-0.415, -0.21), 100.0], "SinkDoorRight": ["swing", Vector2(0.415, -0.21), -100.0],
+	"FridgeDoor": ["swing", Vector2(0.405, -0.335), -100.0], "FreezerDoor": ["swing", Vector2(0.405, -0.335), -100.0],
+	"OvenDoor": ["drop", Vector2(0.23, -0.29), 85.0], "DishwasherDoor": ["drop", Vector2(0.12, -0.28), 85.0], "StoveDrawer": ["slide", 0.4],
+	"NightstandDrawer1": ["slide", 0.28], "NightstandDrawer2": ["slide", 0.28],
+	"DeskDrawer1": ["slide", 0.4], "DeskDrawer2": ["slide", 0.4], "DeskDrawer3": ["slide", 0.4],
+}
 
 
 ## The furniture a kind of room may have, as [name, chance, most, area], in order.
@@ -156,6 +196,17 @@ static func items_for(room_type: String) -> Array:
 		if not rule.is_empty():
 			found.append([item, rule[0], rule[1], rule[2] if rule.size() > 2 else 0.0])
 	return found
+
+
+## Where a drawer or door is when it is this far open, from 0 to 1, beside where it is made.
+static func opened(piece: String, amount := 1.0) -> Transform3D:
+	var way: Array = OPENS[piece]
+	if way[0] == "slide":
+		return Transform3D(Basis.IDENTITY, Vector3(0, 0, -way[1] * amount))
+	var swings: bool = way[0] == "swing"
+	var hinge := Vector3(way[1].x, 0, way[1].y) if swings else Vector3(0, way[1].x, way[1].y)
+	var turn := Basis(Vector3.UP if swings else Vector3.LEFT, deg_to_rad(way[2] * amount))
+	return Transform3D(turn, hinge - turn * hinge)
 
 
 ## True when this kind of room gets any furniture.

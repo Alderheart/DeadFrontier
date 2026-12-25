@@ -24,9 +24,9 @@ func _run() -> void:
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_reload", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
-			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_far_view", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_fence_shapes", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_church_parts", "test_building_page",
+			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_far_view", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_fence_shapes", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_shop_fronts", "test_decorations", "test_church_parts", "test_building_page",
 			"test_full_map", "test_full_map_far_away", "test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
-			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_church_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs", "test_power_lines"]:
+			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_storage_furniture", "test_church_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs", "test_power_lines"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -833,7 +833,7 @@ func test_real_map() -> void:
 			rng.seed = attempt
 			var rect := world.bounds[building]
 			var point := Vector2(rng.randf_range(rect.position.x, rect.end.x), rng.randf_range(rect.position.y, rect.end.y))
-			if Geometry2D.is_point_in_polygon(point, world.buildings[building]) and not town.near_wall(building, point, 0.7):
+			if Geometry2D.is_point_in_polygon(point, world.buildings[building]) and not town.near_wall(building, point, 0.7) and not (world.furniture_of(building) and world.furniture_of(building).blocks(point, 0, 0.5)):
 				inside = Vector3(point.x, 0, point.y)
 				break
 		if inside == Vector3.INF or not reachable(town, game.player.global_position, inside, 1.0):
@@ -2238,7 +2238,7 @@ func test_porches() -> void:
 	check(not world._room_for_tree(Vector2(12, 22), 0.2), "nothing grows on it")
 	var windows := world.windows_on(0, 0)
 	check(windows.size() >= 6 and windows.all(func(window: Dictionary) -> bool: return window.kind == "pointed"), "every window has stained glass (%d)" % windows.size())
-	check(make.call(Vector2(24, 20), { "type": "church" }).windows_on(0, 0).is_empty(), "without it a church has none")
+	check(make.call(Vector2(24, 20), { "type": "church", "by_hand": true }).windows_on(0, 0).is_empty(), "without it a church set by hand has none")
 	check(not make.call(Vector2(24, 20), { "type": "shop", "windows": "plain" }).windows_on(0, 0).is_empty(), "a shop can have plain ones")
 	check(make.call(Vector2(24, 20), { "type": "house", "windows": "none" }).windows_on(0, 0).is_empty(), "and a house none")
 	var high: float = BuildingDetails.CEILINGS.high.height
@@ -2274,6 +2274,73 @@ func test_porches() -> void:
 				if walls.vertices.size() == steps or highest < roof.walls_top() + 8.0 or highest > 40.0 or walls.vertices.size() > 12000:
 					odd.append([type, size, columns, highest, walls.vertices.size()])
 	check(odd.is_empty(), "all of it fits every type and size (%s)" % [odd.slice(0, 4)])
+
+
+func test_shop_fronts() -> void:
+	print("Any building can look like one on a main street")
+	# Its front, 24 wide, is 6 away from the middle of a street that is 10 wide.
+	var make := func(picked: Dictionary) -> WorldMap:
+		var world := WorldMap.new(40.7945, -80.1365)
+		world._add_building(WorldMap._rect_polygon(Rect2(0, 0, 24, 20)))
+		world._file_details({ "buildings": [picked.merged({ "c": world.place_of(0), "door": world._lon_lat_of(Vector2(12, 20)) })] }, world._chunk_shapes)
+		world.fixed = true
+		return world
+	var world: WorldMap = make.call({ "type": "shop", "floors": "two", "shopfront": "black", "awning": "blue", "cornice": "stone", "windows": "arched", "window_sides": "front" })
+	var low := world.windows_on(0, 0)
+	check(low.size() >= 4 and low.all(func(window: Dictionary) -> bool: return window.kind.begins_with("display") and window.out.y > 0.99), "shop windows fill the front, and nothing the other walls (%d)" % low.size())
+	var high := world.windows_on(0, 1)
+	check(high.size() >= 4 and high.all(func(window: Dictionary) -> bool: return window.kind == "arched" and window.out.y > 0.99), "above them are arched ones (%d)" % high.size())
+	var odd := []
+	for type: String in ["shop", "offices", "church", "house"]:
+		for shopfront: String in BuildingDetails.SHOPFRONTS:
+			for awning: String in BuildingDetails.AWNINGS:
+				for cornice: String in BuildingDetails.CORNICES:
+					var other: WorldMap = make.call({ "type": type, "shopfront": shopfront, "awning": awning, "cornice": cornice, "by_hand": true })
+					var walls := MeshBuilder.new()
+					Frontage.draw(other, 0, walls, RoofMaker.new(other, 0), WallFinishes.outside_of(other, 0))
+					var nothing := shopfront == "none" and awning == "none" and (cornice == "none" or RoofMaker.is_pitched(other, 0))
+					if nothing != walls.vertices.is_empty() or walls.vertices.size() > 12000 or Array(walls.vertices).any(func(at: Vector3) -> bool: return not at.is_finite() or at.y < 0.0 or at.z > 22.5):
+						odd.append([type, shopfront, awning, cornice, walls.vertices.size()])
+	check(odd.is_empty(), "every shop front, awning and cornice fits (%s)" % [odd.slice(0, 4)])
+
+	var street := PackedVector2Array([Vector2(-60, 29), Vector2(80, 29)])
+	var streets: Array[Dictionary] = [{ "points": street, "bounds": WorldMap._bounds_of(street).grow(10.0), "half": 5.0, "level": "" }]
+	var spots: Array[Vector2] = [Vector2(12, 10)]
+	var none: Array[PackedVector2Array] = []
+	var maker := WalkwayMaker.new()
+	await maker.make(world, spots, streets, none)
+	check(maker.pavements.size() == 1 and maker.pavements[0].pieces[0].bounds.position.y < 20.05 and absf(maker.pavements[0].pieces[0].bounds.end.y - 24.0 - WalkwayMaker.UNDER_ROAD) < 0.05, "the ground is paved from its front to just under the street")
+	maker = WalkwayMaker.new()
+	await maker.make(make.call({ "type": "house", "by_hand": true }), spots, streets, none)
+	check(maker.pavements.is_empty(), "but not before a house")
+
+
+func test_decorations() -> void:
+	print("Buildings nobody set by hand get decorations that suit them")
+	var world := await fixture_world()
+	var again := await fixture_world()
+	again.begin_run(5)
+	var seen := {}
+	var same := true
+	for id in world.buildings.size():
+		var look := world.look_of(id)
+		same = same and look == again.look_of(id)
+		for field: String in look:
+			check(BuildingDetails.FIELDS.has(field), "%s can be picked" % field) if not BuildingDetails.FIELDS.has(field) else null
+			if not look[field] is String or look[field] != "none":
+				seen.get_or_add(world.kind_of(id), {})[field] = seen.get(world.kind_of(id), {}).get(field, 0) + 1
+	check(same, "they are the same in every run")
+	check(seen.get("shop", {}).get("shopfront", 0) > 3 and seen.shop.get("awning", 0) > 0 and seen.shop.get("cornice", 0) > 0, "shops have shop fronts, awnings and cornices (%s)" % [seen.get("shop")])
+	check(not seen.has("house"), "houses have none (%s)" % [seen.get("house")])
+	var shop := range(world.buildings.size()).filter(func(id: int) -> bool: return world.kind_of(id) == "shop" and world.look_of(id).get("shopfront", "none") != "none")[0] as int
+	var picked := WorldMap.new(world.lat, world.lon)
+	picked._add_building(world.buildings[shop])
+	picked._file_details({ "buildings": [{ "c": picked.place_of(0), "type": "shop", "by_hand": true }] }, picked._chunk_shapes)
+	check(picked.look_of(0).get("shopfront", "none") == "none", "one set by hand only has what was picked")
+	picked = WorldMap.new(world.lat, world.lon)
+	picked._add_building(world.buildings[shop])
+	picked._file_details({ "buildings": [{ "c": picked.place_of(0), "type": "church" }] }, picked._chunk_shapes)
+	check(picked.look_of(0).get("windows", "none") != "none" and not picked.windows_on(0, 0).is_empty(), "churches have windows")
 
 
 func test_church_parts() -> void:
@@ -3161,8 +3228,8 @@ func test_furniture() -> void:
 					return not piece.lintel and [back - side, back + side].all(func(end: Vector2) -> bool: return Geometry2D.get_closest_point_to_segment(end, piece.a, piece.b).distance_to(end) < 0.02)))
 				badly_hung += int(not hangs or out.y < 0.49)
 			for room: Dictionary in plan.levels[level].rooms:
-				if not FurnitureRules.furnishes(room.type):
-					continue
+				if not FurnitureRules.furnishes(room.type) or room.type in ["garage", "storage", "stock", "laundry", "closet", "sunroom"]:
+					continue # those have nothing that must be there
 				wanted[room.type] = wanted.get(room.type, 0) + 1
 				var inside: Array = furniture.levels[level].pieces.filter(func(p: Dictionary) -> bool: return room.parts.any(func(part: PackedVector2Array) -> bool: return Geometry2D.is_point_in_polygon(p.at, part)))
 				var kinds := inside.map(func(p: Dictionary) -> String: return p.kind)
@@ -3175,9 +3242,12 @@ func test_furniture() -> void:
 					"half_bath", "bath", "ensuite": whole = all.contains("Toilet") and all.contains("Sink") and all.contains("Shower") == (room.type != "half_bath")
 					"office": whole = all.contains("Desk") and all.contains("Computer") and all.contains("OfficeChair")
 					"kitchen": whole = all.contains("Fridge") and all.contains("Stove") and all.contains("WorktopSink")
+					"shop": whole = all.contains("SalesCounter") and all.contains("StoreShelf")
+					"classroom": whole = all.contains("Desk")
+					"meeting": whole = all.contains("Table") and all.contains("Chair")
 					"assembly": whole = all.contains("PewSeat") and all.contains("Lectern")
 					"foyer": whole = all.contains("Bench") or all.contains("ShoeRack") # the doors may leave no room for both
-				for kind in ["Bookshelf", "Island", "Bench", "ShoeRack", "CoffeeTable", "TableRound", "Stool", "FloorLamp", "LampTable", "VaseFloor", "VaseTable"]:
+				for kind in ["Bookshelf", "Island", "Bench", "ShoeRack", "CoffeeTable", "TableRound", "Stool", "FloorLamp", "LampTable", "VaseFloor", "VaseTable", "Dishwasher", "Pantry", "CounterDrawer1", "WallCabinetCorner"]:
 					if all.contains(kind):
 						extras[kind + " in " + room.type] = extras.get(kind + " in " + room.type, 0) + 1
 				furnished[room.type] = furnished.get(room.type, 0) + int(whole)
@@ -3190,6 +3260,9 @@ func test_furniture() -> void:
 	check(in_doorways == 0, "and of doorways (%d in one)" % in_doorways)
 	check(["Bookshelf in office", "Bookshelf in bedroom", "Bookshelf in living", "Island in kitchen"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "bookshelves and islands turn up where they may (%s)" % extras)
 	check(["Bench in foyer", "ShoeRack in foyer", "CoffeeTable in living", "TableRound in dining", "Stool in bedroom", "FloorLamp in living", "LampTable in living", "VaseFloor in living", "VaseTable in dining"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "so do benches, shoe racks, coffee tables, round tables, stools, lamps and vases")
+	print("     of %d kitchens, %d have a dishwasher, %d a pantry cupboard, %d drawers and %d a corner cabinet" % [wanted.kitchen, extras.get("Dishwasher in kitchen", 0), extras.get("Pantry in kitchen", 0),
+			extras.get("CounterDrawer1 in kitchen", 0), extras.get("WallCabinetCorner in kitchen", 0)])
+	check(extras.get("Dishwasher in kitchen", 0) > wanted.kitchen * 0.2 and extras.get("Pantry in kitchen", 0) > wanted.kitchen * 0.05 and extras.get("CounterDrawer1 in kitchen", 0) > wanted.kitchen * 0.5, "and dishwashers, pantries and drawers in kitchens")
 	# Few kitchens are wide enough for one. The rest get a square table.
 	check(extras.get("TableRound in kitchen", 0) > 0, "a round table fits in some kitchens")
 	check(vases.size() == FurnitureRules.VASES.size(), "vases come in every color (%d)" % vases.size())
@@ -3212,6 +3285,50 @@ func test_furniture() -> void:
 			moved += int(str(world.furniture_of(id).levels) != str(again.furniture_of(id).levels))
 			same = same and str(world.plan_of(id).levels) == str(again.plan_of(id).levels)
 	check(moved > houses * 0.9 and same, "and other furniture in the same rooms with another (%d of %d)" % [moved, houses])
+
+
+## Garages, in houses and apart, and other rooms to keep things in.
+func test_storage_furniture() -> void:
+	var world := await fixture_world()
+	var garages := { true: 0, false: 0 }
+	var racks := { true: 0, false: 0 }
+	var in_cars := 0
+	var in_doorways := 0
+	var outside := 0
+	for id: int in world.garages:
+		var garage: Dictionary = world.garages[id]
+		if garages[garage.attached] >= 80:
+			continue
+		var furniture := world.furniture_of(id)
+		if furniture == null:
+			continue
+		garages[garage.attached] += 1
+		var here: Array = furniture.levels[0].pieces.filter(func(piece: Dictionary) -> bool: return piece.kind.begins_with("Rack") and Geometry2D.is_point_in_polygon(piece.at, garage.shape))
+		racks[garage.attached] += int(not here.is_empty())
+		for solid: Dictionary in furniture.levels[0].solids:
+			var outline := Furniture.outline(solid)
+			if not Geometry2D.is_point_in_polygon(solid.at, garage.shape):
+				continue
+			outside += int(not Geometry2D.clip_polygons(outline, garage.shape).is_empty())
+			in_cars += int(garage.cars.any(func(car: Dictionary) -> bool: return not Geometry2D.intersect_polygons(car.outline, outline).is_empty()))
+			in_doorways += int(furniture.blocks(garage.door_at, 0, garage.door_width / 2.0) and _solid_near(solid, garage.door_at))
+	print("     racks in %d of %d garages in houses and %d of %d apart" % [racks[true], garages[true], racks[false], garages[false]])
+	check(garages.values().min() > 50 and racks[true] > garages[true] * 0.4 and racks[false] > garages[false] * 0.4, "garages have metal racks, in houses and apart")
+	check(in_cars == 0 and in_doorways == 0 and outside == 0, "clear of the cars, the door and the walls (%d, %d, %d)" % [in_cars, in_doorways, outside])
+
+	# Whatever opens is a mesh of its own, and stands where the thing it belongs to does.
+	var lone := []
+	for piece: String in FurnitureRules.OPENS:
+		Furniture.load_parts()
+		if not Furniture._parts.has(piece):
+			lone.append(piece)
+			continue
+		var closed: PackedVector3Array = Furniture._parts[piece][0]
+		var open: PackedVector3Array = FurnitureRules.opened(piece) * closed
+		var reach := func(points: PackedVector3Array) -> float: return Array(points).map(func(p: Vector3) -> float: return -p.z).max()
+		if reach.call(open) < reach.call(closed) + 0.15:
+			lone.append(piece)
+	check(lone.is_empty(), "drawers and doors open towards whoever stands there, all but %s" % [lone])
 
 
 func test_church_furniture() -> void:
@@ -6637,6 +6754,7 @@ func test_far_view() -> void:
 	await _see_far(game, FirstPerson.FOG_SURE)
 	await frames(5)
 	check(far.cells.is_empty(), "and no farther than the chunks keeps none")
+	await see_first_person(game, false)
 	game.free()
 	FirstPerson.set_fog_distance(FirstPerson.FOG_SURE)
 
