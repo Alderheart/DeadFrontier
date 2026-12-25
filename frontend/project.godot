@@ -20,7 +20,7 @@ window/stretch/aspect="expand"
 
 [gui]
 
-theme/custom_font="res://ui/departure_mono.otf"
+theme/custom_font="res://ui/jersey_25.ttf"
 
 [rendering]
 

@@ -2619,6 +2619,9 @@ func game_with_fences_check(world: WorldMap) -> void:
 	check(game.player.get_world_3d().direct_space_state.intersect_ray(query).is_empty(), "bullets fly over fences")
 	query.collision_mask = 0b10000
 	check(not game.player.get_world_3d().direct_space_state.intersect_ray(query).is_empty(), "but people cannot walk through them")
+	var drawn: MeshInstance3D = town.chunks[chunk_with].get_node_or_null("Yards")
+	var corners: PackedVector3Array = drawn.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] if drawn else PackedVector3Array()
+	check(Array(corners).any(func(at: Vector3) -> bool: return at.y > 1.0 and Vector2(at.x, at.z).distance_to(fence.points[0]) < 0.3), "and the map's fences are drawn, board by board")
 	game.free()
 
 
@@ -3832,7 +3835,13 @@ func test_admin_menu() -> void:
 	var admin: AdminMenu = game.admin
 	check(not settings.is_open() and settings.open_button.is_visible_in_tree(), "the settings start closed, with the gear showing")
 	var fonts := [admin._go, admin._status, game.hud.message].map(func(c: Control) -> String: return c.get_theme_font("font").get_font_name())
-	check(fonts == ["Departure Mono", "Departure Mono", "Departure Mono"], "all text is in Departure Mono")
+	check(fonts == ["Jersey 25", "Jersey 25", "Jersey 25"], "all text is in Jersey 25")
+	var sizes := func() -> Array: return [admin._go, admin._info, game.hud.message, game.hud.credit].map(func(c: Control) -> int: return c.get_theme_font_size("font_size"))
+	game.touch._set_touch_mode(false)
+	check(sizes.call() == [15, 13, 20, 11], "a computer has its own sizes of text %s" % [sizes.call()])
+	game.touch._set_touch_mode(true)
+	check(sizes.call() == [19, 17, 26, 14], "and a phone gets larger ones at once %s" % [sizes.call()])
+	game.touch._set_touch_mode(false)
 	check(not (admin.get_theme_default_font() as FontFile).data.is_empty(), "whose file can be handed to the page")
 	var minimap: Minimap = game.hud.get_node("Minimap")
 	var screen := Rect2(Vector2.ZERO, game.hud.get_viewport().get_visible_rect().size)
@@ -7128,7 +7137,7 @@ func test_pixel_size() -> void:
 		var spray: Array = Foliage.clump(kind, 0) if kind != "needles" else Foliage.bough(3.0, 0)
 		var across: float = absf(spray[2][1].x - spray[2][0].x) * Foliage.SHEET.x
 		sizes[kind + " on trees"] = across / spray[0][0].distance_to(spray[0][1])
-	for part: String in ["privacy", "picket", "chain", "railing"]:
+	for part: String in ["fence", "privacy", "picket", "chain", "railing"]:
 		var place: Rect2i = YardArt.PLACES[part]
 		sizes[part + " fences across"] = place.size.x / YardArt.PANEL
 		sizes[part + " fences up"] = place.size.y / WorldMap.FENCE_SHAPES[part][0]

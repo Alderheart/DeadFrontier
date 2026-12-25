@@ -287,8 +287,9 @@ static func _yard() -> void:
 		var tints: Array = BackyardMaker.FENCE_TINTS[kind] if BackyardMaker.FENCE_TINTS.has(kind) else BackyardMaker.PORCH_TINTS
 		_add(kind + "_fence" if kind != "railing" else "porch_railing", fences[kind], "yard", "Fences", [_piece("made", "fence/%s/{length}" % kind)], { "options": { "length": _option("Length", LENGTH) },
 				"palettes": { "": tints.map(func(tint: Color) -> String: return tint.to_html(false)) } })
-	# Those the map marks, which are plain blocks.
-	for kind: Array in [["fence", "Plain fence"], ["wall", "Low wall"], ["hedge", "Hedge"]]:
+	_add("map_fence", "Plain fence", "yard", "Fences", [_piece("made", "fence/fence/{length}")], { "options": { "length": _option("Length", LENGTH) }, "palettes": { "": TINTS } })
+	# Others the map marks, which are plain blocks.
+	for kind: Array in [["wall", "Low wall"], ["hedge", "Hedge"]]:
 		_add("map_" + kind[0], kind[1], "yard", "Fences", [_piece("made", "block/%s/{length}" % kind[0])], { "options": { "length": _option("Length", LENGTH) },
 				"palettes": { "": [MapChunk.FENCE_COLORS[kind[0]].to_html(false)] + TINTS.slice(1) } })
 	_add("garden_bed", "Garden bed", "yard", "Garden", [_piece("street", "Garden{kind}")], { "options": { "kind": _option("Growing", { "Greens": "Greens", "Tomatoes": "Tomatoes", "Flowers": "Flowers" }) } })

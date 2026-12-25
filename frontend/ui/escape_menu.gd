@@ -24,7 +24,7 @@ func _init() -> void:
 	add_child(column)
 	var title := Label.new()
 	title.text = "Menu"
-	title.add_theme_font_size_override("font_size", 22)
+	title.theme_type_variation = TextSizes.BIG
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(title)
 	column.add_child(back_button)

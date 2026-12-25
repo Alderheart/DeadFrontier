@@ -80,14 +80,14 @@ theme_override_constants/separation = 0
 custom_minimum_size = Vector2(92, 0)
 theme_override_colors/font_outline_color = Color(0, 0, 0, 0.85)
 theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 14
+theme_type_variation = &"NoteText"
 theme_override_constants/line_spacing = -4
 autowrap_mode = 2
 
 [node name="Ammo" type="Label" parent="GunPanel/Row/Info"]
 theme_override_colors/font_outline_color = Color(0, 0, 0, 0.85)
 theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 22
+theme_type_variation = &"BigText"
 
 [node name="Reload" type="ColorRect" parent="GunPanel/Row/Info"]
 custom_minimum_size = Vector2(0, 5)
@@ -116,7 +116,7 @@ offset_right = -190.0
 offset_bottom = 140.0
 theme_override_constants/outline_size = 8
 theme_override_colors/font_outline_color = Color(0, 0, 0, 0.7)
-theme_override_font_sizes/font_size = 22
+theme_type_variation = &"BigText"
 horizontal_alignment = 1
 autowrap_mode = 2
 
@@ -131,7 +131,7 @@ offset_top = -34.0
 offset_right = -6.0
 offset_bottom = -3.0
 modulate = Color(1, 1, 1, 0.6)
-theme_override_font_sizes/font_size = 11
+theme_type_variation = &"SmallText"
 theme_override_constants/line_spacing = 0
 theme_override_constants/outline_size = 4
 theme_override_colors/font_outline_color = Color(0, 0, 0, 0.8)
@@ -146,7 +146,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 offset_top = -175.0
 offset_bottom = -113.0
-theme_override_font_sizes/font_size = 14
+theme_type_variation = &"NoteText"
 theme_override_constants/outline_size = 6
 theme_override_colors/font_outline_color = Color(0, 0, 0, 0.6)
 text = "WASD to move   Shift to sprint   Space to jump   Ctrl to crouch   Mouse to look
