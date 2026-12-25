@@ -60,6 +60,16 @@ function allows(field, value, at) {
   return Boolean(FIELDS[field].values?.includes(value));
 }
 
+// Whether a point is inside a ring of points around a building.
+function isInside([x, y], ring) {
+  let inside = false;
+  ring.forEach(([ax, ay], i) => {
+    const [bx, by] = ring.at(i - 1);
+    if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+  });
+  return inside;
+}
+
 // Something was sent that cannot be. The message is for whoever sent it.
 class Refused extends Error {}
 
@@ -68,9 +78,9 @@ class Buildings {
   constructor(store, places = PLACES) {
     this.store = store;
     this.places = new Map();
-    for (const { at, details } of places) {
+    for (const { name, at, details } of places) {
       const key = String(tileOf(...at));
-      this.places.set(key, [...(this.places.get(key) || []), { at, details }]);
+      this.places.set(key, [...(this.places.get(key) || []), { name, at, details }]);
     }
   }
 
@@ -85,7 +95,28 @@ class Buildings {
     ]);
   }
 
-  // The same with only the fields that walls depend on.
+  // Every building anyone changed by hand, for the admin site's map: [{ c, name, ring, details }].
+  // Only those in buildings.json have a name, and they come first in each tile, in its order,
+  // because an area goes by its first name. A `ring` goes around one that the map's own
+  // tiles lack, if we know its outline.
+  all() {
+    const tiles = new Map([...this.places.keys(), ...this.store.buildingTiles().map(String)].map((key) => [key, key.split(',').map(Number)]));
+    return [...tiles].flatMap(([key, [x, y]]) => {
+      const traced = this.store.overtureRows(x, y).filter(({ kind, row }) => kind === 'b' && row.g)
+        .flatMap(({ row }) => (row.g.type === 'MultiPolygon' ? row.g.coordinates : [row.g.coordinates]).map(([outer]) => outer));
+      const made = this.places.get(key) || [];
+      const placeOf = (c) => made.findIndex((one) => isNear(one.at, c, SAME));
+      const rows = this.tile(x, y).buildings.sort((a, b) => (placeOf(a.c) + 1 || Infinity) - (placeOf(b.c) + 1 || Infinity) || 0);
+      return rows.map(({ c, ...details }) => ({
+        c,
+        name: made[placeOf(c)]?.name,
+        ring: details.outline || traced.find((ring) => isInside(c, ring)),
+        details,
+      }));
+    });
+  }
+
+  // The same as tile() with only the fields that walls depend on.
   shapes(x, y) {
     const rows = [];
     for (const { c, ...details } of this.tile(x, y).buildings) {

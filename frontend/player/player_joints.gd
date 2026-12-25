@@ -36,15 +36,18 @@ const SWING_ELBOW := Vector3(0.5, -1.0, 0.2)
 ## How far a reload is, from 0 to 1, when the left hand has the old magazine and starts to
 ## pull, and when the new one is all the way in. make_characters.gd times the hands by
 ## these.
-const MAGAZINE_TAKEN := 0.17
-const MAGAZINE_IN := 0.68
+const MAGAZINE_TAKEN := 0.15
+const MAGAZINE_IN := 0.60
 ## Seconds of a reload, as a share of it, that the magazine takes to pass between the gun
 ## and the hand. The two are in the same place then, or nearly for a small pistol.
-const MAGAZINE_PASSES := 0.04
+const MAGAZINE_PASSES := 0.03
+## The support hand takes hold, pulls back and lets go of the slide or bolt.
+const RACK_START := 0.74
+const RACK_RELEASE := 25.0 / 30.0
 ## Where the magazine of each kind of gun is in the left hand, seen from where it would be
 ## in the right one, which holds the gun. The hand is as far from the gun the other way
 ## when it takes the magazine.
-const MAGAZINE_HELD := {"gun": Vector3(0.026, -0.025, -0.060), "rifle": Vector3(0.042, 0.128, -0.004)}
+const MAGAZINE_HELD := {"gun": Vector3(0.033, -0.030, -0.073), "rifle": Vector3(0.046, 0.135, -0.025)}
 ## How much lower the hips are in a crouch than standing, in the skeleton's meters. The
 ## clips are made by this too, so after changing it, make the model again.
 const CROUCH := 0.42

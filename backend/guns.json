@@ -13,7 +13,7 @@
     "sway": 0.8,
     "ammo_type": ".22 LR",
     "fire_interval": 0.22,
-    "reload_time": 1.2,
+    "reload_time": 1.6,
     "hearing_range": 18
   },
   {
@@ -30,7 +30,7 @@
     "sway": 0.7,
     "ammo_type": ".45",
     "fire_interval": 0.22,
-    "reload_time": 1.2,
+    "reload_time": 1.8,
     "hearing_range": 25
   },
   {
@@ -47,7 +47,7 @@
     "sway": 0.6,
     "ammo_type": "9mm",
     "fire_interval": 0.22,
-    "reload_time": 1.2,
+    "reload_time": 1.7,
     "hearing_range": 25
   },
   {
@@ -64,7 +64,7 @@
     "sway": 0.35,
     "ammo_type": ".22 LR",
     "fire_interval": 0.22,
-    "reload_time": 1.2,
+    "reload_time": 2.0,
     "hearing_range": 18
   }
 ]

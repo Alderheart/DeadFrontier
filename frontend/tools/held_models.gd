@@ -27,12 +27,14 @@ var s := Sculptor.new()
 
 var _hand: Dictionary
 var _magazine: Dictionary
+var _slide: Dictionary
 
 
-## `hand` and `magazine` are the bones they are on.
-func _init(hand: Dictionary, magazine: Dictionary) -> void:
+## Bone weights for the frame and the two independently moving parts.
+func _init(hand: Dictionary, magazine: Dictionary, slide: Dictionary) -> void:
 	_hand = hand
 	_magazine = magazine
+	_slide = slide
 	s.pixels_per_meter = PIXELS
 
 
@@ -206,10 +208,10 @@ func m1911() -> void:
 		if n.z > 0.95 and absf(p.x) < 5.0:
 			return Color(STEEL[0])
 		return _blued(p, n, 50.0, 3)
-	_bar([[-193.0, 25.0, 48.5, 10.5], [-190.0, 24.0, 50.0, 11.7], [-10.0, 24.0, 50.0, 11.7], [-6.0, 24.0, 47.0, 11.7]], _of(STEEL, 3.6, port), 5.0, 0.6)
-	_rod([[-195.0, 8.0], [-190.0, 8.6]], 38.5, _of(STEEL, 5.6, port))
+	_bar([[-193.0, 25.0, 48.5, 10.5], [-190.0, 24.0, 50.0, 11.7], [-10.0, 24.0, 50.0, 11.7], [-6.0, 24.0, 47.0, 11.7]], _of(STEEL, 3.6, port), 5.0, 0.6, 0.0, _slide)
+	_rod([[-195.0, 8.0], [-150.0, 8.6]], 38.5, _of(STEEL, 5.6, port))
 	# The housing of the spring, under the barrel.
-	_bar([[-191.0, 13.5, 27.0, 7.5], [-187.0, 12.5, 27.0, 9.0], [-150.0, 12.5, 27.0, 9.0]], _of(STEEL, 2.0), 1.0, 4.0)
+	_bar([[-191.0, 13.5, 27.0, 7.5], [-187.0, 12.5, 27.0, 9.0], [-150.0, 12.5, 27.0, 9.0]], _of(STEEL, 2.0), 1.0, 4.0, 0.0, _slide)
 	# The frame, in one piece from the dust cover to the bottom of the grip.
 	_plate([[-152, 24.5], [-152, 11.5], [-98, 9], [-58, 9], [-51, 4], [-50, -18], [-31, -82], [20, -79], [21, -73], [5, -28], [2, -8], [6, 1], [23, 8], [22, 12], [6, 13], [-4, 24.5]],
 		10.0, _of(STEEL, 3.2, func(p: Vector3, n: Vector3) -> Variant:
@@ -245,7 +247,7 @@ func m1911() -> void:
 		if n.y > 0.45 and absf(p.x) < 4.0 and p.z < 18.0:
 			return Color(STEEL[1 if absf(p.x) < 2.7 else 3])
 		return null), 1.4)
-	_plate([[-186, 49], [-184, 54.5], [-178, 54.5], [-174, 49]], 1.8, _of(STEEL, 4.0), 0.5)
+	_plate([[-186, 49], [-184, 54.5], [-178, 54.5], [-174, 49]], 1.8, _of(STEEL, 4.0), 0.5, 0.0, _slide)
 	_rear_sight(-22.0, 50.0, 5.6)
 	_box_magazine([-6.0, -85.0], [-31.0, 21.0], 7.0, 16.0, 6.0, 0.06)
 
@@ -262,11 +264,11 @@ func _rear_sight(z: float, y: float, high: float, inlay := false) -> void:
 			return Color(STEEL[0])
 		return Color(STEEL[3 if n.y > 0.8 else 1])
 	var paint := _of(STEEL, 1.0, ink)
-	_bar([[z - 6.0, y - 1.4, y + 0.6, 8.5], [z + 4.0, y - 1.4, y + 0.6, 9.5]], _of(STEEL, 1.0), 0.7)
+	_bar([[z - 6.0, y - 1.4, y + 0.6, 8.5], [z + 4.0, y - 1.4, y + 0.6, 9.5]], _of(STEEL, 1.0), 0.7, 1.0, 0.0, _slide)
 	for way: float in [-1.0, 1.0]:
 		_bar([[z - 4.0, y - 0.6, y + 0.7, 3.0], [z - 1.0, y - 0.6, y + high, 3.0],
-			[z + 5.0, y - 0.6, y + high, 3.0]], paint, minf(1.3, high * 0.35), 0.3, 5.2 * way)
-	_bar([[z - 3.0, y - 0.5, y + high * 0.4, 2.2], [z + 5.0, y - 0.5, y + high * 0.4, 2.2]], paint, 0.0, 0.0)
+			[z + 5.0, y - 0.6, y + high, 3.0]], paint, minf(1.3, high * 0.35), 0.3, 5.2 * way, _slide)
+	_bar([[z - 3.0, y - 0.5, y + high * 0.4, 2.2], [z + 5.0, y - 0.5, y + high * 0.4, 2.2]], paint, 0.0, 0.0, 0.0, _slide)
 
 
 ## A square slide of dark grey steel on a black frame.
@@ -285,7 +287,7 @@ func g19() -> void:
 		if n.z > 0.9:
 			return Color(STEEL[0 if absf(p.x) < 9.0 else 3])
 		return _blued(p, n, 36.0, 2)
-	_bar([[-160.0, 14.5, 34.0, 11.0], [-157.0, 13.0, 36.0, 12.7], [11.0, 13.0, 36.0, 12.7], [14.0, 14.0, 35.0, 12.0]], _of(STEEL, 4.0, slide), 3.4, 0.6)
+	_bar([[-160.0, 14.5, 34.0, 11.0], [-157.0, 13.0, 36.0, 12.7], [11.0, 13.0, 36.0, 12.7], [14.0, 14.0, 35.0, 12.0]], _of(STEEL, 4.0, slide), 3.4, 0.6, 0.0, _slide)
 	# The slide cover sits inside a dark rebate. Its lower edge has two little feet.
 	var cover := _of(STEEL, 1.0, func(p: Vector3, n: Vector3) -> Variant:
 		if n.z > 0.9:
@@ -293,10 +295,10 @@ func g19() -> void:
 				return Color(STEEL[1])
 			return Color(STEEL[1 if _striped(p.y, 3.4) else 2])
 		return Color(STEEL[4 if n.y > 0.35 else 2]))
-	_bar([[13.6, 15.5, 32.0, 8.5], [15.1, 15.5, 32.0, 8.5], [15.7, 16.0, 31.2, 7.7]], cover, 2.3)
+	_bar([[13.6, 15.5, 32.0, 8.5], [15.1, 15.5, 32.0, 8.5], [15.7, 16.0, 31.2, 7.7]], cover, 2.3, 1.0, 0.0, _slide)
 	for way: float in [-1.0, 1.0]:
-		_bar([[13.5, 13.6, 17.0, 1.5], [15.5, 13.6, 17.0, 1.5]], cover, 0.4, 0.4, way * 6.2)
-	_rod([[-162.0, 6.6], [-158.0, 7.2]], 28.0, _of(STEEL, 3.0, slide))
+		_bar([[13.5, 13.6, 17.0, 1.5], [15.5, 13.6, 17.0, 1.5]], cover, 0.4, 0.4, way * 6.2, _slide)
+	_rod([[-162.0, 6.6], [-123.0, 7.2]], 28.0, _of(STEEL, 3.0, slide))
 	_bar([[-160.5, 12.0, 16.0, 3.4], [-156.0, 12.0, 16.0, 3.4]], _of(STEEL, 1.0))
 	# The frame, with a rail under the muzzle.
 	_plate([[-158, 13.5], [-158, 4], [-154, 2], [-148, 2], [-147, 4], [-143, 4], [-142, -1], [-104, -2], [-58, -4], [-50, -10], [-49, -18],
@@ -322,7 +324,7 @@ func g19() -> void:
 	for pin: Vector2 in [Vector2(-66, 5), Vector2(-51, 2)]:
 		_pin(pin.x, pin.y, 1.9, 12.4, _of(STEEL, 4.6))
 	_plate([[-153, 35], [-152, 40.5], [-147, 40.5], [-146, 35]], 1.9, _of(STEEL, 1.6, func(p: Vector3, n: Vector3) -> Variant:
-		return Color(STEEL[7] if n.z > 0.8 and Vector2(p.x, p.y - 38.7).length() < 1.55 else STEEL[0])), 0.4)
+		return Color(STEEL[7] if n.z > 0.8 and Vector2(p.x, p.y - 38.7).length() < 1.55 else STEEL[0])), 0.4, 0.0, _slide)
 	_rear_sight(5.0, 36.0, 4.8, true)
 	_box_magazine([-4.5, -80.5], [-24.0, 9.0], 9.0, 20.0, 7.0, 0.11)
 
@@ -334,7 +336,7 @@ func bobcat() -> void:
 	# The slide runs along both sides of the barrel, and closes over it at the back.
 	for way: float in [-1.0, 1.0]:
 		_plate([[-97, 12], [-97, 20], [-94, 23], [-48, 23], [-48, 12]], 2.4, _of(STEEL, 6.0, func(p: Vector3, n: Vector3) -> Variant:
-			return Color(STEEL[3]) if absf(n.x) > 0.8 and p.z < -91.0 else (Color(STEEL[5]) if absf(n.x) > 0.8 and p.y < 14.5 else null)), 1.0, 7.8 * way)
+			return Color(STEEL[3]) if absf(n.x) > 0.8 and p.z < -91.0 else (Color(STEEL[5]) if absf(n.x) > 0.8 and p.y < 14.5 else null)), 1.0, 7.8 * way, _slide)
 	_bar([[-50.0, 12.0, 29.5, 10.2], [-12.0, 12.0, 30.5, 10.2], [-4.0, 12.0, 25.0, 10.2], [-1.0, 12.0, 19.0, 9.6]], _of(STEEL, 6.0, func(p: Vector3, n: Vector3) -> Variant:
 		if n.z > 0.5 and absf(p.x) < 4.4:
 			return Color(STEEL[0])
@@ -344,7 +346,7 @@ func bobcat() -> void:
 			return _flutes(p.z, 4.8)
 		if n.z > 0.4:
 			return Color(STEEL[4 if n.y > 0.2 else 3])
-		return null), 3.6, 0.6)
+		return null), 3.6, 0.6, 0.0, _slide)
 	# The frame, round at the nose where the barrel tips up.
 	_plate([[-104, 23], [-108, 18], [-108, 9], [-104, 4], [-96, 3], [-58, 4], [-51, 0], [-49, -20], [-30, -62], [10, -62], [13, -56], [4, -28], [0, -9], [4, 1], [13, 5], [13, 8], [2, 9], [-2, 13], [-94, 13], [-98, 23]],
 		9.6, _of(STEEL, 4.4, func(p: Vector3, n: Vector3) -> Variant:
@@ -432,7 +434,7 @@ func ruger1022() -> void:
 		return _blued(p, n, 55.5, 2)
 	_bar([[-24.0, 34.0, 38.5, 10.5], [-25.5, 34.0, 43.0, 12.0], [-30.0, 34.0, 49.0, 14.2],
 		[-36.0, 34.0, 53.5, 15.0], [-43.0, 34.0, 55.5, 15.5], [-212.0, 34.0, 55.5, 15.5], [-216.0, 34.0, 53.0, 14.0]], _of(STEEL, 2.6, port), 5.0)
-	_bar([[-112.0, 41.0, 46.0, 4.0], [-120.0, 40.0, 47.0, 4.0]], _of(STEEL, 6.0), 1.5, 1.5, 20.0)
+	_bar([[-112.0, 41.0, 46.0, 4.0], [-120.0, 40.0, 47.0, 4.0]], _of(STEEL, 6.0), 1.5, 1.5, 20.0, _slide)
 	_rod([[-210.0, 10.5], [-300.0, 9.4], [-642.0, 7.6], [-646.0, 6.8]], 41.0, _of(STEEL, 2.8, func(p: Vector3, n: Vector3) -> Variant:
 		return Color(STEEL[0]) if n.z < -0.9 and Vector2(p.x, p.y - 41.0).length() < 3.4 else null))
 	# The band that ties the barrel to the stock.

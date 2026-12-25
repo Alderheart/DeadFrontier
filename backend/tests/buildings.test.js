@@ -49,6 +49,27 @@ test('details of a building are kept, changed and taken back', (t) => {
   assert.equal(kept.length, 5, 'every change is kept, to be able to undo it');
 });
 
+test('the admin map gets every building changed by hand, once', (t) => {
+  const ring = [[AT[0] - 1e-4, AT[1] - 1e-4], [AT[0] + 1e-4, AT[1] - 1e-4], [AT[0] + 1e-4, AT[1] + 1e-4], [AT[0] - 1e-4, AT[1] + 1e-4]];
+  const far = [-82.419097, 36.143629];
+  const { store, buildings } = setUp(t, [{ name: 'The shop', at: AT, details: { type: 'shop', outline: ring } }]);
+  assert.deepEqual(buildings.all(), [{ c: AT, name: 'The shop', ring, details: { type: 'shop', outline: ring } }]);
+  buildings.change({ at: AT, change: { material: 'brick' } });
+  buildings.change({ at: far, change: { type: 'church' } });
+  const traced = [[far[0] - 1e-4, far[1] - 1e-4], [far[0] + 1e-4, far[1] - 1e-4], [far[0], far[1] + 1e-4]];
+  const [x, y] = tileOf(...far);
+  store.db.prepare('INSERT INTO overture_rows VALUES (?, ?, ?, ?)').run(x, y, 'b', JSON.stringify({ c: far, g: { type: 'Polygon', coordinates: [traced] } }));
+  const [shop, church, ...rest] = buildings.all();
+  assert.deepEqual(shop.details, { type: 'shop', outline: ring, material: 'brick' });
+  assert.deepEqual(church, { c: far, name: undefined, ring: traced, details: { type: 'church' } });
+  assert.equal(rest.length, 0);
+  buildings.change({ at: far, change: { type: null } });
+  buildings.change({ at: [AT[0] + 2e-4, AT[1]], change: { type: 'shed' } });
+  assert.deepEqual(buildings.all().map((one) => one.name), ['The shop', undefined], 'places with a name come first');
+  buildings.change({ at: [AT[0] + 2e-4, AT[1]], change: { type: null } });
+  assert.equal(buildings.all().length, 1, 'one taken back is as the map has it again');
+});
+
 test('what a building cannot be is refused', (t) => {
   const { buildings } = setUp(t);
   const wrong = [null, {}, { at: AT }, { at: AT, change: {} }, { at: AT, change: { type: 'castle' } }, { at: AT, change: { smell: 'red' } },
