@@ -4,6 +4,48 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-25: Fences are built board by board
+
+They were boxes with a picture of a fence on each side and on top. That was cheap and fine from high above, but in first person the player looks down on them from close by, and saw the flat strip on top and both pictures through each other. A better picture could not fix that, so every picket and baluster is now a solid shape. The gaps in board fences are still painted, because only their tops show.
+
+The streets built around the player hold about 36,000 more triangles for it in a small town, a fifth more than before. Building a chunk takes no longer, since panels are copied. If phones struggle, draw the old boxes for fences far away.
+
+## 2026-12-24: Ceilings follow the rooms, and one room can have a high one
+
+Ceilings were right for the people, but rooms are drawn about 16% bigger than people, so they looked low, and a church hall had the ceiling of a bathroom.
+
+- **Everywhere they rose to look like 9 feet for the size of the room.** Doorways and windows kept their size, as those fit the people. Stairs kept their length and got a little steeper: longer ones cost some houses their upper floor.
+- **A high ceiling is a detail of a building** (`ceiling` in `BuildingDetails`), like its steeple. Only the main room gets it, and the rooms behind keep usual ones under the same roof. It is only for buildings of one floor, as a floor above would have to move up, and stairs, sight and zombies all count on floors at even heights.
+
+## 2026-12-25: A building can be split into its real parts
+
+The brick church on Love Street is one outline in the map, but in truth two churches with classrooms between them. With one choice of windows for all of it, the classrooms had stained glass, which Mark noticed. Windows for each wall would have fixed only that. The parts also differ in floors and roof, so each is now a building of its own. The price is that they do not connect inside.
+
+Churches also get gables on ends that face north. The rule against those is from when the camera looked down from the south.
+
+## 2026-12-25: The full map draws far places from a light copy of the map
+
+The game only has the map tiles around the player, and Mark wants to drag the full map anywhere. Reading far tiles the usual way would fill a phone's memory with sidewalks, trees and gardens nobody walks to, and make the backend look all of that up and fix it for the game. A picture of the map from elsewhere would not match the game's look or its buildings.
+
+- **`WorldMap.only_outlines` reads the same tile with the same code, but only ground, streets, paths and buildings.** What is kept is a few flat meshes for each tile.
+- **It is redrawn only when something changes,** at the size of its own pixels, because the shader is too slow for a phone's whole screen in every frame.
+- **Sharing with the admin site's map was no option,** as that one is a web page.
+
+## 2026-12-24: Power poles are made up along streets
+
+Mark asked for electricity poles with cables between them. The map has hardly any poles, so they are made up from the streets, like sidewalks, and the real ones of a place can be put by hand.
+
+- **A line on every ordinary street, on its north side.** A side picked at random for each street would look livelier, but the map cuts a street into pieces, and each would pick its own.
+- **A tile decides alone where its poles stand,** so that everyone in a game gets the same ones whichever tile comes first. Only the one cable across the edge waits for both tiles.
+- **Cables are flat strips that turn to the camera,** one mesh for each chunk. Round ones cost several times as many triangles. Real thickness breaks up into dots a few poles away, so far cables stay about a pixel wide and get fainter.
+- **None run to houses.** They would have to find a way past trees and roofs for each house. Nobody has asked for them.
+
+## 2026-12-24: The admin site's map is drawn from the game's own tiles
+
+Mark wanted a map on the admin site with the areas designed by hand in red. A map library such as MapLibre would draw a finer one, but it is a large package in a backend that has none. The page reads the vector tiles the backend already keeps instead, so the outlines are the ones the game builds from.
+
+- **Red is worked out, not ticked off.** A building counts once anything about it was set in `buildings.json` or in the game's admin menu, so the map cannot fall out of date. It does not say whether a place is finished.
+
 ## 2026-12-24: Color, floors and no garage are details too
 
 Matching the church's block needed three things the map does not know: what color walls are, how many floors a house has, and that it has no garage. The game made these up, and a yellow house with a garage stood beside the church where a green one stands.
@@ -86,6 +128,10 @@ They noticed the player from 6 to 14 m in every direction, which suited a view f
 Each type now has a field of view of 130 degrees and sees about 1.6 times as far. A standard zombie then watches about as much ground as before, so the streets are about as dangerous. Muscular ones and crawlers gained less, because Mark's rule is that a gunshot carries farther than sight, and the quietest guns are heard at 18 m.
 
 Idle zombies used to drift round all the time. Nobody can sneak up on something that keeps spinning, so they now stand still and turn now and then.
+
+## 2026-12-24: Mix the layers before the game ships
+
+A gunshot has a crack, a lower blast, a mechanical click and short reflections. Mixing these into one sample keeps them together on a slow phone and leaves room for the next shot. Reload clicks stay separate because the hands can stop mid-reload. The phone keeps eight players each for close sounds and sounds in the world so a crowd cannot cut off a reload.
 
 ## 2026-12-24: The admin site draws the models itself, from what each build writes
 

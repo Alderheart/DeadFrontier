@@ -8,6 +8,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - It is played in a browser and is made for phones first. Computers get WASD and the mouse. The game works out which one it is on.
 - Landscape only.
+- Use free sounds that allow commercial use and editing. Keep the source and terms with the game.
 - It will be multiplayer: small groups first, one big world later. It is moved to the backend one whole system at a time; [multiplayer.md](multiplayer.md) says how far it is.
 - Players in a group cannot hurt each other. Shots pass through friends.
 - When one of a group dies, they watch the others until everyone is dead. Then the run is over.
@@ -29,13 +30,13 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Streets have painted lines:** down the middle of two-way ones, and between lanes where a street is wide enough for more. They are made up from the width of the street, and only whether it is one-way comes from the map.
 - **Streets have curbs.** Asphalt must not just blend into the grass.
 - Tree leaves and trunks are textured too.
-- **Weapons in the hand are detailed, and so are the hands.** Each gun is a model of its own that comes as close to the real gun as the style allows, in the colors of its painted picture. Hands have a palm and fingers. The wrists should follow the line of the forearms when aiming. Give guns weight through the way the hands move, with a short kick and a slower return to the sights.
+- **Weapons in the hand are detailed, and so are the hands.** Each gun is a model of its own that comes as close to the real gun as the style allows, in the colors of its painted picture. Hands have a palm and fingers. The wrists should follow the line of the forearms when aiming. Use a few broad planes for the thumb, with a visible bend and a flat nail. Give guns weight through the way the hands move, with a short kick and a slower return to the sights.
 - **Every animation of the player is checked in first person before it is merged**, to make sure it looks good there.
 - When the player changes direction, the body turns there with moving legs. It never snaps round.
 - **Weapons are shown as big as they really are**, next to each other: in the hotbar, the inventory, the gun panel and the admin menu, and pistols in the player's hands too. A small pistol must look small, not be scaled up to the size of the others. In the hands, all weapons are exaggerated by the same 25%, for looks only.
 - **Guns are stylized pixel art made from real photos**, with our own tool that mixes AI and code ([`tools/gun-art/`](../tools/gun-art/README.md)). There will be many, so they must look like one set. Mark picked the look: repainted by AI, at a resolution halfway between the 96 and 56 pixel wide tests (`painted-medium`). The hammer gets the same look, with its handle on the left, its head on the right and the striking face down.
 - The player has walking, running and dying animations, and holds its arms to suit what is in hand: a gun in both hands, a one-handed melee weapon, or nothing.
-- **Reloading is animated:** one general reload for pistols with a magazine, and one for rifles with a magazine in the middle of the weapon.
+- **Keep both hands moving naturally through a reload.** The gun hand follows a shallow arc as the other hand changes magazines. Avoid repeated bobbing towards the camera or holding the gun rigid. Let the hands speed up and slow down at different times, with a distinct push as the magazine seats and a snap as the slide or bolt closes.
 - A gun must not bob quickly or in an obvious loop while running.
 - **Trees have branches and real foliage**, never one shape for a whole crown. They stay simple models that are quick to draw, and look decent from eye level.
 - Trees vary in kind, height and size, and each grows its own way from its seed.
@@ -45,19 +46,21 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The game is played in first person, and only that.** It began as a joke of a mode in a game seen from above, and Mark liked it so much that he moved the whole game to it. Design and judge everything from eye level. Rules here that speak of the view from above are older.
 - **Walls never move or drop to show what is behind them.**
 - **The player's shoulders never show**, whether swinging, reloading or just holding something, and a melee weapon stays on the screen for the whole swing.
-- **The arms and the gun stay with the view.** They may trail it a little, but not move away from it when the player looks around quickly. The left hand stays on the gun, and the gun bobs only a little during a reload.
+- **The arms and the gun stay with the view.** They may trail it a little, but not move away from it when the player looks around quickly. The left hand stays on the gun until it reaches for the magazine. Running adds very little movement to a reload.
 - **Every animation of the player is checked in first person** before it goes in, to make sure that it looks good from there. Look at all of it: standing and running, looking up, level and down, on a wide screen and a phone's.
 
 ## Map
 
 - Streets, buildings, parks and water come from real map data.
-- **Never invent fences, except around backyards.** Anywhere else, draw one only where the map data has it. The same goes for traffic lights, stop signs, crosswalks and other street objects, except benches and trash cans in cities.
+- **Never invent fences, except around backyards.** Anywhere else, draw one only where the map data has it. The same goes for traffic lights, stop signs, crosswalks and other street objects, except benches and trash cans in cities, and power poles.
 - **City streets get a bench now and then, and some intersections a trash can.** Only occasionally: most intersections must have none.
+- **Streets have power poles, with cables connecting them** (Mark, 2026-12-24). On the block around the church in Erwin they stand where the real ones do, as near as we could tell by looking.
 - Broken-down cars stand about at random: sedans, pickup trucks, SUVs, minivans and sports cars, and crashed sedans, pickups and SUVs. How common each kind and color is follows real roads.
 - Every kind of car also has a clean model that is not broken, to use for vehicles later.
 - **What is made up stays put.** Trees, plants, sidewalks, cars and the like are the same at a place wherever the run started and from whichever way the player comes.
 - **The first place to get right is the First Christian Church in Erwin, Tennessee**, and runs start there. It should match the real one, with its door in the right place and walkways up to the building, and its white columns, front steps, steeple and stained-glass windows.
 - **The whole block around that church should match the real one** (Mark, 2026-12-24): both sides of its street, building by building.
+- A building there must match from every street side, windows too (Mark, 2026-12-24, on stained glass where the real one has plain windows). Look at each side in Street View before setting it.
 - **What we build for one real building must be reusable for others** (Mark, 2026-12-24, about the parts of that church). So a part is a detail that can be picked for any building, and is never made for one alone.
 - **Extra detail must not make the map slow to load.** It is streamed in with the map, and only what differs from the map data is stored.
 - A door someone put by hand comes before all of this. Otherwise doors go where the map data suggests: a marked entrance, then the end of a driveway or path, then the side facing the street.
@@ -66,6 +69,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Houses have driveways where it makes sense, always joined to a road.** They come from the seed of the place. The rules are listed in [`driveway_maker.gd`](../frontend/map/ground/driveway_maker.gd).
 - **A driveway always leads to a garage.** The garage is a big room of the house with space for one or two cars, or stands apart from it, as many do in Chicago. **One that stands apart is always a building the map has.** No building is ever made up for it. Instead, a small building near a larger home is taken to be its garage, and any other house has the garage inside. Small houses get one for a single car. A house without a driveway needs none. Garage doors are open or closed at random.
 - **Houses that stand alone have backyards where it makes sense, not townhouses.** A backyard can have a garden, a fence, a patio or porch, and a pool. The rules are listed in [`backyard_maker.gd`](../frontend/map/yards/backyard_maker.gd).
+- **Fences must look right from above too.** The player sees over most of them, so boards, rails and posts are solid, not pictures on a box.
 - Trees grow on ordinary streets as well as in parks. Use mapped trees where there are any. How many grow follows map data on real tree cover.
 - Houses get rooms from a set of rules drawn from real houses, written so more can be added. Rooms suit the size and use of the building, and every building with more than one floor gets stairs. Stairs are objects the player walks up to reach another floor. The rules are in [houses.md](houses.md).
 - **Apartment buildings look like apartments: units that repeat**, laid out by a set of rules, and with windows. The rules are in [apartments.md](apartments.md).
@@ -157,6 +161,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The player starts with a pocket knife as the second weapon.** It comes before the hammer: short reach, little damage, fast.
 - The sprint button is on the right side, and so is a reload button.
 - Top left: the minimap. **It is a circle and turns so that the way the player looks is up. A small cross marks the middle, lies over the map and never turns.** No arrow there. It shows a zombie only once the player has encountered it, and never through a wall. It marks the doors of buildings, and has only an N on its border, no E, S or W, which goes round as it turns. It is textured pixel art, to match the touch controls.
+- **A tap or click on the minimap, or M, opens a full map.** It can be dragged around, and it never shows zombies.
 - Right of the minimap: the held gun's icon with its magazine, current / maximum. No card behind it.
 - **Escape opens a small menu in the middle of the screen.** On a phone, the gear button just under the minimap opens it.
 - The settings open from that menu. There is no Admin button.
@@ -167,7 +172,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The player can aim down the sights of every gun.** Every shot then goes exactly where the sights point, but the gun sways. How much is a stat of each gun, `sway`, on the admin site.
 - **Space jumps and Ctrl crouches.** Space does not shoot. Crouching, walking in a crouch and jumping each have an animation of their own.
 - In first person the left thumb moves, the right one looks around, and a button fires. The settings have a slider for how fast looking around goes.
-- From before first person, and not in use since: touch controls came in styles to experiment with. In **Two sticks**, the right thumb aims with a stick that has two tiers: pushing it aims without firing, and only a push all the way fires. A thin red band in its art shows where. While it aims without firing, a line shows where the player is aiming: solid, thin and turning smoothly with the stick. Aim assist stays, and the line shows what it picked. It is about a third bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction. The stick only starts in a small area in the bottom left corner; a tap anywhere else on the left shoots too. Nothing is drawn for the taps: no hint, and no mark under the finger.
+- From before first person, and not in use since: touch controls came in styles to experiment with. In **Two sticks**, the right thumb aims with a stick that has two tiers: pushing it aims without firing, and only a push all the way fires. A thin red band in its art shows where. While it aims without firing, a line shows where the player is aiming: solid, thin and turning smoothly with the stick. Aim assist stays, and the line shows what it picked. It is about a third bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction. The stick only starts in a small area in the bottom left corner; a tap anywhere else on the left shoots too, except on the minimap. Nothing is drawn for the taps: no hint, and no mark under the finger.
 
 ## Interactions
 
@@ -186,6 +191,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Tabs at the top switch between the types of weapon, so only one type shows at a time. Zombies show their model.
 - Every card starts collapsed, showing only bars with its stats.
 - **Every decoration and world object can be seen in one place there, in groups**, and different versions of each can be made. Weapons are not part of this.
+- **A map there shows in red which areas had a design pass by hand** (Mark, 2026-12-24).
 - New models and decorations need not be added to the whole map. Mark is narrowing the game to a smaller part of the real world with more made by hand.
 
 ## Size and speed
@@ -195,7 +201,8 @@ Mark tuned these by eye. Do not change them as a side effect.
 - Furniture, with rugs and paintings, is 21% bigger than first built. Twice it looked too small to Mark, and grew by 10%.
 - **Everything has about the same scale.** Mark asked for this in first person, "for now". People and furniture are drawn at about 1.2 times life size and cars at about 1.3. Real places are drawn at 1.4 (`WorldMap.SCALE`; the number is our choice), so rooms stay a little roomy to move and fight in. They were 2.2, which was tuned for the view from above.
 - The player and zombies are 10% bigger and 10% slower than first built. Mark wanted both changed together. He later made zombies alone 10% faster again, and then both another 10% bigger, at the same speed.
-- **Doorways are a natural width** for the people who walk through them (`WorldMap.DOOR_WIDTH`). Mark wants doors that open and close later. Walls are as high as when they were made 30% bigger.
+- **Doorways are a natural width** for the people who walk through them (`WorldMap.DOOR_WIDTH`). Mark wants doors that open and close later.
+- **Ceilings must not feel low.** Mark found them low in first person and asked for higher ones: about 12% more everywhere (`MapChunk.WALL_HEIGHT`), and a high one of its own for the hall of a church. The numbers are our choice.
 - The player's body turns 20% faster than first built.
 
 ## How we work
@@ -209,12 +216,14 @@ Mark tuned these by eye. Do not change them as a side effect.
 
 Made while building, and mentioned to Mark, who has not ruled on them:
 
+- The full map has north up, unlike the minimap, and an arrow for the player, as they are not always in its middle. Two fingers or the wheel zoom, and a "Find me" button comes up once the player is far from the middle. It pauses the game for someone alone. With friends the game goes on, and being hit closes the map.
 - Buildings are siding, brick, stucco or concrete blocks outside, by their kind and place, and one color of paint with baseboards inside. Kitchens and foyers have tiles or boards, bathrooms small tiles, and bedrooms carpet or boards.
 - In first person a button fires, instead of a stick that aims. Look speed goes from 40% to 250%, for thumbs and the mouse alike, and each device remembers it. Shots go up and down with the crosshair, and with thumbs they snap to a zombie 3.5 degrees beside it. The player can turn all through a swing there, because a view that locks up feels broken. **How far you see before the fog is a slider in the settings** (Mark, 2026-12-24). It goes from 30 to 126 m, starts at 62 m, and each device remembers it.
 - Ctrl is pressed once to crouch and again to stand up, not held, because Ctrl and W together close a browser's tab. Sprinting gets up too. A crouch is about half a meter lower and half as fast. Zombies see and hear a crouching player as well as a standing one, and a crouch does nothing for accuracy, except that walking slowly spoils it less.
 - A jump goes 0.75 m high, takes 0.62 seconds and costs no energy. It gets the player over nothing: fences and furniture still stop them. Phones have a button for jumping and one for crouching, left of the fire button.
 - Aiming down the sights: hold the right mouse button, or tap a button left of the fire button to bring the gun up and again to bring it down. It takes 0.18 seconds. The player walks at 60% speed and cannot sprint. Things look 1.35 times nearer with a pistol and 1.8 times with a rifle, and looking around is as much slower. Shots do not snap to zombies for thumbs there, as that would undo the sway. The crosshair goes away, and shots land where the sights point. A reload or a hit that staggers lowers the gun until it is over. On a phone, pressing sprint or taking something else in hand lowers it for good.
 - Sway moves the gun on the screen and leaves the view still. It drifts slowly, at most this many degrees from the middle: Ruger 0.35, Glock 19 0.6, M1911 0.7, Bobcat 0.8. A head 10 m away is about 0.75 degrees from its middle to its edge. Walking makes it up to twice as far, and lost arms twice.
+- Power poles stand along one side of every ordinary street, about 30 real meters apart, and are 12 m high. They are weathered wood with three cables at the top and three lower ones. About three in ten have transformers. They stop people and not bullets, and cables stop nothing. No cables run to the houses yet.
 - Changes on the admin site count once they are saved, and for each player from their next run. Only Mark can sign in.
 - Zombies that hear a shot walk to where it was fired, and chase only once they see the player. Sound goes through walls.
 - A zombie sees 65 degrees to either side of straight ahead: a standard one 12 m far, a crawler 17.5. That is less than the quietest gun is heard. Outside that it notices the player only when they touch. Every weapon reaches it before that. How a player moves makes no noise, so sprinting up behind one works as well as walking. Idle ones stand still and only now and then turn to look another way. How wide and how far each type sees can be changed on the admin site.
@@ -239,7 +248,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Shops, offices, schools, warehouses and big blocks of flats have flat gravel roofs with a low wall round them. Houses, churches, sheds, garages and small blocks of flats have pitched ones.
 - A house that is one plain rectangle gets a gable across its roof, at the front door if it can. Only the smallest, and sheds and garages, go without.
 - Roofs are of shingles, slates or clay tiles, in muted colors picked by the place. They fade away as the player goes in.
-- No gable faces north, where it would hide a player behind the house. That end slopes back instead.
+- No gable faces north, where it would hide a player behind the house. That end slopes back instead. Churches are the exception.
 - Zombies use stairs, both ways. Bullets pass over stair railings.
 - Inside a building, only the floor the player is on is shown.
 - From outside, no building is taller than the three floors that can be climbed inside, even where the real one is. Parts of a house that have only a ground floor stay low.
@@ -250,8 +259,9 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Detection radius, in meters: fat man 6.5, fat woman 7, man 7.5, woman 8, muscular man 11, muscular woman 11.5, crawler 14. It follows how fast the type runs. All are less than the 18 m from which the quietest gun is heard.
 - 15% of standard zombies run, at about 4.7 m/s, and 8% of fat ones, at about 3.9. Whether one does shows only once it is after the player: to a noise they walk.
 - The player starts with the Bobcat. It kills a male zombie in four hits and a female in two. The M1911 takes two and one. The Glock 19 takes three and two, and a full one kills the most before reloading. Ammo type does nothing yet.
-- The Ruger 10/22 does 12 damage to the Bobcat's 9: a male zombie takes three hits instead of four, and a female two with either. It holds 10 rounds, has a standing accuracy of 9, and otherwise fires, reloads and sounds like the Bobcat. It comes only from the admin menu.
-- The slide of a pistol and the bolt of the rifle do not move yet when shooting or reloading.
+- The Ruger 10/22 does 12 damage to the Bobcat's 9: a male zombie takes three hits instead of four, and a female two with either. It holds 10 rounds, has a standing accuracy of 9, and fires and sounds like the Bobcat. It comes only from the admin menu.
+- During a reload the grip leads the muzzle into the turn. The wrist yields when the magazine seats, then the slide or bolt handle springs forward ahead of the hand. These parts stay fixed during a shot.
+- Default reloads take 1.6 seconds on the Bobcat, 1.7 on the Glock 19, 1.8 on the M1911 and 2.0 on the Ruger 10/22. The admin site can change them.
 - A rifle takes 5x2 cells, so of what can be worn only a backpack has room for one. It is held at the shoulder, and across the chest while sprinting until the player shoots.
 - Zombies hear the Bobcat from 18 m, and the other two pistols from 25 m, because a .22 is quieter.
 - From above nobody can aim up or down, so shots are meant for the top of the chest and hit the head when they stray up enough: about one in six from the M1911 at 4 to 10 m. A shot never misses by going over a zombie. In first person the crosshair decides. A headshot draws more blood; nothing else shows it. Melee has no headshots.

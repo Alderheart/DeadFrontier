@@ -517,12 +517,12 @@ func _window(kind: String, look: String, at: Vector2i, size: Vector2i) -> Color:
 	for bar in bars:
 		if absi(at.x - bar) <= 1:
 			return WHITE if at.x <= bar else SHADE
-	var slides := kind != "pointed" and (kind != "wide" or at.x < bars[0] or at.x > bars[1])
+	var slides: bool = not Windows.KINDS[kind].has("spring") and (kind != "wide" or at.x < bars[0] or at.x > bars[1])
 	if slides and absi(at.y - size.y / 2) <= 1:
 		return WHITE if at.y <= size.y / 2 else SHADE
 	if look == "broken":
 		return _broken_glass(at, size)
-	if kind == "pointed":
+	if Windows.KINDS[kind].has("spring"):
 		return _stained_glass(Windows.LOOKS.find(look) % 3, at, size)
 	# Glass: the night sky, with a paler streak across it.
 	var glass := Color("33475a").lerp(Color("1f2c3a"), float(at.y) / size.y)
@@ -1072,9 +1072,6 @@ func _privacy(x: int, y: int, size: Vector2i) -> Color:
 	var across := x % 10
 	if across == 9:
 		return WOOD[0].darkened(0.25)
-	# The tops are cut off at the corners.
-	if y + mini(across, 8 - across) < 2:
-		return Color(0, 0, 0, 0)
 	var light := 0.45 + _hash(board, 1, 92) * 0.3 + (_hash(x, y / 8, 93) - 0.5) * 0.28
 	if across == 0:
 		light += 0.15
@@ -1089,20 +1086,15 @@ func _privacy(x: int, y: int, size: Vector2i) -> Color:
 	return _shade(WOOD, light, x, y, 0.15)
 
 
-## White pickets with pointed tops, and two rails behind them.
+## White pickets. YardArt cuts them to a point, so the paint goes on past their edges.
 func _picket(x: int, y: int, size: Vector2i) -> Color:
-	var across := x % 10
-	var tip: int = [3, 2, 1, 0, 1, 2, 3, 99, 99, 99][across]
-	if y >= tip and across < 7:
-		var light := 0.7 + (0.2 if across == 0 else -0.25 if across == 6 else 0.0)
-		if y > size.y - 5 or _hash(x, y / 3, 95) > 0.95:
-			light -= 0.35 # peeling
-		if across == 3 and y in [11, 27]:
-			light = 0.1 # nails
-		return _shade(PAINT, light, x, y, 0.2)
-	if y in [10, 11, 12, 13, 26, 27, 28, 29]:
-		return _shade(PAINT, 0.35 if y in [10, 26] else 0.2, x, y, 0.2)
-	return Color(0, 0, 0, 0)
+	var across := mini(x % 10, 6)
+	var light := 0.7 + (0.2 if across == 0 else -0.25 if across == 6 else 0.0)
+	if y > size.y - 5 or _hash(x, y / 3, 95) > 0.95:
+		light -= 0.35 # peeling
+	if across == 3 and y in [11, 27]:
+		light = 0.1 # nails
+	return _shade(PAINT, light, x, y, 0.2)
 
 
 ## Wire in diamonds under a rail.
@@ -1150,13 +1142,13 @@ func _stone_side(x: int, y: int, size: Vector2i) -> Color:
 	return _stone(x, y, size).darkened(0.15)
 
 
-## The tops of fences, seen from above.
+## The rails of fences, and the upper sides of all their parts.
 func _wood_top(x: int, y: int, _size: Vector2i) -> Color:
-	return WOOD[0].darkened(0.25) if x % 10 == 9 else _shade(WOOD, 0.8, x, y, 0.2)
+	return _shade(WOOD, 0.68 + (_hash(x / 8, y, 103) - 0.5) * 0.3, x, y, 0.15)
 
 
 func _picket_top(x: int, y: int, _size: Vector2i) -> Color:
-	return _shade(PAINT, 0.95, x, y, 0.1) if x % 10 < 7 else _shade(PAINT, 0.3, x, y, 0.1) if y > 1 else Color(0, 0, 0, 0)
+	return _shade(PAINT, 0.62 if _hash(x / 3, y, 104) > 0.92 else 0.88, x, y, 0.2)
 
 
 func _steel_top(x: int, y: int, _size: Vector2i) -> Color:

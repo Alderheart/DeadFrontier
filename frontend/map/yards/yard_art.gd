@@ -9,27 +9,38 @@ const PICTURE := preload("res://map/yards/yard.png")
 const SHEET := Vector2i(186, 184)
 const PLACES := {
 	"privacy": Rect2i(0, 0, 80, 56), "picket": Rect2i(81, 0, 80, 36), "railing": Rect2i(81, 37, 80, 30), "chain": Rect2i(0, 57, 80, 45),
-	"wood_top": Rect2i(81, 68, 80, 5), "picket_top": Rect2i(81, 74, 80, 4), "steel_top": Rect2i(81, 79, 80, 3),
+	"wood_top": Rect2i(81, 68, 80, 9), "picket_top": Rect2i(81, 111, 80, 9), "steel_top": Rect2i(81, 121, 80, 7),
 	"stone_side": Rect2i(81, 83, 80, 3), "stone": Rect2i(81, 87, 80, 23), "boards": Rect2i(0, 104, 80, 80),
 	"wood_post": Rect2i(162, 0, 7, 60), "picket_post": Rect2i(170, 0, 7, 40), "steel_post": Rect2i(178, 0, 5, 48),
 }
-## The top of each kind of fence, and how much its posts stand out above it.
+## What the upper sides of each kind of fence are painted with, and how much its posts
+## stand out above it.
 const TOPS := { "privacy": "wood_top", "picket": "picket_top", "chain": "steel_top", "railing": "wood_top" }
 const POSTS := { "privacy": "wood_post", "picket": "picket_post", "chain": "steel_post", "railing": "wood_post" }
 const POST_OVER := { "privacy": 0.08, "picket": 0.06, "chain": 0.08, "railing": 0.1 }
 ## What each picture covers from left to right, in world units.
 const PANEL := 2.4
+## One pixel of the pictures, which is also what the parts of fences are measured in.
+const PIXEL := PANEL / 80.0
+## Every board, picket and baluster has this much of the picture, in pixels, with the gap after it.
+const BOARD := 10
 const FLOOR_HEIGHT := 0.02
 const RIM_HEIGHT := 0.1
 const SLAB := 2.3
 
 
-## A length of fence in panels, with a post at both ends of each.
+## Panels that have been built, by kind and how many boards wide, as [points, normals, uvs].
+## There are only a few dozen, and copying one is far quicker than building it.
+static var _panels := {}
+
+
+## A length of fence: posts, and panels between them. Every board is solid, because
+## people look down on fences from close by.
 static func add_fence(builder: MeshBuilder, fence: Dictionary) -> void:
 	builder.color = fence.tint
-	var height: float = WorldMap.FENCE_SHAPES[fence.kind][0]
-	var thickness: float = WorldMap.FENCE_SHAPES[fence.kind][1]
 	var points: PackedVector2Array = fence.points
+	var post: float = PLACES[POSTS[fence.kind]].size.x * PIXEL
+	var started := false
 	for i in range(1, points.size()):
 		var a := points[i - 1]
 		var b := points[i]
@@ -38,18 +49,149 @@ static func add_fence(builder: MeshBuilder, fence: Dictionary) -> void:
 			continue
 		var along := (b - a) / length
 		var out := along.orthogonal()
-		var side := out * thickness / 2.0
-		var count := maxi(1, roundi(length / PANEL))
-		var share := minf(1.0, length / count / PANEL)
+		# A bend has one post, not one for each side of it.
+		if not started:
+			_add_panel(builder, fence.kind, 0, Transform3D(Basis(Vector3(along.x, 0, along.y), Vector3.UP, Vector3(-out.x, 0, -out.y)), Vector3(a.x, 0, a.y)))
+			started = true
+		var count := maxi(1, ceili((length - 0.01) / (PANEL + post)))
+		var room := length / count - post
+		# Boards are made a little wider or narrower, so that whole ones fill the room.
+		var boards := clampi(roundi(room / (BOARD * PIXEL)), 1, 80 / BOARD)
 		for n in count:
-			var p := a.lerp(b, float(n) / count)
-			var q := a.lerp(b, float(n + 1) / count)
-			_add_side(builder, p + side, q + side, 0.0, height, out, fence.kind, share)
-			_add_side(builder, q - side, p - side, 0.0, height, -out, fence.kind, share)
-			_add_top(builder, [p + side, q + side, q - side, p - side], height, TOPS[fence.kind], share)
-			_add_post(builder, p, along, height + POST_OVER[fence.kind], thickness, fence.kind)
-		_add_post(builder, b, along, height + POST_OVER[fence.kind], thickness, fence.kind)
+			var from := a + along * (length / count * n + post / 2.0)
+			var to := a + along * (length / count * (n + 1))
+			if room > 0.1:
+				var wide := along * room / (boards * BOARD * PIXEL)
+				_add_panel(builder, fence.kind, boards, Transform3D(Basis(Vector3(wide.x, 0, wide.y), Vector3.UP, Vector3(-out.x, 0, -out.y)), Vector3(from.x, 0, from.y)))
+			if i < points.size() - 1 or n < count - 1 or not b.is_equal_approx(points[0]):
+				_add_panel(builder, fence.kind, 0, Transform3D(Basis(Vector3(along.x, 0, along.y), Vector3.UP, Vector3(-out.x, 0, -out.y)), Vector3(to.x, 0, to.y)))
+	# Pieces come without a second UV, but the porches and pools beside them have one.
+	builder.uv2s.resize(builder.vertices.size())
 	builder.color = Color.WHITE
+
+
+## A panel this many boards wide, or a post for none.
+static func _add_panel(builder: MeshBuilder, kind: String, boards: int, where: Transform3D) -> void:
+	var called := [kind, boards]
+	if not _panels.has(called):
+		var made := MeshBuilder.new()
+		if boards == 0:
+			_build_post(made, kind)
+		else:
+			_build_panel(made, kind, boards)
+		_panels[called] = [made.vertices, made.normals, made.uvs]
+	var panel: Array = _panels[called]
+	builder.add_piece(panel[0], panel[1], panel[2], where)
+
+
+## Builds a panel along X from 0. Its boards face -Z, and the rails they are nailed to +Z.
+static func _build_panel(into: MeshBuilder, kind: String, boards: int) -> void:
+	var tall: float = WorldMap.FENCE_SHAPES[kind][0] / PIXEL
+	var wide := float(boards * BOARD)
+	match kind:
+		"privacy":
+			# The gaps between boards are painted, but each has its corners cut off.
+			_add_upright(into, kind, [Vector2(0, 0), Vector2(0, tall - 2), Vector2(wide, tall - 2), Vector2(wide, 0)], -2.0, 0.0, 0.0, tall)
+			for i in boards:
+				var x := float(i * BOARD)
+				_add_upright(into, kind, [Vector2(x, tall - 2), Vector2(x + 2, tall), Vector2(x + 8, tall), Vector2(x + 10, tall - 2)], -2.0, 0.0, 0.0, tall, 3)
+			for y: float in [tall - 13, 12.0]:
+				_add_rail(into, "wood_top", wide, y, y + 4, 0.0, 2.0)
+		"picket":
+			for i in boards:
+				# Half the gap comes before each, so that both ends of a panel look alike.
+				var x := i * BOARD + 1.5
+				_add_upright(into, kind, [Vector2(x, 0), Vector2(x, tall - 3.5), Vector2(x + 3.5, tall), Vector2(x + 7, tall - 3.5), Vector2(x + 7, 0)], -2.0, 0.0, 1.5, tall, 4)
+			for y: float in [tall - 14, tall - 30]:
+				_add_rail(into, "picket_top", wide, y, y + 4, 0.0, 2.0)
+		"railing":
+			for i in boards:
+				var x := i * BOARD + 3.5
+				_add_upright(into, kind, [Vector2(x, 6), Vector2(x, tall - 3), Vector2(x + 3, tall - 3), Vector2(x + 3, 6)], -1.5, 1.5, 3.5, tall, -1)
+			_add_rail(into, "wood_top", wide, tall - 3, tall, -2.5, 2.5)
+			_add_rail(into, "wood_top", wide, 4, 7, -1.5, 1.5)
+		"chain":
+			# Wire has no thickness to speak of. The rail hides the edge of it.
+			_add_upright(into, kind, [Vector2(0, 0), Vector2(0, tall - 1), Vector2(wide, tall - 1), Vector2(wide, 0)], 0.0, 0.0, 0.0, tall)
+			_add_rail(into, "steel_top", wide, tall - 2, tall, -1.0, 1.0)
+
+
+## Something flat that stands along X, by its outline from the lower left corner up and
+## round to the lower right one, from `front` to `back`. All in pixels. The picture covers it
+## as if painted on, moved right by `shift`. Its edges are closed from the lower left
+## corner on, `edges` of them, or all but the lowest for -1.
+static func _add_upright(into: MeshBuilder, part: String, outline: Array, front: float, back: float, shift: float, tall: float, edges := 0) -> void:
+	var low := Vector2(PLACES[part].position) + Vector2(-shift, PLACES[part].size.y)
+	var rows: float = PLACES[part].size.y / tall
+	var on := func(p: Vector2) -> Vector2: return low + Vector2(p.x, -p.y * rows)
+	var away := outline.map(func(p: Vector2) -> Vector3: return Vector3(p.x, p.y, front))
+	_add_face(into, _turned_over(away), _turned_over(outline.map(on)))
+	if back > front:
+		_add_face(into, outline.map(func(p: Vector2) -> Vector3: return Vector3(p.x, p.y, back)), outline.map(on))
+	var top := Vector2(PLACES["picket_top" if part == "picket" else "wood_top"].position)
+	for i in (edges if edges >= 0 else outline.size() - 1):
+		var a: Vector2 = outline[i]
+		var b: Vector2 = outline[i + 1]
+		var corners := [Vector3(a.x, a.y, front), Vector3(b.x, b.y, front), Vector3(b.x, b.y, back), Vector3(a.x, a.y, back)]
+		var deep := back - front
+		if is_equal_approx(a.x, b.x):
+			# The side of a board is as weathered as the strip of its front beside it.
+			var side := Vector2(deep if a.y < b.y else -deep, 0)
+			_add_face(into, corners, [on.call(a), on.call(b), on.call(b) + side, on.call(a) + side])
+		else:
+			_add_face(into, corners, [top + Vector2(a.x, 0), top + Vector2(b.x, 0), top + Vector2(b.x, deep), top + Vector2(a.x, deep)])
+
+
+## A rail along a whole panel. Its ends are inside the posts.
+static func _add_rail(into: MeshBuilder, part: String, wide: float, low: float, high: float, front: float, back: float) -> void:
+	var top := Vector2(PLACES[part].position)
+	# The corners of its cross-section, going round.
+	var round := [Vector2(low, front), Vector2(high, front), Vector2(high, back), Vector2(low, back)]
+	for i in 4:
+		var a: Vector2 = round[i]
+		var b: Vector2 = round[(i + 1) % 4]
+		var across := a.distance_to(b)
+		_add_face(into, [Vector3(0, a.x, a.y), Vector3(wide, a.x, a.y), Vector3(wide, b.x, b.y), Vector3(0, b.x, b.y)],
+				[top + Vector2(0, across), top + Vector2(wide, across), top + Vector2(wide, 0), top])
+
+
+## A square post around the origin, under a cap that comes to a low point.
+static func _build_post(into: MeshBuilder, kind: String) -> void:
+	var place := Rect2(PLACES[POSTS[kind]])
+	var half := place.size.x / 2.0
+	var tall: float = (WorldMap.FENCE_SHAPES[kind][0] + POST_OVER[kind]) / PIXEL
+	var cap := Rect2(Vector2(PLACES[TOPS[kind]].position), Vector2.ONE * (place.size.x + 2.0))
+	var over := half + 1.0
+	var eaves := tall - 3.0
+	for i in 4:
+		var turn := Basis(Vector3.UP, i * PI / 2.0)
+		var at := func(x: float, y: float, z: float) -> Vector3: return turn * Vector3(x, y, z)
+		_add_face(into, [at.call(-half, 0, half), at.call(-half, eaves, half), at.call(half, eaves, half), at.call(half, 0, half)],
+				[Vector2(place.position.x, place.end.y), place.end - Vector2(place.size.x, eaves), place.end - Vector2(0, eaves), place.end])
+		_add_face(into, [at.call(-over, eaves, over), at.call(-over, eaves + 2, over), at.call(over, eaves + 2, over), at.call(over, eaves, over)],
+				[cap.position + Vector2(0, 2), cap.position, cap.position + Vector2(cap.size.x, 0), cap.position + Vector2(cap.size.x, 2)])
+		_add_face(into, [at.call(-over, eaves + 2, over), at.call(0, tall + 1, 0), at.call(over, eaves + 2, over)],
+				[Vector2(cap.position.x, cap.end.y), cap.get_center(), cap.end])
+	_add_face(into, [Vector3(-over, eaves, -over), Vector3(-over, eaves, over), Vector3(over, eaves, over), Vector3(over, eaves, -over)],
+			[cap.position, cap.position + Vector2(0, cap.size.y), cap.end, cap.position + Vector2(cap.size.x, 0)])
+
+
+static func _turned_over(corners: Array) -> Array:
+	var turned := corners.duplicate()
+	turned.reverse()
+	return turned
+
+
+## A flat face with no dents, facing whoever sees its corners go round clockwise. Corners and their
+## places in the picture are in pixels.
+static func _add_face(into: MeshBuilder, corners: Array, places: Array) -> void:
+	var normal := Vector3.ZERO
+	for i in range(2, corners.size()):
+		normal += (corners[i] - corners[0]).cross(corners[i - 1] - corners[0])
+	normal = normal.normalized()
+	for i in range(2, corners.size()):
+		into.add_triangle_uvs(corners[0] * PIXEL, corners[i - 1] * PIXEL, corners[i] * PIXEL, normal,
+				places[0] / Vector2(SHEET), places[i - 1] / Vector2(SHEET), places[i] / Vector2(SHEET))
 
 
 ## `share` is how much of the picture's width is used.
@@ -73,19 +215,6 @@ static func _add_top(builder: MeshBuilder, corners: Array, height: float, part: 
 	var under := Vector2(box.position.x, box.end.y)
 	builder.add_triangle_uvs(at[0], at[1], at[2], Vector3.UP, box.position, over, box.end)
 	builder.add_triangle_uvs(at[0], at[2], at[3], Vector3.UP, box.position, box.end, under)
-
-
-static func _add_post(builder: MeshBuilder, at: Vector2, along: Vector2, height: float, thickness: float, kind: String) -> void:
-	var half := maxf(thickness / 2.0 + 0.03, 0.06)
-	var on := along * half
-	var side := along.orthogonal() * half
-	var top: String = TOPS[kind]
-	var corners := [at - on + side, at + on + side, at + on - side, at - on - side]
-	_add_top(builder, corners, height, top, half * 2.0 / PANEL)
-	for i in 4:
-		var a: Vector2 = corners[i]
-		var b: Vector2 = corners[(i + 1) % 4]
-		_add_side(builder, a, b, 0.0, height, [side, on, -side, -on][i].normalized(), POSTS[kind], 1.0)
 
 
 static func _place(part: String, share := 1.0) -> Rect2:

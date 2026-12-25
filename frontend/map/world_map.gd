@@ -109,6 +109,9 @@ var lon := 0.0
 var credit := CREDIT
 ## True when no more tiles will come, so missing ones count as empty.
 var fixed := false
+## True for one that add_tile() gives only what a map on paper would show: ground, streets,
+## paths and buildings. That takes far less time and memory, but no chunk can be built from it.
+var only_outlines := false
 ## Furniture is laid out from this, so it is different every run. See begin_run().
 var run_seed := 0
 ## Nobody leaves this area. Unlimited on a real map.
@@ -231,6 +234,10 @@ var _chunk_curbs := {}
 ## turned out to have room (see StreetFurniture).
 var _chunk_furniture_places := {}
 var _street_furniture_cache := {}
+## Chunk -> the stretches of cable whose middle is in it, and the ends of those that go on
+## in the next tile (see PowerLines).
+var _chunk_cables := {}
+var _chunk_open_ends := {}
 ## Chunk -> cars that may stand in it, and those that do, kept once every tile
 ## they depend on is read (see Cars).
 var _chunk_car_places := {}
@@ -498,6 +505,17 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 			_chunk_mapped_trees.get_or_add(chunk_of(spot), []).append({ "at": spot, "place": [float(entrance[0]), float(entrance[1])] })
 		else:
 			_add_clue(spot, true)
+	if only_outlines:
+		if overture.get("available", false):
+			await _add_overture(at, overture, tile_rect, names, budget)
+		for line in paved:
+			for piece in Geometry2D.intersect_polyline_with_polygon(line, tile_polygon):
+				if piece.size() >= 2:
+					_add_road(piece, SidewalkMaker.WIDTH, true)
+			if budget:
+				await budget.check()
+		_finish_tile(at)
+		return
 	var mapped: StreetObjects = null
 	if overture.get("available", false):
 		await _add_overture(at, overture, tile_rect, names, budget)
@@ -573,14 +591,21 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 		_add_backyard(yard)
 		if budget:
 			await budget.check()
+	var ways: Array[Array] = []
+	for line in paths:
+		ways.append([line, SidewalkMaker.WIDTH / 2.0, _bounds_of(line).grow(6.0)])
+		if budget:
+			await budget.check()
+	for driveway in driveway_maker.driveways:
+		# As wide all along as at the kerb.
+		ways.append([driveway.points, driveway.half + DrivewayMaker.FLARE, _bounds_of(driveway.points).grow(driveway.half + 3.0)])
+	for yard in backyard_maker.yards:
+		for fence: Dictionary in yard.fences:
+			fences.append(fence.points)
+	var power_lines := PowerLines.new()
+	await power_lines.make(streets, roads, driveway_maker, ways, fences, _given_poles(picked.get("building_shapes", {})), tile_rect, budget)
+	_add_power_lines(power_lines)
 	if mapped:
-		var ways: Array[Array] = []
-		for line in paths:
-			ways.append([line, SidewalkMaker.WIDTH / 2.0, _bounds_of(line).grow(6.0)])
-			if budget:
-				await budget.check()
-		for driveway in driveway_maker.driveways:
-			ways.append([driveway.points, driveway.half, _bounds_of(driveway.points).grow(driveway.half + 3.0)])
 		for place in await StreetFurniture.places(streets, mapped, ways, tile_rect, budget):
 			_chunk_furniture_places.get_or_add(chunk_of(place.at), []).append(place)
 	if budget:
@@ -593,7 +618,7 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 			await budget.check()
 	# Only now, so nothing builds on a half-read tile.
 	if budget:
-		_used_up = [maker, slabs, backyard_maker, driveway_maker, lane_lines, curb_maker, roads]
+		_used_up = [maker, slabs, backyard_maker, driveway_maker, lane_lines, curb_maker, power_lines, roads]
 	_finish_tile(at)
 
 
@@ -622,23 +647,35 @@ func _add_building(outline: PackedVector2Array) -> int:
 
 
 ## Adds the buildings that the map lacks and someone outlined by hand. Once the map has one
-## too, the map's stays and the rest of what was picked goes to it. `names` holds this
-## tile's own buildings and `edges` its neighbors', so which tile was read first is no matter.
+## too, the map's stays and the rest of what was picked goes to it. Only the parts of a
+## building that was split by hand replace the map's. `names` holds this tile's own buildings
+## and `edges` its neighbors', so which tile was read first is no matter.
 func _add_missing_buildings(shapes: Dictionary, names: Dictionary, edges: Array[PackedVector2Array], tile_rect: Rect2) -> void:
+	var drawn := []
 	for row: Variant in shapes.get("buildings", []):
-		var points: Variant = BuildingDetails.read(row).get("outline")
-		if points == null or not BuildingDetails._is_spot(row.get("c")):
+		var shape := BuildingDetails.read(row)
+		if not shape.has("outline") or not BuildingDetails._is_spot(row.get("c")):
 			continue
-		var outline := _tidy(PackedVector2Array(points.map(_lon_lat)))
+		var outline := _tidy(PackedVector2Array(shape.outline.map(_lon_lat)))
 		if outline.size() < 3 or not tile_rect.has_point(_middle(outline)):
 			continue
+		drawn.append([outline, row.c])
+		if shape.has("part_of"):
+			var spot := _lon_lat(shape.part_of)
+			for id in buildings_near(Rect2(spot, Vector2.ZERO)):
+				if names.has(id) and Geometry2D.is_point_in_polygon(spot, buildings[id]):
+					names.erase(id)
+					_drop_building(id)
+	var mapped := names.duplicate() # as parts of one building touch each other
+	for building: Array in drawn:
+		var outline: PackedVector2Array = building[0]
 		var others := _overlapping(outline)
-		if others.any(func(id: int) -> bool: return names.has(id)) or edges.any(func(edge: PackedVector2Array) -> bool:
+		if others.any(func(id: int) -> bool: return mapped.has(id)) or edges.any(func(edge: PackedVector2Array) -> bool:
 			return not Geometry2D.intersect_polygons(outline, edge).is_empty()):
 			continue # already there
 		for id in others.filter(func(other: int) -> bool: return _traced.has(other)):
 			_drop_building(id)
-		names[_add_building(outline)] = [row.c]
+		names[_add_building(outline)] = [building[1]]
 
 
 ## The buildings that an outline runs into.
@@ -958,6 +995,51 @@ func _add_street_objects(at: Vector2i, tile: VectorTile, rows: Array, budget: Fr
 	return street
 
 
+## The real poles of a place, where someone put them: { "at", "transformer" }.
+func _given_poles(shapes: Dictionary) -> Array[Dictionary]:
+	var given: Array[Dictionary] = []
+	for row: Variant in shapes.get("buildings", []):
+		var details := BuildingDetails.read(row)
+		for field: String in ["poles", "transformers"]:
+			for spot: Array in details.get(field, []):
+				given.append({ "at": _lon_lat(spot), "transformer": field == "transformers" })
+	return given
+
+
+func _add_power_lines(lines: PowerLines) -> void:
+	for pole in lines.poles:
+		_chunk_objects.get_or_add(chunk_of(pole.at), []).append(pole)
+	for cable in lines.cables:
+		_chunk_cables.get_or_add(chunk_of((cable.a.at + cable.b.at) / 2.0), []).append(cable)
+	for end in lines.open_ends:
+		_chunk_open_ends.get_or_add(chunk_of(end.at), []).append(end)
+
+
+## The stretches of cable that a chunk draws, as [pole, pole]. Those that cross from one
+## tile to the next are tied together here, once both are read.
+func cables_in(chunk: Vector2i) -> Array[Array]:
+	var found: Array[Array] = []
+	for cable: Dictionary in _chunk_cables.get(chunk, []):
+		found.append([cable.a, cable.b])
+	for end: Dictionary in _chunk_open_ends.get(chunk, []):
+		var best := PowerLines.SAME_EDGE
+		var other := {}
+		var mine := _tile_at(end.pole.at)
+		for near in chunks_in(Rect2(end.at, Vector2.ZERO).grow(best)):
+			for one: Dictionary in _chunk_open_ends.get(near, []):
+				if one.at.distance_to(end.at) < best and _tile_at(one.pole.at) != mine:
+					best = one.at.distance_to(end.at)
+					other = one
+		# Both ends come up, and only the one in the first tile counts.
+		if not other.is_empty() and mine < _tile_at(other.pole.at) and end.pole.at.distance_to(other.pole.at) < PowerLines.LONGEST:
+			found.append([end.pole, other.pole])
+	return found
+
+
+func _tile_at(spot: Vector2) -> Vector2i:
+	return Vector2i(_tile_position_of(spot).floor())
+
+
 func _add_lane_line(line: Dictionary) -> void:
 	if not line.solid: # a dash is short, and stays whole
 		_chunk_lane_lines.get_or_add(chunk_of(_middle(line.points)), []).append(line)
@@ -1144,6 +1226,18 @@ func facts_of(id: int) -> Dictionary:
 ## is built with it. The rest of BuildingDetails is in saved_details().
 func shape_of(id: int) -> Dictionary:
 	return _filed_in(id, _chunk_shapes).get("details", {})
+
+
+## How high the walls of a building's ground floor are. Only one without a floor above can
+## have a high ceiling.
+func wall_height(id: int) -> float:
+	var picked: String = shape_of(id).get("ceiling", "usual")
+	return BuildingDetails.CEILINGS[picked].height if picked != "usual" and floors_seen(id) == 1 else MapChunk.WALL_HEIGHT
+
+
+## Whether a type of room in a building goes up to wall_height(). In houses all do.
+func is_main_room(id: int, type: String) -> bool:
+	return HouseRules.KINDS.get(kind_of(id), {}).get("main", type) == type
 
 
 ## The point of a building's outline nearest to a spot: { "at", "edge", "out" }, where
@@ -1905,6 +1999,8 @@ func walls_of(id: int) -> Array[Dictionary]:
 				wall.door_width = width
 				if n == 0 and picked[n].clue == BY_HAND and porch_of(id):
 					wall.door_top = MapChunk.DOOR_TOP + porch_of(id).height
+		if wall_height(id) > MapChunk.WALL_HEIGHT:
+			wall.top = wall_height(id)
 		if i == garage_edge:
 			wall.door = true
 			wall.front = false
@@ -1933,6 +2029,9 @@ func plan_of(id: int) -> HousePlan:
 	if plan and plan.failed():
 		plan = null
 	_drafts.erase(id)
+	if plan and wall_height(id) > MapChunk.WALL_HEIGHT:
+		for wall: Dictionary in plan.levels[0].walls:
+			wall.top = wall_height(id)
 	# Tiles still to come can bring facts and doors, so only now is it final.
 	var cache := _plans if _settled(owners[id]) else _plans_for_now
 	cache[id] = plan
@@ -2181,7 +2280,7 @@ func windows_on(id: int, level: int) -> Array:
 		var style: String = shape_of(id).get("windows", "")
 		if style == "none":
 			pass
-		elif plan and not plan.windows.is_empty() and style != "stained":
+		elif plan and not plan.windows.is_empty() and not style in ["stained", "front"]:
 			floors = plan.windows.map(func(windows: Array) -> Array: return Windows.facing_out(windows, buildings[id]))
 		elif (is_house(id) or not style.is_empty()) and not fixed_plans.has(id):
 			for i in floors_seen(id):

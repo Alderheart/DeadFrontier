@@ -22,11 +22,11 @@ func _run() -> void:
 	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_jumping", "test_crouching", "test_shooting", "test_zombies_idle_until_close", "test_sneaking", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_escape_menu", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
-			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
+			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_reload", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
-			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_far_view", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_church_parts", "test_building_page",
-			"test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
-			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_church_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs"]:
+			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_far_view", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_fence_shapes", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_church_parts", "test_building_page",
+			"test_full_map", "test_full_map_far_away", "test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
+			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_church_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs", "test_power_lines"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -1099,7 +1099,7 @@ func lon_lat(world: WorldMap, spot: Vector2) -> Array:
 
 ## Everything solid in an area, by kind, each exactly where it stands.
 func what_stands(world: WorldMap, area: Rect2) -> Dictionary:
-	var found := { "buildings": {}, "walls": {}, "windows": {}, "furniture": {}, "sidewalks": {}, "trees": {}, "cars": {}, "street objects": {}, "driveways": {}, "garages": {}, "backyards": {} }
+	var found := { "buildings": {}, "walls": {}, "windows": {}, "furniture": {}, "sidewalks": {}, "trees": {}, "cars": {}, "street objects": {}, "driveways": {}, "garages": {}, "backyards": {}, "cables": {} }
 	for id in world.buildings_near(area):
 		found.buildings[world.buildings[id]] = true
 		for wall in world.walls_of(id):
@@ -1129,6 +1129,9 @@ func what_stands(world: WorldMap, area: Rect2) -> Dictionary:
 		found.trees[[tree.at, tree.seed]] = true
 	for car: Dictionary in world.cars_near(area):
 		found.cars[[car.at, car.kind, car.turn]] = true
+	for chunk in WorldMap.chunks_in(area):
+		for cable in world.cables_in(chunk):
+			found.cables[[cable[0].at, cable[1].at]] = true
 	for object: Dictionary in world.objects_near(area):
 		found["street objects"][[object.at, object.kind]] = true
 	return found
@@ -1258,6 +1261,69 @@ func test_lane_lines() -> void:
 	check(not lines.any(func(line: Dictionary) -> bool: return LaneLines._along(line.points, junction).y < 8.0), "none runs through a junction")
 	var bare := await fixture_world()
 	check(not bare._chunk_lane_lines.is_empty(), "streets have them without Overture data too")
+
+
+func test_power_lines() -> void:
+	print("Power poles and cables")
+	var world := await fixture_world()
+	var poles := []
+	var cables: Array[Array] = []
+	for chunk: Vector2i in world._chunk_objects:
+		poles.append_array(world.objects_in(chunk).filter(func(o: Dictionary) -> bool: return o.kind.begins_with("PowerPole")))
+	for chunk: Vector2i in world._chunk_cables:
+		cables.append_array(world.cables_in(chunk))
+	check(poles.size() > 100 and cables.size() > 100, "streets have them (%d poles, %d stretches of cable)" % [poles.size(), cables.size()])
+	check(["PowerPole", "PowerPoleTransformer", "PowerPoleCorner"].all(func(kind: String) -> bool:
+		return poles.any(func(pole: Dictionary) -> bool: return pole.kind == kind)), "some carry transformers, and some cables both ways")
+	check(not poles.any(func(pole: Dictionary) -> bool: return world.building_at(pole.at, 0.3) >= 0), "none stands in a wall")
+	check(not poles.any(func(pole: Dictionary) -> bool: return world._near_road(pole.at, 0.2)), "or on a road, a path or a driveway")
+	check(not cables.any(func(cable: Array) -> bool: return cable[0].at.distance_to(cable[1].at) > PowerLines.LONGEST), "no cable is too long")
+	var through := cables.filter(func(cable: Array) -> bool:
+		var line := PackedVector2Array([cable[0].at, cable[1].at])
+		return Array(world.buildings_near(WorldMap._bounds_of(line))).any(func(id: int) -> bool:
+			return not Geometry2D.intersect_polyline_with_polygon(line, world.buildings[id]).is_empty()))
+	check(through.is_empty(), "or goes through a building (%d)" % through.size())
+	var held := {}
+	for cable in cables:
+		for pole: Dictionary in cable:
+			held[pole.at] = true
+	var bare := poles.filter(func(pole: Dictionary) -> bool: return not held.has(pole.at)).size()
+	check(bare <= poles.size() / 20, "hardly a pole stands alone (%d)" % bare)
+	# At both ends, and never below what a truck needs.
+	var lowest := INF
+	var ends_right := true
+	for cable in cables:
+		var builder := MeshBuilder.new()
+		PowerLines.draw(builder, cable[0], cable[1])
+		for point in builder.vertices:
+			lowest = minf(lowest, point.y)
+		var way: Vector2 = (cable[1].at - cable[0].at).normalized()
+		for pole: Dictionary in cable:
+			for hook in PowerLines.hooks_on(pole, way):
+				ends_right = ends_right and Array(builder.vertices).any(func(point: Vector3) -> bool: return point.distance_to(hook) < 0.01) and Vector2(hook.x, hook.z).distance_to(pole.at) < 1.3
+	check(ends_right and lowest > 5.0, "cables hang from pole to pole, well above the street (%.1f)" % lowest)
+
+	# A street that runs on from one tile to the next, with poles put by hand beside it.
+	var at := [Vector2i(4544, 6155), Vector2i(4545, 6155)]
+	var street := VectorTile.new()
+	street.layers = { "transportation": { "extent": 4096, "features": [{ "shape": VectorTile.Shape.LINE, "props": { "class": "minor" },
+			"parts": [PackedVector2Array([Vector2(-64, 2048), Vector2(4160, 2048)])] }] } }
+	for order: Array in [[0, 1], [1, 0]]:
+		var joined := WorldMap.new(40.7945, -80.1365)
+		var rect := joined.tile_rect_of(at[0])
+		var spot := Vector2(rect.get_center().x, rect.get_center().y + 7.0)
+		var row := { "c": lon_lat(joined, spot + Vector2(0, 20)), "poles": [lon_lat(joined, spot)], "transformers": [lon_lat(joined, spot + Vector2(50, 0))] }
+		for i: int in order:
+			await joined.add_tile(at[i], street, null, [], {}, {}, {}, { "building_shapes": { "buildings": [row] if i == 0 else [] } })
+		joined.fixed = true
+		var over := []
+		for chunk in WorldMap.chunks_in(Rect2(rect.end.x - 80.0, rect.get_center().y - 80.0, 160, 160)):
+			over.append_array(joined.cables_in(chunk).filter(func(cable: Array) -> bool:
+				return (cable[0].at.x < rect.end.x) != (cable[1].at.x < rect.end.x)))
+		check(over.size() == 1, "one cable goes on from tile to tile (%d)" % over.size())
+		var given := joined.objects_near(Rect2(spot, Vector2.ZERO).grow(8.0)) + joined.objects_near(Rect2(spot + Vector2(50, 0), Vector2.ZERO).grow(8.0))
+		check(given.size() == 2 and given[0].at.distance_to(spot) < 1.5 and given[0].kind == "PowerPole" and given[1].kind == "PowerPoleTransformer",
+				"and poles put by hand stand where they were put, on that side of the street")
 
 
 func test_curbs() -> void:
@@ -1695,6 +1761,33 @@ func open_spot_in(world: WorldMap, yard: Dictionary) -> Vector2:
 	return Vector2.INF
 
 
+func test_fence_shapes() -> void:
+	print("Fences are solid from every side")
+	var picture := YardArt.PICTURE.get_image()
+	if picture.is_compressed():
+		picture.decompress()
+	var line := PackedVector2Array([Vector2(3, 2), Vector2(9.3, 4), Vector2(9.0, 5.1), Vector2(9.1, 5.2)])
+	for kind: String in YardArt.POSTS:
+		var builder := MeshBuilder.new()
+		YardArt.add_fence(builder, { "kind": kind, "tint": Color.WHITE, "points": line })
+		var inside_out := 0
+		var clear := 0
+		var astray := 0
+		var reach: float = (YardArt.PLACES[YardArt.POSTS[kind]].size.x + 2) * YardArt.PIXEL
+		for i in range(0, builder.vertices.size(), 3):
+			var a := builder.vertices[i]
+			var facing := (builder.vertices[i + 2] - a).cross(builder.vertices[i + 1] - a).normalized()
+			inside_out += int(facing.dot(builder.normals[i].normalized()) < 0.99)
+			var spot := (builder.uvs[i] + builder.uvs[i + 1] + builder.uvs[i + 2]) / 3.0 * Vector2(YardArt.SHEET)
+			# Only wire has holes in its picture.
+			clear += int(picture.get_pixelv(Vector2i(spot)).a < 0.5 and not (kind == "chain" and Rect2(YardArt.PLACES.chain).has_point(spot)))
+			for k in 3:
+				var at := builder.vertices[i + k]
+				astray += int(at.y < -0.001 or at.y > WorldMap.FENCE_SHAPES[kind][0] + 0.15 or WorldMap._distance_to_line(Vector2(at.x, at.z), line) > reach)
+		check(builder.vertices.size() > 0 and builder.uv2s.size() == builder.vertices.size(), "a %s fence is built" % kind)
+		check(inside_out == 0 and clear == 0 and astray == 0, "its sides face out, are painted and stay in line (%d, %d, %d)" % [inside_out, clear, astray])
+
+
 func test_backyard_rules() -> void:
 	print("Backyards lie where they make sense")
 	var house := [Vector2(0, 40), Vector2(24, 18)]
@@ -2039,6 +2132,23 @@ func test_building_details() -> void:
 	var added := filled.buildings_near(Rect2(filled._lon_lat(spot), Vector2.ZERO))
 	check(added.size() == 1 and filled.is_house(added[0]) and filled.floors_of(added[0]) == 2 and filled.front_door(added[0]).is_finite(), "it is a house like any other, with what was picked for it")
 	check(filled.floors_of(homes[1]) == 3, "what was picked for one the map has by now still counts")
+	# A building of the map that is really two, a hall and a church with stained glass in front.
+	var whole := WorldMap.new(40.7945, -80.1365)
+	whole.fixed = true
+	whole._add_building(PackedVector2Array([Vector2(0, 0), Vector2(60, 0), Vector2(60, 30), Vector2(0, 30)]))
+	var names := { 0: "the map's" }
+	var corners := func(from: float, to: float) -> Array: return [Vector2(from, 0), Vector2(to, 0), Vector2(to, 30), Vector2(from, 30)].map(whole._lon_lat_of)
+	var middle: Array = whole._lon_lat_of(Vector2(30, 15))
+	var halves := { "buildings": [
+			{ "c": whole._lon_lat_of(Vector2(15, 15)), "type": "school", "floors": "two", "windows": "plain", "outline": corners.call(0.0, 30.0), "part_of": middle },
+			{ "c": whole._lon_lat_of(Vector2(45, 15)), "type": "church", "windows": "front", "door": whole._lon_lat_of(Vector2(45, 30)), "outline": corners.call(30.0, 60.0), "part_of": middle }] }
+	whole._file_details(halves, whole._chunk_shapes)
+	whole._add_missing_buildings(halves, names, [], Rect2(-100, -100, 300, 300))
+	check(whole.buildings_near(Rect2(0, 0, 60, 30)).size() == 2 and names.size() == 2 and not names.has(0), "its parts take the place of the whole")
+	check(whole.kind_of(1) == "school" and whole.floors_of(1) == 2 and whole.kind_of(2) == "church" and whole.floors_of(2) == 1, "each is what it was made")
+	check(whole.windows_on(1, 0).all(func(window: Dictionary) -> bool: return window.kind != "pointed" and window.a.x < 29.0), "one has plain windows, and none where the other stands")
+	var pointed := whole.windows_on(2, 0).filter(func(window: Dictionary) -> bool: return window.kind == "pointed")
+	check(pointed.size() == 2 and pointed.all(func(window: Dictionary) -> bool: return absf(window.a.y - 30.0) < 0.1) and whole.windows_on(2, 0).size() > 4, "the other has stained glass in front and plain windows elsewhere")
 	for type: String in BuildingDetails.TYPES:
 		var one := WorldMap.new(40.7945, -80.1365)
 		one._add_building(PackedVector2Array([Vector2(0, 0), Vector2(30, 0), Vector2(30, 24), Vector2(0, 24)]))
@@ -2131,6 +2241,17 @@ func test_porches() -> void:
 	check(make.call(Vector2(24, 20), { "type": "church" }).windows_on(0, 0).is_empty(), "without it a church has none")
 	check(not make.call(Vector2(24, 20), { "type": "shop", "windows": "plain" }).windows_on(0, 0).is_empty(), "a shop can have plain ones")
 	check(make.call(Vector2(24, 20), { "type": "house", "windows": "none" }).windows_on(0, 0).is_empty(), "and a house none")
+	var high: float = BuildingDetails.CEILINGS.high.height
+	var hall: WorldMap = make.call(Vector2(24, 34), { "type": "church", "floors": "one", "columns": "four", "windows": "stained", "ceiling": "high" })
+	var plan := hall.plan_of(0)
+	check(hall.walls_on(0, 0).all(func(wall: Dictionary) -> bool: return MapChunk.wall_pieces(wall).all(func(piece: Dictionary) -> bool: return piece.top == high)),
+			"all walls of a church with a high ceiling go up to it")
+	check(is_equal_approx(RoofMaker.new(hall, 0).walls_top(), high) and hall.porch_of(0).columns_high > Porch.COLUMNS_HIGH, "the roof lies on them, and its columns are higher")
+	var kinds := hall.windows_on(0, 0).map(func(window: Dictionary) -> String:
+		return "%s %s" % [plan.room_at((window.a + window.b) / 2.0 - window.out * 0.5, 0).get("type", ""), window.kind])
+	check(kinds.has("assembly tall") and not kinds.has("assembly pointed") and kinds.all(func(kind: String) -> bool: return kind.begins_with("assembly") or not kind.ends_with("tall")),
+			"the hall gets tall windows, and the rooms behind it usual ones (%s)" % [kinds])
+	check(is_equal_approx(make.call(Vector2(24, 34), { "type": "church", "floors": "two", "ceiling": "high" }).wall_height(0), MapChunk.WALL_HEIGHT), "with a floor above there is no high ceiling")
 	var odd := []
 	for type: String in BuildingDetails.TYPES:
 		for size: Vector2 in [Vector2(9, 7), Vector2(24, 20), Vector2(40, 60)]:
@@ -3148,7 +3269,45 @@ func test_church_furniture() -> void:
 	check(crosses >= seated * 0.9 and badly_hung == 0, "and a cross on a wall, clear of doorways (%d of %d, %d badly hung)" % [crosses, seated, badly_hung])
 	check(backwards == 0 and behind >= seated * 0.75, "every pew faces the lectern, and most have the front door behind them (%d of %d)" % [behind, seated])
 	check(in_walls == 0 and cut_off == 0, "none stand in a wall, and people can walk up to every pew (%d and %d)" % [in_walls, cut_off])
+	for thing in ModelLibrary.things().filter(func(t: Dictionary) -> bool: return t.id in ["pew", "lectern", "wall_cross"]):
+		var holes := _holes_in(ModelLibrary.pieces_of(thing, { "length": "2", "cushion": "yes", "books": "yes", "things": "yes" }))
+		check(holes == 0, "nobody can see inside the %s or through it (%d of the views do)" % [thing.name.to_lower(), holes])
 	print("  slowest step of furnishing a church: %.1f ms" % (slowest / 1000.0))
+
+
+## How many looks at a thing from all round it, from near the floor to above it, meet the
+## inside of a face first, or go right through between its foot and its top.
+func _holes_in(pieces: Array) -> int:
+	var points := PackedVector3Array()
+	for piece: Dictionary in pieces:
+		var place := Transform3D(Basis(Vector3.UP, piece.turn), piece.at)
+		for surface: Dictionary in ModelLibrary.surfaces(piece.source, piece.mesh):
+			points.append_array(place * (surface.vertices as PackedVector3Array))
+	var box := AABB(points[0], Vector3.ZERO)
+	for point in points:
+		box = box.expand(point)
+	var holes := 0
+	var rng := same_luck()
+	for i in 1500:
+		var at := box.position + box.size * Vector3(rng.randf(), rng.randf(), rng.randf())
+		var from := Vector3(0, box.position.y + rng.randf_range(0.3, 3.0), -4).rotated(Vector3.UP, rng.randf() * TAU)
+		var out := (from - at).normalized()
+		var nearest := INF
+		var inside := false
+		for n in range(0, points.size(), 3):
+			var hit: Variant = Geometry3D.ray_intersects_triangle(from, -out, points[n], points[n + 1], points[n + 2])
+			if hit is Vector3 and hit.y > 0.02 and from.distance_to(hit) < nearest:
+				nearest = from.distance_to(hit)
+				inside = (points[n + 2] - points[n]).cross(points[n + 1] - points[n]).dot(out) < 0.0
+		holes += int(inside)
+	# Straight through the middle, from the front.
+	for i in range(1, 20):
+		var from := Vector3(0.05, box.size.y * 0.8 * i / 20.0 + box.position.y, -4)
+		var met := false
+		for n in range(0, points.size(), 3):
+			met = met or Geometry3D.ray_intersects_triangle(from, Vector3.BACK, points[n], points[n + 1], points[n + 2]) is Vector3
+		holes += int(not met and from.y > 0.15)
+	return holes
 
 
 ## How many pews nobody can sit down on, coming from the front door through the main room.
@@ -4085,6 +4244,7 @@ func test_vehicles() -> void:
 	await frames(30)
 	check(player.global_position.distance_to(car.seat()) < 0.05 and player.ammo == player.gun.magazine_size, "seated, they do not walk, shoot or get pushed away")
 	check(car.motion.speed == 0.0, "and the car does not drive before it is started")
+	check(not game.sound._motor.playing, "entering a parked car does not start the engine sound")
 	player.move_stick = Vector2.ZERO
 	player.stick_firing = false
 	Input.action_release("move_up")
@@ -4093,9 +4253,11 @@ func test_vehicles() -> void:
 	check(game.interactions.current is CarKey, "the key opens the ignition")
 	game.interactions.current.solved.emit()
 	await frames(80)
+	check(game.sound._motor.playing and game.sound._motor.stream.loop, "the engine idles after ignition")
 	check(car.state.running and car._puffs.any(func(p: MeshInstance3D) -> bool: return p.visible), "turning it starts the car, which smokes")
 	check(player.seated and player.driving and game.touch.enabled and buttons.offered == (["leave"] as Array[String]), "the player can drive it")
 	await press.call("leave")
+	check(not game.sound._motor.playing, "leaving the car stops the engine sound")
 	check(not player.seated and player.model.visible and game.touch.enabled and car.distance_to(vehicles._player_spot()) > 0.45, "getting out puts them beside it")
 	check(car.global_position.distance_to(Vector3(car.place.at.x, 0, car.place.at.y)) < 0.01 and town.world.parked == [car.place], "where the car is on the map again")
 
@@ -4847,6 +5009,7 @@ func test_shot_effects() -> void:
 	player.set_physics_process(false)
 	player.shoot()
 	var way := -player.global_basis.z
+	check(game.sound._close.back().stream == GameSound.SHOTS[player.gun.id], "the shot plays the held gun's own sound")
 	var weak_flash := player.muzzle_flash.scale.x
 	var weak_trail := trail.scale.x
 	check(player.muzzle_flash.visible and trail.visible, "a shot flashes and sends off a trail")
@@ -5114,6 +5277,7 @@ func test_ragdolls_from_any_pose() -> void:
 func test_magazine() -> void:
 	var game := await new_game()
 	var player: Player = game.player
+	var reload_frames := ceili(player.gun.reload_time * Engine.physics_ticks_per_second) + 2
 	var panel: GunPanel = game.hud.gun_panel
 	check(panel.icon.texture != null and panel.gun_name.text == "Beretta 21A Bobcat", "the panel shows the gun")
 	check(panel.ammo.text == "7 / 7", "and a full magazine")
@@ -5126,7 +5290,7 @@ func test_magazine() -> void:
 	await frames(2)
 	Input.action_release("reload")
 	check(player.is_reloading(), "R reloads early")
-	await frames(80)
+	await frames(reload_frames)
 	check(player.ammo == 7 and not player.is_reloading(), "reloading fills the magazine")
 	Input.action_press("shoot")
 	while not player.is_reloading():
@@ -5135,14 +5299,14 @@ func test_magazine() -> void:
 	await frames(30)
 	check(player.ammo == 0, "and cannot fire while reloading")
 	Input.action_release("shoot")
-	await frames(60)
+	await frames(reload_frames - 30)
 	check(player.ammo == 7, "then it is full again")
 	player.ammo = 3
 	touch(0, panel.get_global_rect().get_center(), true)
 	await frames(2)
 	check(player.is_reloading() and game.touch._fingers.is_empty(), "tapping the panel reloads without moving")
 	touch(0, Vector2.ZERO, false)
-	await frames(80)
+	await frames(reload_frames)
 
 	var button: ReloadButton = game.touch.reload_button
 	touch(0, button.get_global_rect().get_center(), true)
@@ -5156,7 +5320,7 @@ func test_magazine() -> void:
 	await frames(2)
 	check(player.is_reloading() and game.touch._fingers.is_empty() and player.ammo == 3, "tapping it reloads without aiming or firing")
 	touch(0, Vector2.ZERO, false)
-	await frames(80)
+	await frames(reload_frames)
 	check(player.ammo == 7, "and fills the magazine")
 	var screen := game.get_viewport().get_visible_rect()
 	for style: String in TouchControls.STYLES:
@@ -5812,6 +5976,78 @@ func test_first_person_grip() -> void:
 		check(player.look.is_equal_approx(looking) and before.angle_to(barrel[0]) < 0.001, "%s settles back on target" % id)
 		Input.action_release("aim")
 		await frames(20)
+	await see_first_person(game, false)
+	game.free()
+
+
+func test_first_person_reload() -> void:
+	var game := await new_game()
+	game._clear_zombies()
+	await see_first_person(game)
+	var player: Player = game.player
+	var model := player.model
+	var skeleton: Skeleton3D = model.get_node("Model/Skeleton3D")
+	var slide := skeleton.find_bone("slide")
+	var magazine := skeleton.find_bone("magazine")
+	var right := skeleton.find_bone("hand_R")
+	var left := skeleton.find_bone("hand_L")
+	var travel := {}
+	var camera := root.get_camera_3d()
+	model._joints.modification_processed.connect(func() -> void:
+		var grip := skeleton.get_bone_global_pose(right)
+		var mag := skeleton.get_bone_global_pose(magazine)
+		var into := camera.get_camera_transform().affine_inverse() * skeleton.get_global_transform_interpolated()
+		travel.grip = into * grip.origin
+		travel.out = mag.origin.distance_to(grip.origin)
+		travel.in_hand = mag.origin.distance_to(skeleton.get_bone_global_pose(left).origin)
+		travel.back = skeleton.get_bone_pose_position(slide).y)
+	for id: String in Sights.PLACES:
+		player.items[0] = Belongings.new_item(load("res://guns/%s.tres" % id))
+		player.hold(0)
+		await frames(25)
+		player.ammo = 1
+		player.reload()
+		var duration := roundi(player.gun.reload_time * Engine.physics_ticks_per_second)
+		var at_belt := false
+		var pulled := 0.0
+		var in_order := true
+		var last_z: float = travel.grip.z
+		var depth_travel := 0.0
+		var leftmost := INF
+		var rightmost := -INF
+		var seated := -1
+		var first_pull := -1
+		for i in duration + 4:
+			await physics_frame
+			at_belt = at_belt or (travel.out > 0.25 and travel.in_hand < 0.16)
+			# Accumulate the whole path to catch repeated bobbing even when
+			# the hand ends up back where it began.
+			depth_travel += absf(travel.grip.z - last_z)
+			last_z = travel.grip.z
+			if model._reload_point > 0.20 and model._reload_point < 0.53:
+				leftmost = minf(leftmost, travel.grip.x)
+				rightmost = maxf(rightmost, travel.grip.x)
+			if at_belt and seated < 0 and travel.out < 0.001:
+				seated = i
+			if first_pull < 0 and travel.back > 0.001:
+				first_pull = i
+			pulled = maxf(pulled, travel.back)
+			if travel.back > 0.001:
+				in_order = in_order and at_belt and travel.out < 0.001
+		check(depth_travel < 0.08, "%s makes one shallow draw and return (%.1f mm total)" % [id, depth_travel * 1000.0])
+		check(rightmost - leftmost > 0.025, "%s keeps moving as the other hand changes magazines (%.1f mm)" % [id, (rightmost - leftmost) * 1000.0])
+		check(at_belt, "%s carries the magazine to the belt" % id)
+		check(seated >= 0 and first_pull - seated > duration * 0.10, "%s leaves a beat between seating and pulling" % id)
+		check(pulled > 0.025 and in_order, "%s works the action after seating the magazine (%.1f mm)" % [id, pulled * 1000.0])
+		check(travel.back < 0.001 and travel.out < 0.001 and not player.is_reloading(), "%s returns to battery on time" % id)
+	player.ammo = 1
+	player.reload()
+	await frames(roundi(player.gun.reload_time * Engine.physics_ticks_per_second * 0.82))
+	check(travel.back > 0.01, "the action is open when the gun is put away")
+	player.items[0] = Belongings.new_item(load("res://guns/g19.tres"))
+	player.hold(0)
+	await frames(3)
+	check(travel.back < 0.001 and travel.out < 0.001, "a gun drawn during a reload starts closed")
 	await see_first_person(game, false)
 	game.free()
 
@@ -6704,10 +6940,9 @@ func test_tap_to_shoot() -> void:
 	check(player.ammo == ammo - 1 and player.velocity.z < -1.0, "a second finger can shoot on the left half too")
 	await frames(20)
 	ammo = player.ammo
-	touch(1, game.hud.get_node("Minimap").get_global_rect().get_center(), true)
-	touch(1, Vector2.ZERO, false)
-	await frames(3)
-	check(player.ammo == ammo - 1, "taps go through the minimap, which covers ground close to the player")
+	await tap_at(game.hud.get_node("Minimap").get_global_rect().get_center(), 1)
+	check(player.ammo == ammo and game.full_map.is_open(), "a tap on the minimap opens the full map instead")
+	game.full_map.close()
 	await frames(20)
 	player.ammo = player.gun.magazine_size # or the reload button would reload
 	ammo = player.ammo
@@ -7307,9 +7542,11 @@ func test_reloading() -> void:
 		player.ammo = 1
 		player.reload()
 		await frames(52) # a bit over 0.4 of the way
+		check(game.sound._close.back().stream == preload("res://audio/release.wav"), "the magazine comes out with a click")
 		check(drawn_at.call("magazine").distance_to(drawn_at.call("hand_L")) < 0.15 and drawn_at.call("magazine").distance_to(drawn_at.call("hand_R")) > 0.25, "halfway, it is in the left hand")
 		check(drawn_at.call("hand_L").y < drawn_at.call("hand_R").y - 0.15, "which is down at the belt")
 		await frames(38)
+		check(game.sound._close.back().stream == preload("res://audio/insert.wav"), "the new magazine clicks in before the slide moves")
 		check(player.is_reloading() and drawn_at.call("magazine").distance_to(drawn_at.call("hand_R")) < 0.01, "then a full one is in the gun")
 		await frames(60)
 		check(not player.is_reloading() and absf(drawn_at.call("hand_R").distance_to(drawn_at.call("hand_L")) - apart) < 0.02, "and both hands are back on it")
@@ -8218,6 +8455,130 @@ func test_minimap_doors() -> void:
 						missed += 1
 	check(doors > 10 and missed == 0, "every door on a real street is marked where it is (%d doors, %d missed)" % [doors, missed])
 	game.free()
+
+
+## Opening the full map in every way there is, and moving about on it.
+func test_full_map() -> void:
+	FirstPerson.wanted = true
+	var game := await new_game(7, await fixture_world())
+	var map: FullMap = game.full_map
+	var player: Player = game.player
+	keep_one_zombie(game).set_physics_process(false)
+	var here := Vector2(player.global_position.x, player.global_position.z)
+	var press := func(key: Key) -> void:
+		press_key(key, true)
+		press_key(key, false)
+		await frames(2)
+	await press.call(KEY_M)
+	check(map.is_open() and paused and not game.settings.open_button.visible, "M opens the full map, and the game waits")
+	check(map.middle.distance_to(here) < 0.1, "with the player in the middle")
+	await press.call(KEY_M)
+	check(not map.is_open() and not paused and game.settings.open_button.visible, "M closes it")
+	await press.call(KEY_M)
+	await press.call(KEY_ESCAPE)
+	check(not map.is_open() and not game.settings.is_open(), "Escape closes it, and opens no menu")
+
+	var minimap: Control = game.hud.get_node("Minimap")
+	var spot := minimap.get_global_rect().get_center()
+	await tap_at(spot)
+	check(map.is_open(), "a tap on the minimap opens it")
+	await tap_at(map._close_button.get_global_rect().get_center())
+	check(not map.is_open(), "and one on Close closes it")
+	touch(0, Vector2(100, 400), true)
+	await process_frame
+	await tap_at(spot, 1)
+	check(map.is_open(), "a tap opens it with a thumb on the stick too")
+	touch(0, Vector2(100, 400), false)
+	await process_frame
+
+	var from := map.middle
+	touch(0, Vector2(500, 300), true)
+	drag(0, Vector2(400, 260))
+	await process_frame
+	var moved := map.middle - from
+	check(moved.distance_to(Vector2(100, 40) / FullMap.PIXEL * map.meters) < 0.5, "a finger drags the map along (%s)" % moved)
+	touch(1, Vector2(600, 260), true)
+	await process_frame
+	var under := map.middle + (Vector2(400, 260) - map.size / 2.0) / FullMap.PIXEL * map.meters
+	var meters := map.meters
+	drag(1, Vector2(700, 260))
+	await process_frame
+	check(is_equal_approx(map.meters, meters * 200.0 / 300.0), "two fingers zoom")
+	check(map.on_screen(under).distance_to(Vector2(400, 260)) < 1.0, "and what is under them stays there")
+	touch(0, Vector2.ZERO, false)
+	touch(1, Vector2.ZERO, false)
+	await wait_until(func() -> bool: return not map._drawing and map._sheets.values().all(func(sheet: Variant) -> bool: return sheet.cells.is_empty()))
+	var sheet: Variant = map._sheets.values()[0]
+	check(not sheet.layers[1].is_empty() and not sheet.layers[2].is_empty(), "it shows streets and buildings")
+	map.middle = here + Vector2(5000, 0)
+	await process_frame
+	await process_frame
+	check(map._find_button.visible, "far from the player there is a button to come back")
+	await tap(map._find_button)
+	check(map.middle.distance_to(here) < 1.0, "which does")
+	map.close()
+
+	# With the mouse. The game has to have let go of it, as it does for a menu.
+	TouchControls.last_touch_msec = -1000
+	game.settings.open_menu()
+	await frames(2)
+	for down: bool in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.position = root.get_final_transform() * spot
+		click.pressed = down
+		Input.parse_input_event(click)
+		await process_frame
+	check(map.is_open() and not game.settings.is_open(), "a click on the minimap opens it from the menu")
+	game.hud.inventory.open()
+	check(not game.hud.inventory.is_open(), "the inventory stays closed behind it")
+	player.was_hit.emit(Vector3.ZERO)
+	check(not map.is_open(), "being hit closes it, for games that go on around it")
+	game.interactions.open(CarKey.new(), null, false)
+	map.open()
+	check(not map.is_open(), "it does not open over an interaction")
+	game.free()
+	paused = false
+	FirstPerson.wanted = false
+
+
+## The full map downloads what the game has not read, and leaves the game's own world alone.
+func test_full_map_far_away() -> void:
+	var game := await new_game()
+	var map: FullMap = game.full_map
+	var world := WorldMap.new(40.7945, -80.1365)
+	game.town.world = world
+	var loader := OutlinesAtOnce.new()
+	map.add_child(loader)
+	map._loader = loader
+	map._prepared = true
+	loader.lost = true
+	map.open()
+	map.middle = Vector2.ZERO
+	await frames(5)
+	check(map._words.text.begins_with("Couldn't"), "it says when a part does not come")
+	loader.lost = false
+	map._failed.clear()
+	var at := Vector2i(4544, 6155)
+	var done := func() -> bool: return map._sheets.has(at) and map._sheets[at].cells.is_empty() and not map._drawing
+	await wait_until(done)
+	check(done.call() and world.buildings.is_empty(), "a tile the game has not read is drawn from a world of its own")
+	check(map._sheets[at].source == null, "which is let go of afterwards")
+	var full := await fixture_world()
+	var light := WorldMap.new(40.7945, -80.1365)
+	light.only_outlines = true
+	await light.add_tile(at, await VectorTile.decode(FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf"), PackedStringArray(WorldMap.LAYERS)))
+	check(light.bounds == full.bounds and not light._chunk_roads.is_empty(), "with the same buildings")
+	game.free()
+	paused = false
+
+
+class OutlinesAtOnce extends MapLoader:
+	var lost := false
+
+	func outlines(_at: Vector2i) -> Dictionary:
+		await get_tree().process_frame
+		return { "ok": not lost, "bytes": PackedByteArray() if lost else FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf") }
 
 
 ## The middle of each door drawn on a chunk's part of the minimap.

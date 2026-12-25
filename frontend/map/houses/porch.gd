@@ -27,7 +27,8 @@ const RAIL_HIGH := 0.85
 const RAIL_COLOR := Color("25272a")
 const STONE := Color("aaa69a")
 const BRICKS := Color("98563f")
-## How high columns reach, if the wall behind goes up that far.
+## How high columns reach, if the wall behind goes up that far. Before a building with a high
+## ceiling they are as much higher as its walls.
 const COLUMNS_HIGH := 4.3
 const BEAM := 0.55
 const GABLE_STEEP := 0.5
@@ -43,6 +44,7 @@ var out: Vector2
 var half := 0.0
 var deep := 0.0
 var height := 0.0
+var columns_high := COLUMNS_HIGH
 var step_half := 0.0
 var inner_half := 0.0
 var bounds: Rect2
@@ -79,6 +81,7 @@ func _fit(world: WorldMap, door: Vector2, has_steps: bool, count: int) -> bool:
 	var room := minf(at.distance_to(corners[on_wall.edge]), at.distance_to(corners[on_wall.edge - 1])) + FACE
 	var around_door := WorldMap.WIDE_DOOR / 2.0 + BESIDE_DOOR
 	height = STEP_HIGH * STEPS if has_steps else 0.0
+	columns_high = COLUMNS_HIGH + world.wall_height(_id) - MapChunk.WALL_HEIGHT
 	half = minf(maxf((count - 1) * COLUMN_GAP / 2.0 + COLUMN_IN, around_door), room)
 	if half < WorldMap.DOOR_WIDTH / 2.0 + 0.3:
 		return false
@@ -213,7 +216,7 @@ func _draw_portico(parts: PartMaker, roofs: MeshBuilder, roof: RoofMaker) -> voi
 	var side := half - COLUMN_IN
 	var wide := side + COLUMN + EAVES
 	var rise := wide * GABLE_STEEP
-	var top := height + COLUMNS_HIGH + BEAM
+	var top := height + columns_high + BEAM
 	# Below the edge of the roof behind it, or against the gable there.
 	var gable := roof.gable_over(at, out)
 	var back := FACE - 0.05

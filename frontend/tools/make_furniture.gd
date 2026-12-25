@@ -140,12 +140,15 @@ func _cloth(light := 0.62, palette: Array = CLOTH) -> Callable:
 # --- Shapes ---
 
 ## A block with its upright corners cut off and its top drawn in, so it never
-## looks like a plain box. `lean` moves the top.
-func _block(s: Sculptor, low: Vector3, high: Vector3, cut: float, drawn_in: float, paint: Callable, lean := Vector3.ZERO) -> void:
+## looks like a plain box. `lean` moves the top. It has no underside unless `bottom` is true.
+func _block(s: Sculptor, low: Vector3, high: Vector3, cut: float, drawn_in: float, paint: Callable, lean := Vector3.ZERO, bottom := false) -> void:
 	var bevel := minf(drawn_in, (high.y - low.y) * 0.45)
-	s.loft([[_outline(low, high, low.y, cut, 0.0), NONE],
-			[_moved(_outline(low, high, high.y - bevel, cut, 0.0), lean * (1.0 - bevel / (high.y - low.y))), NONE],
-			[_moved(_outline(low, high, high.y, cut, drawn_in), lean), NONE]], paint, false)
+	var rings := [[_outline(low, high, low.y, cut, 0.0), NONE]]
+	# Without a bevel this would be the same as the top, which then could not tell up from down.
+	if bevel > 0.0:
+		rings.append([_moved(_outline(low, high, high.y - bevel, cut, 0.0), lean * (1.0 - bevel / (high.y - low.y))), NONE])
+	rings.append([_moved(_outline(low, high, high.y, cut, drawn_in), lean), NONE])
+	s.loft(rings, paint, bottom)
 
 
 static func _outline(low: Vector3, high: Vector3, y: float, cut: float, less: float) -> PackedVector3Array:
@@ -964,15 +967,15 @@ func _pew_end(s: Sculptor) -> void:
 ## A stretch of pew without its ends: the seat, the back and the rack for books behind it.
 func _pew_seat(s: Sculptor) -> void:
 	var w := PEW_SEAT
-	_box(s, Vector3(0, 0.39, -0.27), Vector3(w, 0.45, 0.17), _wood(0, 0.55, 0.22))
+	_box(s, Vector3(0, 0.39, -0.27), Vector3(w, 0.45, 0.17), _wood(0, 0.55, 0.22), Vector3.ZERO, true)
 	_box(s, Vector3(0, 0.29, -0.2), Vector3(w, 0.39, -0.17), _wood(0, 0.32))
 	_box(s, Vector3(w / 2.0 - 0.03, 0, -0.17), Vector3(w / 2.0 + 0.03, 0.39, 0.15), _wood(1, 0.3))
 	var back := func(p: Vector3, n: Vector3, noise: float) -> Color:
 		if absf(n.z) > 0.8 and fposmod(p.x + 0.013, w / 4.0) < 0.026:
 			return Color(WOOD[0])
 		return _wood(1, 0.48).call(p, n, noise)
-	_box(s, Vector3(0, 0.12, 0.15), Vector3(w, 0.9, 0.19), back, Vector3(0, 0, 0.07))
-	_box(s, Vector3(0, 0.88, 0.2), Vector3(w, 0.95, 0.28), _wood(0, 0.62))
+	_box(s, Vector3(0, 0.12, 0.15), Vector3(w, 0.9, 0.19), back, Vector3(0, 0, 0.07), true)
+	_box(s, Vector3(0, 0.88, 0.2), Vector3(w, 0.95, 0.28), _wood(0, 0.62), Vector3.ZERO, true)
 	_box(s, Vector3(0.12, 0.56, 0.2), Vector3(w - 0.12, 0.59, 0.31), _wood(0, 0.4), Vector3.ZERO, true)
 	_box(s, Vector3(0.12, 0.59, 0.29), Vector3(w - 0.12, 0.66, 0.31), _wood(0, 0.5))
 
@@ -1005,10 +1008,18 @@ func _lectern(s: Sculptor) -> void:
 				return Color(WOOD[0])
 		return _wood(1, 0.36).call(p, n, noise)
 	_block(s, Vector3(-0.36, 0.0, -0.27), Vector3(0.36, 0.1, 0.27), 0.05, 0.025, _wood(0, 0.3))
-	_block(s, Vector3(-0.28, 0.1, -0.2), Vector3(0.28, 1.06, 0.2), 0.04, 0.0, front)
-	_block(s, Vector3(-0.33, 1.0, -0.25), Vector3(0.33, 1.06, 0.24), 0.04, 0.0, _wood(0, 0.5))
+	# The body and the rim round it are cut off along the slope, so the top rests on them.
+	var sloped := func(half: Vector2, below: float) -> PackedVector3Array:
+		var ring := _outline(Vector3(-half.x, 0, -half.y), Vector3(half.x, 0, half.y), 0.0, 0.04, 0.0)
+		for i in ring.size():
+			ring[i].y = LECTERN_TOP.origin.y - ring[i].z * LECTERN_TOP.basis.y.z / LECTERN_TOP.basis.y.y - below
+		return ring
+	const BODY := Vector2(0.28, 0.2)
+	const RIM := Vector2(0.33, 0.245)
+	s.loft([[_outline(Vector3(-BODY.x, 0, -BODY.y), Vector3(BODY.x, 0, BODY.y), 0.1, 0.04, 0.0), NONE], [sloped.call(BODY, 0.03), NONE]], front, false, false)
+	s.loft([[sloped.call(BODY, 0.11), NONE], [sloped.call(RIM, 0.06), NONE], [sloped.call(RIM, -0.005), NONE]], _wood(0, 0.5), false, false)
 	var from := s.mark()
-	_block(s, Vector3(-0.38, 0.0, -0.3), Vector3(0.38, 0.05, 0.28), 0.03, 0.01, _wood(0, 0.58, 0.24))
+	_block(s, Vector3(-0.38, 0.0, -0.3), Vector3(0.38, 0.05, 0.28), 0.03, 0.01, _wood(0, 0.58, 0.24), Vector3.ZERO, true)
 	_box(s, Vector3(-0.34, 0.05, 0.24), Vector3(0.34, 0.08, 0.27), _wood(0, 0.35)) # keeps the book from sliding off
 	s.transform_from(from, LECTERN_TOP)
 

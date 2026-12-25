@@ -5,7 +5,7 @@ extends Node3D
 ## Everything of one kind is merged into one mesh, so a phone draws a chunk in a
 ## few draw calls.
 
-const WALL_HEIGHT := 3.4
+const WALL_HEIGHT := 3.8
 const WALL_THICKNESS := 0.26
 const DOOR_TOP := 2.8
 ## Of a closed garage door, which is set back in its wall.
@@ -33,7 +33,7 @@ const EDGE_SNAP := 0.03
 ## Points on a chunk's edge this close together are the same point.
 const EDGE_REACH := 0.2
 const WALLS_AT_ONCE := 40
-const STEPS := 10
+const STEPS := 11
 const RAIL_HEIGHT := 0.8
 const RAIL_THICKNESS := 0.1
 const RAIL_COLOR := Color("9a7a55")
@@ -81,7 +81,7 @@ func start(world: WorldMap, at: Vector2i, materials: Dictionary, nav_maps: Array
 	name = "Chunk%d_%d" % [at.x, at.y]
 	_plants = world.take_plants(chunk)
 	_jobs = [_add_land.bind(world, materials), _add_roads.bind(world, materials), _add_curbs.bind(world, materials), _add_sidewalks.bind(world, materials), _add_trees.bind(world, materials), _add_plants.bind(materials),
-			_add_fences.bind(world), _add_yards.bind(world, materials), _add_street_objects.bind(world, materials), _add_cars.bind(world, materials), _add_crates.bind(world)]
+			_add_fences.bind(world), _add_yards.bind(world, materials), _add_street_objects.bind(world, materials), _add_cables.bind(world, materials), _add_cars.bind(world, materials), _add_crates.bind(world)]
 	for id in world.buildings_in(chunk):
 		if world.owners[id] == chunk:
 			_jobs.append(_add_building.bind(world, id))
@@ -165,6 +165,7 @@ static func wall_pieces(wall: Dictionary) -> Array[Dictionary]:
 	var b: Vector2 = wall.b
 	var length := a.distance_to(b)
 	var pieces: Array[Dictionary] = []
+	var high: float = wall.get("top", WALL_HEIGHT)
 	# Outer walls have to join up, however short.
 	if length < (0.001 if wall.has("miters") else 0.05):
 		return pieces
@@ -182,13 +183,13 @@ static func wall_pieces(wall: Dictionary) -> Array[Dictionary]:
 		var middle := a + along * along_at
 		var gap := along * width / 2.0
 		var door_top: float = wall.get("door_top", DOOR_TOP)
-		pieces.append({ "a": start, "b": middle - gap, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false, "first": true })
-		pieces.append({ "a": middle + gap, "b": end, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false, "last": true })
-		pieces.append({ "a": middle - gap, "b": middle + gap, "bottom": door_top, "top": WALL_HEIGHT, "lintel": true })
+		pieces.append({ "a": start, "b": middle - gap, "bottom": 0.0, "top": high, "lintel": false, "first": true })
+		pieces.append({ "a": middle + gap, "b": end, "bottom": 0.0, "top": high, "lintel": false, "last": true })
+		pieces.append({ "a": middle - gap, "b": middle + gap, "bottom": door_top, "top": high, "lintel": true })
 		if wall.get("closed", false):
 			pieces.append({ "a": middle - gap, "b": middle + gap, "bottom": 0.0, "top": door_top, "lintel": false, "shut": true })
 	else:
-		pieces.append({ "a": start, "b": end, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false, "first": true, "last": true })
+		pieces.append({ "a": start, "b": end, "bottom": 0.0, "top": high, "lintel": false, "first": true, "last": true })
 	return pieces
 
 
@@ -259,7 +260,7 @@ func _add_building(world: WorldMap, id: int) -> void:
 ## Its columns stop bullets, and its railings only people.
 func _block_porch(porch: Porch) -> void:
 	for column in porch.columns:
-		_add_blocker(_wall_body, column - porch.along * Porch.COLUMN, column + porch.along * Porch.COLUMN, 0.0, porch.height + Porch.COLUMNS_HIGH, Porch.COLUMN * 2.0)
+		_add_blocker(_wall_body, column - porch.along * Porch.COLUMN, column + porch.along * Porch.COLUMN, 0.0, porch.height + porch.columns_high, Porch.COLUMN * 2.0)
 	if not porch.rails.is_empty() and _rail_body == null:
 		_rail_body = _add_body("Rails", WATER_LAYER)
 	for rail in porch.rails:
@@ -319,7 +320,7 @@ func _add_roof(world: WorldMap, id: int) -> void:
 
 
 ## What the player sees over them in first person: one ceiling for each floor they can
-## be on, with a hole over the stairs.
+## be on, with a hole over the stairs. Rooms beside a high one have a lower one of their own.
 func _add_ceilings(world: WorldMap, id: int) -> void:
 	var plan := world.plan_of(id)
 	_ceilings.color = CEILING_COLOR
@@ -328,8 +329,17 @@ func _add_ceilings(world: WorldMap, id: int) -> void:
 		var flight := plan.flight_from(level) if plan else {}
 		if not flight.is_empty():
 			pieces = WorldMap._cut_out(pieces, HousePlan.stairs_outline(flight))
+		var high := world.wall_height(id) if level == 0 else WALL_HEIGHT
 		for piece in pieces:
-			_ceilings.add_flat(piece, level * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT - 0.01, Vector2(level, id), Vector2(RoomFloors.Kind.PLASTER, 0.0))
+			_add_ceiling(piece, level * HousePlan.FLOOR_HEIGHT + high, Vector2(level, id))
+		if plan and high > WALL_HEIGHT:
+			for room: Dictionary in plan.levels[level].rooms:
+				for part: PackedVector2Array in room.parts if not world.is_main_room(id, room.type) else []:
+					_add_ceiling(part, WALL_HEIGHT, Vector2(level, id))
+
+
+func _add_ceiling(piece: PackedVector2Array, height: float, uv: Vector2) -> void:
+	_ceilings.add_flat(piece, height - 0.01, uv, Vector2(RoomFloors.Kind.PLASTER, 0.0))
 
 
 ## Where a floor's walls start. Upper ones reach a little below the top of the
@@ -755,6 +765,14 @@ func _add_street_objects(world: WorldMap, materials: Dictionary) -> void:
 		StreetObjects.add_solids(body, object)
 
 
+## Too thin for their shadows to be worth drawing.
+func _add_cables(world: WorldMap, materials: Dictionary) -> void:
+	var builder := MeshBuilder.new()
+	for cable in world.cables_in(chunk):
+		PowerLines.draw(builder, cable[0], cable[1])
+	_add_mesh("Cables", builder.commit(), materials.cables, false)
+
+
 ## Broken-down cars. They stop people and bullets, but zombies see over them.
 func _add_cars(world: WorldMap, materials: Dictionary) -> void:
 	var cars := world.cars_in(chunk)
@@ -1145,55 +1163,30 @@ const MINIMAP_USES := {
 
 
 func _add_minimap(world: WorldMap) -> void:
-	var points := PackedVector2Array()
-	var colors := PackedColorArray()
-	var add := func(outline: PackedVector2Array, color: Color) -> void:
-		var triangles := Geometry2D.triangulate_polygon(outline)
-		for index in triangles:
-			points.append(outline[index])
-			colors.append(color)
-	for area: Dictionary in world.areas_in(chunk):
-		if not WorldMap.HIDDEN_AREAS.has(area.kind):
-			add.call(area.polygon, Color(WorldMap.AREA_COLORS[area.kind].lightened(0.08), MINIMAP_WATER if area.kind == "water" else MINIMAP_AREA))
-	for stream: Dictionary in world.streams_in(chunk):
-		var line: PackedVector2Array = stream.points
-		for i in range(1, line.size()):
-			var side: Vector2 = (line[i] - line[i - 1]).orthogonal().normalized() * stream.width / 2.0
-			add.call(PackedVector2Array([line[i - 1] - side, line[i] - side, line[i] + side, line[i - 1] + side]), Color(WorldMap.AREA_COLORS.water.lightened(0.08), MINIMAP_WATER))
+	var flat := FlatMap.new()
+	flat.add_ground(world, chunk)
 	for tree: Dictionary in world.trees_in(chunk):
-		add.call(_circle(tree.at, maxf(tree.radius, MINIMAP_TREE_RADIUS)), MINIMAP_TREE)
-	for road: Dictionary in world.roads_in(chunk):
-		var line: PackedVector2Array = road.points
-		var half_width: float = road.width / 2.0
-		var color := MINIMAP_PATH if road.footpath else MINIMAP_ROAD
-		for i in range(1, line.size()):
-			var side := (line[i] - line[i - 1]).orthogonal().normalized() * half_width
-			add.call(PackedVector2Array([line[i - 1] - side, line[i] - side, line[i] + side, line[i - 1] + side]), color)
-		# A round joint at each point, so bends and junctions leave no notch.
-		for point in line:
-			add.call(_circle(point, half_width), color)
+		flat.add_circle(tree.at, maxf(tree.radius, MINIMAP_TREE_RADIUS), MINIMAP_TREE)
+	flat.add_roads(world, chunk)
 	for yard in _own_yards(world):
 		if not yard.patio.is_empty():
-			add.call(yard.patio.outline, MINIMAP_PATH)
+			flat.add(yard.patio.outline, MINIMAP_PATH)
 		if not yard.pool.is_empty():
-			add.call(yard.pool.around, MINIMAP_PATH)
-			add.call(yard.pool.outline, Color(WorldMap.AREA_COLORS.water.lightened(0.08), MINIMAP_WATER))
+			flat.add(yard.pool.around, MINIMAP_PATH)
+			flat.add(yard.pool.outline, Color(WorldMap.AREA_COLORS.water.lightened(0.08), MINIMAP_WATER))
 	for crate in world.crates_near(WorldMap.chunk_rect(chunk)):
 		if WorldMap.chunk_of(crate.rect.get_center()) == chunk:
-			add.call(WorldMap._rect_polygon(crate.rect), MINIMAP_CRATE)
+			flat.add(WorldMap._rect_polygon(crate.rect), MINIMAP_CRATE)
 	for car: Dictionary in world.cars_in(chunk):
-		add.call(car.outline, MINIMAP_CAR)
-	for id in world.buildings_in(chunk):
-		if world.owners[id] == chunk:
-			add.call(world.buildings[id], Color(MINIMAP_USES.get(world.use_of(id), MINIMAP_BUILDING), MINIMAP_ROOF))
+		flat.add(car.outline, MINIMAP_CAR)
+	flat.add_buildings(world, chunk)
 	for fence: Dictionary in world.fences_of(chunk):
 		var line: PackedVector2Array = fence.points
 		for i in range(1, line.size()):
 			if line[i - 1].distance_to(line[i]) > 0.05:
-				add.call(_box_outline(line[i - 1], line[i], 0.6), FENCE_COLORS[fence.kind])
-	minimap_mesh = _flat_mesh(points, colors)
-	points.clear()
-	colors.clear()
+				flat.add(_box_outline(line[i - 1], line[i], 0.6), FENCE_COLORS[fence.kind])
+	minimap_mesh = flat.mesh()
+	var doors := FlatMap.new()
 	for id in world.buildings_in(chunk):
 		if world.owners[id] != chunk:
 			continue
@@ -1202,8 +1195,8 @@ func _add_minimap(world: WorldMap) -> void:
 			if wall.door and not wall.get("closed", false) and _on_outline(world.buildings[id], (wall.a + wall.b) / 2.0):
 				var at: Vector2 = wall.get("door_at", (wall.a + wall.b) / 2.0)
 				var half: Vector2 = (wall.b - wall.a).normalized() * maxf(MINIMAP_DOOR_LENGTH, wall.get("door_width", 0.0)) / 2.0
-				add.call(_box_outline(at - half, at + half, MINIMAP_DOOR_THICKNESS), MINIMAP_DOOR)
-	minimap_doors = _flat_mesh(points, colors)
+				doors.add(_box_outline(at - half, at + half, MINIMAP_DOOR_THICKNESS), MINIMAP_DOOR)
+	minimap_doors = doors.mesh()
 
 
 static func _on_outline(outline: PackedVector2Array, spot: Vector2) -> bool:
@@ -1211,19 +1204,6 @@ static func _on_outline(outline: PackedVector2Array, spot: Vector2) -> bool:
 		if Geometry2D.get_closest_point_to_segment(spot, outline[i - 1], outline[i]).distance_to(spot) < 0.1:
 			return true
 	return false
-
-
-## Colored triangles for the minimap, or null when there are none.
-static func _flat_mesh(points: PackedVector2Array, colors: PackedColorArray) -> ArrayMesh:
-	if points.is_empty():
-		return null
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = points
-	arrays[Mesh.ARRAY_COLOR] = colors
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
 
 
 static func _box_outline(a: Vector2, b: Vector2, thickness: float) -> PackedVector2Array:

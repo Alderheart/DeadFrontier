@@ -131,6 +131,7 @@ class Store {
       putVariation: this.db.prepare('INSERT INTO model_variations VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET data = excluded.data'),
       dropVariation: this.db.prepare('DELETE FROM model_variations WHERE id = ?'),
       buildingDetails: this.db.prepare('SELECT lon, lat, data FROM building_details WHERE tx = ? AND ty = ?'),
+      buildingTiles: this.db.prepare('SELECT DISTINCT tx, ty FROM building_details'),
       putBuildingDetails: this.db.prepare('INSERT OR REPLACE INTO building_details VALUES (?, ?, ?, ?, ?)'),
       dropBuildingDetails: this.db.prepare('DELETE FROM building_details WHERE tx = ? AND ty = ? AND lon = ? AND lat = ?'),
       addBuildingChange: this.db.prepare('INSERT INTO building_changes (tx, ty, lon, lat, field, before, after, made_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
@@ -334,6 +335,11 @@ class Store {
   // [{ at: [lon, lat], details }] for a tile.
   buildingDetails(x, y) {
     return this.statements.buildingDetails.all(x, y).map((row) => ({ at: [row.lon, row.lat], details: JSON.parse(row.data) }));
+  }
+
+  // [[x, y]] of every tile with such a building.
+  buildingTiles() {
+    return this.statements.buildingTiles.all().map((row) => [row.tx, row.ty]);
   }
 
   // Keeps a building's details, or drops them when there are none left. `changes` is

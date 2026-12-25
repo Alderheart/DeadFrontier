@@ -65,6 +65,7 @@ const BARK := preload("res://map/trees/bark.png")
 const PLANT_SHADER := preload("res://map/plants/plants.gdshader")
 const PLANTS := preload("res://map/plants/plants.png")
 const STREET_OBJECT_SHADER := preload("res://map/street/street_object.gdshader")
+const CABLE_SHADER := preload("res://map/street/cables.gdshader")
 const STREET_OBJECTS := preload("res://map/street/street_objects.png")
 const POOL_SHADER := preload("res://map/yards/pool.gdshader")
 const CAR_SHADER := preload("res://map/street/car.gdshader")
@@ -254,9 +255,11 @@ func _ready() -> void:
 	road_paint.shader = ROAD_PAINT_SHADER
 	var curb := ShaderMaterial.new()
 	curb.shader = CURB_SHADER
+	var cables := ShaderMaterial.new()
+	cables.shader = CABLE_SHADER
 	_materials = { "walls": walls_material, "windows": windows_material, "glass": glass_material, "floors": floors_material, "roofs": roofs_material, "asphalt": asphalt, "paving": paving,
 			"land": land, "water": water, "trunk": trunk, "crown": crown_material, "foliage": foliage_material, "leaf_shade": leaf_shade, "sidewalk": sidewalk, "driveway": driveway,
-			"street_objects": street_objects_material, "cars": cars_material, "road_paint": road_paint, "curb": curb, "plants": plants, "yards": yards_material, "pools": pools }
+			"street_objects": street_objects_material, "cables": cables, "cars": cars_material, "road_paint": road_paint, "curb": curb, "plants": plants, "yards": yards_material, "pools": pools }
 
 	far = FarView.new(self)
 	add_child(far)
@@ -758,7 +761,7 @@ func _find_close_walls(spot: Vector2) -> void:
 					_close_walls.append({
 						"a": a if a.x <= b.x else b,
 						"b": b if a.x <= b.x else a,
-						"top": level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT + (0.0 if inside or pitched else RoofMaker.PARAPET),
+						"top": level * HousePlan.FLOOR_HEIGHT + piece.top + (0.0 if inside or pitched else RoofMaker.PARAPET),
 						# How far the roof sticks out past it. Slopes behind the eaves are
 						# flatter than the camera looks, so they hide nothing more.
 						"eaves": RoofMaker.OVERHANG if pitched and not inside else 0.0,
@@ -937,6 +940,7 @@ func _enter(building: int) -> void:
 		_fade.tween_method(_set_open, 0.0, 1.0, FADE_TIME)
 	active_building = building
 	roofs_material.set_shader_parameter("indoors", float(building) if first_person else -1.0)
+	roofs_material.set_shader_parameter("wall_height", world.wall_height(building) if building >= 0 else MapChunk.WALL_HEIGHT)
 
 
 ## Shows another floor of the house. A higher one fades in over the one below, and

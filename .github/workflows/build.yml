@@ -81,6 +81,7 @@ jobs:
           version='{"thing":"toilet","name":"Pink","options":{},"colors":{"":"ff8888"},"size":1}'
           curl -fsS -X PUT -d "$version" "$admin/api/variations/00000000000000000000000000000001" > /dev/null
           curl -fsS http://127.0.0.1:8099/api/variations | grep -F '"name":"Pink"'
+          curl -fsS "$admin/api/designed" | grep -F '"name":"First Christian Church' > /dev/null
           # The public port must never serve the admin site.
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8099/api/stats)" = 404
           player=http://127.0.0.1:8099/api/players/00000000000000000000000000000000

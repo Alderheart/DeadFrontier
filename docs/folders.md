@@ -18,6 +18,7 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 
 | Folder | Holds |
 | --- | --- |
+| `audio/` | The game mix, effects and loops. See [sound sources](sound-sources.md) for licenses |
 | `main/` | Starting and running a run: the main scene, camera, first person and its sky, effect warm-up, the backend's address, the stats it serves |
 | `online/` | Playing together: the game server, the phone's connection to it, what they send each other, and other players as shown |
 | `player/` | The player: scene, movement, animation, model, and what the backend keeps about them |
@@ -33,7 +34,7 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 | `map/data/` | Fetching and decoding map data, and looking up addresses |
 | `map/ground/` | Grass, roads with their lines and curbs, sidewalks and driveways |
 | `map/houses/` | Buildings: floor plans, their rules, furniture, wall and floor shaders |
-| `map/street/` | Things standing on streets: traffic lights, signs, benches, cars |
+| `map/street/` | Things standing on streets: traffic lights, signs, benches, power poles and their cables, cars |
 | `map/yards/` | Backyards: what is in them, fences, patios, porches and pools |
 | `map/trees/` | Trees |
 | `map/plants/` | Low plants: tufts of grass, flowers and bushes |
@@ -41,7 +42,7 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 | `library/` | The list of every decoration and world object, in groups, with what can vary about each |
 | `library/models/` | Finished models that no script makes, a folder for each group. Its `README.md` says how to add one |
 | `interactions/` | What is done by hand on a panel over the game, such as picking a lock: the panel, each kind, and their pictures |
-| `ui/` | Everything drawn on the screen: HUD, hotbar, inventory, touch controls, minimap, settings, admin menu and their pictures |
+| `ui/` | Everything drawn on the screen: HUD, hotbar, inventory, touch controls, minimap, full map, settings, admin menu and their pictures |
 | `tests/` | Tests and their saved map data. Not in the published game |
 | `tools/` | Scripts that need Godot: making models and textures, testing, building |
 

@@ -21,7 +21,7 @@ extends RefCounted
 ## flats are sketched by FlatPlan.
 
 ## World units. The next floor's walkway is this far above the last.
-const FLOOR_HEIGHT := 3.6
+const FLOOR_HEIGHT := 4.0
 ## Rooms sharing less wall than this (real meters) cannot have a doorway.
 const DOOR_ROOM := 1.15
 const TOUCH := 0.03

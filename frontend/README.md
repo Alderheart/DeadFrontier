@@ -4,9 +4,9 @@ A first-person zombie roguelike on real streets, made with Godot 4.8 and GDScrip
 
 Explore while zombies stand idle, outdoors and in dark buildings, until they see you or hear your gun. Start over when you die. For how the code fits together, see the [game guide](../docs/game-guide.md).
 
-**Phone controls:** the left thumb moves, the right one looks around, and a button fires. Hold the sprint button to run while energy lasts. The two buttons left of it jump and crouch. Tap the gun panel or the reload button to reload, and the bag beside the hotbar to open the inventory. Landscape only. The settings (the gear under the minimap) have a slider for how fast you look around.
+**Phone controls:** the left thumb moves, the right one looks around, and a button fires. Hold the sprint button to run while energy lasts. The two buttons left of it jump and crouch. Tap the gun panel or the reload button to reload, and the bag beside the hotbar to open the inventory. Tap the minimap for the full map: drag it with one finger and zoom with two. Landscape only. The settings (the gear under the minimap) have a slider for how fast you look around.
 
-**Computer controls:** WASD or arrows to move, Shift to sprint, Space to jump, Ctrl to crouch and again to stand up, the mouse to look around, left click to shoot, R to reload, or to restart after dying, 1 to 4 or the wheel to pick a slot, I for the inventory. A click catches the mouse and Escape lets it go.
+**Computer controls:** WASD or arrows to move, Shift to sprint, Space to jump, Ctrl to crouch and again to stand up, the mouse to look around, left click to shoot, R to reload, or to restart after dying, 1 to 4 or the wheel to pick a slot, I for the inventory, M for the full map. A click catches the mouse and Escape lets it go.
 
 **Driving:** W is the gas, S brakes and then reverses, A and D steer, F gets out.
 
