@@ -6753,7 +6753,7 @@ func _rects_alike(one: Rect2, other: Rect2, within: float) -> bool:
 func _far_mask_is_right(town: Town) -> bool:
 	var from: Vector2i = town.far.solid_material.get_shader_parameter("built_from")
 	var rows: PackedInt32Array = town.far.solid_material.get_shader_parameter("built_rows")
-	if town.far.tree_material.get_shader_parameter("built_from") != from or town.far.tree_material.get_shader_parameter("built_rows") != rows:
+	if [town.far.card_material, town.far.near_card_material].any(func(cards: ShaderMaterial) -> bool: return cards.get_shader_parameter("built_from") != from or cards.get_shader_parameter("built_rows") != rows):
 		return false
 	var told := 0
 	for x in FarView.WINDOW:
@@ -6763,6 +6763,27 @@ func _far_mask_is_right(town: Town) -> bool:
 				return false
 			told += int(built)
 	return told == town.chunks.size()
+
+
+## True when the cells near a spot have their buildings as plain shapes, and those far
+## from it as cards alone.
+func _far_shapes_are_right(far: FarView, spot: Vector2) -> bool:
+	for cell: Vector2i in far.cells:
+		var away := FarView._away(spot, cell)
+		var solid: bool = far.cells[cell].solid
+		if (away < FarView.FLAT_FROM and not solid) or (away > FarView.FLAT_FROM + FarView.SHAPES_PAST and solid):
+			return false
+	return true
+
+
+## How many corners of a far cell's plain shapes are walls or roofs.
+func _far_walls_in(cell: FarCell) -> int:
+	var walls := 0
+	if cell.has_node("Solid"):
+		for color: Color in cell.get_node("Solid").mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]:
+			var kind := roundi(color.a * (FarLook.Kind.size() - 1))
+			walls += int(kind == FarLook.Kind.WALL or kind == FarLook.Kind.ROOF)
+	return walls
 
 
 func test_far_view() -> void:
@@ -6795,6 +6816,27 @@ func test_far_view() -> void:
 	for drawn: MeshInstance3D in far.find_children("*", "MeshInstance3D", true, false):
 		shadows += int(drawn.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 	check(shadows == 0, "and nothing casts a shadow")
+
+	# Far off a building is a flat card, and a plain shape only in the cells near the player.
+	var near_cells := 0
+	var flat_cells := 0
+	var flat_walls := 0
+	var card_corners := 0
+	var cards := 0
+	var materials_right := true
+	for made: FarCell in far.cells.values():
+		near_cells += int(made.solid)
+		flat_cells += int(not made.solid)
+		flat_walls += 0 if made.solid else _far_walls_in(made)
+		cards += made.cards + made.trees
+		card_corners += made.get_node("Cards").mesh.surface_get_array_len(0) if made.has_node("Cards") else 0
+		if made.has_node("Cards"):
+			materials_right = materials_right and made.get_node("Cards").material_override == (far.near_card_material if made.solid else far.card_material)
+	check(_far_shapes_are_right(far, spot) and near_cells > 0 and flat_cells > near_cells, "only the cells near the player have their buildings as shapes (%d of %d)" % [near_cells, far.cells.size()])
+	check(flat_walls == 0, "the others have no walls or roofs but on cards")
+	check(card_corners == cards * 6 and cards > shown + trees, "every tree is a card, and every building one or more (%d cards)" % cards)
+	check(materials_right and far.card_material.get_shader_parameter("flat_from") == 0.0 and far.near_card_material.get_shader_parameter("flat_from") == FarView.FLAT_FROM \
+			and far.solid_material.get_shader_parameter("flat_from") == FarView.FLAT_FROM, "and a building is a shape or a card by the same line for both")
 
 	# What a cell holds.
 	var here := FarCell.cell_of(WorldMap.chunk_of(spot))
@@ -6842,12 +6884,34 @@ func test_far_view() -> void:
 			break
 	check(always and town.chunks.keys() != before, "also in every frame of a walk into other chunks")
 	check(far.built_to() >= FirstPerson.FOG_USUAL, "and the far view follows")
+	# A cell that comes near gets its shapes, and one left behind keeps only its cards.
+	var solid_before := {}
+	for cell: Vector2i in far.cells:
+		solid_before[cell] = far.cells[cell].solid
+	player.global_position += Vector3(WorldMap.CHUNK_SIZE * 5.0, 0.0, 0.0)
+	for i in 3000:
+		await process_frame
+		var at := Vector2(player.global_position.x, player.global_position.z)
+		if far.built_to() >= FirstPerson.FOG_USUAL and far._making == null and _far_shapes_are_right(far, at):
+			break
+	spot = Vector2(player.global_position.x, player.global_position.z)
+	var gained := 0
+	var lost := 0
+	var left_over := 0
+	for cell: Vector2i in far.cells:
+		gained += int(far.cells[cell].solid and solid_before.get(cell) == false)
+		lost += int(not far.cells[cell].solid and solid_before.get(cell) == true)
+		left_over += 0 if far.cells[cell].solid else _far_walls_in(far.cells[cell])
+	check(_far_shapes_are_right(far, spot) and gained > 0 and lost > 0, "walking on makes shapes of the cards ahead, and cards of the shapes behind (%d and %d cells)" % [gained, lost])
+	check(left_over == 0 and _far_mask_is_right(town), "and nothing of a shape is left where there are cards")
 
 	# Stepping back lets go of nothing that is still near enough, and going on does.
-	var kept := far.cells.size()
+	var seen := {}
+	for cell in FarView._cells_within(spot, FirstPerson.FOG_USUAL):
+		seen[cell] = far.cells.get(cell)
 	await _see_far(game, FirstPerson.FOG_USUAL - FarView.KEEP_PAST / 2.0)
 	await frames(5)
-	check(far.cells.size() == kept, "a little less far keeps what is made")
+	check(not seen.is_empty() and seen.keys().all(func(cell: Vector2i) -> bool: return seen[cell] != null and far.cells.get(cell) == seen[cell]), "a little less far keeps what was seen")
 	await _see_far(game, FirstPerson.FOG_SURE)
 	await frames(5)
 	check(far.cells.is_empty(), "and no farther than the chunks keeps none")
@@ -6898,6 +6962,15 @@ func test_far_view() -> void:
 	check(winged > 10 and same_tops == counted, "a house has its lower wings from afar too (%d of %d, %d with wings)" % [same_tops, counted, winged])
 	check(pitched > 20 and same_roofs == pitched, "and its roof (%d of %d)" % [same_roofs, pitched])
 	check(with_windows > 20 and windows_alike >= counted * 0.9, "windows are on the buildings that have them (%d of %d)" % [windows_alike, counted])
+
+	# What a building is as cards.
+	var plain := FarCell._boxes_of(PackedVector2Array([Vector2(0, 0), Vector2(20, 0), Vector2(20, 10), Vector2(0, 10)]))
+	check(plain.size() == 1 and plain[0].is_equal_approx(Rect2(0, 0, 20, 10)), "a part that is a box is one card")
+	var bent := FarCell._boxes_of(PackedVector2Array([Vector2(0, 0), Vector2(30, 0), Vector2(30, 10), Vector2(10, 10), Vector2(10, 30), Vector2(0, 30)]))
+	var covered_area := 0.0
+	for box in bent:
+		covered_area += box.get_area()
+	check(bent.size() > 1 and covered_area < 30.0 * 30.0 * 0.75 and covered_area >= 500.0, "one with a bend in it is several, so that it is no block from afar (%d, %.0f of 500)" % [bent.size(), covered_area])
 
 	# Its colors.
 	var look := FarLook.new()

@@ -10,6 +10,15 @@ The wind loop sounded constant even with the volume lowered indoors. Each gust n
 
 The same heavy beat stood out across all three walking surfaces. Left and right shoe recordings replace the added bass hit. A longer stride and a lower level leave room for approaching zombies.
 
+## 2026-12-25: Far buildings are flat cards that draw their own box
+
+Mark asked for far away buildings and trees to be flat and not 3D. Trees were cards already. Buildings were bare walls under a roof, and made up 86% of the vertices of a far cell.
+
+- **A card for each block of a roof, not one picture for each building.** A picture would have to be drawn for every building and kept, and a town has thousands. The card carries the box instead: which way the ridge runs, how long and wide it is, how high its walls and how much its roof rises. The shader works out what that box looks like from the camera, so a card needs no picture and looks like the shape it stands in for. From the street the two differ in about one pixel in a hundred.
+- **Flat from 200 m, shapes nearer** (`FarView.FLAT_FROM`, our number). A card turns to face the player, and has no depth: close by, the far end of a house is not smaller than the near end, and the house turns as the player walks past. At 200 m a house is about 3 mm high on a phone, and neither shows.
+- **Only the cells around the player have shapes at all.** Hiding a shape in the shader would still send its vertices to the phone. So a cell far off is made with cards alone, and made over when the player comes near. Standing at the church in Erwin, that leaves 21,500 vertices of the far view's 36,500 at 500 m, and 47,500 of 103,000 at 1 km. The chunks around the player are several times that, so it is not measured to be faster on a phone.
+- **It does not save draw calls.** A cell is two meshes either way. Painting everything far off onto one ring around the player would save those too, but the ring has to be painted again as the player moves, and things on it slide against each other between paintings.
+- **Steeples stay shapes.** They are thin, few, and seen from farther than anything else.
 ## 2026-12-25: Every building gets decorations, but not those set by hand
 
 Mark asked for two more blocks of Erwin, with models that can be reused, and for the rest of the map to use them. Until now a detail such as a steeple showed only where someone had picked it.
