@@ -166,7 +166,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Jeans and cargo pants take 3% off the damage the player gets, and a T-shirt 1%.** The backend holds these numbers.
 - Each piece has a color of its own: jeans from light blue through blue to black, cargo pants a shade of dark green, gray or black, and T-shirts any color.
 - The slots in the inventory are 15% smaller than they first were; those looked too big.
-- Tapping a thing in the inventory turns it.
+- Tapping a thing in the inventory turns it. A supply is selected with a tap, then used on its matching bar; it may also be dragged to that bar. Tapping a selected long supply again turns it in its pocket.
 - Pistols take 2x2 cells of that room, and the hammer 1x3.
 - **The player starts with a pocket knife as the second weapon.** It comes before the hammer: short reach, little damage, fast.
 - The sprint button is on the right side, and so is a reload button.
@@ -279,7 +279,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Recoil moves the view and with it the aim, and settles back by itself in about half a second, so quick shots climb. Pulling the aim back by hand works too. Up and sideways, in degrees: Ruger 0.5 and 0.2, Bobcat 1 and 0.4, Glock 19 2 and 0.6, M1911 3 and 0.9. Down the sights the jump looks as big on the screen, so it is smaller in degrees. Lost arms do not add to it.
 - A swing is started the way a shot is, in both touch styles, and holding on swings again after each recovery. Once the strike starts, the player cannot turn until it is over, and the player walks slowly throughout.
 - Energy does not refill during swings. A player who runs out must rest before swinging or sprinting again.
-- Thirst and hunger run down with time, a full bar in 25 and 40 minutes. For now nothing happens when they are empty, and there is nothing to eat or drink.
+- Thirst and hunger run down with time, a full bar in 25 and 40 minutes. For now nothing happens when they are empty. Water bottles, bandages, bandaids, cans of beans and bags of chips are separate items with pixel-art pictures; finding them in the world is not decided yet.
 - Reloading the page carries on with the same health, energy, thirst and hunger. A new run after dying, or going to another place, starts with all four full.
 - The four bars stand in one row on phones, and in two rows of two on screens that are less wide, where the gun panel is in the way.
 - The hammer is heard from 12 m, and only when it hits a zombie; a swing through the air is silent.

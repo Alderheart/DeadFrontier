@@ -21,7 +21,7 @@ var recovery_delay := 0.6
 ## Having run out, the player cannot sprint or swing a weapon again until this much is back.
 var tired_until := 25.0
 ## How much thirst and hunger go down in a minute. For now nothing happens when they
-## run out, and nothing fills them. With a backend, backend/vitals.json sets these
+## run out. With a backend, backend/vitals.json sets these
 ## and the four maximums.
 var max_thirst := 100.0
 var thirst_loss := 4.0
