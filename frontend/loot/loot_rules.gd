@@ -43,6 +43,16 @@ const KINDS := {
 			"finds": { "hammer": 4, "lock_pick": 3, "water_bottle": 3, "canned_beans": 2, "backpack": 1 } },
 	"shelf": { "name": "Shelf", "room": Vector2i(5, 4), "tries": 4, "chance": 0.5,
 			"finds": { "canned_beans": 5, "bag_of_chips": 5, "water_bottle": 5, "bandaids": 2, "bandages": 1 } },
+	"lockers": { "name": "Lockers", "room": Vector2i(4, 4), "tries": 3, "chance": 0.4,
+			"finds": { "water_bottle": 4, "tshirt": 3, "jeans": 3, "bag_of_chips": 3, "cargo_pants": 1, "backpack": 1, "vest": 0.5 } },
+	"workbench": { "name": "Workbench", "room": Vector2i(4, 2), "tries": 2, "chance": 0.5,
+			"finds": { "hammer": 6, "lock_pick": 5, "pocket_knife": 2, "bandaids": 1 } },
+	"vending": { "name": "Vending machine", "room": Vector2i(4, 4), "tries": 5, "chance": 0.5,
+			"finds": { "bag_of_chips": 7, "water_bottle": 5 } },
+	"crate": { "name": "Crate", "room": Vector2i(5, 4), "tries": 3, "chance": 0.4,
+			"finds": { "canned_beans": 4, "water_bottle": 4, "hammer": 2, "bandages": 2, "dressing": 1, "backpack": 1, "vest": 0.5 } },
+	"first_aid": { "name": "First-aid cabinet", "room": Vector2i(3, 2), "tries": 3, "chance": 0.6,
+			"finds": { "bandages": 5, "bandaids": 5, "dressing": 3 } },
 	"trunk": { "name": "Trunk", "room": Vector2i(5, 4), "tries": 3, "chance": 0.45,
 			"finds": { "water_bottle": 8, "hammer": 4, "bandages": 4, "bag_of_chips": 3, "lock_pick": 2, "dressing": 2, "jeans": 2, "tshirt": 2, "backpack": 2, "vest": 1, "g19": 0.5, "m1911": 0.5 } },
 }
@@ -56,6 +66,7 @@ const FURNITURE := {
 	"SinkCabinet": ["bathroom", 0.5], "Nightstand": ["nightstand", 0.4], "NightstandPlain": ["nightstand", 0.4], "Desk": ["desk", 0.5],
 	"FilingCabinet": ["files", 0.7], "Register": ["register", 1.1], "BoxesBig": ["boxes", 0.6], "BoxesSmall": ["boxes", 0.6],
 	"RackLong": ["rack", 1.0], "RackShort": ["rack", 1.0], "StoreShelf": ["shelf", 0.9],
+	"Lockers": ["lockers", 1.0], "Workbench": ["workbench", 0.8], "VendingMachine": ["vending", 1.0], "Crate": ["crate", 0.5], "FirstAidCabinet": ["first_aid", 1.45],
 }
 ## A counter with this piece in it has only drawers.
 const ONLY_DRAWERS := "CounterDrawer1"

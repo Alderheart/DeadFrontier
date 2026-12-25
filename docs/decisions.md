@@ -4,6 +4,16 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-25: What stands around a building belongs to the building
+
+Mark asked for the Iona Street section of Erwin, with more decorations outside that can be used again, and five new kinds of furniture. Most of that section is a warehouse with its yard, a utility office and their parking lots.
+
+- **Lots, fences and objects are details of the building they belong to**, in `backend/buildings.json`, as its door and walkway are. A separate list of places would have needed its own way through the backend and to the game server. The cost is that a lot between two buildings has to go to one of them.
+- **Loading doors are drawn on the wall and do not open.** Real openings would have to be in the floor plan, and the hall already has its front door.
+- **Seven houses are marked as gone.** The map and Overture still have them, while the pictures from the summer of 2026 show the warehouse's yard there. Editing OpenStreetMap would fix it for everyone, but takes until its next extract, and is Mark's to decide.
+- **The warehouse is a single long building**, drawn as an outline over the map's shorter one. In parts it would have had a wall through its hall.
+- **Five kinds of furniture**, by how many kinds of building can use them: lockers, a workbench, a vending machine, a wooden crate and a first-aid cabinet. All can be looted, and all have something that opens.
+
 ## 2026-12-25: The touch controls from the view from above are gone
 
 Mark asked for Two sticks and Tap to shoot to go. With them went the aiming line, the strong aim assist, and drawing the player off to one side. The rest of the view from above stays until Mark says so. With thumbs it now has only the stick and the fire button there, and no way to aim, which is enough for the tests that use it.

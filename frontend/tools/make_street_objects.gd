@@ -1,7 +1,8 @@
 extends SceneTree
 ## Makes the street objects in res://map/street/street_objects.glb: traffic lights,
 ## stop signs, street lights, bus stops, hydrants, benches, mailboxes and trash cans,
-## and the things that stand in backyards. Run:
+## the things that stand in backyards, and those around shops, schools and other public
+## buildings: dumpsters, flagpoles, playgrounds and the like. Run:
 ##   tools/godot.sh --script res://tools/make_street_objects.gd
 ##   tools/godot.sh --import
 ##
@@ -29,6 +30,8 @@ const GLASS := ["8fb3bd", "b2d0d6"]
 const LEAVES := ["22401c", "2f5a26", "3f7431", "569040"]
 const SOIL := ["2c1e14", "3a281b", "4a3424"]
 const GREEN := ["14261d", "1f3a2b", "2c4f3b", "3c664d"]
+const CARDBOARD := ["7a5a3a", "96724c", "ad8860", "c09c74"]
+const DUMPSTER := ["16301f", "1f442b", "2c5a3a", "3b714b"]
 const POLE := ["3a3128", "4f4438", "665a4b", "7d7060", "938776"]
 const CERAMIC := ["3b2119", "5a3226", "7a4736"]
 const LAMP := ["c9b98a", "e6d8a8", "f5ecc8"]
@@ -78,6 +81,8 @@ func _init() -> void:
 		"PowerPole": _power_pole, "Transformers": _transformers, "SideArm": _side_arm,
 		"PatioTable": _patio_table, "PoolLadder": _pool_ladder, "GardenGreens": _garden.bind("greens"),
 		"GardenTomatoes": _garden.bind("tomatoes"), "GardenFlowers": _garden.bind("flowers"),
+		"Dumpster": _dumpster, "Pallets": _pallets, "Bollard": _bollard, "LampPost": _lamp_post, "FlagPole": _flag_pole,
+		"ShelterPost": _shelter_post, "PicnicTable": _picnic_table, "Swings": _swings, "PlaySet": _play_set,
 	}
 	for object: String in objects:
 		names.append(object)
@@ -574,6 +579,181 @@ func _leafy(s: Sculptor, foot: Vector3, size: float, rng: RandomNumberGenerator)
 
 
 # --- Saving ---
+
+# --- Around buildings ---
+
+## A box from its lowest corner to its highest, smaller at the top by `drawn_in` on each side.
+func _slab(s: Sculptor, low: Vector3, high: Vector3, paint: Callable, drawn_in := 0.0) -> void:
+	var ring := func(y: float, less: float) -> PackedVector3Array:
+		return PackedVector3Array([Vector3(low.x + less, y, low.z + less), Vector3(high.x - less, y, low.z + less), Vector3(high.x - less, y, high.z - less), Vector3(low.x + less, y, high.z - less)])
+	s.loft([[ring.call(low.y, 0.0), NONE], [ring.call(high.y, drawn_in), NONE]], paint)
+
+
+## A steel bin as long as a small car, with ribs, pockets for the truck's fork and two
+## black lids, one of them open a little.
+func _dumpster(s: Sculptor) -> void:
+	var green := _metal(DUMPSTER, 0.55, 0.3, 0.76)
+	var body := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.z < -0.8 and absf(p.x) < 0.42 and absf(p.y - 0.8) < 0.2:
+			# A sticker, too worn to read.
+			var at := _read_at(p, Vector3(0, 0.8, 0))
+			return _shade(RED if absf(at.y) > 3.0 else WHITE, 0.6, noise, 0.6) if _blotch(p, 12.0, 8.0) < 0.66 else green.call(p, n, noise)
+		return green.call(p, n, noise)
+	# Seen from the side it is higher at the back.
+	var side := [Vector2(-0.62, 0.14), Vector2(0.7, 0.14), Vector2(0.75, 1.5), Vector2(-0.75, 1.18)]
+	var rings := []
+	for x: float in [-1.3, 1.3]:
+		rings.append([PackedVector3Array(side.map(func(p: Vector2) -> Vector3: return Vector3(x, p.y, p.x))), NONE])
+	s.loft(rings, body)
+	for x: float in [-0.95, 0.95]:
+		_bar(s, Vector3(x, 0.2, -0.68), Vector3(x, 1.12, -0.78), 0.08, 0.07, green)
+	for x: float in [-1.36, 1.36]:
+		_slab(s, Vector3(x - 0.08, 0.55, -0.45), Vector3(x + 0.08, 0.75, 0.55), green)
+		for z: float in [-0.45, 0.5]:
+			_turned(s, [[0.0, 0.08], [0.16, 0.08]], _plain(DARK_STEEL, 0.3), Vector2(x * 0.85, z))
+	_bar(s, Vector3(-1.34, 1.19, -0.76), Vector3(1.34, 1.19, -0.76), 0.08, 0.08, green)
+	for lid: Array in [[-0.66, 0.0], [0.66, 0.22]]:
+		var from := s.mark()
+		_slab(s, Vector3(-0.63, 0.0, -1.52), Vector3(0.63, 0.06, 0.0), _plain(DARK_STEEL, 0.45))
+		for x: float in [-0.35, 0.0, 0.35]:
+			_bar(s, Vector3(x, 0.08, -1.46), Vector3(x, 0.08, -0.04), 0.07, 0.05, _plain(DARK_STEEL, 0.6))
+		s.transform_from(from, Transform3D(Basis(Vector3.RIGHT, -0.2 + lid[1]), Vector3(lid[0], 1.52, 0.76)))
+
+
+## Boxes under plastic on a pallet, beside an empty stack.
+func _pallets(s: Sculptor) -> void:
+	var boards := _planks(WOOD, 0.45)
+	for row: Array in [[Vector3(-0.72, 0, 0), 1], [Vector3(0.78, 0, 0.06), 5]]:
+		for i: int in row[1]:
+			var at: Vector3 = row[0] + Vector3(0.03 * (i % 2), i * 0.2, 0.02 * (i % 3))
+			for x: float in [-0.55, 0.0, 0.55]:
+				_slab(s, at + Vector3(x - 0.05, 0.0, -0.6), at + Vector3(x + 0.05, 0.14, 0.6), boards)
+			for z: float in [-0.5, -0.17, 0.17, 0.5]:
+				_slab(s, at + Vector3(-0.62, 0.14, z - 0.1), at + Vector3(0.62, 0.18, z + 0.1), boards)
+	var wrapped := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if absf(fposmod(p.y - 0.18, 0.42) - 0.21) > 0.19 or absf(fposmod(p.x + p.z + 0.72, 0.56) - 0.28) > 0.26:
+			return _shade(WOOD, 0.25, noise)
+		if _blotch(p, 5.0, 2.0) > 0.62:
+			return _shade(GLASS, 0.5, noise) # the light on the plastic
+		return _shade(CARDBOARD, 0.55 + n.y * 0.2, noise)
+	_slab(s, Vector3(-1.3, 0.18, -0.56), Vector3(-0.14, 1.03, 0.56), wrapped, 0.02)
+	_slab(s, Vector3(-1.28, 1.03, -0.54), Vector3(-0.6, 1.44, 0.3), wrapped, 0.02)
+
+
+## A steel post filled with concrete, which keeps trucks off walls and doors.
+func _bollard(s: Sculptor) -> void:
+	_turned(s, [[0.0, 0.13], [1.12, 0.13], [1.2, 0.07]], _metal(SIGNAL_YELLOW, 0.65, 0.18, 0.76))
+
+
+## An old-fashioned lamp with a round globe, as along main streets and before town halls.
+func _lamp_post(s: Sculptor) -> void:
+	var iron := _metal(DARK_STEEL, 0.55, 0.12, 0.84)
+	_turned(s, [[0.0, 0.24], [0.14, 0.24], [0.24, 0.15], [0.7, 0.13], [0.8, 0.09], [3.5, 0.065], [3.56, 0.13], [3.66, 0.13]], iron)
+	var globe := func(_p: Vector3, n: Vector3, noise: float) -> Color: return _shade(WHITE, 0.75 + n.y * 0.2, noise)
+	_turned(s, [[3.66, 0.12], [3.78, 0.23], [3.98, 0.26], [4.16, 0.18], [4.22, 0.08]], globe)
+	_turned(s, [[4.22, 0.06], [4.36, 0.02]], iron)
+
+
+## A flag high on a white pole, hanging in folds: no wind blows here.
+func _flag_pole(s: Sculptor) -> void:
+	_turned(s, [[0.0, 0.3], [0.12, 0.28]], _plain(CONCRETE, 0.55))
+	_turned(s, [[0.12, 0.1], [4.5, 0.08], [8.6, 0.05]], _plain(STEEL, 0.9))
+	_turned(s, [[8.6, 0.09], [8.72, 0.12], [8.84, 0.05]], _plain(SIGNAL_YELLOW, 0.8))
+	# From the pole out, each strip of the cloth goes the other way and hangs lower.
+	var tall := 1.35
+	var wide := 2.1
+	const FOLDS := 6
+	var cloth := func(p: Vector3, n: Vector3, noise: float, left: float, drop: float) -> Color:
+		var at := Vector2(left + 0.0, 8.45 - drop - p.y) # along the cloth and down it
+		if at.x < wide * 0.4 and at.y < tall * 7.0 / 13.0:
+			var star := Vector2(fposmod(at.x, 0.17), fposmod(at.y, 0.17)) - Vector2.ONE * 0.085
+			return _shade(WHITE, 0.8, noise) if star.length() < 0.035 else _shade(BLUE, 0.35 + n.x * 0.15, noise)
+		return _shade(RED if int(at.y / tall * 13.0) % 2 == 0 else WHITE, 0.62 + n.x * 0.18, noise)
+	for i in FOLDS:
+		var from := Vector2(0.06 + i * 0.22, 0.1 if i % 2 == 0 else -0.1)
+		var to := Vector2(0.06 + (i + 1) * 0.22, -0.1 if i % 2 == 0 else 0.1)
+		if i == 0:
+			from.y = 0.0
+		var drops := Vector2(i, i + 1) * 0.16
+		var corners := PackedVector3Array([Vector3(from.x, 8.45 - drops.x, from.y), Vector3(to.x, 8.45 - drops.y, to.y),
+				Vector3(to.x, 8.45 - drops.y - tall, to.y), Vector3(from.x, 8.45 - drops.x - tall, from.y)])
+		var paint := func(p: Vector3, n: Vector3, noise: float) -> Color:
+			var part := (p.x - from.x) / (to.x - from.x)
+			return cloth.call(p, n, noise, (i + part) * wide / FOLDS, lerpf(drops.x, drops.y, part))
+		var middle := (corners[0] + corners[2]) / 2.0
+		var way := (corners[1] - corners[0]).cross(corners[2] - corners[0]).normalized()
+		s.face(corners, middle - way, paint)
+		s.face(corners, middle + way, paint)
+
+
+## Holds up the roofs of Shelter.
+func _shelter_post(s: Sculptor) -> void:
+	var steel := _metal(STEEL, 0.75, 0.25, 0.82)
+	_slab(s, Vector3(-0.2, 0.0, -0.2), Vector3(0.2, 0.05, 0.2), steel)
+	_slab(s, Vector3(-0.11, 0.05, -0.11), Vector3(0.11, 4.05, 0.11), steel)
+
+
+func _picnic_table(s: Sculptor) -> void:
+	var boards := _planks(WOOD, 0.5)
+	var frame := _planks(WOOD, 0.3)
+	for x: float in [-0.75, 0.75]:
+		for side: float in [-1.0, 1.0]:
+			_bar(s, Vector3(x, 0.0, side * 0.72), Vector3(x, 0.8, side * 0.26), 0.07, 0.12, frame)
+		_bar(s, Vector3(x, 0.44, -0.85), Vector3(x, 0.44, 0.85), 0.07, 0.11, frame)
+	for i in 5:
+		_slab(s, Vector3(-1.15, 0.8, -0.44 + i * 0.18), Vector3(1.15, 0.86, -0.28 + i * 0.18), boards)
+	for side: float in [-1.0, 1.0]:
+		_slab(s, Vector3(-1.15, 0.5, side * 0.76 - 0.14), Vector3(1.15, 0.56, side * 0.76 + 0.14), boards)
+
+
+## A steel frame with two swings, one hanging by one chain.
+func _swings(s: Sculptor) -> void:
+	var blue := _metal(BLUE, 0.75, 0.3, 0.74)
+	var chain := _plain(STEEL, 0.6)
+	for x: float in [-2.0, 2.0]:
+		for z: float in [-0.95, 0.95]:
+			_bar(s, Vector3(x * 1.08, 0.0, z), Vector3(x, 2.85, 0.0), 0.1, 0.1, blue)
+		_bar(s, Vector3(x * 1.05, 0.95, -0.63), Vector3(x * 1.05, 0.95, 0.63), 0.07, 0.07, blue)
+	_bar(s, Vector3(-2.1, 2.85, 0.0), Vector3(2.1, 2.85, 0.0), 0.12, 0.12, blue)
+	for x: float in [-0.95, 0.95]:
+		for side: float in [-0.24, 0.24]:
+			var foot := Vector3(x + side, 0.55, 0.0)
+			if x > 0.0 and side > 0.0:
+				foot = Vector3(x + side, 0.95, 0.05) # broken off
+			_bar(s, foot, Vector3(x + side, 2.82, 0.0), 0.035, 0.035, chain)
+	_bar(s, Vector3(-1.22, 0.53, 0.0), Vector3(-0.68, 0.53, 0.0), 0.2, 0.05, _plain(DARK_STEEL, 0.6))
+	_bar(s, Vector3(0.71, 0.55, 0.0), Vector3(0.8, 0.08, 0.03), 0.2, 0.05, _plain(DARK_STEEL, 0.6))
+
+
+## A tower with a roof, a slide down one side and a ladder up the other.
+func _play_set(s: Sculptor) -> void:
+	var blue := _metal(BLUE, 0.8, 0.0, 0.86)
+	var yellow := _plain(SIGNAL_YELLOW, 0.75, 0.4)
+	for x: float in [-0.75, 0.75]:
+		for z: float in [-0.75, 0.75]:
+			_slab(s, Vector3(x - 0.08, 0.0, z - 0.08), Vector3(x + 0.08, 3.0, z + 0.08), blue)
+	_slab(s, Vector3(-0.8, 1.42, -0.8), Vector3(0.8, 1.52, 0.8), _plain(DARK_STEEL, 0.7))
+	# Panels with a round window, but not where the slide and the ladder are.
+	for z: float in [-0.76, 0.76]:
+		_slab(s, Vector3(-0.68, 1.52, z - 0.03), Vector3(0.68, 2.2, z + 0.03), func(p: Vector3, n: Vector3, noise: float) -> Color:
+			return _shade(DARK_STEEL, 0.4, noise) if Vector2(p.x, p.y - 1.88).length() < 0.2 and absf(n.z) > 0.8 else yellow.call(p, n, noise))
+	var roof := PackedVector3Array([Vector3(-1.0, 3.0, -1.0), Vector3(1.0, 3.0, -1.0), Vector3(1.0, 3.0, 1.0), Vector3(-1.0, 3.0, 1.0)])
+	s.spike(roof, Vector3(0.0, 3.85, 0.0), NONE, _plain(RED, 0.7, 0.4))
+	# The slide goes down +X, level at its end.
+	var steps := [Vector2(0.8, 1.52), Vector2(1.1, 1.45), Vector2(2.7, 0.42), Vector2(3.2, 0.32)]
+	for i in range(1, steps.size()):
+		var a: Vector2 = steps[i - 1]
+		var b: Vector2 = steps[i]
+		_bar(s, Vector3(a.x, a.y, 0.0), Vector3(b.x, b.y, 0.0), 0.72, 0.06, yellow)
+		for z: float in [-0.36, 0.36]:
+			_bar(s, Vector3(a.x, a.y + 0.12, z), Vector3(b.x, b.y + 0.12, z), 0.07, 0.24, yellow)
+	_bar(s, Vector3(2.9, 0.0, 0.0), Vector3(2.9, 0.34, 0.0), 0.1, 0.1, blue)
+	for z: float in [-0.3, 0.3]:
+		_bar(s, Vector3(-1.25, 0.0, z), Vector3(-0.78, 2.2, z), 0.06, 0.06, blue)
+	for i in 5:
+		var up := 0.25 + i * 0.28
+		_bar(s, Vector3(-1.25 + up * 0.2136, up, -0.3), Vector3(-1.25 + up * 0.2136, up, 0.3), 0.06, 0.06, blue)
+
 
 func _save(names: Array[String], meshes: Array[ArrayMesh], image: Image) -> void:
 	image.save_png("res://map/street/street_objects.png")

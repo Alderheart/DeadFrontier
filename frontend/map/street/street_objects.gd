@@ -6,7 +6,8 @@ extends RefCounted
 ## benches and trash cans are for StreetFurniture, and are built here too.
 ##
 ## The things in backyards are drawn and bumped into in the same way, so that a chunk
-## draws them all at once. BackyardMaker makes those up.
+## draws them all at once. BackyardMaker makes those up. So are those around shops, schools
+## and the like, which come from Grounds.
 ##
 ## The data marks lights, stop signs and crosswalks as points in the middle of
 ## the road, sometimes one for a whole junction and sometimes one for each way
@@ -40,12 +41,22 @@ const SOLIDS := {
 	"GardenGreens": [[Vector2.ZERO, Vector2(1.3, 0.6), 0.6]],
 	"GardenTomatoes": [[Vector2.ZERO, Vector2(1.3, 0.6), 0.6]],
 	"GardenFlowers": [[Vector2.ZERO, Vector2(1.3, 0.6), 0.6]],
+	"Dumpster": [[Vector2.ZERO, Vector2(1.44, 0.8), 1.5]],
+	"Pallets": [[Vector2(0.06, 0.02), Vector2(1.4, 0.64), 1.2]],
+	"Bollard": [[Vector2.ZERO, Vector2(0.13, 0.13), 1.2]],
+	"LampPost": [[Vector2.ZERO, Vector2(0.18, 0.18), 4.0]],
+	"FlagPole": [[Vector2.ZERO, Vector2(0.16, 0.16), 6.0]],
+	"ShelterPost": [[Vector2.ZERO, Vector2(0.13, 0.13), 4.0]],
+	"PicnicTable": [[Vector2.ZERO, Vector2(1.15, 0.9), 0.86]],
+	"Swings": [[Vector2(-2.08, 0), Vector2(0.12, 0.95), 2.8], [Vector2(2.08, 0), Vector2(0.12, 0.95), 2.8]],
+	"PlaySet": [[Vector2(-0.2, 0), Vector2(1.04, 0.84), 3.0], [Vector2(2.0, 0), Vector2(1.22, 0.42), 1.0]],
 }
 ## How far each reaches from its middle, for keeping them apart.
 const REACH := {
 	"TrafficLight": 0.35, "StopSign": 0.35, "StreetLight": 0.3, "BusStop": 0.35, "BusShelter": 1.9, "Hydrant": 0.35, "Bench": 1.0, "Mailbox": 0.5, "TrashCan": 0.45,
 	"PowerPole": 0.35, "PowerPoleTransformer": 0.35, "PowerPoleCorner": 0.35,
 	"PatioTable": 1.4, "PoolLadder": 0.5, "GardenGreens": 1.45, "GardenTomatoes": 1.45, "GardenFlowers": 1.45,
+	"Dumpster": 1.6, "Pallets": 1.5, "Bollard": 0.2, "LampPost": 0.3, "FlagPole": 0.35, "ShelterPost": 0.25, "PicnicTable": 1.5, "Swings": 2.4, "PlaySet": 3.2,
 }
 ## How far each stands back from the road's edge. World units.
 const KERB_GAP := {
@@ -54,11 +65,15 @@ const KERB_GAP := {
 ## Gaps to walls: enough to walk past the wide ones, so none shuts a door in.
 const WALL_GAP := {
 	"TrafficLight": 0.4, "StopSign": 0.3, "StreetLight": 0.4, "BusStop": 0.3, "BusShelter": 2.3, "Hydrant": 0.4, "Bench": 1.6, "Mailbox": 1.6, "TrashCan": 1.6,
+	"Dumpster": 0.9, "Pallets": 0.75, "FlagPole": 1.6, "PicnicTable": 2.4, "Swings": 3.4, "PlaySet": 4.2,
 }
 ## Kinds low enough to stand under the leaves of a tree.
-const LOW: Array[String] = ["Hydrant", "Bench", "Mailbox", "TrashCan", "PatioTable", "PoolLadder", "GardenGreens", "GardenTomatoes", "GardenFlowers"]
+const LOW: Array[String] = ["Hydrant", "Bench", "Mailbox", "TrashCan", "PatioTable", "PoolLadder", "GardenGreens", "GardenTomatoes", "GardenFlowers",
+	"Dumpster", "Pallets", "Bollard", "PicnicTable"]
 ## Kinds made of several meshes. The others are one, of the same name.
 const MADE_OF := { "PowerPoleTransformer": ["PowerPole", "Transformers"], "PowerPoleCorner": ["PowerPole", "SideArm"] }
+## What Grounds puts round buildings, by hand in the backend's buildings.json or made up.
+const AROUND_BUILDINGS: Array[String] = ["Dumpster", "Pallets", "Bollard", "LampPost", "FlagPole", "PicnicTable", "Swings", "PlaySet", "Bench", "TrashCan", "StreetLight", "Mailbox"]
 ## Things marked within this of a street's edge go in the strip of grass beside
 ## it, since that is where the sidewalk is drawn. See SidewalkMaker.
 const SIDEWALK_EDGE := 5.4

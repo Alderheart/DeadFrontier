@@ -67,6 +67,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The whole block around that church should match the real one** (Mark, 2026-12-24): both sides of its street, building by building.
 - A building there must match from every street side, windows too (Mark, 2026-12-24, on stained glass where the real one has plain windows). Look at each side in Street View before setting it.
 - **Erwin grows along South Main Avenue** (Mark, 2026-12-25): the two blocks after the hotel, up to Gay Street, are matched too.
+- **The Iona Street section is matched next** (Mark, 2026-12-25): the utilities warehouse, its yard and office, the white house and the churchyard. Mark welcomes more decorations outside of buildings, made to be used again, and five more kinds of furniture there that can be looted.
 - **Other buildings on the map use the new pieces as well** (Mark, 2026-12-25): furniture and building decorations made for Erwin, old and new, turn up wherever they suit the kind of building.
 - **What we build for one real building must be reusable for others** (Mark, 2026-12-24, about the parts of that church). So a part is a detail that can be picked for any building, and is never made for one alone.
 - **Extra detail must not make the map slow to load.** It is streamed in with the map, and only what differs from the map data is stored.

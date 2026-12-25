@@ -25,11 +25,11 @@ All of it is in [`loot_rules.gd`](../frontend/loot/loot_rules.gd): one line for 
 
 What we chose:
 
-- Food and water are in kitchens, shops, boxes and trunks. Medicine is mostly in bathrooms, and tools on racks and in trunks.
+- Food and water are in kitchens, shops, boxes and trunks. Medicine is mostly in bathrooms and first-aid cabinets, and tools on racks, workbenches and in trunks. Vending machines only have snacks and water.
 - Pistols are rare. The Bobcat is in nightstands, filing cabinets and cash registers. The Glock 19 and the M1911 are only in trunks, about 1 in 50 trunks that can be looted each. They are loaded.
 - The Ruger rifle is found nowhere yet, as Mark has not said where it stands in the progression.
 - There is no ammo to find, as reloading is still free.
-- Backpacks, vests, cargo pants and clothes are in boxes, racks and trunks.
+- Backpacks, vests, cargo pants and clothes are in boxes, racks, lockers, crates and trunks.
 - Nothing fills up again during a run.
 
 ## How it is built

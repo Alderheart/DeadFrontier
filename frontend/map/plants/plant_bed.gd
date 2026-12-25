@@ -112,7 +112,7 @@ func _start() -> void:
 			_add_line(stream.points, stream.width / 2.0)
 	for chunk in WorldMap.chunks_in(around):
 		_wet = _wet or not _world.water_in(chunk).is_empty()
-		_yards = _yards or not _world.backyards_in(chunk).is_empty()
+		_yards = _yards or not _world.backyards_in(chunk).is_empty() or not _world.lots_in(chunk).is_empty()
 
 
 func _add_line(points: PackedVector2Array, half: float) -> void:
