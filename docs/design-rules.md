@@ -58,6 +58,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **What is made up stays put.** Trees, plants, sidewalks, cars and the like are the same at a place wherever the run started and from whichever way the player comes.
 - **The first place to get right is the First Christian Church in Erwin, Tennessee**, and runs start there. It should match the real one, with its door in the right place and walkways up to the building, and its white columns, front steps, steeple and stained-glass windows.
 - **The whole block around that church should match the real one** (Mark, 2026-12-24): both sides of its street, building by building.
+- A building there must match from every street side, windows too (Mark, 2026-12-24, on stained glass where the real one has plain windows). Look at each side in Street View before setting it.
 - **What we build for one real building must be reusable for others** (Mark, 2026-12-24, about the parts of that church). So a part is a detail that can be picked for any building, and is never made for one alone.
 - **Extra detail must not make the map slow to load.** It is streamed in with the map, and only what differs from the map data is stored.
 - A door someone put by hand comes before all of this. Otherwise doors go where the map data suggests: a marked entrance, then the end of a driveway or path, then the side facing the street.
@@ -242,7 +243,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Shops, offices, schools, warehouses and big blocks of flats have flat gravel roofs with a low wall round them. Houses, churches, sheds, garages and small blocks of flats have pitched ones.
 - A house that is one plain rectangle gets a gable across its roof, at the front door if it can. Only the smallest, and sheds and garages, go without.
 - Roofs are of shingles, slates or clay tiles, in muted colors picked by the place. They fade away as the player goes in.
-- No gable faces north, where it would hide a player behind the house. That end slopes back instead.
+- No gable faces north, where it would hide a player behind the house. That end slopes back instead. Churches are the exception.
 - Zombies use stairs, both ways. Bullets pass over stair railings.
 - Inside a building, only the floor the player is on is shown.
 - From outside, no building is taller than the three floors that can be climbed inside, even where the real one is. Parts of a house that have only a ground floor stay low.
