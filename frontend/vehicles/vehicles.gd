@@ -38,6 +38,7 @@ var town: Town
 var hud: Hud
 var interactions: InteractionMenu
 var camera_rig: CameraRig
+var searching: Searching
 ## The connection to the game server, or null.
 var link: GameLink
 var all: Array[Vehicle] = []
@@ -122,6 +123,7 @@ func _add(car: Vehicle) -> void:
 	car.ground = town.world.ground
 	car.stand()
 	all.append(car)
+	car.show_looted(town.world.searched.get(Containers.key_of_vehicle(car), false))
 	car.reset_physics_interpolation()
 	if car.state.driver == null:
 		car.park(town)
@@ -176,6 +178,17 @@ func possible() -> Array[String]:
 		if near and near.state.driver == null:
 			can.append("pick" if near.state.locked else "enter")
 	return can
+
+
+## Someone looking at a trunk, or at a shelf beside the car, wants what is in it, and not the
+## driver's seat.
+func _offers() -> Array[String]:
+	var offers := possible()
+	if searching and searching.can_search():
+		offers.erase("pick")
+		offers.erase("enter")
+		offers.append(Searching.SEARCH)
+	return offers
 
 
 ## Does one of the things in possible().
@@ -309,7 +322,9 @@ func _physics_process(delta: float) -> void:
 				if car.state.driver == id:
 					other.car = car
 			other.visible = other.car == null
-	hud.actions.offer(possible())
+	hud.actions.offer(_offers())
+	# They are in the same place on the screen.
+	hud.key_help.self_modulate.a = 0.0 if hud.actions.visible else 1.0
 	var drawn := player.get_global_transform_interpolated().origin
 	for vehicle in all:
 		# One with someone in it has nobody to show behind it.

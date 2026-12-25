@@ -145,8 +145,9 @@ static func add_solids(body: StaticBody3D, car: Dictionary, height := 0.0) -> vo
 
 
 ## All the cars given, as one mesh, with their paint in the vertex colors and their trunks
-## marked as loot. With the `ground` given, each stands on it and leans with the slope.
-static func mesh_of(some: Array, ground: Terrain = null) -> ArrayMesh:
+## marked as loot, except for those that `searched` says are empty (WorldMap.searched). With
+## the `ground` given, each stands on it and leans with the slope.
+static func mesh_of(some: Array, ground: Terrain = null, searched := {}) -> ArrayMesh:
 	if some.is_empty():
 		return null
 	var vertices := PackedVector3Array()
@@ -169,7 +170,7 @@ static func mesh_of(some: Array, ground: Terrain = null) -> ArrayMesh:
 			var paint := PackedColorArray()
 			paint.resize(part[0].size())
 			paint.fill(car.color.srgb_to_linear())
-			if part.size() > 3:
+			if part.size() > 3 and not searched.get(Containers.key_of("trunk", car.at), false):
 				for i in paint.size():
 					paint[i].a = part[4][i]
 				uv2s.append_array(part[3])

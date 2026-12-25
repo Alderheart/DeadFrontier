@@ -1,7 +1,12 @@
 class_name Inventory
 extends Control
 ## Combined treatment, equipment and storage. All hit targets use panel coordinates.
+##
+## While the player searches a container (Belongings.found), its room is on the left instead
+## of the body. A tap takes something out of it, and things can be dragged both ways.
 signal opened_changed(open: bool)
+## The player took something out of the open container, or put something in.
+signal container_changed
 
 const FIELD_FONT := preload("res://ui/field/label.tres")
 const PIXEL := 1.875
@@ -22,6 +27,9 @@ const GEAR_ORDER := ["shirt", "jacket", "vest", "pants", "backpack"]
 const GEAR_ORIGIN := Vector2(RIGHT + 24, 70)
 const QUICK_WIDTH := 296.0
 const ROOMS_AT := Vector2(RIGHT + 100, 94)
+## Where the room in a container begins, and the button that empties it.
+const FOUND_TOP := 60.0
+const TAKE_ALL := Rect2(16, HEIGHT - 58, LEFT - 32, 44)
 ## Between pockets, which do not connect.
 const POCKET_GAP := 8.0
 ## A finger that moves less than this is tapping, not dragging.
@@ -66,6 +74,7 @@ var _rooms: Control
 var _summary: Label
 ## Changes to worn gear can change which pockets are available.
 var _shown: Array[Item] = []
+var _shown_found: Gear
 ## The place of the thing being touched or dragged.
 var _picked := Belongings.NOWHERE
 ## Where it would land, and whether turned.
@@ -226,8 +235,14 @@ func _resource_rect(id: String) -> Rect2:
 	return Rect2(16, 313 + RESOURCES.keys().find(id) * 45, LEFT - 32, 33)
 
 
+func _is_searching() -> bool:
+	return player != null and player.belongings.found != null
+
+
 ## Supplies can be dropped onto the same bars that show their effects.
 func _target_at(at: Vector2) -> String:
+	if _is_searching():
+		return "" # they are not there now
 	var part := _part_at(at)
 	if not part.is_empty():
 		return part
@@ -304,7 +319,7 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if visible and event.physical_keycode in [KEY_I, KEY_ESCAPE]:
+		if visible and (event.physical_keycode in [KEY_I, KEY_ESCAPE] or (event.physical_keycode == KEY_E and _is_searching())):
 			close()
 			get_viewport().set_input_as_handled()
 		elif event.physical_keycode == KEY_I:
@@ -358,6 +373,10 @@ func _release(at: Vector2) -> void:
 		elif _landing != Belongings.NOWHERE and player.move_item(_picked, _landing, _lands_turned):
 			# What is in hand is whatever the picked hotbar slot now holds.
 			hotbar.select(hotbar.selected)
+			if _picked.x == Belongings.FOUND or _landing.x == Belongings.FOUND:
+				container_changed.emit()
+	elif _picked.x == Belongings.FOUND and _picked_item():
+		_take([_picked])
 	elif _picked != Belongings.NOWHERE and _picked_item():
 		if not Belongings.is_cell(_picked) and _has_storage(_picked.x) and _place_at(at) == _picked:
 			_select_storage(_picked.x)
@@ -374,7 +393,10 @@ func _release(at: Vector2) -> void:
 			_words.text = "There is no room to turn it."
 	else:
 		var target := _target_at(at)
-		var part := _part_at(at)
+		var part := "" if _is_searching() else _part_at(at)
+		var on_take_all := func(spot: Vector2) -> bool: return TAKE_ALL.has_point(spot - _area.global_position)
+		if _is_searching() and on_take_all.call(at) and on_take_all.call(_down_at):
+			_take(player.belongings.found.contents.keys().map(func(corner: Vector2i) -> Vector3i: return Belongings.cell(Belongings.FOUND, corner)))
 		if target != "" and target == _target_at(_down_at) and _selected_supply != Belongings.NOWHERE:
 			_apply(target, _selected_supply)
 		elif part != "" and part == _part_at(_down_at):
@@ -391,6 +413,15 @@ func _release(at: Vector2) -> void:
 		if _close.get_global_rect().has_point(_down_at) and _close.get_global_rect().has_point(at):
 			close()
 	_let_go()
+
+
+## Takes these things out of the open container, as far as there is room.
+func _take(places: Array) -> void:
+	var left := places.filter(func(place: Vector3i) -> bool: return not player.take_found(place))
+	hotbar.select(hotbar.selected)
+	_words.text = "" if left.is_empty() else "There is no room for that." if left.size() == 1 else "There is no room for all of it."
+	if left.size() < places.size():
+		container_changed.emit()
 
 
 ## The player carries other things now.
@@ -465,10 +496,10 @@ func _find_landing(at: Vector2) -> void:
 
 
 func _landing_at(at: Vector2, extent: Vector2i) -> Vector3i:
-	for i in Belongings.SLOTS:
-		if _slots[Belongings.slot(i)].get_global_rect().has_point(at):
+	for i in Belongings.SLOTS + 1:
+		if i != Belongings.FOUND and _slots[Belongings.slot(i)].get_global_rect().has_point(at):
 			return Belongings.slot(i)
-		if i != _storage:
+		if i != _storage and i != Belongings.FOUND:
 			continue
 		var gear := player.belongings.gear_in(i)
 		if gear == null:
@@ -523,6 +554,12 @@ func _lay_out_rooms() -> void:
 	for old in _rooms.get_children():
 		_rooms.remove_child(old)
 		old.queue_free()
+	if _is_searching():
+		var room := player.belongings.found.pockets[0].size
+		var corner := Vector2(roundf((LEFT - room.x * _step() + GAP) / 2.0), FOUND_TOP)
+		for y in room.y:
+			for x in room.x:
+				_add_slot(_rooms, Belongings.cell(Belongings.FOUND, Vector2i(x, y)), corner + Vector2(x, y) * _step())
 	if not _has_storage(_storage):
 		_storage = -1
 		for kind in GEAR_ORDER:
@@ -557,11 +594,13 @@ func _show_items() -> void:
 	if player == null:
 		return
 	var worn := player.items.slice(Belongings.HOTBAR_SLOTS)
-	if worn != _shown:
+	if worn != _shown or player.belongings.found != _shown_found:
 		_shown = worn
+		_shown_found = player.belongings.found
 		_lay_out_rooms()
 	var capacity := 0
 	var used := 0
+	_body.visible = not _is_searching()
 	_storage_name.text = "NO STORAGE"
 	for gear: Gear in _shown:
 		if gear == null:
@@ -611,6 +650,26 @@ func _draw_panel() -> void:
 		_area.draw_rect(panel, Color("191715f5"))
 		_area.draw_rect(Rect2(panel.position, Vector2(panel.size.x, 42)), Color("362a21f5"))
 		_area.draw_rect(panel.grow(-0.5), Color("83664e99"), false)
+	if _is_searching():
+		_draw_container()
+	else:
+		_draw_health()
+	var divider := _area.size.y - 69
+	_area.draw_line(Vector2(RIGHT + 14, divider), Vector2(_area.size.x - 14, divider), Color("53483e"))
+	_area.draw_line(Vector2(ROOMS_AT.x - 12, 54), Vector2(ROOMS_AT.x - 12, divider - 12), Color("53483e"))
+
+
+## What goes around the slots of the open container.
+func _draw_container() -> void:
+	var found := player.belongings.found
+	_write(_area, found.name.to_upper(), Vector2(18, 27), 17)
+	var is_empty := found.contents.is_empty()
+	_area.draw_rect(TAKE_ALL, Color("2a2623") if is_empty else Color(LANDS, 0.17))
+	_area.draw_rect(TAKE_ALL.grow(-0.5), Color("53483e") if is_empty else LANDS, false)
+	_area.draw_string(FIELD_FONT, TAKE_ALL.position + Vector2(0, 28), "EMPTY" if is_empty else "TAKE ALL", HORIZONTAL_ALIGNMENT_CENTER, TAKE_ALL.size.x, 16, Color("8f8578") if is_empty else LANDS)
+
+
+func _draw_health() -> void:
 	_write(_area, "HP   %d / %d" % [ceili(player.health), roundi(player.max_health)], Vector2(18, 27), 17)
 	var armor := String.num(player.belongings.protection(), 1).trim_suffix(".0")
 	_area.draw_string(FIELD_FONT, Vector2(120, 26), "PROTECTION   %s%%" % armor, HORIZONTAL_ALIGNMENT_RIGHT, LEFT - 136, 13, LANDS)
@@ -643,9 +702,6 @@ func _draw_panel() -> void:
 		_area.draw_string(FIELD_FONT, Vector2(16, y + 21), "%d / %d" % [ceili(current), roundi(maximum)], HORIZONTAL_ALIGNMENT_RIGHT, bar.size.x - 10, 14, tint)
 		if id != "energy":
 			_draw_supply_target(bar, id)
-	var divider := _area.size.y - 69
-	_area.draw_line(Vector2(RIGHT + 14, divider), Vector2(_area.size.x - 14, divider), Color("53483e"))
-	_area.draw_line(Vector2(ROOMS_AT.x - 12, 54), Vector2(ROOMS_AT.x - 12, divider - 12), Color("53483e"))
 
 
 ## Shows valid destinations while a supply is selected, or whether the current drop works.

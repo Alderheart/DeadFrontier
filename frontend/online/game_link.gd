@@ -68,6 +68,10 @@ signal car_told(told: Dictionary)
 signal put_back(at: Vector3)
 ## The admin menu's item is in this place, or Belongings.NOWHERE.
 signal given(place: Vector3i)
+## What is in the container the player asked for or has open, and containers that someone
+## opened: see Wire.
+signal found(told: Dictionary)
+signal searched(all: Array)
 signal friend_fired(here: Vector3, power: float)
 signal friend_struck(weapon: MeleeWeapon, here: Vector3)
 
@@ -87,6 +91,8 @@ var horde: Horde
 var others := {}
 ## What the server last said of each working car, by its number.
 var cars := {}
+## Every container the server says was opened, for whoever comes to listen later.
+var searched_before := []
 ## True while the game has to stand still, waiting for the server.
 var holding := false
 ## True while the server has said nothing for a while, but the game goes on.
@@ -185,6 +191,11 @@ func _act(what: Dictionary) -> void:
 func _say_with_version(kind: Wire.FromPhone, value: Dictionary) -> void:
 	value["version"] = _version
 	_say(kind, value)
+
+
+## Opens a container, or shuts the one that is open.
+func search(what: Dictionary) -> void:
+	_say(Wire.FromPhone.SEARCH, what)
 
 
 ## The admin menu's.
@@ -453,6 +464,11 @@ func _hear_of(kind: int, told: Dictionary) -> void:
 			player.use_belongings(told.carries, told.reload)
 		Wire.FromServer.GIVEN:
 			given.emit(Belongings.read_place(told.place))
+		Wire.FromServer.FOUND:
+			found.emit(told)
+		Wire.FromServer.SEARCHED:
+			searched_before.append_array(told.all)
+			searched.emit(told.all)
 		Wire.FromServer.STAGGERED:
 			if id == my_id:
 				player.stagger(told.seconds, Wire.place(told.push))

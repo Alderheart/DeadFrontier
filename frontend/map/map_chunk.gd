@@ -869,10 +869,16 @@ func _add_cars(world: WorldMap, materials: Dictionary) -> void:
 	var cars := world.cars_in(chunk)
 	if cars.is_empty():
 		return
-	_add_mesh("Cars", Cars.mesh_of(cars, world.ground), materials.cars, true)
+	_add_mesh("Cars", Cars.mesh_of(cars, world.ground, world.searched), materials.cars, true)
 	var body := _add_body("CarShapes", 1)
 	for car: Dictionary in cars:
 		Cars.add_solids(body, car, world.ground.under(car.at))
+
+
+## Someone searched one of the cars.
+func redraw_cars(world: WorldMap) -> void:
+	if has_node(^"Cars"):
+		get_node(^"Cars").mesh = Cars.mesh_of(world.cars_in(chunk), world.ground, world.searched)
 
 
 const FENCE_COLORS := { "fence": Color("8a6a46"), "wall": Color("8b857b"), "hedge": Color("3f5e2f"),

@@ -170,7 +170,7 @@ const TALL_PARTS := ["fridge", "pantry"]
 
 ## How each drawer and door opens, in the models' own units. They are made closed, as pieces
 ## of their own, so that whatever is searched can be shown open: opened() gives the way
-## there. Nothing in the game opens them yet.
+## there.
 ##   "slide": how far it comes out. "swing": round an upright hinge at (x, z), and how far.
 ##   "drop": round a level hinge at (y, z) below it, and how far.
 const OPENS := {
@@ -190,7 +190,7 @@ const OPENS := {
 
 ## What can be looted besides whatever is in OPENS. It is highlighted in yellow.
 const LOOTABLE := ["CounterCase", "CounterSink", "CounterCorner", "Dishwasher", "Stove", "Fridge", "WallCabinet", "WallCabinetCorner", "Pantry",
-	"SinkCabinet", "Nightstand", "Desk", "FilingCabinet", "Register", "BoxesBig", "BoxesSmall",
+	"SinkCabinet", "Nightstand", "NightstandPlain", "Desk", "FilingCabinet", "Register", "BoxesBig", "BoxesSmall",
 	"RackLong", "RackShort", "RackThingsA", "RackThingsB", "RackThingsShort", "StoreShelf", "GoodsA", "GoodsB", "GoodsC"]
 
 

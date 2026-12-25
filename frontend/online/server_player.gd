@@ -18,6 +18,8 @@ signal hurt
 signal condition_changed
 ## Everything they carry has to be sent.
 signal refused
+## They changed what is in the container they have open.
+signal container_touched
 
 var condition := Condition.new()
 var belongings := Belongings.new()
@@ -72,27 +74,34 @@ func _has_energy() -> bool:
 func act(told: Dictionary) -> void:
 	if not _is_current(told) or not condition.is_alive():
 		return
+	var from := _place(told.get("from"))
+	var version_before := version
 	match told.get("do"):
 		"move":
-			if belongings.move(_place(told.get("from")), _place(told.get("to")), told.get("turned") is bool and told.turned):
+			if belongings.move(from, _place(told.get("to")), told.get("turned") is bool and told.turned):
 				_look_in_hand()
 			else:
 				refuse()
 		"treat":
-			if told.get("part") is String and belongings.treat(condition.body, told.part, _place(told.get("from"))):
+			if told.get("part") is String and belongings.treat(condition.body, told.part, from):
 				_look_in_hand()
 			else:
 				refuse()
 			# Send authoritative health even if the prediction was refused.
 			hurt.emit()
 		"consume":
-			if told.get("target") is String and belongings.consume(condition, told.target, _place(told.get("from"))):
+			if told.get("target") is String and belongings.consume(condition, told.target, from):
 				_look_in_hand()
 			else:
 				refuse()
 			condition_changed.emit()
 		"turn":
-			if not belongings.turn(_place(told.get("from"))):
+			if not belongings.turn(from):
+				refuse()
+		"take":
+			if belongings.take(from) != Belongings.NOWHERE:
+				_look_in_hand()
+			else:
 				refuse()
 		"hold":
 			if told.get("slot") is float:
@@ -107,6 +116,8 @@ func act(told: Dictionary) -> void:
 				_swung = true
 		"invincible":
 			invincible = told.get("on") is bool and told.on
+	if version == version_before and (from.x == Belongings.FOUND or _place(told.get("to")).x == Belongings.FOUND):
+		container_touched.emit()
 
 
 ## Gives them a new item of this kind. Its place, or Belongings.NOWHERE.

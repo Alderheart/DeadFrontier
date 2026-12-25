@@ -17,8 +17,9 @@ class_name Wire
 ## MOVED of each connection: { "condition", "carries", "hand" }, how the player is, for a
 ## server that does not know. ACT: see ServerPlayer.act(). GIVE: { "id" }, an item from the
 ## admin menu. TIME: { "hour" }, which is the admin menu's too. WHO: { "id" }, a zombie
-## the phone hears of but does not have.
-enum FromPhone { HELLO, MOVED, LOOK, SHOT, BLOW, CLEAR, CAR, RAN_OVER, START, ACT, GIVE, TIME, WHO }
+## the phone hears of but does not have. SEARCH: { "kind", "at", "count" }, a container (see
+## Containers) that the player opens, or an empty one when they shut it.
+enum FromPhone { HELLO, MOVED, LOOK, SHOT, BLOW, CLEAR, CAR, RAN_OVER, START, ACT, GIVE, TIME, WHO, SEARCH }
 ## From the server. WELCOME: { "id", "risen", "friends", "at" }: where bodies that got up had been
 ## lying, whether anyone else is there, and where the player is to begin, if the server has a
 ## place for them. OTHERS: the time and everyone else's Pose.
@@ -35,7 +36,10 @@ enum FromPhone { HELLO, MOVED, LOOK, SHOT, BLOW, CLEAR, CAR, RAN_OVER, START, AC
 ## CONDITION: { "health", "energy", "thirst", "hunger", "tired" }, now and then. CARRIED:
 ## { "version", "carries", "reload" }, what the player really has. GIVEN: { "id", "place" }.
 ## TIME: { "hour" }, when someone changed it. WELCOME has the hour as well.
-enum FromServer { WELCOME, OTHERS, LOOKS, LEFT, PUT_BACK, ZOMBIE, ZOMBIES, GONE, DIED, RISEN, HURT, STAGGERED, SHOTS, BLOWS, WATCH, OVER, CAR, CONDITION, CARRIED, GIVEN, TIME }
+## FOUND: { "count", "holds" }, what is in the container the player has open, with the count
+## of the SEARCH that opened it, or "refused" instead of "holds". SEARCHED: { "all": [{ "key",
+## "at", "level", "empty" }] }, containers someone has opened.
+enum FromServer { WELCOME, OTHERS, LOOKS, LEFT, PUT_BACK, ZOMBIE, ZOMBIES, GONE, DIED, RISEN, HURT, STAGGERED, SHOTS, BLOWS, WATCH, OVER, CAR, CONDITION, CARRIED, GIVEN, TIME, FOUND, SEARCHED }
 
 ## Times a second that phones and server tell each other who is where.
 const RATE := 20.0

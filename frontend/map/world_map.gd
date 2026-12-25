@@ -254,6 +254,9 @@ var _chunk_car_places := {}
 var _car_cache := {}
 ## Cars put there during this run, like those in cars_in(). Add them with Town.park().
 var parked: Array[Dictionary] = []
+## What was searched in this run: the key of each container (see Containers) -> whether it
+## is empty now. Furniture and cars are drawn by it.
+var searched := {}
 var _chunk_garage_cars := {}
 ## Building -> its garage, as GarageMaker makes them: a room of a house, or the whole
 ## building.
@@ -1424,6 +1427,7 @@ func prepare(chunk: Vector2i) -> bool:
 ## Starts another run on this map. The buildings stay, with other furniture in them.
 func begin_run(with_seed: int) -> void:
 	parked.clear()
+	searched.clear()
 	if with_seed == run_seed:
 		return
 	run_seed = with_seed

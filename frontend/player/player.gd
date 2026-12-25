@@ -480,6 +480,14 @@ func consume(target: String, place: Vector3i) -> bool:
 	return true
 
 
+## Takes something out of the open container: see Belongings.take().
+func take_found(from: Vector3i) -> bool:
+	if belongings.take(from) == Belongings.NOWHERE:
+		return false
+	acted.emit({ "do": "take", "from": [from.x, from.y, from.z] })
+	return true
+
+
 ## See Belongings.turn().
 func turn_item(place: Vector3i) -> bool:
 	if not belongings.turn(place):
