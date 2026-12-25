@@ -4,6 +4,8 @@ extends Item
 
 @export_enum("health", "thirst", "hunger") var restores := "health"
 @export var amount := 0.0
+## Time from the first motion to spending the item.
+@export_range(0.1, 10.0) var use_seconds := 2.0
 
 
 func targets(target: String) -> bool:

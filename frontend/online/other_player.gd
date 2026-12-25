@@ -83,6 +83,9 @@ static func clean_look(sent: Variant) -> Dictionary:
 		look.hand = sent.hand
 	if sent.get("weapon") is String and PlayerModel.WEAPONS.has(sent.weapon):
 		look.weapon = sent.weapon
+	if sent.get("hand") is String and sent.hand == "supply" and sent.get("weapon") is String and sent.weapon in SupplyModels.IDS:
+		look.hand = "supply"
+		look.weapon = sent.weapon
 	if sent.get("outfit") is Dictionary:
 		for slot: String in PlayerModel.LOOKS:
 			var worn: Variant = sent.outfit.get(slot)
@@ -120,6 +123,7 @@ func show_at(time: float) -> void:
 	model.tracking = after.has(Wire.Pose.TRACKING)
 	model.swing_at(_between(before.swing, after.swing))
 	model.reload_at(_between(before.reload, after.reload))
+	model.supply_at(_between(before.supply, after.supply))
 	model.stand_at(lerpf(before.lift, after.lift, _track.along), lerpf(before.lowered, after.lowered, _track.along))
 	if _track.current().has(Wire.Pose.DEAD):
 		_dead = true

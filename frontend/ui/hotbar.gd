@@ -65,6 +65,11 @@ func _ready() -> void:
 	select(0)
 
 
+func _process(_delta: float) -> void:
+	for i in _slots.size():
+		_slots[i].progress = player.supply_point() if player and selected == i else -1.0
+
+
 func _draw_bag() -> void:
 	bag.draw_rect(Rect2(Vector2.ZERO, bag.size), Color("11181590"))
 	bag.draw_texture_rect(BAG, Rect2(10, 8, 30, 30), false, ItemSlot.ACCENT)

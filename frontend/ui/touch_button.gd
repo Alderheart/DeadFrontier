@@ -95,5 +95,5 @@ static func draw_pad(on: Control, center: Vector2, radius: float, icon: Texture2
 	var ink := ItemSlot.ACCENT if active else Color("eeeedece")
 	on.draw_circle(center, radius, Color("302b20ab") if active else Color("10161465"), true, -1, true)
 	on.draw_circle(center, radius, ink, false, 2 if active else 1, true)
-	var extent := Vector2.ONE * roundf(radius * scale_factor)
+	var extent := icon.get_size() * (roundf(radius * scale_factor) / maxf(icon.get_width(), icon.get_height()))
 	on.draw_texture_rect(icon, Rect2(center - extent / 2, extent), false, ink)

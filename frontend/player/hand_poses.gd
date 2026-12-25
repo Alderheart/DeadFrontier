@@ -25,6 +25,10 @@ const RIGHT := {
 		"palm": Vector3.ZERO, "at": Vector3.ZERO,
 		"thumb": [Vector3(8, 19, -8), 21, 70],
 		"index": [0, 70, 85, 45], "middle": [0, 72, 85, 45], "ring": [0, 74, 85, 45], "little": [0, 76, 85, 45]},
+	"supply": {
+		"palm": Vector3.ZERO, "at": Vector3.ZERO,
+		"thumb": [Vector3(9, 23, -16), 24, 40],
+		"index": [4, 38, 46, 35], "middle": [0, 45, 58, 35], "ring": [-2, 48, 62, 37], "little": [-4, 53, 65, 39]},
 	"empty": {
 		"palm": Vector3.ZERO, "at": Vector3.ZERO,
 		"thumb": [Vector3(10, 0, 0), 12, 15],
@@ -48,6 +52,10 @@ const LEFT := {
 		"thumb": [Vector3(-8, 9, -15), 34, 20],
 		"index": [3, 49, 64, 24], "middle": [0, 57, 72, 25], "ring": [-2, 59, 73, 28], "little": [-3, 63, 71, 35]},
 	# Round the rim of a steering wheel, as the right hand holds a hammer.
+	"pinch": {
+		"palm": Vector3(0, 0, 0), "at": Vector3.ZERO,
+		"thumb": [Vector3(-12, 12, -14), 26, 35],
+		"index": [4, 28, 42, 20], "middle": [0, 40, 55, 26], "ring": [-1, 50, 58, 28], "little": [-4, 57, 65, 30]},
 	"wheel": RIGHT.melee,
 	"empty": RIGHT.empty,
 }
