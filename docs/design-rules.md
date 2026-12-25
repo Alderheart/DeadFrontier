@@ -22,7 +22,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Pixel art, in higher definition than Minecraft.** Pixels are visible and crisp, but much finer than Minecraft's.
 - **All text is in Jersey 25**, a pixel font, in the game and on the admin site. Anything new uses it too.
 - **Text has its own sizes on phones and on computers.** They are larger on phones.
-- **Pixels are the same size on everything in the world**: ground, trees, buildings, cars, furniture, the player and zombies. The size is the player's, 33 pixels to a world unit. First-person models have finer pixels. Melee weapons match their painted pictures. Hands, forearms and guns have twice that density in each direction.
+- **Pixels are the same size on everything in the world**: ground, trees, buildings, cars, furniture, and the player. The size is the player's, 33 pixels to a world unit. First-person models have finer pixels. Zombie textures and melee weapons match the density of the painted weapon icons. Hands, forearms and guns have twice that density in each direction.
 - **Rooms have wooden floorboards, tiles or carpet**, whichever suits the room.
 - **Models are angular.** Use flat faces at whatever angles are needed. No curves, and no bodies built from boxes like a Minecraft player.
 - **Ground textures tile without showing it.** Tiles blend into each other and are turned all four ways to hide the repeat.
@@ -62,6 +62,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The first place to get right is the First Christian Church in Erwin, Tennessee**, and runs start there. It should match the real one, with its door in the right place and walkways up to the building, and its white columns, front steps, steeple and stained-glass windows.
 - **The whole block around that church should match the real one** (Mark, 2026-12-24): both sides of its street, building by building.
 - A building there must match from every street side, windows too (Mark, 2026-12-24, on stained glass where the real one has plain windows). Look at each side in Street View before setting it.
+- **Erwin grows along South Main Avenue** (Mark, 2026-12-25): the two blocks after the hotel, up to Gay Street, are matched too.
+- **Other buildings on the map use the new pieces as well** (Mark, 2026-12-25): furniture and building decorations made for Erwin, old and new, turn up wherever they suit the kind of building.
 - **What we build for one real building must be reusable for others** (Mark, 2026-12-24, about the parts of that church). So a part is a detail that can be picked for any building, and is never made for one alone.
 - **Extra detail must not make the map slow to load.** It is streamed in with the map, and only what differs from the map data is stored.
 - A door someone put by hand comes before all of this. Otherwise doors go where the map data suggests: a marked entrance, then the end of a driveway or path, then the side facing the street.
@@ -71,7 +73,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **A driveway always leads to a garage.** The garage is a big room of the house with space for one or two cars, or stands apart from it, as many do in Chicago. **One that stands apart is always a building the map has.** No building is ever made up for it. Instead, a small building near a larger home is taken to be its garage, and any other house has the garage inside. Small houses get one for a single car. A house without a driveway needs none. Garage doors are open or closed at random.
 - **Houses that stand alone have backyards where it makes sense, not townhouses.** A backyard can have a garden, a fence, a patio or porch, and a pool. The rules are listed in [`backyard_maker.gd`](../frontend/map/yards/backyard_maker.gd).
 - **Fences must look right from above too.** The player sees over most of them, so boards, rails and posts are solid, not pictures on a box.
-- Trees grow on ordinary streets as well as in parks. Use mapped trees where there are any. How many grow follows map data on real tree cover.
+- Trees grow on ordinary streets as well as in parks. Use mapped trees where there are any. How many grow follows map data on real tree cover, both ways: many where it is leafy, none where it is bare. On top of that, there are 10% more trees everywhere (Mark, 2026-12-24).
 - Houses get rooms from a set of rules drawn from real houses, written so more can be added. Rooms suit the size and use of the building, and every building with more than one floor gets stairs. Stairs are objects the player walks up to reach another floor. The rules are in [houses.md](houses.md).
 - **Apartment buildings look like apartments: units that repeat**, laid out by a set of rules, and with windows. The rules are in [apartments.md](apartments.md).
 - Rooms are furnished by what they are: a table and chairs in a dining room, a bed and nightstand in a bedroom, a couch and a TV on its stand in a living room, a sink and toilet in a half bath, and a shower as well in a full one. A home office has a desk with a computer and an office chair. A kitchen has a full set: counters, an island, a stovetop and a sink. Bookshelves decorate home offices, bedrooms and living rooms.
@@ -82,7 +84,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - There are floor lamps, tables with a lamp, and vases in different colors. Claude chose which rooms they stand in.
 - Houses can have a foyer, with a sitting bench and a shoe rack.
 - **Churches have pews, a stand for the pastor and a cross on the wall.** Pieces made for one real building are made to be used in others too.
-- Each kind of furniture lists the room types it can stand in, and rooms are laid out procedurally from the seed. Couches come in many variations. Other kinds of room stay empty for now.
+- Each kind of furniture lists the room types it can stand in, and rooms are laid out procedurally from the seed. Couches come in many variations. New furniture is chosen for how many kinds of room can use it (Mark, 2026-12-25).
 - **Nothing dims the rooms of a building the player is not in.** Only window glass still darkens with distance, as it mirrors the sky. Mark had asked for dim insides for the view from above, and had them removed once the game was first person.
 - **Hospitals and medical clinics are the real ones.** They come from outside lists of addresses, kept in the backend and placed on the game's map, not from what the map data calls a building.
 - **Buildings with two or more floors show all of them from outside**, until the player goes in. The walls are seamless: no gaps at corners, and no line or step between floors.
@@ -103,6 +105,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The faster a type of zombie, the larger its detection radius.** It can be changed for each type on the admin site.
 - There are about 10% more zombies everywhere than first built, at Mark's request.
 - There are three ways of walking, and each zombie gets one at random.
+- **Zombies used to be ordinary people.** Give every build at least five choices each for tops, bottoms, shoes, and hair or headwear. Mix the four independently and vary the hair colour across all builds. Muscular zombies wear everyday clothes too. Keep the skin sallow and decomposed.
 - **Some zombies run at the player**, by chance. Every type has a running animation.
 - The animations zombies have are written down in [zombies.md](zombies.md), so that a new type gets them all. Keep it up to date.
 - **Dead zombies lie about as decoration**, placed from the run's seed: three ways of lying, and two of sitting against a wall. A few of them get up, by chance, with an animation. Until then nothing gives them away, least of all the minimap.

@@ -308,6 +308,7 @@ func _ready() -> void:
 	put_item(1, melee)
 	for gear in OUTFIT:
 		belongings.add(Belongings.new_item(gear))
+	belongings.stow(Belongings.new_item(preload("res://items/dressing.tres")))
 	model.wear(belongings.outfit())
 	hold(0)
 	for i in TRAIL_COUNT:
@@ -460,6 +461,14 @@ func move_item(from: Vector3i, to: Vector3i, turned: bool) -> bool:
 	if not belongings.move(from, to, turned):
 		return false
 	acted.emit({ "do": "move", "from": [from.x, from.y, from.z], "to": [to.x, to.y, to.z], "turned": turned })
+	return true
+
+
+func treat(part: String, place: Vector3i) -> bool:
+	if not belongings.treat(body, part, place):
+		return false
+	acted.emit({ "do": "treat", "part": part, "from": [place.x, place.y, place.z] })
+	health_changed.emit(health, max_health)
 	return true
 
 

@@ -1,15 +1,15 @@
 class_name Hotbar
 extends Control
-## The bar at the bottom middle of the screen: two weapon slots, one above the
-## other, beside them the two slots called hands for other things, and the bag that
+## The bar at the bottom middle of the screen: two weapon slots, then the two slots called hands for other things, and the bag that
 ## opens the Inventory. The slots show the first of Player.items. Keys 1 to 4, the mouse wheel or a tap
 ## picks the slot in hand. An empty slot leaves the hands empty.
+
+const FIELD_FONT := preload("res://ui/field/label.tres")
 
 const GAP := 4.0
 ## Between the weapons, the items and the bag.
 const GROUP_GAP := 8.0
-## Made by tools/make_controls.gd.
-const BAG := preload("res://ui/bag.png")
+const BAG := preload("res://ui/field/pack.svg")
 const BOTTOM_MARGIN := 10.0
 
 var player: Player:
@@ -27,12 +27,11 @@ var _slots: Array[ItemSlot] = []
 func _ready() -> void:
 	var weapon := ItemSlot.size_of(true, TouchControls.PIXEL)
 	var small := ItemSlot.size_of(false, TouchControls.PIXEL)
-	var step := small + Vector2.ONE * GAP
-	var items_left := weapon.x + GROUP_GAP
-	var slots_width := items_left + small.x
-	var bag_size := BAG.get_size() * TouchControls.PIXEL
+	var items_left := weapon.x * 2 + GAP + GROUP_GAP
+	var slots_width := items_left + small.x * 2 + GAP
+	var bag_size := small
 	var width := slots_width + GROUP_GAP + bag_size.x
-	var height := step.y + small.y
+	var height := small.y
 	set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	offset_left = -width / 2.0
 	offset_right = width / 2.0
@@ -44,25 +43,32 @@ func _ready() -> void:
 		var slot := ItemSlot.new(i < Belongings.WEAPON_SLOTS)
 		slot.name = "Slot%d" % (i + 1)
 		slot.number = i + 1
+		slot.quick = true
 		if i < Belongings.WEAPON_SLOTS:
-			slot.position = Vector2(0, i * step.y)
+			slot.position = Vector2(i * (weapon.x + GAP), 0)
 		else:
-			slot.position = Vector2(items_left, (i - Belongings.WEAPON_SLOTS) * step.y)
+			slot.position = Vector2(items_left + (i - Belongings.WEAPON_SLOTS) * (small.x + GAP), 0)
 		slot.gui_input.connect(_on_slot_input.bind(i))
 		add_child(slot)
 		_slots.append(slot)
 
 	bag = TextureRect.new()
 	bag.name = "Bag"
-	bag.texture = BAG
-	bag.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	bag.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	bag.draw.connect(_draw_bag)
 	bag.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bag.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	# Tappable over the full height of the slots.
 	bag.position = Vector2(slots_width + GROUP_GAP, 0)
-	bag.size = Vector2(bag_size.x, step.y + small.y)
+	bag.size = bag_size
 	add_child(bag)
 	select(0)
+
+
+func _draw_bag() -> void:
+	bag.draw_rect(Rect2(Vector2.ZERO, bag.size), Color("11181590"))
+	bag.draw_texture_rect(BAG, Rect2(10, 8, 30, 30), false, ItemSlot.ACCENT)
+	bag.draw_string(FIELD_FONT, Vector2(4, 14), "I", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ItemSlot.ACCENT)
 
 
 ## Gives the player a new item of this kind. A weapon that gets a slot is taken in

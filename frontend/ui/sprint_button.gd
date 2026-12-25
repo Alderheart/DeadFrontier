@@ -3,8 +3,8 @@ extends TouchButton
 ## Makes the player sprint while a finger holds it down, or brakes the car while they
 ## drive.
 
-const ART := preload("res://ui/sprint.png")
-const BRAKE := preload("res://ui/brake.png")
+const ART := preload("res://ui/field/sprint.svg")
+const BRAKE := preload("res://ui/field/brake.svg")
 
 
 func _art() -> Texture2D:

@@ -160,7 +160,7 @@ func _only_sways(now: PackedByteArray, before: PackedByteArray) -> bool:
 func _introduce(id: int) -> PackedByteArray:
 	var zombie: Zombie = _zombies[id]
 	return Wire.json(Wire.FromServer.ZOMBIE, {
-		"id": id, "at": Wire.list(zombie.global_position), "kind": zombie.kind, "walk": zombie.walk,
+		"id": id, "at": Wire.list(zombie.global_position), "kind": zombie.kind, "walk": zombie.walk, "outfit": zombie.outfit,
 		"pace": zombie.pace, "luck": zombie.run_luck, "turn": zombie.global_rotation.y,
 		# Only one still getting up plays that clip.
 		"rises": zombie.rises_with if zombie.state == Zombie.State.RISING else "" })

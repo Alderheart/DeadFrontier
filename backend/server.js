@@ -37,7 +37,7 @@
 //   GET /api/elevation/14/{x}/{y}.json -> { available, grid, values }
 //     how high the land is on a grid over the tile, from USGS 3DEP (elevation.js)
 //   GET /api/canopy/14/{x}/{y}.json  -> { available, grid, values }
-//     percent tree canopy on a grid over the tile, from USFS NLCD (canopy.js)
+//     percent of the ground under trees on a grid over the tile, from Meta and WRI (canopy.js)
 //
 // Everything fetched is kept in SQLite (store.js), so each tile is downloaded
 // once for every player. Tiles come from OpenFreeMap; addresses go to
@@ -93,9 +93,13 @@ if (forgotten) console.log(`Forgot ${forgotten} players not seen for ${PLAYER_MA
 const tuning = new Tuning(store);
 const variations = new Variations(store);
 const overture = new Overture(store, CACHE);
+<<<<<<< HEAD
 // tileBounds is a function declaration below, so it is ready here.
 const canopy = new Canopy(store, tileBounds);
 const elevation = new Elevation(store, tileBounds);
+=======
+const canopy = new Canopy(store);
+>>>>>>> origin/main
 const buildings = new Buildings(store);
 const keys = new Keys(store);
 const games = new Games(store, {

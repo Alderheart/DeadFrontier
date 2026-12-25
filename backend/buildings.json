@@ -403,5 +403,567 @@
       "type": "shed",
       "outline": [[-82.4193879, 36.1424515], [-82.4193459, 36.1424861], [-82.4192911, 36.1424424], [-82.4193331, 36.1424078]]
     }
+  },
+  {
+    "name": "White shop on South Main Avenue, Erwin",
+    "at": [-82.41806, 36.144431],
+    "details": {
+      "material": "brick",
+      "color": "white",
+      "type": "shop",
+      "floors": "one",
+      "shopfront": "white",
+      "awning": "black",
+      "cornice": "none",
+      "windows": "none",
+      "door": [-82.4178959, 36.1442934],
+      "outline": [[-82.418285, 36.1445179], [-82.4181747, 36.1446107], [-82.4178352, 36.1443482], [-82.4179455, 36.1442485]]
+    }
+  },
+  {
+    "name": "Small red brick shop on South Main Avenue, Erwin",
+    "at": [-82.417879, 36.144416],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "shop",
+      "floors": "one",
+      "shopfront": "white",
+      "cornice": "brick",
+      "windows": "none",
+      "door": [-82.4178241, 36.1443596],
+      "outline": [[-82.4178335, 36.1443517], [-82.417963, 36.1444497], [-82.4179255, 36.1444814], [-82.417796, 36.1443834]],
+      "part_of": [-82.4177775, 36.1445127]
+    }
+  },
+  {
+    "name": "Blue brick shops on South Main Avenue, Erwin",
+    "at": [-82.417817, 36.14447],
+    "details": {
+      "material": "brick",
+      "color": "blue",
+      "type": "shop",
+      "floors": "one",
+      "shopfront": "blue",
+      "cornice": "brick",
+      "windows": "none",
+      "door": [-82.417767, 36.1444081],
+      "outline": [[-82.417796, 36.1443834], [-82.4179255, 36.1444814], [-82.4178375, 36.1445564], [-82.417708, 36.1444584]],
+      "part_of": [-82.4177775, 36.1445127]
+    }
+  },
+  {
+    "name": "Brick offices with white arches on South Main Avenue, Erwin",
+    "at": [-82.417568, 36.144618],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "office",
+      "floors": "two",
+      "windows": "plain",
+      "cornice": "stone",
+      "door": [-82.4174291, 36.1446947],
+      "outline": [[-82.417708, 36.1444584], [-82.4178375, 36.1445564], [-82.4180365, 36.1447104], [-82.4179297, 36.1448031], [-82.4177005, 36.1446317], [-82.4174905, 36.1448101], [-82.4173837, 36.1447332]],
+      "part_of": [-82.4177775, 36.1445127]
+    }
+  },
+  {
+    "name": "Warehouse behind South Main Avenue, Erwin",
+    "at": [-82.418474, 36.144682],
+    "details": {
+      "material": "blocks",
+      "color": "cream",
+      "type": "warehouse",
+      "floors": "one",
+      "door": [-82.4185863, 36.1447766]
+    }
+  },
+  {
+    "name": "Pottery shop on Nolichucky Avenue, Erwin",
+    "at": [-82.418386, 36.144971],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "shop",
+      "floors": "one",
+      "shopfront": "black",
+      "door": [-82.4185092, 36.1450536]
+    }
+  },
+  {
+    "name": "Music shop on Union Street, Erwin",
+    "at": [-82.418187, 36.1452],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "shop",
+      "floors": "one",
+      "shopfront": "black",
+      "cornice": "brick",
+      "door": [-82.4181076, 36.1452836]
+    }
+  },
+  {
+    "name": "Narrow brick building on Union Street, Erwin",
+    "at": [-82.418103, 36.145141],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "shop",
+      "floors": "two",
+      "shopfront": "black",
+      "windows": "plain",
+      "window_sides": "front",
+      "cornice": "brick",
+      "door": [-82.418012, 36.1452094],
+      "outline": [[-82.4180382, 36.1452283], [-82.4179945, 36.1451969], [-82.4181677, 36.1450534], [-82.4182115, 36.1450866]]
+    }
+  },
+  {
+    "name": "Brick building with a black front on Union Street, Erwin",
+    "at": [-82.417989, 36.145055],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "shop",
+      "floors": "two",
+      "shopfront": "black",
+      "windows": "plain",
+      "cornice": "brick",
+      "door": [-82.417905, 36.1451393]
+    }
+  },
+  {
+    "name": "Brick corner building with a white front on South Main Avenue, Erwin",
+    "at": [-82.417323, 36.144521],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "shop",
+      "floors": "two",
+      "shopfront": "white",
+      "awning": "flat",
+      "windows": "plain",
+      "cornice": "brick",
+      "door": [-82.4173918, 36.1445386],
+      "outline": [[-82.41748, 36.1444637], [-82.4172595, 36.1446509], [-82.4171667, 36.1445757], [-82.4173873, 36.1443955]],
+      "part_of": [-82.4172875, 36.1444952]
+    }
+  },
+  {
+    "name": "Brick building with a blue front on Union Street, Erwin",
+    "at": [-82.417242, 36.144439],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "shop",
+      "floors": "two",
+      "shopfront": "blue",
+      "windows": "plain",
+      "window_sides": "front",
+      "cornice": "brick",
+      "door": [-82.4171128, 36.1445328],
+      "outline": [[-82.4171667, 36.1445757], [-82.4170898, 36.1445144], [-82.417235, 36.1443955], [-82.417249, 36.1444059], [-82.4173242, 36.1443482], [-82.4173873, 36.1443955]],
+      "part_of": [-82.4172875, 36.1444952]
+    }
+  },
+  {
+    "name": "Brown brick building by the alley on South Main Avenue, Erwin",
+    "at": [-82.417562, 36.144299],
+    "details": {
+      "material": "brick",
+      "color": "brown",
+      "type": "shop",
+      "floors": "two",
+      "shopfront": "black",
+      "awning": "black",
+      "windows": "plain",
+      "window_sides": "front",
+      "cornice": "none",
+      "door": [-82.4176183, 36.1443456]
+    }
+  },
+  {
+    "name": "General store on South Main Avenue, Erwin",
+    "at": [-82.417708, 36.144053],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "shop",
+      "floors": "one",
+      "shopfront": "brown",
+      "awning": "red",
+      "windows": "none",
+      "door": [-82.4177539, 36.1440919]
+    }
+  },
+  {
+    "name": "Cream brick building on Union Street, Erwin",
+    "at": [-82.416997, 36.144287],
+    "details": {
+      "material": "brick",
+      "color": "cream",
+      "type": "office",
+      "floors": "two",
+      "windows": "plain",
+      "cornice": "brick",
+      "door": [-82.4168937, 36.1443745]
+    }
+  },
+  {
+    "name": "Old stone bank on South Main Avenue, Erwin",
+    "at": [-82.417332, 36.144942],
+    "details": {
+      "material": "blocks",
+      "color": "tan",
+      "type": "office",
+      "floors": "one",
+      "ceiling": "high",
+      "windows": "arched",
+      "cornice": "stone",
+      "door": [-82.4172332, 36.1448675],
+      "outline": [[-82.4172665, 36.1448381], [-82.4174642, 36.1449869], [-82.4173977, 36.1450457], [-82.4172, 36.1448969]],
+      "part_of": [-82.4172875, 36.1450201]
+    }
+  },
+  {
+    "name": "White building with balconies on South Main Avenue, Erwin",
+    "at": [-82.41727, 36.145055],
+    "details": {
+      "material": "siding",
+      "color": "white",
+      "type": "shop",
+      "floors": "two",
+      "shopfront": "brown",
+      "windows": "plain",
+      "window_sides": "front",
+      "cornice": "none",
+      "door": [-82.4171515, 36.1449399],
+      "outline": [[-82.4175132, 36.1450236], [-82.417326, 36.1451811], [-82.4170845, 36.1449991], [-82.4172, 36.1448969], [-82.4173977, 36.1450457], [-82.4174642, 36.1449869]],
+      "part_of": [-82.4172875, 36.1450201]
+    }
+  },
+  {
+    "name": "Antique mall on South Main Avenue, Erwin",
+    "at": [-82.417176, 36.145113],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "shop",
+      "floors": "two",
+      "shopfront": "black",
+      "windows": "plain",
+      "window_sides": "front",
+      "cornice": "brick",
+      "door": [-82.4170547, 36.1450219],
+      "outline": [[-82.417326, 36.1451811], [-82.4172682, 36.1452266], [-82.417025, 36.1450446], [-82.4170845, 36.1449991]],
+      "part_of": [-82.4171475, 36.1451339]
+    }
+  },
+  {
+    "name": "Brick shop with a white front on South Main Avenue, Erwin",
+    "at": [-82.417117, 36.145158],
+    "details": {
+      "material": "brick",
+      "color": "brown",
+      "type": "shop",
+      "floors": "two",
+      "shopfront": "white",
+      "windows": "plain",
+      "window_sides": "front",
+      "cornice": "brick",
+      "door": [-82.4169982, 36.1450643],
+      "outline": [[-82.4172682, 36.1452266], [-82.4172105, 36.1452703], [-82.4169655, 36.1450884], [-82.417025, 36.1450446]],
+      "part_of": [-82.4171475, 36.1451339]
+    }
+  },
+  {
+    "name": "Brick restaurant on South Main Avenue, Erwin",
+    "at": [-82.417057, 36.145206],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "shop",
+      "floors": "two",
+      "shopfront": "black",
+      "windows": "arched",
+      "window_sides": "front",
+      "cornice": "brick",
+      "door": [-82.4169277, 36.1451199],
+      "outline": [[-82.4172105, 36.1452703], [-82.4171475, 36.1453246], [-82.4169025, 36.1451409], [-82.4169655, 36.1450884]],
+      "part_of": [-82.4169935, 36.1452581]
+    }
+  },
+  {
+    "name": "Corner drugstore with a blue awning on South Main Avenue, Erwin",
+    "at": [-82.416962, 36.145285],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "shop",
+      "floors": "two",
+      "shopfront": "red",
+      "awning": "blue",
+      "windows": "plain",
+      "cornice": "brick",
+      "door": [-82.4168244, 36.1452049],
+      "outline": [[-82.4171475, 36.1453246], [-82.4170232, 36.1454313], [-82.4167765, 36.1452441], [-82.4169025, 36.1451409]],
+      "part_of": [-82.4169935, 36.1452581]
+    }
+  },
+  {
+    "name": "Brick shop on Gay Street, Erwin",
+    "at": [-82.41724, 36.1454],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "shop",
+      "floors": "two",
+      "shopfront": "brown",
+      "windows": "plain",
+      "window_sides": "front",
+      "cornice": "none",
+      "door": [-82.4171195, 36.1454978]
+    }
+  },
+  {
+    "name": "Low tan building on Union Street, Erwin",
+    "at": [-82.417767, 36.145409],
+    "details": {
+      "material": "blocks",
+      "color": "tan",
+      "type": "warehouse",
+      "floors": "one",
+      "door": [-82.4178807, 36.1453132],
+      "outline": [[-82.417921, 36.1453438], [-82.4178405, 36.1452826], [-82.4176112, 36.1454733], [-82.4176935, 36.1455346]]
+    }
+  },
+  {
+    "name": "Plain brick building on Union Street, Erwin",
+    "at": [-82.417681, 36.145344],
+    "details": {
+      "material": "brick",
+      "color": "brown",
+      "type": "office",
+      "floors": "two",
+      "windows": "plain",
+      "window_sides": "front",
+      "door": [-82.4177787, 36.1452345],
+      "outline": [[-82.4178388, 36.1452808], [-82.417753, 36.1452147], [-82.4175242, 36.1454069], [-82.4176095, 36.1454716]],
+      "part_of": [-82.417571, 36.1452581]
+    }
+  },
+  {
+    "name": "Brick cafe with a flat awning on Union Street, Erwin",
+    "at": [-82.417585, 36.14527],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "shop",
+      "floors": "one",
+      "shopfront": "black",
+      "awning": "flat",
+      "windows": "none",
+      "door": [-82.4176619, 36.1451444],
+      "outline": [[-82.417753, 36.1452147], [-82.4176458, 36.145132], [-82.4174177, 36.1453261], [-82.4175242, 36.1454069]],
+      "part_of": [-82.417571, 36.1452581]
+    }
+  },
+  {
+    "name": "Bridal shop on Union Street, Erwin",
+    "at": [-82.417475, 36.145186],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "shop",
+      "floors": "two",
+      "shopfront": "black",
+      "windows": "plain",
+      "window_sides": "front",
+      "cornice": "brick",
+      "door": [-82.4175892, 36.1450883],
+      "outline": [[-82.4176458, 36.145132], [-82.4175325, 36.1450446], [-82.417305, 36.1452406], [-82.4174177, 36.1453261]],
+      "part_of": [-82.417571, 36.1452581]
+    }
+  },
+  {
+    "name": "Brick corner building with green shop fronts on South Main Avenue, Erwin",
+    "at": [-82.416998, 36.144762],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "shop",
+      "floors": "two",
+      "shopfront": "green",
+      "windows": "plain",
+      "cornice": "stone",
+      "door": [-82.4170737, 36.1448042],
+      "outline": [[-82.4171615, 36.1447297], [-82.4169663, 36.1448954], [-82.4168343, 36.1447941], [-82.4170295, 36.1446284]],
+      "part_of": [-82.4169968, 36.1447572]
+    }
+  },
+  {
+    "name": "Brick building with a gray front on South Main Avenue, Erwin",
+    "at": [-82.416879, 36.144883],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "shop",
+      "floors": "two",
+      "shopfront": "black",
+      "windows": "plain",
+      "window_sides": "front",
+      "cornice": "brick",
+      "door": [-82.4169297, 36.1449265],
+      "outline": [[-82.4169663, 36.1448954], [-82.4168997, 36.144952], [-82.4167927, 36.1448699], [-82.4168593, 36.1448133]],
+      "part_of": [-82.4169968, 36.1447572]
+    }
+  },
+  {
+    "name": "Tea shop on South Main Avenue, Erwin",
+    "at": [-82.416808, 36.144943],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "shop",
+      "floors": "two",
+      "shopfront": "black",
+      "windows": "arched",
+      "window_sides": "front",
+      "cornice": "brick",
+      "door": [-82.4168616, 36.1449843],
+      "outline": [[-82.4168997, 36.144952], [-82.4168235, 36.1450166], [-82.4167165, 36.1449345], [-82.4167927, 36.1448699]],
+      "part_of": [-82.4169968, 36.1447572]
+    }
+  },
+  {
+    "name": "Narrow tan building on South Main Avenue, Erwin",
+    "at": [-82.416756, 36.144988],
+    "details": {
+      "material": "siding",
+      "color": "tan",
+      "type": "shop",
+      "floors": "one",
+      "shopfront": "white",
+      "windows": "none",
+      "cornice": "brick",
+      "door": [-82.4168093, 36.1450288],
+      "outline": [[-82.4168235, 36.1450166], [-82.416795, 36.1450409], [-82.416688, 36.1449588], [-82.4167165, 36.1449345]],
+      "part_of": [-82.4169968, 36.1447572]
+    }
+  },
+  {
+    "name": "Tan corner building with arched windows on South Main Avenue, Erwin",
+    "at": [-82.416687, 36.145046],
+    "details": {
+      "material": "brick",
+      "color": "tan",
+      "type": "shop",
+      "floors": "two",
+      "shopfront": "white",
+      "windows": "arched",
+      "cornice": "brick",
+      "door": [-82.4167676, 36.1450641],
+      "outline": [[-82.416795, 36.1450409], [-82.4166855, 36.1451339], [-82.4165785, 36.1450517], [-82.416688, 36.1449588]],
+      "part_of": [-82.4169968, 36.1447572]
+    }
+  },
+  {
+    "name": "Brick building with arched windows on Gay Street, Erwin",
+    "at": [-82.416643, 36.144947],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "shop",
+      "floors": "two",
+      "shopfront": "white",
+      "windows": "arched",
+      "window_sides": "front",
+      "cornice": "brick",
+      "door": [-82.4165479, 36.1450283],
+      "outline": [[-82.4167689, 36.1448901], [-82.4165785, 36.1450517], [-82.4165174, 36.1450048], [-82.4167078, 36.1448431]],
+      "part_of": [-82.4169968, 36.1447572]
+    }
+  },
+  {
+    "name": "Brick building with black shop fronts on Gay Street, Erwin",
+    "at": [-82.416565, 36.144876],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "shop",
+      "floors": "two",
+      "shopfront": "black",
+      "windows": "plain",
+      "window_sides": "front",
+      "cornice": "brick",
+      "door": [-82.4164844, 36.1449796],
+      "outline": [[-82.4167221, 36.144831], [-82.4165174, 36.1450048], [-82.4164076, 36.1449206], [-82.4166123, 36.1447468]],
+      "part_of": [-82.4169968, 36.1447572]
+    }
+  },
+  {
+    "name": "Brick building under repair on Gay Street, Erwin",
+    "at": [-82.416474, 36.144796],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "shop",
+      "floors": "two",
+      "shopfront": "brown",
+      "windows": "plain",
+      "window_sides": "front",
+      "cornice": "none",
+      "door": [-82.4163652, 36.1448881],
+      "outline": [[-82.4166247, 36.1447363], [-82.4164076, 36.1449206], [-82.4163228, 36.1448555], [-82.4165399, 36.1446712]],
+      "part_of": [-82.4169968, 36.1447572]
+    }
+  },
+  {
+    "name": "Brick shop with a black awning on Gay Street, Erwin",
+    "at": [-82.416399, 36.144738],
+    "details": {
+      "material": "brick",
+      "color": "brown",
+      "type": "shop",
+      "floors": "two",
+      "shopfront": "black",
+      "awning": "black",
+      "windows": "plain",
+      "window_sides": "front",
+      "cornice": "none",
+      "door": [-82.4162837, 36.1448255],
+      "outline": [[-82.4165399, 36.1446712], [-82.4163228, 36.1448555], [-82.4162575, 36.1448054], [-82.4164746, 36.1446211]],
+      "part_of": [-82.4169968, 36.1447572]
+    }
+  },
+  {
+    "name": "Long low brick building on Gay Street, Erwin",
+    "at": [-82.416273, 36.144696],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "office",
+      "floors": "one",
+      "windows": "plain",
+      "cornice": "brick",
+      "door": [-82.4161214, 36.1447009],
+      "outline": [[-82.4162575, 36.1448054], [-82.416038, 36.1446369], [-82.41615, 36.1445424], [-82.4162042, 36.1445792], [-82.416311, 36.1444952], [-82.4164746, 36.1446211]],
+      "part_of": [-82.4169968, 36.1447572]
+    }
+  },
+  {
+    "name": "Brick building behind South Main Avenue, Erwin",
+    "at": [-82.416758, 36.144681],
+    "details": {
+      "material": "brick",
+      "color": "red",
+      "type": "office",
+      "floors": "two",
+      "windows": "plain",
+      "door": [-82.4168415, 36.144638],
+      "outline": [[-82.4169093, 36.14469], [-82.416776, 36.1448032], [-82.4166065, 36.1446731], [-82.4167398, 36.1445599]],
+      "part_of": [-82.4169968, 36.1447572]
+    }
   }
 ]
