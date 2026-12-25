@@ -2213,6 +2213,17 @@ func test_porches() -> void:
 	check(make.call(Vector2(24, 20), { "type": "church" }).windows_on(0, 0).is_empty(), "without it a church has none")
 	check(not make.call(Vector2(24, 20), { "type": "shop", "windows": "plain" }).windows_on(0, 0).is_empty(), "a shop can have plain ones")
 	check(make.call(Vector2(24, 20), { "type": "house", "windows": "none" }).windows_on(0, 0).is_empty(), "and a house none")
+	var high: float = BuildingDetails.CEILINGS.high.height
+	var hall: WorldMap = make.call(Vector2(24, 34), { "type": "church", "floors": "one", "columns": "four", "windows": "stained", "ceiling": "high" })
+	var plan := hall.plan_of(0)
+	check(hall.walls_on(0, 0).all(func(wall: Dictionary) -> bool: return MapChunk.wall_pieces(wall).all(func(piece: Dictionary) -> bool: return piece.top == high)),
+			"all walls of a church with a high ceiling go up to it")
+	check(is_equal_approx(RoofMaker.new(hall, 0).walls_top(), high) and hall.porch_of(0).columns_high > Porch.COLUMNS_HIGH, "the roof lies on them, and its columns are higher")
+	var kinds := hall.windows_on(0, 0).map(func(window: Dictionary) -> String:
+		return "%s %s" % [plan.room_at((window.a + window.b) / 2.0 - window.out * 0.5, 0).get("type", ""), window.kind])
+	check(kinds.has("assembly tall") and not kinds.has("assembly pointed") and kinds.all(func(kind: String) -> bool: return kind.begins_with("assembly") or not kind.ends_with("tall")),
+			"the hall gets tall windows, and the rooms behind it usual ones (%s)" % [kinds])
+	check(is_equal_approx(make.call(Vector2(24, 34), { "type": "church", "floors": "two", "ceiling": "high" }).wall_height(0), MapChunk.WALL_HEIGHT), "with a floor above there is no high ceiling")
 	var odd := []
 	for type: String in BuildingDetails.TYPES:
 		for size: Vector2 in [Vector2(9, 7), Vector2(24, 20), Vector2(40, 60)]:

@@ -1228,6 +1228,18 @@ func shape_of(id: int) -> Dictionary:
 	return _filed_in(id, _chunk_shapes).get("details", {})
 
 
+## How high the walls of a building's ground floor are. Only one without a floor above can
+## have a high ceiling.
+func wall_height(id: int) -> float:
+	var picked: String = shape_of(id).get("ceiling", "usual")
+	return BuildingDetails.CEILINGS[picked].height if picked != "usual" and floors_seen(id) == 1 else MapChunk.WALL_HEIGHT
+
+
+## Whether a type of room in a building goes up to wall_height(). In houses all do.
+func is_main_room(id: int, type: String) -> bool:
+	return HouseRules.KINDS.get(kind_of(id), {}).get("main", type) == type
+
+
 ## The point of a building's outline nearest to a spot: { "at", "edge", "out" }, where
 ## `edge` is the number of the corner at the wall's end and `out` the way outdoors.
 func on_outline(id: int, spot: Vector2) -> Dictionary:
@@ -1987,6 +1999,8 @@ func walls_of(id: int) -> Array[Dictionary]:
 				wall.door_width = width
 				if n == 0 and picked[n].clue == BY_HAND and porch_of(id):
 					wall.door_top = MapChunk.DOOR_TOP + porch_of(id).height
+		if wall_height(id) > MapChunk.WALL_HEIGHT:
+			wall.top = wall_height(id)
 		if i == garage_edge:
 			wall.door = true
 			wall.front = false
@@ -2015,6 +2029,9 @@ func plan_of(id: int) -> HousePlan:
 	if plan and plan.failed():
 		plan = null
 	_drafts.erase(id)
+	if plan and wall_height(id) > MapChunk.WALL_HEIGHT:
+		for wall: Dictionary in plan.levels[0].walls:
+			wall.top = wall_height(id)
 	# Tiles still to come can bring facts and doors, so only now is it final.
 	var cache := _plans if _settled(owners[id]) else _plans_for_now
 	cache[id] = plan

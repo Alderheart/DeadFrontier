@@ -517,12 +517,12 @@ func _window(kind: String, look: String, at: Vector2i, size: Vector2i) -> Color:
 	for bar in bars:
 		if absi(at.x - bar) <= 1:
 			return WHITE if at.x <= bar else SHADE
-	var slides := kind != "pointed" and (kind != "wide" or at.x < bars[0] or at.x > bars[1])
+	var slides: bool = not Windows.KINDS[kind].has("spring") and (kind != "wide" or at.x < bars[0] or at.x > bars[1])
 	if slides and absi(at.y - size.y / 2) <= 1:
 		return WHITE if at.y <= size.y / 2 else SHADE
 	if look == "broken":
 		return _broken_glass(at, size)
-	if kind == "pointed":
+	if Windows.KINDS[kind].has("spring"):
 		return _stained_glass(Windows.LOOKS.find(look) % 3, at, size)
 	# Glass: the night sky, with a paler streak across it.
 	var glass := Color("33475a").lerp(Color("1f2c3a"), float(at.y) / size.y)

@@ -30,6 +30,7 @@ const FIELDS = {
   color: { values: ['white', 'cream', 'tan', 'yellow', 'gray', 'blue', 'green', 'red', 'brown'], shapes: false },
   floors: { values: ['one', 'two', 'three'], shapes: true },
   garage: { values: ['none'], shapes: true },
+  ceiling: { values: ['usual', 'high'], shapes: true },
   door: { spot: true, shapes: true },
   walkway: { values: ['none', 'narrow', 'wide'], shapes: true },
   steps: { values: ['none', 'brick', 'concrete'], shapes: true },

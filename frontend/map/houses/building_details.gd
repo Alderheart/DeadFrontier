@@ -89,6 +89,12 @@ const WINDOWS := {
 	"stained": { "name": "Stained glass" },
 	"front": { "name": "Stained glass in front" },
 }
+## How high the main room of a building of one floor is, in world units. The rooms behind it
+## keep ceilings of the usual height.
+const CEILINGS := {
+	"usual": { "name": "Usual", "height": MapChunk.WALL_HEIGHT },
+	"high": { "name": "High", "height": 6.6 },
+}
 ## Every detail, in the order of the admin menu -> what it can be, and whether walls or the
 ## ground around them depend on it. Those that do are the same for everyone in a game, and
 ## show only in the next one. A "spot" is a point, [lon, lat], and "lines" are paths or
@@ -102,6 +108,7 @@ const FIELDS := {
 	"color": { "values": PAINTS, "shapes": false },
 	"floors": { "values": FLOORS, "shapes": true },
 	"garage": { "values": GARAGES, "shapes": true },
+	"ceiling": { "values": CEILINGS, "shapes": true },
 	"door": { "spot": true, "shapes": true },
 	"walkway": { "values": WALKWAYS, "shapes": true },
 	"steps": { "values": STEPS, "shapes": true },

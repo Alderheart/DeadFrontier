@@ -16,6 +16,8 @@ const KINDS := {
 	"small": { "width": 1.0, "bottom": 1.5, "top": 2.6, "row": 112 },
 	# Its sides go straight up to "spring", and from there lean in to a point.
 	"pointed": { "width": 1.5, "bottom": 0.85, "top": 3.1, "spring": 2.15, "row": 148 },
+	# For rooms with a high ceiling.
+	"tall": { "width": 1.5, "bottom": 1.2, "top": 5.4, "spring": 4.45, "row": 220 },
 }
 ## The windows each kind of room gets in each stretch of its outer wall: their
 ## kind, one for about how much wall, and the most. Rooms not named get none.
@@ -47,7 +49,7 @@ const BOARDED := 0.07
 ## Pixels to a world unit, and the width of a column.
 const PIXELS := 32.0
 const COLUMN := 96
-const PICTURE_SIZE := Vector2(480, 220)
+const PICTURE_SIZE := Vector2(480, 355)
 ## How far the frame and the sill stand out from the wall, and how wide the frame is.
 const FRAME_OUT := 0.06
 const FRAME_WIDTH := 0.125
@@ -92,6 +94,8 @@ static func place(world: WorldMap, id: int, level: int, walls: Array[Dictionary]
 			if rule.is_empty() or plan and stretch.type.is_empty():
 				continue
 			var kind: String = rule[0]
+			if kind == "pointed" and wall.has("top") and world.is_main_room(id, stretch.type):
+				kind = "tall"
 			var room: float = stretch.to - stretch.from
 			if kind == "wide" and room < KINDS.wide.width:
 				kind = "sash"
