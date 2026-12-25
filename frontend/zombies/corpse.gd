@@ -25,6 +25,7 @@ signal woke(corpse: Corpse)
 
 ## Set these before adding it to the scene.
 var kind := Zombie.Kind.MALE
+var outfit := 0
 var clip: String = LYING[0]
 ## Which place this is. See CorpsePlaces.
 var place: Variant
@@ -49,7 +50,7 @@ func _ready() -> void:
 	model.name = "Visual"
 	model.scale = Vector3.ONE * ZombieModel.SCALE
 	add_child(model)
-	model.lie_dead(kind, clip)
+	model.lie_dead(kind, clip, outfit)
 	# It never moves, and most never do anything at all.
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	set_physics_process(rises)
