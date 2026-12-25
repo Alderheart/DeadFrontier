@@ -17,7 +17,14 @@ var see_through := false
 ## Makes the texture only as tall as it needs to be, instead of a power of two.
 var any_height := false
 
+## Optional horizontal copies of painted patches. Each registered painter takes
+## a fourth argument, the copy index. UV2 holds its stride on the chosen axis.
+var _variations := {}
 var _faces: Array[Dictionary] = []
+
+
+func vary(paint: Callable, count: int, axis: Vector2) -> void:
+	_variations[paint] = {"count": count, "axis": axis}
 
 
 ## An outline with its corners cut off. `cut` is how much of each side they take.
@@ -160,6 +167,7 @@ static func _mesh_of(faces: Array[Dictionary], size: Vector2, skinned: bool) -> 
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
+	var strides := PackedVector2Array()
 	var bones := PackedInt32Array()
 	var weights := PackedFloat32Array()
 	for face in faces:
@@ -179,6 +187,8 @@ static func _mesh_of(faces: Array[Dictionary], size: Vector2, skinned: bool) -> 
 				vertices.append(by * face.points[c])
 				normals.append((by.basis * normal).normalized())
 				uvs.append(face.uvs[c] / size)
+				if face.has("stride"):
+					strides.append(face.stride / size.x)
 				if not skinned:
 					continue
 				var joined: Dictionary = face.weights[c]
@@ -190,6 +200,8 @@ static func _mesh_of(faces: Array[Dictionary], size: Vector2, skinned: bool) -> 
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	if not strides.is_empty():
+		arrays[Mesh.ARRAY_TEX_UV2] = strides
 	if skinned:
 		arrays[Mesh.ARRAY_BONES] = bones
 		arrays[Mesh.ARRAY_WEIGHTS] = weights
@@ -251,6 +263,12 @@ func _pack_and_paint(noise_seed: int) -> Image:
 	var row := 0
 	for i: int in order:
 		var size: Vector2i = _faces[i].size
+		var face := _faces[i]
+		if not _variations.is_empty():
+			var copies: Dictionary = _variations.get(face.paint, {})
+			face.stride = copies.get("axis", Vector2.ZERO) * size.x
+			size.x *= copies.get("count", 1)
+			assert(size.x <= atlas_width)
 		if at.x + size.x > atlas_width:
 			at = Vector2i(0, at.y + row)
 			row = 0
@@ -265,9 +283,17 @@ func _pack_and_paint(noise_seed: int) -> Image:
 		for p: Vector2 in face.flat:
 			uvs.append(p - face.low + Vector2(face.at) + Vector2.ONE * PADDING)
 		face.uvs = uvs
+		var copies: int = _variations.get(face.paint, {}).get("count", 0)
 		for y in face.size.y:
 			for x in face.size.x:
 				var here: Vector2 = (Vector2(x, y) + Vector2.ONE * (0.5 - PADDING) + face.low) / face.scale
 				var spot: Vector3 = face.right * here.x - face.up * here.y + face.normal * face.depth
-				image.set_pixelv(face.at + Vector2i(x, y), face.paint.call(spot, face.normal, rng.randf()))
+				var pixel: Vector2i = face.at + Vector2i(x, y)
+				var noise := rng.randf()
+				if copies > 0:
+					for copy in copies:
+						image.set_pixelv(pixel, face.paint.call(spot, face.normal, noise, copy))
+						pixel.x += face.size.x
+				else:
+					image.set_pixelv(pixel, face.paint.call(spot, face.normal, noise))
 	return image
