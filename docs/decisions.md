@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-25: Quiet gaps between gusts
+
+The wind loop sounded constant even with the volume lowered indoors. Each gust now ends on its own. The map already indexes building bounds, so counting nearby buildings during a gust gives a rough measure of shelter without casting rays every frame.
+
+The same heavy beat stood out across all three walking surfaces. Left and right shoe recordings replace the added bass hit. A longer stride and a lower level leave room for approaching zombies.
+
 ## 2026-12-25: Far buildings are flat cards that draw their own box
 
 Mark asked for far away buildings and trees to be flat and not 3D. Trees were cards already. Buildings were bare walls under a roof, and made up 86% of the vertices of a far cell.
