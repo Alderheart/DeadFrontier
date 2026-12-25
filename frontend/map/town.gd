@@ -762,7 +762,7 @@ func _find_close_walls(spot: Vector2) -> void:
 					_close_walls.append({
 						"a": a if a.x <= b.x else b,
 						"b": b if a.x <= b.x else a,
-						"top": level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT + (0.0 if inside or pitched else RoofMaker.PARAPET),
+						"top": level * HousePlan.FLOOR_HEIGHT + piece.top + (0.0 if inside or pitched else RoofMaker.PARAPET),
 						# How far the roof sticks out past it. Slopes behind the eaves are
 						# flatter than the camera looks, so they hide nothing more.
 						"eaves": RoofMaker.OVERHANG if pitched and not inside else 0.0,
@@ -941,6 +941,7 @@ func _enter(building: int) -> void:
 		_fade.tween_method(_set_open, 0.0, 1.0, FADE_TIME)
 	active_building = building
 	roofs_material.set_shader_parameter("indoors", float(building) if first_person else -1.0)
+	roofs_material.set_shader_parameter("wall_height", world.wall_height(building) if building >= 0 else MapChunk.WALL_HEIGHT)
 
 
 ## Shows another floor of the house. A higher one fades in over the one below, and

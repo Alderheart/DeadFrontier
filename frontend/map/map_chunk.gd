@@ -5,7 +5,7 @@ extends Node3D
 ## Everything of one kind is merged into one mesh, so a phone draws a chunk in a
 ## few draw calls.
 
-const WALL_HEIGHT := 3.4
+const WALL_HEIGHT := 3.8
 const WALL_THICKNESS := 0.26
 const DOOR_TOP := 2.8
 ## Of a closed garage door, which is set back in its wall.
@@ -33,7 +33,7 @@ const EDGE_SNAP := 0.03
 ## Points on a chunk's edge this close together are the same point.
 const EDGE_REACH := 0.2
 const WALLS_AT_ONCE := 40
-const STEPS := 10
+const STEPS := 11
 const RAIL_HEIGHT := 0.8
 const RAIL_THICKNESS := 0.1
 const RAIL_COLOR := Color("9a7a55")
@@ -165,6 +165,7 @@ static func wall_pieces(wall: Dictionary) -> Array[Dictionary]:
 	var b: Vector2 = wall.b
 	var length := a.distance_to(b)
 	var pieces: Array[Dictionary] = []
+	var high: float = wall.get("top", WALL_HEIGHT)
 	# Outer walls have to join up, however short.
 	if length < (0.001 if wall.has("miters") else 0.05):
 		return pieces
@@ -182,13 +183,13 @@ static func wall_pieces(wall: Dictionary) -> Array[Dictionary]:
 		var middle := a + along * along_at
 		var gap := along * width / 2.0
 		var door_top: float = wall.get("door_top", DOOR_TOP)
-		pieces.append({ "a": start, "b": middle - gap, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false, "first": true })
-		pieces.append({ "a": middle + gap, "b": end, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false, "last": true })
-		pieces.append({ "a": middle - gap, "b": middle + gap, "bottom": door_top, "top": WALL_HEIGHT, "lintel": true })
+		pieces.append({ "a": start, "b": middle - gap, "bottom": 0.0, "top": high, "lintel": false, "first": true })
+		pieces.append({ "a": middle + gap, "b": end, "bottom": 0.0, "top": high, "lintel": false, "last": true })
+		pieces.append({ "a": middle - gap, "b": middle + gap, "bottom": door_top, "top": high, "lintel": true })
 		if wall.get("closed", false):
 			pieces.append({ "a": middle - gap, "b": middle + gap, "bottom": 0.0, "top": door_top, "lintel": false, "shut": true })
 	else:
-		pieces.append({ "a": start, "b": end, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false, "first": true, "last": true })
+		pieces.append({ "a": start, "b": end, "bottom": 0.0, "top": high, "lintel": false, "first": true, "last": true })
 	return pieces
 
 
@@ -259,7 +260,7 @@ func _add_building(world: WorldMap, id: int) -> void:
 ## Its columns stop bullets, and its railings only people.
 func _block_porch(porch: Porch) -> void:
 	for column in porch.columns:
-		_add_blocker(_wall_body, column - porch.along * Porch.COLUMN, column + porch.along * Porch.COLUMN, 0.0, porch.height + Porch.COLUMNS_HIGH, Porch.COLUMN * 2.0)
+		_add_blocker(_wall_body, column - porch.along * Porch.COLUMN, column + porch.along * Porch.COLUMN, 0.0, porch.height + porch.columns_high, Porch.COLUMN * 2.0)
 	if not porch.rails.is_empty() and _rail_body == null:
 		_rail_body = _add_body("Rails", WATER_LAYER)
 	for rail in porch.rails:
@@ -319,7 +320,7 @@ func _add_roof(world: WorldMap, id: int) -> void:
 
 
 ## What the player sees over them in first person: one ceiling for each floor they can
-## be on, with a hole over the stairs.
+## be on, with a hole over the stairs. Rooms beside a high one have a lower one of their own.
 func _add_ceilings(world: WorldMap, id: int) -> void:
 	var plan := world.plan_of(id)
 	_ceilings.color = CEILING_COLOR
@@ -328,8 +329,17 @@ func _add_ceilings(world: WorldMap, id: int) -> void:
 		var flight := plan.flight_from(level) if plan else {}
 		if not flight.is_empty():
 			pieces = WorldMap._cut_out(pieces, HousePlan.stairs_outline(flight))
+		var high := world.wall_height(id) if level == 0 else WALL_HEIGHT
 		for piece in pieces:
-			_ceilings.add_flat(piece, level * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT - 0.01, Vector2(level, id), Vector2(RoomFloors.Kind.PLASTER, 0.0))
+			_add_ceiling(piece, level * HousePlan.FLOOR_HEIGHT + high, Vector2(level, id))
+		if plan and high > WALL_HEIGHT:
+			for room: Dictionary in plan.levels[level].rooms:
+				for part: PackedVector2Array in room.parts if not world.is_main_room(id, room.type) else []:
+					_add_ceiling(part, WALL_HEIGHT, Vector2(level, id))
+
+
+func _add_ceiling(piece: PackedVector2Array, height: float, uv: Vector2) -> void:
+	_ceilings.add_flat(piece, height - 0.01, uv, Vector2(RoomFloors.Kind.PLASTER, 0.0))
 
 
 ## Where a floor's walls start. Upper ones reach a little below the top of the

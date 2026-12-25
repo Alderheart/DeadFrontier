@@ -19,7 +19,7 @@ const int BRICK = 2;
 // How much one brick or board differs from the next, by kind.
 const float VARIED[5] = { 0.0, 0.07, 0.45, 0.0, 0.14 };
 // From one floor to the next: HousePlan.FLOOR_HEIGHT.
-uniform float floor_height = 3.6;
+uniform float floor_height = 4.0;
 // How high the board along the foot of the walls inside is, in pixels.
 const float BASEBOARD = 7.0;
 uniform float active_building = -1.0;
