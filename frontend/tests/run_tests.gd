@@ -9220,12 +9220,16 @@ func test_bad_connection() -> void:
 	var link: GameLink = game.link
 	check(await wait_until(func() -> bool: return server.guests.size() == 1 and server.guests[0].body != null and server.town.is_built(player.global_position), 1500), "the player is in")
 	var guest: GameServer.Guest = server.guests[0]
-	var way := Vector3(0, 0, -9)
-	for i in 16:
-		var ray := PhysicsRayQueryParameters3D.create(player.global_position + Vector3.UP, player.global_position + Vector3.UP + Vector3(0, 0, -9).rotated(Vector3.UP, TAU * i / 16) * 1.3, Player.WALL_MASK)
-		if player.get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
-			way = Vector3(0, 0, -9).rotated(Vector3.UP, TAU * i / 16)
+	# From where it can walk straight to the player, with nothing in the way of a shot.
+	var way := Vector3.INF
+	for i in 48:
+		var to := Vector3(0, 0, -9 + i / 16).rotated(Vector3.UP, TAU * i / 16)
+		var chest := player.global_position + Vector3.UP * Player.MUZZLE_HEIGHT
+		var path := server.town.find_path(player.global_position + to, player.global_position)
+		if player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(chest, chest + to * 1.2, Player.WALL_MASK)).is_empty() and path.size() == 2:
+			way = to
 			break
+	check(way.is_finite(), "there is an open way to them")
 	var zombie := _serve_zombie(server, player.global_position + way)
 	zombie.max_health = 1e6
 	zombie.health = 1e6
