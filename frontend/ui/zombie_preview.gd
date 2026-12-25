@@ -1,10 +1,11 @@
 extends VBoxContainer
 ## A local fitting room for the admin sidebar. It never spawns an enemy.
-const BODY := "Model/Skeleton3D/Headwear/Style"
 
 var _kind := Zombie.Kind.MALE
 var _look := 0
 var _colour := 0
+var _injury := 0
+var _damage := Sidebar.button("")
 var _stage: SubViewport
 var _model: ZombieModel
 var _picture := TextureRect.new()
@@ -27,6 +28,8 @@ func _init() -> void:
 	for pick: Button in [change, _hair]:
 		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		line.add_child(pick)
+	add_child(_damage)
+	_damage.pressed.connect(_next_damage)
 	change.pressed.connect(_next_outfit)
 	_hair.pressed.connect(_next_colour)
 	visibility_changed.connect(_show_or_hide)
@@ -78,6 +81,11 @@ func _next_outfit() -> void:
 	_refresh()
 
 
+func _next_damage() -> void:
+	_injury = (_injury + 1) % ZombieModel.INJURIES
+	_refresh()
+
+
 func _next_colour() -> void:
 	_colour = (_colour + 1) % ZombieModel.HAIR.size()
 	_refresh()
@@ -89,9 +97,11 @@ func _refresh() -> void:
 	_model = ZombieModel.new()
 	_model.rotation.y = PI - 0.45
 	_stage.add_child(_model)
-	_model.become(_kind, 0, _look + _colour * ZombieModel.OUTFITS)
+	_model.become(_kind, 0, _look + _colour * ZombieModel.OUTFITS + _injury * ZombieModel.UNDAMAGED_LOOKS)
+	var names := ["Torn clothes", "Flank", "Thigh", "Forearm", "Left arm", "Right arm"]
+	if _kind == Zombie.Kind.CRAWLER:
+		names = ["Torn clothes", "Flank", "Thigh", "Lower leg", "Left leg", "Right leg"]
+	_damage.text = "Damage · " + names[_injury]
 	_model.walk(1.0)
 	_type.text = "Next type · " + Zombie.TYPES[_kind].name
-	var piece: MeshInstance3D = _model.get_node(BODY)
-	_hair.disabled = piece.material_override == null
-	_hair.text = "Hat" if _hair.disabled else "Hair · " + ZombieModel.HAIR.keys()[_colour]
+	_hair.text = "Hair · " + ZombieModel.HAIR.keys()[_colour]
