@@ -128,8 +128,10 @@ func can_invite(can: bool) -> void:
 func _add_controls() -> void:
 	_add_slider(look_speed, FirstPerson.SLOWEST, FirstPerson.FASTEST, 0.1, FirstPerson.look_speed, FirstPerson.set_look_speed,
 			func(speed: float) -> String: return "Look speed: %d%%" % roundi(speed * 100.0))
-	_add_slider(fog_distance, FirstPerson.FOG_NEAREST, FirstPerson.FOG_FARTHEST, 4.0, FirstPerson.fog_distance, FirstPerson.set_fog_distance,
-			func(meters: float) -> String: return "Fog distance: %d m" % roundi(meters))
+	# Finer near its low end, where ten meters are a great deal.
+	fog_distance.exp_edit = true
+	_add_slider(fog_distance, FirstPerson.FOG_NEAREST, FirstPerson.FOG_FARTHEST, 1.0, FirstPerson.fog_distance, FirstPerson.set_fog_distance,
+			func(meters: float) -> String: return "View distance: %d m" % roundi(meters))
 
 
 ## Adds a slider under words that say what it is set to.
