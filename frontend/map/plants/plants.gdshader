@@ -3,6 +3,8 @@ render_mode cull_disabled;
 // Tufts of grass and flowers: flat pictures with see-through gaps, with their
 // green parts in the vertex colour, so that they match the ground they grow on.
 
+#include "res://map/fade_in.gdshaderinc"
+
 uniform sampler2D albedo_texture : source_color, filter_nearest, repeat_disable;
 // The average brightness of the ground's grass, which is painted in the same greens.
 uniform float average = 0.1;
@@ -11,7 +13,7 @@ uniform float lift = 1.25;
 
 void fragment() {
 	vec4 colour = texture(albedo_texture, UV);
-	if (colour.a < 0.5) {
+	if (colour.a < 0.5 || is_thinned(faded_in, FRAGCOORD.xy)) {
 		discard;
 	}
 	// Lit from above like the ground, whichever side is seen.

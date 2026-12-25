@@ -26,6 +26,9 @@ const NAV_CELL := 0.05
 ## A chunk's navmesh is baked in this many parts along each side, one at a time, since
 ## the whole at once would hold up the game.
 const NAV_PARTS := 2
+const PAINTED_SHADER := preload("res://map/painted.gdshader")
+## Seconds that fade_in() takes.
+const FADE_IN := 0.8
 ## How often to try a bake, and how much further from walls each new try keeps.
 const NAV_TRIES := 6
 const NAV_NUDGE := 0.01
@@ -53,7 +56,7 @@ const EMPTY := 0.25
 ## How many floors of windows such a building gets in one job.
 const FLOORS_AT_ONCE := 4
 
-static var _painted: StandardMaterial3D
+static var _painted: ShaderMaterial
 
 var chunk: Vector2i
 var nav_region := RID()
@@ -87,6 +90,9 @@ var _rail_body: StaticBody3D
 var _furniture_body: StaticBody3D
 var _plants: PlantBed
 var _drawn_walls: MeshInstance3D
+## The meshes that fade_in() brings in, and how much of them is there, from 0 to 1.
+var _fading: Array[MeshInstance3D] = []
+var _shown := 1.0
 ## The height of the floor of the building being made. It is made as if it stood at 0:
 ## what stops people in it hangs on bodies at that height, and what is drawn of it is
 ## raised once all of it is there (see _raise()).
@@ -832,7 +838,7 @@ func _add_yards(world: WorldMap, materials: Dictionary) -> void:
 			YardArt.add_rim(builder, yard.pool)
 			Terrain.lift(builder, from, world.ground.at(yard.pool.middle))
 			pools.append(yard.pool)
-	_add_mesh("Yards", builder.commit(), materials.yards, true)
+	_fade(_add_mesh("Yards", builder.commit(), materials.yards, true))
 	_add_mesh("Pools", YardArt.water_of(pools, world.ground), materials.pools, false)
 
 
@@ -934,7 +940,7 @@ func _add_trees(world: WorldMap, materials: Dictionary) -> void:
 	var shade := _add_mesh("LeafShadows", grove.shade.commit(), materials.leaf_shade, true)
 	if shade:
 		shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	_add_mesh("Bushes", _plants.leaves.commit(), materials.crown, true)
+	_fade(_add_mesh("Bushes", _plants.leaves.commit(), materials.crown, true))
 	if trees.is_empty():
 		return
 	var body := StaticBody3D.new()
@@ -955,7 +961,7 @@ func _add_trees(world: WorldMap, materials: Dictionary) -> void:
 
 ## Tufts of grass and flowers. Too small for their shadows to be worth drawing.
 func _add_plants(materials: Dictionary) -> void:
-	_add_mesh("Plants", _plants.pictures.commit(), materials.plants, false)
+	_fade(_add_mesh("Plants", _plants.pictures.commit(), materials.plants, false))
 	bushes = _plants.bushes
 	_plants = null
 
@@ -978,7 +984,10 @@ func _add_street_objects(world: WorldMap, materials: Dictionary) -> void:
 	var objects := world.objects_in(chunk)
 	if objects.is_empty():
 		return
-	_add_mesh("StreetObjects", StreetObjects.mesh_of(objects, world.ground), materials.street_objects, true)
+	# Power poles are in the far view before the chunk is built, so they are there at once.
+	var is_pole := func(object: Dictionary) -> bool: return object.kind.begins_with("PowerPole")
+	_add_mesh("PowerPoles", StreetObjects.mesh_of(objects.filter(is_pole), world.ground), materials.street_objects, true)
+	_fade(_add_mesh("StreetObjects", StreetObjects.mesh_of(objects.filter(func(object: Dictionary) -> bool: return not is_pole.call(object)), world.ground), materials.street_objects, true))
 	var body := StaticBody3D.new()
 	body.name = "StreetObjectShapes"
 	body.collision_layer = WATER_LAYER
@@ -1001,7 +1010,7 @@ func _add_cars(world: WorldMap, materials: Dictionary) -> void:
 	var cars := world.cars_in(chunk)
 	if cars.is_empty():
 		return
-	_add_mesh("Cars", Cars.mesh_of(cars, world.ground, world.searched, world.run_seed), materials.cars, true)
+	_fade(_add_mesh("Cars", Cars.mesh_of(cars, world.ground, world.searched, world.run_seed), materials.cars, true))
 	var body := _add_body("CarShapes", 1)
 	for car: Dictionary in cars:
 		Cars.add_solids(body, car, world.ground.under(car.at))
@@ -1052,7 +1061,7 @@ func _add_fences(world: WorldMap) -> void:
 			shape.rotation.y = -(b - a).angle()
 			body.add_child(shape)
 	world.ground.drape(boxes)
-	_add_mesh("Fences", boxes.commit(), painted(), true)
+	_fade(_add_mesh("Fences", boxes.commit(), painted(), true))
 
 
 static func _add_strip(builder: MeshBuilder, points: PackedVector2Array, half_width: float, height: float) -> void:
@@ -1088,15 +1097,42 @@ func _add_crates(world: WorldMap) -> void:
 		shape.shape = box
 		shape.position = Vector3(middle.x, height / 2.0 + under, middle.y)
 		body.add_child(shape)
-	_add_mesh("Crates", boxes.commit(), painted(), true)
+	_fade(_add_mesh("Crates", boxes.commit(), painted(), true))
 
 
 ## The material of plain boxes, which bring their own colors.
-static func painted() -> StandardMaterial3D:
+static func painted() -> ShaderMaterial:
 	if not _painted:
-		_painted = StandardMaterial3D.new()
-		_painted.vertex_color_use_as_albedo = true
+		_painted = ShaderMaterial.new()
+		_painted.shader = PAINTED_SHADER
 	return _painted
+
+
+## Notes a mesh as one of the small things that fade_in() brings in gradually. The far
+## view has none of them, so each would be there from one frame to the next.
+func _fade(mesh: MeshInstance3D) -> void:
+	if mesh:
+		_fading.append(mesh)
+
+
+## Has its small things come in over FADE_IN seconds, and not all at once. For a chunk
+## that is built where the player can see it.
+func fade_in() -> void:
+	_shown = 0.0
+	_tell_shown()
+	set_process(true)
+
+
+func _process(delta: float) -> void:
+	_shown = minf(_shown + delta / FADE_IN, 1.0)
+	_tell_shown()
+	if _shown >= 1.0:
+		set_process(false)
+
+
+func _tell_shown() -> void:
+	for mesh in _fading:
+		mesh.set_instance_shader_parameter("faded_in", _shown)
 
 
 static func _nav_places() -> Array[Vector2i]:
