@@ -7,6 +7,7 @@ render_mode cull_disabled;
 
 #include "res://map/pixel_size.gdshaderinc"
 #include "res://map/ground/sunlit.gdshaderinc"
+#include "res://map/fade_in.gdshaderinc"
 
 uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float tile_size = 4.84;
@@ -28,6 +29,10 @@ void vertex() {
 }
 
 void fragment() {
+	// The far view has a bridge's road but not what carries it, so that comes in gradually.
+	if (is_thinned(faded_in, FRAGCOORD.xy)) {
+		discard;
+	}
 	// The picture as seen along the axis the face looks down most.
 	vec3 facing = abs(world_normal);
 	vec2 at = facing.y > 0.6 ? world_pos.xz : (facing.x > facing.z ? world_pos.zy : world_pos.xy);

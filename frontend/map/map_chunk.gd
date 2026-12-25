@@ -727,7 +727,7 @@ func _add_bridges(world: WorldMap, materials: Dictionary) -> void:
 		return
 	var maker := BridgeMaker.new()
 	maker.build(world, chunk)
-	_add_mesh("Bridges", maker.builder.commit(), materials.bridges, true)
+	_fade(_add_mesh("Bridges", maker.builder.commit(), materials.bridges, true))
 	for part: Array in [["Decks", GROUND_LAYER, maker.decks], ["Piers", WALL_LAYER, maker.walls]]:
 		if (part[2] as PackedVector3Array).is_empty():
 			continue
