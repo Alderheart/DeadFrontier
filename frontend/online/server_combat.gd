@@ -52,8 +52,6 @@ func _init(whose: GameServer) -> void:
 	horde.has_screen = false
 	horde.zombie_group = "served_zombies"
 	horde.corpse_group = "served_corpses"
-	# Phones may draw the player far to one side.
-	horde.view_shift = 6.0
 	horde.spawned.connect(_number)
 	horde.body_rose.connect(func(at: Vector3) -> void:
 		server.tell_all(Wire.json(Wire.FromServer.RISEN, { "at": Wire.list(at) })))

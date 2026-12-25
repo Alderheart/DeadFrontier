@@ -3,7 +3,8 @@ extends SceneTree
 ## beds, nightstands, the parts couches are put together from, TV stands, desks,
 ## bookshelves, coffee tables, stools, what is in foyers, and what is in bathrooms
 ## and kitchens, metal racks, pews, a lectern and a cross for churches, and shelves, counters, boxes,
-## filing cabinets and plants for shops, offices and more. Run:
+## filing cabinets and plants for shops, offices and more, and lockers, a workbench, a
+## vending machine, a crate and a first-aid cabinet. Run:
 ##   tools/godot.sh --script res://tools/make_furniture.gd
 ##   tools/godot.sh --import
 ##
@@ -60,6 +61,7 @@ func _init() -> void:
 	s.pixels_per_meter = PIXELS_PER_METER
 	s.atlas_width = 512
 	s.see_through = true
+	s.any_height = true
 	var names: Array[String] = []
 	var starts: Array[int] = []
 	var pieces := {
@@ -93,6 +95,8 @@ func _init() -> void:
 		"SalesCounter": _sales_counter, "Register": _register,
 		"BoxesBig": _boxes.bind(true), "BoxesSmall": _boxes.bind(false),
 		"FilingCabinet": _filing_cabinet, "PlantPot": _plant_pot, "PlantLeaves": _plant_leaves,
+		"Lockers": _lockers, "Workbench": _workbench, "WorkbenchThings": _workbench_things, "VendingMachine": _vending_machine, "VendingSnacks": _vending_snacks,
+		"Crate": _crate, "CrateStraw": _crate_straw, "FirstAidCabinet": _first_aid_cabinet,
 		"Lectern": _lectern, "LecternThings": _lectern_things, "Cross": _cross,
 	})
 	# What opens is a piece of its own, made closed. FurnitureRules.OPENS says how it moves.
@@ -106,6 +110,9 @@ func _init() -> void:
 		"PantryTopLeft": _pantry_door.bind(-1.0, true), "PantryTopRight": _pantry_door.bind(1.0, true),
 		"NightstandDrawer1": _nightstand_drawer.bind(0.14, 0.325), "NightstandDrawer2": _nightstand_drawer.bind(0.34, 0.515),
 		"DeskDrawer1": _desk_drawer.bind(0.06, 0.345), "DeskDrawer2": _desk_drawer.bind(0.36, 0.515), "DeskDrawer3": _desk_drawer.bind(0.53, 0.685),
+		"LockerDoor1": _locker_door.bind(0), "LockerDoor2": _locker_door.bind(1), "LockerDoor3": _locker_door.bind(2),
+		"WorkbenchDrawer1": _workbench_drawer.bind(-0.68, -0.23), "WorkbenchDrawer2": _workbench_drawer.bind(-0.21, 0.24),
+		"VendingDoor": _vending_door, "CrateLid": _crate_lid, "FirstAidDoor": _first_aid_door,
 		"RackLong": _rack.bind(1.3), "RackShort": _rack.bind(0.85), "RackThingsA": _rack_things.bind(1.3, 1), "RackThingsB": _rack_things.bind(1.3, 6), "RackThingsShort": _rack_things.bind(0.85, 3),
 	})
 	for style in 3:
@@ -1449,6 +1456,256 @@ func _plant_leaves(s: Sculptor) -> void:
 			var thick := Vector3.UP * 0.006 + out * -0.006
 			rings.append([PackedVector3Array([spine[k] + side * wide, spine[k] + thick, spine[k] - side * wide, spine[k] - thick]), NONE])
 		s.loft(rings, paint, false)
+
+
+# --- Work and staff rooms ---
+
+const LOCKER := Vector2(0.36, 1.72)
+const SAFETY_GREEN := ["1d6b45", "278255", "319865"]
+
+
+## Three steel lockers side by side, each with a shelf for a hat. Pale, to be tinted.
+func _lockers(s: Sculptor) -> void:
+	var steel := _plain(STEEL, 0.62, 0.14)
+	var inside := _plain(METAL, 0.45)
+	for i in 3:
+		var x := (i - 1.5) * LOCKER.x
+		_case(s, Vector3(x, 0.1, -0.2), Vector3(x + LOCKER.x, LOCKER.y, 0.22), 0.015, steel, inside, [1.42], ["back", "bottom", "top"] + (["left"] if i > 0 else []) + (["right"] if i < 2 else []))
+		_box(s, Vector3(x + 0.05, 1.33, 0.02), Vector3(x + LOCKER.x - 0.05, 1.345, 0.035), _plain(STEEL, 0.4), Vector3.ZERO, true)
+	# The top slopes, so that nothing is left on it.
+	_box(s, Vector3(-1.5 * LOCKER.x, LOCKER.y, -0.2), Vector3(1.5 * LOCKER.x, LOCKER.y + 0.07, 0.22), steel)
+	_box(s, Vector3(-1.5 * LOCKER.x + 0.02, 0.0, -0.16), Vector3(1.5 * LOCKER.x - 0.02, 0.1, 0.22), _plain(METAL, 0.2))
+
+
+## One of their doors, with slits for air, a number and a latch.
+func _locker_door(s: Sculptor, n: int) -> void:
+	var low := Vector3((n - 1.5) * LOCKER.x + 0.012, 0.115, -0.222)
+	var high := Vector3((n - 0.5) * LOCKER.x - 0.012, LOCKER.y - 0.012, -0.202)
+	var middle := (low.x + high.x) / 2.0
+	var paint := func(p: Vector3, normal: Vector3, noise: float) -> Color:
+		if normal.z < -0.8:
+			for from: float in [0.24, 1.42]:
+				if p.y > from and p.y < from + 0.18 and absf(p.x - middle) < 0.09 and fposmod(p.y - from, 0.06) < 0.026:
+					return Color(METAL[0])
+			if absf(p.y - 1.28) < 0.026 and absf(p.x - middle) < 0.045:
+				return Color(METAL[0]) if absf(p.y - 1.28) < 0.013 and fposmod(p.x + n * 0.01, 0.03) < 0.018 else Color(SHEET[3])
+		return _shade(STEEL, 0.76, noise, 0.14)
+	_front(s, low, high, paint, 0.0)
+	_handle(s, Vector3(high.x - 0.05, 0.95, low.z), 0.13, 1)
+
+
+## A bench to work at: a thick wooden top on steel legs, a board underneath, room for two
+## drawers, and a board with holes on the wall to hang tools on.
+func _workbench(s: Sculptor) -> void:
+	var steel := _plain(METAL, 0.62)
+	_block(s, Vector3(-0.8, 0.86, -0.34), Vector3(0.8, 0.94, 0.3), 0.02, 0.01, _wood(0, 0.56, 0.16), Vector3.ZERO, true)
+	for x: float in [-0.76, 0.7]:
+		for z: float in [-0.29, 0.23]:
+			_box(s, Vector3(x, 0.0, z), Vector3(x + 0.06, 0.86, z + 0.06), steel)
+	_box(s, Vector3(-0.72, 0.2, -0.26), Vector3(0.72, 0.24, 0.26), _wood(0, 0.36, 0.2), Vector3.ZERO, true)
+	_case(s, Vector3(-0.7, 0.68, -0.3), Vector3(0.26, 0.86, 0.24), 0.02, steel, _plain(METAL, 0.3), [], ["top"])
+	var holes := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if n.z < -0.8 and fposmod(p.x, 0.08) < 0.026 and fposmod(p.y, 0.08) < 0.026:
+			return Color(WOOD[0])
+		return _shade(["a98a5e", "bb9b6c", "c9aa7a"], 0.55, noise, 0.2)
+	_box(s, Vector3(-0.78, 1.02, 0.26), Vector3(0.78, 1.74, 0.29), holes, Vector3.ZERO, true)
+
+
+func _workbench_drawer(s: Sculptor, from: float, to: float) -> void:
+	_drawer(s, Vector3(from, 0.69, -0.32), Vector3(to, 0.85, 0.22), _plain(["7c2420", "992f28", "b23c32"], 0.5, 0.2), _plain(METAL, 0.4), 0.0, 0.16)
+
+
+## What is on it: a vise, a toolbox, jars and a tin, and tools on the board.
+func _workbench_things(s: Sculptor) -> void:
+	var iron := _plain(["2f4a63", "3c5d7a", "4a7090"], 0.5, 0.2)
+	var steel := _plain(STEEL, 0.55, 0.2)
+	var grip := _plain(["8c2b22", "a8382b", "c14a39"], 0.6, 0.2)
+	_block(s, Vector3(0.46, 0.94, -0.2), Vector3(0.68, 0.99, 0.06), 0.02, 0.01, iron)
+	_box(s, Vector3(0.5, 0.99, -0.08), Vector3(0.64, 1.11, 0.04), iron)
+	_box(s, Vector3(0.49, 1.02, -0.27), Vector3(0.65, 1.11, -0.17), iron, Vector3.ZERO, true)
+	_box(s, Vector3(0.5, 1.09, -0.18), Vector3(0.64, 1.125, -0.165), steel, Vector3.ZERO, true)
+	_box(s, Vector3(0.55, 1.03, -0.4), Vector3(0.59, 1.065, -0.08), steel, Vector3.ZERO, true)
+	_box(s, Vector3(0.46, 1.035, -0.4), Vector3(0.68, 1.055, -0.38), steel, Vector3.ZERO, true)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	_rack_thing(s, 2, Vector3(-0.5, 0.94, 0.06), 0.42, 0.4, rng)
+	_rack_thing(s, 5, Vector3(0.12, 0.94, 0.08), 0.3, 0.4, rng)
+	_rack_thing(s, 0, Vector3(0.45, 0.24, 0.0), 0.36, 0.4, rng)
+	_rack_thing(s, 3, Vector3(-0.1, 0.24, 0.0), 0.27, 0.4, rng)
+	_rack_thing(s, 1, Vector3(-0.45, 0.24, 0.02), 0.17, 0.4, rng)
+	# Flat against the board: a saw, a hammer, three wrenches and two screwdrivers.
+	const FRONT := 0.235
+	const BACK := 0.262
+	s.face(PackedVector3Array([Vector3(-0.68, 1.6, FRONT + 0.01), Vector3(-0.3, 1.52, FRONT + 0.01), Vector3(-0.3, 1.48, FRONT + 0.01), Vector3(-0.68, 1.4, FRONT + 0.01)]), Vector3(-0.5, 1.5, 1.0), steel)
+	_box(s, Vector3(-0.75, 1.4, FRONT), Vector3(-0.66, 1.6, BACK), _wood(1, 0.35), Vector3.ZERO, true)
+	_box(s, Vector3(-0.14, 1.26, FRONT), Vector3(-0.11, 1.55, BACK), _wood(1, 0.6), Vector3.ZERO, true)
+	_box(s, Vector3(-0.2, 1.55, FRONT - 0.02), Vector3(-0.05, 1.61, BACK), _plain(METAL, 0.5), Vector3.ZERO, true)
+	for i in 3:
+		var x := 0.1 + i * 0.11
+		var long := 0.34 - i * 0.06
+		_box(s, Vector3(x, 1.6 - long, FRONT + 0.008), Vector3(x + 0.025, 1.6, BACK), steel, Vector3.ZERO, true)
+		_box(s, Vector3(x - 0.018, 1.58, FRONT), Vector3(x + 0.043, 1.64, BACK), steel, Vector3.ZERO, true)
+	for i in 2:
+		var x := 0.5 + i * 0.1
+		_box(s, Vector3(x, 1.5, FRONT - 0.01), Vector3(x + 0.035, 1.62, BACK), grip, Vector3.ZERO, true)
+		_box(s, Vector3(x + 0.012, 1.34, FRONT + 0.008), Vector3(x + 0.024, 1.5, BACK), steel, Vector3.ZERO, true)
+
+
+const VENDING := Vector3(0.94, 1.84, 0.74)
+const VENDING_SHELVES := [0.62, 0.88, 1.14, 1.4]
+
+
+## A machine that sold snacks and drinks: a steel case, painted pale so that it can be
+## tinted, with boards that hold what is left of them.
+func _vending_machine(s: Sculptor) -> void:
+	var half := VENDING / 2.0
+	_case(s, Vector3(-half.x, 0.05, -half.z + 0.08), Vector3(half.x, VENDING.y, half.z), 0.04, _plain(CLOTH, 0.45, 0.14), _plain(METAL, 0.35), VENDING_SHELVES)
+	for x: float in [-0.4, 0.32]:
+		_box(s, Vector3(x, 0.0, -0.22), Vector3(x + 0.08, 0.05, 0.3), _plain(PLASTIC, 0.3))
+
+
+## Its front. The glass is broken, with splinters left round the edge.
+func _vending_door(s: Sculptor) -> void:
+	var half := VENDING / 2.0
+	var low := Vector3(-half.x, 0.06, -half.z)
+	var high := Vector3(half.x, VENDING.y, -half.z + 0.075)
+	const GLASS := Rect2(-0.4, 0.52, 0.56, 1.02)
+	var paint := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if absf(n.z) < 0.8:
+			return _shade(CLOTH, 0.5, noise, 0.14)
+		var at := Vector2(p.x, p.y)
+		if GLASS.has_point(at):
+			var from_edge := minf(minf(at.x - GLASS.position.x, GLASS.end.x - at.x), minf(at.y - GLASS.position.y, GLASS.end.y - at.y))
+			var jagged := 0.03 + 0.15 * absf(fposmod(at.x * 5.0 + at.y * 3.6, 1.0) - 0.5) * (1.0 + _blotch(p, 5.0, 3.0))
+			if from_edge < 0.016:
+				return Color(METAL[0])
+			return _shade(MIRROR, 0.75, noise) if from_edge < jagged else Color(0, 0, 0, 0)
+		if n.z > 0.0:
+			return _shade(METAL, 0.3, noise)
+		# The flap that things fall behind, the light on top, and where to pay.
+		if absf(p.x + 0.12) < 0.24 and absf(p.y - 0.33) < 0.08:
+			return Color(PLASTIC[0]) if p.y < 0.4 else Color(STEEL[3])
+		if p.y > 1.6 and p.y < 1.78 and absf(p.x) < 0.42:
+			return Color(SHEET[3]) if absf(p.y - 1.69) < 0.035 and fposmod(p.x, 0.12) < 0.08 else _shade(SHADE, 0.3, noise)
+		if absf(p.x - 0.31) < 0.09 and p.y > 0.86 and p.y < 1.46:
+			if p.y > 1.36 and p.y < 1.42 and absf(p.x - 0.31) < 0.065:
+				return Color("6fd08c") if fposmod(p.x, 0.04) > 0.014 else Color(SCREEN[1])
+			if p.y > 1.12 and p.y < 1.32 and fposmod(p.x - 0.245, 0.05) < 0.03 and fposmod(p.y, 0.05) < 0.03:
+				return Color(SHEET[2])
+			if absf(p.y - 1.0) < 0.012 and absf(p.x - 0.31) < 0.045:
+				return Color(SHADE[2])
+			return _shade(PLASTIC, 0.7, noise)
+		return _shade(CLOTH, 0.62 if absf(p.x) < 0.45 else 0.35, noise, 0.14)
+	_front(s, low, high, paint, 0.0)
+	# The far side of the board too, for when it stands open.
+	s.face(_side(AABB(low, high - low), 2, 1), (low + high) / 2.0, paint)
+
+
+## Packets, cans and bottles, with most of them gone.
+func _vending_snacks(s: Sculptor) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for row in VENDING_SHELVES.size():
+		var y: float = VENDING_SHELVES[row]
+		for i in 6:
+			if rng.randf() < 0.45:
+				continue
+			var at := Vector3(-0.35 + i * 0.12, y, -0.14 + rng.randf_range(0.0, 0.05))
+			var color := Color(BOOKS[rng.randi_range(0, 4)])
+			var packet := func(p: Vector3, n: Vector3, noise: float) -> Color:
+				if n.z < -0.7 and absf(p.y - y - 0.1) < 0.03:
+					return Color(SHEET[3])
+				return color.lightened(0.12).darkened(noise * 0.15)
+			if row < 2:
+				s.loft([[_six(y, 0.04, at * Vector3(1, 0, 1)), NONE], [_six(y + 0.15, 0.04, at * Vector3(1, 0, 1)), NONE]], packet, false)
+			else:
+				_box(s, at + Vector3(-0.045, 0, -0.02), at + Vector3(0.045, 0.17, 0.03), packet)
+
+
+const CRATE := Vector3(0.98, 0.6, 0.68)
+
+
+## A shipping crate of pine boards with a frame round each side. It is open at the top,
+## where its lid lies.
+func _crate(s: Sculptor) -> void:
+	var half := CRATE / 2.0
+	var pine := _crate_wood(0.6)
+	var dark := _crate_wood(0.25)
+	for side: float in [-1.0, 1.0]:
+		var x := half.x * side
+		_box(s, Vector3(minf(x, x - 0.03 * side), 0.05, -half.z), Vector3(maxf(x, x - 0.03 * side), CRATE.y, half.z), pine)
+		_box(s, Vector3(-half.x + 0.03, 0.05, minf(half.z * side, (half.z - 0.03) * side)), Vector3(half.x - 0.03, CRATE.y, maxf(half.z * side, (half.z - 0.03) * side)), pine)
+		# It stands on two beams.
+		_box(s, Vector3(-half.x, 0.0, (half.z - 0.14) * side - 0.05), Vector3(half.x, 0.05, (half.z - 0.14) * side + 0.05), dark)
+	_box(s, Vector3(-half.x + 0.03, 0.05, -half.z + 0.03), Vector3(half.x - 0.03, 0.08, half.z - 0.03), dark)
+	var frame := _crate_wood(0.8)
+	const OUT := 0.022
+	for x: float in [-half.x - OUT, half.x - 0.07 + OUT]:
+		_box(s, Vector3(x, 0.05, -half.z - OUT), Vector3(x + 0.07, CRATE.y - 0.005, -half.z), frame, Vector3.ZERO, true)
+	for y: float in [0.055, CRATE.y - 0.08]:
+		_box(s, Vector3(-half.x + 0.07 - OUT, y, -half.z - OUT + 0.003), Vector3(half.x - 0.07 + OUT, y + 0.07, -half.z), frame, Vector3.ZERO, true)
+		for side: float in [-1.0, 1.0]:
+			var x := half.x * side
+			_box(s, Vector3(minf(x, x + OUT * side), y, -half.z), Vector3(maxf(x, x + OUT * side), y + 0.07, half.z), frame, Vector3.ZERO, true)
+
+
+## Boards that lie one above the other, with nails and something stencilled on the front.
+func _crate_wood(light: float) -> Callable:
+	const PINE := ["8a6a42", "a5814f", "bd9862", "d0ae78"]
+	return func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if absf(n.y) < 0.5:
+			var up := fposmod(p.y - 0.05, 0.138)
+			if light == 0.6 and up < 0.014:
+				return Color("4a3520")
+			# An arrow that points up, and lines of writing.
+			if light == 0.6 and n.z < -0.8:
+				var arrow := Vector2(absf(p.x - 0.27), p.y)
+				if arrow.y > 0.2 and arrow.y < 0.32 and arrow.x < 0.016 or arrow.y >= 0.32 and arrow.x < (0.42 - arrow.y) * 0.7:
+					return Color("3a2c1e")
+				if p.x > -0.33 and p.x < 0.08 and (absf(p.y - 0.37) < 0.022 or absf(p.y - 0.28) < 0.014) and fposmod(p.x, 0.05) < 0.034:
+					return Color("3a2c1e")
+		elif light == 0.8 and fposmod(p.z + 0.02, 0.17) < 0.012:
+			return Color("4a3520")
+		var along := p.y if absf(n.y) < 0.5 else p.z
+		return _shade(PINE, light + (_blotch(Vector3(p.x * 0.2 + p.z * 0.2, along * 3.0, 0.0), 8.0, 7.0) - 0.5) * 0.35, noise, 0.2)
+
+
+func _crate_lid(s: Sculptor) -> void:
+	var half := CRATE / 2.0
+	_box(s, Vector3(-half.x - 0.025, CRATE.y, -half.z - 0.03), Vector3(half.x + 0.025, CRATE.y + 0.03, half.z), _crate_wood(0.8), Vector3.ZERO, true)
+	for x: float in [-half.x + 0.08, half.x - 0.17]:
+		_box(s, Vector3(x, CRATE.y + 0.03, -half.z + 0.02), Vector3(x + 0.09, CRATE.y + 0.055, half.z - 0.02), _crate_wood(0.5))
+
+
+## Straw that keeps what is in it from breaking.
+func _crate_straw(s: Sculptor) -> void:
+	var straw := func(p: Vector3, _n: Vector3, noise: float) -> Color:
+		return _shade(["a58a45", "c0a457", "d6bd70", "e6d291"], 0.3 + _blotch(p, 14.0, 5.0) * 0.6, noise, 0.6)
+	_box(s, Vector3(-CRATE.x / 2.0 + 0.04, 0.3, -CRATE.z / 2.0 + 0.04), Vector3(CRATE.x / 2.0 - 0.04, 0.43, CRATE.z / 2.0 - 0.04), straw)
+
+
+const FIRST_AID := [Vector3(-0.23, 1.2, -0.07), Vector3(0.23, 1.72, 0.09)]
+
+
+## A white steel box that hangs on the wall.
+func _first_aid_cabinet(s: Sculptor) -> void:
+	var white := _plain(CERAMIC, 0.7, 0.2)
+	_case(s, FIRST_AID[0], FIRST_AID[1], 0.015, white, _plain(CERAMIC, 0.2, 0.2), [1.45], ["back"])
+	for i in 3:
+		var color := Color([SAFETY_GREEN[1], SHEET[3], PAPER[1]][i])
+		_box(s, Vector3(-0.17 + i * 0.12, 1.45, -0.02), Vector3(-0.09 + i * 0.12, 1.55, 0.05), func(_p: Vector3, _n: Vector3, noise: float) -> Color: return color.darkened(noise * 0.15))
+
+
+## Its door, with the white cross on green that first aid has on signs everywhere.
+func _first_aid_door(s: Sculptor) -> void:
+	var middle: Vector3 = (FIRST_AID[0] + FIRST_AID[1]) / 2.0
+	var paint := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		var off := Vector2(absf(p.x - middle.x), absf(p.y - middle.y))
+		if n.z < -0.8 and maxf(off.x, off.y) < 0.15:
+			return Color(CERAMIC[4]) if minf(off.x, off.y) < 0.038 and maxf(off.x, off.y) < 0.11 else _shade(SAFETY_GREEN, 0.5, noise)
+		return _shade(CERAMIC, 0.75, noise, 0.2)
+	_front(s, Vector3(FIRST_AID[0].x, FIRST_AID[0].y, -0.09), Vector3(FIRST_AID[1].x, FIRST_AID[1].y, -0.072), paint, 0.0)
+	_handle(s, Vector3(0.195, middle.y, -0.09), 0.07, 1)
 
 
 # --- Churches ---

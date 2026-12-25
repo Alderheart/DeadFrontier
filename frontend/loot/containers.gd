@@ -43,7 +43,19 @@ static func key_of(kind: String, at: Vector2, level := 0) -> String:
 	return "%s %d %d %d" % [kind, roundi(at.x * 10.0), roundi(at.y * 10.0), level]
 
 
-## The containers that someone standing at `spot` can reach, `further` than usual if given.
+## Whether this one can be looted in this run. All phones and the server work it out alike,
+## and it says nothing about what is inside.
+static func is_lootable(key: String, run_seed: int) -> bool:
+	return posmod(hash([run_seed, "loot", key]), LootRules.ONE_IN) == 0
+
+
+## Whether to highlight one: it can be looted, and is not known to be empty. `searched` is
+## WorldMap.searched.
+static func is_highlighted(key: String, searched: Dictionary, run_seed: int) -> bool:
+	return is_lootable(key, run_seed) and not searched.get(key, false)
+
+
+## The containers to loot that someone standing at `spot` can reach, `further` than usual if given.
 static func around(spot: Vector3, town: Town, vehicles: Array, further := 0.0) -> Array[Dictionary]:
 	var near: Array[Dictionary] = []
 	var flat := Vector2(spot.x, spot.z)
@@ -66,7 +78,7 @@ static func around(spot: Vector3, town: Town, vehicles: Array, further := 0.0) -
 	for vehicle: Vehicle in vehicles:
 		if not vehicle.state.locked and vehicle.state.driver == null:
 			near.append({ "key": key_of_vehicle(vehicle), "kind": "trunk", "vehicle": vehicle, "at": _trunk_of(vehicle) })
-	return near.filter(func(one: Dictionary) -> bool: return within_reach(spot, one, town, further))
+	return near.filter(func(one: Dictionary) -> bool: return is_lootable(one.key, world.run_seed) and within_reach(spot, one, town, further))
 
 
 ## Its lock is the one thing about a working car that all phones know and never changes.
@@ -117,7 +129,7 @@ static func show_searched(told: Dictionary, is_empty_now: bool, town: Town, vehi
 	town.world.searched[told.key] = is_empty_now
 	for vehicle: Vehicle in vehicles:
 		if key_of_vehicle(vehicle) == told.key:
-			vehicle.show_looted(is_empty_now)
+			vehicle.highlight_trunk(is_highlighted(told.key, town.world.searched, town.world.run_seed))
 			return
 	var home := town.building_at(told.at)
 	if told.key.begins_with("trunk"):

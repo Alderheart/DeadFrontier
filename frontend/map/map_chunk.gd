@@ -354,6 +354,11 @@ func _add_roof(world: WorldMap, id: int) -> void:
 	var outside := WallFinishes.outside_of(world, id)
 	Steeple.draw(world, id, _walls, roof, outside)
 	Frontage.draw(world, id, _walls, roof, outside)
+	WallTrim.draw(world, id, _walls, roof)
+	var look := world.look_of(id)
+	for field: String in ["canopies", "pavilions"]:
+		for ring: Array in look.get(field, []):
+			Shelter.draw(_walls, PackedVector2Array(ring.map(world._lon_lat)), field == "pavilions", Vector2(0, id))
 	if world.porch_of(id):
 		world.porch_of(id).draw(_walls, _roofs, roof, outside)
 
@@ -657,6 +662,17 @@ func _add_driveways(world: WorldMap, materials: Dictionary) -> void:
 	for yard in _own_yards(world):
 		if not yard.patio.is_empty() and not yard.patio.porch:
 			YardArt.add_slabs(concrete, yard.patio)
+	var lots := MeshBuilder.new()
+	for lot in world.lots_in(chunk):
+		for piece in Geometry2D.intersect_polygons(lot.outline, box):
+			var uvs := PackedVector2Array()
+			uvs.resize(piece.size())
+			uvs.fill(Vector2(0, 100))
+			lots.add_flat_textured(piece, 0.0, uvs, uvs)
+	world.ground.drape(lots)
+	var lots_mesh := _add_mesh("Lots", lots.commit(), materials.asphalt, false)
+	if lots_mesh:
+		lots_mesh.position.y = 0.004 # under driveways and walkways
 	world.ground.drape(asphalt)
 	world.ground.drape(concrete)
 	for mesh: MeshInstance3D in [_add_mesh("AsphaltDriveways", asphalt.commit(), materials.asphalt, false),
@@ -836,6 +852,8 @@ func _add_street_objects(world: WorldMap, materials: Dictionary) -> void:
 	var paint := MeshBuilder.new()
 	for crossing: Dictionary in world.crossings_in(chunk):
 		StreetObjects.paint_crossing(paint, crossing)
+	for line in world.lot_lines_in(chunk):
+		StreetObjects._paint_line(paint, line[0], line[1], Grounds.LINE)
 	for line: Dictionary in world.lane_lines_in(chunk):
 		# A little lower, for a crosswalk of the next tile that no line stopped for.
 		LaneLines.paint(paint, line, -0.002)
@@ -869,7 +887,7 @@ func _add_cars(world: WorldMap, materials: Dictionary) -> void:
 	var cars := world.cars_in(chunk)
 	if cars.is_empty():
 		return
-	_add_mesh("Cars", Cars.mesh_of(cars, world.ground, world.searched), materials.cars, true)
+	_add_mesh("Cars", Cars.mesh_of(cars, world.ground, world.searched, world.run_seed), materials.cars, true)
 	var body := _add_body("CarShapes", 1)
 	for car: Dictionary in cars:
 		Cars.add_solids(body, car, world.ground.under(car.at))
@@ -878,11 +896,11 @@ func _add_cars(world: WorldMap, materials: Dictionary) -> void:
 ## Someone searched one of the cars.
 func redraw_cars(world: WorldMap) -> void:
 	if has_node(^"Cars"):
-		get_node(^"Cars").mesh = Cars.mesh_of(world.cars_in(chunk), world.ground, world.searched)
+		get_node(^"Cars").mesh = Cars.mesh_of(world.cars_in(chunk), world.ground, world.searched, world.run_seed)
 
 
 const FENCE_COLORS := { "fence": Color("8a6a46"), "wall": Color("8b857b"), "hedge": Color("3f5e2f"),
-	"privacy": Color("8a6a46"), "picket": Color("c4c2b8"), "chain": Color("80878b"), "railing": Color("8a6a46") }
+	"privacy": Color("8a6a46"), "picket": Color("c4c2b8"), "chain": Color("80878b"), "screen": Color("2b2d30"), "railing": Color("8a6a46") }
 
 
 ## Fences, walls and hedges: they stop people, but not bullets, like water.

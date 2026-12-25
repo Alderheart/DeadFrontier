@@ -1060,6 +1060,7 @@ func _paint_bricks(picture: Image, kind: int, x: int, y: int, size: Vector2i) ->
 const WOOD := [Color("5d4531"), Color("7a5d42"), Color("94724f"), Color("a98560"), Color("bd9a73")]
 const PAINT := [Color("9b9a92"), Color("bdbcb3"), Color("d6d5cc"), Color("e8e7df")]
 const STEEL := [Color("565c61"), Color("7b8287"), Color("9aa1a5"), Color("b7bcbe")]
+const BLACK := [Color("121314"), Color("1b1d1f"), Color("26292b"), Color("34383a")]
 const STONE := [Color("6f6859"), Color("857d6c"), Color("968e7c"), Color("a59d8a")]
 
 
@@ -1122,6 +1123,24 @@ func _chain(x: int, y: int, size: Vector2i) -> Color:
 	if (x + y) % 8 == 0 or posmod(x - y, 8) == 0:
 		return _shade(STEEL, 0.5, x, y)
 	return Color(0, 0, 0, 0)
+
+
+## Black wire with upright slats woven through it, some of them slipped down.
+func _screen(x: int, y: int, size: Vector2i) -> Color:
+	if (x + y) % 8 == 0 or posmod(x - y, 8) == 0:
+		return _shade(BLACK, 0.8, x, y)
+	var slat := x / 4
+	if y < 3 + int(_hash(slat, 5, 105) > 0.85) * 9 or x % 4 == 3 and _hash(x, y, 106) > 0.6:
+		return Color(0, 0, 0, 0)
+	return _shade(BLACK, 0.3 + _hash(slat, 6, 107) * 0.3, x, y)
+
+
+func _black_top(x: int, y: int, _size: Vector2i) -> Color:
+	return _shade(BLACK, 0.75, x, y)
+
+
+func _black_post(x: int, y: int, _size: Vector2i) -> Color:
+	return _shade(BLACK, 0.85 if x == 1 else 0.5, x, y)
 
 
 ## A porch's railing: a flat rail on thin posts.
