@@ -10,6 +10,12 @@ The brick church on Love Street is one outline in the map, but in truth two chur
 
 Churches also get gables on ends that face north. The rule against those is from when the camera looked down from the south.
 
+## 2026-12-24: The admin site's map is drawn from the game's own tiles
+
+Mark wanted a map on the admin site with the areas designed by hand in red. A map library such as MapLibre would draw a finer one, but it is a large package in a backend that has none. The page reads the vector tiles the backend already keeps instead, so the outlines are the ones the game builds from.
+
+- **Red is worked out, not ticked off.** A building counts once anything about it was set in `buildings.json` or in the game's admin menu, so the map cannot fall out of date. It does not say whether a place is finished.
+
 ## 2026-12-24: Color, floors and no garage are details too
 
 Matching the church's block needed three things the map does not know: what color walls are, how many floors a house has, and that it has no garage. The game made these up, and a yellow house with a garage stood beside the church where a green one stands.

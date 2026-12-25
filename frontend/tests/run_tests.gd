@@ -21,7 +21,7 @@ func _run() -> void:
 	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_jumping", "test_crouching", "test_shooting", "test_zombies_idle_until_close", "test_sneaking", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_escape_menu", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
-			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
+			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_reload", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_church_parts", "test_building_page",
 			"test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
@@ -5130,6 +5130,7 @@ func test_ragdolls_from_any_pose() -> void:
 func test_magazine() -> void:
 	var game := await new_game()
 	var player: Player = game.player
+	var reload_frames := ceili(player.gun.reload_time * Engine.physics_ticks_per_second) + 2
 	var panel: GunPanel = game.hud.gun_panel
 	check(panel.icon.texture != null and panel.gun_name.text == "Beretta 21A Bobcat", "the panel shows the gun")
 	check(panel.ammo.text == "7 / 7", "and a full magazine")
@@ -5142,7 +5143,7 @@ func test_magazine() -> void:
 	await frames(2)
 	Input.action_release("reload")
 	check(player.is_reloading(), "R reloads early")
-	await frames(80)
+	await frames(reload_frames)
 	check(player.ammo == 7 and not player.is_reloading(), "reloading fills the magazine")
 	Input.action_press("shoot")
 	while not player.is_reloading():
@@ -5151,14 +5152,14 @@ func test_magazine() -> void:
 	await frames(30)
 	check(player.ammo == 0, "and cannot fire while reloading")
 	Input.action_release("shoot")
-	await frames(60)
+	await frames(reload_frames - 30)
 	check(player.ammo == 7, "then it is full again")
 	player.ammo = 3
 	touch(0, panel.get_global_rect().get_center(), true)
 	await frames(2)
 	check(player.is_reloading() and game.touch._fingers.is_empty(), "tapping the panel reloads without moving")
 	touch(0, Vector2.ZERO, false)
-	await frames(80)
+	await frames(reload_frames)
 
 	var button: ReloadButton = game.touch.reload_button
 	touch(0, button.get_global_rect().get_center(), true)
@@ -5172,7 +5173,7 @@ func test_magazine() -> void:
 	await frames(2)
 	check(player.is_reloading() and game.touch._fingers.is_empty() and player.ammo == 3, "tapping it reloads without aiming or firing")
 	touch(0, Vector2.ZERO, false)
-	await frames(80)
+	await frames(reload_frames)
 	check(player.ammo == 7, "and fills the magazine")
 	var screen := game.get_viewport().get_visible_rect()
 	for style: String in TouchControls.STYLES:
@@ -5828,6 +5829,78 @@ func test_first_person_grip() -> void:
 		check(player.look.is_equal_approx(looking) and before.angle_to(barrel[0]) < 0.001, "%s settles back on target" % id)
 		Input.action_release("aim")
 		await frames(20)
+	await see_first_person(game, false)
+	game.free()
+
+
+func test_first_person_reload() -> void:
+	var game := await new_game()
+	game._clear_zombies()
+	await see_first_person(game)
+	var player: Player = game.player
+	var model := player.model
+	var skeleton: Skeleton3D = model.get_node("Model/Skeleton3D")
+	var slide := skeleton.find_bone("slide")
+	var magazine := skeleton.find_bone("magazine")
+	var right := skeleton.find_bone("hand_R")
+	var left := skeleton.find_bone("hand_L")
+	var travel := {}
+	var camera := root.get_camera_3d()
+	model._joints.modification_processed.connect(func() -> void:
+		var grip := skeleton.get_bone_global_pose(right)
+		var mag := skeleton.get_bone_global_pose(magazine)
+		var into := camera.get_camera_transform().affine_inverse() * skeleton.get_global_transform_interpolated()
+		travel.grip = into * grip.origin
+		travel.out = mag.origin.distance_to(grip.origin)
+		travel.in_hand = mag.origin.distance_to(skeleton.get_bone_global_pose(left).origin)
+		travel.back = skeleton.get_bone_pose_position(slide).y)
+	for id: String in Sights.PLACES:
+		player.items[0] = Belongings.new_item(load("res://guns/%s.tres" % id))
+		player.hold(0)
+		await frames(25)
+		player.ammo = 1
+		player.reload()
+		var duration := roundi(player.gun.reload_time * Engine.physics_ticks_per_second)
+		var at_belt := false
+		var pulled := 0.0
+		var in_order := true
+		var last_z: float = travel.grip.z
+		var depth_travel := 0.0
+		var leftmost := INF
+		var rightmost := -INF
+		var seated := -1
+		var first_pull := -1
+		for i in duration + 4:
+			await physics_frame
+			at_belt = at_belt or (travel.out > 0.25 and travel.in_hand < 0.16)
+			# Accumulate the whole path to catch repeated bobbing even when
+			# the hand ends up back where it began.
+			depth_travel += absf(travel.grip.z - last_z)
+			last_z = travel.grip.z
+			if model._reload_point > 0.20 and model._reload_point < 0.53:
+				leftmost = minf(leftmost, travel.grip.x)
+				rightmost = maxf(rightmost, travel.grip.x)
+			if at_belt and seated < 0 and travel.out < 0.001:
+				seated = i
+			if first_pull < 0 and travel.back > 0.001:
+				first_pull = i
+			pulled = maxf(pulled, travel.back)
+			if travel.back > 0.001:
+				in_order = in_order and at_belt and travel.out < 0.001
+		check(depth_travel < 0.08, "%s makes one shallow draw and return (%.1f mm total)" % [id, depth_travel * 1000.0])
+		check(rightmost - leftmost > 0.025, "%s keeps moving as the other hand changes magazines (%.1f mm)" % [id, (rightmost - leftmost) * 1000.0])
+		check(at_belt, "%s carries the magazine to the belt" % id)
+		check(seated >= 0 and first_pull - seated > duration * 0.10, "%s leaves a beat between seating and pulling" % id)
+		check(pulled > 0.025 and in_order, "%s works the action after seating the magazine (%.1f mm)" % [id, pulled * 1000.0])
+		check(travel.back < 0.001 and travel.out < 0.001 and not player.is_reloading(), "%s returns to battery on time" % id)
+	player.ammo = 1
+	player.reload()
+	await frames(roundi(player.gun.reload_time * Engine.physics_ticks_per_second * 0.82))
+	check(travel.back > 0.01, "the action is open when the gun is put away")
+	player.items[0] = Belongings.new_item(load("res://guns/g19.tres"))
+	player.hold(0)
+	await frames(3)
+	check(travel.back < 0.001 and travel.out < 0.001, "a gun drawn during a reload starts closed")
 	await see_first_person(game, false)
 	game.free()
 
