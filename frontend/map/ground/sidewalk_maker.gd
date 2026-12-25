@@ -192,7 +192,8 @@ func _trace_streets(streets: Array[Dictionary], crossings: Array[Dictionary], ma
 				continue
 			_file(_street_grid, _streets.size(), a, b)
 			_streets.append([a, b, street.half])
-			if WALKED.has(street.kind):
+			# A bridge's deck is only as wide as its road, so none is made up along it.
+			if WALKED.has(street.kind) and street.level != "bridge":
 				walked.append(_streets[-1])
 	# Point -> the ways streets leave it: [angle, distance to the sidewalk].
 	var bends := {}

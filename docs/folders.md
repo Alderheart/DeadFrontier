@@ -35,6 +35,8 @@ Where files go. The game's files are grouped by what they are **about**, not by 
 | `map/data/` | Fetching and decoding map data, and looking up addresses |
 | `map/far/` | The map as seen from far off, past the chunks: its cells, colors, shaders and the pictures of trees |
 | `map/ground/` | The ground: how high it is, grass, roads with their lines and curbs, sidewalks and driveways |
+| `map/water/` | Rivers, lakes and streams where the land has heights: their level, banks and beds, and the water's shader |
+| `map/bridges/` | Bridges: which roads are on a deck, how high it is, and the four kinds that are built |
 | `map/houses/` | Buildings: floor plans, their rules, furniture, wall and floor shaders |
 | `map/street/` | Things standing on streets: traffic lights, signs, benches, power poles and their cables, cars |
 | `map/yards/` | Backyards: what is in them, fences, patios, porches and pools |

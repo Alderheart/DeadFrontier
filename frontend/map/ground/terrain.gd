@@ -41,6 +41,11 @@ const STREET_REACH := LEVEL + SHOULDER
 ## The land under a street's middle line is taken as the mean of here and this far along
 ## the street either way, which irons out what little the heights of a tile jitter.
 const ALONG := 6.0
+## The land is graded to a bridge's end this far in under the deck.
+const ABUTMENT := 6.0
+## The land under a deck is at least this far below it. Next to nothing, so that the
+## street meets the deck's end without a step.
+const UNDER_DECK := 0.03
 ## No street is taken to be wider than this.
 const WIDEST_STREET := 30.0
 ## The far view's ground has its corners this far apart, and is the land as the map
@@ -208,7 +213,8 @@ func _street_beside(world: WorldMap, id: int) -> float:
 		for step in steps + 1:
 			var on := a.lerp(b, float(step) / steps)
 			if WorldMap._distance_to_outline(on, outline) < reach:
-				highest = maxf(highest, _street_height(on, way))
+				var set_height: float = streets[3][i]
+				highest = maxf(highest, set_height if not is_nan(set_height) else _street_height(on, way))
 	return highest
 
 
@@ -236,11 +242,15 @@ func far_grid_of(chunk: Vector2i) -> PackedFloat32Array:
 	if not _far_grids.has(chunk):
 		var nodes := roundi(WorldMap.CHUNK_SIZE / FAR_STEP) + 1
 		var corner := Vector2(chunk) * WorldMap.CHUNK_SIZE
+		var world: WorldMap = _world.get_ref()
 		var heights := PackedFloat32Array()
 		heights.resize(nodes * nodes)
 		for row in nodes:
 			for column in nodes:
-				heights[row * nodes + column] = rough_at(corner + Vector2(column, row) * FAR_STEP)
+				var spot := corner + Vector2(column, row) * FAR_STEP
+				# Far off, a river lies in the land just under where its water is nearby, so
+				# that neither this ground nor its skirts show through the near water.
+				heights[row * nodes + column] = world.waters.level_at(spot, true) - 0.05 if world.waters.in_outline(spot) else rough_at(spot)
 		_far_grids[chunk] = heights
 	return _far_grids[chunk]
 
@@ -250,8 +260,20 @@ func far_grid_of(chunk: Vector2i) -> PackedFloat32Array:
 func under(spot: Vector2) -> float:
 	if _tiles.is_empty():
 		return 0.0
-	var inside := (_world.get_ref() as WorldMap).building_at(spot)
-	return floor_of(inside) if inside >= 0 else at(spot)
+	var world: WorldMap = _world.get_ref()
+	var inside := world.building_at(spot)
+	if inside >= 0:
+		return floor_of(inside)
+	var deck := world.bridges.deck_at(spot)
+	return at(spot) if is_nan(deck) else deck
+
+
+## How high a road is at a spot: the deck of a bridge, or else the ground.
+func road_at(spot: Vector2) -> float:
+	var deck := (_world.get_ref() as WorldMap).bridges.deck_at(spot)
+	if not is_nan(deck):
+		return deck
+	return 0.0 if _tiles.is_empty() else at(spot)
 
 
 ## Which way is up from the ground at a spot.
@@ -309,6 +331,14 @@ func prepare(chunk: Vector2i, until: int) -> bool:
 ## The height of one corner of the lattice. `near` holds the buildings that can matter,
 ## and `streets` the stretches of street (see _streets_near()).
 func _height_at(world: WorldMap, spot: Vector2, near: PackedInt32Array, streets: Array) -> float:
+	var height := _land_at(world, spot, near, streets)
+	# The land never comes up through a bridge: under a deck it is the fill of the bank
+	# at most. Every triangle of ground that reaches under the deck has such a corner.
+	var deck := world.bridges.find(spot, LEVEL)
+	return minf(height, deck.x - UNDER_DECK) if deck != Vector3.INF else height
+
+
+func _land_at(world: WorldMap, spot: Vector2, near: PackedInt32Array, streets: Array) -> float:
 	var rough := rough_at(spot)
 	var most := 0.0
 	var total := 0.0
@@ -361,11 +391,13 @@ static func _streets_near(world: WorldMap, rect: Rect2) -> Array:
 	var from := PackedVector2Array()
 	var to := PackedVector2Array()
 	var halves := PackedFloat32Array()
+	var set_heights := PackedFloat32Array()
 	var reach := STREET_REACH + WIDEST_STREET / 2.0
 	var wide := rect.grow(reach)
 	for chunk in world.chunks_in(wide):
 		for road: Dictionary in world.roads_in(chunk):
-			if road.footpath or road.slabs or road.made != "":
+			# A bridge leaves the land under it alone.
+			if road.footpath or road.slabs or road.made != "" or road.get("bridge", -1) >= 0:
 				continue
 			var points: PackedVector2Array = road.points
 			var half := minf(road.width, WIDEST_STREET) / 2.0
@@ -377,7 +409,24 @@ static func _streets_near(world: WorldMap, rect: Rect2) -> Array:
 				from.append(a)
 				to.append(b)
 				halves.append(half)
-	return [from, to, halves]
+				set_heights.append(NAN)
+	# The land under each end of a bridge is as high as the deck there, like the bank a
+	# real one starts from, or the street would dip just before it.
+	for id in world.bridges.near(wide):
+		var span := world.bridges.span(id)
+		var stretches := world.bridges.stretches(id)
+		var ends := world.bridges.ends(id)
+		var inward := minf(ABUTMENT, world.bridges.length(id) / 3.0)
+		for end in 2:
+			if span.open[end] or stretches.is_empty():
+				continue
+			var a: Vector2 = stretches[0].a if end == 0 else stretches[-1].b
+			var way: Vector2 = stretches[0].way if end == 0 else -stretches[-1].way
+			from.append(a)
+			to.append(a + way * inward)
+			halves.append(minf(span.width, WIDEST_STREET) / 2.0)
+			set_heights.append(ends[end])
+	return [from, to, halves, set_heights]
 
 
 ## How much of a street the ground at a spot is, from 0 to 1, and how high the streets
@@ -428,7 +477,8 @@ func _graded_at(spot: Vector2, streets: Array) -> Vector2:
 		if weights[k] > most * 0.01:
 			var i := found[k]
 			total += weights[k]
-			height += weights[k] * _street_height(points[k], (to[i] - from[i]).normalized())
+			var set_height: float = streets[3][i]
+			height += weights[k] * (set_height if not is_nan(set_height) else _street_height(points[k], (to[i] - from[i]).normalized()))
 	if total <= 0.0:
 		return Vector2.ZERO
 	return Vector2(1.0 - smoothstep(LEVEL, STREET_REACH, nearest), height / total)
@@ -508,14 +558,17 @@ static func lift(builder: MeshBuilder, from: int, height: float) -> void:
 ## are cut along the ground's own and each corner is raised by the height of the ground
 ## under it. Upright lines stay upright, so a fence or a curb leans with the hill like a
 ## real one. What lay flat is then lit as the slope it lies on. With `far` it is laid on
-## the far view's ground.
-func drape(builder: MeshBuilder, from := 0, far := false) -> void:
+## the far view's ground. With `decks`, what lies where a bridge is goes on its deck
+## instead: for roads and what is on them, not for the land under a bridge.
+func drape(builder: MeshBuilder, from := 0, far := false, decks := false) -> void:
 	if _tiles.is_empty() or builder.vertices.size() <= from:
 		return
 	var step := FAR_STEP if far else CELL
 	var cells := roundi(WorldMap.CHUNK_SIZE / step)
 	var nodes := cells + 1
 	var old := builder.cut_from(from)
+	if decks:
+		_lay_on_decks(old, builder)
 	var points := old.vertices
 	var has_normals := old.normals.size() == points.size()
 	var has_uv2s := old.uv2s.size() == points.size()
@@ -607,6 +660,99 @@ func drape(builder: MeshBuilder, from := 0, far := false) -> void:
 	builder.colors.append_array(colors)
 	builder.uvs.append_array(uvs)
 	builder.uv2s.append_array(uv2s)
+
+
+## Moves the parts of a builder's triangles that are over a bridge to `done`, raised to
+## its deck, and leaves the rest. Triangles are cut along the sides and ends of the deck.
+func _lay_on_decks(flat: MeshBuilder, done: MeshBuilder) -> void:
+	var points := flat.vertices
+	if points.is_empty():
+		return
+	var world: WorldMap = _world.get_ref()
+	var box := Rect2(points[0].x, points[0].z, 0, 0)
+	for point in points:
+		box = box.expand(Vector2(point.x, point.z))
+	var decks := world.bridges.decks_in(box)
+	if decks.is_empty():
+		return
+	var boxes: Array[Rect2] = []
+	for deck: Dictionary in decks:
+		boxes.append(WorldMap._bounds_of(deck.corners))
+	var has_normals := flat.normals.size() == points.size()
+	var has_uv2s := flat.uv2s.size() == points.size()
+	var left := MeshBuilder.new()
+	var add := func(into: MeshBuilder, shape: Array, lift: Callable) -> void:
+		for i in range(1, shape.size() - 1):
+			for corner: Array in [shape[0], shape[i], shape[i + 1]]:
+				var point: Vector3 = corner[0]
+				if lift.is_valid():
+					point.y += lift.call(point)
+				into.vertices.append(point)
+				if has_normals:
+					into.normals.append(corner[1])
+					into.colors.append(corner[2])
+					into.uvs.append(corner[3])
+				if has_uv2s:
+					into.uv2s.append(corner[4])
+	for first in range(0, points.size(), 3):
+		var around := Rect2(points[first].x, points[first].z, 0, 0).expand(Vector2(points[first + 1].x, points[first + 1].z)).expand(Vector2(points[first + 2].x, points[first + 2].z))
+		var corners := []
+		for i in range(first, first + 3):
+			corners.append([points[i], flat.normals[i] if has_normals else Vector3.UP, flat.colors[i] if has_normals else Color.WHITE,
+					flat.uvs[i] if has_normals else Vector2.ZERO, flat.uv2s[i] if has_uv2s else Vector2.ZERO])
+		var outside := [corners]
+		for k in decks.size():
+			if not boxes[k].grow(0.01).intersects(around):
+				continue
+			var deck: Dictionary = decks[k]
+			var lift := func(point: Vector3) -> float:
+				return world.bridges.height(deck.id, deck.from + clampf((Vector2(point.x, point.z) - deck.a).dot(deck.way), 0.0, deck.length))
+			var still_outside := []
+			for shape: Array in outside:
+				var inside := shape
+				for side in 4:
+					var a: Vector2 = deck.corners[side]
+					var b: Vector2 = deck.corners[(side + 1) % 4]
+					# The deck's corners go round so that this points away from its inside.
+					var halves := _halve_at(inside, a, -(b - a).orthogonal().normalized())
+					if halves[0].size() >= 3:
+						still_outside.append(halves[0])
+					inside = halves[1]
+					if inside.size() < 3:
+						break
+				if inside.size() >= 3:
+					add.call(done, inside, lift)
+			outside = still_outside
+		for shape: Array in outside:
+			add.call(left, shape, Callable())
+	flat.vertices = left.vertices
+	flat.normals = left.normals
+	flat.colors = left.colors
+	flat.uvs = left.uvs
+	flat.uv2s = left.uv2s
+
+
+## The parts of a shape on either hand of a line through `origin`: first the part that
+## `out` points to, then the rest.
+static func _halve_at(shape: Array, origin: Vector2, out: Vector2) -> Array:
+	var before := []
+	var after := []
+	for i in shape.size():
+		var from: Array = shape[i]
+		var to: Array = shape[(i + 1) % shape.size()]
+		var here := (Vector2(from[0].x, from[0].z) - origin).dot(out)
+		var there := (Vector2(to[0].x, to[0].z) - origin).dot(out)
+		if here >= 0.0:
+			before.append(from)
+		if here <= 0.0:
+			after.append(from)
+		if (here < 0.0 and there > 0.0) or (here > 0.0 and there < 0.0):
+			var share := here / (here - there)
+			var between := [(from[0] as Vector3).lerp(to[0], share), (from[1] as Vector3).lerp(to[1], share), (from[2] as Color).lerp(to[2], share),
+					(from[3] as Vector2).lerp(to[3], share), (from[4] as Vector2).lerp(to[4], share)]
+			before.append(between)
+			after.append(between)
+	return [before, after]
 
 
 ## Cuts shapes along the lines of the ground's lattice: north to south, west to east,

@@ -72,6 +72,8 @@ const PLANT_SHADER := preload("res://map/plants/plants.gdshader")
 const PLANTS := preload("res://map/plants/plants.png")
 const STREET_OBJECT_SHADER := preload("res://map/street/street_object.gdshader")
 const CABLE_SHADER := preload("res://map/street/cables.gdshader")
+const WATER_SHADER := preload("res://map/water/water.gdshader")
+const BRIDGE_SHADER := preload("res://map/bridges/bridge.gdshader")
 const STREET_OBJECTS := preload("res://map/street/street_objects.png")
 const POOL_SHADER := preload("res://map/yards/pool.gdshader")
 const CAR_SHADER := preload("res://map/street/car.gdshader")
@@ -216,11 +218,9 @@ func _ready() -> void:
 	land.set_shader_parameter("vertex_tint", true)
 	for material: ShaderMaterial in [asphalt, paving]:
 		material.set_shader_parameter("in_sun", true)
-	var water := StandardMaterial3D.new()
-	water.albedo_color = WorldMap.AREA_COLORS.water
-	water.roughness = 0.15
-	water.metallic_specular = 0.8
-	water.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var water := ShaderMaterial.new()
+	water.shader = WATER_SHADER
+	water.set_shader_parameter("deep_colour", WorldMap.AREA_COLORS.water)
 	var trunk := ShaderMaterial.new()
 	trunk.shader = CROWN_SHADER
 	trunk.set_shader_parameter("albedo_texture", BARK)
@@ -264,8 +264,13 @@ func _ready() -> void:
 	curb.shader = CURB_SHADER
 	var cables := ShaderMaterial.new()
 	cables.shader = CABLE_SHADER
+	var bridges := ShaderMaterial.new()
+	bridges.shader = BRIDGE_SHADER
+	bridges.set_shader_parameter("albedo_texture", CONCRETE)
+	bridges.set_shader_parameter("texture_pixels", float(CONCRETE.get_width()))
+	bridges.set_shader_parameter("average", _average_light(CONCRETE))
 	_materials = { "walls": walls_material, "windows": windows_material, "glass": glass_material, "floors": floors_material, "roofs": roofs_material, "asphalt": asphalt, "paving": paving,
-			"land": land, "water": water, "trunk": trunk, "crown": crown_material, "foliage": foliage_material, "leaf_shade": leaf_shade, "sidewalk": sidewalk, "driveway": driveway,
+			"land": land, "water": water, "bridges": bridges, "trunk": trunk, "crown": crown_material, "foliage": foliage_material, "leaf_shade": leaf_shade, "sidewalk": sidewalk, "driveway": driveway,
 			"street_objects": street_objects_material, "cables": cables, "cars": cars_material, "road_paint": road_paint, "curb": curb, "plants": plants, "yards": yards_material, "pools": pools }
 
 	far = FarView.new(self)
@@ -543,7 +548,7 @@ func _plan(here: Array[Vector2i]) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
 	var urgent := {}
 	for chunk in _wanted:
-		for at in world.missing_tiles(WorldMap.chunk_rect(chunk).grow(WorldMap.CHUNK_MARGIN)):
+		for at in world.tiles_needed(chunk):
 			urgent[at] = true
 	var tiles: Array = urgent.keys()
 	for someone in followed:
@@ -956,6 +961,13 @@ func height_at(point: Vector3) -> float:
 	var spot := Vector2(point.x, point.z)
 	var home := building_at(point)
 	if home < 0:
+		# On a bridge, unless it is far overhead. In a stream, on its bed.
+		var deck := world.bridges.carries(point)
+		if not is_nan(deck):
+			return deck
+		var bed := world.waters.bed_at(spot)
+		if not is_nan(bed):
+			return bed
 		return maxf(world.ground.at(spot), world.porch_top(spot))
 	var plan := world.plan_of(home)
 	var base := world.ground.floor_of(home)

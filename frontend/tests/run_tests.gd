@@ -24,7 +24,7 @@ func _run() -> void:
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_reload", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_bad_connection", "test_dying_together", "test_server_player", "test_served_items", "test_served_supplies", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_far_view", "test_first_person_by_touch", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_fence_shapes", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_shop_fronts", "test_decorations", "test_wall_trim", "test_house_trim", "test_decay", "test_grounds", "test_church_parts", "test_building_page",
-			"test_full_map", "test_full_map_far_away", "test_hills", "test_hill_town", "test_hill_streets", "test_far_hills", "test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
+			"test_full_map", "test_full_map_far_away", "test_hills", "test_hill_town", "test_hill_streets", "test_rivers", "test_bridges", "test_river_town", "test_far_hills", "test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
 			"test_zombie_outfits",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_storage_furniture", "test_loot_highlight", "test_containers", "test_searching", "test_served_searching", "test_church_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs", "test_power_lines"]:
 		if only.is_empty() or only.has(test):
@@ -10809,4 +10809,277 @@ func test_far_hills() -> void:
 	check(buildings > 100 and homeless == 0, "a building's cards stand as high as its floor (%d corners)" % buildings)
 	check(short == 0, "and go on down from there into the ground")
 	cell.free()
+
+
+## A plateau with a valley 14 m deep running north to south, 120 m east of the start.
+## Heights in real meters above the start, by the place in world units.
+func valley(spot: Vector2) -> float:
+	return -10.0 * (1.0 - smoothstep(40.0, 110.0, absf(spot.x - 120.0)))
+
+
+## A small world for water and bridges: a river in the valley, a pond and a stream on
+## the plateau, a street that crosses the river without the map calling it a bridge, one
+## that the map says is a bridge across the whole valley, and a footbridge. With
+## `hills` false the same on level land.
+func river_world(hills := true) -> WorldMap:
+	var tile := Vector2i(4544, 6155)
+	var flat := WorldMap.new(40.7945, -80.1365)
+	var box := flat.tile_rect_of(tile)
+	var world := WorldMap.new(40.7945, -80.1365, 300.0 if hills else NAN)
+	if hills:
+		world.ground.add_tile(tile, heights_of(func(place: Vector2) -> float: return 300.0 + valley(box.position + place * box.size) / WorldMap.SCALE * WorldMap.SCALE))
+	var all := WorldMap._rect_polygon(box)
+	var river := PackedVector2Array([Vector2(95, -200), Vector2(145, -200), Vector2(145, 200), Vector2(95, 200)])
+	await world._add_area("water", river, [], all)
+	var pond := PackedVector2Array([Vector2(-41, 61), Vector2(-39.5, 60.5), Vector2(-39, 62), Vector2(-40.5, 62.4)])
+	await world._add_area("water", pond, [], all)
+	world._file_line(world._chunk_streams, PackedVector2Array([Vector2(-60, -150), Vector2(-58, 0), Vector2(-64, 150)]), { "width": 3.0, "deep": false }, 3.0)
+	world._file_line(world._chunk_flows, PackedVector2Array([Vector2(120, -200), Vector2(120, 200)]), { }, Waters.FLOW_REACH)
+	# A street along z = 0, which only the water makes a bridge.
+	var street := PackedVector2Array([Vector2(-100, 0), Vector2(340, 0)])
+	var parts := Bridges.split_at_water(street, [river], [WorldMap._bounds_of(river)])
+	for k in parts.size():
+		world._add_road(parts[k][0], 9.8, false, false, "", world.bridges.add(parts[k][0], 9.8, "minor", false, box, 100 + k) if parts[k][1] else -1)
+	# One along z = 100 that the map marks as a bridge from rim to rim, cut by a tile's edge.
+	world._add_road(PackedVector2Array([Vector2(-100, 100), Vector2(0, 100)]), 9.8, false)
+	var half_way := Rect2(box.position, Vector2(120.0 - box.position.x, box.size.y))
+	var west := world.bridges.add(PackedVector2Array([Vector2(0, 100), Vector2(120, 100)]), 9.8, "secondary", false, half_way, 7)
+	world._add_road(PackedVector2Array([Vector2(0, 100), Vector2(120, 100)]), 9.8, false, false, "", west)
+	var other_half := Rect2(Vector2(120, box.position.y), Vector2(box.end.x - 120.0, box.size.y))
+	var east := world.bridges.add(PackedVector2Array([Vector2(120, 100), Vector2(240, 100)]), 9.8, "secondary", false, other_half, 5)
+	world._add_road(PackedVector2Array([Vector2(120, 100), Vector2(240, 100)]), 9.8, false, false, "", east)
+	world._add_road(PackedVector2Array([Vector2(240, 100), Vector2(340, 100)]), 9.8, false)
+	# A footpath over the stream on a bridge of its own.
+	world._add_road(PackedVector2Array([Vector2(-100, -60), Vector2(-66, -60)]), 2.5, true)
+	world._add_road(PackedVector2Array([Vector2(-66, -60), Vector2(-52, -60)]), 2.5, true, false, "", world.bridges.add(PackedVector2Array([Vector2(-66, -60), Vector2(-52, -60)]), 2.5, "path", true, box, 9))
+	world._add_road(PackedVector2Array([Vector2(-52, -60), Vector2(-20, -60)]), 2.5, true)
+	# And a path that crosses it further south with no bridge.
+	world._add_road(PackedVector2Array([Vector2(-100, 60), Vector2(-20, 60)]), 2.5, true)
+	world._finish_tile(tile)
+	world.fixed = true
+	return world
+
+
+## Water lies in the land, with banks, and streams can be waded.
+func test_rivers() -> void:
+	print("Rivers and streams")
+	var world := await river_world()
+	var ground := world.ground
+	var waters := world.waters
+	check(not ground.is_level() and absf(ground.rough_at(Vector2(120, 50)) + 14.0) < 0.3 and absf(ground.rough_at(Vector2(-60, 50))) < 0.05, "the test world has a valley 14 m deep (%.1f)" % ground.rough_at(Vector2(120, 50)))
+	var chunk := WorldMap.chunk_of(Vector2(120, 30))
+	var shapes := waters.shapes_in(chunk)
+	check(shapes.deep.size() >= 1 and shapes.shallow.is_empty() and waters.wet_at(Vector2(120, 30)) and not waters.wet_at(Vector2(80, 30)), "a river is deep water")
+	var level := waters.level_at(Vector2(120, 30), true)
+	check(absf(level - (-14.0 - Waters.DROP)) < 0.3 and absf(waters.level_at(Vector2(120, 180), true) - level) < 0.05, "its top lies a little below the lowest land around it, and is level (%.2f)" % level)
+	# The ground is cut away where the water is, and only there.
+	var whole := ground.faces_of(chunk)
+	var cut := waters.cut_ground(chunk, whole)
+	var area := func(faces: PackedVector3Array) -> float:
+		var total := 0.0
+		for i in range(0, faces.size(), 3):
+			total += absf((faces[i + 1] - faces[i]).cross(faces[i + 2] - faces[i]).y) / 2.0
+		return total
+	var wet_area := 0.0
+	for outline: PackedVector2Array in shapes.deep:
+		wet_area += WorldMap._area(outline)
+	var in_water := 0
+	var off := 0.0
+	var turned := 0
+	for i in range(0, cut.size(), 3):
+		var middle := (cut[i] + cut[i + 1] + cut[i + 2]) / 3.0
+		in_water += int(waters.wet_at(Vector2(middle.x, middle.z)))
+		off = maxf(off, absf(middle.y - ground.at(Vector2(middle.x, middle.z))))
+		turned += int((cut[i + 2] - cut[i]).cross(cut[i + 1] - cut[i]).y < 0.0)
+	check(wet_area > 1000.0 and absf(area.call(whole) - area.call(cut) - wet_area) < 1.0 and in_water == 0, "the ground has a hole where the river is (%.0f of %.0f square meters)" % [wet_area, area.call(whole)])
+	check(off < 0.002 and turned == 0, "and what is left of it is the same ground, facing up (%.4f m off)" % off)
+	var shores := waters.shores_in(chunk)
+	var along_edge := 0
+	for i in range(0, shores.size(), 4):
+		var mid: Vector2 = (shores[i] + shores[i + 1]) / 2.0
+		along_edge += int(absf(mid.x - 95.0) > 0.01 and absf(mid.x - 145.0) > 0.01)
+	check(shores.size() >= 8 and along_edge == 0, "banks run along its two sides, and not where one chunk's water meets the next (%d pieces)" % (shores.size() / 4))
+	var built := waters.build(chunk)
+	var lowest_bank := INF
+	var highest_bank := -INF
+	for corner: Vector3 in (built.banks as MeshBuilder).vertices:
+		lowest_bank = minf(lowest_bank, corner.y)
+		highest_bank = maxf(highest_bank, corner.y)
+	var tops := (built.water as MeshBuilder).vertices
+	check(tops.size() >= 6 and absf(tops[0].y - level) < 0.05 and lowest_bank < level - Waters.DEPTH and highest_bank > level + 0.3, "banks go from the land down to a bed under the water (from %.2f to %.2f, water at %.2f)" % [highest_bank, lowest_bank, level])
+	var flow := (built.water as MeshBuilder).colors[0]
+	check(absf(flow.r - 0.5) < 0.01 and flow.g > 0.75 and flow.b == 1.0, "the water knows which way the river flows")
+	check(world.in_water(Vector2(120, 30)) and not world.is_open(Vector2(120, 30), 0.5), "nobody walks into a river")
+	# A pond far smaller than a triangle of the ground.
+	var pond_chunk := WorldMap.chunk_of(Vector2(-40, 61.5))
+	var pond_cut := waters.cut_ground(pond_chunk, ground.faces_of(pond_chunk))
+	var pond_area := WorldMap._area(waters.shapes_in(pond_chunk).deep[0])
+	var pond_hole: float = area.call(ground.faces_of(pond_chunk)) - area.call(pond_cut)
+	for outline: PackedVector2Array in waters.shapes_in(pond_chunk).shallow:
+		pond_hole -= WorldMap._area(outline)
+	check(pond_area > 1.0 and absf(pond_hole - pond_area) < 0.05, "a pond smaller than a triangle of ground is cut out of it too (%.1f of %.1f square meters)" % [pond_hole, pond_area])
+	# The stream on the plateau.
+	var wade := Vector2(-58.67, -50)
+	var stream_chunk := WorldMap.chunk_of(wade)
+	check(waters.in_stream(wade) and not world.in_water(wade) and waters.shapes_in(stream_chunk).deep.is_empty(), "a stream is shallow water, and nothing stops people there")
+	var bed := waters.bed_at(wade)
+	var top := waters.level_at(wade, false)
+	check(absf(top - (ground.at(wade) - Waters.STREAM_DROP)) < 0.05 and absf(bed - (top - Waters.WADE)) < 0.01, "its bed is under the water, which is under the land (land %.2f, water %.2f, bed %.2f)" % [ground.at(wade), top, bed])
+	var at_edge := waters.bed_at(wade + Vector2(1.45, 0))
+	check(at_edge > bed + 0.3 and at_edge <= ground.at(wade + Vector2(1.45, 0)) + 0.001 and is_nan(waters.bed_at(wade + Vector2(3, 0))), "and comes up to the land at its sides (%.2f)" % at_edge)
+	check(not waters.in_stream(Vector2(-60.4, 60)) and waters.in_stream(Vector2(-60.8, 70)), "under a path a stream runs in a pipe")
+	check(waters.in_stream(Vector2(-59, -60)), "but under a bridge it runs on")
+	check(not world._room_for_tree(wade + Vector2(1, 0), 0.5) and world._room_for_tree(wade + Vector2(12, 0), 0.5), "no tree grows in a stream")
+	# A level world keeps its water flat on the ground.
+	var level_world := await river_world(false)
+	var flat_built := level_world.waters.build(chunk)
+	check(level_world.ground.is_level() and not level_world.waters.sunk() and (flat_built.banks as MeshBuilder).vertices.is_empty()
+			and (flat_built.water as MeshBuilder).vertices[0].y == 0.0 and is_nan(level_world.waters.bed_at(wade)), "without heights water lies flat on the ground, as it did")
+
+
+## Roads cross water and valleys on decks.
+func test_bridges() -> void:
+	print("Bridges")
+	var pond := PackedVector2Array([Vector2(10, -5), Vector2(20, -5), Vector2(20, 5), Vector2(10, 5)])
+	var parts := Bridges.split_at_water(PackedVector2Array([Vector2(0, 0), Vector2(15, 0), Vector2(40, 0)]), [pond], [WorldMap._bounds_of(pond)])
+	check(parts.size() == 3 and not parts[0][1] and parts[1][1] and not parts[2][1]
+			and (parts[1][0][0] as Vector2).is_equal_approx(Vector2(10.0 - Bridges.BANK, 0)) and (parts[1][0][-1] as Vector2).is_equal_approx(Vector2(20.0 + Bridges.BANK, 0)), "a road that crosses water is a bridge from bank to bank")
+	check(Bridges.split_at_water(PackedVector2Array([Vector2(0, 30), Vector2(40, 30)]), [pond], [WorldMap._bounds_of(pond)]).size() == 1, "and one that passes it by is none")
+	var world := await river_world()
+	var ground := world.ground
+	var bridges := world.bridges
+	var over_water := int(bridges.find(Vector2(120, 0)).y)
+	check(bridges.find(Vector2(120, 0)) != Vector3.INF and absf(bridges.length(over_water) - (50.0 + 2.0 * Bridges.BANK)) < 0.1, "the street over the river got a deck (%.1f m long)" % bridges.length(over_water))
+	# The two halves that a tile's edge cut are one bridge.
+	var long := int(bridges.find(Vector2(60, 100)).y)
+	check(long == int(bridges.find(Vector2(200, 100)).y) and absf(bridges.length(long) - 240.0) < 0.01 and bridges.span(long).open == [false, false] and bridges.span(long).key == 5,
+			"a bridge cut by the edge of a map tile is put together again")
+	var lone := Bridges.new(world)
+	var cut_off := lone.add(PackedVector2Array([Vector2(0, 0), Vector2(64, 0)]), 8.0, "minor", false, Rect2(-100, -100, 164, 200), 1)
+	check(lone.span(cut_off).open == [false, true] and lone.loose_ends(Vector2i(0, 0)).size() == 1 and lone.loose_ends(Vector2i(0, 0))[0].x > 64.0, "until then, its chunks wait for the tile that has the rest")
+	var ends := bridges.ends(long)
+	check(absf(ends.x) < 0.3 and absf(ends.y) < 0.3 and absf(bridges.deck_at(Vector2(120, 100)) - (ends.x + ends.y) / 2.0) < 0.001, "its deck runs straight from rim to rim (%.2f and %.2f)" % [ends.x, ends.y])
+	check(ground.at(Vector2(120, 100)) < -12.0 and is_nan(bridges.deck_at(Vector2(120, 110))), "over a valley that stays as deep as it was (%.1f)" % ground.at(Vector2(120, 100)))
+	check(is_nan(bridges.carries(Vector3(120, ground.at(Vector2(120, 100)), 100))) and bridges.carries(Vector3(120, ends.x - 0.5, 100)) == bridges.deck_at(Vector2(120, 100)), "someone under it is not on it")
+	check(ground.under(Vector2(60, 100)) == bridges.deck_at(Vector2(60, 100)) and ground.road_at(Vector2(60, 100)) == ground.under(Vector2(60, 100)), "cars and whatever stands there are on the deck")
+	# The land never comes up through a deck, and meets it at its ends.
+	var poking := -INF
+	for i in 241:
+		for across: float in [-5.0, 0.0, 5.0]:
+			var spot := Vector2(float(i), 100.0 + across)
+			poking = maxf(poking, ground.at(spot) - bridges.deck_at(spot))
+	check(poking < 0.0, "the land stays under the deck (%.3f)" % poking)
+	check(absf(ground.at(Vector2(-3, 100)) - ends.x) < 0.1 and absf(ground.at(Vector2(243, 100)) - ends.y) < 0.1, "and the street meets it at both ends (%.3f and %.3f off)" % [ground.at(Vector2(-3, 100)) - ends.x, ground.at(Vector2(243, 100)) - ends.y])
+	# What lies on a road lies on the deck.
+	var road := MeshBuilder.new()
+	road.add_strip(PackedVector2Array([Vector2(-40, 100), Vector2(280, 100)]), 4.0, 0.012)
+	var before := 0.0
+	for i in range(0, road.vertices.size(), 3):
+		before += (road.vertices[i + 1] - road.vertices[i]).cross(road.vertices[i + 2] - road.vertices[i]).y / 2.0
+	ground.drape(road, 0, false, true)
+	var astray := 0.0
+	var after := 0.0
+	for i in range(0, road.vertices.size(), 3):
+		after += (road.vertices[i + 1] - road.vertices[i]).cross(road.vertices[i + 2] - road.vertices[i]).y / 2.0
+		var middle := (road.vertices[i] + road.vertices[i + 1] + road.vertices[i + 2]) / 3.0
+		astray = maxf(astray, absf(middle.y - 0.012 - ground.under(Vector2(middle.x, middle.z))))
+	check(astray < 0.01 and absf(after - before) < 0.01 * absf(before) and road.uvs.size() == road.vertices.size(), "a road is laid on the deck and on the land before it, all of it (%.4f m off)" % astray)
+	var land := MeshBuilder.new()
+	land.add_flat(PackedVector2Array([Vector2(100, 90), Vector2(110, 90), Vector2(110, 110), Vector2(100, 110)]), 0.0, Vector2.ZERO, Vector2.ZERO)
+	ground.drape(land)
+	check(land.vertices[0].y < -10.0, "a lawn under a bridge stays on the ground")
+	# Each kind, and what they are made of.
+	check(BridgeMaker.kind_of(world, long) == "girder" and BridgeMaker.kind_of(world, int(bridges.find(Vector2(-60, -60)).y)) == "plank", "a long road bridge stands on beams and piers, a footbridge is of wood")
+	var kinds := {}
+	for key in 40:
+		var some := Bridges.new(world)
+		kinds[BridgeMaker.kind_of_span({ "footpath": false, "kind": "minor", "key": key }, 50.0)] = true
+		kinds[BridgeMaker.kind_of_span({ "footpath": false, "kind": "minor", "key": key }, 10.0)] = true
+	check(kinds.has("truss") and kinds.has("girder") and kinds.has("slab") and BridgeMaker.kind_of_span({ "footpath": false, "kind": "motorway", "key": 1 }, 50.0) == "girder", "some longer bridges are steel trusses, short ones slabs, and motorways never trusses")
+	var maker := BridgeMaker.new()
+	var mid_chunk := WorldMap.chunk_of(Vector2(120, 100))
+	maker.build(world, mid_chunk)
+	var deck_height := bridges.deck_at(Vector2(120, 100))
+	var lowest := INF
+	for corner in maker.walls:
+		lowest = minf(lowest, corner.y)
+	check(maker.builder.vertices.size() > 300 and not maker.decks.is_empty() and lowest < ground.at(Vector2(120, 100)) - 1.0, "its piers stand in the valley, down into the riverbed (%.1f)" % lowest)
+	check(maker.rails.size() >= 4 and maker.grounded.all(func(low: bool) -> bool: return not low) and (maker.rails[0][3] as float) > deck_height + 2.0, "and its sides keep people on it, but not out from under it")
+	var end_maker := BridgeMaker.new()
+	end_maker.build(world, WorldMap.chunk_of(Vector2(4, 100)))
+	check(end_maker.grounded.has(true) and not BridgeMaker.barriers_near(world, Rect2(0, 90, 8, 20)).is_empty() and BridgeMaker.barriers_near(world, Rect2(110, 90, 20, 20)).is_empty(), "where the land is close under it, nobody gets under it, and zombies' paths know")
+	var truss := BridgeMaker.new()
+	truss._world = world
+	truss._add_truss(long, mid_chunk)
+	check(truss.builder.vertices.size() > 500, "a truss is built of bars (%d corners)" % truss.builder.vertices.size())
+	var level_world := await river_world(false)
+	check(level_world.bridges.deck_at(Vector2(120, 100)) == 0.0 and level_world.ground.under(Vector2(120, 100)) == 0.0, "on level land a deck is level with it")
+
+
+## In the game: people walk over bridges and wade streams, and the chunks hold together.
+func test_river_town() -> void:
+	print("A town with a river")
+	var world := await river_world()
+	var game := await new_game(7, world)
+	var town: Town = game.town
+	var player: Player = game.player
+	var ground := world.ground
+	var deck := world.bridges.deck_at(Vector2(10, 100))
+	player.global_position = Vector3(-20, ground.at(Vector2(-20, 100)), 100)
+	await town.build_around(Vector2(-20, 100))
+	await frames(5)
+	var chunk: MapChunk = town.chunks[WorldMap.chunk_of(Vector2(10, 100))]
+	check(chunk.get_node_or_null("Bridges") != null and chunk.get_node_or_null("Decks") != null and chunk.get_node_or_null("BridgeRails") != null, "a chunk draws its part of a bridge and makes it solid")
+	# Walking east onto the bridge and out over the valley.
+	var astray := 0.0
+	for i in 600:
+		Input.action_press("move_right")
+		await physics_frame
+		astray = maxf(astray, absf(player.global_position.y - town.height_at(player.global_position)))
+	Input.action_release("move_right")
+	var at := player.global_position
+	check(at.x > 20.0 and absf(at.y - world.bridges.deck_at(Vector2(at.x, at.z))) < 0.01 and at.y > ground.at(Vector2(at.x, at.z)) + 1.0 and astray < 0.01,
+			"the player walks out onto the bridge (%.1f m along, %.1f m above the land)" % [at.x, at.y - ground.at(Vector2(at.x, at.z))])
+	# Sideways there is no way off it.
+	for i in 240:
+		Input.action_press("move_down")
+		await physics_frame
+	Input.action_release("move_down")
+	check(absf(player.global_position.z - 100.0) < 9.8 / 2.0 + Bridges.SHOULDER and absf(player.global_position.y - deck) < 1.0, "and cannot step off its side (%.1f m from the middle)" % absf(player.global_position.z - 100.0))
+	var space := player.get_world_3d().direct_space_state
+	var spot := Vector3(player.global_position.x, 0, 100)
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(spot + Vector3.UP * 20.0, spot + Vector3.DOWN * 5.0, Player.HIT_MASK))
+	check(not hit.is_empty() and absf(hit.position.y - world.bridges.deck_at(Vector2(spot.x, 100))) < 0.05, "the deck stops bullets")
+	# A zombie on the bridge stands on it too.
+	var zombie := keep_one_zombie(game)
+	zombie.global_position = Vector3(player.global_position.x + 3.0, deck, 100)
+	await frames(20)
+	check(absf(zombie.global_position.y - world.bridges.deck_at(Vector2(zombie.global_position.x, zombie.global_position.z))) < 0.05, "zombies stand on it too")
+	zombie.free()
+	# Wading the stream on the plateau.
+	var wade := Vector2(-58.67, -50)
+	player.global_position = Vector3(wade.x - 6.0, ground.at(wade - Vector2(6, 0)), wade.y)
+	await town.build_around(wade)
+	await frames(5)
+	var stream_chunk: MapChunk = town.chunks[WorldMap.chunk_of(wade)]
+	check(stream_chunk.get_node_or_null("Water") != null and stream_chunk.get_node_or_null("Banks") != null, "a chunk draws its water and banks")
+	var deepest := INF
+	for i in 300:
+		Input.action_press("move_right")
+		await physics_frame
+		deepest = minf(deepest, player.global_position.y - ground.at(Vector2(player.global_position.x, player.global_position.z)))
+	Input.action_release("move_right")
+	check(player.global_position.x > wade.x + 3.0 and absf(deepest + Waters.STREAM_DROP + Waters.WADE) < 0.05, "the player wades through a stream (%.2f m down) and out the other side" % -deepest)
+	var body := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(wade.x, 5, wade.y), Vector3(wade.x, -5, wade.y), Ragdoll.FLOOR_LAYER))
+	check(not body.is_empty() and absf(body.position.y - world.waters.bed_at(wade)) < 0.05, "a body that falls in a stream lies on its bed")
+	# The river stops people at its bank.
+	await town.build_around(Vector2(90, 30))
+	player.global_position = Vector3(86, ground.at(Vector2(86, 30)), 30)
+	await frames(3)
+	for i in 300:
+		Input.action_press("move_right")
+		await physics_frame
+	Input.action_release("move_right")
+	check(player.global_position.x < 95.5 and player.global_position.x > 90.0, "the river stops the player at its bank (at %.1f)" % player.global_position.x)
+	game.free()
 

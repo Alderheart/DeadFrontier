@@ -189,7 +189,7 @@ func seat_at(at: Vector3, turn: float) -> void:
 ## Puts it on the ground.
 func stand() -> void:
 	var spot := Vector2(global_position.x, global_position.z)
-	global_position.y = ground.at(spot) if ground else 0.0
+	global_position.y = ground.road_at(spot) if ground else 0.0
 	_slope = global_basis.inverse() * ground.normal_at(spot) if ground else Vector3.UP
 
 

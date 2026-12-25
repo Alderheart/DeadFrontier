@@ -109,8 +109,10 @@ const PLAN_BUDGET_USEC := 2000
 ## Kinds of area that are not drawn, only used to grow trees.
 const HIDDEN_AREAS := ["yard"]
 const TRUNK_RADIUS := 0.35
-## Streams and ditches are drawn, but shallow enough to wade. Real meters.
-const STREAM_WIDTHS := { "stream": 1.5, "ditch": 1.0, "drain": 1.0, "canal": 5.0 }
+## How wide the water of a waterway is that the map only has as a line. Real meters.
+const STREAM_WIDTHS := { "stream": 2.2, "ditch": 1.2, "drain": 1.2, "canal": 6.0, "river": 9.0 }
+## Those too deep to wade. Streams and ditches are shallow.
+const DEEP_STREAMS := ["canal", "river"]
 
 ## Latitude and longitude of the origin.
 var lat := 0.0
@@ -172,6 +174,8 @@ var _chunk_crates := {}
 var _chunk_areas := {}
 ## Chunk -> streams cut to fit it: { "points", "width" }.
 var _chunk_streams := {}
+## Chunk -> the middle lines of the rivers near it.
+var _chunk_flows := {}
 ## Chunk -> water people cannot cross (water with roads cut out), and trees:
 ## { "at": Vector2, "radius": float, "height": float, "kind": String }.
 ## Kept once every tile they depend on is read.
@@ -281,6 +285,10 @@ var _chunk_lot_lines := {}
 var _tiles := {}
 ## How high the land and every building's floor is.
 var ground: Terrain
+## Where roads and paths run on a deck above the land or the water.
+var bridges: Bridges
+## Rivers, lakes and streams as they are drawn and walked in.
+var waters: Waters
 
 
 ## `height` is how high the place is above sea level, in real meters. Without it the world
@@ -290,6 +298,8 @@ func _init(at_lat := 0.0, at_lon := 0.0, height := NAN) -> void:
 	lon = at_lon
 	ground = Terrain.new(self)
 	ground.datum = height
+	bridges = Bridges.new(self)
+	waters = Waters.new(self)
 
 
 ## A small walled yard with one house and crates, for when no map can load.
@@ -364,7 +374,18 @@ func has_tile(at: Vector2i) -> bool:
 
 ## True once a chunk can be built.
 func chunk_ready(chunk: Vector2i) -> bool:
-	return missing_tiles(chunk_rect(chunk).grow(CHUNK_MARGIN)).is_empty()
+	return tiles_needed(chunk).is_empty()
+
+
+## The tiles a chunk still waits for: those around it, and those that hold the rest of
+## a bridge that a tile's edge cut off, as the deck's height depends on both its ends.
+func tiles_needed(chunk: Vector2i) -> Array[Vector2i]:
+	var needed := missing_tiles(chunk_rect(chunk).grow(CHUNK_MARGIN))
+	for end in bridges.loose_ends(chunk):
+		for at in missing_tiles(Rect2(end, Vector2.ZERO)):
+			if not needed.has(at):
+				needed.append(at)
+	return needed
 
 
 ## Counts a tile that could not be loaded as empty land.
@@ -380,6 +401,8 @@ func _finish_tile(at: Vector2i) -> void:
 				begun.erase(id)
 	_tiles[at] = true
 	ground.forget_unsettled()
+	bridges.forget_unsettled()
+	waters.forget_unsettled()
 	for made: Dictionary in [_trees_for_now, _ground_trees_for_now, _walls_for_now, _plans_for_now, _windows_for_now, _furniture_for_now, _furniture_above, _furnishing_above]:
 		made.clear()
 
@@ -427,6 +450,62 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 				if budget:
 					await budget.check()
 	_add_missing_buildings(picked.get("building_shapes", {}), names, edge_buildings, tile_rect)
+	# Rivers and lakes, to find where roads cross them.
+	var wet: Array[PackedVector2Array] = []
+	var wet_boxes: Array[Rect2] = []
+	if tile.layers.has("water"):
+		var layer: Dictionary = tile.layers.water
+		var extent := float(layer.extent)
+		for feature: Dictionary in layer.features:
+			if feature.shape != VectorTile.Shape.POLYGON:
+				continue
+			for ring: PackedVector2Array in feature.parts:
+				if VectorTile.is_outer_ring(ring) and ring.size() >= 3:
+					var outline := PackedVector2Array()
+					for point in ring:
+						outline.append(_tile_point(at, point / extent))
+					wet.append(outline)
+					wet_boxes.append(_bounds_of(outline))
+	var wet_lines: Array[PackedVector2Array] = []
+	if tile.layers.has("waterway"):
+		var layer: Dictionary = tile.layers.waterway
+		var extent := float(layer.extent)
+		for feature: Dictionary in layer.features:
+			var kind: String = str(feature.props.get("class", ""))
+			if feature.shape != VectorTile.Shape.LINE or not STREAM_WIDTHS.has(kind) or str(feature.props.get("brunnel", "")) == "tunnel":
+				continue
+			var width: float = STREAM_WIDTHS[kind] * SCALE
+			for line: PackedVector2Array in feature.parts:
+				var points := PackedVector2Array()
+				for point in line:
+					points.append(_tile_point(at, point / extent))
+				for piece in Geometry2D.intersect_polyline_with_polygon(points, tile_polygon):
+					# In a river or a lake a line only says which way the water flows.
+					var dry: Array[PackedVector2Array] = [piece]
+					var box := _bounds_of(piece)
+					for k in wet.size():
+						if wet_boxes[k].intersects(box):
+							var left: Array[PackedVector2Array] = []
+							for part in dry:
+								left.append_array(Geometry2D.clip_polyline_with_polygon(part, wet[k]))
+							dry = left
+					if kind == "river":
+						_file_line(_chunk_flows, piece, { }, Waters.FLOW_REACH)
+					for part in dry:
+						var deep := DEEP_STREAMS.has(kind)
+						# What a river's line has left outside its own outline is mostly a stub.
+						if deep and _length_of(part) < width * 2.0:
+							continue
+						_file_line(_chunk_streams, part, { "width": width, "deep": deep }, width / 2.0 + Waters.BANK + 0.5)
+						if deep:
+							for outline in Geometry2D.offset_polyline(part, width / 2.0):
+								wet_lines.append(outline)
+				if budget:
+					await budget.check()
+	# Roads cross a canal or a river that is only a line on a bridge too.
+	for outline in wet_lines:
+		wet.append(outline)
+		wet_boxes.append(_bounds_of(outline))
 	var streets: Array[Dictionary] = []
 	var lanes: Array[Dictionary] = [] # driveways, alleys and car parks
 	var paved: Array[PackedVector2Array] = []
@@ -467,7 +546,9 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 					for end in [points[0], points[-1]]:
 						if tile_rect.has_point(end):
 							_add_clue(end, false)
-				if kind == "path" and SLAB_PATHS.has(str(feature.props.get("subclass", ""))):
+				var level := str(feature.props.get("brunnel", ""))
+				# A sidewalk on a bridge has a deck of its own, and is not laid in slabs.
+				if kind == "path" and SLAB_PATHS.has(str(feature.props.get("subclass", ""))) and level != "bridge":
 					paved.append(points)
 					continue # for SidewalkMaker, below
 				if kind == "path":
@@ -475,9 +556,21 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 				if FOOTPATHS.has(kind):
 					paths.append(points)
 				# Each tile keeps only its own part of a road, then each chunk its own.
+				var width: float = ROAD_WIDTHS[kind] * SCALE
 				for piece in Geometry2D.intersect_polyline_with_polygon(points, tile_polygon):
-					if piece.size() >= 2:
-						_add_road(piece, ROAD_WIDTHS[kind] * SCALE, FOOTPATHS.has(kind))
+					if piece.size() < 2:
+						continue
+					if level == "tunnel":
+						_add_road(piece, width, FOOTPATHS.has(kind))
+						continue
+					# A road is a bridge where the map says so, and wherever it crosses a river
+					# or a lake.
+					var parts: Array = [[piece, true]] if level == "bridge" else Bridges.split_at_water(piece, wet, wet_boxes)
+					for k in parts.size():
+						var part: PackedVector2Array = parts[k][0]
+						if part.size() >= 2:
+							_add_road(part, width, FOOTPATHS.has(kind), false, "",
+									bridges.add(part, width, kind, FOOTPATHS.has(kind), tile_rect, hash([PlaceSeed.name_line(at, line), k])) if parts[k][1] else -1)
 				if budget:
 					await budget.check()
 	var made_up: Array[Vector2] = [] # buildings with something picked for them
@@ -510,24 +603,6 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 			await _add_area(kind, outer, holes, tile_polygon, budget)
 			if budget:
 				await budget.check()
-	if tile.layers.has("waterway"):
-		var layer: Dictionary = tile.layers.waterway
-		var extent := float(layer.extent)
-		for feature: Dictionary in layer.features:
-			var kind: String = str(feature.props.get("class", ""))
-			if feature.shape != VectorTile.Shape.LINE or not STREAM_WIDTHS.has(kind) or str(feature.props.get("brunnel", "")) == "tunnel":
-				continue
-			for line: PackedVector2Array in feature.parts:
-				var points := PackedVector2Array()
-				for point in line:
-					points.append(_tile_point(at, point / extent))
-				for piece in Geometry2D.intersect_polyline_with_polygon(points, tile_polygon):
-					for chunk in chunks_in(_bounds_of(piece)):
-						for bit in Geometry2D.intersect_polyline_with_polygon(piece, _rect_polygon(chunk_rect(chunk))):
-							if bit.size() >= 2:
-								_chunk_streams.get_or_add(chunk, []).append({ "points": bit, "width": STREAM_WIDTHS[kind] * SCALE })
-				if budget:
-					await budget.check()
 	for entrance: Array in entrances:
 		var spot := from_lat_lon(float(entrance[0]), float(entrance[1]))
 		if not tile_rect.has_point(spot):
@@ -977,13 +1052,14 @@ func _near_yard_floor(spot: Vector2, margin: float) -> bool:
 	return false
 
 
-func _add_road(points: PackedVector2Array, width: float, footpath: bool, slabs := false, made := "") -> void:
+## `bridge` is the number of the bridge that carries it (see Bridges), or -1 on the ground.
+func _add_road(points: PackedVector2Array, width: float, footpath: bool, slabs := false, made := "", bridge := -1) -> void:
 	for chunk in chunks_in(_bounds_of(points)):
 		for piece in Geometry2D.intersect_polyline_with_polygon(points, _rect_polygon(chunk_rect(chunk))):
 			if piece.size() >= 2:
 				if not _chunk_roads.has(chunk):
 					_chunk_roads[chunk] = []
-				_chunk_roads[chunk].append({ "points": piece, "width": width, "footpath": footpath, "slabs": slabs, "made": made })
+				_chunk_roads[chunk].append({ "points": piece, "width": width, "footpath": footpath, "slabs": slabs, "made": made, "bridge": bridge })
 
 
 ## A footpath with its points near a street moved to a set distance from it,
@@ -1678,8 +1754,36 @@ func areas_in(chunk: Vector2i) -> Array:
 	return _chunk_areas.get(chunk, [])
 
 
+## The streams that reach into a chunk, each { "points", "width", "deep" }. Their lines go
+## on a little past its edges, so that both sides of an edge make the same of them.
 func streams_in(chunk: Vector2i) -> Array:
 	return _chunk_streams.get(chunk, [])
+
+
+## True in a stream, a ditch or a canal that the map has as a line, or within `margin`
+## of its side.
+func near_stream(spot: Vector2, margin := 0.0) -> bool:
+	for stream: Dictionary in streams_in(chunk_of(spot)):
+		if _distance_to_line(spot, stream.points) < stream.width / 2.0 + margin:
+			return true
+	return false
+
+
+## The middle lines of rivers near a chunk, each { "points" }, from source to mouth.
+func flows_in(chunk: Vector2i) -> Array:
+	return _chunk_flows.get(chunk, [])
+
+
+## Files a line under every chunk that it comes within `reach` of, cut to that much of it.
+func _file_line(into: Dictionary, points: PackedVector2Array, more: Dictionary, reach: float) -> void:
+	if points.size() < 2:
+		return
+	for chunk in chunks_in(_bounds_of(points).grow(reach)):
+		for bit in Geometry2D.intersect_polyline_with_polygon(points, _rect_polygon(chunk_rect(chunk).grow(reach))):
+			if bit.size() >= 2:
+				var filed := more.duplicate()
+				filed.points = bit
+				into.get_or_add(chunk, []).append(filed)
 
 
 ## The water in a chunk that blocks the way, with roads and paths over it left open.
@@ -1688,9 +1792,8 @@ func water_in(chunk: Vector2i) -> Array[PackedVector2Array]:
 	if _water_cache.has(chunk):
 		return _water_cache[chunk]
 	var pieces: Array[PackedVector2Array] = []
-	for area: Dictionary in areas_in(chunk):
-		if area.kind == "water":
-			pieces.append(area.polygon)
+	# Rivers and lakes, and canals that the map only has as a line. Streams can be waded.
+	pieces.append_array(waters.shapes_in(chunk).deep)
 	if not pieces.is_empty():
 		for road: Dictionary in roads_in(chunk):
 			for deck in Geometry2D.offset_polyline(road.points, road.width / 2.0 + 0.3):
@@ -1845,7 +1948,7 @@ func tree_chance(spot: Vector2, usual: float, ground: float) -> float:
 ## True when a tree can stand here: off roads and paths, clear of buildings,
 ## their doors, water, crates and street objects.
 func _room_for_tree(spot: Vector2, road_margin: float) -> bool:
-	if building_at(spot, 2.0) >= 0 or _near_road(spot, road_margin) or in_water(spot, 0.8):
+	if building_at(spot, 2.0) >= 0 or _near_road(spot, road_margin) or in_water(spot, 0.8) or near_stream(spot, 0.8):
 		return false
 	if not crates_near(Rect2(spot, Vector2.ZERO).grow(1.0)).is_empty() or _near_fence(spot, 0.6) or _near_object(spot, 1.2):
 		return false
@@ -1882,7 +1985,7 @@ func trees_near(rect: Rect2) -> Array:
 
 ## True once everything that can change a chunk's water or trees has been read.
 func _settled(chunk: Vector2i) -> bool:
-	return missing_tiles(chunk_rect(chunk).grow(CHUNK_MARGIN)).is_empty()
+	return tiles_needed(chunk).is_empty()
 
 
 func _near_road(spot: Vector2, margin: float) -> bool:
@@ -2747,6 +2850,13 @@ static func _middle(points: PackedVector2Array) -> Vector2:
 	for point in points:
 		sum += point
 	return sum / points.size()
+
+
+static func _length_of(points: PackedVector2Array) -> float:
+	var length := 0.0
+	for i in range(1, points.size()):
+		length += points[i - 1].distance_to(points[i])
+	return length
 
 
 static func _bounds_of(points: PackedVector2Array) -> Rect2:
