@@ -106,7 +106,10 @@ static func is_pitched(world: WorldMap, id: int) -> bool:
 			or (kind == "flats" and WorldMap._area(world.buildings[id]) / (WorldMap.SCALE * WorldMap.SCALE) < PITCHED_FLATS)
 
 
-func _init(world: WorldMap, id: int) -> void:
+## With `from_afar` it is the roof that the far view draws (see FarCell): one over the whole
+## outline, as high as the building looks from outside. That needs no floor plan, which
+## takes too long to make for every building in sight, and is the same roof for most.
+func _init(world: WorldMap, id: int, from_afar := false) -> void:
 	_world = world
 	_id = id
 	var outline := world.buildings[id]
@@ -128,7 +131,9 @@ func _init(world: WorldMap, id: int) -> void:
 	var style := _rng.randf()
 	_hipped = style < 0.45 and kind != "church"
 	_hipped_wings = style < 0.2 and kind != "church"
-	var tops := world.tops_of(id)
+	var tops: Array[Dictionary] = [{ "level": world.floors_seen(id) - 1, "outline": outline, "above": PackedVector2Array() }]
+	if not from_afar:
+		tops = world.tops_of(id)
 	for top: Dictionary in tops:
 		_cut_blocks(top, top.level == tops[-1].level)
 
@@ -175,6 +180,16 @@ func draw(roofs: MeshBuilder, walls: MeshBuilder) -> void:
 ## Its color and cover, as its vertices carry them. Shingles for one that is flat.
 func look() -> Color:
 	return Color(COLORS[Cover.SHINGLES][0], Cover.SHINGLES / 10.0) if cover == Cover.GRAVEL else Color(_color, cover / 10.0)
+
+
+## The color of what covers it, as `look` has it for all but a flat one.
+func cover_color() -> Color:
+	return _color
+
+
+## Where in the world a point of the building's frame is, in which `blocks` are.
+func in_world(point: Vector2) -> Vector2:
+	return _to_world * point
 
 
 ## How high the walls under the highest roof are.
