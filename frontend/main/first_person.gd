@@ -21,17 +21,23 @@ const SKY_SHADER := preload("res://main/sky.gdshader")
 ## the built streets goes over into it. Daylight sets both, darker by night.
 const HAZE := Color(0.52, 0.56, 0.58)
 ## The nearest and farthest that a player can put the fog, in meters: where it hides
-## everything. It starts at FOG_STARTS of the way there.
+## everything. It starts at FOG_STARTS of the way there. Past the chunks around the
+## player, what is seen is the far view (see FarView).
 const FOG_NEAREST := 30.0
-const FOG_FARTHEST := 126.0
-## Where it is until the player moves it, which takes no more chunks than walking about does.
-const FOG_USUAL := 62.0
+const FOG_FARTHEST := FarView.FARTHEST
+## Where it is until the player moves it.
+const FOG_USUAL := 500.0
+## The chunks around the player are always built this far, so the fog never has to come
+## closer to hide what is still being made.
+const FOG_SURE := 62.0
 const FOG_STARTS := 0.29
-## How fast it moves to where the player put it, and back when streets there are not built
-## yet, in meters a second.
+## How fast it moves to where the player put it, and back when streets there are not made
+## yet: this many meters a second, or this share of how far off it is if that is more,
+## since far off the same step is a smaller one on the screen.
 const FOG_SPEED := 40.0
-## How high the sky is hazy, from 0 at the horizon to 1 overhead, with the fog farthest and
-## nearest. Houses stick up higher out of near fog, and would be cut out against a blue sky.
+const FOG_SPEED_SHARE := 0.6
+## How high the sky is hazy, from 0 at the horizon to 1 overhead, with the fog past the
+## chunks and nearest. Houses stick up higher out of near fog, and would be cut out against a blue sky.
 const SKY_HAZE := Vector2(0.03, 0.35)
 
 ## The slowest and fastest that a player can make looking around, as a share of the above.
@@ -58,8 +64,9 @@ static var wanted := true
 ## How fast this player looks around. Kept on this device. Change it with set_look_speed().
 static var look_speed := _saved("look_speed", 1.0, SLOWEST, FASTEST)
 ## How far this player wants to see, in meters. Kept on this device. Change it with
-## set_fog_distance().
-static var fog_distance := _saved("fog_distance", FOG_USUAL, FOG_NEAREST, FOG_FARTHEST)
+## set_fog_distance(). It is not kept as "fog_distance" any more: that was set when
+## seeing far cost a phone much more than it does now.
+static var fog_distance := _saved("view_distance", FOG_USUAL, FOG_NEAREST, FOG_FARTHEST)
 
 var town: Town
 var player: Player
@@ -119,7 +126,7 @@ static func set_look_speed(speed: float) -> void:
 
 static func set_fog_distance(meters: float) -> void:
 	fog_distance = clampf(meters, FOG_NEAREST, FOG_FARTHEST)
-	_save("fog_distance", fog_distance)
+	_save("view_distance", fog_distance)
 
 
 static func _save(what: String, value: float) -> void:
@@ -165,25 +172,25 @@ func refresh() -> void:
 	environment.fog_density = 1.0
 	environment.fog_sky_affect = 0.0
 	if on:
-		_put_fog(minf(fog_distance, FOG_USUAL))
+		_put_fog(minf(fog_distance, FOG_SURE))
 	else:
-		town.load_ring = Town.LOAD_RING
+		town.far.reach = 0.0
 		rig.camera.far = _far
 		_let_go()
 	changed.emit()
 
 
 ## Moves the fog to where the player wants it, but not past streets that are still to be
-## built, so nobody sees them appear.
+## made, so nobody sees them appear.
 func _move_fog(delta: float) -> void:
-	town.load_ring = ceili(fog_distance / WorldMap.CHUNK_SIZE)
+	town.far.reach = fog_distance
 	if get_tree().paused and fog_distance > _fog:
 		town.stream(delta) # to show what the slider does behind the settings
 	var goal := fog_distance
-	if goal > FOG_USUAL:
-		goal = clampf(town.built_to() - 1.0, FOG_USUAL, goal)
+	if goal > FOG_SURE:
+		goal = clampf(town.far.built_to() - 1.0, FOG_SURE, goal)
 	if goal != _fog:
-		_put_fog(move_toward(_fog, goal, FOG_SPEED * delta))
+		_put_fog(move_toward(_fog, goal, maxf(FOG_SPEED, _fog * FOG_SPEED_SHARE) * delta))
 
 
 func _put_fog(meters: float) -> void:
@@ -192,7 +199,7 @@ func _put_fog(meters: float) -> void:
 	environment.fog_depth_end = meters
 	# What it hides need not be drawn, which is what near fog saves a slow phone.
 	rig.camera.far = meters + 1.0
-	(_sky.sky_material as ShaderMaterial).set_shader_parameter("hazy_to", clampf(remap(meters, FOG_USUAL, FOG_NEAREST, SKY_HAZE.x, SKY_HAZE.y), SKY_HAZE.x, SKY_HAZE.y))
+	(_sky.sky_material as ShaderMaterial).set_shader_parameter("hazy_to", clampf(remap(meters, FOG_SURE, FOG_NEAREST, SKY_HAZE.x, SKY_HAZE.y), SKY_HAZE.x, SKY_HAZE.y))
 
 
 func _process(delta: float) -> void:
@@ -230,8 +237,8 @@ func face_open() -> void:
 	var clear: Array[float] = []
 	for i in WAYS:
 		var way := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / WAYS)
-		var hit := player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + way * FOG_USUAL, Player.WALL_MASK))
-		clear.append(from.distance_to(hit.position) if hit else FOG_USUAL)
+		var hit := player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + way * FOG_SURE, Player.WALL_MASK))
+		clear.append(from.distance_to(hit.position) if hit else FOG_SURE)
 	var best := 0
 	var most := 0.0
 	for i in WAYS:

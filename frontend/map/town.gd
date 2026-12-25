@@ -23,8 +23,8 @@ const SHOULDERS := 1.6
 ## before they are looked up again.
 const CLOSE_WALLS := 9.0
 const CLOSE_WALLS_STEP := 3.0
-## Chunks this many steps from the player's chunk are built, unless someone wants to see
-## farther (see load_ring)...
+## Chunks this many steps from the player's chunk are built. Whoever wants to see farther
+## sees the far view past them (see FarView)...
 const LOAD_RING := 1
 ## ...and kept until the player is this many steps farther away than that.
 const KEEP_MORE := 1
@@ -81,9 +81,6 @@ const ROAD_PAINT_SHADER := preload("res://map/ground/road_paint.gdshader")
 const CURB_SHADER := preload("res://map/ground/curb.gdshader")
 
 var world: WorldMap
-## How many steps of chunks are built around the player. FirstPerson raises it for who wants
-## to see far.
-var load_ring := LOAD_RING
 var loader: MapLoader
 ## The one whose screen this is. The game server has none.
 var player: Node3D:
@@ -129,6 +126,8 @@ var nav_map := RID()
 var nav_maps: Array[RID] = []
 ## Built chunks: Vector2i -> MapChunk.
 var chunks := {}
+## What is drawn past them, out to the fog. FirstPerson says how far that is.
+var far: FarView
 ## Tiles that downloaded but failed too often, counted as empty.
 var skipped_tiles := 0
 
@@ -262,13 +261,19 @@ func _ready() -> void:
 			"land": land, "water": water, "trunk": trunk, "crown": crown_material, "foliage": foliage_material, "leaf_shade": leaf_shade, "sidewalk": sidewalk, "driveway": driveway,
 			"street_objects": street_objects_material, "cables": cables, "cars": cars_material, "road_paint": road_paint, "curb": curb, "plants": plants, "yards": yards_material, "pools": pools }
 
+	far = FarView.new(self)
+	add_child(far)
+	# Drawn once before play like the others (see warm_up), though no chunk uses them.
+	_materials["far"] = far.solid_material
+	_materials["far_trees"] = far.tree_material
+
 	# The ground goes on forever. It is one big square that follows the player.
 	_ground = MeshInstance3D.new()
 	_ground.name = "Ground"
 	_ground.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var plane := PlaneMesh.new()
 	# Reaches past the farthest fog.
-	plane.size = Vector2(280, 280)
+	plane.size = Vector2.ONE * (FarView.FARTHEST + 40.0) * 2.0
 	var grass := _ground_material(GRASS, GRASS_TILES)
 	plane.material = grass
 	_ground_materials = [asphalt, paving, land, grass]
@@ -343,6 +348,7 @@ func _exit_tree() -> void:
 ## Starts using a world. Tiles it lacks come from `tiles`, if given.
 func open(map: WorldMap, tiles: MapLoader = null) -> void:
 	world = map
+	far.open()
 	_anchor_ground()
 	loader = tiles
 	if loader:
@@ -429,20 +435,6 @@ func _process(delta: float) -> void:
 	stream(delta)
 
 
-## How far from the player everything is built, in meters.
-func built_to() -> float:
-	var spot := _spot_of(player)
-	var here := WorldMap.chunk_of(spot)
-	var nearest := (load_ring + 1) * WorldMap.CHUNK_SIZE
-	for x in range(-load_ring, load_ring + 1):
-		for y in range(-load_ring, load_ring + 1):
-			var chunk := here + Vector2i(x, y)
-			if not chunks.has(chunk):
-				var rect := WorldMap.chunk_rect(chunk)
-				nearest = minf(nearest, spot.distance_to(spot.clamp(rect.position, rect.end)))
-	return nearest
-
-
 ## Builds the map around everyone followed a little further.
 func stream(delta: float) -> void:
 	if world == null or followed.is_empty():
@@ -470,17 +462,19 @@ func stream(delta: float) -> void:
 		for chunk in here:
 			if _prepare_around(chunk):
 				return
+		# With nothing left to do nearby, the frame's time goes to what is seen from afar.
+		far.work(Time.get_ticks_usec() + FarView.BUILD_BUDGET_USEC)
 
 
 ## Gets one thing ready for chunks about to be built. False when all of it is.
 func _prepare_around(chunk: Vector2i) -> bool:
-	for x in range(-load_ring - 1, load_ring + 2):
-		for y in range(-load_ring - 1, load_ring + 2):
+	for x in range(-LOAD_RING - 1, LOAD_RING + 2):
+		for y in range(-LOAD_RING - 1, LOAD_RING + 2):
 			if world.prepare(chunk + Vector2i(x, y)):
 				return true
 	# Then the tree meshes of the chunks just past those built.
-	for x in range(-load_ring - 1, load_ring + 2):
-		for y in range(-load_ring - 1, load_ring + 2):
+	for x in range(-LOAD_RING - 1, LOAD_RING + 2):
+		for y in range(-LOAD_RING - 1, LOAD_RING + 2):
 			var next := chunk + Vector2i(x, y)
 			if not chunks.has(next) and (world.prepare_tree_meshes(next, Time.get_ticks_usec() + BUILD_BUDGET_USEC) or world.prepare_plants(next, Time.get_ticks_usec() + BUILD_BUDGET_USEC)):
 				return true
@@ -492,9 +486,9 @@ func _plan(here: Array[Vector2i]) -> void:
 	_planned_from = here
 	_plan_timer = 0.25
 	_wanted = _chunks_wanted(here)
-	world.drop_greenery_beyond(here, load_ring + 2)
+	world.drop_greenery_beyond(here, LOAD_RING + 2)
 	for chunk: Vector2i in chunks.keys():
-		if WorldMap.steps_to_nearest(chunk, here) > load_ring + KEEP_MORE and not _wanted.has(chunk):
+		if WorldMap.steps_to_nearest(chunk, here) > LOAD_RING + KEEP_MORE and not _wanted.has(chunk):
 			chunks[chunk].queue_free()
 			chunks.erase(chunk)
 			chunk_freed.emit(chunk)
@@ -508,6 +502,8 @@ func _plan(here: Array[Vector2i]) -> void:
 	var tiles: Array = urgent.keys()
 	for someone in followed:
 		tiles.append_array(world.missing_tiles(Rect2(_spot_of(someone), Vector2.ZERO).grow(PREFETCH)))
+	# Not urgent: the fog stays in front of what they hold until they are read.
+	tiles.append_array(far.missing_tiles())
 	for at: Vector2i in tiles:
 		if not loader.is_waiting_for(at) and not _is_queued(at) and _retry_at.get(at, 0.0) <= now:
 			loader.request(at, urgent.has(at))
@@ -515,7 +511,7 @@ func _plan(here: Array[Vector2i]) -> void:
 
 ## The chunks around those the players are in, nearest first, plus the chunks owning
 ## buildings that reach into them.
-func _chunks_wanted(here: Array[Vector2i], ring := load_ring) -> Array[Vector2i]:
+func _chunks_wanted(here: Array[Vector2i], ring := LOAD_RING) -> Array[Vector2i]:
 	var result: Array[Vector2i] = []
 	var steps: Array[Vector2i] = []
 	for x in range(-ring, ring + 1):
