@@ -93,13 +93,9 @@ if (forgotten) console.log(`Forgot ${forgotten} players not seen for ${PLAYER_MA
 const tuning = new Tuning(store);
 const variations = new Variations(store);
 const overture = new Overture(store, CACHE);
-<<<<<<< HEAD
-// tileBounds is a function declaration below, so it is ready here.
-const canopy = new Canopy(store, tileBounds);
-const elevation = new Elevation(store, tileBounds);
-=======
 const canopy = new Canopy(store);
->>>>>>> origin/main
+// tileBounds is a function declaration below, so it is ready here.
+const elevation = new Elevation(store, tileBounds);
 const buildings = new Buildings(store);
 const keys = new Keys(store);
 const games = new Games(store, {

@@ -32,10 +32,11 @@ const LOWEST = -500;
 const HIGHEST = 7000;
 
 class Elevation {
-  constructor(store, tileBounds, log = console) {
+  constructor(store, tileBounds, { log = console, fetcher = fetch } = {}) {
     this.store = store;
     this.tileBounds = tileBounds;
     this.log = log;
+    this.fetcher = fetcher;
     this.inFlight = new Map();
     this.downUntil = 0;
   }
@@ -88,7 +89,7 @@ class Elevation {
       f: 'image',
     });
     try {
-      const reply = await fetch(`${SERVICE}?${query}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+      const reply = await this.fetcher(`${SERVICE}?${query}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
       if (!reply.ok) throw new Error(`HTTP ${reply.status}`);
       const result = pack(read(Buffer.from(await reply.arrayBuffer())));
       this.store.putElevation(x, y, result);
