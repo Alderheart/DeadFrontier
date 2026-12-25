@@ -9,4 +9,4 @@ A first-person zombie roguelike on real streets. Play it at https://zombies.foxx
 
 Changes go through pull requests. Merging one into `main` builds the game on GitHub and puts it live a few minutes later; see [`deploy/README.md`](deploy/README.md).
 
-Map data © OpenStreetMap contributors (ODbL), served via OpenFreeMap.
+Map data © OpenStreetMap contributors (ODbL), served via OpenFreeMap. Tree cover from the [High Resolution Canopy Height Maps v2](https://registry.opendata.aws/dataforgood-fb-forestsv2) by Meta and the World Resources Institute (CC BY 4.0), source imagery © 2016 Vantor.

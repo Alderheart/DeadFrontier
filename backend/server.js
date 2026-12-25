@@ -35,7 +35,7 @@
 //     buildings that are hospitals or clinics (medical.js)
 //   GET /api/medical?state=IL&city=...&kind=hospital -> { places: [{ name, kind, type, address, ... }] }
 //   GET /api/canopy/14/{x}/{y}.json  -> { available, grid, values }
-//     percent tree canopy on a grid over the tile, from USFS NLCD (canopy.js)
+//     percent of the ground under trees on a grid over the tile, from Meta and WRI (canopy.js)
 //
 // Everything fetched is kept in SQLite (store.js), so each tile is downloaded
 // once for every player. Tiles come from OpenFreeMap; addresses go to
@@ -90,8 +90,7 @@ if (forgotten) console.log(`Forgot ${forgotten} players not seen for ${PLAYER_MA
 const tuning = new Tuning(store);
 const variations = new Variations(store);
 const overture = new Overture(store, CACHE);
-// tileBounds is a function declaration below, so it is ready here.
-const canopy = new Canopy(store, tileBounds);
+const canopy = new Canopy(store);
 const buildings = new Buildings(store);
 const keys = new Keys(store);
 const games = new Games(store, {

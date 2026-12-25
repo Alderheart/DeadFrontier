@@ -4,6 +4,17 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: Real tree cover alone decides how many trees grow
+
+Mark asked for real tree data to decide the density, and for 10% more trees on top. The Forest Service map used so far ([2026-12-22](#2026-12-22-tree-density-comes-from-the-forest-services-canopy-map)) was averaged over about 240 m, could only add trees, and trees grew only along streets and where the map has a wood, park or yard. Around Erwin it has none of those, so its wooded hills were bare.
+
+- **The tree height maps of Meta and the World Resources Institute** (CHMv2, CC BY 4.0) replace it. They show single trees, at about a meter, and cover the world. Next to an aerial photo of the church in Erwin they were right about nearly every group of trees. The two sources agree on where trees are, but the old one misses many in towns (15% cover in Oak Park against 36%).
+- **The data counts both ways.** A leafy place gets more trees and a bare one none, so streets in Phoenix and around the church in Erwin lost trees they do not have. Trees no longer need a mapped wood or yard to grow in.
+- **Each tree stands for 98 square units of real cover**, a crown of about 8 m, though the game's crowns are smaller. Matching the shade instead would take several times as many trees, too many for phones. This way a full wood has about 45 trees in a chunk, as it could before.
+- **Density, not single trees.** The heights would allow a tree for each real one, at its place and height. That is far more to download, and was not asked for.
+
+Trees in 1 km around, before and after: Erwin 771 and 5,317, Oak Park 1,354 and 3,494, Portland 1,213 and 1,659, downtown Chicago 644 and 526, Phoenix 768 and 272. In a wooded part of Erwin a view went from about 45,000 to 80,000 triangles, and from 73 to 78 draw calls. That is still under what the church's street takes.
+
 ## 2026-12-25: Drawers and doors are meshes of their own
 
 Mark wants looting next, and asked for furniture with drawers first. Drawers used to be painted on the front of a box, which looks flat in first person and can never open. Now each drawer and door is a mesh of its own over a hollow body, and `FurnitureRules.OPENS` says how it moves. The closed pieces still go into the one mesh of a floor, so they cost no draw calls. Whatever opens one later can leave that piece out of the mesh and draw it by itself.
@@ -561,6 +572,8 @@ Mark asked for a tool that mixes AI and code to turn real photos of guns into st
 The models are open and run on our own machine. Paid services would be faster, but cost money for each picture and need a key, which must not be in this public repository.
 
 ## 2026-12-22: Tree density comes from the Forest Service's canopy map
+
+Replaced on 2026-12-24 by data that is finer and counts both ways, see above.
 
 The map tiles say where woods and parks are, but not how leafy a street is. The USFS NLCD Tree Canopy Cover map does, at 30 m, and is public domain. LANDFIRE's canopy cover reads 0 in towns, and Overture's land cover is too coarse. The cost is that it covers only the contiguous US.
 
