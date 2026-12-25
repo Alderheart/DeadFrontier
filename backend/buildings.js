@@ -24,7 +24,11 @@ const PLACES = require('./buildings.json');
 // lacks, or around one part of a building that is really several. Each part has the `place`
 // of the map's building, which it replaces. `spots` are the real power poles near it, plain
 // ones and those with transformers. Only buildings.json can give those. Its buildings all get
-// the `flag`, which keeps the game from decorating them by itself.
+// the `by_hand` flag, which keeps the game from decorating them by itself.
+//
+// `rings` are several rings: roofs on posts, and lots for parking. `lines_of` has lines under
+// each kind of fence, and `things` spots under each kind of object, with the way it faces in
+// degrees as a third number. A building with the flag `gone` is not there any more.
 const FIELDS = {
   material: { values: ['siding', 'brick', 'stucco', 'blocks'], shapes: false },
   type: { values: ['house', 'apartments', 'shop', 'office', 'school', 'church', 'warehouse', 'hospital', 'clinic', 'garage', 'shed'], shapes: true },
@@ -35,13 +39,24 @@ const FIELDS = {
   door: { spot: true, shapes: true },
   walkway: { values: ['none', 'narrow', 'wide'], shapes: true },
   steps: { values: ['none', 'brick', 'concrete'], shapes: true },
-  columns: { values: ['none', 'two', 'four', 'six'], shapes: true },
+  columns: { values: ['none', 'two', 'four', 'six', 'glass'], shapes: true },
   steeple: { values: ['none', 'green', 'gray', 'white'], shapes: true },
-  windows: { values: ['none', 'plain', 'stained', 'front', 'arched'], shapes: true },
+  windows: { values: ['none', 'plain', 'stained', 'front', 'arched', 'office'], shapes: true },
   window_sides: { values: ['all', 'front'], shapes: true },
   shopfront: { values: ['none', 'black', 'white', 'brown', 'blue', 'green', 'red'], shapes: true },
   awning: { values: ['none', 'black', 'white', 'blue', 'green', 'red', 'flat'], shapes: true },
   cornice: { values: ['none', 'brick', 'stone'], shapes: true },
+  trim: { values: ['none', 'stone', 'tan'], shapes: true },
+  roof_units: { values: ['none', 'some'], shapes: true },
+  loading_doors: { spots: true, shapes: true },
+  service_doors: { spots: true, shapes: true },
+  canopies: { rings: true, shapes: true },
+  pavilions: { rings: true, shapes: true },
+  lots: { rings: true, shapes: true },
+  bays: { lines: true, shapes: true },
+  fences: { lines_of: true, shapes: true },
+  objects: { things: true, shapes: true },
+  gone: { flag: true, shapes: true },
   paths: { lines: true, shapes: true },
   sidewalks: { lines: true, shapes: true },
   outline: { ring: true, shapes: true },

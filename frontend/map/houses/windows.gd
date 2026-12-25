@@ -43,6 +43,7 @@ const PICKED := ["sash", 4.0, 40]
 ## For buildings with stained glass, in every room.
 const STAINED := ["pointed", 3.8, 8]
 const ARCHED := ["arched", 3.4, 40]
+const OFFICE := ["display_narrow", 3.2, 40]
 ## For the wall of a shop front, as close together as they go.
 const DISPLAY_GAP := 0.3
 ## The straight pieces a round top is made of. An even number, so one corner is on top.
@@ -110,7 +111,7 @@ static func place(world: WorldMap, id: int, level: int, walls: Array[Dictionary]
 			continue
 		var stained := style == "stained" or style == "front" and is_front
 		for stretch: Dictionary in _stretches(parts, wall, length, along, out):
-			var rule: Array = STAINED if stained else ARCHED if style == "arched" else PICKED if not style.is_empty() and not world.is_house(id) else NO_ROOMS if plan == null else ROOMS.get(stretch.type, [])
+			var rule: Array = STAINED if stained else ARCHED if style == "arched" else OFFICE if style == "office" else PICKED if not style.is_empty() and not world.is_house(id) else NO_ROOMS if plan == null else ROOMS.get(stretch.type, [])
 			# Where no room is known, an inner wall may end.
 			if rule.is_empty() or plan and stretch.type.is_empty():
 				continue

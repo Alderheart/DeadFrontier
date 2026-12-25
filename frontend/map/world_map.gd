@@ -99,7 +99,9 @@ const MAX_TREE_CHANCE := 0.95
 ## Kinds of fence, the first three from Overture: kind -> [height, thickness], world units.
 const FENCE_SHAPES := { "fence": [1.4, 0.1], "wall": [1.7, 0.3], "hedge": [1.5, 0.7],
 	# Around backyards, and a porch's railing.
-	"privacy": [1.7, 0.14], "picket": [1.1, 0.12], "chain": [1.35, 0.08], "railing": [0.9, 0.12] }
+	"privacy": [1.7, 0.14], "picket": [1.1, 0.12], "chain": [1.35, 0.08], "railing": [0.9, 0.12],
+	# Around the yards of warehouses.
+	"screen": [2.4, 0.08] }
 ## Building classes from Overture that count as houses.
 const HOUSE_CLASSES := ["house", "detached", "semidetached_house", "terrace", "residential", "bungalow", "cabin", "farm", "static_caravan"]
 ## Microseconds a frame spent planning houses ahead of the player.
@@ -205,6 +207,8 @@ var _chunk_porches := {}
 var _porches := {}
 ## Building id -> its newest details, once matched or changed here.
 var _saved_details := {}
+## Spots in buildings that the real place does not have any more.
+var _gone: Array[Vector2] = []
 ## Chunk -> what the map says buildings are made of outside: { "at", "facade" }.
 var _chunk_facades := {}
 ## Chunk -> fences that start in it: { "points", "kind", "bounds" }, and for those of
@@ -267,6 +271,9 @@ var outbuildings := {}
 var backyards := {}
 ## Chunk -> backyards that reach into it.
 var _chunk_backyards := {}
+## Chunk -> lots for parking that reach into it, and the lines painted there (see Grounds).
+var _chunk_lots := {}
+var _chunk_lot_lines := {}
 ## Tiles read so far.
 var _tiles := {}
 ## How high the land and every building's floor is.
@@ -605,6 +612,9 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 	# Not among the paths, which the kerb goes down for.
 	for pavement in walkway_maker.pavements:
 		_add_walkway(pavement)
+	var grounds := Grounds.new()
+	grounds.put(self, picked.get("building_shapes", {}).get("buildings", []))
+	_add_grounds(grounds)
 	var driveway_maker := DrivewayMaker.new()
 	await driveway_maker.make(self, tile_rect, names, edge_buildings, streets, lanes, paths, budget)
 	for id in driveway_maker.outbuildings:
@@ -627,6 +637,8 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 	var fences: Array[PackedVector2Array] = []
 	for row: Dictionary in overture.get("fences", []):
 		fences.append_array(_geo_lines(row.get("g")))
+	for fence in grounds.fences:
+		fences.append(fence.points)
 	var backyard_maker := BackyardMaker.new()
 	await backyard_maker.make(self, driveway_maker, tile_rect, fences, budget)
 	for yard in backyard_maker.yards:
@@ -652,6 +664,15 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 			_chunk_furniture_places.get_or_add(chunk_of(place.at), []).append(place)
 	if budget:
 		await budget.check()
+	for id: int in names:
+		# As for porches: near the edge of the tile, not all is known yet.
+		if not is_house(id) and tile_rect.grow(-WalkwayMaker.LONGEST).encloses(bounds[id]) and not shape_of(id).has("by_hand"):
+			grounds.make_up(self, id)
+			_walls_for_now.erase(id)
+		if budget:
+			await budget.check()
+	for place in grounds.places:
+		_chunk_furniture_places.get_or_add(chunk_of(place.at), []).append(place)
 	for street in streets:
 		_find_street_tree_places(street, tile_rect)
 		for place in Cars.places([street], tile_rect):
@@ -696,6 +717,9 @@ func _add_missing_buildings(shapes: Dictionary, names: Dictionary, edges: Array[
 	var drawn := []
 	for row: Variant in shapes.get("buildings", []):
 		var shape := BuildingDetails.read(row)
+		if shape.has("gone"):
+			_gone.append(_lon_lat(row.c))
+			_drop_mapped(_gone[-1], names)
 		if not shape.has("outline") or not BuildingDetails._is_spot(row.get("c")):
 			continue
 		var outline := _tidy(PackedVector2Array(shape.outline.map(_lon_lat)))
@@ -703,11 +727,7 @@ func _add_missing_buildings(shapes: Dictionary, names: Dictionary, edges: Array[
 			continue
 		drawn.append([outline, row.c])
 		if shape.has("part_of"):
-			var spot := _lon_lat(shape.part_of)
-			for id in buildings_near(Rect2(spot, Vector2.ZERO)):
-				if names.has(id) and Geometry2D.is_point_in_polygon(spot, buildings[id]):
-					names.erase(id)
-					_drop_building(id)
+			_drop_mapped(_lon_lat(shape.part_of), names)
 	var mapped := names.duplicate() # as parts of one building touch each other
 	for building: Array in drawn:
 		var outline: PackedVector2Array = building[0]
@@ -718,6 +738,14 @@ func _add_missing_buildings(shapes: Dictionary, names: Dictionary, edges: Array[
 		for id in others.filter(func(other: int) -> bool: return _traced.has(other)):
 			_drop_building(id)
 		names[_add_building(outline)] = [building[1]]
+
+
+## Takes out the map's own building at a spot.
+func _drop_mapped(spot: Vector2, names: Dictionary) -> void:
+	for id in buildings_near(Rect2(spot, Vector2.ZERO)):
+		if names.has(id) and Geometry2D.is_point_in_polygon(spot, buildings[id]):
+			names.erase(id)
+			_drop_building(id)
 
 
 ## The buildings that an outline runs into.
@@ -892,6 +920,29 @@ func driveways_near(rect: Rect2) -> Array[Dictionary]:
 	return found
 
 
+## Adds what Grounds has for the lots of a tile's buildings, all but what it made up.
+func _add_grounds(grounds: Grounds) -> void:
+	for lot in grounds.lots:
+		for chunk in chunks_in(lot.bounds):
+			_chunk_lots.get_or_add(chunk, [] as Array[Dictionary]).append(lot)
+	for line in grounds.lines:
+		_chunk_lot_lines.get_or_add(chunk_of((line[0] + line[1]) / 2.0), [] as Array[PackedVector2Array]).append(line)
+	for car in grounds.cars:
+		_chunk_garage_cars.get_or_add(chunk_of(car.at), []).append(car)
+	for fence in grounds.fences:
+		_add_fence(fence)
+	for object in grounds.objects:
+		_chunk_objects.get_or_add(chunk_of(object.at), []).append(object)
+
+
+func lots_in(chunk: Vector2i) -> Array[Dictionary]:
+	return _chunk_lots.get(chunk, [] as Array[Dictionary])
+
+
+func lot_lines_in(chunk: Vector2i) -> Array[PackedVector2Array]:
+	return _chunk_lot_lines.get(chunk, [] as Array[PackedVector2Array])
+
+
 func _add_backyard(yard: Dictionary) -> void:
 	backyards[yard.house] = yard
 	for chunk in chunks_in(yard.bounds):
@@ -911,6 +962,9 @@ func backyards_in(chunk: Vector2i) -> Array:
 ## `margin` of one. Nothing grows there.
 func _near_yard_floor(spot: Vector2, margin: float) -> bool:
 	for chunk in chunks_in(Rect2(spot, Vector2.ZERO).grow(margin)):
+		for lot in lots_in(chunk):
+			if lot.bounds.grow(margin).has_point(spot) and (Geometry2D.is_point_in_polygon(spot, lot.outline) or _distance_to_outline(spot, lot.outline) < margin):
+				return true
 		for yard: Dictionary in backyards_in(chunk):
 			if not yard.bounds.grow(margin).has_point(spot):
 				continue
@@ -1013,6 +1067,8 @@ func _add_overture(at: Vector2i, data: Dictionary, tile_rect: Rect2, names: Dict
 		if not row.get("o", false) and row.has("g"):
 			for ring in _geo_lines(row.g):
 				ring = _tidy(ring)
+				if _gone.any(func(spot: Vector2) -> bool: return Geometry2D.is_point_in_polygon(spot, ring)):
+					continue
 				if ring.size() < 3 or _area(ring) < MIN_BUILDING_AREA * SCALE * SCALE or not tile_rect.has_point(_middle(ring)):
 					continue
 				var others := _overlapping(ring)
@@ -1347,7 +1403,8 @@ func _filed_in(id: int, filed: Dictionary) -> Dictionary:
 func _file_details(sent: Dictionary, into: Dictionary) -> void:
 	for row: Variant in sent.get("buildings", []):
 		var details := BuildingDetails.read(row)
-		if not details.is_empty() and row.get("c") is Array and row.c.size() == 2:
+		# Another building may stand on the place of one that is gone.
+		if not details.is_empty() and not details.has("gone") and row.get("c") is Array and row.c.size() == 2:
 			var spot := _lon_lat(row.c)
 			into.get_or_add(chunk_of(spot), []).append({ "at": spot, "details": details })
 
@@ -2415,6 +2472,9 @@ func windows_on(id: int, level: int) -> Array:
 		elif (is_house(id) or shopfront or not style.is_empty()) and not fixed_plans.has(id):
 			for i in floors_seen(id):
 				floors.append(Windows.place(self, id, i, shell_on(id, i), floors[0] if i > 0 else [], look) if i == 0 or shopfront or has_rooms_on(id, i) else floors[0])
+		var shut := WallTrim.doors_of(self, id, look)
+		if not shut.is_empty() and not floors.is_empty():
+			floors[0] = WallTrim.beside_doors(floors[0], shut)
 		# Floors that are only seen from outside repeat the ground floor's.
 		var dressed := []
 		for i in maxi(floors_seen(id), plan.levels.size() if plan else 1) if not floors.is_empty() else 0:
