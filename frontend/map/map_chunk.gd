@@ -81,7 +81,7 @@ func start(world: WorldMap, at: Vector2i, materials: Dictionary, nav_maps: Array
 	name = "Chunk%d_%d" % [at.x, at.y]
 	_plants = world.take_plants(chunk)
 	_jobs = [_add_land.bind(world, materials), _add_roads.bind(world, materials), _add_curbs.bind(world, materials), _add_sidewalks.bind(world, materials), _add_trees.bind(world, materials), _add_plants.bind(materials),
-			_add_fences.bind(world), _add_yards.bind(world, materials), _add_street_objects.bind(world, materials), _add_cars.bind(world, materials), _add_crates.bind(world)]
+			_add_fences.bind(world), _add_yards.bind(world, materials), _add_street_objects.bind(world, materials), _add_cables.bind(world, materials), _add_cars.bind(world, materials), _add_crates.bind(world)]
 	for id in world.buildings_in(chunk):
 		if world.owners[id] == chunk:
 			_jobs.append(_add_building.bind(world, id))
@@ -763,6 +763,14 @@ func _add_street_objects(world: WorldMap, materials: Dictionary) -> void:
 	add_child(body)
 	for object: Dictionary in objects:
 		StreetObjects.add_solids(body, object)
+
+
+## Too thin for their shadows to be worth drawing.
+func _add_cables(world: WorldMap, materials: Dictionary) -> void:
+	var builder := MeshBuilder.new()
+	for cable in world.cables_in(chunk):
+		PowerLines.draw(builder, cable[0], cable[1])
+	_add_mesh("Cables", builder.commit(), materials.cables, false)
 
 
 ## Broken-down cars. They stop people and bullets, but zombies see over them.

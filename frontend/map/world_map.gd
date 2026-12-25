@@ -231,6 +231,10 @@ var _chunk_curbs := {}
 ## turned out to have room (see StreetFurniture).
 var _chunk_furniture_places := {}
 var _street_furniture_cache := {}
+## Chunk -> the stretches of cable whose middle is in it, and the ends of those that go on
+## in the next tile (see PowerLines).
+var _chunk_cables := {}
+var _chunk_open_ends := {}
 ## Chunk -> cars that may stand in it, and those that do, kept once every tile
 ## they depend on is read (see Cars).
 var _chunk_car_places := {}
@@ -573,14 +577,21 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 		_add_backyard(yard)
 		if budget:
 			await budget.check()
+	var ways: Array[Array] = []
+	for line in paths:
+		ways.append([line, SidewalkMaker.WIDTH / 2.0, _bounds_of(line).grow(6.0)])
+		if budget:
+			await budget.check()
+	for driveway in driveway_maker.driveways:
+		# As wide all along as at the kerb.
+		ways.append([driveway.points, driveway.half + DrivewayMaker.FLARE, _bounds_of(driveway.points).grow(driveway.half + 3.0)])
+	for yard in backyard_maker.yards:
+		for fence: Dictionary in yard.fences:
+			fences.append(fence.points)
+	var power_lines := PowerLines.new()
+	await power_lines.make(streets, roads, driveway_maker, ways, fences, _given_poles(picked.get("building_shapes", {})), tile_rect, budget)
+	_add_power_lines(power_lines)
 	if mapped:
-		var ways: Array[Array] = []
-		for line in paths:
-			ways.append([line, SidewalkMaker.WIDTH / 2.0, _bounds_of(line).grow(6.0)])
-			if budget:
-				await budget.check()
-		for driveway in driveway_maker.driveways:
-			ways.append([driveway.points, driveway.half, _bounds_of(driveway.points).grow(driveway.half + 3.0)])
 		for place in await StreetFurniture.places(streets, mapped, ways, tile_rect, budget):
 			_chunk_furniture_places.get_or_add(chunk_of(place.at), []).append(place)
 	if budget:
@@ -593,7 +604,7 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 			await budget.check()
 	# Only now, so nothing builds on a half-read tile.
 	if budget:
-		_used_up = [maker, slabs, backyard_maker, driveway_maker, lane_lines, curb_maker, roads]
+		_used_up = [maker, slabs, backyard_maker, driveway_maker, lane_lines, curb_maker, power_lines, roads]
 	_finish_tile(at)
 
 
@@ -968,6 +979,51 @@ func _add_street_objects(at: Vector2i, tile: VectorTile, rows: Array, budget: Fr
 	for crossing in street.crossings:
 		_chunk_crossings.get_or_add(chunk_of(crossing.at), []).append(crossing)
 	return street
+
+
+## The real poles of a place, where someone put them: { "at", "transformer" }.
+func _given_poles(shapes: Dictionary) -> Array[Dictionary]:
+	var given: Array[Dictionary] = []
+	for row: Variant in shapes.get("buildings", []):
+		var details := BuildingDetails.read(row)
+		for field: String in ["poles", "transformers"]:
+			for spot: Array in details.get(field, []):
+				given.append({ "at": _lon_lat(spot), "transformer": field == "transformers" })
+	return given
+
+
+func _add_power_lines(lines: PowerLines) -> void:
+	for pole in lines.poles:
+		_chunk_objects.get_or_add(chunk_of(pole.at), []).append(pole)
+	for cable in lines.cables:
+		_chunk_cables.get_or_add(chunk_of((cable.a.at + cable.b.at) / 2.0), []).append(cable)
+	for end in lines.open_ends:
+		_chunk_open_ends.get_or_add(chunk_of(end.at), []).append(end)
+
+
+## The stretches of cable that a chunk draws, as [pole, pole]. Those that cross from one
+## tile to the next are tied together here, once both are read.
+func cables_in(chunk: Vector2i) -> Array[Array]:
+	var found: Array[Array] = []
+	for cable: Dictionary in _chunk_cables.get(chunk, []):
+		found.append([cable.a, cable.b])
+	for end: Dictionary in _chunk_open_ends.get(chunk, []):
+		var best := PowerLines.SAME_EDGE
+		var other := {}
+		var mine := _tile_at(end.pole.at)
+		for near in chunks_in(Rect2(end.at, Vector2.ZERO).grow(best)):
+			for one: Dictionary in _chunk_open_ends.get(near, []):
+				if one.at.distance_to(end.at) < best and _tile_at(one.pole.at) != mine:
+					best = one.at.distance_to(end.at)
+					other = one
+		# Both ends come up, and only the one in the first tile counts.
+		if not other.is_empty() and mine < _tile_at(other.pole.at) and end.pole.at.distance_to(other.pole.at) < PowerLines.LONGEST:
+			found.append([end.pole, other.pole])
+	return found
+
+
+func _tile_at(spot: Vector2) -> Vector2i:
+	return Vector2i(_tile_position_of(spot).floor())
 
 
 func _add_lane_line(line: Dictionary) -> void:

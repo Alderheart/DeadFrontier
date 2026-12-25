@@ -17,6 +17,15 @@ The brick church on Love Street is one outline in the map, but in truth two chur
 
 Churches also get gables on ends that face north. The rule against those is from when the camera looked down from the south.
 
+## 2026-12-24: Power poles are made up along streets
+
+Mark asked for electricity poles with cables between them. The map has hardly any poles, so they are made up from the streets, like sidewalks, and the real ones of a place can be put by hand.
+
+- **A line on every ordinary street, on its north side.** A side picked at random for each street would look livelier, but the map cuts a street into pieces, and each would pick its own.
+- **A tile decides alone where its poles stand,** so that everyone in a game gets the same ones whichever tile comes first. Only the one cable across the edge waits for both tiles.
+- **Cables are flat strips that turn to the camera,** one mesh for each chunk. Round ones cost several times as many triangles. Real thickness breaks up into dots a few poles away, so far cables stay about a pixel wide and get fainter.
+- **None run to houses.** They would have to find a way past trees and roofs for each house. Nobody has asked for them.
+
 ## 2026-12-24: The admin site's map is drawn from the game's own tiles
 
 Mark wanted a map on the admin site with the areas designed by hand in red. A map library such as MapLibre would draw a finer one, but it is a large package in a backend that has none. The page reads the vector tiles the backend already keeps instead, so the outlines are the ones the game builds from.

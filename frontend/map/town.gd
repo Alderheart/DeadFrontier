@@ -65,6 +65,7 @@ const BARK := preload("res://map/trees/bark.png")
 const PLANT_SHADER := preload("res://map/plants/plants.gdshader")
 const PLANTS := preload("res://map/plants/plants.png")
 const STREET_OBJECT_SHADER := preload("res://map/street/street_object.gdshader")
+const CABLE_SHADER := preload("res://map/street/cables.gdshader")
 const STREET_OBJECTS := preload("res://map/street/street_objects.png")
 const POOL_SHADER := preload("res://map/yards/pool.gdshader")
 const CAR_SHADER := preload("res://map/street/car.gdshader")
@@ -255,9 +256,11 @@ func _ready() -> void:
 	road_paint.shader = ROAD_PAINT_SHADER
 	var curb := ShaderMaterial.new()
 	curb.shader = CURB_SHADER
+	var cables := ShaderMaterial.new()
+	cables.shader = CABLE_SHADER
 	_materials = { "walls": walls_material, "windows": windows_material, "glass": glass_material, "floors": floors_material, "roofs": roofs_material, "asphalt": asphalt, "paving": paving,
 			"land": land, "water": water, "trunk": trunk, "crown": crown_material, "foliage": foliage_material, "leaf_shade": leaf_shade, "sidewalk": sidewalk, "driveway": driveway,
-			"street_objects": street_objects_material, "cars": cars_material, "road_paint": road_paint, "curb": curb, "plants": plants, "yards": yards_material, "pools": pools }
+			"street_objects": street_objects_material, "cables": cables, "cars": cars_material, "road_paint": road_paint, "curb": curb, "plants": plants, "yards": yards_material, "pools": pools }
 
 	# The ground goes on forever. It is one big square that follows the player.
 	_ground = MeshInstance3D.new()
