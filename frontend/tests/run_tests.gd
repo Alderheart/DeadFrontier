@@ -25,7 +25,7 @@ func _run() -> void:
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_fence_shapes", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_church_parts", "test_building_page",
 			"test_full_map", "test_full_map_far_away", "test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
-			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_church_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs", "test_power_lines"]:
+			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_storage_furniture", "test_church_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs", "test_power_lines"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -3160,8 +3160,8 @@ func test_furniture() -> void:
 					return not piece.lintel and [back - side, back + side].all(func(end: Vector2) -> bool: return Geometry2D.get_closest_point_to_segment(end, piece.a, piece.b).distance_to(end) < 0.02)))
 				badly_hung += int(not hangs or out.y < 0.49)
 			for room: Dictionary in plan.levels[level].rooms:
-				if not FurnitureRules.furnishes(room.type):
-					continue
+				if not FurnitureRules.furnishes(room.type) or room.type in ["garage", "storage", "stock", "laundry"]:
+					continue # those have nothing that must be there
 				wanted[room.type] = wanted.get(room.type, 0) + 1
 				var inside: Array = furniture.levels[level].pieces.filter(func(p: Dictionary) -> bool: return room.parts.any(func(part: PackedVector2Array) -> bool: return Geometry2D.is_point_in_polygon(p.at, part)))
 				var kinds := inside.map(func(p: Dictionary) -> String: return p.kind)
@@ -3176,7 +3176,7 @@ func test_furniture() -> void:
 					"kitchen": whole = all.contains("Fridge") and all.contains("Stove") and all.contains("WorktopSink")
 					"assembly": whole = all.contains("PewSeat") and all.contains("Lectern")
 					"foyer": whole = all.contains("Bench") or all.contains("ShoeRack") # the doors may leave no room for both
-				for kind in ["Bookshelf", "Island", "Bench", "ShoeRack", "CoffeeTable", "TableRound", "Stool", "FloorLamp", "LampTable", "VaseFloor", "VaseTable"]:
+				for kind in ["Bookshelf", "Island", "Bench", "ShoeRack", "CoffeeTable", "TableRound", "Stool", "FloorLamp", "LampTable", "VaseFloor", "VaseTable", "Dishwasher", "Pantry", "CounterDrawer1", "WallCabinetCorner"]:
 					if all.contains(kind):
 						extras[kind + " in " + room.type] = extras.get(kind + " in " + room.type, 0) + 1
 				furnished[room.type] = furnished.get(room.type, 0) + int(whole)
@@ -3189,6 +3189,9 @@ func test_furniture() -> void:
 	check(in_doorways == 0, "and of doorways (%d in one)" % in_doorways)
 	check(["Bookshelf in office", "Bookshelf in bedroom", "Bookshelf in living", "Island in kitchen"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "bookshelves and islands turn up where they may (%s)" % extras)
 	check(["Bench in foyer", "ShoeRack in foyer", "CoffeeTable in living", "TableRound in dining", "Stool in bedroom", "FloorLamp in living", "LampTable in living", "VaseFloor in living", "VaseTable in dining"].all(func(what: String) -> bool: return extras.get(what, 0) > 5), "so do benches, shoe racks, coffee tables, round tables, stools, lamps and vases")
+	print("     of %d kitchens, %d have a dishwasher, %d a pantry cupboard, %d drawers and %d a corner cabinet" % [wanted.kitchen, extras.get("Dishwasher in kitchen", 0), extras.get("Pantry in kitchen", 0),
+			extras.get("CounterDrawer1 in kitchen", 0), extras.get("WallCabinetCorner in kitchen", 0)])
+	check(extras.get("Dishwasher in kitchen", 0) > wanted.kitchen * 0.2 and extras.get("Pantry in kitchen", 0) > wanted.kitchen * 0.05 and extras.get("CounterDrawer1 in kitchen", 0) > wanted.kitchen * 0.5, "and dishwashers, pantries and drawers in kitchens")
 	# Few kitchens are wide enough for one. The rest get a square table.
 	check(extras.get("TableRound in kitchen", 0) > 0, "a round table fits in some kitchens")
 	check(vases.size() == FurnitureRules.VASES.size(), "vases come in every color (%d)" % vases.size())
@@ -3211,6 +3214,50 @@ func test_furniture() -> void:
 			moved += int(str(world.furniture_of(id).levels) != str(again.furniture_of(id).levels))
 			same = same and str(world.plan_of(id).levels) == str(again.plan_of(id).levels)
 	check(moved > houses * 0.9 and same, "and other furniture in the same rooms with another (%d of %d)" % [moved, houses])
+
+
+## Garages, in houses and apart, and other rooms to keep things in.
+func test_storage_furniture() -> void:
+	var world := await fixture_world()
+	var garages := { true: 0, false: 0 }
+	var racks := { true: 0, false: 0 }
+	var in_cars := 0
+	var in_doorways := 0
+	var outside := 0
+	for id: int in world.garages:
+		var garage: Dictionary = world.garages[id]
+		if garages[garage.attached] >= 80:
+			continue
+		var furniture := world.furniture_of(id)
+		if furniture == null:
+			continue
+		garages[garage.attached] += 1
+		var here: Array = furniture.levels[0].pieces.filter(func(piece: Dictionary) -> bool: return piece.kind.begins_with("Rack") and Geometry2D.is_point_in_polygon(piece.at, garage.shape))
+		racks[garage.attached] += int(not here.is_empty())
+		for solid: Dictionary in furniture.levels[0].solids:
+			var outline := Furniture.outline(solid)
+			if not Geometry2D.is_point_in_polygon(solid.at, garage.shape):
+				continue
+			outside += int(not Geometry2D.clip_polygons(outline, garage.shape).is_empty())
+			in_cars += int(garage.cars.any(func(car: Dictionary) -> bool: return not Geometry2D.intersect_polygons(car.outline, outline).is_empty()))
+			in_doorways += int(furniture.blocks(garage.door_at, 0, garage.door_width / 2.0) and _solid_near(solid, garage.door_at))
+	print("     racks in %d of %d garages in houses and %d of %d apart" % [racks[true], garages[true], racks[false], garages[false]])
+	check(garages.values().min() > 50 and racks[true] > garages[true] * 0.4 and racks[false] > garages[false] * 0.4, "garages have metal racks, in houses and apart")
+	check(in_cars == 0 and in_doorways == 0 and outside == 0, "clear of the cars, the door and the walls (%d, %d, %d)" % [in_cars, in_doorways, outside])
+
+	# Whatever opens is a mesh of its own, and stands where the thing it belongs to does.
+	var lone := []
+	for piece: String in FurnitureRules.OPENS:
+		Furniture.load_parts()
+		if not Furniture._parts.has(piece):
+			lone.append(piece)
+			continue
+		var closed: PackedVector3Array = Furniture._parts[piece][0]
+		var open: PackedVector3Array = FurnitureRules.opened(piece) * closed
+		var reach := func(points: PackedVector3Array) -> float: return Array(points).map(func(p: Vector3) -> float: return -p.z).max()
+		if reach.call(open) < reach.call(closed) + 0.15:
+			lone.append(piece)
+	check(lone.is_empty(), "drawers and doors open towards whoever stands there, all but %s" % [lone])
 
 
 func test_church_furniture() -> void:

@@ -1368,7 +1368,7 @@ func plan_houses(ids: PackedInt32Array, until: int) -> bool:
 		while plan and not plan.work():
 			if Time.get_ticks_usec() >= until:
 				return false
-		if plan_of(id):
+		if _furnishing.has(id) or _rooms_to_furnish(id):
 			var furniture := _furnish(id)
 			while not furniture.work():
 				if Time.get_ticks_usec() >= until:
@@ -2038,14 +2038,22 @@ func plan_of(id: int) -> HousePlan:
 	return plan
 
 
-## The furniture in a building, or null for one without rooms.
+## The rooms Furniture goes by: those of the plan, or a garage that stands apart as one room.
+func _rooms_to_furnish(id: int) -> HousePlan:
+	var plan := plan_of(id)
+	if plan == null and garages.has(id) and not garages[id].attached and has_door(id):
+		plan = HousePlan.open_room(buildings[id], "garage")
+	return plan
+
+
+## The furniture in a building, or null for one without rooms that is no garage.
 func furniture_of(id: int) -> Furniture:
 	if _furniture.has(id):
 		return _furniture[id]
 	if _furniture_for_now.has(id):
 		return _furniture_for_now[id]
 	var furniture: Furniture = null
-	if plan_of(id):
+	if _furnishing.has(id) or _rooms_to_furnish(id):
 		furniture = _furnish(id)
 		while not furniture.work():
 			pass
@@ -2057,13 +2065,13 @@ func furniture_of(id: int) -> Furniture:
 
 func _furnish(id: int) -> Furniture:
 	if not _furnishing.has(id):
-		var plan := plan_of(id)
+		var plan := _rooms_to_furnish(id)
 		var walls := []
 		var windows := []
 		for level in plan.levels.size():
 			walls.append(walls_on(id, level))
 			windows.append(windows_on(id, level))
-		_furnishing[id] = Furniture.new(plan, walls, windows, hash([_place_seed(id), "furniture", run_seed]))
+		_furnishing[id] = Furniture.new(plan, walls, windows, hash([_place_seed(id), "furniture", run_seed]), garages.get(id, {}).get("cars", []))
 	return _furnishing[id]
 
 

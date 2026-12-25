@@ -105,6 +105,21 @@ func _init(outline: PackedVector2Array, outer_walls: Array[Dictionary], floors: 
 		_outline = garage.rest
 
 
+## A building that is one open room of a kind, such as a garage that stands apart, as a plan
+## for Furniture to go by.
+static func open_room(outline: PackedVector2Array, type: String) -> HousePlan:
+	var none: Array[Dictionary] = []
+	var plan := HousePlan.new(outline, none, 1, 0)
+	var longest := 0.0
+	for i in outline.size():
+		var edge := outline[i] - outline[i - 1]
+		if edge.length() > longest:
+			longest = edge.length()
+			plan.turn = fposmod(edge.angle(), PI / 2.0)
+	plan.levels.append({ "rooms": [{ "type": type, "parts": [outline] as Array[PackedVector2Array], "area": plan._footprint }], "walls": none })
+	return plan
+
+
 ## Does the next bit of planning, a millisecond or so. True when all done.
 func work() -> bool:
 	if _failed or levels.size() == _floors:
