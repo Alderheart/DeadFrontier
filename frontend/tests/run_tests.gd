@@ -3847,7 +3847,8 @@ func test_admin_menu() -> void:
 	var map_rect := minimap.get_global_rect()
 	check(screen.encloses(map_rect) and map_rect.position.x < 30.0 and map_rect.position.y < 30.0, "the minimap is in the top left")
 	var gun_rect: Rect2 = game.hud.gun_panel.get_global_rect()
-	check(gun_rect.position.x >= map_rect.end.x and gun_rect.position.x < map_rect.end.x + 20.0 and gun_rect.position.y < 30.0, "with the gun panel just right of it")
+	var quick: Rect2 = game.hud.hotbar.get_global_rect()
+	check(screen.encloses(gun_rect) and gun_rect.end.y <= quick.position.y and absf(gun_rect.get_center().x - quick.get_center().x) < 2, "gun readout centered above the hotbar")
 	var gear_rect := settings.open_button.get_global_rect()
 	check(gear_rect.position.x == map_rect.position.x and gear_rect.position.y >= map_rect.end.y and gear_rect.position.y < map_rect.end.y + 20.0, "and the gear just under it")
 	check(game.town.chunks.values().any(func(c: MapChunk) -> bool: return c.minimap_mesh != null), "chunks bring their minimap drawing")
@@ -4943,7 +4944,7 @@ func test_vitals() -> void:
 	keep_one_zombie(game).set_physics_process(false)
 	var window := root.size
 	# A wide phone, 16:9 and a tablet.
-	for shape: Array in [[Vector2i(1170, 540), 4], [Vector2i(960, 540), 2], [Vector2i(960, 720), 2]]:
+	for shape: Array in [[Vector2i(1170, 540), 4], [Vector2i(960, 540), 4], [Vector2i(960, 720), 4]]:
 		root.size = shape[0]
 		await process_frame
 		await process_frame
@@ -4953,6 +4954,12 @@ func test_vitals() -> void:
 		check(bars.cell("energy").position.y == 0.0 and (bars.cell("thirst").position.y == 0.0) == (shape[1] == 4), "%d to a row" % shape[1])
 		for other: Control in [game.hud.gun_panel, game.settings.open_button, game.hud.get_node("Minimap")]:
 			check(not rect.intersects(other.get_global_rect()), "clear of %s" % other.name)
+	game.touch._set_touch_mode(true)
+	await frames(2)
+	var touch_rect := bars.get_global_rect()
+	check(bars.cell("thirst").position.y > 0 and touch_rect.size.x < 110, "touch meters use two compact rows")
+	check(touch_rect.position.y >= game.hud.get_node("Minimap").get_global_rect().end.y and not touch_rect.intersects(game.settings.open_button.get_global_rect()), "touch meters sit under the map and clear of settings")
+	game.touch._set_touch_mode(false)
 	root.size = window
 
 	player.use_vitals({}, {})
@@ -5287,7 +5294,7 @@ func test_magazine() -> void:
 	var player: Player = game.player
 	var reload_frames := ceili(player.gun.reload_time * Engine.physics_ticks_per_second) + 2
 	var panel: GunPanel = game.hud.gun_panel
-	check(panel.icon.texture != null and panel.gun_name.text == "Beretta 21A Bobcat", "the panel shows the gun")
+	check(panel.visible and panel.gun_name.text == "Beretta 21A Bobcat", "the panel shows the gun")
 	check(panel.ammo.text == "7 / 7", "and a full magazine")
 	Input.action_press("shoot")
 	await frames(2)
@@ -5559,8 +5566,8 @@ func test_zombies_fill_the_map() -> void:
 	await frames(1)
 	check(bar._slots.size() == 4 and bar._slots[0].item == game.player.gun and bar._slots[1].item == game.player.items[1] and game.player.items[1] is MeleeWeapon, "four slots, the gun in the first and a melee weapon in the second")
 	var places := bar._slots.map(func(s: ItemSlot) -> Vector2: return s.position)
-	check(places[1].x == places[0].x and places[1].y > places[0].y, "the two weapons are one above the other")
-	check(places[2] == Vector2(places[3].x, places[0].y) and places[2].x > places[0].x and places[3].y == places[1].y, "with the hands beside them")
+	for i in range(1, places.size()):
+		check(places[i].y == places[0].y and places[i].x > bar._slots[i - 1].get_rect().end.x, "quick slots in one row with no overlap")
 	var screen := game.get_viewport().get_visible_rect()
 	check(absf(bar.get_global_rect().get_center().x - screen.get_center().x) < 2.0 and screen.end.y - bar.get_global_rect().end.y < 20.0, "at the bottom middle")
 	var key := InputEventKey.new()
@@ -5606,6 +5613,13 @@ func test_inventory() -> void:
 	check(bag.is_open() and paused and player.move_stick == Vector2.ZERO, "a second finger on it opens the inventory, pauses and lets go of the stick")
 	check(bag._words.text.is_empty(), "it does not explain itself")
 	check(bag._slots.size() == 4 + 5 + 8, "it has the hotbar, five slots for gear, and the room in what is worn")
+	var tap := func(at: Vector2) -> void:
+		touch(1, at, true)
+		touch(1, at, false)
+		await frames(2)
+	var bounds := bag._area.get_global_rect()
+	await tap.call(middle.call(Belongings.slot(Belongings.slot_for("shirt"))))
+	check(bag._storage == Belongings.slot_for("pants"), "a shirt without pockets leaves the jeans open")
 	carried.add(load("res://gear/backpack.tres").duplicate())
 	carried.add(load("res://gear/vest.tres").duplicate())
 	bag._show_items()
@@ -5621,17 +5635,16 @@ func test_inventory() -> void:
 	await frames(1)
 	rects = bag._slots.values().map(func(s: ItemSlot) -> Rect2: return s.get_global_rect())
 	check(rects.all(func(r: Rect2) -> bool: return screen.encloses(r) and rects.filter(func(o: Rect2) -> bool: return o.intersects(r)).size() == 1), "and so it does with cargo pants, the highest")
+	check(bag._summary.text.ends_with("0 / 49") and not bag._summary.get_global_rect().intersects(bag._close.get_global_rect()), "storage counts all pockets and leaves the close button clear")
 	var pocket_at := func(x: int, y: int) -> Vector2: return bag._slots[Belongings.cell(Belongings.slot_for("pants"), Vector2i(x, y))].position
 	check(pocket_at.call(2, 0).y == pocket_at.call(0, 0).y and pocket_at.call(0, 2).x == pocket_at.call(0, 0).x and pocket_at.call(2, 2) == Vector2(pocket_at.call(2, 0).x, pocket_at.call(0, 2).y), "whose four pockets make a square")
 	player.items[Belongings.slot_for("pants")] = jeans_worn
 	bag._show_items()
 	await frames(1)
+	await tap.call(middle.call(Belongings.slot(pack)))
+	check(bag._storage == pack and bag._slots.size() == 9 + 25 and bag._area.get_global_rect() == bounds, "only the backpack opens and both cards stay fixed")
 	check(bag._slots[in_pack.call(0, 0)].global_position.x > bag._body.get_global_rect().end.x, "with the body on the left")
 
-	var tap := func(at: Vector2) -> void:
-		touch(1, at, true)
-		touch(1, at, false)
-		await frames(2)
 	var drop := func(from: Vector3i, to: Vector3i) -> void:
 		touch(1, middle.call(from), true)
 		drag(1, middle.call(from).lerp(middle.call(to), 0.5))
@@ -5649,6 +5662,7 @@ func test_inventory() -> void:
 	check(player.items[1] == null and carried.at(in_pack.call(0, 0)) == hammer and player.held == null, "dragging a weapon to the backpack takes it out of the hand")
 	check(bar._slots[1].item == null, "and the hotbar shows that")
 	check(not bag._slots[in_pack.call(1, 0)].visible and not bag._slots[in_pack.call(2, 0)].visible, "it is one slot of three cells")
+	check(bag._summary.text.ends_with("4 / 41"), "storage counts the hammer and the starting dressing")
 	await tap.call(middle.call(in_pack.call(0, 0)))
 	check(hammer.turned and hammer.extent() == Vector2i(1, 3) and carried.find(hammer) == in_pack.call(0, 0), "a tap turns it")
 	await tap.call(middle.call(in_pack.call(0, 0)))
@@ -5662,7 +5676,9 @@ func test_inventory() -> void:
 	var jeans := carried.gear_in(pants)
 	check(jeans.cells_of_room().all(func(c: Vector2i) -> bool: return not carried.fits(Belongings.cell(pants, c), hammer, false) and not carried.fits(Belongings.cell(pants, c), hammer, true)), "nor does it fit in jeans, whose pockets are 2x2")
 	check(jeans.cells_of_room().filter(func(c: Vector2i) -> bool: return carried.fits(Belongings.cell(pants, c), pistol)).size() == 2, "a pistol fits in each pocket, but not across the two")
-	await drop.call(in_pack.call(2, 2), Belongings.cell(Belongings.slot_for("vest"), Vector2i(1, 0)))
+	var vest_slot := Belongings.slot(Belongings.slot_for("vest"))
+	await drop.call(in_pack.call(2, 2), vest_slot)
+	check(bag._storage == vest_slot.x and not bag._slots.has(in_pack.call(0, 0)), "dragging onto a vest switches the grid")
 	check(carried.find(hammer).x == Belongings.slot_for("vest") and not hammer.turned, "in the vest, which is two cells high, it lies down by itself")
 	await tap.call(middle.call(carried.find(hammer)))
 	check(not hammer.turned and bag._words.text.contains("no room"), "and there is no room to turn it there")
@@ -5671,7 +5687,14 @@ func test_inventory() -> void:
 	check(player.items[3] == null and carried.find(hammer) != Belongings.NOWHERE, "a weapon does not go in the hands")
 	await drop.call(Belongings.slot(2), Belongings.slot(1))
 	check(player.items[2] == thing and player.items[1] == null, "nor anything else in a weapon slot")
-	await drop.call(carried.find(hammer), in_pack.call(1, 0))
+	touch(1, middle.call(carried.find(hammer)), true)
+	drag(1, middle.call(Belongings.slot(pack)))
+	await frames(1)
+	check(bag._storage == pack and carried.find(hammer).x == vest_slot.x, "hovering while dragging opens the pack before moving the hammer")
+	var target_cell: Vector2 = middle.call(in_pack.call(1, 0))
+	drag(1, target_cell)
+	touch(1, target_cell, false)
+	await frames(2)
 	await drop.call(in_pack.call(0, 0), Belongings.slot(0))
 	check(player.items[0] == hammer and carried.at(in_pack.call(0, 0)) == pistol, "dropping on a full slot swaps the two")
 	check(carried.move(Belongings.slot(2), in_pack.call(3, 0)) and carried.move(in_pack.call(0, 0), in_pack.call(2, 0)), "a pistol dropped partly on a small thing")
@@ -5687,6 +5710,7 @@ func test_inventory() -> void:
 	check(player.items[3] == backpack and backpack.contents.size() == 4 and not bag._slots.has(in_pack.call(0, 0)), "taken off, it keeps its things and its room is gone")
 	check(not carried.fits(Belongings.slot(Belongings.slot_for("vest")), backpack), "it cannot be worn as something else")
 	await drop.call(Belongings.slot(3), Belongings.slot(pack))
+	await tap.call(middle.call(Belongings.slot(pack)))
 	check(carried.at(in_pack.call(2, 0)) == pistol and bag._slots.has(in_pack.call(0, 0)), "put on again, all is where it was")
 	var other: Gear = load("res://gear/backpack.tres").duplicate()
 	player.items[2] = other
@@ -5697,14 +5721,29 @@ func test_inventory() -> void:
 	await drop.call(in_pack.call(2, 0), Belongings.slot(1))
 	check(player.items[1] == pistol, "a pistol goes back in the hotbar")
 
-	# The tabs.
-	await tap.call(bag._tabs["Health"].get_global_rect().get_center())
-	check(bag.tab == "Health" and bag._health.visible and not bag._inventory.visible and bag._body.visible, "the Health tab shows the body without the slots")
-	check(bag._bars.keys() == BodyHealth.PARTS and bag._bars.values().all(func(b: Rect2) -> bool: return Rect2(Vector2.ZERO, Inventory.AREA).encloses(b) and not Rect2(bag._body.position, bag._body.size).intersects(b)), "with a bar for each part beside it")
-	await tap.call(middle.call(Belongings.slot(0)))
-	check(bag._picked == Belongings.NOWHERE, "and what is hidden cannot be touched")
-	await tap.call(bag._tabs["Inventory"].get_global_rect().get_center())
-	check(bag.tab == "Inventory" and bag._inventory.visible, "the other goes back")
+	check(bag._inventory.visible and bag._body.visible and bag._bars.keys() == BodyHealth.PARTS, "health and gear share one panel")
+	check(bag._bars.values().all(func(b: Rect2) -> bool: return Rect2(Vector2.ZERO, bag._area.size).encloses(b) and not bag._body.get_rect().intersects(b)), "body bars fit beside the character")
+	check(bag._slots.values().all(func(slot: ItemSlot) -> bool: return slot.global_position.x >= bag._area.global_position.x + Inventory.RIGHT), "all equipment and storage are on the right")
+	var medicine: Item = carried.all().filter(func(item: Item) -> bool: return item.id == "dressing")[0]
+	await tap.call(middle.call(Belongings.slot(pants)))
+	check(bag._storage == pants and bag._storage_name.text.ends_with("1 / 8") and bag._area.get_global_rect() == bounds, "jeans show their own capacity without resizing")
+	var medicine_at: Vector2 = middle.call(carried.find(medicine))
+	await tap.call(medicine_at)
+	await tap.call(bag._area.global_position + bag._bars.head.get_center())
+	check(carried.has("dressing"), "full health does not waste a dressing")
+	player.body.left.arms = 0.0
+	player.body.left.legs = 31.0
+	await tap.call(medicine_at)
+	await tap.call(bag._area.global_position + bag._bars.arms.get_center())
+	check(player.body.left.arms == 20.0 and player.body.left.legs == 31.0 and not carried.has("dressing"), "treatment consumes one dressing and restores only the selected part")
+	var dressing := player.take_item(load("res://items/dressing.tres"))
+	bag.refresh()
+	var target: Vector2 = bag._area.global_position + bag._bars.legs.get_center()
+	touch(1, middle.call(dressing), true)
+	drag(1, target)
+	touch(1, target, false)
+	await frames(2)
+	check(player.body.left.legs == player.body.most.legs and not carried.has("dressing"), "dragging medicine onto a limb caps healing at its maximum")
 	bar.select(1)
 	touch(0, Vector2(100, 340), false)
 	var way_out := bag._close.get_global_rect().get_center()
@@ -8787,6 +8826,13 @@ func test_server_player() -> void:
 	for nonsense: Variant in [{}, { "do": "move", "version": 3.0 }, { "do": "move", "from": "x", "to": [1.0], "version": 3.0 }, { "do": "hold", "slot": 1e9, "version": 3.0 }, { "do": "turn", "from": [99.0, 0.0, 0.0], "version": 3.0 }]:
 		me.act(nonsense)
 	check(me.belongings.all().size() == 4, "nonsense changes nothing")
+	var medic := ServerPlayer.new()
+	medic.condition.body.left.arms = 0.0
+	medic.belongings.slots[2] = Belongings.new_item(load("res://items/dressing.tres"))
+	var treatment := {"do": "treat", "part": "arms", "from": [2.0, -1.0, -1.0], "version": 0.0}
+	medic.act(treatment)
+	medic.act(treatment)
+	check(medic.condition.body.left.arms == 20.0 and medic.belongings.slots[2] == null and medic.version == 1, "server consumes medicine and rejects a second use")
 	var strange := Belongings.new()
 	strange.restore([{ "id": "hammer" }, { "id": "no such thing" }, { "id": "bobcat" }, 5, { "id": "jeans" }, { "id": "vest", "holds": [["a"], [0.0, 0.0, { "id": "ruger1022", "turned": 3 }], [90.0, 0.0, { "id": "lock_pick" }]] }])
 	check(strange.slots[1] == null and strange.slots[2] == null and strange.slots[4] == null, "and nobody comes in with what cannot be")
@@ -8837,6 +8883,15 @@ func test_served_items() -> void:
 			return is_equal_approx(player.body.left[part], me.condition.body.left[part]))
 	server.guests[0].body.take_damage(20.0)
 	check(await wait_until(func() -> bool: return player.health < player.max_health and as_hurt.call()), "the server says where a hit landed")
+	var injured: String = BodyHealth.PARTS.filter(func(part: String) -> bool: return player.body.left[part] < player.body.most[part])[0]
+	var bag: Inventory = game.hud.inventory
+	bag.open()
+	var medicine: Item = player.belongings.all().filter(func(item: Item) -> bool: return item.id == "dressing")[0]
+	check(player.treat(injured, player.belongings.find(medicine)), "the online player can apply their dressing")
+	bag.close()
+	check(await wait_until(func() -> bool: return same.call() and as_hurt.call() and not me.belongings.has("dressing")), "the server confirms treatment and consumption")
+	server.guests[0].body.take_damage(10.0)
+	await wait_until(func() -> bool: return player.health < player.max_health and as_hurt.call())
 	me.condition.thirst = 40.0
 	check(await wait_until(func() -> bool: return absf(player.thirst - 40.0) < 1.0), "and how thirsty they are")
 

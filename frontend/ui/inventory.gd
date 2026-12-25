@@ -1,72 +1,33 @@
 class_name Inventory
 extends Control
-## The screen with what the player wears and carries. It opens with the bag button
-## beside the hotbar or the I key, and pauses the game. Tabs at the top switch
-## between the inventory and the player's health.
-##
-## The body is an outline with its parts colored by how hurt they are, and below it is
-## how much energy, thirst and hunger are left. The Health tab shows it larger, with the
-## health of each part. In the inventory it is on the left, with the slots for gear
-## around it and the hotbar's own slots below. On the right is the room in each piece of gear that is worn. Drag a
-## thing to move it, and tap it to turn it. While dragging, a frame shows where it
-## would land. What may go where is decided by Belongings.
-
+## Combined treatment, equipment and storage. All hit targets use panel coordinates.
 signal opened_changed(open: bool)
 
-## How wide one pixel of the slots' art is drawn.
-const PIXEL := 2.125
-const GAP := PIXEL
-## Everything is laid out in this much of the screen, in its middle.
-const AREA := Vector2(960, 540)
-const TABS: Array[String] = ["Inventory", "Health"]
-const TAB_SIZE := Vector2(130, 40)
-const TOP := 10.0
-const CLOSE_AT := Vector2(806, 8)
-const CLOSE_SIZE := 45.0
-## Where the body is on each tab, and how wide one pixel of its art.
-const BODY_AT := {"Inventory": Vector2(119, 62), "Health": Vector2(402, 70)}
-const BODY_PIXEL := {"Inventory": 2.25, "Health": 3.0}
-## What is shown below the body, as an icon with numbers.
-const BELOW_BODY: Array[String] = ["energy", "thirst", "hunger"]
-const NUMBERS_WIDTH := 100.0
-## The bar of each part on the Health tab, and the point on the body that its line
-## goes to, in pixels of the art.
-const BAR_AT := {"head": Vector2(620, 89), "torso": Vector2(620, 197), "arms": Vector2(120, 197), "legs": Vector2(120, 332)}
-const BAR_SIZE := Vector2(220, 28)
-const POINT_ON := {"head": Vector2(31, 11), "torso": Vector2(33, 47), "arms": Vector2(8, 47), "legs": Vector2(18, 92)}
-## What stands below the bar of a limb with nothing left, by what it makes worse.
+const FIELD_FONT := preload("res://ui/field/label.tres")
+const PIXEL := 1.875
+const GAP := 2.0
+const LEFT := 282.0
+const RIGHT := LEFT + 10
+const HEIGHT := 454.0
+const WIDTH := RIGHT + 344.0
+const CLOSE_SIZE := 44.0
+const RESOURCES := {"energy": "ENERGY", "thirst": "HYDRATION", "hunger": "FOOD"}
 const LOSES := {
 	"move_speed": "%d%% slower movement", "sprint": "No sprinting", "melee_damage": "%d%% less melee damage", "swing_speed": "%d%% slower swings", "accuracy": "%d%% worse gun accuracy",
 }
-const HEALTHY := Color("dfe3e0")
-const HURT := Color("f0b93c")
-const GONE := Color("5a2320")
-## Where each slot for gear is, around the body.
-const GEAR_AT := {
-	"jacket": Vector2(27, 90), "shirt": Vector2(27, 172), "pants": Vector2(27, 254),
-	"backpack": Vector2(278, 90), "vest": Vector2(278, 172),
-}
-const WEAPONS_AT := Vector2(91, 402)
-const HANDS_AT := Vector2(215, 402)
-## From the top of a heading down to the slots below it.
-const HEADING_ROOM := 22.0
-## The room in what is worn, in two columns, each from the top down. What is not worn,
-## or has no room, leaves no hole, and nor does an empty column. Cargo pants do not fit
-## below a 5x5 backpack.
-const ROOM_COLUMNS := [["backpack", "jacket"], ["vest", "pants"]]
-const ROOMS_AT := Vector2(380, 82)
-const COLUMN_GAP := 24.0
-## Below the room in one piece, for the next one's heading.
-const ROOM_GAP := 32.0
+const HEALTHY := Color("e0d3be")
+const HURT := Color("e5b96b")
+const GONE := Color("d45f4e")
+const GEAR_ORDER := ["shirt", "jacket", "vest", "pants", "backpack"]
+const GEAR_ORIGIN := Vector2(RIGHT + 24, 70)
+const QUICK_WIDTH := 296.0
+const ROOMS_AT := Vector2(RIGHT + 100, 94)
 ## Between pockets, which do not connect.
 const POCKET_GAP := 8.0
-const WORDS_AT := Vector2(20, 12)
-## Up to the tabs. Longer words get a second line, which just fits above the body.
-const WORDS_WIDTH := 325.0
 ## A finger that moves less than this is tapping, not dragging.
 const DRAG_START := 10.0
 const DIMMED := 0.35
-const LANDS := Color("ece7d8")
+const LANDS := ItemSlot.ACCENT
 const DOES_NOT_FIT := Color("e0483f")
 const NOBODY := -1
 const MOUSE := -2
@@ -75,24 +36,23 @@ const MEANT_FOR := {
 	"backpack": preload("res://gear/backpack.png"), "vest": preload("res://gear/vest.png"), "jacket": preload("res://ui/slot_jacket.png"),
 	"shirt": preload("res://gear/tshirt.png"), "pants": preload("res://gear/jeans.png"),
 }
-const CLOSE := preload("res://ui/close.png")
+const CLOSE := preload("res://ui/field/close.svg")
 const BODY := {
-	"head": preload("res://ui/body_head.png"), "torso": preload("res://ui/body_torso.png"),
-	"arms": preload("res://ui/body_arms.png"), "legs": preload("res://ui/body_legs.png"),
+	"head": preload("res://ui/field/head.svg"), "torso": preload("res://ui/field/torso.svg"),
+	"arms": preload("res://ui/field/arms.svg"), "legs": preload("res://ui/field/legs.svg"),
 }
 
 var player: Player
 var hotbar: Hotbar
-## One of TABS.
-var tab := TABS[0]
-
 var _area: Control
 var _close: TextureRect
 var _body: Control
-var _tabs := {}
 var _inventory: Control
-var _health: Control
-## The bar of each part of the body on the Health tab.
+var _part := ""
+var _medicine := Belongings.NOWHERE
+var _quick := Control.new()
+var _storage := -1
+var _storage_name: Label
 var _bars := {}
 var _words: Label
 var _ghost: Control
@@ -103,7 +63,8 @@ var _frame: Control
 var _slots := {}
 ## Holds the headings and slots of the room in gear.
 var _rooms: Control
-## The gear that _rooms was made for.
+var _summary: Label
+## Changes to worn gear can change which pockets are available.
 var _shown: Array[Item] = []
 ## The place of the thing being touched or dragged.
 var _picked := Belongings.NOWHERE
@@ -114,61 +75,63 @@ var _lands_turned := false
 var _finger := NOBODY
 var _down_at := Vector2.ZERO
 var _dragging := false
+var _drop_part := ""
+var _last_vitals: Array = []
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	texture_filter = TEXTURE_FILTER_NEAREST
+	texture_filter = TEXTURE_FILTER_LINEAR
 	hide()
-	# No panel behind it: only the game, darker.
 	var shade := ColorRect.new()
-	shade.color = Color(0, 0, 0, 0.6)
+	shade.color = Color("100b072b")
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(shade)
 	_area = Control.new()
 	_area.set_anchors_preset(Control.PRESET_CENTER)
-	_area.offset_left = -AREA.x / 2.0
-	_area.offset_right = AREA.x / 2.0
-	_area.offset_top = -AREA.y / 2.0
-	_area.offset_bottom = AREA.y / 2.0
+	_area.offset_left = -WIDTH / 2
+	_area.offset_right = WIDTH / 2
+	_area.offset_top = -HEIGHT / 2
+	_area.offset_bottom = HEIGHT / 2
 	add_child(_area)
-
-	for i in TABS.size():
-		var label := _add_label(_area, TABS[i], Vector2(AREA.x / 2.0 + (i - TABS.size() / 2.0) * TAB_SIZE.x, TOP), TextSizes.BIG)
-		label.size = TAB_SIZE
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		label.draw.connect(_draw_tab.bind(label, TABS[i]))
-		_tabs[TABS[i]] = label
-	_close = _add_picture(_area, CLOSE, CLOSE_AT, Vector2.ONE * CLOSE_SIZE)
+	_area.draw.connect(_draw_panel)
+	_close = _add_picture(_area, CLOSE, Vector2(WIDTH - CLOSE_SIZE, 0), Vector2.ONE * CLOSE_SIZE)
 	_body = Control.new()
+	_body.position = Vector2(14, 64)
+	_body.size = Vector2(96, 225)
 	_body.draw.connect(_draw_body)
 	_area.add_child(_body)
-	for part in BodyHealth.PARTS:
-		_bars[part] = Rect2(BAR_AT[part], BAR_SIZE)
+	for i in BodyHealth.PARTS.size():
+		_bars[BodyHealth.PARTS[i]] = Rect2(122, 70 + i * 54, 144, 44)
 
 	_inventory = Control.new()
 	_area.add_child(_inventory)
-	for kind in Belongings.GEAR:
-		var slot := _add_slot(_inventory, Belongings.slot(Belongings.slot_for(kind)), GEAR_AT[kind])
+	for i in GEAR_ORDER.size():
+		var kind: String = GEAR_ORDER[i]
+		var at := GEAR_ORIGIN + Vector2(0, i * 65)
+		var slot := _add_slot(_inventory, Belongings.slot(Belongings.slot_for(kind)), at)
 		slot.meant_for = MEANT_FOR[kind]
-		var heading := _add_heading(_inventory, kind.capitalize(), GEAR_AT[kind] - Vector2(20, 0))
+		var heading := _add_label(_inventory, kind.to_upper(), at + Vector2(-20, -19), 12)
 		heading.size.x = slot.size.x + 40
 		heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var step := _step()
+	_quick.position = Vector2(roundf((WIDTH + RIGHT - QUICK_WIDTH) / 2), HEIGHT - 58)
+	_inventory.add_child(_quick)
+	var x := 0.0
 	for i in Belongings.HOTBAR_SLOTS:
-		var is_weapon := i < Belongings.WEAPON_SLOTS
-		var at := WEAPONS_AT + Vector2(0, i * step) if is_weapon else HANDS_AT + Vector2(0, (i - Belongings.WEAPON_SLOTS) * step)
-		_add_slot(_inventory, Belongings.slot(i), at, is_weapon)
-	_add_heading(_inventory, "Weapons", WEAPONS_AT)
-	_add_heading(_inventory, "Hands", HANDS_AT)
+		var slot := _add_slot(_quick, Belongings.slot(i), Vector2(x, 0), i < Belongings.WEAPON_SLOTS)
+		slot.number = i + 1
+		x += slot.size.x + 8
 	_rooms = Control.new()
 	_inventory.add_child(_rooms)
+	_summary = _add_label(_inventory, "", Vector2(RIGHT + 16, 12), 14)
+	_summary.add_theme_color_override("font_color", LANDS)
+	_storage_name = _add_label(_inventory, "", ROOMS_AT - Vector2(0, 34), 15)
+	_storage_name.add_theme_color_override("font_color", LANDS)
 	# Empty for now, as a label is never narrower than the words it had before it wrapped.
-	_words = _add_label(_inventory, "", WORDS_AT, TextSizes.NOTE)
+	_words = _add_label(_inventory, "", Vector2(ROOMS_AT.x, 335), 13)
 	_words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_words.size.x = WORDS_WIDTH
+	_words.size.x = WIDTH - ROOMS_AT.x - 12
 	_words.add_theme_constant_override("line_spacing", 0)
 	_frame = Control.new()
 	_frame.draw.connect(_draw_frame)
@@ -181,26 +144,24 @@ func _ready() -> void:
 			ItemSlot.draw_item(_ghost, item, Rect2(Vector2.ZERO, _ghost.size), PIXEL, _lands_turned))
 	_inventory.add_child(_ghost)
 
-	_health = Control.new()
-	_health.draw.connect(_draw_health)
-	_area.add_child(_health)
+## In multiplayer the world keeps running behind the open menu.
+func _process(_delta: float) -> void:
+	if not visible or get_tree().paused or not player:
+		return
+	var vitals := [player.body.left.values(), player.body.most.values(), ceili(player.energy), ceili(player.thirst), ceili(player.hunger)]
+	if vitals != _last_vitals:
+		_last_vitals = vitals
+		_body.queue_redraw()
+		_area.queue_redraw()
 
 
-## A few words that stand just above a slot whose corner is at `at`.
-func _add_heading(to: Control, text: String, at: Vector2) -> Label:
-	var label := _add_label(to, text, at - Vector2(0, HEADING_ROOM), TextSizes.NOTE)
-	label.size.y = HEADING_ROOM - 3.0
-	label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	return label
-
-
-func _add_label(to: Control, text: String, at: Vector2, font_size: StringName) -> Label:
+func _add_label(to: Control, text: String, at: Vector2, font_size: int) -> Label:
 	var label := Label.new()
 	label.text = text
+	label.add_theme_font_override("font", FIELD_FONT)
 	label.position = at
-	label.theme_type_variation = font_size
-	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	label.add_theme_constant_override("outline_size", 4)
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", Color("ede3d6"))
 	to.add_child(label)
 	return label
 
@@ -238,7 +199,11 @@ func open() -> void:
 		return
 	_let_go()
 	show()
-	show_tab(TABS[0])
+	_words.text = ""
+	_part = ""
+	_medicine = Belongings.NOWHERE
+	_body.queue_redraw()
+	_area.queue_redraw()
 	opened_changed.emit(true)
 
 
@@ -249,18 +214,22 @@ func close() -> void:
 		opened_changed.emit(false)
 
 
-func show_tab(which: String) -> void:
-	tab = which
-	_inventory.visible = tab == "Inventory"
-	_health.visible = tab == "Health"
-	_body.position = BODY_AT[tab]
-	_body.size = BODY["head"].get_size() * BODY_PIXEL[tab]
-	_body.queue_redraw()
-	for label: Label in _tabs.values():
-		label.queue_redraw()
-	_health.queue_redraw()
-	_words.text = ""
-	_show_items()
+func _part_at(at: Vector2) -> String:
+	for part: String in _bars:
+		if _bars[part].has_point(at - _area.global_position):
+			return part
+	return ""
+
+
+func _apply(part: String, place: Vector3i) -> void:
+	_medicine = Belongings.NOWHERE
+	if player.treat(part, place):
+		hotbar.select(hotbar.selected)
+		_words.text = "Treated " + part
+		_part = ""
+		_body.queue_redraw()
+	else:
+		_words.text = "No injury here" if part != "" else ""
 
 
 ## Every finger is followed here rather than by Godot's buttons, which only heed
@@ -290,6 +259,9 @@ func _input(event: InputEvent) -> void:
 		if _finger == NOBODY:
 			_finger = finger
 			_press(event.position)
+	elif event is InputEventMouseMotion and _finger == NOBODY:
+		var hovered := player.belongings.at(_place_at(event.position))
+		_words.text = _describe(hovered) if hovered else ""
 	elif finger != _finger:
 		return
 	elif is_button:
@@ -318,7 +290,9 @@ func _notification(what: int) -> void:
 
 func _press(at: Vector2) -> void:
 	_down_at = at
-	_picked = _place_at(at) if tab == "Inventory" else Belongings.NOWHERE
+	_picked = _place_at(at)
+	if _picked != _medicine and _part_at(at).is_empty():
+		_medicine = Belongings.NOWHERE
 	var item := _picked_item()
 	if item == null:
 		_picked = Belongings.NOWHERE
@@ -332,10 +306,14 @@ func _move(at: Vector2) -> void:
 	if item == null:
 		return
 	if not _dragging and at.distance_to(_down_at) > DRAG_START:
+		_medicine = Belongings.NOWHERE
 		_dragging = true
 		_show_items()
 		_ghost.show()
 	if _dragging:
+		if item.id == "dressing":
+			_drop_part = _part_at(at)
+			_area.queue_redraw()
 		_find_landing(at)
 		_ghost.size = ItemSlot.room_of(item.extent_when(_lands_turned), PIXEL, GAP)
 		_ghost.position = at - _area.global_position - _ghost.size / 2.0
@@ -345,18 +323,35 @@ func _move(at: Vector2) -> void:
 
 func _release(at: Vector2) -> void:
 	if _dragging:
-		if _landing != Belongings.NOWHERE and player.move_item(_picked, _landing, _lands_turned):
+		_find_landing(at)
+		if _picked_item() and _picked_item().id == "dressing" and _part_at(at) != "":
+			_apply(_part_at(at), _picked)
+		elif _landing != Belongings.NOWHERE and player.move_item(_picked, _landing, _lands_turned):
 			# What is in hand is whatever the picked hotbar slot now holds.
 			hotbar.select(hotbar.selected)
 	elif _picked != Belongings.NOWHERE:
-		if Belongings.is_cell(_picked) and not player.turn_item(_picked):
+		if not Belongings.is_cell(_picked) and _has_storage(_picked.x) and _place_at(at) == _picked:
+			_select_storage(_picked.x)
+			_words.text = ""
+		elif _picked_item().id == "dressing":
+			_medicine = _picked if _medicine != _picked else Belongings.NOWHERE
+		elif Belongings.is_cell(_picked) and not player.turn_item(_picked):
 			_words.text = "There is no room to turn it."
 	else:
-		# Only on letting go, or the mouse button still held would fire the gun.
-		for which: String in _tabs:
-			var button: Rect2 = _tabs[which].get_global_rect()
-			if button.has_point(_down_at) and button.has_point(at):
-				show_tab(which)
+		var part := _part_at(at)
+		if part != "" and part == _part_at(_down_at) and _medicine != Belongings.NOWHERE:
+			_apply(part, _medicine)
+		elif part != "" and part == _part_at(_down_at):
+			_part = part
+			_words.text = ""
+			if player.body.left[part] <= 0:
+				var penalties := PackedStringArray()
+				for key: String in player.body.loses.get(part, {}):
+					var words: String = LOSES[key]
+					penalties.append(words % roundi(player.body.loses[part][key]) if words.contains("%") else words)
+				_words.text = "  /  ".join(penalties)
+		else:
+			_medicine = Belongings.NOWHERE
 		if _close.get_global_rect().has_point(_down_at) and _close.get_global_rect().has_point(at):
 			close()
 	_let_go()
@@ -364,6 +359,7 @@ func _release(at: Vector2) -> void:
 
 ## The player carries other things now.
 func refresh() -> void:
+	_medicine = Belongings.NOWHERE
 	if visible:
 		_let_go()
 
@@ -372,6 +368,7 @@ func refresh() -> void:
 func _let_go() -> void:
 	_finger = NOBODY
 	_dragging = false
+	_drop_part = ""
 	_picked = Belongings.NOWHERE
 	_landing = Belongings.NOWHERE
 	_ghost.hide()
@@ -384,7 +381,9 @@ func _picked_item() -> Item:
 
 
 func _describe(item: Item) -> String:
-	var words := item.name
+	if item.id == "dressing":
+		return "%s   /   +%d HP" % [item.name, Belongings.DRESSING_HP]
+	var words := "%s   /   %d × %d" % [item.name, item.extent().x, item.extent().y]
 	if item is Gear:
 		if item.protection > 0.0:
 			words += ", %s%% less damage" % String.num(item.protection, 1).trim_suffix(".0")
@@ -406,6 +405,20 @@ func _place_at(at: Vector2) -> Vector3i:
 func _find_landing(at: Vector2) -> void:
 	var item := _picked_item()
 	_lands_turned = item.turned
+	var target := _place_at(at)
+	if target != Belongings.NOWHERE and not Belongings.is_cell(target) and _has_storage(target.x) and target.x != _picked.x and not player.belongings.fits(target, item):
+		_select_storage(target.x)
+		# A drop on the gear itself uses only empty space, never a swap.
+		_landing = Belongings.NOWHERE
+		var gear := player.belongings.gear_in(target.x)
+		for turned: bool in [item.turned, not item.turned]:
+			var extent := item.extent_when(turned)
+			for corner in gear.cells_of_room():
+				if gear.encloses(corner, extent) and gear.in_the_way(corner, extent).is_empty():
+					_landing = Belongings.cell(target.x, corner)
+					_lands_turned = turned
+					return
+		return
 	_landing = _landing_at(at, item.extent())
 	if _landing != Belongings.NOWHERE and not player.belongings.can_move(_picked, _landing, _lands_turned):
 		var other := _landing_at(at, item.extent_when(not item.turned))
@@ -418,6 +431,8 @@ func _landing_at(at: Vector2, extent: Vector2i) -> Vector3i:
 	for i in Belongings.SLOTS:
 		if _slots[Belongings.slot(i)].get_global_rect().has_point(at):
 			return Belongings.slot(i)
+		if i != _storage:
+			continue
 		var gear := player.belongings.gear_in(i)
 		if gear == null:
 			continue
@@ -447,7 +462,23 @@ func _draw_frame() -> void:
 	_frame.draw_rect(area.grow(-PIXEL / 2.0), color, false, PIXEL)
 
 
-## Makes the slots for the room in what is worn.
+func _has_storage(index: int) -> bool:
+	if index < Belongings.HOTBAR_SLOTS:
+		return false
+	var gear := player.belongings.gear_in(index)
+	return gear != null and not gear.pockets.is_empty()
+
+
+func _select_storage(index: int) -> void:
+	if _storage == index:
+		return
+	_storage = index
+	_lay_out_rooms()
+	_show_items()
+
+
+## Only the open garment owns visible cells. A dragged item still lives at
+## its original place in Belongings while another garment is open.
 func _lay_out_rooms() -> void:
 	for place: Vector3i in _slots.keys():
 		if Belongings.is_cell(place):
@@ -455,28 +486,22 @@ func _lay_out_rooms() -> void:
 	for old in _rooms.get_children():
 		_rooms.remove_child(old)
 		old.queue_free()
-	var left := ROOMS_AT.x
-	for column: Array in ROOM_COLUMNS:
-		var at := Vector2(left, ROOMS_AT.y)
-		var right := left
-		for kind: String in column:
+	if not _has_storage(_storage):
+		_storage = -1
+		for kind in GEAR_ORDER:
 			var index := Belongings.slot_for(kind)
-			var gear := player.belongings.gear_in(index)
-			if gear == null or gear.pockets.is_empty():
-				continue
-			_add_heading(_rooms, gear.name, at)
-			var bottom := at.y
-			for pocket in gear.pockets:
-				var corner := at + Vector2(pocket.position) * _step() + _gaps_before(pocket, gear) * POCKET_GAP
-				for y in pocket.size.y:
-					for x in pocket.size.x:
-						var cell := Vector2i(x, y)
-						_add_slot(_rooms, Belongings.cell(index, pocket.position + cell), corner + Vector2(cell) * _step())
-				bottom = maxf(bottom, corner.y + pocket.size.y * _step())
-				right = maxf(right, corner.x + pocket.size.x * _step())
-			at.y = bottom + ROOM_GAP
-		if right > left:
-			left = right + COLUMN_GAP
+			if _has_storage(index):
+				_storage = index
+				break
+	if _storage < 0:
+		return
+	var gear := player.belongings.gear_in(_storage)
+	for pocket in gear.pockets:
+		var corner := ROOMS_AT + Vector2(pocket.position) * _step() + _gaps_before(pocket, gear) * POCKET_GAP
+		for y in pocket.size.y:
+			for x in pocket.size.x:
+				var cell := Vector2i(x, y)
+				_add_slot(_rooms, Belongings.cell(_storage, pocket.position + cell), corner + Vector2(cell) * _step())
 
 
 ## How many pockets are to the left of one, and how many above it.
@@ -498,6 +523,24 @@ func _show_items() -> void:
 	if worn != _shown:
 		_shown = worn
 		_lay_out_rooms()
+	var capacity := 0
+	var used := 0
+	_storage_name.text = "NO STORAGE"
+	for gear: Gear in _shown:
+		if gear == null:
+			continue
+		var room := 0
+		var filled := 0
+		for pocket in gear.pockets:
+			room += pocket.get_area()
+		for stored: Item in gear.contents.values():
+			filled += stored.extent().x * stored.extent().y
+		if _storage >= 0 and gear == player.belongings.gear_in(_storage):
+			_storage_name.text = "%s    %d / %d" % [gear.name.to_upper(), filled, room]
+		capacity += room
+		used += filled
+	_summary.text = "TOTAL STORAGE   %d / %d" % [used, capacity]
+	_area.queue_redraw()
 	var picked := _picked_item()
 	# The cells of something large are one slot, but come apart while it is dragged,
 	# to show the room it leaves.
@@ -508,7 +551,7 @@ func _show_items() -> void:
 		var lifted := _dragging and place == _picked
 		slot.item = item
 		slot.lifted = lifted
-		slot.chosen = place == _picked
+		slot.chosen = (_storage >= 0 and place == Belongings.slot(_storage)) or place == _picked or place == _medicine or (_picked == Belongings.NOWHERE and _medicine == Belongings.NOWHERE and place == Belongings.slot(hotbar.selected))
 		if Belongings.is_cell(place):
 			var extent := item.extent() if item and not lifted else Vector2i.ONE
 			slot.cover(extent, GAP)
@@ -517,20 +560,58 @@ func _show_items() -> void:
 					if x + y > 0:
 						hidden[place + Vector3i(0, x, y)] = true
 		else:
-			var is_wrong := _dragging and place != _picked and not player.belongings.fits(place, picked)
+			var is_wrong := _dragging and place != _picked and not _has_storage(place.x) and not player.belongings.fits(place, picked)
 			slot.modulate.a = DIMMED if is_wrong else 1.0
 	for place: Vector3i in _slots:
 		_slots[place].visible = not hidden.has(place)
 
 
-func _draw_tab(label: Label, which: String) -> void:
-	var is_shown := which == tab
-	label.self_modulate.a = 1.0 if is_shown else 0.6
-	if is_shown:
-		label.draw_rect(Rect2(20, TAB_SIZE.y - PIXEL * 1.5, TAB_SIZE.x - 40, PIXEL * 1.5), LANDS)
+func _draw_panel() -> void:
+	if not player:
+		return
+	for panel: Rect2 in [Rect2(0, 0, LEFT, HEIGHT), Rect2(RIGHT, 0, _area.size.x - RIGHT, _area.size.y)]:
+		_area.draw_rect(panel.grow(2), Color("0b080666"))
+		_area.draw_rect(panel, Color("191715f5"))
+		_area.draw_rect(Rect2(panel.position, Vector2(panel.size.x, 42)), Color("362a21f5"))
+		_area.draw_rect(panel.grow(-0.5), Color("83664e99"), false)
+	_write(_area, "HP   %d / %d" % [ceili(player.health), roundi(player.max_health)], Vector2(18, 27), 17)
+	var armor := String.num(player.belongings.protection(), 1).trim_suffix(".0")
+	_area.draw_string(FIELD_FONT, Vector2(120, 26), "PROTECTION   %s%%" % armor, HORIZONTAL_ALIGNMENT_RIGHT, LEFT - 136, 13, LANDS)
+	for part: String in _bars:
+		var bar: Rect2 = _bars[part]
+		var tint := _color_of(part)
+		_area.draw_rect(bar, Color("2a2623"))
+		var fill := bar
+		fill.size.x *= player.body.left[part] / player.body.most[part]
+		_area.draw_rect(fill, Color(LANDS if tint == HEALTHY else tint, 0.17))
+		_area.draw_rect(Rect2(bar.position, Vector2(3, bar.size.y)), tint)
+		if _drop_part == part:
+			var valid: bool = player.body.left[part] < player.body.most[part]
+			_area.draw_rect(bar.grow(-1), LANDS if valid else DOES_NOT_FIT, false, 2)
+		elif _drop_part.is_empty() and (_part == part or (_medicine != Belongings.NOWHERE and fill.size.x < bar.size.x)):
+			_area.draw_rect(bar.grow(-0.5), LANDS, false)
+		_write(_area, part.to_upper(), bar.position + Vector2(10, 27), 14)
+		var value := "%d / %d" % [ceili(player.body.left[part]), roundi(player.body.most[part])]
+		_area.draw_string(FIELD_FONT, bar.position + Vector2(0, 27), value, HORIZONTAL_ALIGNMENT_RIGHT, bar.size.x - 12, 14, tint)
+	var y := 313.0
+	for id: String in RESOURCES:
+		var bar := Rect2(16, y, LEFT - 32, 33)
+		var maximum: float = player.get("max_" + id)
+		var current: float = player.get(id)
+		var tint := VitalBars.ALERT if VitalBars.tint_for(id, player) == VitalBars.ALERT else LANDS
+		_area.draw_rect(bar, Color("252320"))
+		var fill := bar
+		fill.size.x *= clampf(current / maximum, 0, 1)
+		_area.draw_rect(fill, Color(tint, 0.2))
+		_area.draw_texture_rect(VitalBars.BARS[id].icon, Rect2(25, y + 8, 16, 16), false, tint)
+		_write(_area, RESOURCES[id], Vector2(50, y + 21), 13)
+		_area.draw_string(FIELD_FONT, Vector2(16, y + 21), "%d / %d" % [ceili(current), roundi(maximum)], HORIZONTAL_ALIGNMENT_RIGHT, bar.size.x - 10, 14, tint)
+		y += 45
+	var divider := _area.size.y - 69
+	_area.draw_line(Vector2(RIGHT + 14, divider), Vector2(_area.size.x - 14, divider), Color("53483e"))
+	_area.draw_line(Vector2(ROOMS_AT.x - 12, 54), Vector2(ROOMS_AT.x - 12, divider - 12), Color("53483e"))
 
 
-## Pale when unhurt, then yellow and red, and dark when nothing is left.
 func _color_of(part: String) -> Color:
 	var share: float = player.body.left[part] / player.body.most[part]
 	if share <= 0.0:
@@ -538,49 +619,11 @@ func _color_of(part: String) -> Color:
 	return HURT.lerp(HEALTHY, share * 2.0 - 1.0) if share > 0.5 else DOES_NOT_FIT.lerp(HURT, share * 2.0)
 
 
-## The outline, and below it an icon with numbers for what else keeps the player going.
 func _draw_body() -> void:
-	if player == null:
-		return
-	for part in BodyHealth.PARTS:
-		_body.draw_texture_rect(BODY[part], Rect2(Vector2.ZERO, _body.size), false, _color_of(part))
-	const ICON := 22.0
-	var at := Vector2((_body.size.x - NUMBERS_WIDTH * BELOW_BODY.size()) / 2.0, _body.size.y + 8.0)
-	for vital in BELOW_BODY:
-		_body.draw_texture_rect(VitalBars.BARS[vital].icon, Rect2(at, Vector2.ONE * ICON), false)
-		_write(_body, "%d/%d" % [ceili(player.get(vital)), roundi(player.get("max_" + vital))], Vector2(at.x + ICON + 4, TextSizes.baseline(at.y + ICON / 2.0, TextSizes.NOTE)), TextSizes.NOTE)
-		at.x += NUMBERS_WIDTH
+	if player:
+		for part in BodyHealth.PARTS:
+			_body.draw_texture_rect(BODY[part], Rect2(Vector2.ZERO, _body.size), false, _color_of(part))
 
 
-## The health of each part, with a line to where it is.
-func _draw_health() -> void:
-	if player == null:
-		return
-	for part in BodyHealth.PARTS:
-		var bar: Rect2 = _bars[part]
-		var on_body: Vector2 = BODY_AT["Health"] + POINT_ON[part] * BODY_PIXEL["Health"]
-		var end := Vector2(bar.end.x if bar.end.x < on_body.x else bar.position.x, bar.get_center().y)
-		_health.draw_line(end, on_body, Color(LANDS, 0.6), 1.5)
-		_health.draw_rect(Rect2(on_body - Vector2.ONE * 3.0, Vector2.ONE * 6.0), LANDS)
-		_write(_health, part.capitalize(), bar.position - Vector2(0, 8), TextSizes.BODY)
-		_health.draw_rect(bar, VitalBars.OUTLINE)
-		var inside := bar.grow(-PIXEL)
-		_health.draw_rect(inside, VitalBars.BACK)
-		inside.size.x *= player.body.left[part] / player.body.most[part]
-		_health.draw_rect(inside, VitalBars.BARS["health"].color)
-		_write(_health, "%d/%d" % [ceili(player.body.left[part]), roundi(player.body.most[part])], Vector2(bar.position.x, TextSizes.baseline(bar.get_center().y, TextSizes.BODY)), TextSizes.BODY, bar.size.x)
-		if player.body.left[part] <= 0.0:
-			var at := Vector2(bar.position.x, bar.end.y + 18)
-			var worse: Dictionary = player.body.loses.get(part, {})
-			for ability: String in worse:
-				var words: String = LOSES[ability]
-				_write(_health, words % roundi(worse[ability]) if words.contains("%") else words, at, TextSizes.NOTE)
-				at.y += TextSizes.of(TextSizes.NOTE) * 1.25
-
-
-## Writes with a dark edge, in the middle of `width` if one is given.
-func _write(on: Control, text: String, at: Vector2, font_size: StringName, width := -1.0) -> void:
-	var font := get_theme_default_font()
-	var way := HORIZONTAL_ALIGNMENT_LEFT if width < 0.0 else HORIZONTAL_ALIGNMENT_CENTER
-	on.draw_string_outline(font, at, text, way, width, TextSizes.of(font_size), 4, Color(0, 0, 0, 0.8))
-	on.draw_string(font, at, text, way, width, TextSizes.of(font_size))
+func _write(on: Control, text: String, at: Vector2, font_size: int) -> void:
+	on.draw_string(FIELD_FONT, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
