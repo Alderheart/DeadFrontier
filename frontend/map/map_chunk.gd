@@ -310,9 +310,9 @@ func _block_porch(porch: Porch) -> void:
 func _add_walls(world: WorldMap, id: int, level: int, from: int) -> void:
 	var walls := world.walls_on(id, level)
 	var windows := world.windows_on(id, level)
-	var outside := WallFinishes.outside_of(world, id)
+	var outside := Decay.outside_of(world, id)
 	var outline := _outline_on(world, id, level)
-	_walls.color = WallFinishes.paint_of(world._place_seed(id))
+	_walls.color = Decay.marked(WallFinishes.paint_of(world._place_seed(id)), Decay.wear_of(world, id))
 	for wall in walls.slice(from, from + WALLS_AT_ONCE):
 		var start := _walls.vertices.size()
 		_add_wall(wall, id, level, windows if wall.has("miters") else [])
@@ -331,9 +331,9 @@ static func _outline_on(world: WorldMap, id: int, level: int) -> PackedVector2Ar
 ## The outside of a floor nobody can get to. Only drawn: there is nothing up
 ## there to stop.
 func _add_shell(world: WorldMap, id: int, level: int) -> void:
-	var outside := WallFinishes.outside_of(world, id)
+	var outside := Decay.outside_of(world, id)
 	var outline := _outline_on(world, id, level)
-	_walls.color = WallFinishes.paint_of(world._place_seed(id))
+	_walls.color = Decay.marked(WallFinishes.paint_of(world._place_seed(id)), Decay.wear_of(world, id))
 	for wall in world.shell_on(id, level):
 		var start := _walls.vertices.size()
 		for piece in wall_pieces(wall):
@@ -351,10 +351,12 @@ func _add_windows(world: WorldMap, id: int, level: int) -> void:
 func _add_roof(world: WorldMap, id: int) -> void:
 	var roof := RoofMaker.new(world, id)
 	roof.draw(_roofs, _walls)
-	var outside := WallFinishes.outside_of(world, id)
+	var outside := Decay.outside_of(world, id)
 	Steeple.draw(world, id, _walls, roof, outside)
 	Frontage.draw(world, id, _walls, roof, outside)
 	WallTrim.draw(world, id, _walls, roof)
+	HouseTrim.draw(world, id, _walls, roof)
+	Decay.draw(world, id, _walls, outside)
 	var look := world.look_of(id)
 	for field: String in ["canopies", "pavilions"]:
 		for ring: Array in look.get(field, []):

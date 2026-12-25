@@ -25,6 +25,15 @@ const KINDS := {
 	"display_narrow": { "width": 1.4, "bottom": 0.55, "top": 2.8, "row": 497 },
 	# For rooms with a high ceiling, as in an old bank.
 	"arched_tall": { "width": 2.0, "bottom": 1.0, "top": 5.0, "spring": 4.0, "round": true, "row": 570 },
+	# Holes that something broke in the wall (see Decay). "ragged" goes round one from where
+	# it meets the bottom of its box, by way of the right side, the top and the left side. It
+	# meets each of them at the corners numbered in "meets".
+	"hole": { "width": 1.4, "bottom": 0.75, "top": 2.05, "meets": [0, 3, 6, 9], "ragged": [Vector2(0.6, 0.0), Vector2(0.95, 0.12), Vector2(1.12, 0.3), Vector2(1.4, 0.55),
+			Vector2(1.22, 0.85), Vector2(1.02, 1.08), Vector2(0.72, 1.3), Vector2(0.45, 1.14), Vector2(0.24, 1.0), Vector2(0.0, 0.7), Vector2(0.14, 0.4), Vector2(0.3, 0.2)] },
+	"hole_wide": { "width": 2.2, "bottom": 0.5, "top": 2.45, "meets": [0, 4, 7, 10], "ragged": [Vector2(0.85, 0.0), Vector2(1.3, 0.1), Vector2(1.62, 0.3), Vector2(1.95, 0.42), Vector2(2.2, 0.9),
+			Vector2(1.95, 1.35), Vector2(1.6, 1.62), Vector2(1.25, 1.95), Vector2(0.75, 1.72), Vector2(0.36, 1.5), Vector2(0.0, 1.05), Vector2(0.22, 0.62), Vector2(0.42, 0.25)] },
+	"hole_high": { "width": 1.3, "bottom": 1.25, "top": 2.95, "meets": [0, 3, 6, 8], "ragged": [Vector2(0.7, 0.0), Vector2(0.98, 0.28), Vector2(1.1, 0.6), Vector2(1.3, 1.0),
+			Vector2(1.08, 1.3), Vector2(0.85, 1.45), Vector2(0.5, 1.7), Vector2(0.2, 1.4), Vector2(0.0, 0.95), Vector2(0.2, 0.6), Vector2(0.38, 0.25)] },
 }
 ## The windows each kind of room gets in each stretch of its outer wall: their
 ## kind, one for about how much wall, and the most. Rooms not named get none.
@@ -55,11 +64,9 @@ const ROOM_GAP := 0.25
 const LINE_UP := 0.9
 const STEP := 0.2
 
-## The columns of windows.png, and how common each is among a house's windows. The
-## first three are what a house has; the others are what happened to it since.
+## The columns of windows.png. The first three are what a house has; the others are what
+## happened to it since, and Decay says how often. A hole has the look "hole" and no picture.
 const LOOKS := ["plain", "curtains", "blinds", "broken", "boarded"]
-const BROKEN := 0.1
-const BOARDED := 0.07
 ## Pixels to a world unit, and the width of a column.
 const PIXELS := 32.0
 const COLUMN := 96
@@ -240,7 +247,7 @@ static func uncovered(windows: Array, walls: Array) -> Array:
 
 ## Gives each window of a floor its look, and says which are holes in the wall. Behind
 ## boards the wall stays whole, and so it does on floors without `rooms` to look into.
-static func dress(windows: Array, level: int, seed_value: int, rooms: bool) -> Array:
+static func dress(windows: Array, level: int, seed_value: int, rooms: bool, wear := 1) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([seed_value, "windows"])
 	# One household, so mostly one taste.
@@ -249,7 +256,7 @@ static func dress(windows: Array, level: int, seed_value: int, rooms: bool) -> A
 	return windows.map(func(window: Dictionary) -> Dictionary:
 		var luck := rng.randf()
 		var other := rng.randi_range(0, 2)
-		var look := 4 if luck < BOARDED else 3 if luck < BOARDED + BROKEN else usual if luck < 0.75 else other
+		var look := 4 if luck < Decay.BOARDED[wear] else 3 if luck < Decay.BOARDED[wear] + Decay.BROKEN[wear] else usual if luck < 0.75 else other
 		return window.merged({ "look": LOOKS[look], "open": rooms and LOOKS[look] != "boarded" }))
 
 
@@ -273,6 +280,8 @@ static func shape_of(kind: Dictionary, inset := 0.0) -> PackedVector2Array:
 			for i in ROUND_SIDES + 1:
 				var way := Vector2.from_angle(PI * i / ROUND_SIDES)
 				shape.append(Vector2(wide / 2.0 * (1.0 + way.x), spring + (high - spring) * way.y))
+	if kind.has("ragged"):
+		shape = PackedVector2Array(kind.ragged)
 	if inset == 0.0:
 		return shape
 	var inner := PackedVector2Array()
@@ -285,13 +294,22 @@ static func shape_of(kind: Dictionary, inset := 0.0) -> PackedVector2Array:
 	return inner
 
 
-## The triangles of wall that a pointed or round window leaves of the top of its hole, each as three
+## The triangles of wall that a pointed or round window leaves of the top of its hole, and a
+## ragged one of all its corners, each as three
 ## spots measured from the hole's start and the window's bottom.
 static func _corner_pieces(hole: Dictionary) -> Array[PackedVector2Array]:
 	var pieces: Array[PackedVector2Array] = []
+	var shape := shape_of(KINDS[hole.kind])
+	if KINDS[hole.kind].has("ragged"):
+		var size := Vector2(KINDS[hole.kind].width, KINDS[hole.kind].top - KINDS[hole.kind].bottom)
+		var corners := [Vector2(size.x, 0.0), size, Vector2(0.0, size.y), Vector2.ZERO]
+		var meets: Array = KINDS[hole.kind].meets
+		for n in 4:
+			for i: int in range(meets[n], meets[n + 1] if n < 3 else shape.size()):
+				pieces.append(PackedVector2Array([corners[n], shape[i], shape[(i + 1) % shape.size()]]))
+		return pieces
 	if not KINDS[hole.kind].has("spring"):
 		return pieces
-	var shape := shape_of(KINDS[hole.kind])
 	@warning_ignore("integer_division")
 	var top := (shape.size() + 1) / 2 # the corner in the middle
 	for side: Array in [[Vector2(shape[1].x, shape[top].y), 2], [Vector2(0.0, shape[top].y), top]]:
@@ -357,6 +375,8 @@ static func holes_in(windows: Array, start: Vector2, end: Vector2, level: int) -
 static func draw(builder: MeshBuilder, glass: MeshBuilder, windows: Array, id: int, level: int) -> void:
 	var tag := Vector2(level, id)
 	for window: Dictionary in windows:
+		if window.look == "hole":
+			continue
 		var kind: Dictionary = KINDS[window.kind]
 		var size := Vector2(kind.width, kind.top - kind.bottom) * PIXELS
 		var picture := Rect2(Vector2(LOOKS.find(window.look) * COLUMN, kind.row) / PICTURE_SIZE, size / PICTURE_SIZE)

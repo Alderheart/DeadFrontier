@@ -2480,7 +2480,16 @@ func windows_on(id: int, level: int) -> Array:
 		for i in maxi(floors_seen(id), plan.levels.size() if plan else 1) if not floors.is_empty() else 0:
 			var rooms := i == 0 or has_rooms_on(id, i)
 			var here: Array = floors[i if i < floors.size() else 0]
-			dressed.append(Windows.dress(Windows.uncovered(here, walls_on(id, i)) if rooms else here, i, _place_seed(id), rooms))
+			dressed.append(Windows.dress(Windows.uncovered(here, walls_on(id, i)) if rooms else here, i, _place_seed(id), rooms, Decay.wear_of(self, id)))
+		# Floors with rooms can have holes in their walls, also in buildings without windows.
+		for i in plan.levels.size() if plan else 1:
+			var holes := Decay.holes_on(self, id, i, dressed[i] if i < dressed.size() else [], look)
+			if i == 0 and not shut.is_empty():
+				holes.assign(WallTrim.beside_doors(holes, shut))
+			while not holes.is_empty() and dressed.size() <= i:
+				dressed.append([])
+			if not holes.is_empty():
+				dressed[i] = dressed[i] + holes
 		cache[id] = dressed
 	var kept: Array = cache[id]
 	return kept[level] if level < kept.size() else []

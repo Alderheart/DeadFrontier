@@ -80,6 +80,18 @@ Each is a detail that can be picked for any building, like steeples and porches.
 
 [`grounds.gd`](../frontend/map/houses/grounds.gd) is about the lot around a building: asphalt with marked parking spaces and some cars, fences (one kind is black with a screen), and dumpsters, pallets, lamp posts, flagpoles, picnic tables, swings and climbing towers. By hand they stand exactly where `buildings.json` has them. Other buildings get some that suit their kind, from the `AROUND` table: dumpsters behind shops, a flag before schools and public buildings, playgrounds behind schools and flats.
 
+[`house_trim.gd`](../frontend/map/houses/house_trim.gd) draws what houses and flats have: brick or stone chimneys, gutters with downspouts, shutters, iron fire escapes on the back of buildings with floors above, and air conditioners in some windows. They are only drawn, over people's heads or thin, so nobody bumps into them or climbs them.
+
+## Deterioration
+
+Every building is somewhere between looked after and in ruins. [`decay.gd`](../frontend/map/houses/decay.gd) gives it a wear from 0 to 3 by its place, the same in every run, and the detail `wear` picks one for a single building, also in the admin menu. How common each is stands at the top of the file (`COMMON`). Most are a little worn. The church where runs start is kept at `worn`.
+
+- **On the surface**, from the shaders of walls and roofs: streaks of rain, dirt, moss, cracks, bricks that fell out, siding and paint that came off, and plaster inside that shows its laths. Roofs lose tiles, then boards, and those of ruins have holes with the rafters left.
+- **Missing parts:** walls of damaged buildings and ruins have holes, with broken edges and rubble under them. A hole is a window with the look `hole`, so it is found by `WorldMap.windows_on()`. Bullets and sight go through, and people and zombies don't: the holes end above the floor.
+- **What hangs on it:** more broken and boarded windows, shutters and gutters that hang loose or are gone, and chimneys without a top.
+
+A new material or roof needs its own case in `wear_down()` in the wall shader or in the roof shader.
+
 ## Walls and floors
 
 [`wall_finishes.gd`](../frontend/map/houses/wall_finishes.gd) picks siding, brick, stucco or concrete blocks for the outside of each building, by its kind and place, and one color of paint for the inside. [`room_floors.gd`](../frontend/map/houses/room_floors.gd) picks boards, tiles or carpet for each type of room. The color of each is the same all through a building.
@@ -117,6 +129,9 @@ Rooms not named here stay empty for now.
 - **Lockers** in some stock rooms, classrooms, storage rooms and meeting rooms, and **vending machines** with broken glass in meeting rooms, shops and stock rooms.
 - **Workbenches** with a vise, two drawers and tools on the wall in garages, big stock rooms and some storage rooms, and **wooden crates** there and in some shops.
 - **First-aid cabinets** hang on the wall in all kinds of workplaces and a few bathrooms, laundries and garages. Nothing stands under one, so that it can be reached. They have the white cross on green of safety signs, because the red cross is protected.
+- **Dressers** with four drawers and **wardrobes** with clothes in bedrooms, and now and then in closets and storage rooms.
+- **Washers and dryers** side by side in laundries where they fit, or a washer alone. Some stand in garages and bathrooms.
+- **Safes** in some offices, stock rooms, shops and main bedrooms, and **trash cans** in most workplaces and kitchens.
 - **Potted plants** in offices, meeting rooms, shops, churches, foyers, sun rooms and living rooms.
 - **Vases** in eight colors, on the floor in most kinds of room, some with dry branches. Half of the dining tables have a small one with flowers.
 - **Light switches:** a tiny flat picture on the wall beside a doorway, in nearly every room of every building except closets. Of a room's doorways, it takes one on a wall the camera sees if it can, and the way in rather than the door to a closet or bathroom. They do nothing.
@@ -124,7 +139,7 @@ Rooms not named here stay empty for now.
 - **Extras:** padded or wooden stools in most kinds of room, bookshelves in offices, bedrooms and living and family rooms, an armchair in some of these, and sometimes a desk in a bedroom.
 - **Rugs:** three flat pictures, Persian, braided and round, or striped. They lie in most bedrooms and living and family rooms, in front of the couch, across the foot of a double bed or beside a single one. Nothing has to make way for them, and people walk over them.
 
-**What opens.** Every drawer and door of the kitchen, bathroom cabinets, nightstands, desks, lockers, workbenches, vending machines, crates and first-aid cabinets is a piece of its own, made closed, over a hollow inside with shelves. `OPENS` in `furniture_rules.gd` says how each one moves, and `opened()` where it is then. They stand open once someone has searched them: see [looting.md](looting.md). The Models tab of the admin site shows them open. The things on a rack are a piece of their own too, so that it can be shown empty.
+**What opens.** Every drawer and door of the kitchen, bathroom cabinets, nightstands, desks, lockers, workbenches, vending machines, crates, first-aid cabinets, dressers, wardrobes, washing machines and safes is a piece of its own, made closed, over a hollow inside with shelves. `OPENS` in `furniture_rules.gd` says how each one moves, and `opened()` where it is then. They stand open once someone has searched them: see [looting.md](looting.md). The Models tab of the admin site shows them open. The things on a rack are a piece of their own too, so that it can be shown empty.
 
 **What can be looted** is highlighted in yellow from up close. That is about 1 in 15, picked anew for each run, of everything in `OPENS` and in `LOOTABLE` in `furniture_rules.gd`. A new piece to loot needs its name there, and in `FURNITURE` in `loot_rules.gd` if it is not a drawer or door of another one.
 

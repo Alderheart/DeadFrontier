@@ -261,7 +261,9 @@ func _look_at(room: Dictionary, level: int) -> bool:
 			continue
 		var out: Vector2 = (wall.b - wall.a).rotated(-_turn).orthogonal().normalized()
 		for side: float in [-1.0, 1.0]:
-			if not Geometry2D.is_point_in_polygon(at + out * side * 0.4 / SIZE, _shape):
+			# Also one into a small part of the room, right beside the biggest.
+			var step := at + out * side * 0.4 / SIZE
+			if not room.parts.any(func(part: PackedVector2Array) -> bool: return Geometry2D.is_point_in_polygon(step, turned * part)):
 				continue
 			var half: float = (wall.get("door_width", WorldMap.DOOR_WIDTH) / 2.0 + 0.15) / SIZE
 			var along := out.orthogonal() * half

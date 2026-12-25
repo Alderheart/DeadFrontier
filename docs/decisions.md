@@ -4,6 +4,15 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-25: Damage is painted by the shaders, and holes in walls are windows
+
+Mark asked for buildings that have deteriorated, and left it to us whether as flat textures or as missing parts. It is both.
+
+- **The shaders of walls and roofs draw the damage** from one number in the alpha of each building's color. Extra pictures for damage would have had to be loaded and drawn over the walls. This way there are no more draw calls and nothing repeats, at the cost of a few more sums for each pixel. How much that costs on a phone was not measured.
+- **A hole in a wall is a window without a frame.** Walls, bullets, sight, furniture and the game server already deal with open windows, so all of them agree on holes without new code.
+- **Nobody walks through a hole.** Zombies' paths and floor plans would have to know about every one, and houses could no longer be shut. A breach to walk through would be a doorway, and could be added as one.
+- **Wear depends on the place, not on the run**, as the shape of a building does. The map stays the same place to return to.
+
 ## 2026-12-25: What stands around a building belongs to the building
 
 Mark asked for the Iona Street section of Erwin, with more decorations outside that can be used again, and five new kinds of furniture. Most of that section is a warehouse with its yard, a utility office and their parking lots.

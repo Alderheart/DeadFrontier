@@ -91,6 +91,18 @@ const ITEMS := {
 	# It hangs on the wall, but nothing stands under it, so that it can be reached.
 	"first-aid cabinet": { "place": "wall", "tall": true, "rooms": { "stock": [0.7, 1], "classroom": [0.5, 1], "office": [0.2, 1], "meeting": [0.25, 1], "shop": [0.35, 1], "garage": [0.3, 1], "laundry": [0.2, 1], "bath": [0.25, 1], "half_bath": [0.2, 1] },
 			"kinds": [{ "size": Vector2(0.48, 0.18), "pieces": [["FirstAidCabinet", ""], ["FirstAidDoor", ""]] }] },
+	"dresser": { "place": "wall", "rooms": { "main_bedroom": [0.85, 1], "bedroom": [0.6, 1], "closet": [0.3, 1], "storage": [0.12, 1] },
+			"kinds": [{ "size": Vector2(1.18, 0.5), "pieces": [["Dresser", "wood"], ["DresserDrawer1", "wood"], ["DresserDrawer2", "wood"], ["DresserDrawer3", "wood"], ["DresserDrawer4", "wood"], ["DresserThings", ""]] },
+					{ "size": Vector2(1.18, 0.5), "pieces": [["Dresser", "wood"], ["DresserDrawer1", "wood"], ["DresserDrawer2", "wood"], ["DresserDrawer3", "wood"], ["DresserDrawer4", "wood"]] }] },
+	"wardrobe": { "place": "wall", "corner": true, "tall": true, "rooms": { "main_bedroom": [0.6, 1], "bedroom": [0.5, 1], "closet": [0.35, 1], "foyer": [0.15, 1], "storage": [0.15, 1] },
+			"kinds": [{ "size": Vector2(1.2, 0.62), "pieces": [["Wardrobe", "wood"], ["WardrobeDoorLeft", "wood"], ["WardrobeDoorRight", "wood"], ["WardrobeClothes", ""]] }] },
+	"washer": { "place": "wall", "biggest": true, "rooms": { "laundry": [1.0, 1], "bath": [0.1, 1], "garage": [0.12, 1] }, "kinds": [
+			{ "size": Vector2(1.4, 0.7), "pieces": [["WasherDryer", ""], ["WasherDoorLeft", ""], ["WasherDoorRight", ""]] },
+			{ "size": Vector2(0.7, 0.7), "pieces": [["Washer", ""], ["WasherDoor", ""]] }] },
+	"safe": { "place": "wall", "corner": true, "rooms": { "office": [0.3, 1], "stock": [0.25, 1], "main_bedroom": [0.15, 1], "storage": [0.12, 1], "shop": [0.12, 1] },
+			"kinds": [{ "size": Vector2(0.62, 0.58), "pieces": [["Safe", ""], ["SafeDoor", ""]] }] },
+	"trash can": { "place": "wall", "corner": true, "rooms": { "office": [0.6, 1], "kitchen": [0.6, 1], "classroom": [0.8, 1], "meeting": [0.6, 1], "shop": [0.6, 1], "bath": [0.35, 1], "half_bath": [0.3, 1], "laundry": [0.4, 1], "stock": [0.4, 1], "garage": [0.35, 1], "assembly": [0.4, 1] },
+			"kinds": [{ "size": Vector2(0.4, 0.4), "pieces": [["TrashCan", "metal"], ["TrashThings", ""]] }] },
 	# Flat, so they take no room and always go in last.
 	"painting": { "place": "painting", "flat": true, "rooms": { "living": [0.85, 2, 30.0], "family": [0.7, 2, 30.0], "dining": [0.75, 1], "main_bedroom": [0.6, 1],
 			"bedroom": [0.45, 1], "office": [0.6, 1], "foyer": [0.6, 1] } },
@@ -119,13 +131,13 @@ const PAINTINGS := { "lake": Rect2(0, 270, 56, 42), "flowers": Rect2(58, 270, 34
 ## How high the middle of a painting hangs, and the furniture that reaches so high
 ## that none may hang behind it.
 const PAINTING_HEIGHT := 1.72
-const TALL := ["Bookshelf", "BookshelfLow", "StoreShelf", "FilingCabinet", "PlantLeaves", "TvBig", "TvSmall", "Nightstand", "Computer", "FloorLamp", "TableLamp", "VaseBranches", "RackLong", "RackShort", "Lockers", "Workbench", "VendingMachine", "FirstAidCabinet"]
+const TALL := ["Bookshelf", "BookshelfLow", "StoreShelf", "FilingCabinet", "PlantLeaves", "TvBig", "TvSmall", "Nightstand", "Computer", "FloorLamp", "TableLamp", "VaseBranches", "RackLong", "RackShort", "Lockers", "Workbench", "VendingMachine", "FirstAidCabinet", "Wardrobe"]
 ## A light switch, in the same picture, and how high it is.
 const SWITCH := Rect2(100, 96, 6, 8)
 const SWITCH_HEIGHT := 1.15
 ## Rooms without one, and what else would hide one.
 const NO_SWITCH := ["stairs", "closet"]
-const HIDES_SWITCH := ["Lockers", "Workbench", "VendingMachine", "FirstAidCabinet", "Fridge", "Shower", "WallCabinet", "Hood", "Microwave", "BedDouble", "Pantry", "WallCabinetCorner"]
+const HIDES_SWITCH := ["Wardrobe", "Lockers", "Workbench", "VendingMachine", "FirstAidCabinet", "Fridge", "Shower", "WallCabinet", "Hood", "Microwave", "BedDouble", "Pantry", "WallCabinetCorner"]
 
 ## [piece, length, width, chairs on each long side, chairs at the ends]
 const TABLES := [["Table8", 3.0, 1.2, 3, 1], ["Table6", 2.2, 1.1, 2, 1], ["Table4", 1.5, 1.0, 1, 1], ["Table4", 1.5, 1.0, 1, 0], ["Table4", 1.5, 1.0, 0, 1]]
@@ -206,6 +218,10 @@ const OPENS := {
 	"LockerDoor1": ["swing", Vector2(-0.53, -0.205), 105.0], "LockerDoor2": ["swing", Vector2(-0.17, -0.205), 105.0], "LockerDoor3": ["swing", Vector2(0.19, -0.205), 105.0],
 	"WorkbenchDrawer1": ["slide", 0.38], "WorkbenchDrawer2": ["slide", 0.38], "VendingDoor": ["swing", Vector2(-0.46, -0.3), 95.0],
 	"CrateLid": ["drop", Vector2(0.6, 0.33), -80.0], "FirstAidDoor": ["swing", Vector2(-0.225, -0.075), 110.0],
+	"DresserDrawer1": ["slide", 0.32], "DresserDrawer2": ["slide", 0.32], "DresserDrawer3": ["slide", 0.32], "DresserDrawer4": ["slide", 0.32],
+	"WardrobeDoorLeft": ["swing", Vector2(-0.548, -0.262), 100.0], "WardrobeDoorRight": ["swing", Vector2(0.548, -0.262), -100.0],
+	"WasherDoor": ["swing", Vector2(-0.24, -0.3), 100.0], "WasherDoorLeft": ["swing", Vector2(-0.59, -0.3), 100.0], "WasherDoorRight": ["swing", Vector2(0.11, -0.3), 100.0],
+	"SafeDoor": ["swing", Vector2(0.27, -0.22), -105.0],
 	"DeskDrawer1": ["slide", 0.4], "DeskDrawer2": ["slide", 0.4], "DeskDrawer3": ["slide", 0.4],
 }
 
@@ -214,7 +230,8 @@ const OPENS := {
 const LOOTABLE := ["CounterCase", "CounterSink", "CounterCorner", "Dishwasher", "Stove", "Fridge", "WallCabinet", "WallCabinetCorner", "Pantry",
 	"SinkCabinet", "Nightstand", "NightstandPlain", "Desk", "FilingCabinet", "Register", "BoxesBig", "BoxesSmall",
 	"RackLong", "RackShort", "RackThingsA", "RackThingsB", "RackThingsShort", "StoreShelf", "GoodsA", "GoodsB", "GoodsC",
-	"Lockers", "Workbench", "WorkbenchThings", "VendingMachine", "VendingSnacks", "Crate", "CrateStraw", "FirstAidCabinet"]
+	"Lockers", "Workbench", "WorkbenchThings", "VendingMachine", "VendingSnacks", "Crate", "CrateStraw", "FirstAidCabinet",
+	"Dresser", "Wardrobe", "WardrobeClothes", "Washer", "WasherDryer", "Safe", "TrashCan", "TrashThings"]
 
 
 ## The furniture a kind of room may have, as [name, chance, most, area], in order.
