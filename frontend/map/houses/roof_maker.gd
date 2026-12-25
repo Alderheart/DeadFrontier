@@ -29,13 +29,14 @@ const CHURCH_PITCH := 0.85
 ## The most a roof rises above its walls, and the highest its ridge may be. Higher
 ## ones would come close to the camera.
 const MOST_RISE := 4.6
-const HIGHEST := 14.2
+const HIGHEST := 15.4
 ## The most a roof over a low wing rises beside the wall of the next floor, with a
 ## ridge and as a single slope.
 const WING_RISE := 2.0
 const LEAN_RISE := 1.1
 ## A side that faces north by more than this never gets a gable. It would hide the
-## players behind it, and the camera cannot see it anyway.
+## players behind it, and the camera cannot see it anyway. That is from before the game
+## was seen in first person, so churches, which are known by their gables, go without.
 const NORTH := 0.35
 ## Smaller leftovers of an outline than this get no block of their own. Real meters.
 const MIN_BLOCK_AREA := 3.0
@@ -140,7 +141,7 @@ func draw(roofs: MeshBuilder, walls: MeshBuilder) -> void:
 	_finish = WallFinishes.outside_of(_world, _id)
 	_walls.color = _finish.color
 	for top: Dictionary in _world.tops_of(_id):
-		_base = top.level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT
+		_base = _walls_top(top.level)
 		# It goes with the floor above, which fades away when the player comes in.
 		_uv = Vector2(top.level + 1, _id)
 		if cover == Cover.GRAVEL:
@@ -170,6 +171,64 @@ func draw(roofs: MeshBuilder, walls: MeshBuilder) -> void:
 					_add_slope(lid, Vector2.ZERO, 0.01, Vector2.DOWN, func(_a: Vector2, _b: Vector2) -> bool: return eaves)
 
 
+# --- For what is built onto it ---
+
+## Its color and cover, as its vertices carry them. Shingles for one that is flat.
+func look() -> Color:
+	return Color(COLORS[Cover.SHINGLES][0], Cover.SHINGLES / 10.0) if cover == Cover.GRAVEL else Color(_color, cover / 10.0)
+
+
+## How high the walls under the highest roof are.
+func walls_top() -> float:
+	return _walls_top(_world.floors_seen(_id) - 1)
+
+
+func _walls_top(level: int) -> float:
+	return level * HousePlan.FLOOR_HEIGHT + (_world.wall_height(_id) if level == 0 else MapChunk.WALL_HEIGHT)
+
+
+## How many meters it climbs for each meter in.
+func steepness() -> float:
+	return _steepness(blocks[0]) if not blocks.is_empty() and not blocks[0].lean else 1.0
+
+
+## The gable over a spot on a wall: { "middle": the spot right under its tip, "half": half
+## its width, "rise" }, or nothing where there are eaves.
+func gable_over(spot: Vector2, out: Vector2) -> Dictionary:
+	var here := _frame * spot
+	var way := _frame.basis_xform(out)
+	for block in blocks:
+		var axis: int = block.along
+		var end := int(way[axis] > 0.0)
+		var rect: Rect2 = block.rect
+		var tip := rect.get_center()
+		tip[axis] = (rect.end if end else rect.position)[axis]
+		if block.lean or absf(way[axis]) < 0.9 or block.ends[end] != End.GABLE or absf(tip[axis] - here[axis]) > 1.5 \
+				or absf(tip[1 - axis] - here[1 - axis]) > rect.size[1 - axis] / 2.0:
+			continue
+		return { "middle": _to_world * tip, "half": (rect.size[1 - axis] + MapChunk.WALL_THICKNESS) / 2.0, "rise": block.rise }
+	return {}
+
+
+## Where a steeple stands: { "at", "height", "sink": how far its foot goes down into the
+## roof }. That is on the ridge, `back` behind the front wall, or on a flat roof.
+func ridge_near(spot: Vector2, out: Vector2, back: float) -> Dictionary:
+	if blocks.is_empty():
+		return { "at": spot - out * back, "height": walls_top(), "sink": 0.1 }
+	var block := blocks[0]
+	for other in blocks:
+		if other.level > block.level:
+			block = other
+	var axis: int = block.along
+	var here := _frame * (spot - out * back)
+	var rect: Rect2 = block.rect
+	var at := rect.get_center()
+	at[axis] = clampf(here[axis], minf(rect.position[axis] + back, at[axis]), maxf(rect.end[axis] - back, at[axis]))
+	var height := _walls_top(block.level)
+	# Down to where the slopes are at its sides, however it is turned.
+	return { "at": _to_world * at, "height": height + block.rise, "sink": minf(back * 1.2 * _steepness(block), block.rise) }
+
+
 # --- From the outline to blocks ---
 
 func _cut_blocks(top: Dictionary, highest: bool) -> void:
@@ -177,7 +236,7 @@ func _cut_blocks(top: Dictionary, highest: bool) -> void:
 	var above: PackedVector2Array = _frame * (top.above as PackedVector2Array)
 	var made: Array[Dictionary] = []
 	var pitch := _pitch
-	var most := minf(MOST_RISE, HIGHEST - top.level * HousePlan.FLOOR_HEIGHT - MapChunk.WALL_HEIGHT)
+	var most := minf(MOST_RISE, HIGHEST - _walls_top(top.level))
 	for found in rectangles(outline):
 		var rect: Rect2 = found.rect
 		var fresh: Rect2 = found.fresh
@@ -379,7 +438,8 @@ func _end_of(block: Dictionary, end: int, hipped: bool, outline: PackedVector2Ar
 		buried += int(Geometry2D.is_point_in_polygon(spot, outline))
 	if buried == 5:
 		return End.OPEN
-	return End.HIP if hipped or _to_world.basis_xform(out).y < -NORTH else End.GABLE
+	var north := _to_world.basis_xform(out).y < -NORTH and _world.kind_of(_id) != "church"
+	return End.HIP if hipped or north else End.GABLE
 
 
 ## Gives a plain house's roof one turn: a lower gable from its ridge to one side, the
@@ -726,7 +786,7 @@ func _draw_flat(top: Dictionary) -> void:
 	var outline: PackedVector2Array = top.outline
 	_roofs.color = Color(_color, cover / 10.0)
 	var triangles := Geometry2D.triangulate_polygon(outline)
-	# Clear of the layer that dims the inside.
+	# Clear of the tops of the walls.
 	var height := _base + 0.06
 	for i in range(0, triangles.size(), 3):
 		var corners: Array[Vector2] = [outline[triangles[i]], outline[triangles[i + 1]], outline[triangles[i + 2]]]

@@ -6,6 +6,9 @@ shader_type canvas_item;
 // The first pixel's place in the world, counted in minimap pixels, so textures
 // stay on the ground as the player walks.
 uniform vec2 corner;
+// The map is round: where its middle is in the picture, and how far it reaches from there, in pixels.
+uniform vec2 middle;
+uniform float radius;
 
 const vec3 GRASS = vec3(0.235, 0.310, 0.165);
 const int BARE = 0;
@@ -96,5 +99,5 @@ void fragment() {
 	} else if (kind < TREE && (up_left == ROOF || left == ROOF || up == ROOF)) {
 		shade *= 0.6; // the shadow of a building
 	}
-	COLOR = vec4(min(color * shade, 1.0), 1.0);
+	COLOR = vec4(min(color * shade, 1.0), distance(UV / TEXTURE_PIXEL_SIZE, middle) < radius ? 1.0 : 0.0);
 }

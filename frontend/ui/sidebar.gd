@@ -27,7 +27,7 @@ var scroll := ScrollContainer.new()
 func _init(title: String, width: float) -> void:
 	name = title
 	custom_minimum_size.x = width
-	theme = _look()
+	theme = look()
 	# Taps between the buttons must not reach what is behind.
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var column := VBoxContainer.new()
@@ -38,7 +38,7 @@ func _init(title: String, width: float) -> void:
 	column.add_child(head)
 	var words := Label.new()
 	words.text = title
-	words.add_theme_font_size_override("font_size", 24)
+	words.theme_type_variation = TextSizes.BIG
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(words)
 	close_button = button("Close")
@@ -77,7 +77,7 @@ static func button(text: String) -> Button:
 static func heading(text: String) -> Label:
 	var made := Label.new()
 	made.text = text
-	made.add_theme_font_size_override("font_size", 14)
+	made.theme_type_variation = TextSizes.NOTE
 	made.add_theme_color_override("font_color", QUIET)
 	made.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return made
@@ -93,7 +93,7 @@ static func _box(fill: Color, rim: Color) -> StyleBoxFlat:
 
 
 ## Square steel, to go with the pixel art of the rest of the screen.
-static func _look() -> Theme:
+static func look() -> Theme:
 	var look := Theme.new()
 	var back := _box(BACK, EDGE)
 	back.set_border_width_all(0)

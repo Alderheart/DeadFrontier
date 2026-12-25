@@ -4,19 +4,25 @@ render_mode cull_disabled;
 // and they come and go with the walls they are on, in the same dither pattern
 // (see building_walls.gdshader). UV2 is the place in the picture, whose alpha is how much
 // of the view it takes. Black vertices belong to an open window, where only what is solid
-// is drawn here, and the panes by window_glass.gdshader.
+// is drawn here, and the panes by window_glass.gdshader. Green ones are stained glass, which
+// glows with the daylight behind it when seen from indoors.
 
 uniform sampler2D albedo_texture : source_color, filter_nearest;
 uniform float active_building = -1.0;
 uniform float level = 0.0;
 uniform float level_open = 1.0;
 uniform float reveal = 0.0;
+global uniform float own_light;
+varying flat float stained;
+varying float indoors;
 varying flat float fading;
 varying flat float above;
 varying flat float open;
 
 void vertex() {
 	open = 1.0 - COLOR.r;
+	stained = open * COLOR.g;
+	indoors = -dot(NORMAL, CAMERA_POSITION_WORLD - (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz);
 	bool here = abs(UV.y - active_building) < 0.5;
 	fading = here && UV.x > 0.5 && abs(UV.x - level) < 0.5 ? 1.0 : 0.0;
 	above = here && UV.x > level + 0.5 ? 1.0 : 0.0;
@@ -38,5 +44,8 @@ void fragment() {
 		discard;
 	}
 	ALBEDO = colour.rgb;
+	if (stained > 0.5 && indoors > 0.0) {
+		EMISSION = colour.rgb * own_light * 0.9;
+	}
 	ROUGHNESS = 0.9;
 }

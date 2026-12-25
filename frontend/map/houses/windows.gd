@@ -14,6 +14,10 @@ const KINDS := {
 	"sash": { "width": 1.6, "bottom": 0.95, "top": 2.7, "row": 0 },
 	"wide": { "width": 3.0, "bottom": 0.95, "top": 2.7, "row": 56 },
 	"small": { "width": 1.0, "bottom": 1.5, "top": 2.6, "row": 112 },
+	# Its sides go straight up to "spring", and from there lean in to a point.
+	"pointed": { "width": 1.5, "bottom": 0.85, "top": 3.1, "spring": 2.15, "row": 148 },
+	# For rooms with a high ceiling.
+	"tall": { "width": 1.5, "bottom": 1.2, "top": 5.4, "spring": 4.45, "row": 220 },
 }
 ## The windows each kind of room gets in each stretch of its outer wall: their
 ## kind, one for about how much wall, and the most. Rooms not named get none.
@@ -26,11 +30,15 @@ const ROOMS := {
 }
 ## For the few houses that are one open space inside.
 const NO_ROOMS := ["sash", 4.0, 4]
+## For other buildings whose windows were picked, where a hall can be as long as the street.
+const PICKED := ["sash", 4.0, 40]
+## For buildings with stained glass, in every room.
+const STAINED := ["pointed", 3.8, 8]
 ## Wall kept free at a corner, beside a doorway, and beside an inner wall.
-const CORNER_GAP := 0.4
+const CORNER_GAP := 0.35
 const ROOM_GAP := 0.25
 ## An upstairs window this close to being right above one below moves there.
-const LINE_UP := 1.3
+const LINE_UP := 0.9
 const STEP := 0.2
 
 ## The columns of windows.png, and how common each is among a house's windows. The
@@ -41,7 +49,7 @@ const BOARDED := 0.07
 ## Pixels to a world unit, and the width of a column.
 const PIXELS := 32.0
 const COLUMN := 96
-const PICTURE_SIZE := Vector2(480, 148)
+const PICTURE_SIZE := Vector2(480, 355)
 ## How far the frame and the sill stand out from the wall, and how wide the frame is.
 const FRAME_OUT := 0.06
 const FRAME_WIDTH := 0.125
@@ -51,11 +59,14 @@ const SILL_HEIGHT := 0.1
 const SILL_PAST := 0.08
 ## The vertex color that tells windows.gdshader to leave out the glass.
 const SEEN_THROUGH := Color.BLACK
+## The same for stained glass, which daylight shines through.
+const LIT_THROUGH := Color(0.0, 1.0, 0.0)
 
 
 ## The windows of one floor of a house, along `walls`, its outer walls there.
-## `below` holds those of the ground floor, to line up with.
-static func place(world: WorldMap, id: int, level: int, walls: Array[Dictionary], below: Array) -> Array[Dictionary]:
+## `below` holds those of the ground floor, to line up with. `style` is what was picked for
+## the building, if anything (BuildingDetails.WINDOWS).
+static func place(world: WorldMap, id: int, level: int, walls: Array[Dictionary], below: Array, style := "") -> Array[Dictionary]:
 	var plan := world.plan_of(id)
 	var found: Array[Dictionary] = []
 	# Each part of each room, with a box around it to look there first.
@@ -63,6 +74,7 @@ static func place(world: WorldMap, id: int, level: int, walls: Array[Dictionary]
 	for room: Dictionary in plan.levels[level].rooms if plan else []:
 		for part: PackedVector2Array in room.parts:
 			parts.append([WorldMap._bounds_of(part), part, room.type])
+	var fronts := world.walls_of(id).filter(func(wall: Dictionary) -> bool: return wall.get("front", false)) if style == "front" else []
 	for wall in walls:
 		var a: Vector2 = wall.a
 		var length := a.distance_to(wall.b)
@@ -72,18 +84,29 @@ static func place(world: WorldMap, id: int, level: int, walls: Array[Dictionary]
 		var out := along.orthogonal()
 		if Geometry2D.is_point_in_polygon((a + wall.b) / 2.0 + out * 0.05, world.buildings[id]):
 			out = -out
+		# Also above the front door, where walls do not know that they are in front.
+		var stained := style == "stained" or fronts.any(func(front: Dictionary) -> bool:
+			var way: Vector2 = front.a.direction_to(front.b)
+			return absf(way.cross(along)) < 0.05 and absf(way.cross((a + wall.b) / 2.0 - front.a)) < 0.3)
 		for stretch: Dictionary in _stretches(parts, wall, length, along, out):
-			var rule: Array = NO_ROOMS if plan == null else ROOMS.get(stretch.type, [])
-			if rule.is_empty():
+			var rule: Array = STAINED if stained else NO_ROOMS if plan == null else ROOMS.get(stretch.type, PICKED if not style.is_empty() and not world.is_house(id) else [])
+			# Where no room is known, an inner wall may end.
+			if rule.is_empty() or plan and stretch.type.is_empty():
 				continue
 			var kind: String = rule[0]
+			if kind == "pointed" and wall.has("top") and world.is_main_room(id, stretch.type):
+				kind = "tall"
 			var room: float = stretch.to - stretch.from
 			if kind == "wide" and room < KINDS.wide.width:
 				kind = "sash"
+			if kind != "small" and room < KINDS[kind].width:
+				kind = "small"
 			var width: float = KINDS[kind].width
 			if room < width:
 				continue
 			var count := clampi(roundi(room / rule[1]), 1, mini(rule[2], floori(room / (width + ROOM_GAP * 2.0)) + 1))
+			if stained and wall.get("front", false):
+				count = 1 # one on each side of the front door
 			if count * (width + ROOM_GAP) > room + ROOM_GAP:
 				count -= 1
 			var free_from: float = stretch.from
@@ -127,7 +150,8 @@ static func _stretches(parts: Array, wall: Dictionary, length: float, along: Vec
 				if part[0].has_point(spot) and Geometry2D.is_point_in_polygon(spot, part[1]):
 					here = part
 					break
-		if stretches.is_empty() or not is_same(here, last):
+		# Two empty ones are not the same array, but still the same stretch of no room.
+		if stretches.is_empty() or not (is_same(here, last) or here.is_empty() and last.is_empty()):
 			stretches.append({ "type": here[2] if not here.is_empty() else "", "from": from + ROOM_GAP, "to": to - ROOM_GAP })
 			last = here
 		else:
@@ -185,8 +209,79 @@ static func dress(windows: Array, level: int, seed_value: int, rooms: bool) -> A
 		return window.merged({ "look": LOOKS[look], "open": rooms and LOOKS[look] != "boarded" }))
 
 
+## True when sight does not pass its glass: nobody sees through blinds or stained glass.
+static func is_opaque(kind: String, look: String) -> bool:
+	return look == "blinds" or kind == "pointed" and look in ["plain", "curtains"]
+
+
+## The corners of a kind of window, along its bottom and back over its top, from its lower
+## left. With `inset`, those of what is left inside a frame that wide.
+static func shape_of(kind: Dictionary, inset := 0.0) -> PackedVector2Array:
+	var wide: float = kind.width
+	var high: float = kind.top - kind.bottom
+	var shape := PackedVector2Array([Vector2.ZERO, Vector2(wide, 0), Vector2(wide, high), Vector2(0, high)])
+	if kind.has("spring"):
+		var spring: float = kind.spring - kind.bottom
+		var knee := lerpf(spring, high, 0.62)
+		shape = PackedVector2Array([Vector2.ZERO, Vector2(wide, 0), Vector2(wide, spring), Vector2(wide * 0.8, knee), Vector2(wide / 2.0, high), Vector2(wide * 0.2, knee), Vector2(0, spring)])
+	if inset == 0.0:
+		return shape
+	var inner := PackedVector2Array()
+	for i in shape.size():
+		var before := (shape[i] - shape[i - 1]).normalized()
+		var after := (shape[(i + 1) % shape.size()] - shape[i]).normalized()
+		# Where the two sides beside this corner meet once both are moved in.
+		var left := Vector2(-before.y, before.x)
+		inner.append(Geometry2D.line_intersects_line(shape[i] + left * inset, before, shape[i] + Vector2(-after.y, after.x) * inset, after))
+	return inner
+
+
+## The triangles of wall that a pointed window leaves of the top of its hole, each as three
+## spots measured from the hole's start and the window's bottom.
+static func _corner_pieces(hole: Dictionary) -> Array[PackedVector2Array]:
+	var pieces: Array[PackedVector2Array] = []
+	if not KINDS[hole.kind].has("spring"):
+		return pieces
+	var shape := shape_of(KINDS[hole.kind])
+	for side: Array in [[Vector2(shape[1].x, shape[4].y), 2], [Vector2(0.0, shape[4].y), 4]]:
+		for i: int in [side[1], side[1] + 1]:
+			pieces.append(PackedVector2Array([side[0], shape[i], shape[i + 1]]))
+	return pieces
+
+
+static func fill_corners(walls: MeshBuilder, hole: Dictionary, tag: Vector2) -> void:
+	var along: Vector2 = hole.a.direction_to(hole.b)
+	for piece in _corner_pieces(hole):
+		for side: float in [1.0, -1.0]:
+			var out := along.orthogonal() * side
+			var corners := []
+			for corner in piece:
+				var at: Vector2 = hole.a + along * corner.x + out * MapChunk.WALL_THICKNESS / 2.0
+				corners.append(Vector3(at.x, hole.bottom + corner.y, at.y))
+			var normal := Vector3(out.x, 0, out.y)
+			if (corners[1] - corners[0]).cross(corners[2] - corners[0]).dot(normal) > 0.0:
+				corners.reverse()
+			walls.add_triangle(corners[0], corners[1], corners[2], normal, tag, Vector2.ZERO)
+
+
+## The same as what stops bullets.
+static func corners_of(hole: Dictionary) -> Array[ConvexPolygonShape3D]:
+	var shapes: Array[ConvexPolygonShape3D] = []
+	var along: Vector2 = hole.a.direction_to(hole.b)
+	for piece in _corner_pieces(hole):
+		var points := PackedVector3Array()
+		for corner in piece:
+			for side: float in [1.0, -1.0]:
+				var at: Vector2 = hole.a + along * corner.x + along.orthogonal() * MapChunk.WALL_THICKNESS / 2.0 * side
+				points.append(Vector3(at.x, hole.bottom + corner.y, at.y))
+		var shape := ConvexPolygonShape3D.new()
+		shape.points = points
+		shapes.append(shape)
+	return shapes
+
+
 ## The holes in a piece of a wall on one floor, from its start to its end, as { "a", "b",
-## "bottom", "top", "look" }.
+## "bottom", "top", "kind", "opaque" }.
 static func holes_in(windows: Array, start: Vector2, end: Vector2, level: int) -> Array:
 	var along := start.direction_to(end)
 	var length := start.distance_to(end)
@@ -200,7 +295,7 @@ static func holes_in(windows: Array, start: Vector2, end: Vector2, level: int) -
 		var kind: Dictionary = KINDS[window.kind]
 		var floor_at := level * HousePlan.FLOOR_HEIGHT
 		holes.append({ "a": start + along * minf(from, to), "b": start + along * maxf(from, to), "from": minf(from, to),
-				"bottom": floor_at + kind.bottom, "top": floor_at + kind.top, "look": window.look })
+				"bottom": floor_at + kind.bottom, "top": floor_at + kind.top, "kind": window.kind, "opaque": is_opaque(window.kind, window.look) })
 	holes.sort_custom(func(one: Dictionary, two: Dictionary) -> bool: return one.from < two.from)
 	return holes
 
@@ -209,59 +304,72 @@ static func holes_in(windows: Array, start: Vector2, end: Vector2, level: int) -
 ## walls, and the place in windows.png in UV2. Closed ones are a picture on both faces of
 ## the wall. Open ones have a frame as deep as the wall, and their panes go in `glass`.
 static func draw(builder: MeshBuilder, glass: MeshBuilder, windows: Array, id: int, level: int) -> void:
-	var floor_at := level * HousePlan.FLOOR_HEIGHT
 	var tag := Vector2(level, id)
 	for window: Dictionary in windows:
 		var kind: Dictionary = KINDS[window.kind]
 		var size := Vector2(kind.width, kind.top - kind.bottom) * PIXELS
 		var picture := Rect2(Vector2(LOOKS.find(window.look) * COLUMN, kind.row) / PICTURE_SIZE, size / PICTURE_SIZE)
-		var bottom: float = floor_at + kind.bottom
-		var top: float = floor_at + kind.top
+		var bottom: float = level * HousePlan.FLOOR_HEIGHT + kind.bottom
 		if window.open:
-			_add_frame(builder, window, bottom, top, tag, picture)
-			var normal := Vector3(window.out.x, 0, window.out.y)
-			# Off the middle of the wall, where what dims the inside is drawn (see building_darkness.gdshader).
-			var pane := _upright(window.a + window.out * PANE_OUT, window.b + window.out * PANE_OUT, bottom, top)
-			var ends := _ends(picture)
-			builder.color = SEEN_THROUGH
-			_add_quad(builder, pane, normal, tag, ends)
+			_add_frame(builder, window, bottom, tag, picture)
+			# Nearer the outside than the middle of the wall.
+			builder.color = LIT_THROUGH if window.kind == "pointed" and window.look != "broken" else SEEN_THROUGH
+			_add_picture(builder, window, window.out, PANE_OUT, bottom, tag, picture)
 			builder.color = Color.WHITE
-			if window.look != "blinds":
-				_add_quad(glass, pane, normal, tag, ends)
+			if not is_opaque(window.kind, window.look):
+				_add_picture(glass, window, window.out, PANE_OUT, bottom, tag, picture)
 		for side: float in [1.0, -1.0]:
 			var out: Vector2 = window.out * side
 			if not window.open:
-				_add_face(builder, window.a, window.b, out, bottom, top, tag, picture)
+				_add_face(builder, window, out, bottom, tag, picture)
 			_add_sill(builder, window.a, window.b, out, bottom, tag, picture)
 
 
-## A frame round a hole in the wall, standing out from both of its faces.
-static func _add_frame(builder: MeshBuilder, window: Dictionary, bottom: float, top: float, tag: Vector2, picture: Rect2) -> void:
+## The corners of a window (see shape_of()) in the world, this far out from the middle of
+## the wall.
+static func _corners(window: Dictionary, bottom: float, out: Vector2, inset := 0.0) -> Array:
 	var along: Vector2 = window.a.direction_to(window.b)
+	return Array(shape_of(KINDS[window.kind], inset)).map(func(corner: Vector2) -> Vector3:
+		var at: Vector2 = window.a + along * corner.x + out
+		return Vector3(at.x, bottom + corner.y, at.y))
+
+
+## A frame round a hole in the wall, standing out from both of its faces.
+static func _add_frame(builder: MeshBuilder, window: Dictionary, bottom: float, tag: Vector2, picture: Rect2) -> void:
 	var deep := Vector3(window.out.x, 0, window.out.y) * (MapChunk.WALL_THICKNESS / 2.0 + FRAME_OUT)
 	# A hair past the hole, or light shows between the two.
-	var outer := _upright(window.a - along * 0.01, window.b + along * 0.01, bottom - 0.01, top + 0.01)
-	var inner := _upright(window.a + along * FRAME_WIDTH, window.b - along * FRAME_WIDTH, bottom + FRAME_WIDTH, top - FRAME_WIDTH)
-	var across := Vector3(along.x, 0, along.y)
-	var ways := [Vector3.DOWN, across, Vector3.UP, -across]
+	var outer := _corners(window, bottom, Vector2.ZERO, -0.01)
+	var inner := _corners(window, bottom, Vector2.ZERO, FRAME_WIDTH)
 	var paint := _paint(picture)
-	for i in 4:
-		var j := (i + 1) % 4
+	for i in outer.size():
+		var j := (i + 1) % outer.size()
+		var way: Vector3 = _way_out(outer, i, deep)
 		for side: float in [1.0, -1.0]:
 			var out := deep * side
 			_add_quad(builder, [outer[i] + out, outer[j] + out, inner[j] + out, inner[i] + out], out.normalized(), tag, paint)
-		_add_quad(builder, [outer[i] + deep, outer[j] + deep, outer[j] - deep, outer[i] - deep], ways[i], tag, paint)
-		_add_quad(builder, [inner[i] + deep, inner[j] + deep, inner[j] - deep, inner[i] - deep], -ways[i], tag, paint)
+		_add_quad(builder, [outer[i] + deep, outer[j] + deep, outer[j] - deep, outer[i] - deep], way, tag, paint)
+		_add_quad(builder, [inner[i] + deep, inner[j] + deep, inner[j] - deep, inner[i] - deep], -way, tag, paint)
 
 
-## The corners of an upright rectangle: along the bottom and back along the top.
-static func _upright(a: Vector2, b: Vector2, bottom: float, top: float) -> Array:
-	return [Vector3(a.x, bottom, a.y), Vector3(b.x, bottom, b.y), Vector3(b.x, top, b.y), Vector3(a.x, top, a.y)]
+## The way out of a window's shape through the side after its corner `i`.
+static func _way_out(corners: Array, i: int, deep: Vector3) -> Vector3:
+	var way: Vector3 = (corners[(i + 1) % corners.size()] - corners[i]).cross(deep).normalized()
+	var middle: Vector3 = corners.reduce(func(sum: Vector3, corner: Vector3) -> Vector3: return sum + corner) / corners.size()
+	return way if way.dot(corners[i] - middle) > 0.0 else -way
 
 
-## The places in windows.png that go with those corners.
-static func _ends(picture: Rect2) -> Array:
-	return [Vector2(picture.position.x, picture.end.y), picture.end, Vector2(picture.end.x, picture.position.y), picture.position]
+## The window's picture, in its shape, this far out from the middle of the wall.
+static func _add_picture(builder: MeshBuilder, window: Dictionary, out: Vector2, reach: float, bottom: float, tag: Vector2, picture: Rect2) -> void:
+	var kind: Dictionary = KINDS[window.kind]
+	var corners := _corners(window, bottom, out * reach)
+	var size := Vector2(kind.width, kind.top - kind.bottom)
+	var places := Array(shape_of(kind)).map(func(corner: Vector2) -> Vector2:
+		return picture.position + Vector2(corner.x, size.y - corner.y) / size * picture.size)
+	var normal := Vector3(out.x, 0, out.y)
+	var turned: bool = (corners[1] - corners[0]).cross(corners[2] - corners[0]).dot(normal) > 0.0
+	for i in range(2, corners.size()):
+		for k: int in [0, i, i - 1] if turned else [0, i - 1, i]:
+			_add_corner(builder, corners[k], normal, tag, places[k])
 
 
 ## The same for something all in the color of the frame, that of the picture's first pixel.
@@ -270,16 +378,15 @@ static func _paint(picture: Rect2) -> Array:
 	return [spot, spot, spot, spot]
 
 
-static func _add_face(builder: MeshBuilder, a: Vector2, b: Vector2, out: Vector2, bottom: float, top: float, tag: Vector2, picture: Rect2) -> void:
+## A closed window on one face of the wall, with the top and sides of its frame.
+static func _add_face(builder: MeshBuilder, window: Dictionary, out: Vector2, bottom: float, tag: Vector2, picture: Rect2) -> void:
 	var face := MapChunk.WALL_THICKNESS / 2.0
-	var near := _upright(a + out * face, b + out * face, bottom, top)
-	var far := _upright(a + out * (face + FRAME_OUT), b + out * (face + FRAME_OUT), bottom, top)
-	var along := a.direction_to(b)
-	_add_quad(builder, far, Vector3(out.x, 0, out.y), tag, _ends(picture))
-	# The frame's top and sides.
-	_add_quad(builder, [far[3], far[2], near[2], near[3]], Vector3.UP, tag, _paint(picture))
-	_add_quad(builder, [far[0], far[3], near[3], near[0]], Vector3(-along.x, 0, -along.y), tag, _paint(picture))
-	_add_quad(builder, [far[1], far[2], near[2], near[1]], Vector3(along.x, 0, along.y), tag, _paint(picture))
+	_add_picture(builder, window, out, face + FRAME_OUT, bottom, tag, picture)
+	var near := _corners(window, bottom, out * face)
+	var far := _corners(window, bottom, out * (face + FRAME_OUT))
+	for i in range(1, near.size()):
+		var j := (i + 1) % near.size()
+		_add_quad(builder, [far[i], far[j], near[j], near[i]], _way_out(near, i, Vector3(out.x, 0, out.y)), tag, _paint(picture))
 
 
 static func _add_sill(builder: MeshBuilder, a: Vector2, b: Vector2, out: Vector2, top: float, tag: Vector2, picture: Rect2) -> void:
@@ -293,8 +400,12 @@ static func _add_sill(builder: MeshBuilder, a: Vector2, b: Vector2, out: Vector2
 static func _add_quad(builder: MeshBuilder, corners: Array, normal: Vector3, tag: Vector2, uv2s: Array) -> void:
 	var turned: bool = (corners[1] - corners[0]).cross(corners[2] - corners[0]).dot(normal) > 0.0
 	for i: int in [0, 2, 1, 0, 3, 2] if turned else [0, 1, 2, 0, 2, 3]:
-		builder.vertices.append(corners[i])
-		builder.normals.append(normal)
-		builder.colors.append(builder.color)
-		builder.uvs.append(tag)
-		builder.uv2s.append(uv2s[i])
+		_add_corner(builder, corners[i], normal, tag, uv2s[i])
+
+
+static func _add_corner(builder: MeshBuilder, corner: Vector3, normal: Vector3, tag: Vector2, uv2: Vector2) -> void:
+	builder.vertices.append(corner)
+	builder.normals.append(normal)
+	builder.colors.append(builder.color)
+	builder.uvs.append(tag)
+	builder.uv2s.append(uv2)

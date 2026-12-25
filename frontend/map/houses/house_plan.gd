@@ -21,9 +21,9 @@ extends RefCounted
 ## flats are sketched by FlatPlan.
 
 ## World units. The next floor's walkway is this far above the last.
-const FLOOR_HEIGHT := 3.6
+const FLOOR_HEIGHT := 4.0
 ## Rooms sharing less wall than this (real meters) cannot have a doorway.
-const DOOR_ROOM := 1.2
+const DOOR_ROOM := 1.15
 const TOUCH := 0.03
 ## How far off a flight people walk before turning, to clear its railing. World units.
 const END_CLEAR := 1.0
@@ -1266,6 +1266,21 @@ func _fit_rooms(drawn: Dictionary, view: Dictionary, level: int) -> Array[Dictio
 	return rooms
 
 
+## Whether a room's outer edge lies more than `most` from an outline somewhere. Rooms
+## are square, so along a slanted wall an edge can also cross to the outside. A wall there
+## would stick out through the face of the house, so it is left out unless the gap would show.
+static func _strays(edge: Dictionary, outline: PackedVector2Array, most: float) -> bool:
+	var off := 0.0
+	var steps := ceili(edge.a.distance_to(edge.b) / 0.5)
+	for i in steps + 1:
+		var spot: Vector2 = edge.a.lerp(edge.b, float(i) / steps)
+		var distance := _outline_distance(spot, outline)
+		off = maxf(off, distance)
+		if distance > 0.01 and not Geometry2D.is_point_in_polygon(spot, outline):
+			most = 0.16
+	return off > most
+
+
 ## Puts walls between the rooms, with doorways, and adds the floor to the plan.
 func _add_level(half: Dictionary) -> void:
 	var drawn: Dictionary = half.drawn
@@ -1319,16 +1334,12 @@ func _add_level(half: Dictionary) -> void:
 		# Walls for the few places where a room ends well inside the outline.
 		var shape: PackedVector2Array = view.frame * upper_outline
 		for edge: Dictionary in edges.outer:
-			var off := 0.0
-			var steps := ceili(edge.a.distance_to(edge.b) / 0.5)
-			for i in steps + 1:
-				off = maxf(off, _outline_distance(edge.a.lerp(edge.b, float(i) / steps), shape))
-			if off > (0.06 if rooms[edge.room].type == "stairs" else 0.1):
+			if _strays(edge, shape, 0.06 if rooms[edge.room].type == "stairs" else 0.1):
 				add_wall.call(edge.a, edge.b)
 	else:
 		# Where the outline bulges out beside the stairs, a wall closes the gap.
 		for edge: Dictionary in edges.outer:
-			if rooms[edge.room].type == "stairs" and _outline_distance((edge.a + edge.b) / 2.0, view.outline) > 0.06:
+			if rooms[edge.room].type == "stairs" and _strays(edge, view.outline, 0.06):
 				add_wall.call(edge.a, edge.b)
 		_clear_outside_doors(walls, _outer_walls)
 	for room in rooms:

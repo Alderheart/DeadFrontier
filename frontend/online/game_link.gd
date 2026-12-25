@@ -28,6 +28,8 @@ const CLOCK_DRIFT := 0.02
 
 ## Tells the player something, for some seconds.
 signal said(text: String, seconds: float)
+## What time of day it is in the game.
+signal time_told(hour: float)
 ## The first others have come, the last have gone, or someone watched has left.
 signal others_changed
 ## Someone joined or left the game, while the player was in it.
@@ -49,6 +51,8 @@ signal car_told(told: Dictionary)
 signal put_back(at: Vector3)
 ## The admin menu's item is in this place, or Belongings.NOWHERE.
 signal given(place: Vector3i)
+signal friend_fired(here: Vector3, power: float)
+signal friend_struck(weapon: MeleeWeapon, here: Vector3)
 
 ## The same person after a dropped connection or a reload of the page. Only this game's
 ## server hears it, and it does not give away the id in PlayerRecord, which is secret.
@@ -245,6 +249,8 @@ func _tell() -> void:
 	pose.turn = player.global_rotation.y
 	pose.swing = player.swing_point()
 	pose.reload = player.reload_point()
+	pose.lift = player.lift
+	pose.lowered = player.lowered
 	if player.model.aiming:
 		pose.flags |= Wire.Pose.AIMING
 	if player.model.tracking:
@@ -304,6 +310,11 @@ func ran_over(zombies: Array[Zombie], middle: Vector3, velocity: Vector3) -> voi
 
 
 ## The admin menu's.
+func set_hour(hour: float) -> void:
+	_say(Wire.FromPhone.TIME, { "hour": hour })
+
+
+## The admin menu's.
 func clear_zombies() -> void:
 	_say(Wire.FromPhone.CLEAR, {})
 
@@ -354,6 +365,8 @@ func _hear_of(kind: int, told: Dictionary) -> void:
 			_other_builds = 0
 			_tries = 0
 			_gone_for = 0.0
+			if told.has("hour"):
+				time_told.emit(told.hour)
 			for known: int in _zombies.keys():
 				_remove_zombie(known) # the server tells of them anew
 			for at: Array in told.get("risen", []):
@@ -379,6 +392,8 @@ func _hear_of(kind: int, told: Dictionary) -> void:
 			if is_instance_valid(_zombies.get(id)):
 				_zombies[id].die(Wire.place(told.push), Wire.place(told.at))
 			_zombies.erase(id)
+		Wire.FromServer.TIME:
+			time_told.emit(told.hour)
 		Wire.FromServer.RISEN:
 			_remove_body(Wire.place(told.at))
 		Wire.FromServer.HURT:
@@ -400,6 +415,7 @@ func _hear_of(kind: int, told: Dictionary) -> void:
 			var to := Wire.place(told.to)
 			if others.has(id):
 				others[id].show_shot(to, told.power, told.reach)
+				friend_fired.emit(others[id].global_position, told.power)
 				if told.hit and Blood.current:
 					Blood.current.shot(to, others[id].global_position.direction_to(to), told.power * (Gun.HEADSHOT if told.head else 1.0))
 		Wire.FromServer.BLOWS:
@@ -418,6 +434,8 @@ func _show_blows(id: int, told: Dictionary) -> void:
 		return
 	for item in Item.all():
 		if item.id == told.weapon and item is MeleeWeapon:
+			if not told.hits.is_empty():
+				friend_struck.emit(item, Wire.place(told.hits[0].at))
 			for hit: Dictionary in told.hits:
 				Blood.current.struck(Wire.place(hit.at), Wire.place(hit.away), -others[id].global_basis.x, item)
 

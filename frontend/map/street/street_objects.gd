@@ -32,6 +32,9 @@ const SOLIDS := {
 	"Bench": [[Vector2.ZERO, Vector2(0.95, 0.34), 0.9]],
 	"Mailbox": [[Vector2.ZERO, Vector2(0.34, 0.32), 1.3]],
 	"TrashCan": [[Vector2.ZERO, Vector2(0.32, 0.32), 1.1]],
+	"PowerPole": [[Vector2.ZERO, Vector2(0.2, 0.2), 6.0]],
+	"PowerPoleTransformer": [[Vector2.ZERO, Vector2(0.2, 0.2), 6.0]],
+	"PowerPoleCorner": [[Vector2.ZERO, Vector2(0.2, 0.2), 6.0]],
 	"PatioTable": [[Vector2.ZERO, Vector2(1.2, 1.2), 0.8]],
 	"PoolLadder": [[Vector2.ZERO, Vector2(0.4, 0.2), 0.9]],
 	"GardenGreens": [[Vector2.ZERO, Vector2(1.3, 0.6), 0.6]],
@@ -41,6 +44,7 @@ const SOLIDS := {
 ## How far each reaches from its middle, for keeping them apart.
 const REACH := {
 	"TrafficLight": 0.35, "StopSign": 0.35, "StreetLight": 0.3, "BusStop": 0.35, "BusShelter": 1.9, "Hydrant": 0.35, "Bench": 1.0, "Mailbox": 0.5, "TrashCan": 0.45,
+	"PowerPole": 0.35, "PowerPoleTransformer": 0.35, "PowerPoleCorner": 0.35,
 	"PatioTable": 1.4, "PoolLadder": 0.5, "GardenGreens": 1.45, "GardenTomatoes": 1.45, "GardenFlowers": 1.45,
 }
 ## How far each stands back from the road's edge. World units.
@@ -53,37 +57,39 @@ const WALL_GAP := {
 }
 ## Kinds low enough to stand under the leaves of a tree.
 const LOW: Array[String] = ["Hydrant", "Bench", "Mailbox", "TrashCan", "PatioTable", "PoolLadder", "GardenGreens", "GardenTomatoes", "GardenFlowers"]
+## Kinds made of several meshes. The others are one, of the same name.
+const MADE_OF := { "PowerPoleTransformer": ["PowerPole", "Transformers"], "PowerPoleCorner": ["PowerPole", "SideArm"] }
 ## Things marked within this of a street's edge go in the strip of grass beside
 ## it, since that is where the sidewalk is drawn. See SidewalkMaker.
-const SIDEWALK_EDGE := 8.4
+const SIDEWALK_EDGE := 5.4
 ## The most a road's middle can be from a light, stop sign or crosswalk. World units.
-const ROAD_REACH := 24.0
+const ROAD_REACH := 15.0
 ## A light or stop sign this close to a junction is for the whole junction...
-const AT_JUNCTION := 5.0
+const AT_JUNCTION := 3.2
 ## ...and up to this far away, for the way into it that it is on.
-const APPROACH := 64.0
+const APPROACH := 41.0
 ## Junctions closer together than this are one big junction, as where a divided
 ## road is crossed, and need no lights between them.
-const SAME_JUNCTION := 44.0
+const SAME_JUNCTION := 28.0
 ## How deep a crosswalk is, from one side of the walkers to the other.
-const CROSSING_DEPTH := 5.4
+const CROSSING_DEPTH := 3.6
 ## Crosswalks marked in these ways are two lines across the road, and in these,
 ## bars between two such lines. Others are bars alone.
 const LINED := ["lines", "lines:paired", "dashes", "dots", "surface"]
 const LADDERS := ["ladder", "ladder:skewed"]
 ## Sizes of the paint. As on real roads, bars are about as wide as the gaps
 ## between them, and the lines half as wide as a bar.
-const BAR_WIDTH := 1.1
-const BAR_STEP := 2.2
-const LINE_WIDTH := 0.55
+const BAR_WIDTH := 0.7
+const BAR_STEP := 1.4
+const LINE_WIDTH := 0.35
 ## Paint stops this far from the kerb, clear of the asphalt's ragged edge.
-const PAINT_INSET := 0.65
+const PAINT_INSET := 0.45
 ## Two crosswalks over the same road, closer together than this, are one.
-const SAME_CROSSING := 14.0
+const SAME_CROSSING := 9.0
 ## How far a crosswalk may move along its road to get clear of another.
-const CROSSING_SHIFT := 9.0
+const CROSSING_SHIFT := 5.7
 ## One this much further from a junction than where the sidewalk crosses is moved there.
-const CROSSING_SNAP := 6.0
+const CROSSING_SNAP := 3.8
 const CELL := 32.0
 
 ## Results: { "kind", "at", "turn", "bounds" }, where `turn` is the object's
@@ -590,11 +596,12 @@ static func mesh_of(some: Array) -> ArrayMesh:
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	for object: Dictionary in some:
-		var part := _part(object.kind)
 		var turn := Basis(Vector3.UP, object.turn)
-		vertices.append_array(Transform3D(turn, Vector3(object.at.x, 0, object.at.y)) * part[0])
-		normals.append_array(Transform3D(turn, Vector3.ZERO) * part[1])
-		uvs.append_array(part[2])
+		for mesh_name: String in MADE_OF.get(object.kind, [object.kind]):
+			var part := _part(mesh_name)
+			vertices.append_array(Transform3D(turn, Vector3(object.at.x, 0, object.at.y)) * part[0])
+			normals.append_array(Transform3D(turn, Vector3.ZERO) * part[1])
+			uvs.append_array(part[2])
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices

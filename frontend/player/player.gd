@@ -33,16 +33,37 @@ const HIT_MASK := 0b101 # world and zombies
 const BELOW_HEAD := 0.24
 ## Seen through the player's eyes. Shots that go up or down also stop at the floors of buildings.
 const EYE_HEIGHT := 1.9
+## How much lower the eyes are in a crouch, how many seconds it takes to get there, and how
+## fast the player then walks, as a share of the usual.
+const CROUCH_DROP := PlayerJoints.CROUCH * 1.21 # the model's scale, as in player.tscn
+const CROUCH_TIME := 0.2
+const CROUCH_SPEED := 0.5
+## How high a jump goes, in meters, and how many seconds it takes. In a doorway the eyes
+## must stay under the top of it (MapChunk.DOOR_TOP).
+const JUMP_HEIGHT := 0.75
+const JUMP_TIME := 0.62
+const FALL := 8.0 * JUMP_HEIGHT / (JUMP_TIME * JUMP_TIME)
+## Landing bends the knees by this much of a crouch, this many seconds down and up again.
+const LANDING_BEND := 0.24
+const LANDING_DOWN := 0.07
+const LANDING_UP := 0.24
 const EYES_HIT_MASK := HIT_MASK | 0b1000
 ## The furthest the head tilts up and down, in radians.
 const MOST_PITCH := 1.45
 ## With thumbs, a shot that would pass this close to a zombie hits it, in degrees.
 const EYES_ASSIST_DEGREES := 3.5
-## Looking down the sights: how many seconds they take to come up, how far shots then
-## stray and how fast the player walks, as shares of the usual.
+## Looking down the sights: how many seconds they take to come up, how fast the player then
+## walks, as a share of the usual, and how many times as far the gun sways at full speed.
 const SIGHTS_TIME := 0.18
-const SIGHTS_STRAY := 0.5
 const SIGHTS_SPEED := 0.6
+const MOVING_SWAY := 2.0
+## Seconds to get most of the way (63%) to a gun's moving accuracy after setting off, and
+## back to its standing accuracy after stopping.
+const UNSTEADY_TIME := 0.08
+const STEADY_AIM_TIME := 0.12
+## Seconds a shot takes to throw the aim off, and then to get most of the way (63%) back.
+const RECOIL_TIME := 0.04
+const RECOIL_BACK_TIME := 0.2
 ## The muzzle flash is this much smaller there, as it is so close.
 const EYES_FLASH := 0.3
 const AIM_ASSIST_DEGREES := 12.0
@@ -126,6 +147,12 @@ var fire_held := false
 var aim_on := false
 ## How far the sights are up, from 0 to 1.
 var sights := 0.0
+## Where the gun points then, in radians to the left and up from the middle of the screen.
+## Shots go there.
+var sway := Vector2.ZERO
+## How much walking spoils the aim, from 0 for the gun's standing accuracy to 1 for its
+## moving accuracy.
+var unsteady := 0.0
 ## True while the player sits in a vehicle, which carries them: see Vehicles. They are
 ## not drawn.
 var seated := false:
@@ -228,10 +255,27 @@ var ammo: int:
 		return gun.ammo
 	set(value):
 		gun.ammo = value
+## True while the player crouches, or will again once they land. A press of the key or the
+## button changes it. It is no key to hold: in a browser, Ctrl and W together close the page.
+var crouching := false
+## How far down the body is, from 0 standing to 1 in a full crouch.
+var lowered := 0.0
+## How far the feet are above the ground, in meters. `global_position` stays on the ground,
+## because its height says which floor of a house the player is on.
+var lift := 0.0
+var _lift_speed := 0.0
+var _crouch := 0.0
+var _since_landing := INF
 ## Set by SprintButton.
 var sprint_held := false
 var sprinting := false
 var _cooldown := 0.0
+## How far recoil still has to throw the aim, how fast it does, in radians a second, and how
+## far off it is because of that. Across to the left and up, as `look`.
+var _jump := Vector2.ZERO
+var _sway_time := 0.0
+var _jump_speed := 0.0
+var _thrown_off := Vector2.ZERO
 var _reload_left := 0.0
 ## The hotbar slot last taken in hand.
 var _hand := -1
@@ -258,6 +302,7 @@ var _pushed := Vector3.ZERO
 
 
 func _ready() -> void:
+	process_priority = -1 # `look` must be settled before the camera and the arms follow it
 	use_vitals({}, {})
 	put_item(0, gun)
 	put_item(1, melee)
@@ -276,6 +321,10 @@ func _ready() -> void:
 	model.run_speed = speed * sprint_boost
 
 
+func _process(delta: float) -> void:
+	_update_recoil(delta)
+
+
 func _physics_process(delta: float) -> void:
 	var input := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	if touch_mode:
@@ -287,10 +336,13 @@ func _physics_process(delta: float) -> void:
 	var yaw := look.x if first_person else camera.global_rotation.y if camera else 0.0
 	_update_stagger(delta)
 	sights = move_toward(sights, float(is_using_sights()), delta / SIGHTS_TIME)
-	model.sights_at(sights)
+	_sway_time += delta
+	sway = Gun.sway_at(_sway_time) * max_sway() * sights if first_person else Vector2.ZERO
+	model.sights_at(sights, sway)
 	_update_sprint(input != Vector2.ZERO, delta)
+	_update_stance(delta)
 	var wanted := Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw) * speed * body.keeps("move_speed")
-	wanted *= lerpf(1.0, SIGHTS_SPEED, sights)
+	wanted *= lerpf(1.0, SIGHTS_SPEED, sights) * lerpf(1.0, CROUCH_SPEED, _crouch)
 	if sprinting:
 		wanted *= sprint_boost
 	if is_staggered():
@@ -311,7 +363,10 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		if town:
 			global_position.y = town.height_at(global_position)
+	var pace := minf(Vector2(velocity.x, velocity.z).length() / speed, 1.0)
+	unsteady = lerpf(unsteady, pace, 1.0 - exp(-delta / (UNSTEADY_TIME if pace > unsteady else STEADY_AIM_TIME)))
 	model.velocity = velocity
+	model.stand_at(lift, lowered)
 	model.hold(held)
 	model.wear(belongings.outfit())
 
@@ -488,7 +543,49 @@ func zoom() -> float:
 func turn_head(by: Vector2) -> void:
 	if is_alive():
 		by /= zoom()
-		look = Vector2(wrapf(look.x - by.x, -PI, PI), clampf(look.y - by.y, -MOST_PITCH, MOST_PITCH))
+		_turn_look(-by)
+		# Pulling against the recoil does its work for it. Otherwise the aim would
+		# settle past where the player has brought it.
+		_thrown_off = _less(_thrown_off, by)
+
+
+func _turn_look(by: Vector2) -> void:
+	look = Vector2(wrapf(look.x + by.x, -PI, PI), clampf(look.y + by.y, -MOST_PITCH, MOST_PITCH))
+
+
+## `from` with as much of `by` taken off as goes against it, and no more than there is.
+static func _less(from: Vector2, by: Vector2) -> Vector2:
+	return Vector2(from.x - clampf(by.x, minf(from.x, 0.0), maxf(from.x, 0.0)), from.y - clampf(by.y, minf(from.y, 0.0), maxf(from.y, 0.0)))
+
+
+## Throws the aim off after a shot, and brings it back.
+func _update_recoil(delta: float) -> void:
+	if not is_alive() or seated or not first_person:
+		_jump = Vector2.ZERO
+		_thrown_off = Vector2.ZERO
+	elif _jump != Vector2.ZERO:
+		var before := look
+		_turn_look(_jump.limit_length(_jump_speed * delta))
+		_thrown_off += Vector2(angle_difference(before.x, look.x), look.y - before.y)
+		_jump = _jump.move_toward(Vector2.ZERO, _jump_speed * delta)
+	elif _thrown_off != Vector2.ZERO:
+		var left := _thrown_off * exp(-delta / RECOIL_BACK_TIME)
+		if left.length() < 0.0001:
+			left = Vector2.ZERO
+		_turn_look(left - _thrown_off)
+		_thrown_off = left
+
+
+## How far the gun can drift now behind the sights, in radians. Walking and lost arms do to
+## it what they do to accuracy without the sights.
+func max_sway() -> float:
+	return deg_to_rad(gun.sway) * lerpf(1.0, MOVING_SWAY, unsteady) / body.keeps("accuracy")
+
+
+## How far to any side a shot can go now from where the player aims, in radians. Behind the
+## sights it goes right where they point.
+func max_stray() -> float:
+	return gun.max_stray(body.keeps("accuracy"), unsteady) * (1.0 - sights)
 
 
 func aim_at(point: Vector3) -> void:
@@ -548,15 +645,19 @@ func _aim_along(direction: Vector3) -> void:
 
 
 func shoot() -> void:
-	var from := global_position + Vector3.UP * (EYE_HEIGHT if first_person else MUZZLE_HEIGHT)
+	var from := global_position + Vector3.UP * (eyes_over(lift, lowered) if first_person else MUZZLE_HEIGHT)
 	var to := _looked_to(from) if first_person else _aimed_to(from)
-	var share := lerpf(1.0, SIGHTS_STRAY, sights)
-	to = from + (to - from).rotated(Vector3.UP, gun.stray(body.keeps("accuracy")) * share)
+	var astray := Gun.stray(max_stray())
 	if first_person:
-		# From above, up or down would not show.
-		to = from + (to - from).rotated(global_basis.x, gun.stray(body.keeps("accuracy")) * share)
+		# Turned about the line of sight, or looking up or down would narrow the circle.
+		var ahead := (to - from).normalized()
+		var right := ahead.cross(Vector3.UP).normalized()
+		to = from + (to - from).rotated(right, astray.y).rotated(right.cross(ahead), astray.x)
 		if to.y < 0.0:
 			to = from.lerp(to, from.y / (from.y - to.y)) # the ground has no collider
+	else:
+		# From above, up or down would not show.
+		to = from + (to - from).rotated(Vector3.UP, astray.x)
 	var query := PhysicsRayQueryParameters3D.create(from, to, EYES_HIT_MASK if first_person else HIT_MASK)
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	var zombie: Zombie = null
@@ -585,6 +686,11 @@ func shoot() -> void:
 	_trails[_next_trail].fly(muzzle, to, gun.power)
 	_next_trail = (_next_trail + 1) % TRAIL_COUNT
 	_make_noise(gun.hearing_range)
+	model.fired(gun.vertical_recoil)
+	if first_person:
+		# Through the sights it jumps as far on the screen, as looking around does.
+		_jump += gun.recoil() / zoom()
+		_jump_speed = _jump.length() / RECOIL_TIME
 	fired.emit(gun, to, zombie, in_head.is_finite())
 
 
@@ -596,23 +702,24 @@ func _strays_up_to(from: Vector3, way: Vector3, zombie: Zombie) -> Vector3:
 	var away := Vector2(head.x - from.x, head.z - from.z).length()
 	var flat := Vector3(way.x, 0.0, way.z).normalized()
 	var there := from + flat * away
-	there.y = head.y - BELOW_HEAD + away * tan(gun.stray(body.keeps("accuracy")))
+	there.y = head.y - BELOW_HEAD + away * tan(Gun.stray(max_stray()).y)
 	return there + from.direction_to(there) * Zombie.RADIUS
 
 
 ## The same for someone looking through the player's eyes: where the crosshair points,
-## or a zombie right beside it for thumbs, which are imprecise.
+## or a zombie right beside it for thumbs, which are imprecise. Behind the sights there is
+## no such help, as shots go exactly where those point.
 func _looked_to(from: Vector3) -> Vector3:
-	var way := Vector3.FORWARD.rotated(Vector3.RIGHT, look.y).rotated(Vector3.UP, look.x)
+	var way := Basis.from_euler(Vector3(look.y, look.x, 0.0)) * Basis.from_euler(Vector3(sway.y, sway.x, 0.0)) * Vector3.FORWARD
 	var to := from + way * RANGE
-	if not touch_mode:
+	if not touch_mode or sights >= 1.0:
 		return to
 	var space := get_world_3d().direct_space_state
 	var query := PhysicsRayQueryParameters3D.create(from, to, EYES_HIT_MASK)
 	var ahead := space.intersect_ray(query)
 	if ahead and ahead.collider is Zombie:
 		return to
-	var best := deg_to_rad(EYES_ASSIST_DEGREES) / zoom()
+	var best := deg_to_rad(EYES_ASSIST_DEGREES) / zoom() * (1.0 - sights)
 	for zombie: Zombie in get_tree().get_nodes_in_group("zombies"):
 		# The nearest part of its body to where the shot would pass.
 		var feet := zombie.global_position
@@ -922,8 +1029,59 @@ func vitals() -> Dictionary:
 	return condition.values()
 
 
+## How high the eyes are above the ground.
+static func eyes_over(feet: float, down: float) -> float:
+	return EYE_HEIGHT - CROUCH_DROP * down + feet
+
+
+func is_in_air() -> bool:
+	return lift > 0.0 or _lift_speed > 0.0
+
+
+func can_jump() -> bool:
+	return is_alive() and not is_in_air() and not is_occupied() and not is_staggered()
+
+
+func jump() -> void:
+	if can_jump():
+		_lift_speed = FALL * JUMP_TIME / 2.0
+
+
+## Crouches, or stands up again.
+func toggle_crouch() -> void:
+	if is_alive() and not is_occupied():
+		crouching = not crouching
+
+
+## Moves the body up and down: jumping, landing and crouching.
+func _update_stance(delta: float) -> void:
+	# just_pressed() is only true in one step, so a held key does not go on jumping.
+	if Input.is_action_just_pressed("jump"):
+		jump()
+	if Input.is_action_just_pressed("crouch"):
+		toggle_crouch()
+	if seated:
+		crouching = false
+		lift = 0.0
+		_lift_speed = 0.0
+	_since_landing += delta
+	if is_in_air():
+		lift += _lift_speed * delta - FALL * delta * delta / 2.0
+		_lift_speed -= FALL * delta
+		if lift <= 0.0:
+			lift = 0.0
+			_lift_speed = 0.0
+			_since_landing = 0.0
+	# The legs stretch for a jump, and the crouch goes on after it.
+	_crouch = move_toward(_crouch, float(crouching and not is_in_air()), delta / CROUCH_TIME)
+	var landing := smoothstep(0.0, LANDING_DOWN, _since_landing) * (1.0 - smoothstep(LANDING_DOWN, LANDING_DOWN + LANDING_UP, _since_landing))
+	lowered = maxf(smoothstep(0.0, 1.0, _crouch), landing * LANDING_BEND)
+
+
 func _update_sprint(moving: bool, delta: float) -> void:
 	var asked := sprint_held if touch_mode else Input.is_action_pressed("sprint")
+	if asked and moving and condition.can_sprint():
+		crouching = false # sprinting gets up
 	sprinting = asked and moving and condition.can_sprint() and not is_swinging() and not is_staggered() and not is_using_sights()
 	condition.pass_time(delta, sprinting, is_swinging())
 

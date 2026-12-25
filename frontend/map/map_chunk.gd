@@ -5,7 +5,7 @@ extends Node3D
 ## Everything of one kind is merged into one mesh, so a phone draws a chunk in a
 ## few draw calls.
 
-const WALL_HEIGHT := 3.4
+const WALL_HEIGHT := 3.8
 const WALL_THICKNESS := 0.26
 const DOOR_TOP := 2.8
 ## Of a closed garage door, which is set back in its wall.
@@ -18,7 +18,7 @@ const WATER_LAYER := 16
 ## bullets. Zombies cannot see through blinds.
 const PANE_LAYER := 0b1_0000_0000
 const BLINDS_LAYER := 0b10_0000_0000
-const AGENT_RADIUS := 0.66
+const AGENT_RADIUS := 0.54
 ## The navmesh is baked a little past the chunk's edges, then cut back to them,
 ## so neighbouring navmeshes meet edge to edge.
 const NAV_BORDER := 1.0
@@ -33,7 +33,7 @@ const EDGE_SNAP := 0.03
 ## Points on a chunk's edge this close together are the same point.
 const EDGE_REACH := 0.2
 const WALLS_AT_ONCE := 40
-const STEPS := 10
+const STEPS := 11
 const RAIL_HEIGHT := 0.8
 const RAIL_THICKNESS := 0.1
 const RAIL_COLOR := Color("9a7a55")
@@ -66,13 +66,13 @@ var _glass := MeshBuilder.new()
 var _floors := MeshBuilder.new()
 var _roofs := MeshBuilder.new()
 var _ceilings := MeshBuilder.new()
-var _darkness := MeshBuilder.new()
 var _wall_body: StaticBody3D
 var _panes_body: StaticBody3D
 var _blinds_body: StaticBody3D
 var _rail_body: StaticBody3D
 var _furniture_body: StaticBody3D
 var _plants: PlantBed
+var _drawn_walls: MeshInstance3D
 
 
 ## Gets ready to build a chunk. Call work() until it returns true.
@@ -81,7 +81,7 @@ func start(world: WorldMap, at: Vector2i, materials: Dictionary, nav_maps: Array
 	name = "Chunk%d_%d" % [at.x, at.y]
 	_plants = world.take_plants(chunk)
 	_jobs = [_add_land.bind(world, materials), _add_roads.bind(world, materials), _add_curbs.bind(world, materials), _add_sidewalks.bind(world, materials), _add_trees.bind(world, materials), _add_plants.bind(materials),
-			_add_fences.bind(world), _add_yards.bind(world, materials), _add_street_objects.bind(world, materials), _add_cars.bind(world, materials), _add_crates.bind(world)]
+			_add_fences.bind(world), _add_yards.bind(world, materials), _add_street_objects.bind(world, materials), _add_cables.bind(world, materials), _add_cars.bind(world, materials), _add_crates.bind(world)]
 	for id in world.buildings_in(chunk):
 		if world.owners[id] == chunk:
 			_jobs.append(_add_building.bind(world, id))
@@ -91,6 +91,34 @@ func start(world: WorldMap, at: Vector2i, materials: Dictionary, nav_maps: Array
 	_jobs.append(_add_navigation.bind(nav_maps[0]))
 	_jobs.append(_add_upper_navigation.bind(world, nav_maps))
 	_jobs.append(_add_minimap.bind(world))
+
+
+## Gets ready to make only the walls, for take_walls() of the chunk that stands there.
+func start_walls(world: WorldMap, at: Vector2i) -> void:
+	chunk = at
+	_wall_body = _add_body("Walls", WALL_LAYER) # it goes with this chunk, unused
+	for id in world.buildings_in(chunk):
+		if world.owners[id] == chunk:
+			_jobs.append_array(_wall_jobs(world, id))
+
+
+## Swaps the walls it shows for those of a chunk made with start_walls().
+func take_walls(from: MapChunk) -> void:
+	if _drawn_walls:
+		_drawn_walls.mesh = from._walls.commit()
+
+
+## Everything that draws walls of a building.
+func _wall_jobs(world: WorldMap, id: int) -> Array[Callable]:
+	var plan := world.plan_of(id)
+	var jobs: Array[Callable] = []
+	for level in plan.levels.size() if plan else 1:
+		jobs.append(_add_walls.bind(world, id, level, 0))
+	for level in range(1, world.floors_seen(id)):
+		if not world.has_rooms_on(id, level):
+			jobs.append(_add_shell.bind(world, id, level))
+	jobs.append(_add_roof.bind(world, id)) # with its gables, steeple and porch
+	return jobs
 
 
 ## Builds until a time in microseconds, so a big chunk is spread over a few
@@ -137,6 +165,7 @@ static func wall_pieces(wall: Dictionary) -> Array[Dictionary]:
 	var b: Vector2 = wall.b
 	var length := a.distance_to(b)
 	var pieces: Array[Dictionary] = []
+	var high: float = wall.get("top", WALL_HEIGHT)
 	# Outer walls have to join up, however short.
 	if length < (0.001 if wall.has("miters") else 0.05):
 		return pieces
@@ -153,13 +182,14 @@ static func wall_pieces(wall: Dictionary) -> Array[Dictionary]:
 		var along_at := clampf((wanted - a).dot(along), width / 2.0 + 0.1, length - width / 2.0 - 0.1)
 		var middle := a + along * along_at
 		var gap := along * width / 2.0
-		pieces.append({ "a": start, "b": middle - gap, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false, "first": true })
-		pieces.append({ "a": middle + gap, "b": end, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false, "last": true })
-		pieces.append({ "a": middle - gap, "b": middle + gap, "bottom": DOOR_TOP, "top": WALL_HEIGHT, "lintel": true })
+		var door_top: float = wall.get("door_top", DOOR_TOP)
+		pieces.append({ "a": start, "b": middle - gap, "bottom": 0.0, "top": high, "lintel": false, "first": true })
+		pieces.append({ "a": middle + gap, "b": end, "bottom": 0.0, "top": high, "lintel": false, "last": true })
+		pieces.append({ "a": middle - gap, "b": middle + gap, "bottom": door_top, "top": high, "lintel": true })
 		if wall.get("closed", false):
-			pieces.append({ "a": middle - gap, "b": middle + gap, "bottom": 0.0, "top": DOOR_TOP, "lintel": false, "shut": true })
+			pieces.append({ "a": middle - gap, "b": middle + gap, "bottom": 0.0, "top": door_top, "lintel": false, "shut": true })
 	else:
-		pieces.append({ "a": start, "b": end, "bottom": 0.0, "top": WALL_HEIGHT, "lintel": false, "first": true, "last": true })
+		pieces.append({ "a": start, "b": end, "bottom": 0.0, "top": high, "lintel": false, "first": true, "last": true })
 	return pieces
 
 
@@ -202,25 +232,20 @@ func _add_building(world: WorldMap, id: int) -> void:
 	if _wall_body == null:
 		_wall_body = _add_body("Walls", WALL_LAYER)
 	# Big buildings take a while, so their walls are jobs of their own.
+	if world.porch_of(id):
+		_block_porch(world.porch_of(id))
 	for level in plan.levels.size() if plan else 0:
 		_jobs.push_front(_add_furniture.bind(world, id, level))
-		_jobs.push_front(_add_walls.bind(world, id, level, 0))
-	if plan == null:
-		_add_walls(world, id, 0, 0)
+	for job in _wall_jobs(world, id):
+		_jobs.push_front(job)
 	var outline := world.buildings[id]
 	var place_seed := world._place_seed(id)
 	var way := RoomFloors.direction_of(outline)
 	_add_floor(outline, 0.02, Vector2(0, id), RoomFloors.of("garage" if world.garages.has(id) and plan == null else "hall", place_seed), way)
-	# Never one lid above another, or it would be darker there.
-	_darkness.add_sides(outline, WALL_HEIGHT + 0.02, Vector2(0, id))
-	for top: Dictionary in world.tops_of(id):
-		_darkness.add_flat(top.outline, top.level * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT + 0.02, Vector2(top.level, id), Vector2.ZERO)
-	_jobs.push_front(_add_roof.bind(world, id))
 	_jobs.push_front(_add_ceilings.bind(world, id))
 	for level in maxi(world.floors_seen(id), plan.levels.size() if plan else 1):
 		_jobs.push_front(_add_windows.bind(world, id, level))
 		if level > 0 and not world.has_rooms_on(id, level):
-			_jobs.push_front(_add_shell.bind(world, id, level))
 			_add_floor(outline, level * HousePlan.FLOOR_HEIGHT, Vector2(level, id), RoomFloors.of("hall", place_seed), way)
 	if plan == null:
 		return
@@ -230,6 +255,16 @@ func _add_building(world: WorldMap, id: int) -> void:
 		_rail_body = _add_body("Rails", WATER_LAYER)
 	for flight in plan.stairs:
 		_add_stairs(plan, flight, id, RoomFloors.color_of(RoomFloors.Kind.BOARDS, place_seed))
+
+
+## Its columns stop bullets, and its railings only people.
+func _block_porch(porch: Porch) -> void:
+	for column in porch.columns:
+		_add_blocker(_wall_body, column - porch.along * Porch.COLUMN, column + porch.along * Porch.COLUMN, 0.0, porch.height + porch.columns_high, Porch.COLUMN * 2.0)
+	if not porch.rails.is_empty() and _rail_body == null:
+		_rail_body = _add_body("Rails", WATER_LAYER)
+	for rail in porch.rails:
+		_add_blocker(_rail_body, rail[0], rail[1], 0.0, porch.height + Porch.RAIL_HIGH, 0.15)
 
 
 ## Adds some of a floor's walls, starting with the one numbered `from`, and
@@ -276,11 +311,16 @@ func _add_windows(world: WorldMap, id: int, level: int) -> void:
 
 
 func _add_roof(world: WorldMap, id: int) -> void:
-	RoofMaker.new(world, id).draw(_roofs, _walls)
+	var roof := RoofMaker.new(world, id)
+	roof.draw(_roofs, _walls)
+	var outside := WallFinishes.outside_of(world, id)
+	Steeple.draw(world, id, _walls, roof, outside)
+	if world.porch_of(id):
+		world.porch_of(id).draw(_walls, _roofs, roof, outside)
 
 
 ## What the player sees over them in first person: one ceiling for each floor they can
-## be on, with a hole over the stairs.
+## be on, with a hole over the stairs. Rooms beside a high one have a lower one of their own.
 func _add_ceilings(world: WorldMap, id: int) -> void:
 	var plan := world.plan_of(id)
 	_ceilings.color = CEILING_COLOR
@@ -289,8 +329,17 @@ func _add_ceilings(world: WorldMap, id: int) -> void:
 		var flight := plan.flight_from(level) if plan else {}
 		if not flight.is_empty():
 			pieces = WorldMap._cut_out(pieces, HousePlan.stairs_outline(flight))
+		var high := world.wall_height(id) if level == 0 else WALL_HEIGHT
 		for piece in pieces:
-			_ceilings.add_flat(piece, level * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT - 0.01, Vector2(level, id), Vector2(RoomFloors.Kind.PLASTER, 0.0))
+			_add_ceiling(piece, level * HousePlan.FLOOR_HEIGHT + high, Vector2(level, id))
+		if plan and high > WALL_HEIGHT:
+			for room: Dictionary in plan.levels[level].rooms:
+				for part: PackedVector2Array in room.parts if not world.is_main_room(id, room.type) else []:
+					_add_ceiling(part, WALL_HEIGHT, Vector2(level, id))
+
+
+func _add_ceiling(piece: PackedVector2Array, height: float, uv: Vector2) -> void:
+	_ceilings.add_flat(piece, height - 0.01, uv, Vector2(RoomFloors.Kind.PLASTER, 0.0))
 
 
 ## Where a floor's walls start. Upper ones reach a little below the top of the
@@ -320,7 +369,7 @@ func _add_furniture(world: WorldMap, id: int, level: int) -> void:
 func _finish_buildings(materials: Dictionary) -> void:
 	for part: Array in [["Walls", _walls, materials.walls, true], ["Windows", _windows, materials.windows, false], ["Glass", _glass, materials.glass, false],
 			["Roofs", _roofs, materials.roofs, true], ["Floors", _floors, materials.floors, false],
-			["Darkness", _darkness, materials.darkness, false], [CEILINGS, _ceilings, materials.floors, false]]:
+			[CEILINGS, _ceilings, materials.floors, false]]:
 		_jobs.push_front(_finish_mesh.bindv(part))
 	_walls = null
 	_windows = null
@@ -328,11 +377,12 @@ func _finish_buildings(materials: Dictionary) -> void:
 	_roofs = null
 	_ceilings = null
 	_floors = null
-	_darkness = null
 
 
 func _finish_mesh(called: String, builder: MeshBuilder, material: Material, shadows: bool) -> void:
 	var made := _add_mesh(called, builder.commit(), material, shadows)
+	if called == "Walls":
+		_drawn_walls = made
 	if made and called == CEILINGS:
 		made.add_to_group(CEILINGS)
 		made.hide()
@@ -352,6 +402,7 @@ func _add_body(body_name: String, layer: int) -> StaticBody3D:
 func _add_wall(wall: Dictionary, id: int, level: int, windows: Array = []) -> void:
 	var base := level * HousePlan.FLOOR_HEIGHT
 	var foot := _wall_foot(level)
+	var door_top: float = base + wall.get("door_top", DOOR_TOP)
 	if level > 0 and not wall.has("miters"):
 		# An inner one would show as a beam below the ceiling of the room under it.
 		foot = (level - 1) * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT - 0.005
@@ -372,14 +423,20 @@ func _add_wall(wall: Dictionary, id: int, level: int, windows: Array = []) -> vo
 		if not holes.is_empty():
 			var ends := Vector2(foot, foot)
 			if first != last:
-				ends[0 if last else 1] = base + DOOR_TOP
+				ends[0 if last else 1] = door_top
 			_walls.add_pierced(corners, bottom, top, holes, ends, Vector2(level, id), Vector2.ZERO)
+			for hole: Dictionary in holes:
+				Windows.fill_corners(_walls, hole, Vector2(level, id))
+				for corner in Windows.corners_of(hole):
+					var shape := CollisionShape3D.new()
+					shape.shape = corner
+					_wall_body.add_child(shape)
 			_block_around(holes, p, q, bottom, top)
 			continue
 		if piece.lintel:
 			_walls.add_block(corners, bottom, top, Vector2(level, id), Vector2.ZERO, true, true)
 		elif first != last:
-			_walls.add_door_side(corners, bottom, base + DOOR_TOP, top, Vector2(level, id), Vector2.ZERO, last, wall.has("miters"))
+			_walls.add_door_side(corners, bottom, door_top, top, Vector2(level, id), Vector2.ZERO, last, wall.has("miters"))
 		else:
 			_walls.add_block(corners, bottom, top, Vector2(level, id), Vector2.ZERO, wall.has("miters"), wall.has("miters"))
 		if not piece.lintel:
@@ -400,7 +457,7 @@ func _block_around(holes: Array, p: Vector2, q: Vector2, bottom: float, top: flo
 			_add_blocker(_wall_body, hole.a, hole.b, low, hole.bottom, WALL_THICKNESS)
 		if hole.top < high:
 			_add_blocker(_wall_body, hole.a, hole.b, hole.top, high, WALL_THICKNESS)
-		if hole.look == "blinds":
+		if hole.opaque:
 			if _blinds_body == null:
 				_blinds_body = _add_body("Blinds", BLINDS_LAYER)
 			_add_blocker(_blinds_body, hole.a, hole.b, hole.bottom, hole.top, PANE_THICKNESS)
@@ -494,7 +551,7 @@ func _add_roads(world: WorldMap, materials: Dictionary) -> void:
 	var roads := MeshBuilder.new()
 	var paths := MeshBuilder.new()
 	for road: Dictionary in world.roads_in(chunk):
-		if road.made == "driveway":
+		if road.made in ["driveway", "walkway", "porch"]:
 			continue # drawn below, as its shape is more than a strip
 		if road.slabs:
 			continue # drawn by _add_sidewalks()
@@ -509,6 +566,7 @@ func _add_roads(world: WorldMap, materials: Dictionary) -> void:
 	if path_mesh:
 		path_mesh.position.y = 0.006
 	_add_driveways(world, materials)
+	_add_walkways(world, materials)
 
 
 ## Slabs whose middle is in this chunk. No two overlap, so all lie at one height.
@@ -553,18 +611,30 @@ func _add_driveways(world: WorldMap, materials: Dictionary) -> void:
 			mesh.position.y = 0.005
 
 
+## Walkways to buildings, of concrete slabs. They lie under sidewalks and streets.
+func _add_walkways(world: WorldMap, materials: Dictionary) -> void:
+	var box := WorldMap._rect_polygon(WorldMap.chunk_rect(chunk))
+	var builder := MeshBuilder.new()
+	for walkway: Dictionary in world.walkways_in(chunk):
+		for piece in Geometry2D.intersect_polygons(walkway.outline, box):
+			_add_slabs(builder, walkway, piece, maxi(1, roundi(walkway.width / SidewalkMaker.WIDTH)))
+	var mesh := _add_mesh("Walkways", builder.commit(), materials.driveway, false)
+	if mesh:
+		mesh.position.y = 0.006
+
+
 ## The backyards whose middle is in this chunk, which draws all of each but its fence.
 func _own_yards(world: WorldMap) -> Array:
 	return world.backyards_in(chunk).filter(func(yard: Dictionary) -> bool: return WorldMap.chunk_of(yard.bounds.get_center()) == chunk)
 
 
-## Fences of backyards, porches and pools. The slabs of patios are drawn along with
+## Fences, porches and pools. The slabs of patios are drawn along with
 ## driveways, tables and garden beds along with street objects, and colliders come
 ## with other fences and water.
 func _add_yards(world: WorldMap, materials: Dictionary) -> void:
 	var builder := MeshBuilder.new()
 	for fence: Dictionary in world.fences_of(chunk):
-		if fence.has("made"):
+		if YardArt.POSTS.has(fence.kind):
 			YardArt.add_fence(builder, fence)
 	var pools := []
 	for yard in _own_yards(world):
@@ -579,11 +649,10 @@ func _add_yards(world: WorldMap, materials: Dictionary) -> void:
 
 ## A piece of a driveway in square slabs that run with it, one or two side by
 ## side. The wider part at the kerb is cut from the next slabs over.
-static func _add_slabs(builder: MeshBuilder, driveway: Dictionary, piece: PackedVector2Array) -> void:
+static func _add_slabs(builder: MeshBuilder, driveway: Dictionary, piece: PackedVector2Array, count := 2 if driveway.width > DrivewayMaker.WIDTH * 1.4 else 1) -> void:
 	var start: Vector2 = driveway.points[0]
 	var out: Vector2 = driveway.out
 	var across := out.orthogonal()
-	var count := 2 if driveway.width > DrivewayMaker.WIDTH * 1.4 else 1
 	var half: float = driveway.width / count / 2.0
 	for i in range(-1, count + 1):
 		var middle: Vector2 = start + across * ((i * 2 + 1) * half - driveway.width / 2.0)
@@ -696,6 +765,14 @@ func _add_street_objects(world: WorldMap, materials: Dictionary) -> void:
 		StreetObjects.add_solids(body, object)
 
 
+## Too thin for their shadows to be worth drawing.
+func _add_cables(world: WorldMap, materials: Dictionary) -> void:
+	var builder := MeshBuilder.new()
+	for cable in world.cables_in(chunk):
+		PowerLines.draw(builder, cable[0], cable[1])
+	_add_mesh("Cables", builder.commit(), materials.cables, false)
+
+
 ## Broken-down cars. They stop people and bullets, but zombies see over them.
 func _add_cars(world: WorldMap, materials: Dictionary) -> void:
 	var cars := world.cars_in(chunk)
@@ -726,14 +803,14 @@ func _add_fences(world: WorldMap) -> void:
 		var shape_of: Array = WorldMap.FENCE_SHAPES[fence.kind]
 		var height: float = shape_of[0]
 		var thickness: float = shape_of[1]
-		boxes.color = FENCE_COLORS[fence.kind] # those of backyards are drawn by _add_yards()
+		boxes.color = FENCE_COLORS[fence.kind] # all but walls and hedges are drawn by _add_yards()
 		var points: PackedVector2Array = fence.points
 		for i in range(1, points.size()):
 			var a := points[i - 1]
 			var b := points[i]
 			if a.distance_to(b) < 0.05:
 				continue
-			if not fence.has("made"):
+			if not YardArt.POSTS.has(fence.kind):
 				boxes.add_box(a, b, 0.0, height, thickness, Vector2.ZERO, Vector2.ZERO)
 			var shape := CollisionShape3D.new()
 			var box := BoxShape3D.new()
@@ -827,6 +904,9 @@ func _bake_part(world: WorldMap, part: Vector2i) -> void:
 	for object: Dictionary in world.objects_near(near):
 		for outline in StreetObjects.outlines(object):
 			source.add_obstruction_outline(outline)
+	for porch in world.porches_near(near):
+		for obstacle in porch.obstacles():
+			source.add_obstruction_outline(obstacle)
 	for car: Dictionary in world.cars_near(near):
 		source.add_obstruction_outline(car.outline)
 	for tree: Dictionary in world.trees_near(near):
@@ -1065,13 +1145,13 @@ const MINIMAP_CRATE := Color(0.55, 0.42, 0.28)
 const MINIMAP_CAR := Color(0.17, 0.18, 0.21)
 const MINIMAP_TREE := Color(0.27, 0.50, 0.20, 0.6)
 ## Smaller trees are drawn this big, or they would be lone pixels.
-const MINIMAP_TREE_RADIUS := 3.4
+const MINIMAP_TREE_RADIUS := 2.2
 ## Stands out from every building color. Not orange, which at this size looks
 ## like the red of a chasing zombie.
 const MINIMAP_DOOR := Color(0.58, 0.16, 0.95)
 ## Drawn bigger than life, so that a door always covers a few of the minimap's pixels.
-const MINIMAP_DOOR_LENGTH := 6.0
-const MINIMAP_DOOR_THICKNESS := 4.0
+const MINIMAP_DOOR_LENGTH := 3.8
+const MINIMAP_DOOR_THICKNESS := 2.6
 ## Buildings on the minimap are tinted by use, where Overture knows it.
 const MINIMAP_USES := {
 	"house": Color(0.82, 0.78, 0.70), "residential": Color(0.82, 0.78, 0.70),
@@ -1083,55 +1163,30 @@ const MINIMAP_USES := {
 
 
 func _add_minimap(world: WorldMap) -> void:
-	var points := PackedVector2Array()
-	var colors := PackedColorArray()
-	var add := func(outline: PackedVector2Array, color: Color) -> void:
-		var triangles := Geometry2D.triangulate_polygon(outline)
-		for index in triangles:
-			points.append(outline[index])
-			colors.append(color)
-	for area: Dictionary in world.areas_in(chunk):
-		if not WorldMap.HIDDEN_AREAS.has(area.kind):
-			add.call(area.polygon, Color(WorldMap.AREA_COLORS[area.kind].lightened(0.08), MINIMAP_WATER if area.kind == "water" else MINIMAP_AREA))
-	for stream: Dictionary in world.streams_in(chunk):
-		var line: PackedVector2Array = stream.points
-		for i in range(1, line.size()):
-			var side: Vector2 = (line[i] - line[i - 1]).orthogonal().normalized() * stream.width / 2.0
-			add.call(PackedVector2Array([line[i - 1] - side, line[i] - side, line[i] + side, line[i - 1] + side]), Color(WorldMap.AREA_COLORS.water.lightened(0.08), MINIMAP_WATER))
+	var flat := FlatMap.new()
+	flat.add_ground(world, chunk)
 	for tree: Dictionary in world.trees_in(chunk):
-		add.call(_circle(tree.at, maxf(tree.radius, MINIMAP_TREE_RADIUS)), MINIMAP_TREE)
-	for road: Dictionary in world.roads_in(chunk):
-		var line: PackedVector2Array = road.points
-		var half_width: float = road.width / 2.0
-		var color := MINIMAP_PATH if road.footpath else MINIMAP_ROAD
-		for i in range(1, line.size()):
-			var side := (line[i] - line[i - 1]).orthogonal().normalized() * half_width
-			add.call(PackedVector2Array([line[i - 1] - side, line[i] - side, line[i] + side, line[i - 1] + side]), color)
-		# A round joint at each point, so bends and junctions leave no notch.
-		for point in line:
-			add.call(_circle(point, half_width), color)
+		flat.add_circle(tree.at, maxf(tree.radius, MINIMAP_TREE_RADIUS), MINIMAP_TREE)
+	flat.add_roads(world, chunk)
 	for yard in _own_yards(world):
 		if not yard.patio.is_empty():
-			add.call(yard.patio.outline, MINIMAP_PATH)
+			flat.add(yard.patio.outline, MINIMAP_PATH)
 		if not yard.pool.is_empty():
-			add.call(yard.pool.around, MINIMAP_PATH)
-			add.call(yard.pool.outline, Color(WorldMap.AREA_COLORS.water.lightened(0.08), MINIMAP_WATER))
+			flat.add(yard.pool.around, MINIMAP_PATH)
+			flat.add(yard.pool.outline, Color(WorldMap.AREA_COLORS.water.lightened(0.08), MINIMAP_WATER))
 	for crate in world.crates_near(WorldMap.chunk_rect(chunk)):
 		if WorldMap.chunk_of(crate.rect.get_center()) == chunk:
-			add.call(WorldMap._rect_polygon(crate.rect), MINIMAP_CRATE)
+			flat.add(WorldMap._rect_polygon(crate.rect), MINIMAP_CRATE)
 	for car: Dictionary in world.cars_in(chunk):
-		add.call(car.outline, MINIMAP_CAR)
-	for id in world.buildings_in(chunk):
-		if world.owners[id] == chunk:
-			add.call(world.buildings[id], Color(MINIMAP_USES.get(world.use_of(id), MINIMAP_BUILDING), MINIMAP_ROOF))
+		flat.add(car.outline, MINIMAP_CAR)
+	flat.add_buildings(world, chunk)
 	for fence: Dictionary in world.fences_of(chunk):
 		var line: PackedVector2Array = fence.points
 		for i in range(1, line.size()):
 			if line[i - 1].distance_to(line[i]) > 0.05:
-				add.call(_box_outline(line[i - 1], line[i], 0.6), FENCE_COLORS[fence.kind])
-	minimap_mesh = _flat_mesh(points, colors)
-	points.clear()
-	colors.clear()
+				flat.add(_box_outline(line[i - 1], line[i], 0.6), FENCE_COLORS[fence.kind])
+	minimap_mesh = flat.mesh()
+	var doors := FlatMap.new()
 	for id in world.buildings_in(chunk):
 		if world.owners[id] != chunk:
 			continue
@@ -1140,8 +1195,8 @@ func _add_minimap(world: WorldMap) -> void:
 			if wall.door and not wall.get("closed", false) and _on_outline(world.buildings[id], (wall.a + wall.b) / 2.0):
 				var at: Vector2 = wall.get("door_at", (wall.a + wall.b) / 2.0)
 				var half: Vector2 = (wall.b - wall.a).normalized() * maxf(MINIMAP_DOOR_LENGTH, wall.get("door_width", 0.0)) / 2.0
-				add.call(_box_outline(at - half, at + half, MINIMAP_DOOR_THICKNESS), MINIMAP_DOOR)
-	minimap_doors = _flat_mesh(points, colors)
+				doors.add(_box_outline(at - half, at + half, MINIMAP_DOOR_THICKNESS), MINIMAP_DOOR)
+	minimap_doors = doors.mesh()
 
 
 static func _on_outline(outline: PackedVector2Array, spot: Vector2) -> bool:
@@ -1149,19 +1204,6 @@ static func _on_outline(outline: PackedVector2Array, spot: Vector2) -> bool:
 		if Geometry2D.get_closest_point_to_segment(spot, outline[i - 1], outline[i]).distance_to(spot) < 0.1:
 			return true
 	return false
-
-
-## Colored triangles for the minimap, or null when there are none.
-static func _flat_mesh(points: PackedVector2Array, colors: PackedColorArray) -> ArrayMesh:
-	if points.is_empty():
-		return null
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = points
-	arrays[Mesh.ARRAY_COLOR] = colors
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return mesh
 
 
 static func _box_outline(a: Vector2, b: Vector2, thickness: float) -> PackedVector2Array:

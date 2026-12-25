@@ -9,6 +9,10 @@ const AREAS = [
   { id: 'zombies', label: 'Zombies', lists: ['zombies'] },
   // Has pages of its own, in models.js.
   { id: 'models', label: 'Models', lists: [] },
+  // In map.js.
+  { id: 'map', label: 'Map', lists: [] },
+  // In buildings.js.
+  { id: 'buildings', label: 'Buildings', lists: [] },
 ];
 // The tabs for weapons, by their `type`. One not named here comes last, under its own name.
 const WEAPON_TYPES = {
@@ -281,11 +285,19 @@ function draw() {
   const open = AREAS.find((one) => one.id === areaId) || AREAS[0];
   redraws = [];
   fillTabs(tabs, AREAS, (id) => id === open.id, (id) => id);
+  tabs.querySelector('[aria-current]').scrollIntoView({ block: 'nearest', inline: 'nearest' });
 
   Models.leave();
   if (open.id === 'models') {
     typeTabs.hidden = true;
     Models.draw(rest);
+    drawBar();
+    return;
+  }
+
+  if (open.id === 'map' || open.id === 'buildings') {
+    typeTabs.hidden = true;
+    (open.id === 'map' ? DesignMap : Buildings).draw();
     drawBar();
     return;
   }

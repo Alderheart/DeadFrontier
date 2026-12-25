@@ -11,14 +11,16 @@ const ZOOM := 14
 ## Real places are drawn this many times bigger than life, so buildings and
 ## streets look roomy next to the player. Sizes below are real meters unless
 ## they say otherwise.
-const SCALE := 2.2
+const SCALE := 1.4
 const CHUNK_SIZE := 64.0
 ## Tiles this far around a chunk must be read before it is built, so buildings
 ## crossing into it and the roads their doors face are known.
 const CHUNK_MARGIN := 44.0
-const DOOR_WIDTH := 2.1
+const DOOR_WIDTH := 1.35
 ## Shorter walls cannot hold a doorway.
-const MIN_DOOR_WALL := 3.0
+const MIN_DOOR_WALL := 1.9
+## Counts for more than every clue there is.
+const BY_HAND := 10000.0
 ## Bigger buildings get a second door.
 const SECOND_DOOR_AREA := 250.0
 ## Sheds and kiosks smaller than this are left out.
@@ -29,7 +31,7 @@ const TRACED_REACH := 60.0
 const SIMPLIFY := 0.35
 ## How far from a building a door looks for a road to face. Farther ones count
 ## as this far.
-const ROAD_SEARCH := 66.0
+const ROAD_SEARCH := 42.0
 const ROAD_WIDTHS := {
 	"motorway": 14.0, "trunk": 12.0, "primary": 10.0, "secondary": 9.0, "tertiary": 8.0,
 	"minor": 7.0, "service": 4.5, "track": 3.0, "path": 1.8, "raceway": 8.0, "busway": 7.0,
@@ -54,7 +56,7 @@ const PATH_END_REACH := 6.0
 const BACK_DOOR_AREA := 40.0
 ## Buildings this big get a wide front entrance. Real square meters.
 const BIG_ENTRANCE_AREA := 600.0
-const WIDE_DOOR := 3.4
+const WIDE_DOOR := 2.4
 const CREDIT := "© OpenStreetMap contributors, OpenFreeMap, Overture Maps Foundation"
 const LAYERS := ["building", "transportation", "landcover", "landuse", "park", "water", "waterway"]
 ## Outdoor ground drawn from the map. Water stops people walking (bridges and
@@ -76,7 +78,7 @@ const STREET_TREE_CHANCE := 0.715
 const STREET_TREE_GAP := 6.0
 ## Where trees are mapped one by one, no street trees are made up this close to
 ## one. World units.
-const MAPPED_TREE_REACH := 32.0
+const MAPPED_TREE_REACH := 20.0
 ## Tree canopy from the map (the share of ground under trees, see canopy_at)
 ## only ever adds to those chances: an area up to CANOPY_TYPICAL keeps them, and
 ## a leafier one gets more, up to CANOPY_HIGHEST times them at CANOPY_FULL.
@@ -107,6 +109,9 @@ var lon := 0.0
 var credit := CREDIT
 ## True when no more tiles will come, so missing ones count as empty.
 var fixed := false
+## True for one that add_tile() gives only what a map on paper would show: ground, streets,
+## paths and buildings. That takes far less time and memory, but no chunk can be built from it.
+var only_outlines := false
 ## Furniture is laid out from this, so it is different every run. See begin_run().
 var run_seed := 0
 ## Nobody leaves this area. Unlimited on a real map.
@@ -181,6 +186,20 @@ var _chunk_places := {}
 ## Chunk -> hospitals and clinics from the backend's list: { "at", "kind",
 ## "name" }. Each point is inside its building.
 var _chunk_medical := {}
+## Chunk -> what was picked for single buildings (see BuildingDetails), by a point inside
+## each: { "at", "details" }. The first are what this game is built with. The others are
+## the newest, which can have changed since.
+var _chunk_shapes := {}
+var _chunk_details := {}
+## Chunk -> pieces of walkways that lead to buildings.
+var _chunk_walkways := {}
+## Chunk -> the porches that reach into it, and building -> its own.
+var _chunk_porches := {}
+var _porches := {}
+## Building id -> its newest details, once matched or changed here.
+var _saved_details := {}
+## Chunk -> what the map says buildings are made of outside: { "at", "facade" }.
+var _chunk_facades := {}
 ## Chunk -> fences that start in it: { "points", "kind", "bounds" }, and for those of
 ## made-up backyards also "made" and "tint".
 var _chunk_data_fences := {}
@@ -215,6 +234,10 @@ var _chunk_curbs := {}
 ## turned out to have room (see StreetFurniture).
 var _chunk_furniture_places := {}
 var _street_furniture_cache := {}
+## Chunk -> the stretches of cable whose middle is in it, and the ends of those that go on
+## in the next tile (see PowerLines).
+var _chunk_cables := {}
+var _chunk_open_ends := {}
 ## Chunk -> cars that may stand in it, and those that do, kept once every tile
 ## they depend on is read (see Cars).
 var _chunk_car_places := {}
@@ -334,12 +357,16 @@ func _finish_tile(at: Vector2i) -> void:
 ## Reads the buildings and roads of one tile into the world.
 ## `entrances` holds doors marked in OpenStreetMap as [lat, lon, kind], if known.
 ## `overture` is what the backend's Overture route gave for the tile, if anything,
-## and `medical` the same for its list of hospitals and clinics.
-func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entrances: Array = [], overture: Dictionary = {}, canopy: Dictionary = {}, medical: Dictionary = {}) -> void:
+## and `medical` the same for its list of hospitals and clinics. `picked` holds what was
+## picked for single buildings, as "building_shapes" and "building_details".
+func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entrances: Array = [], overture: Dictionary = {}, canopy: Dictionary = {}, medical: Dictionary = {}, picked: Dictionary = {}) -> void:
 	if canopy.get("available", false) and canopy.get("values") is Array and int(canopy.get("grid", 0)) > 0:
 		_canopy[at] = { "grid": int(canopy.grid), "values": canopy.values }
 	if _tiles.has(at):
 		return
+	# First, as much of what follows depends on what is a house.
+	_file_details(picked.get("building_shapes", {}), _chunk_shapes)
+	_file_details(picked.get("building_details", {}), _chunk_details)
 	var tile_rect := tile_rect_of(at)
 	var tile_polygon := _rect_polygon(tile_rect)
 	var edge_buildings: Array[PackedVector2Array] = []
@@ -368,6 +395,7 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 				# After each one: a single feature can hold all the houses of a town.
 				if budget:
 					await budget.check()
+	_add_missing_buildings(picked.get("building_shapes", {}), names, edge_buildings, tile_rect)
 	var streets: Array[Dictionary] = []
 	var lanes: Array[Dictionary] = [] # driveways, alleys and car parks
 	var paved: Array[PackedVector2Array] = []
@@ -421,6 +449,12 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 						_add_road(piece, ROAD_WIDTHS[kind] * SCALE, FOOTPATHS.has(kind))
 				if budget:
 					await budget.check()
+	var made_up: Array[Vector2] = [] # buildings with something picked for them
+	for row: Variant in picked.get("building_shapes", {}).get("buildings", []):
+		if row is Dictionary and BuildingDetails._is_spot(row.get("c")):
+			made_up.append(_lon_lat(row.c))
+			for line: Array in BuildingDetails.read(row).get("sidewalks", []):
+				paved.append(PackedVector2Array(line.map(_lon_lat)))
 	for layer_name: String in ["landcover", "landuse", "park", "water"]:
 		if not tile.layers.has(layer_name):
 			continue
@@ -471,6 +505,17 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 			_chunk_mapped_trees.get_or_add(chunk_of(spot), []).append({ "at": spot, "place": [float(entrance[0]), float(entrance[1])] })
 		else:
 			_add_clue(spot, true)
+	if only_outlines:
+		if overture.get("available", false):
+			await _add_overture(at, overture, tile_rect, names, budget)
+		for line in paved:
+			for piece in Geometry2D.intersect_polyline_with_polygon(line, tile_polygon):
+				if piece.size() >= 2:
+					_add_road(piece, SidewalkMaker.WIDTH, true)
+			if budget:
+				await budget.check()
+		_finish_tile(at)
+		return
 	var mapped: StreetObjects = null
 	if overture.get("available", false):
 		await _add_overture(at, overture, tile_rect, names, budget)
@@ -506,6 +551,18 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 	for row: Dictionary in medical.get("places", []):
 		var spot := _lon_lat(row.c)
 		_chunk_medical.get_or_add(chunk_of(spot), []).append({ "at": spot, "kind": str(row.kind), "name": str(row.n) })
+	# Before the driveways, which keep off them.
+	for spot in made_up:
+		var id := building_at(spot)
+		var porch := Porch.of(self, id) if id >= 0 else null
+		if porch:
+			_add_porch(id, porch)
+			paths.append(porch.middle_line())
+	var walkway_maker := WalkwayMaker.new()
+	await walkway_maker.make(self, made_up, streets, maker.mapped_walks + maker.walks, budget)
+	for walkway in walkway_maker.walkways:
+		_add_walkway(walkway)
+		paths.append(walkway.points)
 	var driveway_maker := DrivewayMaker.new()
 	await driveway_maker.make(self, tile_rect, names, edge_buildings, streets, lanes, paths, budget)
 	for id in driveway_maker.outbuildings:
@@ -534,14 +591,21 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 		_add_backyard(yard)
 		if budget:
 			await budget.check()
+	var ways: Array[Array] = []
+	for line in paths:
+		ways.append([line, SidewalkMaker.WIDTH / 2.0, _bounds_of(line).grow(6.0)])
+		if budget:
+			await budget.check()
+	for driveway in driveway_maker.driveways:
+		# As wide all along as at the kerb.
+		ways.append([driveway.points, driveway.half + DrivewayMaker.FLARE, _bounds_of(driveway.points).grow(driveway.half + 3.0)])
+	for yard in backyard_maker.yards:
+		for fence: Dictionary in yard.fences:
+			fences.append(fence.points)
+	var power_lines := PowerLines.new()
+	await power_lines.make(streets, roads, driveway_maker, ways, fences, _given_poles(picked.get("building_shapes", {})), tile_rect, budget)
+	_add_power_lines(power_lines)
 	if mapped:
-		var ways: Array[Array] = []
-		for line in paths:
-			ways.append([line, SidewalkMaker.WIDTH / 2.0, _bounds_of(line).grow(6.0)])
-			if budget:
-				await budget.check()
-		for driveway in driveway_maker.driveways:
-			ways.append([driveway.points, driveway.half, _bounds_of(driveway.points).grow(driveway.half + 3.0)])
 		for place in await StreetFurniture.places(streets, mapped, ways, tile_rect, budget):
 			_chunk_furniture_places.get_or_add(chunk_of(place.at), []).append(place)
 	if budget:
@@ -554,7 +618,7 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 			await budget.check()
 	# Only now, so nothing builds on a half-read tile.
 	if budget:
-		_used_up = [maker, slabs, backyard_maker, driveway_maker, lane_lines, curb_maker, roads]
+		_used_up = [maker, slabs, backyard_maker, driveway_maker, lane_lines, curb_maker, power_lines, roads]
 	_finish_tile(at)
 
 
@@ -580,6 +644,38 @@ func _add_building(outline: PackedVector2Array) -> int:
 			_chunk_buildings[chunk] = PackedInt32Array()
 		_chunk_buildings[chunk].append(id)
 	return id
+
+
+## Adds the buildings that the map lacks and someone outlined by hand. Once the map has one
+## too, the map's stays and the rest of what was picked goes to it. Only the parts of a
+## building that was split by hand replace the map's. `names` holds this tile's own buildings
+## and `edges` its neighbors', so which tile was read first is no matter.
+func _add_missing_buildings(shapes: Dictionary, names: Dictionary, edges: Array[PackedVector2Array], tile_rect: Rect2) -> void:
+	var drawn := []
+	for row: Variant in shapes.get("buildings", []):
+		var shape := BuildingDetails.read(row)
+		if not shape.has("outline") or not BuildingDetails._is_spot(row.get("c")):
+			continue
+		var outline := _tidy(PackedVector2Array(shape.outline.map(_lon_lat)))
+		if outline.size() < 3 or not tile_rect.has_point(_middle(outline)):
+			continue
+		drawn.append([outline, row.c])
+		if shape.has("part_of"):
+			var spot := _lon_lat(shape.part_of)
+			for id in buildings_near(Rect2(spot, Vector2.ZERO)):
+				if names.has(id) and Geometry2D.is_point_in_polygon(spot, buildings[id]):
+					names.erase(id)
+					_drop_building(id)
+	var mapped := names.duplicate() # as parts of one building touch each other
+	for building: Array in drawn:
+		var outline: PackedVector2Array = building[0]
+		var others := _overlapping(outline)
+		if others.any(func(id: int) -> bool: return mapped.has(id)) or edges.any(func(edge: PackedVector2Array) -> bool:
+			return not Geometry2D.intersect_polygons(outline, edge).is_empty()):
+			continue # already there
+		for id in others.filter(func(other: int) -> bool: return _traced.has(other)):
+			_drop_building(id)
+		names[_add_building(outline)] = [building[1]]
 
 
 ## The buildings that an outline runs into.
@@ -648,6 +744,48 @@ func _drop_driveway(driveway: Dictionary) -> void:
 	for chunk in chunks_in(driveway.bounds):
 		_chunk_driveways[chunk].erase(driveway)
 		_chunk_roads[chunk] = roads_in(chunk).filter(func(road: Dictionary) -> bool: return not is_same(road.get("driveway"), driveway))
+
+
+func _add_walkway(walkway: Dictionary) -> void:
+	_add_road(walkway.points, walkway.width, true, false, "walkway")
+	for piece: Dictionary in walkway.pieces:
+		for chunk in chunks_in(piece.bounds):
+			_chunk_walkways.get_or_add(chunk, []).append(piece)
+
+
+func _add_porch(id: int, porch: Porch) -> void:
+	_porches[id] = porch
+	# So that nothing grows or is put there.
+	_add_road(porch.middle_line(), porch.half * 2.0, true, false, "porch")
+	for chunk in chunks_in(porch.bounds.grow(2.0)):
+		_chunk_porches.get_or_add(chunk, []).append(porch)
+
+
+## What stands before a building's front door, or null.
+func porch_of(id: int) -> Porch:
+	return _porches.get(id)
+
+
+func porches_near(rect: Rect2) -> Array[Porch]:
+	var found: Array[Porch] = []
+	for chunk in chunks_in(rect):
+		for porch: Porch in _chunk_porches.get(chunk, []):
+			if porch.bounds.intersects(rect, true) and not found.has(porch):
+				found.append(porch)
+	return found
+
+
+## How high above the ground a porch lifts someone at a spot.
+func porch_height(spot: Vector2) -> float:
+	var height := 0.0
+	for porch: Porch in _chunk_porches.get(chunk_of(spot), []):
+		height = maxf(height, porch.height_at(spot))
+	return height
+
+
+## Straight pieces of the walkways that reach into a chunk, as WalkwayMaker makes them.
+func walkways_in(chunk: Vector2i) -> Array:
+	return _chunk_walkways.get(chunk, [])
 
 
 ## Adds a made-up driveway, unless a building of a tile read before is in its way.
@@ -821,6 +959,9 @@ func _add_overture(at: Vector2i, data: Dictionary, tile_rect: Rect2, names: Dict
 				var made := _add_building(ring)
 				_traced[made] = at
 				names[made] = [row.c]
+	for row: Dictionary in data.get("facades", []):
+		var spot := _lon_lat(row.c)
+		_chunk_facades.get_or_add(chunk_of(spot), []).append({ "at": spot, "facade": str(row.mt) })
 	for row: Dictionary in data.get("places", []):
 		if row.has("c"):
 			var spot := _lon_lat(row.c)
@@ -852,6 +993,51 @@ func _add_street_objects(at: Vector2i, tile: VectorTile, rows: Array, budget: Fr
 	for crossing in street.crossings:
 		_chunk_crossings.get_or_add(chunk_of(crossing.at), []).append(crossing)
 	return street
+
+
+## The real poles of a place, where someone put them: { "at", "transformer" }.
+func _given_poles(shapes: Dictionary) -> Array[Dictionary]:
+	var given: Array[Dictionary] = []
+	for row: Variant in shapes.get("buildings", []):
+		var details := BuildingDetails.read(row)
+		for field: String in ["poles", "transformers"]:
+			for spot: Array in details.get(field, []):
+				given.append({ "at": _lon_lat(spot), "transformer": field == "transformers" })
+	return given
+
+
+func _add_power_lines(lines: PowerLines) -> void:
+	for pole in lines.poles:
+		_chunk_objects.get_or_add(chunk_of(pole.at), []).append(pole)
+	for cable in lines.cables:
+		_chunk_cables.get_or_add(chunk_of((cable.a.at + cable.b.at) / 2.0), []).append(cable)
+	for end in lines.open_ends:
+		_chunk_open_ends.get_or_add(chunk_of(end.at), []).append(end)
+
+
+## The stretches of cable that a chunk draws, as [pole, pole]. Those that cross from one
+## tile to the next are tied together here, once both are read.
+func cables_in(chunk: Vector2i) -> Array[Array]:
+	var found: Array[Array] = []
+	for cable: Dictionary in _chunk_cables.get(chunk, []):
+		found.append([cable.a, cable.b])
+	for end: Dictionary in _chunk_open_ends.get(chunk, []):
+		var best := PowerLines.SAME_EDGE
+		var other := {}
+		var mine := _tile_at(end.pole.at)
+		for near in chunks_in(Rect2(end.at, Vector2.ZERO).grow(best)):
+			for one: Dictionary in _chunk_open_ends.get(near, []):
+				if one.at.distance_to(end.at) < best and _tile_at(one.pole.at) != mine:
+					best = one.at.distance_to(end.at)
+					other = one
+		# Both ends come up, and only the one in the first tile counts.
+		if not other.is_empty() and mine < _tile_at(other.pole.at) and end.pole.at.distance_to(other.pole.at) < PowerLines.LONGEST:
+			found.append([end.pole, other.pole])
+	return found
+
+
+func _tile_at(spot: Vector2) -> Vector2i:
+	return Vector2i(_tile_position_of(spot).floor())
 
 
 func _add_lane_line(line: Dictionary) -> void:
@@ -987,11 +1173,13 @@ func _near_car(spot: Vector2, margin: float) -> bool:
 
 ## What Overture says about a building: { "height", "floors", "class",
 ## "subtype", "business", "group", "name" }, and in "medical" whether it is a
-## "hospital" or a "clinic". Empty values when nothing is known.
+## "hospital" or a "clinic". Empty values when nothing is known. "map_says" is what the
+## map calls it, and "facade" what it says it is made of outside. "type" is one of
+## BuildingDetails.TYPES if someone picked it, which then counts instead of the map.
 func facts_of(id: int) -> Dictionary:
 	if _facts.has(id):
 		return _facts[id]
-	var found := { "height": 0.0, "floors": 0, "class": "", "subtype": "", "business": "", "group": "", "name": "", "medical": "" }
+	var found := { "height": 0.0, "floors": 0, "class": "", "subtype": "", "business": "", "group": "", "name": "", "medical": "", "map_says": "", "facade": "", "type": "" }
 	var box := bounds[id]
 	for chunk in chunks_in(box):
 		for fact: Dictionary in _chunk_facts.get(chunk, []):
@@ -1014,9 +1202,98 @@ func facts_of(id: int) -> Dictionary:
 	# Hospitals have many buildings, and the list only one address.
 	if found.medical.is_empty() and found.class in ["hospital", "clinic"]:
 		found.medical = found.class
+	for says: String in [found.medical, found.class, found.subtype, found.business]:
+		if found.map_says.is_empty():
+			found.map_says = says
+	var facade := _filed_in(id, _chunk_facades)
+	if not facade.is_empty():
+		found.facade = facade.facade
+	var shape := shape_of(id)
+	if shape.has("type"):
+		var type: Dictionary = BuildingDetails.TYPES[shape.type]
+		found.type = shape.type
+		found.class = type.class
+		found.subtype = type.subtype
+		found.medical = type.get("medical", "")
+	if shape.has("floors"):
+		found.floors = BuildingDetails.FLOORS[shape.floors].count
 	if _settled(owners[id]):
 		_facts[id] = found
 	return found
+
+
+## What was picked for a building that decides where walls and walkways are, as this game
+## is built with it. The rest of BuildingDetails is in saved_details().
+func shape_of(id: int) -> Dictionary:
+	return _filed_in(id, _chunk_shapes).get("details", {})
+
+
+## How high the walls of a building's ground floor are. Only one without a floor above can
+## have a high ceiling.
+func wall_height(id: int) -> float:
+	var picked: String = shape_of(id).get("ceiling", "usual")
+	return BuildingDetails.CEILINGS[picked].height if picked != "usual" and floors_seen(id) == 1 else MapChunk.WALL_HEIGHT
+
+
+## Whether a type of room in a building goes up to wall_height(). In houses all do.
+func is_main_room(id: int, type: String) -> bool:
+	return HouseRules.KINDS.get(kind_of(id), {}).get("main", type) == type
+
+
+## The point of a building's outline nearest to a spot: { "at", "edge", "out" }, where
+## `edge` is the number of the corner at the wall's end and `out` the way outdoors.
+func on_outline(id: int, spot: Vector2) -> Dictionary:
+	var outline := buildings[id]
+	var found := { "at": spot, "edge": 0, "out": Vector2.ZERO }
+	var nearest := INF
+	for i in outline.size():
+		var on_wall := Geometry2D.get_closest_point_to_segment(spot, outline[i - 1], outline[i])
+		if on_wall.distance_to(spot) < nearest:
+			nearest = on_wall.distance_to(spot)
+			var out := (outline[i] - outline[i - 1]).orthogonal().normalized()
+			found = { "at": on_wall, "edge": i, "out": -out if Geometry2D.is_point_in_polygon(on_wall + out * 0.1, outline) else out }
+	return found
+
+
+## The first thing filed by chunk whose spot is in a building, or nothing.
+func _filed_in(id: int, filed: Dictionary) -> Dictionary:
+	for chunk in chunks_in(bounds[id]) if not filed.is_empty() else ([] as Array[Vector2i]):
+		for thing: Dictionary in filed.get(chunk, []):
+			if bounds[id].has_point(thing.at) and Geometry2D.is_point_in_polygon(thing.at, buildings[id]):
+				return thing
+	return {}
+
+
+func _file_details(sent: Dictionary, into: Dictionary) -> void:
+	for row: Variant in sent.get("buildings", []):
+		var details := BuildingDetails.read(row)
+		if not details.is_empty() and row.get("c") is Array and row.c.size() == 2:
+			var spot := _lon_lat(row.c)
+			into.get_or_add(chunk_of(spot), []).append({ "at": spot, "details": details })
+
+
+## What was picked for a building (see BuildingDetails), as last saved. Its type can be
+## one that this game was not built with: see awaits_rebuild().
+func saved_details(id: int) -> Dictionary:
+	if _saved_details.has(id):
+		return _saved_details[id]
+	var found: Dictionary = _filed_in(id, _chunk_details).get("details", {})
+	if _settled(owners[id]):
+		_saved_details[id] = found
+	return found
+
+
+## Takes on what was just saved. Nothing drawn changes by itself: see Town.repaint().
+func save_details(id: int, details: Dictionary) -> void:
+	_saved_details[id] = details
+
+
+## True when something was picked that only a new run can show, as walls depend on it.
+func awaits_rebuild(id: int) -> bool:
+	var saved := saved_details(id)
+	var built := shape_of(id)
+	return BuildingDetails.FIELDS.keys().any(func(field: String) -> bool:
+		return BuildingDetails.FIELDS[field].shapes and saved.get(field) != built.get(field))
 
 
 ## A building's use, from the list of hospitals and clinics or else Overture:
@@ -1600,6 +1877,7 @@ func is_open(spot: Vector2, margin: float) -> bool:
 ## "door_width" on walls with a door. A garage's door also has "garage", the number of
 ## its paint, and "closed", which is true when nobody and nothing gets through it.
 ## Other doors go, best first:
+## 0. where someone put the front door by hand (see BuildingDetails),
 ## 1. where OpenStreetMap marks an entrance,
 ## 2. where a driveway or footpath ends at the building,
 ## 3. on a long wall facing the nearest road.
@@ -1640,6 +1918,9 @@ func walls_of(id: int) -> Array[Dictionary]:
 			if away < nearest:
 				nearest = away
 				found.edge = i
+	var by_hand := {}
+	if shape_of(id).has("door"):
+		by_hand = on_outline(id, _lon_lat(shape_of(id).door))
 	var choices: Array[Dictionary] = []
 	for i in outline.size():
 		var a := outline[i - 1]
@@ -1663,6 +1944,9 @@ func walls_of(id: int) -> Array[Dictionary]:
 			if strength > clue:
 				clue = strength
 				door_at = on_wall
+		if by_hand.get("edge", -1) == i:
+			clue = BY_HAND
+			door_at = by_hand.at
 		choices.append({ "edge": i, "score": length * 0.3 - _distance_to_road(outside) + clue,
 				"clue": clue, "at": door_at, "normal": normal })
 	choices.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return p.score > q.score)
@@ -1713,6 +1997,10 @@ func walls_of(id: int) -> Array[Dictionary]:
 				wall.front = n == 0
 				wall.door_at = a + (b - a) / length * along
 				wall.door_width = width
+				if n == 0 and picked[n].clue == BY_HAND and porch_of(id):
+					wall.door_top = MapChunk.DOOR_TOP + porch_of(id).height
+		if wall_height(id) > MapChunk.WALL_HEIGHT:
+			wall.top = wall_height(id)
 		if i == garage_edge:
 			wall.door = true
 			wall.front = false
@@ -1741,6 +2029,9 @@ func plan_of(id: int) -> HousePlan:
 	if plan and plan.failed():
 		plan = null
 	_drafts.erase(id)
+	if plan and wall_height(id) > MapChunk.WALL_HEIGHT:
+		for wall: Dictionary in plan.levels[0].walls:
+			wall.top = wall_height(id)
 	# Tiles still to come can bring facts and doors, so only now is it final.
 	var cache := _plans if _settled(owners[id]) else _plans_for_now
 	cache[id] = plan
@@ -1859,11 +2150,48 @@ func floors_of(id: int) -> int:
 
 ## A number for a building's place on Earth, the same wherever a run starts.
 func _place_seed(id: int) -> int:
-	# Not to_lat_lon(), whose Vector2 is too coarse for this.
-	var at := _middle(buildings[id]) / SCALE
-	var point_lat := lat - at.y / 110574.0
-	var point_lon := lon + at.x / (111320.0 * cos(deg_to_rad(lat)))
-	return hash([roundi(point_lat * 1.0e5), roundi(point_lon * 1.0e5)])
+	var at := _lon_lat_of(_middle(buildings[id]))
+	return hash([roundi(at[1] * 1.0e5), roundi(at[0] * 1.0e5)])
+
+
+## A point on the ground as [lon, lat]. Unlike to_lat_lon(), whose Vector2 is good to a
+## meter or so, it is exact.
+func _lon_lat_of(point: Vector2) -> Array:
+	var at := point / SCALE
+	return [lon + at.x / (111320.0 * cos(deg_to_rad(lat))), lat - at.y / 110574.0]
+
+
+## A point inside a building, as [lon, lat], which names it to the backend: its middle,
+## or for one bent round its middle, the middle of its biggest part.
+func place_of(id: int) -> Array:
+	var outline := buildings[id]
+	var inside := _middle(outline)
+	if not Geometry2D.is_point_in_polygon(inside, outline):
+		var corners := Geometry2D.triangulate_polygon(outline)
+		var most := 0.0
+		for i in range(0, corners.size(), 3):
+			var part := PackedVector2Array([outline[corners[i]], outline[corners[i + 1]], outline[corners[i + 2]]])
+			if _area(part) > most:
+				most = _area(part)
+				inside = _middle(part)
+	return _lon_lat_of(inside)
+
+
+## Where a building's front door is, or INF.
+func front_door(id: int) -> Vector2:
+	for wall in walls_of(id):
+		if wall.get("front", false):
+			return wall.door_at
+	return Vector2.INF
+
+
+## The nearest front door that someone put by hand, or INF.
+func picked_door_near(spot: Vector2, reach: float) -> Vector2:
+	var best := Vector2.INF
+	for id in buildings_near(Rect2(spot, Vector2.ZERO).grow(reach)):
+		if shape_of(id).has("door") and front_door(id).distance_to(spot) < minf(reach, best.distance_to(spot)):
+			best = front_door(id)
+	return best
 
 
 ## Every wall on one floor of a building, inner and outer.
@@ -1949,11 +2277,14 @@ func windows_on(id: int, level: int) -> Array:
 	if not cache.has(id):
 		var floors := []
 		var plan := plan_of(id)
-		if plan and not plan.windows.is_empty():
+		var style: String = shape_of(id).get("windows", "")
+		if style == "none":
+			pass
+		elif plan and not plan.windows.is_empty() and not style in ["stained", "front"]:
 			floors = plan.windows.map(func(windows: Array) -> Array: return Windows.facing_out(windows, buildings[id]))
-		elif is_house(id) and not fixed_plans.has(id):
+		elif (is_house(id) or not style.is_empty()) and not fixed_plans.has(id):
 			for i in floors_seen(id):
-				floors.append(Windows.place(self, id, i, shell_on(id, i), floors[0] if i > 0 else []) if i == 0 or has_rooms_on(id, i) else floors[0])
+				floors.append(Windows.place(self, id, i, shell_on(id, i), floors[0] if i > 0 else [], style) if i == 0 or has_rooms_on(id, i) else floors[0])
 		# Floors that are only seen from outside repeat the ground floor's.
 		var dressed := []
 		for i in maxi(floors_seen(id), plan.levels.size() if plan else 1) if not floors.is_empty() else 0:

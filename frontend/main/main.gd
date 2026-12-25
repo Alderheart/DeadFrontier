@@ -10,7 +10,7 @@ enum State { PLAYING, DEAD }
 @export var run_seed := 0
 ## Latitude and longitude where a run starts. A page address can override it
 ## with ?lat=...&lon=..., and the admin menu can send the player anywhere.
-@export var location := Vector2(40.7945, -80.1365) # Zelienople, Pennsylvania
+@export var location := Vector2(36.143413, -82.418815) # Erwin, Tennessee, before the church
 ## Skips downloading, for tests. Set `world` to use a ready-made world instead.
 @export var offline := false
 var world: WorldMap
@@ -27,7 +27,9 @@ var _restarting := false
 var started := false
 var settings: SettingsMenu
 var interactions: InteractionMenu
+var full_map: FullMap
 var vehicles: Vehicles
+var sound := GameSound.new()
 var admin: AdminMenu
 ## The backend's game this is, or empty when the player is on their own.
 var game_id := ""
@@ -47,6 +49,8 @@ var _over := false
 ## How long the start of a run waits for the game server, in seconds. It may have to start,
 ## but does so while the map loads.
 const JOINING_TIME := 10.0
+## A run that starts this close to a door put there by hand begins looking at it.
+const FACE_DOOR_WITHIN := 40.0
 ## The dead need not wait for the server's word longer than this, in seconds, if there is
 ## nobody to watch.
 const OVER_AFTER := 40.0
@@ -62,6 +66,7 @@ signal map_ready
 
 
 func _ready() -> void:
+	var unlocked := AdminKey.take_from_page()
 	get_window().size_changed.connect(_fit_screen)
 	touch.touch_mode_changed.connect(_fit_screen.unbind(1))
 	touch.style_changed.connect(_fit_screen)
@@ -92,11 +97,22 @@ func _ready() -> void:
 	interactions.name = "Interactions"
 	interactions.opened_changed.connect(_on_interaction_toggled)
 	hud.add_child(interactions)
+	full_map = FullMap.new()
+	full_map.town = town
+	full_map.player = player
+	full_map.minimap = minimap
+	full_map.can_open = _can_open_map
+	full_map.opened_changed.connect(_on_map_toggled)
+	full_map.back_clicked.connect(first_person.catch_mouse)
+	# Only happens with others there, as the game waits otherwise.
+	player.was_hit.connect(full_map.close.unbind(1))
+	hud.add_child(full_map)
 	# After the interactions, so that it still counts the fingers on the screen.
 	settings = SettingsMenu.new()
 	settings.name = "Settings"
 	hud.add_child(settings)
 	admin = settings.admin
+	admin.building.town = town
 	admin.info = _admin_info
 	admin.go_to.connect(_go_to)
 	admin.clear_zombies.connect(_clear_zombies)
@@ -105,12 +121,16 @@ func _ready() -> void:
 	admin.vehicle_picked.connect(_spawn_vehicle)
 	admin.body_picked.connect(player.model.set_body)
 	settings.opened_changed.connect(_on_settings_toggled)
+	settings.back_clicked.connect(first_person.catch_mouse)
+	first_person.mouse_lost.connect(settings.on_mouse_lost)
 	hud.inventory.opened_changed.connect(_on_inventory_toggled)
 	touch.blockers.append(settings.open_button)
 	touch.blockers.append(hud.hotbar)
 	touch.blockers.append(touch.sprint_button)
 	touch.blockers.append(touch.reload_button)
 	touch.blockers.append(touch.aim_button)
+	touch.blockers.append(touch.jump_button)
+	touch.blockers.append(touch.crouch_button)
 	_fit_screen()
 	first_person.refresh()
 	player.set_physics_process(false)
@@ -139,9 +159,10 @@ func _ready() -> void:
 	daylight.clock = clock
 	daylight.sun = $Sun
 	daylight.sky = $Environment.environment
+	daylight.sky_material = first_person.sky_material
 	add_child(daylight)
 	admin.clock = clock
-	admin.hour_picked.connect(daylight.set_hour)
+	admin.hour_picked.connect(_set_hour)
 	if world == null:
 		world = WorldMap.offline_yard(rng)
 		world.begin_run(run_seed)
@@ -149,10 +170,12 @@ func _ready() -> void:
 	elif town.world == null:
 		world.begin_run(run_seed)
 		town.open(world)
+	full_map.game_id = game_id
 	if not game_id.is_empty():
 		link = GameLink.new()
 		link.name = "GameLink"
 		link.said.connect(hud.show_message)
+		link.time_told.connect(daylight.set_hour)
 		add_child(link)
 		link.open(game_id, player)
 	var start := world.start_near(Vector2.ZERO)
@@ -178,6 +201,9 @@ func _ready() -> void:
 		await _begin_at(link.begins_at)
 	await get_tree().physics_frame # until the walls around the player can be felt
 	first_person.face_open()
+	var door := world.picked_door_near(start, FACE_DOOR_WITHIN)
+	if door.is_finite():
+		first_person.face(door)
 	player.set_physics_process(true)
 	player.died.connect(_on_player_died)
 	hud.restart_pressed.connect(restart)
@@ -195,11 +221,14 @@ func _ready() -> void:
 	vehicles.camera_rig = camera_rig
 	add_child(vehicles)
 	vehicles.begin()
+	add_child(sound)
+	sound.begin(player, interactions, vehicles, hud.inventory)
 	vehicles.seated_changed.connect(first_person.refresh)
 	vehicles.seated_changed.connect(_on_seated)
 	player.belongings_replaced.connect(func() -> void:
 		hud.hotbar.select(hud.hotbar.selected)
 		hud.inventory.refresh())
+	horde.spawned.connect(sound.hear_zombie)
 	horde.name = "Horde"
 	horde.town = town
 	horde.run_seed = run_seed
@@ -213,6 +242,8 @@ func _ready() -> void:
 	if not player.touch_mode:
 		hud.key_help.show()
 		get_tree().create_timer(20.0).timeout.connect(hud.key_help.hide)
+	if unlocked:
+		hud.show_message("This device can change buildings now.", 6.0)
 	started = true
 	map_ready.emit()
 
@@ -239,6 +270,8 @@ func play_online() -> void:
 	link.watching.connect(_watch)
 	link.ended.connect(_on_everyone_died)
 	link.given.connect(_on_given)
+	link.friend_fired.connect(sound.shot_at)
+	link.friend_struck.connect(sound.blow_at)
 	link.came.connect(func(other: OtherPlayer) -> void: _say_of_friends("%s joined you." % other.called))
 	link.went.connect(func(other: OtherPlayer) -> void: _say_of_friends("%s left." % other.called))
 	vehicles.play_online(link)
@@ -393,6 +426,13 @@ func _clear_zombies() -> void:
 		horde.clear()
 
 
+## Changes the time for everyone in the game.
+func _set_hour(hour: float) -> void:
+	daylight.set_hour(hour)
+	if link:
+		link.set_hour(hour)
+
+
 func _give_item(item: Item) -> void:
 	if not started:
 		admin.say("Wait until the map has loaded.")
@@ -446,7 +486,7 @@ func _on_interaction_toggled(open: bool) -> void:
 
 ## The sticks are only there while the player can use them.
 func _update_touch() -> void:
-	touch.enabled = state != State.DEAD and (not player.seated or player.driving) and not interactions.is_open() and not hud.inventory.is_open() and not settings.is_open()
+	touch.enabled = state != State.DEAD and (not player.seated or player.driving) and not interactions.is_open() and not hud.inventory.is_open() and not settings.is_open() and not full_map.is_open()
 
 
 ## In or out of a car, or it has started.
@@ -468,6 +508,8 @@ func _spawn_vehicle(kind: String) -> void:
 
 
 func _on_inventory_toggled(open: bool) -> void:
+	if open:
+		full_map.close()
 	# Lets go of the sticks, as the game will not see the thumbs leave them.
 	_update_touch()
 	# The inventory has no background, so these would show through between its slots.
@@ -477,9 +519,23 @@ func _on_inventory_toggled(open: bool) -> void:
 	_fit_screen()
 
 
+func _can_open_map() -> bool:
+	return started and state != State.DEAD and not interactions.is_open() and not hud.inventory.is_open() \
+			and not hud.turn_phone.visible and not (link != null and link.holding)
+
+
+func _on_map_toggled(open: bool) -> void:
+	if open:
+		settings.close()
+	settings.open_button.visible = not open
+	_update_touch()
+	_fit_screen()
+
+
 func _on_settings_toggled(open: bool) -> void:
 	if open:
 		hud.inventory.close()
+		full_map.close()
 	_update_touch()
 	_fit_screen()
 
@@ -510,7 +566,9 @@ func restart() -> void:
 func _fit_screen() -> void:
 	var window := get_window()
 	var upright := player.touch_mode and window.size.y > window.size.x
-	var in_menu := upright or (settings != null and settings.is_open()) or hud.inventory.is_open()
+	if upright and full_map != null:
+		full_map.close()
+	var in_menu := upright or (settings != null and settings.is_open()) or hud.inventory.is_open() or (full_map != null and full_map.is_open())
 	# With others there, the game goes on around someone in a menu.
 	var together := link != null and not link.others.is_empty()
 	get_tree().paused = (in_menu and not together) or (link != null and link.holding)
@@ -531,6 +589,7 @@ func _use_stats() -> void:
 func _on_player_died() -> void:
 	state = State.DEAD
 	interactions.close()
+	full_map.close()
 	vehicles.leave()
 	_update_touch()
 	if link == null:

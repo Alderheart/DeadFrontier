@@ -4,6 +4,141 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-25: Fences are built board by board
+
+They were boxes with a picture of a fence on each side and on top. That was cheap and fine from high above, but in first person the player looks down on them from close by, and saw the flat strip on top and both pictures through each other. A better picture could not fix that, so every picket and baluster is now a solid shape. The gaps in board fences are still painted, because only their tops show. Fences that the map marks are drawn as low board fences, since it does not say what they are made of.
+
+The streets built around the player hold about 36,000 more triangles for it in a small town, a fifth more than before. Building a chunk takes no longer, since panels are copied. If phones struggle, draw the old boxes for fences far away.
+
+## 2026-12-24: Ceilings follow the rooms, and one room can have a high one
+
+Ceilings were right for the people, but rooms are drawn about 16% bigger than people, so they looked low, and a church hall had the ceiling of a bathroom.
+
+- **Everywhere they rose to look like 9 feet for the size of the room.** Doorways and windows kept their size, as those fit the people. Stairs kept their length and got a little steeper: longer ones cost some houses their upper floor.
+- **A high ceiling is a detail of a building** (`ceiling` in `BuildingDetails`), like its steeple. Only the main room gets it, and the rooms behind keep usual ones under the same roof. It is only for buildings of one floor, as a floor above would have to move up, and stairs, sight and zombies all count on floors at even heights.
+
+## 2026-12-25: A building can be split into its real parts
+
+The brick church on Love Street is one outline in the map, but in truth two churches with classrooms between them. With one choice of windows for all of it, the classrooms had stained glass, which Mark noticed. Windows for each wall would have fixed only that. The parts also differ in floors and roof, so each is now a building of its own. The price is that they do not connect inside.
+
+Churches also get gables on ends that face north. The rule against those is from when the camera looked down from the south.
+
+## 2026-12-25: The full map draws far places from a light copy of the map
+
+The game only has the map tiles around the player, and Mark wants to drag the full map anywhere. Reading far tiles the usual way would fill a phone's memory with sidewalks, trees and gardens nobody walks to, and make the backend look all of that up and fix it for the game. A picture of the map from elsewhere would not match the game's look or its buildings.
+
+- **`WorldMap.only_outlines` reads the same tile with the same code, but only ground, streets, paths and buildings.** What is kept is a few flat meshes for each tile.
+- **It is redrawn only when something changes,** at the size of its own pixels, because the shader is too slow for a phone's whole screen in every frame.
+- **Sharing with the admin site's map was no option,** as that one is a web page.
+
+## 2026-12-25: Jersey 25 for all text, in two sets of sizes
+
+Mark did not like Departure Mono in the game after all, and picked Jersey 25 from six fonts shown on the game's real screens. The others were Galmuri11 Bold, Pixel Operator in regular and bold, Geist Pixel and Chakra Petch.
+
+Mark also asked for different sizes on phones and computers. The screen is laid out as 540 units high on both, but on a phone that is only about 7 cm. So phones get text about a quarter larger. The other way was to scale the whole interface, but on a phone the buttons and slots already have the size a thumb needs, and there is no room for larger ones. What decides is whether the player uses fingers or keys, not the size of the screen, because the game already knows that.
+
+## 2026-12-24: Power poles are made up along streets
+
+Mark asked for electricity poles with cables between them. The map has hardly any poles, so they are made up from the streets, like sidewalks, and the real ones of a place can be put by hand.
+
+- **A line on every ordinary street, on its north side.** A side picked at random for each street would look livelier, but the map cuts a street into pieces, and each would pick its own.
+- **A tile decides alone where its poles stand,** so that everyone in a game gets the same ones whichever tile comes first. Only the one cable across the edge waits for both tiles.
+- **Cables are flat strips that turn to the camera,** one mesh for each chunk. Round ones cost several times as many triangles. Real thickness breaks up into dots a few poles away, so far cables stay about a pixel wide and get fainter.
+- **None run to houses.** They would have to find a way past trees and roofs for each house. Nobody has asked for them.
+
+## 2026-12-24: The admin site's map is drawn from the game's own tiles
+
+Mark wanted a map on the admin site with the areas designed by hand in red. A map library such as MapLibre would draw a finer one, but it is a large package in a backend that has none. The page reads the vector tiles the backend already keeps instead, so the outlines are the ones the game builds from.
+
+- **Red is worked out, not ticked off.** A building counts once anything about it was set in `buildings.json` or in the game's admin menu, so the map cannot fall out of date. It does not say whether a place is finished.
+
+## 2026-12-24: Color, floors and no garage are details too
+
+Matching the church's block needed three things the map does not know: what color walls are, how many floors a house has, and that it has no garage. The game made these up, and a yellow house with a garage stood beside the church where a green one stands.
+
+- **Nine colors with names,** instead of any color. They fit the style, are easy to pick on a phone, and one works on every material.
+- **A building the map lacks can be outlined in `buildings.json`.** One house on the block is in neither OpenStreetMap nor Overture, and we measured it on a USGS aerial photo. Once the map has it, the map's outline wins and the details carry over. The admin menu cannot draw one, as that takes a photo to measure on.
+
+## 2026-12-24: Parts of buildings are details, made in code
+
+Mark wants the church in Erwin to have its columns, steps, steeple and stained glass, from parts that other buildings can use too. One model of the church would look closest, but would fit nothing else and have to be loaded. So each part is a detail like the walkway, one word for each building, and the phone works out its size from the wall and roof it is on.
+
+- **The floor inside stays on the ground.** Real steps lead up to a raised floor. Raising it would move every wall, window, roof, stair and piece of furniture of that building, and its other doors would need steps as well. Instead two small steps go down again behind the door.
+- **Three steps, not the real six,** because of that: more would be a pit behind the door.
+- **They need a front door that was put by hand,** like walkways. Others can still move while the map comes in. Picking one in the admin menu keeps the door where it is.
+- **They show in the next run,** also the steeple, as everyone in a game must see the same.
+
+## 2026-12-24: Places made by hand are a file in the repo
+
+Mark picked a church in Erwin, Tennessee as the first place to match, with its door and walkways. Saving it in the live database would have been the least code, but then it is in no version of the game that can be gone back to, and tests and other machines do not have it. So it is in `backend/buildings.json`, and what is picked in the game is laid over it.
+
+- **Positions come from our own map data and public aerial photos** (USGS, which are free to use). Google Maps is only for looking at what is there, as its terms do not allow tracing or copying it.
+- **Only a few points are stored for each building.** How a walkway is laid is worked out on the phone, so it costs nearly nothing to load.
+- **Walkways appear only where one was picked.** Giving every house one is possible, but nobody has asked for it.
+
+## 2026-12-24: Details of buildings travel with the map tile
+
+Mark wants real buildings corrected by hand, with more and more detail, served fast. Asking the backend when the player walks into a building would be simplest, but walls are seen from down the street and rooms are planned ahead. Changing the stored map data itself would be lost at the next monthly update. So the backend stores only what was changed, by tile, and sends it as one more part of each tile, which browsers keep. A tile nobody touched costs no request. 3,000 changed buildings in one tile take the backend about 3 ms and add 25 KB to a tile of about 180 KB.
+
+- **The type waits for the next run.** It moves walls, and the game server and every phone must have the same ones. Moving them in a running game would mean replanning the building, its garage, driveway and yard on every phone at the same moment.
+- **Saving needs a key from the admin site.** Everyone who plays has the admin menu, and nothing proves who a player is. A password in the game would have to be typed on a phone, and a list of players would need accounts.
+- **The map hardly knows what buildings are made of.** Overture has it for 3,042 of 8.8 million buildings in and around Illinois, and a type for about one in six. Where it is silent, the game goes on picking by the kind of building and its place.
+
+## 2026-12-24: The fog slider ends at 126 m
+
+Mark asked for the fog's distance as a setting.
+
+- **Two rings of chunks at most.** 126 m is as far as two rings are sure to reach. A third would be 49 chunks around the player instead of 25, all to be built and kept in memory.
+- **The usual distance stayed at 62 m,** so nobody's phone has more to do than before. Past 64 m the second ring is built, for about a third more to draw. Near fog draws less than usual, which helps a slow phone.
+- **Far streets have no zombies yet.** Filling them would use up the most zombies a phone can have, and leave too few near the player.
+
+## 2026-12-24: One light is both the sun and the moon
+
+A second light with shadows would double the cost of shadows on a phone, also while it is faint. So the same light goes out at sunset and comes back in the east as the moon. The sky and the haze carry the rest of the night.
+
+Nobody can switch on a lamp yet, so nights are a dark blue in which streets and rooms can still be made out, and not black. They pass twice as fast as days, in 12 minutes, and a game always begins by day. Mark has not ruled on these three.
+
+## 2026-12-24: Places shrank to fit the people in them
+
+Places were drawn at 2.2 times life size, and people and furniture at about 1.2. From above that gave room to see and aim. At eye level a bedroom had the floor of a small hall, with a normal bed lost in it. Mark asked for about one scale for everything.
+
+- **The map shrank, not the people.** Making people and furniture bigger would have changed every speed, reach and gun, and the size of every texture's pixels, for the same picture.
+- **1.4, not 1.2.** At the exact scale of the people, halls and bathrooms are so tight that a zombie cannot get past the furniture, and the camera is always against something. Most first-person games build a little too big for this reason.
+- **Halls got 7% wider in real meters**, and rooms may leave out a chair or a nightstand sooner, since people and furniture take up more of a room than before.
+- **Sizes in world units that measure the map** (sidewalks, curbs, painted lines, gates, what a minimap pixel covers) shrank by the same share. Those that measure people, cars, trees, walls or how far zombies notice did not.
+
+The price is that about two thirds more houses stand near the player, so there is more to load and draw at once.
+
+## 2026-12-24: Ctrl is pressed to crouch, not held
+
+Mark asked for Ctrl to crouch. In a browser, Ctrl and W close the tab, and a page is not allowed to stop that. Holding Ctrl while walking would end the game all the time. So one press crouches and the next one stands up, and W is then pressed alone. If the two do meet while the mouse is caught, the page has the browser ask before it closes (`head_include` in `export_presets.cfg`). Tried in Chromium with real key presses.
+
+Asking alone would have interrupted every walk in a crouch. Locking the keyboard, which lets a page have Ctrl and W, only works in full screen and not in every browser.
+
+## 2026-12-24: A jump does not move the player's place
+
+`Player.global_position` stays on the ground during a jump, and `Player.lift` says how high the feet are. The height of that place says which floor of a house someone is on, for walls, zombies, furniture and the server, and none of them should think that a jumping player has left it. The price is that a jump gets nobody over anything. That would need to know how high each fence and piece of furniture is, on the phone and on the server.
+
+## 2026-12-24: The minimap turns as a finished picture
+
+Mark wanted the way the player looks at the top. Drawing the map anew at each angle would keep its pixels upright, but every edge would crawl whenever the player looks around, which in first person is always. So the map is still drawn with north up, in whole pixels, and only the finished picture is turned. The price is that its pixels stand at a slant.
+
+## 2026-12-24: Closed buildings are no longer dimmed
+
+A see-through layer over every building took half the light from its rooms until the player went in. That was for the view from above, where rooms lay open to the camera. At eye level it only made a room behind a window or a door change brightness as the player walked in, so Mark had it removed. It was taken out of the view from above as well, which nobody plays any more. Light from windows and lamps is a separate matter, for later.
+
+## 2026-12-24: Zombies see ahead of them, not all around
+
+They noticed the player from 6 to 14 m in every direction, which suited a view from above. At eye level it meant that nobody could sneak up on one, and that they missed a player standing in plain view a little farther off. Mark agreed to change both.
+
+Each type now has a field of view of 130 degrees and sees about 1.6 times as far. A standard zombie then watches about as much ground as before, so the streets are about as dangerous. Muscular ones and crawlers gained less, because Mark's rule is that a gunshot carries farther than sight, and the quietest guns are heard at 18 m.
+
+Idle zombies used to drift round all the time. Nobody can sneak up on something that keeps spinning, so they now stand still and turn now and then.
+
+## 2026-12-24: Mix the layers before the game ships
+
+A gunshot has a crack, a lower blast, a mechanical click and short reflections. Mixing these into one sample keeps them together on a slow phone and leaves room for the next shot. Reload clicks stay separate because the hands can stop mid-reload. The phone keeps eight players each for close sounds and sounds in the world so a crowd cannot cut off a reload.
+
 ## 2026-12-24: The admin site draws the models itself, from what each build writes
 
 Mark wanted every decoration and world object in one place, with a way to make versions of each. Pictures, as for the zombies, cannot show a color or shape somebody just picked, and get out of date. Running the game itself in the page would look exactly right, but it is a download of many megabytes and cannot fill a page with small pictures. So each build writes the meshes out, and a small WebGL viewer without packages draws them with copies of the game's shaders. Those copies are the price: a change to how a shader colors things has to be made in both.
@@ -11,6 +146,20 @@ Mark wanted every decoration and world object in one place, with a way to make v
 - **Trees and bushes come in eight shapes each**, grown by the game's own code. Any seed would need that code in the browser too.
 - **Saved versions are only a choice of what a model already allows.** They are in the database and `/api/variations` serves them, but nothing places them yet: the current map stays as it is, and the areas made for each run will pick from them.
 - **Models that no script makes have a folder of their own**, as scripts overwrite the big model files.
+
+## 2026-12-24: Sway moves the gun, not the view
+
+Mark wanted shots down the sights to be exact, with sway instead. The whole view could have swayed, as through a sniper scope in many games, but a view that never rests is tiring on a phone and can make people sick. So the gun drifts about on the screen, turned about the eye so that its sights stay in line, and shots go where they point. The player sees the miss coming and can wait or correct, which chance never allowed.
+
+The help that snaps a thumb's shot to a zombie is off behind the sights. It reaches further than the sway, so on a phone the stat would have done nothing.
+
+## 2026-12-24: Recoil moves the aim, and the crosshair is the real circle
+
+Mark asked for vertical and horizontal recoil, a standing and a moving accuracy, and a crosshair that shows the result. Until then a shot only threw the hands back and left the view alone. Recoil could have stayed in the hands, or only widened the crosshair, but then the numbers would mean little: how far the gun jumps has to be how far the next shot is off. So the view jumps with it. It settles back by itself, because thumbs are too coarse to pull it down after every shot.
+
+- **Shots land anywhere in a circle, no longer in a square**, so that the crosshair can show exactly where they may go. On average they stray as far as before.
+- **The crosshair on a computer is only drawn smaller**: thinner, with its lines inside the circle instead of round it. Shots are as accurate on both, so nobody in a shared game has the better gun.
+- **A change to the old accuracy made on the admin site counts as standing accuracy now.**
 
 ## 2026-12-24: The real sights are lined up, by code
 
@@ -91,6 +240,8 @@ On city blocks many of the real garages had been missed. Those of two-flats were
 It costs few driveways, as nearly every house has room for a garage inside. A real coach house or a small cottage behind a bigger house now becomes a garage or a shed. The map cannot tell them apart, and a garage is the likelier.
 
 ## 2026-12-24: Departure Mono for all text
+
+Replaced on 2026-12-25 by Jersey 25, see above.
 
 Mark picked it from seven pixel fonts; the others were Pixelify Sans, Jersey 20, Jersey 10, VT323, DotGothic16 and Handjet. Its license, the SIL Open Font License, asks that the license goes along with it, so there is a copy beside each font file. Its edges are smoothed, because phones rarely draw our text at a whole multiple of 11 pixels, and without smoothing some strokes would come out thicker than others.
 
@@ -204,6 +355,8 @@ Mark chose this for multiplayer. Groups suit short runs that end in death, and o
 
 ## 2026-12-23: Closed buildings are dimmed by one see-through layer
 
+*Replaced by "Closed buildings are no longer dimmed".*
+
 They were filled with an opaque black solid, which is cheap to draw and hid everything. Mark wants to see rooms and furniture in there, dimly, and no zombies.
 
 Each wall, floor and piece of furniture could have been darkened in its own shader instead. But the walls' inner and outer faces are one mesh, and anything new put in a house would have to know about it. A layer dims whatever is under it. There is never more than one over any spot, which keeps the dimness even and the cost to phones low.
@@ -229,6 +382,8 @@ The register names clinics by who is paid, so some names are a company's, and so
 One model for each outfit would draw faster, but any mix of five slots can be worn, on two bodies and in many colors. So each garment is a mesh of its own over a body in underwear. The player is the only one dressed this way, so a few more meshes cost a phone little. A garment hidden by a jacket is not drawn.
 
 ## 2026-12-23: Rooms grew by drawing the whole map bigger
+
+Replaced by "Places shrank to fit the people in them".
 
 Mark wanted rooms 10% larger. Making only buildings bigger would push them over sidewalks, driveways and each other. Fitting fewer, larger rooms into the same outlines would cost small houses their dining rooms and bathrooms. So `WorldMap.SCALE` went from 2 to 2.2: every house keeps its layout and every room is 10% longer and wider. Streets and yards grow with them, so places are 10% farther apart. Furniture, trees, cars, doorways and wall heights are not measured in real meters and kept their size.
 
@@ -447,7 +602,7 @@ OpenStreetMap often maps a sidewalk right against the houses, while our streets 
 
 ## 2026-12-22: Real places are drawn at twice life size
 
-Now 2.2 times: see "Rooms grew by drawing the whole map bigger".
+Then 2.2 times, and now 1.4: see "Places shrank to fit the people in them".
 
 At true scale the player looked far too big beside the buildings, and rooms were cramped. `WorldMap.SCALE` applies to everything from the map. Constants marked "real meters" are multiplied by it; "world units" are not.
 
@@ -470,6 +625,8 @@ Upper floors did not change this: each floor number has a flat map of its own, a
 Shooting stuttered. The browser was compiling the trail's shader on the first shot, and every shot built a new mesh. Any effect that first appears mid-game must be added to `WarmUp` in `main/main.tscn`.
 
 2026-12-23: now a few reused trails, because each one flies and several can be in the air at once. The rest still holds.
+
+2026-12-24: Trails move on a signal, `SceneTree.process_frame`, and so does the muzzle flash. Mark's screenshot of a browser game showed every trail hanging just off the barrel, where only a trail that never gets `_process()` would stay. What stops it was not found, and it was never reproduced. Switching `_process()` on and off for each shot is therefore not trusted here.
 
 ## 2026-12-21: GDScript, not C#
 

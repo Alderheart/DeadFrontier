@@ -16,6 +16,9 @@ signal interaction_picked(make: Callable)
 ## `kind` is one of Vehicle.KINDS.
 signal vehicle_picked(kind: String)
 
+## Times of day with a button of their own.
+const HOURS := { "Sunrise": 6.5, "Noon": 12.0, "Sunset": 17.5, "Midnight": 0.0 }
+
 ## Survives restarts and teleports.
 static var invincible := false
 ## The category shown last, which survives them too.
@@ -35,6 +38,10 @@ var vehicle_buttons := {}
 var item_buttons := {}
 ## Category -> the button that shows it.
 var category_buttons := {}
+## One of HOURS -> its button.
+var hour_buttons := {}
+## The rows that change the building the player is in.
+var building := BuildingPage.new()
 
 ## How tall the pictures of items can be. Enough for every weapon at its real size.
 const PICTURE_HEIGHT := 48.0
@@ -76,6 +83,9 @@ func _init() -> void:
 	_add_player(_add_category("Player"))
 	_add_zombies(_add_category("Zombies"))
 	_add_world(_add_category("World"))
+	building.say = say
+	building.rebuild_wanted.connect(go_to.emit)
+	_add_category("Building").add_child(building)
 	_add_interactions(_add_category("Minigames"))
 	_add_vehicles(_add_category("Cars"))
 	_status = Label.new()
@@ -143,7 +153,7 @@ func _item_button(item: Item) -> Button:
 	var is_long := not item is Gear and item.icon.get_width() * ITEM_SCALE > half - ITEM_MARGIN * 2.0
 	var pick := button(item.name)
 	pick.name = item.id
-	pick.add_theme_font_size_override("font_size", 11)
+	pick.theme_type_variation = TextSizes.SMALL
 	pick.clip_text = true
 	pick.custom_minimum_size = Vector2(whole if is_long else half, PICTURE_HEIGHT + 38.0)
 	# Keeps the name below the picture.
@@ -227,14 +237,26 @@ func _add_world(page: VBoxContainer) -> void:
 	_hour_label = heading("Time of day")
 	page.add_child(_hour_label)
 	_hour = HSlider.new()
-	_hour.min_value = DayClock.SUNRISE
-	_hour.max_value = DayClock.SUNSET
+	_hour.max_value = 23.75
 	_hour.step = 0.25
 	_hour.custom_minimum_size.y = 40
 	_hour.value_changed.connect(func(value: float) -> void:
-		hour_picked.emit(minf(value, DayClock.SUNSET - 0.01)) # sunset itself is the next sunrise
+		hour_picked.emit(value)
 		_show_time())
 	page.add_child(_hour)
+	var hours := GridContainer.new()
+	hours.columns = 2
+	hours.add_theme_constant_override("h_separation", 6)
+	hours.add_theme_constant_override("v_separation", 6)
+	page.add_child(hours)
+	for title: String in HOURS:
+		var pick := button(title)
+		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pick.pressed.connect(func() -> void:
+			hour_picked.emit(HOURS[title])
+			_show_time())
+		hours.add_child(pick)
+		hour_buttons[title] = pick
 	_info = heading("")
 	page.add_child(_info)
 
@@ -326,7 +348,7 @@ func _update_info() -> void:
 func _show_time() -> void:
 	_hour.editable = clock != null
 	if clock:
-		_hour_label.text = "Time of day, for you only: %s" % DayClock.words(clock.hour())
+		_hour_label.text = "Time for everyone: %s" % DayClock.words(clock.hour())
 		_hour.set_value_no_signal(clock.hour())
 
 
@@ -350,7 +372,7 @@ func _place_page_box() -> void:
 	JavaScriptBridge.eval("""(() => {
 		let e = document.getElementById('df-address');
 		if (!e) {
-			const font = new FontFace('Departure Mono', Uint8Array.from(atob('%s'), (c) => c.charCodeAt(0)));
+			const font = new FontFace('Jersey 25', Uint8Array.from(atob('%s'), (c) => c.charCodeAt(0)));
 			font.load().then((ready) => document.fonts.add(ready));
 			e = document.createElement('input');
 			e.id = 'df-address';
@@ -358,7 +380,7 @@ func _place_page_box() -> void:
 			e.enterKeyHint = 'go';
 			e.autocomplete = 'street-address';
 			e.placeholder = 'Address, or lat, lon';
-			Object.assign(e.style, { position: 'fixed', zIndex: 10, font: '16px "Departure Mono", monospace', boxSizing: 'border-box',
+			Object.assign(e.style, { position: 'fixed', zIndex: 10, font: '19px "Jersey 25", sans-serif', boxSizing: 'border-box',
 				padding: '0 8px', border: '1px solid #8a8a8a', borderRadius: '4px', background: '#1d1f22', color: '#eee' });
 			e.addEventListener('keydown', (event) => {
 				if (event.key === 'Enter') { window.dfAddressSubmit = true; e.blur(); }

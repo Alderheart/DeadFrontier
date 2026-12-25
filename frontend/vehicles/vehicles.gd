@@ -11,6 +11,7 @@ extends Node3D
 
 ## The player got in or out, or can drive now.
 signal seated_changed
+signal collided(speed_lost: float)
 
 ## How near the car's side the player must be.
 const REACH := 1.6
@@ -319,8 +320,12 @@ func _drive(delta: float) -> void:
 	if player.driving and not player.busy:
 		pedals = _pedals()
 	if player.driving:
+		var before := driven.motion.speed
 		driven.drive(pedals[0], pedals[1], delta, town)
 		_run_over(delta)
+		var lost := absf(before - driven.motion.speed)
+		if lost > 4.0:
+			collided.emit(lost)
 	_carry_player()
 	var share := driven.motion.speed / driven.motion.top
 	var way := driven.ahead() * share
@@ -378,10 +383,11 @@ func _find_place(kind: String, color: Color, rng: RandomNumberGenerator) -> Dict
 			for heading in _headings(middle, on_street):
 				var place := Cars.stand(kind, color, middle, heading, 0)
 				if _is_free(place) and _can_reach(place):
-					if on_street:
+					# All of it, as a car near the edge of a narrow street can stick out.
+					if on_street and Array(place.outline).all(town.world.on_street):
 						return place
-					fallback = place
-					break
+					if fallback.is_empty():
+						fallback = place
 		far += 2.0
 	return fallback
 

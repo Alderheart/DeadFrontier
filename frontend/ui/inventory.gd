@@ -48,6 +48,8 @@ const GEAR_AT := {
 }
 const WEAPONS_AT := Vector2(91, 402)
 const HANDS_AT := Vector2(215, 402)
+## From the top of a heading down to the slots below it.
+const HEADING_ROOM := 22.0
 ## The room in what is worn, in two columns, each from the top down. What is not worn,
 ## or has no room, leaves no hole, and nor does an empty column. Cargo pants do not fit
 ## below a 5x5 backpack.
@@ -64,7 +66,6 @@ const WORDS_WIDTH := 325.0
 ## A finger that moves less than this is tapping, not dragging.
 const DRAG_START := 10.0
 const DIMMED := 0.35
-const HINT := "Drag things to move them. Tap one to turn it."
 const LANDS := Color("ece7d8")
 const DOES_NOT_FIT := Color("e0483f")
 const NOBODY := -1
@@ -134,7 +135,7 @@ func _ready() -> void:
 	add_child(_area)
 
 	for i in TABS.size():
-		var label := _add_label(_area, TABS[i], Vector2(AREA.x / 2.0 + (i - TABS.size() / 2.0) * TAB_SIZE.x, TOP), 20)
+		var label := _add_label(_area, TABS[i], Vector2(AREA.x / 2.0 + (i - TABS.size() / 2.0) * TAB_SIZE.x, TOP), TextSizes.BIG)
 		label.size = TAB_SIZE
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -152,7 +153,7 @@ func _ready() -> void:
 	for kind in Belongings.GEAR:
 		var slot := _add_slot(_inventory, Belongings.slot(Belongings.slot_for(kind)), GEAR_AT[kind])
 		slot.meant_for = MEANT_FOR[kind]
-		var heading := _add_label(_inventory, kind.capitalize(), GEAR_AT[kind] + Vector2(-20, -20), 13)
+		var heading := _add_heading(_inventory, kind.capitalize(), GEAR_AT[kind] - Vector2(20, 0))
 		heading.size.x = slot.size.x + 40
 		heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var step := _step()
@@ -160,12 +161,12 @@ func _ready() -> void:
 		var is_weapon := i < Belongings.WEAPON_SLOTS
 		var at := WEAPONS_AT + Vector2(0, i * step) if is_weapon else HANDS_AT + Vector2(0, (i - Belongings.WEAPON_SLOTS) * step)
 		_add_slot(_inventory, Belongings.slot(i), at, is_weapon)
-	_add_label(_inventory, "Weapons", WEAPONS_AT - Vector2(0, 21), 14)
-	_add_label(_inventory, "Hands", HANDS_AT - Vector2(0, 21), 14)
+	_add_heading(_inventory, "Weapons", WEAPONS_AT)
+	_add_heading(_inventory, "Hands", HANDS_AT)
 	_rooms = Control.new()
 	_inventory.add_child(_rooms)
 	# Empty for now, as a label is never narrower than the words it had before it wrapped.
-	_words = _add_label(_inventory, "", WORDS_AT, 14)
+	_words = _add_label(_inventory, "", WORDS_AT, TextSizes.NOTE)
 	_words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_words.size.x = WORDS_WIDTH
 	_words.add_theme_constant_override("line_spacing", 0)
@@ -185,11 +186,19 @@ func _ready() -> void:
 	_area.add_child(_health)
 
 
-func _add_label(to: Control, text: String, at: Vector2, font_size: int) -> Label:
+## A few words that stand just above a slot whose corner is at `at`.
+func _add_heading(to: Control, text: String, at: Vector2) -> Label:
+	var label := _add_label(to, text, at - Vector2(0, HEADING_ROOM), TextSizes.NOTE)
+	label.size.y = HEADING_ROOM - 3.0
+	label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	return label
+
+
+func _add_label(to: Control, text: String, at: Vector2, font_size: StringName) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.position = at
-	label.add_theme_font_size_override("font_size", font_size)
+	label.theme_type_variation = font_size
 	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	label.add_theme_constant_override("outline_size", 4)
 	to.add_child(label)
@@ -250,7 +259,7 @@ func show_tab(which: String) -> void:
 	for label: Label in _tabs.values():
 		label.queue_redraw()
 	_health.queue_redraw()
-	_words.text = HINT
+	_words.text = ""
 	_show_items()
 
 
@@ -455,7 +464,7 @@ func _lay_out_rooms() -> void:
 			var gear := player.belongings.gear_in(index)
 			if gear == null or gear.pockets.is_empty():
 				continue
-			_add_label(_rooms, gear.name, at - Vector2(0, 21), 14)
+			_add_heading(_rooms, gear.name, at)
 			var bottom := at.y
 			for pocket in gear.pockets:
 				var corner := at + Vector2(pocket.position) * _step() + _gaps_before(pocket, gear) * POCKET_GAP
@@ -539,7 +548,7 @@ func _draw_body() -> void:
 	var at := Vector2((_body.size.x - NUMBERS_WIDTH * BELOW_BODY.size()) / 2.0, _body.size.y + 8.0)
 	for vital in BELOW_BODY:
 		_body.draw_texture_rect(VitalBars.BARS[vital].icon, Rect2(at, Vector2.ONE * ICON), false)
-		_write(_body, "%d/%d" % [ceili(player.get(vital)), roundi(player.get("max_" + vital))], at + Vector2(ICON + 4, 16), 14)
+		_write(_body, "%d/%d" % [ceili(player.get(vital)), roundi(player.get("max_" + vital))], Vector2(at.x + ICON + 4, TextSizes.baseline(at.y + ICON / 2.0, TextSizes.NOTE)), TextSizes.NOTE)
 		at.x += NUMBERS_WIDTH
 
 
@@ -553,25 +562,25 @@ func _draw_health() -> void:
 		var end := Vector2(bar.end.x if bar.end.x < on_body.x else bar.position.x, bar.get_center().y)
 		_health.draw_line(end, on_body, Color(LANDS, 0.6), 1.5)
 		_health.draw_rect(Rect2(on_body - Vector2.ONE * 3.0, Vector2.ONE * 6.0), LANDS)
-		_write(_health, part.capitalize(), bar.position - Vector2(0, 8), 16)
+		_write(_health, part.capitalize(), bar.position - Vector2(0, 8), TextSizes.BODY)
 		_health.draw_rect(bar, VitalBars.OUTLINE)
 		var inside := bar.grow(-PIXEL)
 		_health.draw_rect(inside, VitalBars.BACK)
 		inside.size.x *= player.body.left[part] / player.body.most[part]
 		_health.draw_rect(inside, VitalBars.BARS["health"].color)
-		_write(_health, "%d/%d" % [ceili(player.body.left[part]), roundi(player.body.most[part])], bar.position + Vector2(0, 20), 16, bar.size.x)
+		_write(_health, "%d/%d" % [ceili(player.body.left[part]), roundi(player.body.most[part])], Vector2(bar.position.x, TextSizes.baseline(bar.get_center().y, TextSizes.BODY)), TextSizes.BODY, bar.size.x)
 		if player.body.left[part] <= 0.0:
 			var at := Vector2(bar.position.x, bar.end.y + 18)
 			var worse: Dictionary = player.body.loses.get(part, {})
 			for ability: String in worse:
 				var words: String = LOSES[ability]
-				_write(_health, words % roundi(worse[ability]) if words.contains("%") else words, at, 14)
-				at.y += 18
+				_write(_health, words % roundi(worse[ability]) if words.contains("%") else words, at, TextSizes.NOTE)
+				at.y += TextSizes.of(TextSizes.NOTE) * 1.25
 
 
 ## Writes with a dark edge, in the middle of `width` if one is given.
-func _write(on: Control, text: String, at: Vector2, font_size: int, width := -1.0) -> void:
+func _write(on: Control, text: String, at: Vector2, font_size: StringName, width := -1.0) -> void:
 	var font := get_theme_default_font()
 	var way := HORIZONTAL_ALIGNMENT_LEFT if width < 0.0 else HORIZONTAL_ALIGNMENT_CENTER
-	on.draw_string_outline(font, at, text, way, width, font_size, 4, Color(0, 0, 0, 0.8))
-	on.draw_string(font, at, text, way, width, font_size)
+	on.draw_string_outline(font, at, text, way, width, TextSizes.of(font_size), 4, Color(0, 0, 0, 0.8))
+	on.draw_string(font, at, text, way, width, TextSizes.of(font_size))

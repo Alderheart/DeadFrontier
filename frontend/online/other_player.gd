@@ -120,6 +120,7 @@ func show_at(time: float) -> void:
 	model.tracking = after.has(Wire.Pose.TRACKING)
 	model.swing_at(_between(before.swing, after.swing))
 	model.reload_at(_between(before.reload, after.reload))
+	model.stand_at(lerpf(before.lift, after.lift, _track.along), lerpf(before.lowered, after.lowered, _track.along))
 	if _track.current().has(Wire.Pose.DEAD):
 		_dead = true
 		model.die(0.0, 0.0)
@@ -138,6 +139,7 @@ func is_alive() -> bool:
 func show_shot(to: Vector3, power: float, reach: float) -> void:
 	var from := global_position + Vector3.UP * Player.MUZZLE_HEIGHT
 	var muzzle := model.muzzle() if first_person else from.move_toward(to, reach)
+	model.fired(power) # how hard their gun recoils is not told, and this is close
 	_flash.flash(muzzle, from.direction_to(to), power)
 	_trails[_next_trail].fly(muzzle, to, power)
 	_next_trail = (_next_trail + 1) % _trails.size()

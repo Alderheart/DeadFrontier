@@ -7,6 +7,8 @@ extends Control
 ## PlayerModel, Town and TouchControls each have a `first_person`, which is set here.
 
 signal changed
+## The browser took the mouse back in the middle of the game, as it does on Escape.
+signal mouse_lost
 
 ## Radians for each pixel the mouse moves, and for each unit a thumb does. The screen
 ## is about a thousand units wide.
@@ -15,13 +17,22 @@ const THUMB_TURN := 0.0062
 ## Thumbs look up and down less than round.
 const THUMB_TILT := 0.7
 const SKY_SHADER := preload("res://main/sky.gdshader")
-## Also the color of the sky just above the street, so that the end of the built
-## streets goes over into it.
+## The haze by day. The sky just above the street has the same color, so that the end of
+## the built streets goes over into it. Daylight sets both, darker by night.
 const HAZE := Color(0.52, 0.56, 0.58)
-## Where the haze starts, in meters, and where it hides everything. Chunks are sure to
-## be built only this far (see Town.LOAD_RING).
-const HAZE_FROM := 18.0
-const HAZE_TO := 62.0
+## The nearest and farthest that a player can put the fog, in meters: where it hides
+## everything. It starts at FOG_STARTS of the way there.
+const FOG_NEAREST := 30.0
+const FOG_FARTHEST := 126.0
+## Where it is until the player moves it, which takes no more chunks than walking about does.
+const FOG_USUAL := 62.0
+const FOG_STARTS := 0.29
+## How fast it moves to where the player put it, and back when streets there are not built
+## yet, in meters a second.
+const FOG_SPEED := 40.0
+## How high the sky is hazy, from 0 at the horizon to 1 overhead, with the fog farthest and
+## nearest. Houses stick up higher out of near fog, and would be cut out against a blue sky.
+const SKY_HAZE := Vector2(0.03, 0.35)
 
 ## The slowest and fastest that a player can make looking around, as a share of the above.
 const SLOWEST := 0.4
@@ -31,6 +42,13 @@ const FASTEST := 2.5
 const LOOK_BACK_AFTER := 1.2
 const LOOK_BACK_SPEED := 3.5
 const LOOK_BACK_FROM := 3.0
+## The crosshair with thumbs, and the smaller one for a mouse, whose lines are half as thick.
+## Its ticks lie outside the circle that shots stay in, or inside it, and are this long, in
+## its own pixels. They come no closer to the middle than `gap`.
+const CROSSHAIR := { "pixel": TouchControls.PIXEL, "tick": 4.0, "gap": 2.0, "inside": false }
+const MOUSE_CROSSHAIR := { "pixel": TouchControls.PIXEL / 2.0, "tick": 5.0, "gap": 2.0, "inside": true }
+## The circle for hands without a gun, as wide as this many degrees to every side.
+const NO_GUN_CIRCLE := 1.0
 ## How many ways face_open() tries.
 const WAYS := 24
 
@@ -38,13 +56,18 @@ const WAYS := 24
 ## the screen turns it off.
 static var wanted := true
 ## How fast this player looks around. Kept on this device. Change it with set_look_speed().
-static var look_speed := _saved_look_speed()
+static var look_speed := _saved("look_speed", 1.0, SLOWEST, FASTEST)
+## How far this player wants to see, in meters. Kept on this device. Change it with
+## set_fog_distance().
+static var fog_distance := _saved("fog_distance", FOG_USUAL, FOG_NEAREST, FOG_FARTHEST)
 
 var town: Town
 var player: Player
 var rig: CameraRig
 var touch: TouchControls
 var environment: Environment
+## Draws the sky. Daylight sets the time of day in it.
+var sky_material := ShaderMaterial.new()
 ## Whether it is shown now.
 var on := false
 ## True from the click that catches the mouse until the button is let go, so that
@@ -57,7 +80,15 @@ var _seen: Node3D
 var _looked := 0.0
 ## How far the sights were up when the crosshair was last drawn.
 var _sights := 0.0
+## The radius of the circle it was drawn with, in units of the screen.
+var _circle := 0.0
 var _sky := Sky.new()
+## Where the fog is now.
+var _fog := 0.0
+## How far the camera draws from above.
+var _far := 0.0
+## True if the game had the mouse when last looked.
+var _had_mouse := false
 
 
 func _init() -> void:
@@ -65,10 +96,11 @@ func _init() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS # to let go of the mouse in a menu
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var material := ShaderMaterial.new()
-	material.shader = SKY_SHADER
-	material.set_shader_parameter("haze", HAZE)
-	_sky.sky_material = material
+	sky_material.shader = SKY_SHADER
+	sky_material.set_shader_parameter("haze", HAZE)
+	_sky.sky_material = sky_material
+	# It changes every second. This spreads what that costs over frames.
+	_sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	# Only seen, never lit by, so the smallest there is will do.
 	_sky.radiance_size = Sky.RADIANCE_SIZE_32
 
@@ -82,17 +114,26 @@ func _exit_tree() -> void:
 
 static func set_look_speed(speed: float) -> void:
 	look_speed = clampf(speed, SLOWEST, FASTEST)
+	_save("look_speed", look_speed)
+
+
+static func set_fog_distance(meters: float) -> void:
+	fog_distance = clampf(meters, FOG_NEAREST, FOG_FARTHEST)
+	_save("fog_distance", fog_distance)
+
+
+static func _save(what: String, value: float) -> void:
 	var settings := ConfigFile.new()
 	settings.load(TouchControls.SETTINGS) # keeps whatever else is in it
-	settings.set_value("view", "look_speed", look_speed)
+	settings.set_value("view", what, value)
 	settings.save(TouchControls.SETTINGS)
 
 
-static func _saved_look_speed() -> float:
+static func _saved(what: String, usual: float, least: float, most: float) -> float:
 	var settings := ConfigFile.new()
 	settings.load(TouchControls.SETTINGS)
-	var speed: Variant = settings.get_value("view", "look_speed", 1.0)
-	return clampf(speed, SLOWEST, FASTEST) if speed is float else 1.0
+	var value: Variant = settings.get_value("view", what, usual)
+	return clampf(value, least, most) if value is float else usual
 
 
 ## Call this when something it depends on has changed.
@@ -108,6 +149,8 @@ func refresh() -> void:
 		_seen.first_person = wanted
 	if wanted and not on:
 		player.look = Vector2(player.global_rotation.y, 0.0)
+	if _far == 0.0:
+		_far = rig.camera.far
 	on = wanted
 	rig.first_person = on
 	player.first_person = on
@@ -118,28 +161,66 @@ func refresh() -> void:
 	environment.sky = _sky if on else null
 	environment.fog_enabled = on
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
-	environment.fog_light_color = HAZE
 	environment.fog_light_energy = 1.0
 	environment.fog_density = 1.0
 	environment.fog_sky_affect = 0.0
-	environment.fog_depth_begin = HAZE_FROM
-	environment.fog_depth_end = HAZE_TO
-	if not on:
+	if on:
+		_put_fog(minf(fog_distance, FOG_USUAL))
+	else:
+		town.load_ring = Town.LOAD_RING
+		rig.camera.far = _far
 		_let_go()
 	changed.emit()
 
 
+## Moves the fog to where the player wants it, but not past streets that are still to be
+## built, so nobody sees them appear.
+func _move_fog(delta: float) -> void:
+	town.load_ring = ceili(fog_distance / WorldMap.CHUNK_SIZE)
+	if get_tree().paused and fog_distance > _fog:
+		town.stream(delta) # to show what the slider does behind the settings
+	var goal := fog_distance
+	if goal > FOG_USUAL:
+		goal = clampf(town.built_to() - 1.0, FOG_USUAL, goal)
+	if goal != _fog:
+		_put_fog(move_toward(_fog, goal, FOG_SPEED * delta))
+
+
+func _put_fog(meters: float) -> void:
+	_fog = meters
+	environment.fog_depth_begin = meters * FOG_STARTS
+	environment.fog_depth_end = meters
+	# What it hides need not be drawn, which is what near fog saves a slow phone.
+	rig.camera.far = meters + 1.0
+	(_sky.sky_material as ShaderMaterial).set_shader_parameter("hazy_to", clampf(remap(meters, FOG_USUAL, FOG_NEAREST, SKY_HAZE.x, SKY_HAZE.y), SKY_HAZE.x, SKY_HAZE.y))
+
+
 func _process(delta: float) -> void:
 	_look_ahead(delta)
+	if on:
+		_move_fog(delta)
 	visible = _in_play()
 	if not visible or player.touch_mode:
 		_let_go()
+	var has_mouse := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	var lost := _had_mouse and not has_mouse
+	_had_mouse = has_mouse
+	if lost:
+		mouse_lost.emit()
 	if not Input.is_action_pressed("shoot"):
 		catching = false
 	player.trigger_free = not catching
-	if player.model.sights_shown() != _sights:
+	var circle := crosshair_radius()
+	if player.model.sights_shown() != _sights or absf(circle - _circle) > 0.05:
 		_sights = player.model.sights_shown()
+		_circle = circle
 		queue_redraw()
+
+
+## How far from the middle of the screen a shot can land now, in units of the screen.
+func crosshair_radius() -> float:
+	var stray := player.max_stray() if player.holding_gun else deg_to_rad(NO_GUN_CIRCLE)
+	return size.y / 2.0 * tan(stray) / tan(deg_to_rad(rig.camera.fov / 2.0))
 
 
 ## Turns the player to where there is most to see, so that a run does not begin in front
@@ -149,8 +230,8 @@ func face_open() -> void:
 	var clear: Array[float] = []
 	for i in WAYS:
 		var way := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / WAYS)
-		var hit := player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + way * HAZE_TO, Player.WALL_MASK))
-		clear.append(from.distance_to(hit.position) if hit else HAZE_TO)
+		var hit := player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + way * FOG_USUAL, Player.WALL_MASK))
+		clear.append(from.distance_to(hit.position) if hit else FOG_USUAL)
 	var best := 0
 	var most := 0.0
 	for i in WAYS:
@@ -160,6 +241,12 @@ func face_open() -> void:
 			most = seen
 			best = i
 	player.look = Vector2(wrapf(TAU * best / WAYS, -PI, PI), 0.0)
+
+
+## Turns the player to a spot.
+func face(spot: Vector2) -> void:
+	var way := spot - Vector2(player.global_position.x, player.global_position.z)
+	player.look = Vector2(atan2(-way.x, -way.y), 0.0)
 
 
 func _look_ahead(delta: float) -> void:
@@ -174,6 +261,7 @@ func _in_play() -> bool:
 
 
 func _let_go() -> void:
+	_had_mouse = false
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -186,14 +274,20 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT] and event.pressed and _in_play() and not player.touch_mode \
-			and not TouchControls.just_touched(event) and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-		# Browsers only give the mouse away on a click, and Escape takes it back.
-		catching = true
-		player.trigger_free = false
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			and not TouchControls.just_touched(event):
+		catch_mouse()
 
 
-## Four ticks round a dot, in the pixels of the touch controls.
+## Browsers only give the mouse away on a click, and Escape takes it back.
+func catch_mouse() -> void:
+	if not _in_play() or player.touch_mode or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		return
+	catching = true
+	player.trigger_free = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## Four ticks round a dot. They mark the circle that shots stay in.
 func _draw() -> void:
 	if player.seated:
 		return # there is nothing to aim
@@ -201,13 +295,16 @@ func _draw() -> void:
 	var solid := 1.0 - smoothstep(0.2, 0.7, _sights)
 	if solid <= 0.0:
 		return
-	var pixel := TouchControls.PIXEL
+	var look: Dictionary = CROSSHAIR if player.touch_mode else MOUSE_CROSSHAIR
+	var pixel: float = look.pixel
 	var middle := (size / 2.0 / pixel).round() * pixel
+	var near := maxf(_circle / pixel - (look.tick if look.inside else 0.0), look.gap)
 	var parts: Array[Rect2] = [Rect2(-0.5, -0.5, 1, 1)]
 	for way: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-		var from := way * 3.5
-		var to := way * 6.5
-		parts.append(Rect2(from.min(to), (to - from).abs()).grow(0.5))
+		var side := way.orthogonal().abs() * 0.5
+		var from := way * near - side
+		var to: Vector2 = way * (near + look.tick) + side
+		parts.append(Rect2(from.min(to), (to - from).abs()))
 	for part in parts:
 		draw_rect(Rect2(middle + part.grow(1).position * pixel, part.grow(1).size * pixel), Color(0, 0, 0, 0.35 * solid))
 	for part in parts:

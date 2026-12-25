@@ -17,12 +17,18 @@ const PLANT_SPEED := 12.0
 ## Farther than this from its place, a foot was not left behind: the player was moved.
 const LOST := 0.7
 ## The most a gun carried on the run drifts to either side, in radians.
-const DRIFT := 0.07
+const DRIFT := 0.033
+## In first person the arms turn with the camera. They trail it by this share of how far the
+## chest is behind, so that they have weight, and never by more than so many radians.
+const TRAILING := 0.1
+const MOST_TRAILING := 0.02
+## How much of the way the hips bob is left in the arms during a reload.
+const RELOAD_BOB := 0.1
 ## Where the right shoulder is tucked away in first person, seen from the camera, and
 ## where the left one is: behind it, and near where the body has them, or the sleeves would
 ## be stretched.
-const TUCKED_SHOULDER := Vector3(0.26, -0.23, 0.12)
-const TUCKED_SHOULDER_LEFT := Vector3(-0.2, -0.28, 0.12)
+const TUCKED_SHOULDER := Vector3(0.205, -0.205, 0.138)
+const TUCKED_SHOULDER_LEFT := Vector3(-0.185, -0.22, 0.145)
 ## How far a swing moves the left arm out of the way.
 const SWING_LEFT := Vector3(-0.15, -0.5, 0.2)
 ## Which way the elbow points during a swing.
@@ -30,15 +36,27 @@ const SWING_ELBOW := Vector3(0.5, -1.0, 0.2)
 ## How far a reload is, from 0 to 1, when the left hand has the old magazine and starts to
 ## pull, and when the new one is all the way in. make_characters.gd times the hands by
 ## these.
-const MAGAZINE_TAKEN := 0.17
-const MAGAZINE_IN := 0.68
+const MAGAZINE_TAKEN := 0.15
+const MAGAZINE_IN := 0.60
 ## Seconds of a reload, as a share of it, that the magazine takes to pass between the gun
 ## and the hand. The two are in the same place then, or nearly for a small pistol.
-const MAGAZINE_PASSES := 0.04
+const MAGAZINE_PASSES := 0.03
+## The support hand takes hold, pulls back and lets go of the slide or bolt.
+const RACK_START := 0.74
+const RACK_RELEASE := 25.0 / 30.0
 ## Where the magazine of each kind of gun is in the left hand, seen from where it would be
 ## in the right one, which holds the gun. The hand is as far from the gun the other way
 ## when it takes the magazine.
-const MAGAZINE_HELD := {"gun": Vector3(0.026, -0.025, -0.060), "rifle": Vector3(0.042, 0.128, -0.004)}
+const MAGAZINE_HELD := {"gun": Vector3(0.033, -0.030, -0.073), "rifle": Vector3(0.046, 0.135, -0.025)}
+## How much lower the hips are in a crouch than standing, in the skeleton's meters. The
+## clips are made by this too, so after changing it, make the model again.
+const CROUCH := 0.42
+## How far the back leans forward in a crouch, in radians, and how much of that the chest
+## takes back, so that a gun still points ahead. The player's own eyes do not see it.
+const CROUCH_LEAN := 0.45
+const CROUCH_UPRIGHT := 0.85
+## How high an ankle is over the ground.
+const ANKLE := 0.09
 const LEGS := [["thigh_R", "shin_R", "foot_R"], ["thigh_L", "shin_L", "foot_L"]]
 
 ## How far the upper body is turned from the hips, in radians.
@@ -55,6 +73,8 @@ var jolt := Vector3.ZERO
 ## or else 0. The upper body then turns around them by `pitch` radians, so that the arms
 ## stay where they are on the screen, and the head stays behind them.
 var eyes := 0.0
+## How far down in a crouch the body is, from 0 to 1. The eyes go down with the hips.
+var lowered := 0.0
 var pitch := 0.0
 ## How far each arm then moves to show what is in hand, in the skeleton's space.
 var raised_right := Vector3.ZERO
@@ -64,16 +84,35 @@ var raised_left := Vector3.ZERO
 var swinging := 0.0
 var swing_kind := "melee"
 var swing_point := 0.0
-## From 0 to 1, how much the arms hold the gun so that the eye looks down its sights, where
-## the right wrist is then, seen from the camera, and which way the camera looks, round
-## and up, from where the skeleton does.
+## Which way the camera looks in the frame being drawn, round and up, from where the
+## skeleton does. The chest turns later than that, and from 0 to 1, `with_view` is how much
+## the arms go with the camera instead.
+var look := Vector2.ZERO
+var with_view := 0.0
+## From 0 to 1, how much the arms hold the gun so that the eye looks down its sights, and
+## where the right wrist is then, seen from the camera.
 var sights := 0.0
 var sighted := Transform3D.IDENTITY
-var look := Vector2.ZERO
+## Where the left hand is on the gun, seen from the right one, and how much it is held
+## there, from 0 to 1. The clips of the two arms are blended apart from each other, and
+## would let it slide about.
+var on_gun := Transform3D.IDENTITY
+var gripping := 0.0
+## From 0 to 1, how much a reload has taken over the arms, and where the hips are when the
+## player stands still. Its clip is made for those, and not for hips that walk.
+var reloading := 0.0
+var hips_still := Transform3D.IDENTITY
+## Displacement of the grip in camera space. The muzzle and both wrists
+## follow the same arc, leaving the camera and the shot direction alone.
+var carry := Vector3.ZERO
+var kick := 0.0
+var cant := 0.0
 ## How far the magazine of the gun has passed into the left hand, from 0 to 1, and where
 ## it is there, as MAGAZINE_HELD.
 var magazine_out := 0.0
 var magazine_held := Vector3.ZERO
+## False during a jump.
+var on_ground := true
 ## True while the player stands still.
 var standing := true
 ## Steps taken to turn on the spot.
@@ -95,10 +134,15 @@ class Foot:
 
 func _process_modification_with_delta(delta: float) -> void:
 	var skeleton := get_skeleton()
+	if eyes > 0.0 and reloading > 0.0:
+		_steady_reload(skeleton)
 	# Half in the waist and half in the chest, so neither bends sharply.
 	var bend := Basis(Vector3.UP, twist / 2.0) * Basis(Vector3.BACK, lean / 2.0)
 	for bone: String in ["spine", "chest"]:
 		_turn(skeleton, skeleton.find_bone(bone), bend)
+	if lowered > 0.0 and eyes == 0.0:
+		_turn(skeleton, skeleton.find_bone("spine"), Basis(Vector3.RIGHT, -CROUCH_LEAN * lowered))
+		_turn(skeleton, skeleton.find_bone("chest"), Basis(Vector3.RIGHT, CROUCH_LEAN * CROUCH_UPRIGHT * lowered))
 	if not jolt.is_zero_approx():
 		var bent := jolt.length() * (CameraRig.EYES_THROWN if eyes > 0.0 else 1.0)
 		for bone: String in ["spine", "chest", "head"]:
@@ -118,6 +162,8 @@ func _process_modification_with_delta(delta: float) -> void:
 		var in_hand := skeleton.get_bone_global_pose(skeleton.find_bone("hand_L")).translated_local(magazine_held)
 		skeleton.set_bone_global_pose(skeleton.find_bone("magazine"), in_gun.interpolate_with(in_hand, magazine_out))
 
+	if lowered > 0.0 and on_ground:
+		_keep_above_ground(skeleton)
 	if standing and _planted == 0.0:
 		for i in 2:
 			_feet[i].place = _feet_now(skeleton, i)
@@ -127,11 +173,21 @@ func _process_modification_with_delta(delta: float) -> void:
 		_step(skeleton, delta)
 
 
+## Lets the upper body stand on hips that are still, or a reload would swing about with the
+## legs, and point to the side of the view while the hips turn for a step sideways.
+func _steady_reload(skeleton: Skeleton3D) -> void:
+	var spine := skeleton.find_bone("spine")
+	var hips := skeleton.get_bone_global_pose(skeleton.get_bone_parent(spine))
+	var still := hips_still.origin + Vector3.DOWN * CROUCH * lowered
+	var held := Transform3D(hips_still.basis, still.lerp(hips.origin, RELOAD_BOB))
+	skeleton.set_bone_global_pose(spine, hips.interpolate_with(held, reloading) * skeleton.get_bone_pose(spine))
+
+
 func _follow_eyes(skeleton: Skeleton3D) -> void:
 	var chest := skeleton.find_bone("chest")
 	var pose := skeleton.get_bone_global_pose(chest)
 	var turn := Basis(Vector3.UP, twist)
-	var middle := Vector3(0, eyes, 0)
+	var middle := Vector3(0, eyes - CROUCH * lowered, 0)
 	var tilt := Basis(turn * Vector3.RIGHT, pitch)
 	# The camera is ahead of the eyes and stays there as it tilts. The arms turn around it,
 	# so that they look the same up, level and down.
@@ -139,36 +195,56 @@ func _follow_eyes(skeleton: Skeleton3D) -> void:
 	var camera := middle + ahead
 	pose.origin = camera + tilt * (pose.origin - camera)
 	pose.basis = tilt * pose.basis
+	var view := Transform3D(tilt * turn, camera)
+	if with_view > 0.0:
+		# Bring the chest and all it carries to where the camera is by now.
+		var behind := wrapf(twist - look.x, -PI, PI)
+		var trail := clampf(behind * TRAILING, -MOST_TRAILING, MOST_TRAILING) * (1.0 - sights)
+		var turned := Basis(Vector3.UP, look.x)
+		var seen := Transform3D(turned * Basis(Vector3.UP, trail) * Basis(Vector3.RIGHT, look.y), middle + turned * Vector3.FORWARD * ahead.length())
+		seen = view.interpolate_with(seen, with_view)
+		pose = seen * view.affine_inverse() * pose
+		view = seen
 	skeleton.set_bone_global_pose(chest, pose)
 	for arm: Array in [["upper_arm_R", raised_right], ["upper_arm_L", raised_left]]:
 		var bone := skeleton.find_bone(arm[0])
 		var shoulder := skeleton.get_bone_global_pose(bone)
-		shoulder.origin += tilt * turn * arm[1]
+		shoulder.origin += view.basis * arm[1]
 		skeleton.set_bone_global_pose(bone, shoulder)
 	if swinging > 0.0:
 		# The chest of the clip turns far round, and would bring the left arm before the eyes.
 		var bone := skeleton.find_bone("upper_arm_L")
 		var arm := skeleton.get_bone_global_pose(bone)
-		arm.origin += tilt * turn * SWING_LEFT * swinging
+		arm.origin += view.basis * SWING_LEFT * swinging
 		skeleton.set_bone_global_pose(bone, arm)
-	var view := Transform3D(tilt * turn, camera)
 	var right := skeleton.get_bone_global_pose(skeleton.find_bone("hand_R")).orthonormalized()
 	var left := skeleton.get_bone_global_pose(skeleton.find_bone("hand_L")).orthonormalized()
+	if gripping > 0.0:
+		left = left.interpolate_with(right * on_gun, gripping)
 	if sights > 0.0:
-		var turned := Basis(Vector3.UP, look.x)
-		var seen := Transform3D(turned * Basis(Vector3.RIGHT, look.y), middle + turned * Vector3.FORWARD * ahead.length())
-		view = view.interpolate_with(seen, sights)
 		# The left hand stays where it was on the gun.
-		var on_gun := right.affine_inverse() * left
-		right = right.interpolate_with(seen * sighted, sights)
-		left = right * on_gun
+		var hold := right.affine_inverse() * left
+		right = right.interpolate_with(view * sighted, sights)
+		# Draw the grip in before extending into the sight line.
+		var lift := 4.0 * sights * (1.0 - sights)
+		right.origin += view.basis * Vector3(0.009, -0.012, 0.016) * lift
+		right.basis = Basis(view.basis.z, -0.055 * lift) * right.basis
+		left = right * hold
+	if not carry.is_zero_approx() or kick != 0.0 or cant != 0.0:
+		var pivot := right.origin
+		var turn_grip := Basis(view.basis.x, kick) * Basis(view.basis.z, cant)
+		var shift := view.basis * carry
+		right.origin += shift
+		left.origin = right.origin + turn_grip * (left.origin - pivot)
+		right.basis = turn_grip * right.basis
+		left.basis = turn_grip * left.basis
 	_tuck_shoulder(skeleton, "R", view, right)
 	_tuck_shoulder(skeleton, "L", view, left)
 	# On a run the body leans, which would bring the face in front of the eyes.
 	var head := skeleton.find_bone("head")
 	var straight := skeleton.get_bone_global_rest(head)
-	straight.origin = middle + tilt * turn * (straight.origin - middle)
-	straight.basis = tilt * turn * straight.basis
+	straight.origin = middle + view.basis * (straight.origin - Vector3(0, eyes, 0))
+	straight.basis = view.basis * straight.basis
 	skeleton.set_bone_global_pose(head, straight)
 
 
@@ -181,28 +257,36 @@ func _tuck_shoulder(skeleton: Skeleton3D, side: String, view: Transform3D, held:
 	var hand := skeleton.find_bone("hand_" + side)
 	var arm := skeleton.get_bone_global_pose(upper)
 	var elbow := skeleton.get_bone_global_pose(lower)
-	var wrist := skeleton.get_bone_global_pose(hand).origin
-	var upper_length := arm.origin.distance_to(elbow.origin)
-	var lower_length := elbow.origin.distance_to(wrist)
-	var forearm := wrist - elbow.origin
+	var upper_length := skeleton.get_bone_rest(lower).origin.length()
+	var lower_length := skeleton.get_bone_rest(hand).origin.length()
 	var swung := swinging if side == "R" else 0.0
 	if swung > 0.0:
 		var path := view * EyeSwing.wrist_at(swing_kind, swing_point)
 		held = Transform3D(held.basis.orthonormalized().slerp(path.basis, swung), held.origin.lerp(path.origin, swung))
+	# hand_* anchors the prop. The heel of the palm can be several centimetres
+	# away from that point. Reach the heel, or the last inch of arm folds sideways.
+	var palm := held * skeleton.get_bone_pose(skeleton.find_bone("palm_" + side))
 	var hidden := view * (TUCKED_SHOULDER if side == "R" else TUCKED_SHOULDER_LEFT)
-	var reach := held.origin - hidden
+	# Let the shoulder roll back as the stock comes in close to the eye.
+	# Otherwise the elbow ends up directly underneath the firing hand.
+	var depth := (view.origin - palm.origin).dot(view.basis.z)
+	var tucked := 1.0 - smoothstep(0.10, 0.34, depth)
+	hidden += view.basis * Vector3(0, 0.075, 0.165) * tucked
+	var reach := palm.origin - hidden
 	var length := clampf(reach.length(), absf(upper_length - lower_length) + 0.01, (upper_length + lower_length) * 0.998)
-	hidden = held.origin - reach.normalized() * length
 	reach = reach.normalized()
-	# The elbow keeps to the side it was on, and hangs below the hand in a swing.
-	var out := (elbow.origin - hidden).slide(reach).normalized()
-	if swung > 0.0:
-		out = out.lerp((view.basis * SWING_ELBOW).slide(reach).normalized(), swung).normalized()
+	hidden = palm.origin - reach * length
+	# Tuck the elbows under the grip. A pole in view space stays stable through
+	# turns, even where the arm in the walking clip is nearly straight.
+	var pole := Vector3(0.27 if side == "R" else -0.27, -1.0, 0.12)
+	var out := (view.basis * pole.lerp(SWING_ELBOW, swung)).slide(reach).normalized()
 	var along := (upper_length * upper_length - lower_length * lower_length + length * length) / (2.0 * length)
 	var bent := hidden + reach * along + out * sqrt(maxf(upper_length * upper_length - along * along, 0.0))
 	arm.basis = Basis(Quaternion((elbow.origin - arm.origin).normalized(), (bent - hidden).normalized())) * arm.basis
 	arm.origin = hidden
-	elbow.basis = Basis(Quaternion(forearm.normalized(), (held.origin - bent).normalized())) * elbow.basis
+	# Turn the radius with the hand. The only remaining change at the wrist
+	# is the angle between the fingers and the forearm.
+	elbow.basis = Basis(Quaternion(-palm.basis.y.normalized(), bent.direction_to(palm.origin))) * palm.basis
 	elbow.origin = bent
 	skeleton.set_bone_global_pose(upper, arm)
 	skeleton.set_bone_global_pose(lower, elbow)
@@ -213,6 +297,15 @@ func _tuck_shoulder(skeleton: Skeleton3D, side: String, view: Transform3D, held:
 func _feet_now(skeleton: Skeleton3D, side: int) -> Transform3D:
 	var at := skeleton.get_global_transform_interpolated() * skeleton.get_bone_global_pose(skeleton.find_bone(LEGS[side][2]))
 	return at.orthonormalized()
+
+
+## Halfway between standing and a crouch, the blended legs are longer than the hips are high.
+func _keep_above_ground(skeleton: Skeleton3D) -> void:
+	for leg: Array in LEGS:
+		var foot := skeleton.get_bone_global_pose(skeleton.find_bone(leg[2]))
+		if foot.origin.y < ANKLE - 0.005:
+			foot.origin.y = ANKLE
+			_reach(skeleton, leg, foot)
 
 
 func _step(skeleton: Skeleton3D, delta: float) -> void:

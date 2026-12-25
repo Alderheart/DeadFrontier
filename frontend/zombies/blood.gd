@@ -210,7 +210,8 @@ func _put(kind: Kind, at: Vector3, velocity: Vector3, size: float, life: float, 
 
 ## The floor under a point no higher than a chest.
 func _floor_at(point: Vector3) -> float:
-	return town.height_at(point + Vector3.DOWN) + INDOORS if town and town.building_at(point) >= 0 else 0.0
+	var height := town.height_at(point + Vector3.DOWN) if town else 0.0
+	return height + INDOORS if height > 0.0 or town and town.building_at(point) >= 0 else 0.0
 
 
 ## How far spatter can go before it would show on the other side of a wall.

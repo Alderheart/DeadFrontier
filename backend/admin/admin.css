@@ -1,5 +1,5 @@
 /* Made for a phone first: one column of cards, and as many as fit on a computer. */
-@font-face { font-family: "Departure Mono"; src: url("departure-mono.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Jersey 25"; src: url("jersey-25.woff2") format("woff2"); font-display: swap; }
 :root {
   color-scheme: dark;
   --ground: #14161a;
@@ -11,13 +11,13 @@
   /* The game's energy bar. It marks what is changed and not saved yet. */
   --changed: #f0b93c;
   --bad: #ff8a7a;
-  /* A pixel font of 11 pixels to the em, sharpest where those land on whole pixels of the
-     screen: 16.5px does on most computers, and the small size on phones that draw 3 to 1. */
-  font: 16.5px/1.45 "Departure Mono", ui-monospace, monospace;
+  /* Text on a phone is larger. A computer's is set below. */
+  font: 20px/1.35 "Jersey 25", system-ui, sans-serif;
   /* It has one weight, and a made-up bold smears its pixels. */
   font-synthesis: none;
-  --small: 14.667px;
+  --small: 17.5px;
 }
+@media (hover: hover) and (pointer: fine) { :root { font-size: 18px; --small: 16px; } }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--ground); color: var(--ink); }
@@ -35,6 +35,9 @@ h1 span { color: var(--quiet); }
 nav { display: flex; }
 nav button { min-height: 44px; padding: 0 10px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--quiet); }
 nav button[aria-current] { color: var(--ink); border-color: var(--ink); }
+/* Scrolls sideways on a phone, where not all fit. */
+#tabs { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+#tabs button { flex: none; }
 /* A row of its own, which scrolls sideways once there are more types than fit. */
 #type-tabs { flex: 0 0 calc(100% + 32px); gap: 6px; margin: 0 -16px; padding: 8px 16px; overflow-x: auto; scroll-padding: 16px; scrollbar-width: none; border-top: 1px solid var(--line); }
 #type-tabs button { flex: none; min-height: 40px; border: 1px solid var(--line); border-radius: 4px; }
@@ -143,3 +146,15 @@ main a { color: inherit; }
 .control input[type="text"] { width: 100%; height: 44px; padding: 0 12px; background: var(--ground); border: 1px solid var(--line); border-radius: 4px; }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .files { margin: 0; padding: 0; list-style: none; color: var(--quiet); font-size: var(--small); overflow-wrap: anywhere; }
+
+/* The Map area. */
+.design-map { display: block; width: 100%; height: min(62vh, 760px); min-height: 260px; margin-top: 12px; border: 1px solid var(--line); border-radius: 6px; background: #1b1e23; touch-action: none; cursor: grab; }
+.design-map:active { cursor: grabbing; }
+.red-key { display: inline-block; width: 12px; height: 12px; margin-right: 8px; background: #ff4b3e; box-shadow: 0 0 0 3px rgb(255 75 62 / 0.32); }
+.map-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.map-tools button[aria-label] { width: 48px; padding: 0; }
+.credit { margin-left: auto; color: var(--quiet); font-size: var(--small); }
+.map-info { max-width: 760px; margin-top: 16px; }
+.map-info dd { display: block; }
+.map-info dd::first-letter { text-transform: uppercase; }
+.area-count { display: block; color: var(--quiet); font-size: var(--small); }

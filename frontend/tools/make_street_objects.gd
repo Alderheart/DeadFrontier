@@ -29,6 +29,8 @@ const GLASS := ["8fb3bd", "b2d0d6"]
 const LEAVES := ["22401c", "2f5a26", "3f7431", "569040"]
 const SOIL := ["2c1e14", "3a281b", "4a3424"]
 const GREEN := ["14261d", "1f3a2b", "2c4f3b", "3c664d"]
+const POLE := ["3a3128", "4f4438", "665a4b", "7d7060", "938776"]
+const CERAMIC := ["3b2119", "5a3226", "7a4736"]
 const LAMP := ["c9b98a", "e6d8a8", "f5ecc8"]
 
 const LETTERS := {
@@ -73,6 +75,7 @@ func _init() -> void:
 		"TrafficLight": _traffic_light, "StopSign": _stop_sign, "StreetLight": _street_light, "BusStop": _bus_stop,
 		"BusShelter": _bus_shelter, "Hydrant": _hydrant, "Bench": _bench, "Mailbox": _mailbox,
 		"TrashCan": _trash_can,
+		"PowerPole": _power_pole, "Transformers": _transformers, "SideArm": _side_arm,
 		"PatioTable": _patio_table, "PoolLadder": _pool_ladder, "GardenGreens": _garden.bind("greens"),
 		"GardenTomatoes": _garden.bind("tomatoes"), "GardenFlowers": _garden.bind("flowers"),
 	}
@@ -250,6 +253,80 @@ func _street_light(s: Sculptor) -> void:
 			Vector3(row[1] * 0.6, row[2] - row[3], row[0]), Vector3(row[1], row[2], row[0]), Vector3(row[1] * 0.5, row[2] + row[3], row[0]),
 			Vector3(-row[1] * 0.5, row[2] + row[3], row[0]), Vector3(-row[1], row[2], row[0]), Vector3(-row[1] * 0.6, row[2] - row[3], row[0])]), NONE])
 	s.loft(rings, head)
+
+
+## A wooden pole 12 high, weathered gray, with a crossarm along X for cables that run along
+## Z. PowerLines.HOOKS says where those hang.
+func _power_pole(s: Sculptor) -> void:
+	var timber := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		# Long cracks, and tar soaked up from the ground.
+		var angle := atan2(p.x, p.z)
+		var grain := _noise.get_noise_3d(angle * 22.0, p.y * 2.2, 5.0)
+		var light := 0.55 + grain * 0.55 + n.x * 0.08 - 0.3 * clampf(1.0 - p.y / 2.2, 0.0, 1.0)
+		# A metal tag with the pole's number.
+		if n.z < -0.9 and absf(p.y - 2.1) < 0.09 and absf(p.x) < 0.06:
+			return _shade(STEEL, 0.8, noise)
+		return _shade(POLE, light, noise)
+	_turned(s, [[0.0, 0.21], [6.0, 0.175], [12.0, 0.13], [12.06, 0.09]], timber)
+	_arm(s, Vector3(1, 0, 0), 11.35, -0.17)
+	_insulator(s, Vector3(0, 12.06, 0))
+	# The clamps of the three lower cables, on the side they pass.
+	var steel := _metal(DARK_STEEL, 0.7, 0.0)
+	for y: float in [9.5, 8.3, 7.8]:
+		for x: float in [-1.0, 1.0]:
+			_bar(s, Vector3(x * 0.1, y, 0), Vector3(x * 0.22, y, 0), 0.09, 0.11, steel)
+	# A ground wire in its plastic guard.
+	_bar(s, Vector3(0.0, 0.0, 0.2), Vector3(0.0, 2.6, 0.195), 0.06, 0.05, _plain(STEEL, 0.75))
+
+
+## A crossarm with its two braces and an insulator at each end. `off` is how far in
+## front of the pole's middle it is bolted on.
+func _arm(s: Sculptor, along: Vector3, height: float, off: float) -> void:
+	var front := along.cross(Vector3.UP) * off
+	var middle := Vector3(0, height, 0) + front
+	_bar(s, middle - along * 1.28, middle + along * 1.28, 0.13, 0.15, _planks_along(along))
+	var steel := _metal(STEEL, 0.5, 0.0)
+	for side: float in [-1.0, 1.0]:
+		_bar(s, middle + along * side * 0.75 - Vector3(0, 0.05, 0), Vector3(0, height - 0.75, 0) + front * 0.9, 0.04, 0.05, steel)
+		_insulator(s, middle + along * side * 1.12 + Vector3(0, 0.05, 0))
+
+
+func _planks_along(along: Vector3) -> Callable:
+	return func(p: Vector3, n: Vector3, noise: float) -> Color:
+		return _shade(POLE, 0.6 + n.y * 0.2 + _noise.get_noise_3d(p.dot(along) * 2.0, p.y * 26.0, 9.0) * 0.4, noise)
+
+
+## A pin with a brown ceramic bell on it, 0.32 high.
+func _insulator(s: Sculptor, foot: Vector3) -> void:
+	var from := s.mark()
+	_turned(s, [[0.0, 0.03], [0.1, 0.03]], _plain(STEEL, 0.5))
+	_turned(s, [[0.09, 0.085], [0.15, 0.07], [0.2, 0.09], [0.26, 0.055], [0.32, 0.05]], _plain(CERAMIC, 0.6, 0.5))
+	s.transform_from(from, Transform3D(Basis.IDENTITY, foot))
+
+
+## Two gray cans, one on each side of the pole.
+func _transformers(s: Sculptor) -> void:
+	var can := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if p.y < 10.05 and _blotch(p, 9.0, 4.0) > 0.62:
+			return _shade(RUST, 0.5, noise, 0.7)
+		return _shade(STEEL, 0.68 + n.y * 0.2 + n.x * 0.06, noise)
+	var steel := _metal(DARK_STEEL, 0.7, 0.0)
+	for side: float in [-1.0, 1.0]:
+		var middle := Vector2(side * 0.56, 0.0)
+		_turned(s, [[9.85, 0.24], [9.95, 0.29], [10.6, 0.29], [10.66, 0.31], [10.74, 0.31], [10.82, 0.16]], can, middle)
+		for y: float in [10.05, 10.5]:
+			_bar(s, Vector3(side * 0.12, y, 0), Vector3(side * 0.32, y, 0), 0.1, 0.08, steel)
+		# The bushing on its lid, and the wire up to the crossarm.
+		var from := s.mark()
+		_turned(s, [[0.0, 0.05], [0.08, 0.07], [0.16, 0.045], [0.24, 0.03]], _plain(CERAMIC, 0.6, 0.5))
+		s.transform_from(from, Transform3D(Basis.IDENTITY, Vector3(side * 0.56, 10.8, 0)))
+		_bar(s, Vector3(side * 0.56, 11.0, 0), Vector3(side * 1.05, 11.5, 0), 0.03, 0.03, _plain(DARK_STEEL, 0.4))
+
+
+## A second crossarm below the first, for cables that leave to the side. Its middle
+## cable hangs on the pole itself.
+func _side_arm(s: Sculptor) -> void:
+	_arm(s, Vector3(0, 0, 1), 10.25, 0.17)
 
 
 func _bus_sign(s: Sculptor, middle: Vector3) -> void:

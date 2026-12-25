@@ -63,6 +63,15 @@ const SIGHT_MASK := WALL_MASK | MapChunk.BLINDS_LAYER
 const REACH_MASK := WALL_MASK | MapChunk.PANE_LAYER
 ## How high up a zombie looks from.
 const EYES := 1.65
+## Someone this close is noticed even from behind, in meters, from middle to middle. That
+## is touching it, and well within reach of any melee weapon.
+const TOUCH_RANGE := 1.1
+## An idle zombie turns to look another way this often a second, on average, by up to this
+## far, in radians, and this fast, in radians a second. It has to be slow and seldom enough
+## that a player can see which way it looks and get up behind it.
+const LOOK_ROUND_CHANCE := 0.15
+const LOOK_ROUND_TURN := 1.0
+const LOOK_ROUND_SPEED := 0.6
 ## How close to a gunshot's spot counts as having got there.
 const SEARCH_REACHED := 2.0
 ## A zombie that cannot get to a gunshot's spot gives up after this long.
@@ -71,7 +80,7 @@ const SAW_COLOR := Color(1, 0.35, 0.25)
 const HEARD_COLOR := Color(1, 0.85, 0.3)
 ## Finding a path is slow, so chasing zombies do it a few times a second.
 const REPATH_INTERVAL := 0.25
-const PATH_POINT_REACHED := 0.6
+const PATH_POINT_REACHED := 0.3
 
 ## The one it is after, or was last.
 var target: Survivor
@@ -95,6 +104,8 @@ var frozen := false
 ## True once the player has seen it on screen or it has come after them. The minimap
 ## shows no others.
 var met := false
+## Whether no wall is between it and the player's eyes, whichever way they look. Kept up by Town.
+var in_sight := false
 ## Set these before adding the zombie to the scene.
 var kind := Kind.MALE
 ## Which of ZombieModel.WALKS it uses, for as long as it exists.
@@ -125,6 +136,7 @@ var _has_struck := false
 
 var _reaction := 0.0
 var _repath := 0.0
+## How far it still has to turn to look where it wants to, in radians.
 var _idle_turn := 0.0
 var _path := PackedVector2Array()
 var _next_point := 0
@@ -425,8 +437,16 @@ func _notices_target() -> bool:
 	return false
 
 
+## Sees anyone in front of it, but nobody behind it who does not touch it.
 func _notices(one: Survivor) -> bool:
-	return global_position.distance_to(one.global_position) <= type.notice_range and _can_see(one)
+	var away := global_position.distance_to(one.global_position)
+	return away <= type.notice_range and (away <= TOUCH_RANGE or _is_facing(one)) and _can_see(one)
+
+
+func _is_facing(one: Survivor) -> bool:
+	var toward := one.global_position - global_position
+	toward.y = 0.0
+	return (-global_basis.z).angle_to(toward) <= deg_to_rad(type.view_angle / 2.0)
 
 
 func _can_see(one: Survivor, mask := SIGHT_MASK) -> bool:
@@ -439,10 +459,11 @@ func _idle(delta: float) -> void:
 	if _notices_target():
 		alert()
 		return
-	# Sway on the spot, changing direction now and then.
-	if randf() < delta * 0.5:
-		_idle_turn = randf_range(-0.6, 0.6)
-	rotation.y += _idle_turn * delta
+	if randf() < delta * LOOK_ROUND_CHANCE:
+		_idle_turn = randf_range(-LOOK_ROUND_TURN, LOOK_ROUND_TURN)
+	var turn := clampf(_idle_turn, -LOOK_ROUND_SPEED * delta, LOOK_ROUND_SPEED * delta)
+	rotation.y += turn
+	_idle_turn -= turn
 
 
 ## Makes it reel for some seconds, pushed back at first at the speed `push`. It can

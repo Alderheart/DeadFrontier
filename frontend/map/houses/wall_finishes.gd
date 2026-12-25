@@ -29,9 +29,20 @@ const COLORS := {
 }
 
 
-## The outside of a building: { "kind", "color" }.
+## The outside of a building: { "kind", "color" }. What was picked for it comes first,
+## then what the map says it is made of.
 static func outside_of(world: WorldMap, id: int) -> Dictionary:
-	return outside(world.kind_of(id), world._place_seed(id))
+	var place_seed := world._place_seed(id)
+	var mapped: String = BuildingDetails.MATERIAL_OF_FACADE.get(world.facts_of(id).facade, "")
+	var material: String = world.saved_details(id).get("material", mapped)
+	var made := outside(world.kind_of(id), place_seed)
+	if BuildingDetails.MATERIALS.has(material):
+		var kind: Kind = BuildingDetails.MATERIALS[material].kind
+		made = { "kind": kind, "color": _color(kind, place_seed) }
+	var paint: String = world.saved_details(id).get("color", "")
+	if BuildingDetails.PAINTS.has(paint):
+		made.color = BuildingDetails.PAINTS[paint].color
+	return made
 
 
 static func outside(building: String, place_seed: int) -> Dictionary:
@@ -59,6 +70,12 @@ static func finish(walls: MeshBuilder, from: int, world: WorldMap, id: int, leve
 	# Walls start a little below the top of those they stand on, beside the rooms there.
 	var below: Array[Vector2] = covered_by_neighbours(world, id, level - 1, a, b, out) if level > 0 else covered
 	var joint := (level - 1) * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT
+	var high := world.wall_height(id) if id >= 0 else MapChunk.WALL_HEIGHT
+	if level == 0 and high > MapChunk.WALL_HEIGHT:
+		# Above the usual height, only what neighbours with a floor there or as high a room cover.
+		below = covered
+		covered = covered_by_neighbours(world, id, 1, a, b, out)
+		joint = MapChunk.WALL_HEIGHT
 	var facing := Vector3(out.x, 0.0, out.y)
 	if covered.is_empty() and below.is_empty():
 		for i in range(from, walls.vertices.size()):
@@ -126,6 +143,8 @@ static func covered_by_neighbours(world: WorldMap, id: int, level: int, a: Vecto
 	var lines := [[from - HALF, to + HALF, HALF + 0.01], [from - HALF * 3.0, from, -0.02], [to, to + HALF * 3.0, -0.02]]
 	for other in world.buildings_near(Rect2(a, Vector2.ZERO).expand(b).grow(HALF * 4.0)):
 		var floors := world.floors_seen(other)
+		if world.wall_height(other) > MapChunk.WALL_HEIGHT and world.wall_height(id) > MapChunk.WALL_HEIGHT:
+			floors += 1
 		if other == id or floors < level or (floors == level and (not flat_roof or RoofMaker.is_pitched(world, other))):
 			continue
 		for line: Array in lines:
