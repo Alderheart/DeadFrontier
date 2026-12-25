@@ -3,7 +3,32 @@ extends RefCounted
 ## Angular props, in the same meters as the held weapons. Materials are shared
 ## between players; props are built lazily the first time they are held.
 
-const IDS := ["water_bottle", "bandages", "bandaids", "canned_beans", "bag_of_chips", "dressing"]
+const SODAS := ["soda_crown_cola", "soda_coast_cola", "soda_lime_rush", "soda_orange_pop"]
+const FOOD_TINS := ["canned_beans", "canned_corn", "canned_tomato"]
+const SNACK_BAGS := ["bag_of_chips", "bag_of_trail_mix", "bag_of_pretzels"]
+const IDS := ["water_bottle", "bandages", "bandaids", "dressing"] + SODAS + FOOD_TINS + SNACK_BAGS
+const LABELS := {
+	"soda_crown_cola": preload("res://items/models/soda_crown_cola_label.png"),
+	"soda_coast_cola": preload("res://items/models/soda_coast_cola_label.png"),
+	"soda_lime_rush": preload("res://items/models/soda_lime_rush_label.png"),
+	"soda_orange_pop": preload("res://items/models/soda_orange_pop_label.png"),
+	"canned_beans": preload("res://items/models/beans_label.png"),
+	"canned_corn": preload("res://items/models/canned_corn_label.png"),
+	"canned_tomato": preload("res://items/models/canned_tomato_label.png"),
+	"bag_of_chips": preload("res://items/models/chips_packet.png"),
+	"bag_of_trail_mix": preload("res://items/models/bag_of_trail_mix_packet.png"),
+	"bag_of_pretzels": preload("res://items/models/bag_of_pretzels_packet.png"),
+}
+const TIN_CONTENTS := {
+	"canned_beans": ["9a583e", "b27452"],
+	"canned_corn": ["c29a41", "ebcd75"],
+	"canned_tomato": ["8b3930", "c65d45"],
+}
+const BAG_COLORS := {
+	"bag_of_chips": ["cba354", "ab803b", "e7c46a", "9c783e"],
+	"bag_of_trail_mix": ["b5a16c", "375d51", "d2ba7f", "6e7f5d"],
+	"bag_of_pretzels": ["456589", "283f61", "d09c56", "3c506d"],
+}
 const SCALE := 1.25
 static var _materials := {}
 
@@ -114,6 +139,15 @@ static func make(id: String) -> Node3D:
 	prop.scale = Vector3.ONE * SCALE
 	var metal := _paint("92968b")
 	var dark_metal := _paint("515a55")
+	if id in SODAS:
+		_soda(prop, id, metal, dark_metal)
+		return prop
+	if id in FOOD_TINS:
+		_food_tin(prop, id, metal, dark_metal)
+		return prop
+	if id in SNACK_BAGS:
+		_snack_bag(prop, id)
+		return prop
 	match id:
 		"water_bottle":
 			var plastic := _paint("a0c4cb")
@@ -129,34 +163,6 @@ static func make(id: String) -> Node3D:
 				var angle := float(i) * TAU / 12
 				var p := _box(prop.get_node("Cap"), "Flute", Vector3(.003, .014, .002), Vector3(sin(angle) * .016, 0, cos(angle) * .016), _paint("6a93aa"))
 				p.rotation.y = angle
-		"canned_beans":
-			_tube(prop, "Tin", .036, .036, .095, Vector3(0, .015, 0), metal)
-			_tube(prop, "Label", .037, .037, .080, Vector3(0, .015, 0), _paint("ffffff", preload("res://items/models/beans_label.png")))
-			for y in [-.034, .064]:
-				_tube(prop, "Rim", .039, .039, .006, Vector3(0, y, 0), dark_metal)
-			_tube(prop, "Contents", .033, .033, .003, Vector3(0, .061, 0), _paint("9a583e"))
-			for i in 8:
-				var angle := i * TAU / 8
-				var bean := _box(prop, "Bean", Vector3(.010, .004, .006), Vector3(sin(angle) * .022, .064, cos(angle) * .022), _paint("b27452"))
-				bean.rotation.y = angle
-			var pivot := Node3D.new()
-			pivot.name = "Lid"
-			pivot.position = Vector3(0, .068, -.035)
-			prop.add_child(pivot)
-			_tube(pivot, "Top", .036, .036, .004, Vector3(0, 0, .035), metal)
-			_tube(pivot, "Inset", .030, .030, .001, Vector3(0, .003, .035), _paint("b1b2a1"))
-			_box(pivot, "Pull tab", Vector3(.014, .002, .022), Vector3(0, .006, .04), dark_metal)
-		"bag_of_chips":
-			var foil := _paint("cba354")
-			var rings := [Vector3(.044, -.065, .008), Vector3(.046, -.055, .009), Vector3(.040, -.048, .018), Vector3(.044, -.012, .025), Vector3(.047, .039, .023), Vector3(.039, .069, .014), Vector3(.044, .078, .005), Vector3(.045, .089, .005)]
-			_packet(prop, "Packet", rings, foil)
-			for back in [false, true]:
-				_print(prop, "Print", rings, _paint("ffffff", preload("res://items/models/chips_packet.png")), back)
-			for y in [-.061, .084]:
-				_box(prop, "Crimp", Vector3(.090, .006, .013), Vector3(0, y, 0), _paint("ab803b"))
-			var top := _box(prop, "Seal", Vector3(.087, .007, .012), Vector3(0, .090, 0), _paint("e7c46a"))
-			for i in 12:
-				_box(top, "Crinkle", Vector3(.002, .007, .001), Vector3(-.039 + i * .007, 0, .006), _paint("9c783e"))
 		"bandages":
 			var gauze := _paint("ffffff", preload("res://items/models/gauze_weave.png"))
 			var roll := _tube(prop, "Gauze roll", .029, .029, .050, Vector3(0, .021, 0), gauze)
@@ -185,15 +191,106 @@ static func make(id: String) -> Node3D:
 	return prop
 
 
+## An aluminum drink can: narrower and taller than a tin of food, with a stay-tab.
+static func _soda(prop: Node3D, id: String, metal: Material, dark_metal: Material) -> void:
+	var bright := _paint("c6c7b9")
+	_tube(prop, "Can", .032, .032, .111, Vector3(0, .012, 0), metal, 16)
+	_tube(prop, "Label", .0325, .0325, .104, Vector3(0, .012, 0), _paint("ffffff", LABELS[id]), 16)
+	_tube(prop, "Base taper", .028, .032, .007, Vector3(0, -.046, 0), bright, 16)
+	_tube(prop, "Bottom rim", .028, .028, .003, Vector3(0, -.051, 0), dark_metal, 16)
+	_tube(prop, "Shoulder", .032, .027, .009, Vector3(0, .072, 0), metal, 16)
+	_tube(prop, "Top rim", .029, .029, .005, Vector3(0, .079, 0), bright, 16)
+	_tube(prop, "Inset", .026, .026, .002, Vector3(0, .082, 0), metal, 16)
+	var opening := _tube(prop, "Opening", .010, .010, .001, Vector3(0, .084, .012), dark_metal)
+	opening.scale.z = .82
+	opening.hide()
+	var tab := Node3D.new()
+	tab.name = "Tab"
+	tab.position = Vector3(0, .085, -.001)
+	prop.add_child(tab)
+	# A small open ring, not a solid slab; its hinge stays attached.
+	_box(tab, "Stem", Vector3(.010, .002, .008), Vector3(0, 0, .004), bright)
+	for x in [-.006, .006]:
+		_box(tab, "Side", Vector3(.003, .002, .013), Vector3(x, 0, -.006), bright)
+	_box(tab, "End", Vector3(.011, .002, .004), Vector3(0, 0, -.013), bright)
+	_tube(prop, "Rivet", .003, .003, .002, Vector3(0, .086, -.001), dark_metal, 8)
+
+
+## A food tin with the correct printed label and contents beneath its hinged lid.
+static func _food_tin(prop: Node3D, id: String, metal: Material, dark_metal: Material) -> void:
+	var colors: Array = TIN_CONTENTS[id]
+	_tube(prop, "Tin", .036, .036, .095, Vector3(0, .015, 0), metal)
+	_tube(prop, "Label", .037, .037, .080, Vector3(0, .015, 0), _paint("ffffff", LABELS[id]))
+	for y in [-.034, .064]:
+		_tube(prop, "Rim", .039, .039, .006, Vector3(0, y, 0), dark_metal)
+	_tube(prop, "Contents", .033, .033, .003, Vector3(0, .061, 0), _paint(colors[0]))
+	var count := 12 if id == "canned_corn" else 8
+	for i in count:
+		var angle := i * TAU / count
+		var size := Vector3(.010, .004, .006)
+		if id == "canned_corn":
+			size = Vector3(.006, .005, .007)
+		elif id == "canned_tomato":
+			size = Vector3(.014, .006, .010)
+		var food := _box(prop, "Piece", size, Vector3(sin(angle) * .022, .064, cos(angle) * .022), _paint(colors[1]))
+		food.rotation.y = angle
+	var pivot := Node3D.new()
+	pivot.name = "Lid"
+	pivot.position = Vector3(0, .068, -.035)
+	prop.add_child(pivot)
+	_tube(pivot, "Top", .036, .036, .004, Vector3(0, 0, .035), metal)
+	_tube(pivot, "Inset", .030, .030, .001, Vector3(0, .003, .035), _paint("b1b2a1"))
+	_box(pivot, "Pull tab", Vector3(.014, .002, .022), Vector3(0, .006, .04), dark_metal)
+
+
+## Foil packets share their shape but have their own printed faces, seams and contents.
+static func _snack_bag(prop: Node3D, id: String) -> void:
+	var colors: Array = BAG_COLORS[id]
+	var rings := [Vector3(.044, -.065, .008), Vector3(.046, -.055, .009), Vector3(.040, -.048, .018), Vector3(.044, -.012, .025), Vector3(.047, .039, .023), Vector3(.039, .069, .014), Vector3(.044, .078, .005), Vector3(.045, .089, .005)]
+	_packet(prop, "Packet", rings, _paint(colors[0]))
+	for back in [false, true]:
+		_print(prop, "Print", rings, _paint("ffffff", LABELS[id]), back)
+	for y in [-.061, .084]:
+		_box(prop, "Crimp", Vector3(.090, .006, .013), Vector3(0, y, 0), _paint(colors[1]))
+	var top := _box(prop, "Seal", Vector3(.087, .007, .012), Vector3(0, .090, 0), _paint(colors[2]))
+	for i in 12:
+		_box(top, "Crinkle", Vector3(.002, .007, .001), Vector3(-.039 + i * .007, 0, .006), _paint(colors[3]))
+
+
+static func has_morsel(id: String) -> bool:
+	return id in FOOD_TINS or id in SNACK_BAGS
+
+
 ## A pinch-sized piece of food or a simple spoon, in the support hand during the use.
 static func morsel(id: String) -> Node3D:
 	var prop := Node3D.new()
 	if id == "bag_of_chips":
 		_box(prop, "Chip", Vector3(.028, .033, .004), Vector3.ZERO, _paint("e8c273")).rotation.z = .22
-	elif id == "canned_beans":
+	elif id in FOOD_TINS:
 		_box(prop, "Handle", Vector3(.007, .065, .003), Vector3(0, .010, 0), _paint("a5ada7"))
 		_box(prop, "Bowl", Vector3(.020, .029, .005), Vector3(0, .049, 0), _paint("bac1b5"))
-		_box(prop, "Beans", Vector3(.014, .017, .005), Vector3(0, .049, .005), _paint("aa694d"))
+		if id == "canned_beans":
+			_box(prop, "Beans", Vector3(.014, .017, .005), Vector3(0, .049, .005), _paint("aa694d"))
+		else:
+			var color: String = TIN_CONTENTS[id][1]
+			for i in 4:
+				var at := Vector3(-.004 + .008 * (i % 2), .044 + .009 * floori(i / 2.0), .005)
+				_box(prop, "Bite", Vector3(.007, .009, .005), at, _paint(color))
+	elif id == "bag_of_trail_mix":
+		_box(prop, "Peanut", Vector3(.012, .020, .008), Vector3(-.004, .002, 0), _paint("c99a65")).rotation.z = -.3
+		_box(prop, "Raisin", Vector3(.011, .010, .008), Vector3(.008, .007, 0), _paint("69463e")).rotation.z = .2
+		_box(prop, "Seed", Vector3(.007, .012, .005), Vector3(.006, -.005, .002), _paint("dfbd74"))
+	elif id == "bag_of_pretzels":
+		# An angular pretzel loop with an actual gap and two crossing legs.
+		var points := [Vector2(0, -.012), Vector2(-.015, .001), Vector2(-.014, .013), Vector2(-.005, .017), Vector2(.010, -.004), Vector2(.015, .009), Vector2(.010, .016), Vector2(.002, .016), Vector2(-.010, -.004), Vector2(0, -.012)]
+		for i in points.size() - 1:
+			var a: Vector2 = points[i]
+			var b: Vector2 = points[i + 1]
+			var mid := (a + b) / 2
+			var edge := _box(prop, "Twist", Vector3(.004, a.distance_to(b) + .003, .005), Vector3(mid.x, mid.y, 0), _paint("b77d46"))
+			edge.rotation.z = Vector2.UP.angle_to(b - a)
+			if i % 3 == 0:
+				_box(prop, "Salt", Vector3(.002, .002, .001), Vector3(mid.x, mid.y, .003), _paint("e8dfbc"))
 	return prop
 
 
@@ -204,9 +301,13 @@ static func animate(prop: Node3D, id: String, point: float) -> void:
 		cap.rotation.y = smoothstep(.10, .25, point) * TAU
 		cap.position.y = .132 + smoothstep(.10, .28, point) * .017
 		cap.visible = point < .28
-	elif id == "canned_beans":
+	elif id in SODAS:
+		# The stay-tab lifts, punches the opening, then rests back on the lid.
+		prop.get_node("Tab").rotation.x = 1.05 * smoothstep(.10, .21, point) * (1.0 - smoothstep(.23, .33, point))
+		prop.get_node("Opening").visible = point >= .22
+	elif id in FOOD_TINS:
 		prop.get_node("Lid").rotation.x = -1.95 * smoothstep(.13, .32, point)
-	elif id == "bag_of_chips":
+	elif id in SNACK_BAGS:
 		prop.get_node("Seal").visible = point < .28
 	elif id == "bandages":
 		var unwind := smoothstep(.20, .70, point)

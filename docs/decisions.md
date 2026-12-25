@@ -740,3 +740,8 @@ Shooting stuttered. The browser was compiling the trail's shader on the first sh
 ## 2026-12-21: GDScript, not C#
 
 Mark chose it. It also keeps us on the standard version of Godot.
+
+
+## 2026-12-24: More drinks and packaged food
+
+Mark asked for four sodas based on Coke, Pepsi, Sprite and Fanta, canned corn and tomatoes, trail mix and pretzels. Their labels use fictional names with distinct familiar palettes instead of real logos. The sodas share the pull-tab can gesture and restore 25 hydration each (less than water); corn and trail mix restore 25 food, tomatoes 20 and pretzels 15. Cans take one cell and bags two vertical cells. These are provisional game values. The added items use the existing server-validated consumption system and admin item menu; they do not change loot spawning.

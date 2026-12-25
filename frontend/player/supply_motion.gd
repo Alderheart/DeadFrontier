@@ -22,18 +22,33 @@ static func _path(keys: Array, t: float) -> Transform3D:
 	return _wrist(last[1], last[2], last[3], last[4])
 
 
+## New flavors have their own model and the gesture of their packaging.
+static func _motion_kind(id: String) -> String:
+	if id in SupplyModels.SODAS:
+		return "soda"
+	if SupplyModels.has_morsel(id):
+		return "food"
+	return id
+
+
 static func right(id: String, point: float) -> Transform3D:
 	var t := maxf(point, 0.0)
 	var start := [0.0, REST, 0.10, -.08, -.12]
 	var end := [1.0, REST, 0.10, -.08, -.12]
-	match id:
+	match _motion_kind(id):
 		"water_bottle":
 			return _path([start, [.16, Vector3(.10, -.23, -.34), .08, 0.08, 0.0],
 				[.31, Vector3(.10, -.21, -.29), .24, .05, .0],
 				[.45, Vector3(.12, -.14, -.26), +.85, .12, .12],
 				[.67, Vector3(.10, -.14, -.27), 1.14, .08, .06],
 				[.79, Vector3(.13, -.22, -.31), -.25, .05, -.08], end], t)
-		"canned_beans", "bag_of_chips":
+		"soda":
+			return _path([start, [.15, Vector3(.095, -.20, -.34), -.05, .04, -.06],
+				[.30, Vector3(.075, -.18, -.30), .20, .08, .0],
+				[.45, Vector3(.08, -.11, -.21), .80, .08, .10],
+				[.68, Vector3(.07, -.10, -.22), 1.10, .07, .08],
+				[.83, Vector3(.13, -.19, -.31), .08, -.05, -.08], end], t)
+		"food":
 			return _path([start, [.20, Vector3(.07, -.24, -.36), -.08, .10, -.18],
 				[.35, Vector3(.07, -.27, -.36), -.10, .13, -.2],
 				[.55, Vector3(.10, -.24, -.34), .09, .15, -.15],
@@ -56,12 +71,17 @@ static func left(id: String, point: float) -> Transform3D:
 	var t := maxf(point, 0.0)
 	var start := [0.0, LEFT_REST, .10, .1, .10]
 	var end := [1.0, LEFT_REST, .10, .1, .10]
-	match id:
+	match _motion_kind(id):
 		"water_bottle":
 			return _path([start, [.13, Vector3(.025, -.10, -.36), -.65, .1, -.42],
 				[.25, Vector3(.035, -.095, -.32), -.65, -.55, -.35],
 				[.37, Vector3(-.12, -.32, -.25), .15, .25, .15], end], t)
-		"canned_beans", "bag_of_chips":
+		"soda":
+			return _path([start, [.13, Vector3(.02, -.13, -.34), -.55, .28, -.35],
+				[.21, Vector3(.035, -.11, -.31), -.85, -.10, -.28],
+				[.32, Vector3(.005, -.17, -.30), -.35, .20, -.15],
+				[.43, Vector3(-.14, -.33, -.24), .12, .12, .1], end], t)
+		"food":
 			return _path([start, [.14, Vector3(-.018, -.15, -.36), -.55, .25, -.35],
 				[.29, Vector3(.005, -.16, -.36), -.65, -.1, -.25],
 				[.40, Vector3(.015, -.21, -.35), -.25, .1, -.35],
@@ -78,10 +98,10 @@ static func left(id: String, point: float) -> Transform3D:
 static func support_grip(id: String, point: float) -> String:
 	if point < .08 or point > .90:
 		return "empty"
-	return "pinch" if id in ["water_bottle", "bag_of_chips", "canned_beans", "bandaids"] else "empty"
+	return "pinch" if _motion_kind(id) in ["water_bottle", "soda", "food", "bandaids"] else "empty"
 
 
 static func food_visible(id: String, point: float) -> bool:
-	if id == "canned_beans":
+	if id in SupplyModels.FOOD_TINS:
 		return point >= .37 and point < .86
-	return id == "bag_of_chips" and ((point >= .43 and point < .53) or (point >= .66 and point < .77))
+	return id in SupplyModels.SNACK_BAGS and ((point >= .43 and point < .53) or (point >= .66 and point < .77))

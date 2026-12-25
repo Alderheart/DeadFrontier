@@ -747,7 +747,7 @@ func _hold_supply(id: String) -> void:
 		prop.position = FIST + Vector3(0, .025, 0)
 		prop.rotation.x = -PI / 2
 		_supplies[id] = prop
-		if id in ["canned_beans", "bag_of_chips"]:
+		if SupplyModels.has_morsel(id):
 			var morsel := SupplyModels.morsel(id)
 			_support_hand.add_child(morsel)
 			morsel.rotation.x = -PI / 2

@@ -5769,6 +5769,14 @@ func test_survival_supplies() -> void:
 		"bandaids": ["health", 5.0, Vector2i.ONE],
 		"canned_beans": ["hunger", 30.0, Vector2i.ONE],
 		"bag_of_chips": ["hunger", 15.0, Vector2i(1, 2)],
+		"soda_crown_cola": ["thirst", 25.0, Vector2i.ONE],
+		"soda_coast_cola": ["thirst", 25.0, Vector2i.ONE],
+		"soda_lime_rush": ["thirst", 25.0, Vector2i.ONE],
+		"soda_orange_pop": ["thirst", 25.0, Vector2i.ONE],
+		"canned_corn": ["hunger", 25.0, Vector2i.ONE],
+		"canned_tomato": ["hunger", 20.0, Vector2i.ONE],
+		"bag_of_trail_mix": ["hunger", 25.0, Vector2i(1, 2)],
+		"bag_of_pretzels": ["hunger", 15.0, Vector2i(1, 2)],
 	}
 	var game := await new_game()
 	var player: Player = game.player
@@ -5784,6 +5792,19 @@ func test_survival_supplies() -> void:
 		var restored := Belongings.new()
 		restored.restore(JSON.parse_string(JSON.stringify(me.belongings.save())))
 		check(place == Belongings.slot(2) and restored.at(place).id == id, "%s is given by the server and survives serialization" % id)
+		if id in SupplyModels.LABELS and kind.restores != "health":
+			var stat := kind.restores
+			me.condition.set(stat, 10.0)
+			me.act({"do": "hold", "slot": float(place.x), "version": float(me.version)})
+			var version := me.version
+			me.act({"do": "start_supply", "target": stat, "version": float(version)})
+			check(me.supply_use.active(), "%s has a valid timed-use target on the server" % id)
+			me.pass_time(kind.use_seconds, false, false)
+			me.act({"do": "finish_supply", "version": float(version)})
+			check(not me.belongings.has(id) and me.condition.get(stat) > 10.0 + kind.amount - 1.0 and me.version == version, "%s is spent once on the server" % id)
+			var look := OtherPlayer.clean_look({"hand": "supply", "weapon": id})
+			check(look.hand == "supply" and look.weapon == id, "%s is visible to other players" % id)
+
 
 	bag.open()
 	await frames(1)
@@ -6263,6 +6284,9 @@ func test_held_supplies() -> void:
 		var prop: Node3D = player.model._supplies[id]
 		var meshes := prop.find_children("*", "MeshInstance3D", true, false)
 		check(prop.visible and meshes.size() >= 2 and player.model._supply == id, "%s has a visible 3D prop" % id)
+		if id in SupplyModels.LABELS:
+			var printed := meshes.any(func(mesh: MeshInstance3D) -> bool: return mesh.material_override.albedo_texture == SupplyModels.LABELS[id])
+			check(printed, "%s uses its own printed texture" % id)
 		var rest: Vector3 = wrists["R"]
 		var primary := meshes[0] as MeshInstance3D
 		var center := primary.global_transform * primary.get_aabb().get_center()
@@ -6273,16 +6297,23 @@ func test_held_supplies() -> void:
 		await frames(2)
 		Input.action_release("shoot")
 		check(player.supply_use.active(), "%s starts with the attack/use control" % id)
-		await frames(roundi(kind.use_seconds * 60 * .45))
+		if id in SupplyModels.SODAS:
+			await frames(roundi(kind.use_seconds * 60 * .18))
+			check(prop.get_node("Tab").rotation.x > .4 and not prop.get_node("Opening").visible, "%s lifts its pull tab before the opening appears" % id)
+			await frames(roundi(kind.use_seconds * 60 * .27))
+		else:
+			await frames(roundi(kind.use_seconds * 60 * .45))
 		var in_use: Vector3 = wrists["R"]
 		check(player.supply_point() > .35 and player.supply_point() < .6 and player.items[2] != null, "%s is still held during its timed gesture" % id)
 		check(in_use.distance_to(rest) > .035 and in_use.z < -.10 and in_use.y < .03, "%s moves the wrist in front of the camera" % id)
 		if id == "water_bottle":
 			check(not prop.get_node("Cap").visible, "the cap has come off")
-		elif id == "canned_beans":
-			check(prop.get_node("Lid").rotation.x < -1.0 and player.model._morsels[id].visible, "the lid opens and the spoon appears")
-		elif id == "bag_of_chips":
-			check(not prop.get_node("Seal").visible, "the bag opens")
+		elif id in SupplyModels.SODAS:
+			check(prop.get_node("Opening").visible and prop.get_node("Label").material_override.albedo_texture == SupplyModels.LABELS[id], "%s opens its tab and shows its own label" % id)
+		elif id in SupplyModels.FOOD_TINS:
+			check(prop.get_node("Lid").rotation.x < -1.0 and player.model._morsels[id].visible, "%s opens its lid and shows a spoonful" % id)
+		elif id in SupplyModels.SNACK_BAGS:
+			check(not prop.get_node("Seal").visible and player.model._morsels[id].visible, "%s opens its bag and shows a bite" % id)
 		var middle: float = player.body.left[target] if kind.restores == "health" else player.condition.get(target)
 		check(middle <= before, "%s has not restored anything yet" % id)
 		game.hud.hotbar.select(0)
@@ -6290,6 +6321,8 @@ func test_held_supplies() -> void:
 		check(not player.supply_use.active() and player.items[2] != null and not prop.visible, "%s can be interrupted without consuming it" % id)
 		game.hud.hotbar.select(2)
 		await frames(2)
+		if id in SupplyModels.SODAS:
+			check(not prop.get_node("Opening").visible and is_zero_approx(prop.get_node("Tab").rotation.x), "%s is sealed again after interruption" % id)
 		check(player.start_supply_use(), "%s can be used again" % id)
 		await frames(ceili(kind.use_seconds * 60) + 5)
 		var after: float = player.body.left[target] if kind.restores == "health" else player.condition.get(target)
@@ -9694,6 +9727,20 @@ func test_served_supplies() -> void:
 	check(await wait_until(func() -> bool: return me.supply_use.active()), "the server starts its own timer")
 	check(await wait_until(func() -> bool: return me.belongings.slots[2] == null and player.items[2] == null and player.thirst > 54.0, 400), "both sides consume at completion")
 	check(me.version == version and absf(player.thirst - me.condition.thirst) < 1.0, "no refusal or vital mismatch")
+	for id: String in ["soda_crown_cola", "canned_corn", "bag_of_trail_mix"]:
+		var kind := load("res://items/%s.tres" % id) as Consumable
+		var stat := kind.restores
+		me.condition.set(stat, 10.0)
+		check(await wait_until(func() -> bool: return player.condition.get(stat) < 11.0), "%s starts with a depleted vital" % id)
+		game._give_item(kind)
+		check(await wait_until(func() -> bool: return player.items[2] != null and player.items[2].id == id), "%s arrives online" % id)
+		game.hud.hotbar.select(2)
+		await frames(5)
+		version = me.version
+		check(player.start_supply_use(), "%s starts using online" % id)
+		check(await wait_until(func() -> bool: return me.supply_use.active()), "%s starts the server timer" % id)
+		check(await wait_until(func() -> bool: return me.belongings.slots[2] == null and player.items[2] == null and player.condition.get(stat) > 9.0 + kind.amount, 400), "%s is consumed by both client and server" % id)
+		check(me.version == version and absf(player.condition.get(stat) - me.condition.get(stat)) < 1.0, "%s has no online mismatch" % id)
 	ServedGame.go_on_to({})
 	game.free()
 	server.get_parent().free()
