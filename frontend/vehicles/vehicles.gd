@@ -123,7 +123,7 @@ func _add(car: Vehicle) -> void:
 	car.ground = town.world.ground
 	car.stand()
 	all.append(car)
-	car.show_looted(town.world.searched.get(Containers.key_of_vehicle(car), false))
+	car.highlight_trunk(Containers.is_highlighted(Containers.key_of_vehicle(car), town.world.searched, town.world.run_seed))
 	car.reset_physics_interpolation()
 	if car.state.driver == null:
 		car.park(town)

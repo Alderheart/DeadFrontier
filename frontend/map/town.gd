@@ -1068,7 +1068,7 @@ func _furnish_nearby(delta: float) -> void:
 	var job: int = _nearby[next].waits.pop_front()
 	var furniture := world.furniture_of(next)
 	var rugs := job % 2 == 1
-	var mesh := furniture.rugs_of(job / 2) if rugs else furniture.mesh_of(job / 2, world.searched)
+	var mesh := furniture.rugs_of(job / 2) if rugs else furniture.mesh_of(job / 2, world.searched, world.run_seed)
 	if mesh:
 		var drawn := _add_furnishing("Nearby", Furniture.RUG_PICTURE if rugs else FURNITURE)
 		drawn.mesh = mesh
@@ -1088,7 +1088,7 @@ func redraw_furniture(building: int, level: int) -> void:
 	elif _nearby.has(building):
 		drawn = _nearby[building].furniture.get(level)
 	if drawn:
-		drawn.mesh = world.furniture_of(building).mesh_of(level, world.searched)
+		drawn.mesh = world.furniture_of(building).mesh_of(level, world.searched, world.run_seed)
 
 
 ## The same for the cars on the street around a spot.
@@ -1127,7 +1127,7 @@ func _set_active(building: int) -> void:
 		material.set_shader_parameter("active_building", -1.0 if first_person else float(building))
 	var furniture := world.furniture_of(building) if building >= 0 else null
 	for level in _furniture.size():
-		_furniture[level].mesh = furniture.mesh_of(level, world.searched) if furniture else null
+		_furniture[level].mesh = furniture.mesh_of(level, world.searched, world.run_seed) if furniture else null
 		_rugs[level].mesh = furniture.rugs_of(level) if furniture else null
 		_furniture[level].position.y = world.ground.floor_of(building) if world else 0.0
 		_rugs[level].position.y = _furniture[level].position.y

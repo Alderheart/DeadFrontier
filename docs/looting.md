@@ -1,9 +1,10 @@
 # Looting
 
-Mark asked for it on 2026-12-25: furniture to loot first, then a yellow highlight on it and on the trunks of cars, which can be looted too. The numbers and choices below are ours, a first guess for Mark to change.
+Mark asked for it on 2026-12-25: furniture to loot first, then a yellow highlight on it and on the trunks of cars, which can be looted too. Later that day Mark said that everything was lootable, and asked for about 1 in 15 things to be. The other numbers and choices below are ours, a first guess for Mark to change.
 
 ## How it plays
 
+- About 1 in 15 pieces of furniture and trunks can be looted, others in each run. Only those are highlighted, and the rest do not open. The same ones are lootable for everyone in a game.
 - In front of something highlighted there is a round button with a magnifying glass, or the key E. The one nearest the middle of the view is searched.
 - It opens in the inventory, with its room on the left where the body otherwise is. A tap takes a thing, **Take all** takes what fits, and things can be dragged both ways. So a cupboard can also be used to leave things in, for a friend or for later in the run.
 - Food and medicine must be taken out before they are used, as the bars they go on are not shown meanwhile.
@@ -15,16 +16,17 @@ Mark asked for it on 2026-12-25: furniture to loot first, then a yellow highligh
 
 All of it is in [`loot_rules.gd`](../frontend/loot/loot_rules.gd): one line for each kind of container.
 
+- `ONE_IN`: one in this many things can be looted.
 - `room`: how many cells it has.
-- `tries` and `chance`: so many times something may be in it, and how likely it is each time. Two tries at 0.35 leave it empty 42% of the time.
+- `tries` and `chance`: so many times something may be in it, and how likely it is each time. If that leaves it empty it gets one thing anyway: with so few to loot, an empty one would be a letdown.
 - `finds`: what it can be, and how common each thing is beside the others. A 4 comes up twice as often as a 2. A new item needs only its id here.
 
-`test_containers` prints how often each kind has something in it, and what.
+`test_containers` prints what 400 of each kind have in them, and how many things can be looted.
 
 What we chose:
 
 - Food and water are in kitchens, shops, boxes and trunks. Medicine is mostly in bathrooms, and tools on racks and in trunks.
-- Pistols are rare. The Bobcat is in nightstands, filing cabinets and cash registers. The Glock 19 and the M1911 are only in trunks, about 1 in 50 each. They are loaded.
+- Pistols are rare. The Bobcat is in nightstands, filing cabinets and cash registers. The Glock 19 and the M1911 are only in trunks, about 1 in 50 trunks that can be looted each. They are loaded.
 - The Ruger rifle is found nowhere yet, as Mark has not said where it stands in the progression.
 - There is no ammo to find, as reloading is still free.
 - Backpacks, vests, cargo pants and clothes are in boxes, racks and trunks.
@@ -36,6 +38,7 @@ What we chose:
 - `Searching` is the player's side: the button, opening and shutting. `ServerLoot` is the server's.
 - The open container is a `Gear` that nobody wears, in `Belongings.found`. So things move in and out by the same rules as between pockets, and the server checks them with the same code.
 - When a friend changes something in a container that the player has open too, the player gets everything anew, as after a refusal: see `ServerLoot.share()`.
+- `Containers.is_lootable()` picks what can be looted, from the run's seed and the container's key. So phones and the server agree without a word. A cheater could work out which ones, but the highlight shows that anyway, and not what is inside.
 - `WorldMap.searched` has the look: furniture and cars are drawn by it.
 
 ## Not decided

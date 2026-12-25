@@ -1435,21 +1435,22 @@ static func _spot_of(piece: Dictionary) -> Array:
 
 
 ## One floor's furniture as one mesh, or null when there is none. `searched` is
-## WorldMap.searched: those drawers and doors stand open, and what is empty is not
-## highlighted.
-func mesh_of(level: int, searched := {}) -> ArrayMesh:
+## WorldMap.searched: those drawers and doors stand open. What can be looted in this run and
+## is not empty is highlighted.
+func mesh_of(level: int, searched := {}, run_seed := 0) -> ArrayMesh:
 	var builder := MeshBuilder.new()
 	if level >= levels.size():
 		return null
 	var height := level * HousePlan.FLOOR_HEIGHT + 0.03
-	if not searched.is_empty():
-		containers(level)
+	var highlighted := {}
+	for one in containers(level):
+		highlighted[one.key] = Containers.is_highlighted(one.key, searched, run_seed)
 	for i in levels[level].pieces.size():
 		var piece: Dictionary = levels[level].pieces[i]
 		var part := _part(piece.kind)
 		var turn := Basis(Vector3.UP, piece.turn)
 		var place := Transform3D(turn * SIZE, Vector3(piece.at.x, height, piece.at.y))
-		var container: Variant = _container_of[level].get(i) if not searched.is_empty() else null
+		var container: Variant = _container_of[level].get(i)
 		var is_searched: bool = container != null and searched.has(container.key)
 		if is_searched and FurnitureRules.OPENS.has(piece.kind):
 			var ajar := FurnitureRules.opened(piece.kind, lerpf(LootRules.AJAR.x, LootRules.AJAR.y, hash([container.key, piece.kind]) % 100 / 99.0))
@@ -1459,7 +1460,7 @@ func mesh_of(level: int, searched := {}) -> ArrayMesh:
 		builder.normals.append_array(Transform3D(turn, Vector3.ZERO) * part[1])
 		builder.uvs.append_array(part[2])
 		builder.colors.append_array(_tinted(piece.kind, piece.tint))
-		if part.size() > 3 and not (is_searched and searched[container.key]):
+		if part.size() > 3 and container != null and highlighted[container.key]:
 			builder.uv2s.append_array(part[3])
 		else:
 			builder.uv2s.resize(builder.vertices.size())
