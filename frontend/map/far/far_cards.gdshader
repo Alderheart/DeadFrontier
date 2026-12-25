@@ -19,8 +19,9 @@ render_mode cull_disabled, shadows_disabled;
 // much the roof rises, how far the ridge ends before each end of the box (for a hip),
 // and how many rows of windows there are to a floor: none for zero, and below zero the
 // card is a roof alone. CUSTOM2 is the roof's color, and its alpha times 255 says more:
-// 1 and 2 for a gable at the low and the high end, 4 and 8 for a single slope that is
-// high on the left and on the right of the ridge's way.
+// 1 and 2 for a gable at the end that the ridge comes from and at the one it runs to, 4
+// and 8 for a single slope: 4 if it is high on the side that the ridge's way points to
+// after a quarter turn from x towards z, and 8 if on the other.
 
 #include "res://map/far/far_hidden.gdshaderinc"
 #include "res://map/far/far_surface.gdshaderinc"
