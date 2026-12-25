@@ -25,7 +25,7 @@ func _run() -> void:
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_reload", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_bad_connection", "test_dying_together", "test_server_player", "test_served_items", "test_served_supplies", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_far_view", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_fence_shapes", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_shop_fronts", "test_decorations", "test_church_parts", "test_building_page",
-			"test_full_map", "test_full_map_far_away", "test_hills", "test_hill_town", "test_far_hills", "test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
+			"test_full_map", "test_full_map_far_away", "test_hills", "test_hill_town", "test_hill_streets", "test_far_hills", "test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
 			"test_zombie_outfits",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_storage_furniture", "test_loot_highlight", "test_containers", "test_searching", "test_served_searching", "test_church_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs", "test_power_lines"]:
 		if only.is_empty() or only.has(test):
@@ -8006,24 +8006,23 @@ func test_wall_finishes() -> void:
 	check(right, "only the face to the outside is brick")
 
 
-func test_shared_walls() -> void:
-	print("Houses in a row share a wall, and neither shows on the other")
-	var world := await fixture_world()
-	# Four in a row, and one end of another row. Some have an upper floor or a flat roof.
-	var row := world.buildings_near(Rect2(-102, -229, 10, 102))
+## Builds these buildings and measures the faces that lie in the same place, facing the
+## same way, and look different: those flicker. Gives [how many walls a neighbour covers,
+## the area that flickers, where].
+func shared_walls_of(world: WorldMap, row: PackedInt32Array) -> Array:
 	var chunk := MapChunk.new()
 	for id in row:
 		chunk._add_building(world, id)
-	while not chunk._jobs.is_empty():
-		(chunk._jobs.pop_front() as Callable).call()
+		# One building at a time, as each is raised to its own floor once it is made.
+		while not chunk._jobs.is_empty():
+			(chunk._jobs.pop_front() as Callable).call()
 	var walls: MeshBuilder = chunk._walls
 	var shared := 0
 	for id in row:
 		for wall in world.walls_of(id):
 			var out := WallFinishes.way_out(wall.a, wall.b, world.buildings[id])
-			shared += int(not WallFinishes.covered_by_neighbours(world, id, 0, wall.a, wall.b, out).is_empty())
-	check(shared >= 4, "some of these %d buildings share walls (%d)" % [row.size(), shared])
-	# Faces that look different, in the same place and facing the same way, flicker.
+			var partly: Array[Vector3] = []
+			shared += int(not WallFinishes.covered_by_neighbours(world, id, 0, wall.a, wall.b, out, false, partly).is_empty() or not partly.is_empty())
 	var by_plane := {}
 	for i in range(0, walls.vertices.size(), 3):
 		var normal := walls.normals[i]
@@ -8048,8 +8047,18 @@ func test_shared_walls() -> void:
 					if area > 0.05:
 						where.append([walls.vertices[one], walls.uvs[one], walls.uvs[two], snappedf(area, 0.01)])
 	chunk.free()
+	return [shared, flickers, where.slice(0, 5)]
+
+
+func test_shared_walls() -> void:
+	print("Houses in a row share a wall, and neither shows on the other")
+	var world := await fixture_world()
+	# Four in a row, and one end of another row. Some have an upper floor or a flat roof.
+	var row := world.buildings_near(Rect2(-102, -229, 10, 102))
+	var found := shared_walls_of(world, row)
+	check(found[0] >= 4, "some of these %d buildings share walls (%d)" % [row.size(), found[0]])
 	# Outlines with steps smaller than a wall is thick leave slivers.
-	check(flickers < 1.5, "no two faces lie in the same place (%.2f m2) %s" % [flickers, where.slice(0, 5)])
+	check(found[1] < 1.5, "no two faces lie in the same place (%.2f m2) %s" % [found[1], found[2]])
 
 
 func test_zombie_outfits() -> void:
@@ -10315,12 +10324,9 @@ func test_hills() -> void:
 			uneven += int(ground.under(spot) != floor_height)
 		for i in outline.size():
 			hangs += int(ground.at(outline[i]) < floor_height - drop - 0.001)
-		for other in world.buildings_near(box.grow(Terrain.TOUCH)):
-			if other != id and Terrain._touching(outline, world.buildings[other]):
-				uneven += int(ground.floor_of(other) != floor_height)
 	check(seen > 20 and pokes == 0, "the ground never comes up through a floor (%d places in %d buildings)" % [pokes, seen])
 	check(hangs == 0, "walls reach down to the lowest ground along them (%.2f m at most)" % lowest_drop)
-	check(uneven == 0, "a building's floor is at one height, and so are those of buildings that share a wall")
+	check(uneven == 0, "a building's floor is at one height")
 	# What lies on the ground is cut along its triangles.
 	var builder := MeshBuilder.new()
 	builder.add_strip(PackedVector2Array([Vector2(-37, 3), Vector2(41, 29), Vector2(60, 90)]), 3.0, 0.0)
@@ -10430,6 +10436,92 @@ func test_hill_town() -> void:
 	var stands := zombie.global_position
 	check(absf(spot.y - ground.at(Vector2(spot.x, spot.z))) < 0.001 and absf(stands.y - town.height_at(stands)) < 0.01, "zombies stand on it too")
 	game.free()
+
+
+## Streets are graded, and buildings stand by them.
+func test_hill_streets() -> void:
+	print("Streets on hills")
+	var world := await hill_world()
+	var ground := world.ground
+	var pieces: Array[PackedVector2Array] = []
+	var widths := PackedFloat32Array()
+	for chunk in world.chunks_in(Rect2(-260, -260, 520, 520)):
+		for road: Dictionary in world.roads_in(chunk):
+			if road.footpath or road.slabs or road.made != "":
+				continue
+			for i in range(1, road.points.size()):
+				pieces.append(PackedVector2Array([road.points[i - 1], road.points[i]]))
+				widths.append(road.width)
+	var spots := 0
+	var tilted := 0
+	var bent := 0
+	var worst_tilt := 0.0
+	var worst_bend := 0.0
+	var steepest := 0.0
+	var land_tilt := 0.0
+	for i in pieces.size():
+		var a := pieces[i][0]
+		var b := pieces[i][1]
+		var way := (b - a).normalized()
+		var side := way.orthogonal()
+		for step in int(a.distance_to(b) / 2.0):
+			var spot := a + way * (step * 2.0 + 1.0)
+			# Where another street comes near, the two have to give way to each other. This is
+			# about a street on its own, where all the streets around are known.
+			var alone := Rect2(-230, -230, 460, 460).has_point(spot)
+			for other in pieces:
+				var on := Geometry2D.get_closest_point_to_segment(spot, other[0], other[1])
+				if on.distance_to(spot) < 25.0 and (absf((on - spot).dot(side)) > 1.0 or absf((other[1] - other[0]).normalized().dot(way)) < 0.95):
+					alone = false
+					break
+			if not alone:
+				continue
+			var half := widths[i] / 2.0
+			var middle := ground.at(spot)
+			var tilt := maxf(absf(ground.at(spot + side * half) - middle), absf(ground.at(spot - side * half) - middle))
+			var bend := absf(ground.at(spot + way) - 2.0 * middle + ground.at(spot - way))
+			spots += 1
+			tilted += int(tilt > 0.05)
+			bent += int(bend > 0.04)
+			worst_tilt = maxf(worst_tilt, tilt)
+			worst_bend = maxf(worst_bend, bend)
+			steepest = maxf(steepest, absf(ground.at(spot + way) - middle))
+			land_tilt = maxf(land_tilt, absf(ground.rough_at(spot + side * half) - ground.rough_at(spot - side * half)))
+	print("  %d spots, %d tilted, %d bent, worst %.2f and %.3f, steepest %.2f, land %.2f" % [spots, tilted, bent, worst_tilt, worst_bend, steepest, land_tilt])
+	check(spots > 300 and steepest > 0.05 and land_tilt > 0.5, "streets climb, on land that falls away to the side (%d spots, %.0f cm a meter along, %.1f m across at most)" % [spots, steepest * 100.0, land_tilt])
+	check(tilted == 0, "a street is level from side to side (%d of %d spots tilt by over 5 cm, %.2f m at most)" % [tilted, spots, worst_tilt])
+	# The top of a hill bends a street too.
+	check(bent <= spots / 50 and worst_bend < 0.15, "and smooth along its length (%d of %d spots bend by over 4 cm a meter, %.2f m at most)" % [bent, spots, worst_bend])
+	var beside := 0
+	var below := 0
+	var dug := 0.0
+	var steps := 0
+	var highest_step := 0.0
+	for id in world.buildings.size():
+		var outline := world.buildings[id]
+		if outline.is_empty() or world.owners[id].length() > 3:
+			continue
+		var street := ground._street_beside(world, id)
+		if street > -INF:
+			beside += 1
+			below += int(ground.floor_of(id) < street)
+			dug = maxf(dug, ground.rough_at(WorldMap._middle(outline)) - ground.floor_of(id))
+		for other in world.buildings_near(world.bounds[id].grow(0.3)):
+			if other > id and not world.buildings[other].is_empty() and WorldMap._distance_to_outline(world.buildings[other][0], outline) < 0.3:
+				var step := absf(ground.floor_of(other) - ground.floor_of(id))
+				steps += int(step > WallFinishes.STEP)
+				highest_step = maxf(highest_step, step)
+	check(beside > 20 and below == 0, "no building beside a street stands below it (%d of %d)" % [below, beside])
+	check(dug <= Terrain.DIG + 0.001, "or is dug more than %.1f m into the hill behind (%.2f m)" % [Terrain.DIG, dug])
+	check(steps > 0, "buildings that share a wall each have their own floor (%d pairs step, by %.2f m at most)" % [steps, highest_step])
+	# The row of test_shared_walls, which here stands on a slope.
+	var row := world.buildings_near(Rect2(-102, -229, 10, 102))
+	var apart := 0.0
+	for id in row:
+		apart = maxf(apart, absf(ground.floor_of(id) - ground.floor_of(row[0])))
+	var found := shared_walls_of(world, row)
+	check(apart > 0.3 and found[0] >= 4, "a row on a slope steps (%.2f m between its floors), and its buildings still share walls (%d)" % [apart, found[0]])
+	check(found[1] < 1.5, "where no two faces lie in the same place (%.2f m2) %s" % [found[1], found[2]])
 
 
 ## From afar the land has its hills too, and what stands on it stands on them.
