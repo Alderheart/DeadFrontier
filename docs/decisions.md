@@ -4,6 +4,13 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-24: Ceilings follow the rooms, and one room can have a high one
+
+Ceilings were right for the people, but rooms are drawn about 16% bigger than people, so they looked low, and a church hall had the ceiling of a bathroom.
+
+- **Everywhere they rose to look like 9 feet for the size of the room.** Doorways and windows kept their size, as those fit the people. Stairs kept their length and got a little steeper: longer ones cost some houses their upper floor.
+- **A high ceiling is a detail of a building** (`ceiling` in `BuildingDetails`), like its steeple. Only the main room gets it, and the rooms behind keep usual ones under the same roof. It is only for buildings of one floor, as a floor above would have to move up, and stairs, sight and zombies all count on floors at even heights.
+
 ## 2026-12-25: A building can be split into its real parts
 
 The brick church on Love Street is one outline in the map, but in truth two churches with classrooms between them. With one choice of windows for all of it, the classrooms had stained glass, which Mark noticed. Windows for each wall would have fixed only that. The parts also differ in floors and roof, so each is now a building of its own. The price is that they do not connect inside.
