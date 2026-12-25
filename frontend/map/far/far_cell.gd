@@ -1,9 +1,14 @@
 class_name FarCell
 extends Node3D
 ## One square of the far view (see FarView): all that stands on SIZE by SIZE chunks, as
-## two meshes. One holds the buildings as bare walls under a plain roof, and roads, water
-## and land as flat patches. The other holds a card for each tree, which far_trees.gdshader
-## turns to the camera.
+## two meshes. "Solid" holds roads, water and land as flat patches. "Cards" holds what is
+## flat and stands up: a card for each tree and for each part of a building, which
+## far_cards.gdshader turns to the camera.
+##
+## A cell near the player is `solid`: its buildings are in "Solid" too, as bare walls under
+## a plain roof. A card that faces the camera looks wrong from close by, when the player
+## walks past it. Which of the two is drawn goes by how far off a building's chunk is
+## (FarView.FLAT_FROM). The other cells have the cards alone, and that is most of them.
 ##
 ## Every vertex carries the chunk it belongs to in UV2. The shaders leave out those of
 ## chunks that are built in full, so nothing is drawn twice and nothing is missing
@@ -40,18 +45,38 @@ const TREE_ROOM := 1.08
 const TREE_REACH := 16.0
 ## A corner sharper than this is not drawn to a point where a road bends.
 const SHARPEST_MITER := 2.0
+## A part with a flat roof whose outline fills less of the box around it than this is
+## several cards, one for each of this many strips of it. An L is then not seen as a block.
+const BOXY := 0.8
+const STRIPS := 3
+## The corners of a card: which side, and foot or top.
+const CORNERS: Array[Vector2] = [Vector2(-1.0, 0.0), Vector2(1.0, 0.0), Vector2(1.0, 1.0), Vector2(-1.0, 0.0), Vector2(1.0, 1.0), Vector2(-1.0, 1.0)]
 
 var cell: Vector2i
-## How many buildings and trees it shows, for whoever measures.
+## Whether its buildings are there as plain shapes too, and not as cards alone.
+var solid := false
+## How many buildings, trees and cards of buildings it shows, for whoever measures.
 var buildings := 0
 var trees := 0
+var cards := 0
 
 var _look: FarLook
 var _jobs: Array[Callable] = []
-var _solid := MeshBuilder.new()
-var _cards := MeshBuilder.new()
+## What is being made: the flat ground with or without buildings on it, and the cards,
+## which are made once.
+var _solid: MeshBuilder
+var _solid_next := false
+var _cards: MeshBuilder
+## What a card's vertices carry besides (see far_cards.gdshader). Trees have nothing here.
+var _box := PackedFloat32Array()
+var _roof := PackedFloat32Array()
+var _roof_color := PackedByteArray()
+## How far a card reaches from the one spot that all its vertices are at.
+var _reach := TREE_REACH
 ## The chunk whose things are being added, as vertices carry it.
 var _owner := Vector2.ZERO
+## How high the ground is under the building being added. Level for now.
+var _ground := 0.0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -76,18 +101,41 @@ static func is_ready(world: WorldMap, at: Vector2i) -> bool:
 	return world.missing_tiles(rect_of(at).grow(WorldMap.CHUNK_MARGIN)).is_empty()
 
 
-## Gets ready to make a cell. Call work() until it returns true, then show().
-func start(world: WorldMap, at: Vector2i, look: FarLook) -> void:
+## Gets ready to make a cell, with its buildings as plain shapes too if it is to be
+## `solid`. Call work() until it returns true, then show_with().
+func start(world: WorldMap, at: Vector2i, look: FarLook, with_shapes: bool) -> void:
 	cell = at
 	name = "Far%d_%d" % [at.x, at.y]
 	_look = look
-	for chunk in chunks_of(at):
+	_cards = MeshBuilder.new()
+	_plan(world, with_shapes)
+
+
+## Gets ready to make "Solid" again, with the buildings or without. What is shown stays
+## as it is until work() returns true and show_with() is called.
+func remake(world: WorldMap, with_shapes: bool) -> void:
+	_plan(world, with_shapes)
+
+
+## Drops what remake() began.
+func cancel() -> void:
+	_jobs.clear()
+	_solid = null
+
+
+func _plan(world: WorldMap, with_shapes: bool) -> void:
+	_jobs.clear()
+	_solid = MeshBuilder.new()
+	_solid_next = with_shapes
+	for chunk in chunks_of(cell):
 		_jobs.append(_add_land.bind(world, chunk))
 		_jobs.append(_add_roads.bind(world, chunk))
-		_jobs.append(_add_trees.bind(world, chunk))
+		if _cards:
+			_jobs.append(_add_trees.bind(world, chunk))
 		for id in world.buildings_in(chunk):
-			if world.owners[id] == chunk:
-				_jobs.append(_add_building.bind(world, id))
+			if world.owners[id] == chunk and world.buildings[id].size() >= 3:
+				if _cards or with_shapes or _has_steeple(world, id):
+					_jobs.append(_add_building.bind(world, id, with_shapes))
 
 
 ## Makes more of it until a time in microseconds. True once all is made.
@@ -99,22 +147,59 @@ func work(until: int) -> bool:
 	return _jobs.is_empty()
 
 
-## Puts what was made on the screen.
-func show_with(solid: Material, cards: Material) -> void:
-	for part: Array in [["Solid", _solid, solid, 0.0], ["Trees", _cards, cards, TREE_REACH]]:
-		var mesh: ArrayMesh = part[1].commit()
-		if mesh == null:
-			continue
-		var drawn := MeshInstance3D.new()
-		drawn.name = part[0]
-		drawn.mesh = mesh
-		drawn.material_override = part[2]
+## Puts what was made on the screen, in place of what was there. `near_cards` is for a
+## cell whose buildings are also there as plain shapes.
+func show_with(shapes: Material, far_cards: Material, near_cards: Material) -> void:
+	solid = _solid_next
+	_put("Solid", _solid.commit() if _solid else null, shapes, 0.0)
+	_solid = null
+	if _cards:
+		_put("Cards", _commit_cards(), far_cards, _reach)
+		_cards = null
+	var drawn: MeshInstance3D = get_node_or_null("Cards")
+	if drawn:
+		drawn.material_override = near_cards if solid else far_cards
+
+
+func _put(part: String, mesh: ArrayMesh, material: Material, reach: float) -> void:
+	var drawn: MeshInstance3D = get_node_or_null(part)
+	if mesh == null:
+		if drawn:
+			drawn.free()
+		return
+	if drawn == null:
+		drawn = MeshInstance3D.new()
+		drawn.name = part
 		# The sun's shadows end long before the far view begins.
 		drawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		drawn.extra_cull_margin = part[3]
 		add_child(drawn)
-	_solid = null
-	_cards = null
+	drawn.mesh = mesh
+	drawn.material_override = material
+	drawn.extra_cull_margin = reach
+
+
+func _commit_cards() -> ArrayMesh:
+	if _cards.vertices.is_empty():
+		return null
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = _cards.vertices
+	arrays[Mesh.ARRAY_NORMAL] = _cards.normals
+	arrays[Mesh.ARRAY_COLOR] = _cards.colors
+	arrays[Mesh.ARRAY_TEX_UV] = _cards.uvs
+	arrays[Mesh.ARRAY_TEX_UV2] = _cards.uv2s
+	arrays[Mesh.ARRAY_CUSTOM0] = _box
+	arrays[Mesh.ARRAY_CUSTOM1] = _roof
+	arrays[Mesh.ARRAY_CUSTOM2] = _roof_color
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
+			(Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+			| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+			| (Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT))
+	_box = PackedFloat32Array()
+	_roof = PackedFloat32Array()
+	_roof_color = PackedByteArray()
+	return mesh
 
 
 # --- The ground ---
@@ -186,11 +271,16 @@ func _add_strip(points: PackedVector2Array, half_width: float, height: float) ->
 
 # --- Buildings ---
 
-func _add_building(world: WorldMap, id: int) -> void:
-	if world.buildings[id].size() < 3:
-		return
-	buildings += 1
+static func _has_steeple(world: WorldMap, id: int) -> bool:
+	return BuildingDetails.STEEPLES.get(world.shape_of(id).get("steeple", "none"), BuildingDetails.STEEPLES.none).color.a > 0.0
+
+
+## A building: its cards if those are being made, and its plain shape if asked for.
+func _add_building(world: WorldMap, id: int, with_shape: bool) -> void:
 	_owner = Vector2(world.owners[id])
+	# Where the building's floor is. The world is level for now, and whoever gives it
+	# hills only has to say so here: shapes and cards both stand on this.
+	_ground = 0.0
 	var finish := WallFinishes.outside_of(world, id)
 	var tops := world.tops_from_afar(id)
 	var roof := RoofMaker.new(world, id, tops)
@@ -201,28 +291,113 @@ func _add_building(world: WorldMap, id: int) -> void:
 	var windows := style != "none" and (WINDOWED.has(world.kind_of(id)) or not style.is_empty())
 	# A hall with a high ceiling has one row of windows too, higher ones.
 	var rows := MapChunk.WALL_HEIGHT / world.wall_height(id)
-	# Each part is a box of its own, from the ground up. Where a low wing stands
-	# against the house, what they share is inside one of the two and not seen.
-	for top: Dictionary in tops:
-		var base := roof.walls_top(top.level)
-		_solid.color = walls
-		# A flat roof lies behind a low wall, which here is the wall itself going on up.
-		_add_walls(top.outline, base + (RoofMaker.PARAPET if flat else 0.0), windows, rows)
-		_solid.color = covered
-		# Under a pitched roof this closes whatever its blocks leave open.
-		_add_flat(top.outline, base + (0.06 if flat else 0.0))
-	for block in roof.blocks:
-		_add_roof_block(roof, block, walls)
-	if BuildingDetails.STEEPLES.get(world.shape_of(id).get("steeple", "none"), BuildingDetails.STEEPLES.none).color.a > 0.0:
-		# Seen from far off more than anything else of a town, so it is the one detail here.
+	if _cards:
+		buildings += 1
+		_add_building_cards(roof, tops, walls, covered, rows if windows else 0.0)
+	if with_shape:
+		# Each part is a box of its own, from the ground up. Where a low wing stands
+		# against the house, what they share is inside one of the two and not seen.
+		for top: Dictionary in tops:
+			var base := roof.walls_top(top.level)
+			_solid.color = walls
+			# A flat roof lies behind a low wall, which here is the wall itself going on up.
+			_add_walls(top.outline, base + (RoofMaker.PARAPET if flat else 0.0), windows, rows)
+			_solid.color = covered
+			# Under a pitched roof this closes whatever its blocks leave open.
+			_add_flat(top.outline, _ground + base + (0.06 if flat else 0.0))
+		for block in roof.blocks:
+			_add_roof_block(roof, block, walls)
+	if _has_steeple(world, id):
+		# Seen from far off more than anything else of a town, so it is the one detail
+		# here. It is thin, and stays a shape however far off it is.
 		var parts := MeshBuilder.new()
 		Steeple.draw(world, id, parts, roof, finish)
 		_take_walls(parts)
 
 
+## The cards of a building: one for each block of its roof, with the walls under it, and
+## one for each part that has no block, which is a box.
+func _add_building_cards(roof: RoofMaker, tops: Array[Dictionary], walls: Color, covered: Color, rows: float) -> void:
+	var corner := roof.in_world(Vector2.ZERO)
+	var frame := Transform2D(roof.in_world(Vector2.RIGHT) - corner, roof.in_world(Vector2.DOWN) - corner, corner)
+	var flat := roof.cover == RoofMaker.Cover.GRAVEL
+	for block in roof.blocks:
+		var rect: Rect2 = block.rect
+		var axis: int = block.along
+		var half_length: float = (rect.size[axis] + MapChunk.WALL_THICKNESS) / 2.0
+		var half_width: float = (rect.size[1 - axis] + MapChunk.WALL_THICKNESS) / 2.0
+		var more := 0
+		var short := [0.0, 0.0]
+		for end in 2:
+			if block.lean == 0 and block.ends[end] == RoofMaker.End.GABLE:
+				more |= 1 << end
+			elif block.lean == 0 and block.ends[end] == RoofMaker.End.HIP:
+				# As FarCell._add_roof_block() has it.
+				short[end] = minf(half_width, half_length * 2.0 * (0.5 if block.ends[1 - end] == RoofMaker.End.HIP else 0.8))
+		if block.lean != 0:
+			# The shader counts left and right of the ridge's way, and across a block
+			# whose ridge runs along the frame's other axis that is the other way round.
+			more |= 4 if (block.lean > 0) == (axis == 0) else 8
+		_add_card(frame * rect.get_center(), frame[axis], half_length, half_width, roof.walls_top(block.level), block.rise,
+				short, more, -1.0 if block.cross else rows, walls, covered)
+	for top: Dictionary in tops:
+		if roof.blocks.any(func(block: Dictionary) -> bool: return block.level == top.level):
+			continue
+		var height := roof.walls_top(top.level) + (RoofMaker.PARAPET if flat else 0.0)
+		for rect in _boxes_of(frame.affine_inverse() * (top.outline as PackedVector2Array)):
+			_add_card(frame * rect.get_center(), frame.x, rect.size.x / 2.0, rect.size.y / 2.0, height, 0.0, [0.0, 0.0], 0, rows, walls, covered)
+
+
+## The boxes that an outline is from afar, with its walls along the axes: the one around
+## it, or one around each strip of it where that leaves too much out.
+static func _boxes_of(outline: PackedVector2Array) -> Array[Rect2]:
+	var around := _around(outline)
+	var boxes: Array[Rect2] = [around]
+	if absf(WorldMap._area(outline)) >= around.get_area() * BOXY:
+		return boxes
+	boxes.clear()
+	var axis := 0 if around.size.x >= around.size.y else 1
+	for i in STRIPS:
+		var strip := around
+		strip.position[axis] += around.size[axis] * i / STRIPS
+		strip.size[axis] = around.size[axis] / STRIPS
+		for piece in Geometry2D.intersect_polygons(outline, WorldMap._rect_polygon(strip)):
+			if not Geometry2D.is_polygon_clockwise(piece):
+				boxes.append(_around(piece))
+	if boxes.is_empty():
+		boxes.append(around)
+	return boxes
+
+
+static func _around(points: PackedVector2Array) -> Rect2:
+	var around := Rect2(points[0], Vector2.ZERO)
+	for point in points:
+		around = around.expand(point)
+	return around
+
+
+## One card: a box with its middle at a spot, `half_length` along `way` and `half_width`
+## across it, with walls up to `walls_top` and a roof that rises `rise` above them. What
+## the rest is, far_cards.gdshader says.
+func _add_card(middle: Vector2, way: Vector2, half_length: float, half_width: float, walls_top: float, rise: float, short: Array,
+		more: int, rows: float, walls: Color, covered: Color) -> void:
+	cards += 1
+	_reach = maxf(_reach, maxf(half_length + half_width, walls_top + rise))
+	for corner in CORNERS:
+		_cards.vertices.push_back(Vector3(middle.x, _ground, middle.y))
+		_cards.normals.push_back(Vector3.UP)
+		_cards.colors.push_back(Color(walls.r, walls.g, walls.b, 1.0))
+		_cards.uvs.push_back(corner)
+		_cards.uv2s.push_back(_owner)
+		_box.append_array([way.angle(), half_length, half_width, walls_top])
+		_roof.append_array([rise, short[0], short[1], rows])
+		_roof_color.append_array([roundi(covered.r * 255.0), roundi(covered.g * 255.0), roundi(covered.b * 255.0), more])
+
+
 ## The outside of the walls around an outline, from the ground up. Its insides are not
 ## drawn, so of two houses in a row only what stands out is seen. `rows` is how many
-## rows of windows there are to each FLOOR_HEIGHT of wall.
+## rows of windows there are to each FLOOR_HEIGHT of wall. UV.y is the height above the
+## ground as the windows count it, by which the shader also darkens the foot of the wall.
 func _add_walls(outline: PackedVector2Array, top: float, windows: bool, rows: float) -> void:
 	var area := 0.0
 	for i in outline.size():
@@ -244,8 +419,10 @@ func _add_walls(outline: PackedVector2Array, top: float, windows: bool, rows: fl
 			var room := length / WINDOW_ROOM
 			from = (maxf(roundf(room), 1.0) - room) / 2.0
 			to = from + room
-		_tri(Vector3(a.x, 0.0, a.y), Vector3(b.x, 0.0, b.y), Vector3(b.x, top, b.y), normal, Vector2(from, 0.0), Vector2(to, 0.0), Vector2(to, top * rows))
-		_tri(Vector3(a.x, 0.0, a.y), Vector3(b.x, top, b.y), Vector3(a.x, top, a.y), normal, Vector2(from, 0.0), Vector2(to, top * rows), Vector2(from, top * rows))
+		var low := _ground
+		var high := _ground + top
+		_tri(Vector3(a.x, low, a.y), Vector3(b.x, low, b.y), Vector3(b.x, high, b.y), normal, Vector2(from, 0.0), Vector2(to, 0.0), Vector2(to, top * rows))
+		_tri(Vector3(a.x, low, a.y), Vector3(b.x, high, b.y), Vector3(a.x, high, a.y), normal, Vector2(from, 0.0), Vector2(to, top * rows), Vector2(from, top * rows))
 
 
 ## One block of a pitched roof (see RoofMaker): two slopes, and at each end a gable of
@@ -264,7 +441,7 @@ func _add_roof_block(roof: RoofMaker, block: Dictionary, walls: Color) -> void:
 	# A point `s` along the ridge and `t` to its side, at some height.
 	var at := func(s: float, t: float, height: float) -> Vector3:
 		var spot := roof.in_world(Vector2(s, middle + t) if axis == 0 else Vector2(middle + t, s))
-		return Vector3(spot.x, height, spot.y)
+		return Vector3(spot.x, _ground + height, spot.y)
 	if block.lean != 0:
 		# It climbs towards the wall that it leans on, and its eaves hang past the other.
 		var way: float = block.lean
@@ -279,7 +456,7 @@ func _add_roof_block(roof: RoofMaker, block: Dictionary, walls: Color) -> void:
 			# The wall under each end of it, which stands on the outline as walls here do.
 			var s := rect.end[axis] if end else rect.position[axis]
 			var out: Vector3 = (at.call(s + 1.0, 0.0, 0.0) - at.call(s, 0.0, 0.0)) * (1.0 if end else -1.0)
-			_tri(at.call(s, -way * half, base), at.call(s, way * half, base), at.call(s, way * half, base + rise), out, Vector2(BLIND, 0.0), Vector2(BLIND, 0.0), Vector2(BLIND, 0.0))
+			_tri(at.call(s, -way * half, base), at.call(s, way * half, base), at.call(s, way * half, base + rise), out, Vector2(BLIND, base), Vector2(BLIND, base), Vector2(BLIND, base + rise))
 		_solid.color = covered
 		return
 	# As low as the eaves hang past the wall.
@@ -299,7 +476,7 @@ func _add_roof_block(roof: RoofMaker, block: Dictionary, walls: Color) -> void:
 				# gable does too, or a gap would show between them.
 				var flush: float = face - out * MapChunk.WALL_THICKNESS / 2.0
 				var way: Vector3 = (at.call(flush + out, 0.0, 0.0) - at.call(flush, 0.0, 0.0)).normalized()
-				_tri(at.call(flush, -half, base), at.call(flush, half, base), at.call(flush, 0.0, base + rise), way, Vector2(BLIND, 0.0), Vector2(BLIND, 0.0), Vector2(BLIND, 0.0))
+				_tri(at.call(flush, -half, base), at.call(flush, half, base), at.call(flush, 0.0, base + rise), way, Vector2(BLIND, base), Vector2(BLIND, base), Vector2(BLIND, base + rise))
 				_solid.color = covered
 			RoofMaker.End.HIP:
 				# As steep as the sides, unless the two hips would pass each other.
@@ -325,13 +502,16 @@ func _slope(a: Vector3, b: Vector3, c: Vector3) -> void:
 
 
 ## Adds triangles made for a chunk's walls (see building_walls.gdshader), in the color
-## that they would have from afar.
+## that they would have from afar. They are not marked as walls, so they are never
+## left out for a card.
 func _take_walls(parts: MeshBuilder) -> void:
+	var up := Vector3(0.0, _ground, 0.0)
 	for i in range(0, parts.vertices.size() - 2, 3):
 		_solid.color = _look.wall(int(parts.uv2s[i].y + 0.5), parts.colors[i])
-		var a := parts.vertices[i]
-		var b := parts.vertices[i + 1]
-		var c := parts.vertices[i + 2]
+		_solid.color.a = 1.0
+		var a := parts.vertices[i] + up
+		var b := parts.vertices[i + 1] + up
+		var c := parts.vertices[i + 2] + up
 		_tri(a, b, c, parts.normals[i], Vector2(BLIND, 0.0), Vector2(BLIND, 0.0), Vector2(BLIND, 0.0))
 
 
@@ -382,9 +562,12 @@ func _add_trees(world: WorldMap, chunk: Vector2i) -> void:
 		# Every other tree is its picture the other way round.
 		var turned: int = tree.get("seed", 0) & 1
 		_cards.color = Color(shade.r, shade.g, shade.b, (species * 2 + turned + 0.5) / 16.0)
-		for corner: Vector2 in [Vector2(-half, 0.0), Vector2(half, 0.0), Vector2(half, high), Vector2(-half, 0.0), Vector2(half, high), Vector2(-half, high)]:
+		for corner in CORNERS:
 			_cards.vertices.push_back(foot)
 			_cards.normals.push_back(Vector3.UP)
 			_cards.colors.push_back(_cards.color)
-			_cards.uvs.push_back(corner)
+			_cards.uvs.push_back(Vector2(corner.x * half, corner.y * high))
 			_cards.uv2s.push_back(_owner)
+			_box.append_array([0.0, 0.0, 0.0, 0.0])
+			_roof.append_array([0.0, 0.0, 0.0, 0.0])
+			_roof_color.append_array([0, 0, 0, 0])
