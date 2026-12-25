@@ -125,6 +125,7 @@ func _ready() -> void:
 	# After the interactions, so that it still counts the fingers on the screen.
 	settings = SettingsMenu.new()
 	settings.name = "Settings"
+	settings.footsteps_changed.connect(sound.set_footsteps)
 	hud.add_child(settings)
 	admin = settings.admin
 	admin.building.town = town

@@ -11,6 +11,7 @@ extends Control
 signal opened_changed(open: bool)
 ## Somebody clicked to go on playing. Browsers only give the mouse away on a click.
 signal back_clicked
+signal footsteps_changed(percent: float)
 
 const WIDTH := 280.0
 const BUTTON_SIZE := 44.0
@@ -91,7 +92,8 @@ func _ready() -> void:
 
 	_add_friends()
 	_add_controls()
-	_add_volume()
+	_add_volume("Sound", "volume", 80.0, _set_volume)
+	_add_volume("Footsteps", "footsteps", 65.0, footsteps_changed.emit)
 	admin_tab.toggle_mode = true
 	admin_tab.toggled.connect(show_admin)
 	settings.bottom.add_child(admin_tab)
@@ -163,17 +165,17 @@ func _add_slider(slider: HSlider, least: float, most: float, step: float, now: f
 	settings.rows.add_child(slider)
 
 
-func _add_volume() -> void:
+func _add_volume(label: String, key: String, default_value: float, apply: Callable) -> void:
+	var slider := HSlider.new()
 	var saved := ConfigFile.new()
 	saved.load(TouchControls.SETTINGS)
-	var percent: Variant = saved.get_value("audio", "volume", 80.0)
-	var volume := HSlider.new()
-	_add_slider(volume, 0.0, 100.0, 1.0, percent if percent is float else 80.0, _set_volume,
-			func(value: float) -> String: return "Sound: %d%%" % int(value))
-	_set_volume(volume.value)
-	volume.value_changed.connect(func(value: float) -> void:
+	var percent: Variant = saved.get_value("audio", key, default_value)
+	_add_slider(slider, 0.0, 100.0, 1.0, percent if percent is float else default_value, apply,
+			func(value: float) -> String: return "%s: %d%%" % [label, int(value)])
+	apply.call(slider.value)
+	slider.value_changed.connect(func(value: float) -> void:
 		saved.load(TouchControls.SETTINGS)
-		saved.set_value("audio", "volume", value)
+		saved.set_value("audio", key, value)
 		saved.save(TouchControls.SETTINGS))
 
 

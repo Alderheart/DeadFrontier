@@ -32,6 +32,7 @@ var _close: Array[AudioStreamPlayer] = []
 var _world: Array[AudioStreamPlayer3D] = []
 var _rng := RandomNumberGenerator.new()
 var _previous: Vector3
+var _footsteps := 1.0
 var _stride := 0.0
 var _step := 0
 var _airborne := false
@@ -100,9 +101,9 @@ func _at(clip: AudioStream, here: Vector3, db: float, reach: float) -> void:
 
 
 func _shot(gun: Gun, to: Vector3, zombie: Zombie, head: bool) -> void:
-	_play(SHOTS.get(gun.id, SHOTS.g19), -6.0)
+	_play(SHOTS.get(gun.id, SHOTS.g19), -7.0)
 	if zombie:
-		_at(HITS[_rng.randi_range(0, 2)], to, -8.0 if head else -12.0, 30.0)
+		_at(HITS[_rng.randi_range(0, 2)], to, -10.0 if head else -14.0, 30.0)
 
 
 func _strike(weapon: MeleeWeapon, hits: Array[Array]) -> void:
@@ -111,7 +112,7 @@ func _strike(weapon: MeleeWeapon, hits: Array[Array]) -> void:
 
 func blow_at(weapon: MeleeWeapon, here: Vector3) -> void:
 	var clip: AudioStream = preload("cut.wav") if weapon.damage_type == "sharp" else HITS[_rng.randi_range(0, 2)]
-	_at(clip, here, -7.0, 16.0)
+	_at(clip, here, -9.0, 16.0)
 
 
 ## Friends report the power of a shot, without the model of gun.
@@ -242,13 +243,20 @@ func _walk(indoors: bool, delta: float) -> void:
 	_footfall(at, indoors, db, 1.0)
 
 
+## The player's own movement can be muted without losing nearby threats.
+func set_footsteps(percent: float) -> void:
+	_footsteps = clampf(percent / 100.0, 0.0, 1.0)
+
+
 func _footfall(at: Vector3, indoors: bool, db: float, pitch: float) -> void:
+	if _footsteps == 0.0:
+		return
 	var surface := FLOOR
 	if not indoors:
 		surface = STREET if _player.town.world.on_pavement(Vector2(at.x, at.z)) else GROUND
-	# Even and odd takes are left and right shoes.
+	# Alternate between two sets so the same sound never plays twice in a row.
 	_step = (_step + 1 + 2 * _rng.randi_range(0, 2)) % surface.size()
-	_play(surface[_step], db + _rng.randf_range(-1.8, 0.5), pitch)
+	_play(surface[_step], db + linear_to_db(_footsteps) + _rng.randf_range(-1.8, 0.5), pitch)
 
 
 func _seat_changed() -> void:

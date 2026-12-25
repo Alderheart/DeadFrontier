@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-25: Softer shoes and fuller gunshots
+
+The scrape in the earlier footsteps still stood out after lowering the volume. The new mix uses muted footfalls and fabric with a softer attack. The Footsteps slider starts at 65% and can silence the player’s steps and landings while keeping nearby threats audible.
+
+The guns now combine field recordings with short bass pulses. Higher harmonics carry some of the weight on small speakers. Short reflections leave space between shots fired 0.22 seconds apart.
+
 ## 2026-12-25: The browser prepares only the shaders that are drawn with
 
 Mark reported that friends who joined by a link seemed stuck, and then that it worked but took very long. A browser that had never played spent most of the freezes on shaders: Godot has every variant of every material prepared as soon as the material turns up, one by one, 228 programs of which the game draws with 82. The backend answered a joiner in 0.15 seconds. In a browser without a graphics card, loading went from 25 to 16 seconds. It was not measured on a friend's own computer.

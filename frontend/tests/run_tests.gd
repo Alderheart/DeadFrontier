@@ -5524,6 +5524,7 @@ func test_environment_sound() -> void:
 	check(sound._wind.playing, "in the open a gust can start")
 	sound._weather(true, 1.0)
 	check(not sound._wind.playing and sound._gust_in >= 13.0, "a building cuts off the wind and another gust waits")
+	game.settings.footsteps_changed.emit(100.0)
 	var before := sound._step
 	player.jump()
 	await frames(10)
@@ -5535,6 +5536,16 @@ func test_environment_sound() -> void:
 	sound._previous = player.global_position + Vector3.RIGHT * 0.05
 	sound._walk(true, 1.0 / 60.0)
 	check(sound._close.back().stream in GameSound.FLOOR and sound._close.back().volume_db < -33.0, "a crouched step on the floor is quiet")
+	var full: float = sound._close.back().volume_db
+	game.settings.footsteps_changed.emit(50.0)
+	sound._footfall(player.global_position, true, -34.0, 1.0)
+	check(sound._close.back().volume_db < full - 3.0, "the footsteps slider turns down movement")
+	var previous := sound._close.back() as AudioStreamPlayer
+	game.settings.footsteps_changed.emit(0.0)
+	sound._footfall(player.global_position, true, -20.0, 0.86)
+	check(sound._close.back() == previous, "zero also silences landing")
+	sound._shot(player.gun, Vector3.ZERO, null, false)
+	check(sound._close.back().stream == GameSound.SHOTS[player.gun.id], "muting footsteps leaves the gun audible")
 	game.free()
 
 

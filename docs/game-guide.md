@@ -35,7 +35,7 @@ Files are grouped by what they are about: `main/`, `player/`, `zombies/`, `guns/
 
 ### Sound
 
-Each run owns a `GameSound`. It follows the player's hands for reloads and swings and measures distance walked for footsteps. Indoor floors, pavement (including sidewalks and driveways) and soft ground each have three takes per foot. Crouching lowers the steps. Jumping suspends them until a single landing sound. Wind comes in short gusts with quiet gaps. Nearby building bounds reduce the level, and entering a building or vehicle fades the gust out. It uses separate random numbers for pitch and sample choices so playing a sound cannot change the run.
+Each run owns a `GameSound`. It follows the player's hands for reloads and swings and measures distance walked for footsteps. Indoor floors, pavement (including sidewalks and driveways) and soft ground each have six variations. The saved Footsteps slider scales walking, sprinting, crouching and landings together, underneath the master Sound control. Crouching lowers the steps. Jumping suspends them until a single landing sound. Wind comes in short gusts with quiet gaps. Nearby building bounds reduce the level, and entering a building or vehicle fades the gust out. It uses separate random numbers for pitch and sample choices so playing a sound cannot change the run.
 
 Shots from friends use the power already sent for the flash. Hits, falling bodies and nearby pursuers play in 3D relative to the camera. Zombie hearing still runs separately, including when the sound slider in Settings is at zero. For new guns, add the matching ID to `GameSound.SHOTS` and record any new [sound sources](sound-sources.md).
 
