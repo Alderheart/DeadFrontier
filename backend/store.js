@@ -114,6 +114,11 @@ class Store {
       putCanopy: this.db.prepare('INSERT OR REPLACE INTO tree_cover VALUES (?, ?, ?, ?)'),
       elevation: this.db.prepare('SELECT result FROM elevation WHERE x = ? AND y = ?'),
       putElevation: this.db.prepare('INSERT OR REPLACE INTO elevation VALUES (?, ?, ?, ?)'),
+      elevationGained: this.db.prepare(`SELECT 1 FROM (SELECT DISTINCT x, y FROM game_tiles WHERE game = ?) t
+        JOIN elevation e ON e.x = t.x AND e.y = t.y
+        WHERE json_extract(e.result, '$.available') = 1 AND NOT EXISTS (
+          SELECT 1 FROM game_tiles g WHERE g.game = ? AND g.x = t.x AND g.y = t.y AND g.part = 'elevation' AND g.hash IS NOT NULL)
+        LIMIT 1`),
       player: this.db.prepare('SELECT vitals FROM players WHERE id = ?'),
       putPlayer: this.db.prepare('INSERT OR REPLACE INTO players VALUES (?, ?, ?)'),
       forgetPlayers: this.db.prepare('DELETE FROM players WHERE saved_at < ?'),
@@ -209,6 +214,11 @@ class Store {
 
   putElevation(x, y, result) {
     this.statements.putElevation.run(x, y, JSON.stringify(result), Date.now());
+  }
+
+  // True when heights are kept now for a tile that a game got without them.
+  elevationGainedIn(game) {
+    return Boolean(this.statements.elevationGained.get(game, game));
   }
 
   // A player's { health, energy, thirst, hunger } as last saved, or null.
