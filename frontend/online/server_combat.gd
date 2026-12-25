@@ -17,6 +17,11 @@ const MOST_SHOWN := 50
 const REMIND := 0.5
 ## How far a zombie can have come since the phone saw it where it was hit, in meters.
 const LATE := 3.0
+## Seconds that messages may take before it can also have come further than that.
+const SOON := 0.3
+## A phone that this many bytes still wait for gets no news of what moved. It would only
+## be old by the time it came, and hold up what matters.
+const TOO_MUCH := 1 << 14
 ## How much higher or lower its head can be than here, where it only stands about.
 const NODS := 0.7
 ## An attack counts for this share of the time it takes, and what they have not used can
@@ -109,7 +114,7 @@ func tell(time: int) -> void:
 			_zombies.erase(id)
 	var states := {}
 	for guest in server.guests:
-		if guest.seen_from().is_finite():
+		if guest.seen_from().is_finite() and guest.socket.get_current_outbound_buffered_amount() < TOO_MUCH:
 			_tell(guest, time, states)
 
 
@@ -161,7 +166,7 @@ func _introduce(id: int) -> PackedByteArray:
 	var zombie: Zombie = _zombies[id]
 	return Wire.json(Wire.FromServer.ZOMBIE, {
 		"id": id, "at": Wire.list(zombie.global_position), "kind": zombie.kind, "walk": zombie.walk, "outfit": zombie.outfit,
-		"pace": zombie.pace, "luck": zombie.run_luck, "turn": zombie.global_rotation.y,
+		"pace": zombie.pace, "luck": zombie.run_luck, "turn": zombie.global_rotation.y, "health": zombie.health,
 		# Only one still getting up plays that clip.
 		"rises": zombie.rises_with if zombie.state == Zombie.State.RISING else "" })
 
@@ -232,7 +237,7 @@ func _hit(guest: GameServer.Guest, sent: Dictionary, reach: float, mask := WALL_
 		return null
 	var from := _chest(guest.body.global_position)
 	var flat := Vector2(at.x - zombie.global_position.x, at.z - zombie.global_position.z)
-	if flat.length() > LATE or Vector2(at.x - from.x, at.z - from.z).length() > reach + GameServer.SLACK:
+	if flat.length() > _late(guest, zombie) or Vector2(at.x - from.x, at.z - from.z).length() > reach + GameServer.SLACK:
 		return null
 	var space := server.get_world_3d().direct_space_state
 	# As high as shots fly, since a crawler is hit lower down than that.
@@ -241,6 +246,14 @@ func _hit(guest: GameServer.Guest, sent: Dictionary, reach: float, mask := WALL_
 	# Or straight from the eyes, as a shot up or down through a window goes.
 	var eyes := guest.body.global_position + Vector3.UP * Player.eyes_over(guest.pose.lift, guest.pose.lowered)
 	return zombie if space.intersect_ray(PhysicsRayQueryParameters3D.create(eyes, at, mask)).is_empty() else null
+
+
+## How far a zombie can be from where the phone showed it. While the connection stalls, the
+## phone goes on with what it last heard, and all it says of that time comes at once later.
+func _late(guest: GameServer.Guest, zombie: Zombie) -> float:
+	if guest.me == null or guest.me.mercy <= 0.0:
+		return LATE
+	return LATE + maxf(zombie.speed, zombie.run_speed) * clampf(guest.behind() - SOON, 0.0, GameLink.QUIET)
 
 
 ## Whether a hit can have been in the head, as the phone says. It was already checked that

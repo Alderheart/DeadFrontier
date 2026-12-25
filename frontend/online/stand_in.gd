@@ -11,6 +11,8 @@ signal staggered(seconds: float, push: Vector3)
 const LAYER := 0b10
 
 var alive := true
+## While true nothing hurts them: see GameServer.Guest.is_out_of_touch().
+var spared := false
 
 
 func _init() -> void:
@@ -26,8 +28,10 @@ func is_alive() -> bool:
 
 
 func take_damage(amount: float, _part := "") -> void:
-	hurt.emit(amount)
+	if not spared:
+		hurt.emit(amount)
 
 
 func stagger(seconds: float, push: Vector3) -> void:
-	staggered.emit(seconds, push)
+	if not spared:
+		staggered.emit(seconds, push)

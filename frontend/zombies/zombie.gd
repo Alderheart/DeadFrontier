@@ -74,6 +74,8 @@ const LOOK_ROUND_TURN := 1.0
 const LOOK_ROUND_SPEED := 0.6
 ## How close to a gunshot's spot counts as having got there.
 const SEARCH_REACHED := 2.0
+## One that was on its way to a noise when the server fell silent walks on this far.
+const GOES_ON := 15.0
 ## A zombie that cannot get to a gunshot's spot gives up after this long.
 const SEARCH_TIME := 30.0
 const SAW_COLOR := Color(1, 0.35, 0.25)
@@ -192,8 +194,7 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if remote:
-		remote.show_on(self)
+	if remote and remote.show_on(self, delta):
 		return
 	_cooldown -= delta
 	if state == State.RISING:
@@ -238,6 +239,28 @@ func _physics_process(delta: float) -> void:
 			_turn_to_target(delta)
 		return
 	_walk_to(target.global_position, delta)
+
+
+## True while the game server says what it does.
+func _is_served() -> bool:
+	return remote != null and not remote.alone
+
+
+## Goes on by itself, from what it was last seen doing, because the server fell silent.
+func go_on(health_left: float) -> void:
+	health = clampf(health_left, 1.0, max_health)
+	_attack = Attack.NONE
+	_stagger_left = 0.0
+	_cooldown = 0.0
+	_repath = 0.0
+	_reaction = 0.0
+	alert_mark.hide()
+	target = survivors[0] if not survivors.is_empty() else null
+	if state == State.RISING:
+		_rise_left = INF # it lies there until the server says more
+	elif state == State.INVESTIGATING:
+		_heard_at = global_position - global_basis.z * GOES_ON
+		_search_left = SEARCH_TIME
 
 
 ## Shows what it does now. The same one again goes on, unless it is one with an end.
@@ -331,6 +354,8 @@ func _turn_to_target(delta: float) -> void:
 
 ## Hits the player if still there: close enough, in front and not behind a wall.
 func _strike() -> void:
+	if remote:
+		return # only the server hurts anyone
 	var toward := target.global_position - global_position
 	var climb := absf(toward.y)
 	toward.y = 0.0
@@ -389,7 +414,7 @@ func meet() -> void:
 ## Tells the zombie there was a gunshot or a blow at `at`. Sound goes through walls. It walks
 ## there, and only chases if it sees the player on the way.
 func hear(at: Vector3, hearing_range: float) -> void:
-	if remote or state == State.CHASING or state == State.RISING or global_position.distance_to(at) > hearing_range:
+	if _is_served() or state == State.CHASING or state == State.RISING or global_position.distance_to(at) > hearing_range:
 		return
 	_heard_at = at
 	_search_left = SEARCH_TIME
@@ -470,7 +495,7 @@ func _idle(delta: float) -> void:
 ## do nothing else meanwhile. Being hit again starts it over. One that is still
 ## getting up is too low to reel, so there a blow only hurts.
 func stagger(seconds: float, push: Vector3) -> void:
-	if remote or health <= 0.0 or state == State.RISING:
+	if _is_served() or health <= 0.0 or state == State.RISING:
 		return
 	_attack = Attack.NONE
 	_stagger_left = seconds
@@ -516,7 +541,10 @@ func _reel(delta: float) -> void:
 ## from `at`, the spot that was hit. It goes after whoever hit it, if it was not
 ## after anyone yet.
 func take_damage(amount: float, knockback := Vector3.ZERO, at := global_position, by: Survivor = null) -> void:
-	if remote or health <= 0.0:
+	if _is_served():
+		remote.health -= amount # only to know it if the server falls silent
+		return
+	if health <= 0.0:
 		return
 	health -= amount
 	if by and state != State.CHASING:

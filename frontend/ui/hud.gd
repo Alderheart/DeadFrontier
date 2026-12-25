@@ -16,6 +16,8 @@ var actions: ActionButtons
 @onready var title: Label = $Center/Panel/Box/Title
 @onready var choices: HBoxContainer = $Center/Panel/Box/Choices
 @onready var message: Label = $Message
+## Seen while the game server is silent but the game goes on.
+@onready var connection: Label = $Connection
 @onready var credit: Label = $Credit
 @onready var key_help: Label = $KeyHelp
 @onready var turn_phone: Control = $TurnPhone

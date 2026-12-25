@@ -48,6 +48,8 @@ var _over := false
 
 ## How long the start of a run waits for the game server, in seconds. It may have to start,
 ## but does so while the map loads.
+## While the game stands still because the game server is silent.
+const WAITING := "Waiting for the connection..."
 const JOINING_TIME := 10.0
 ## A run that starts this close to a door put there by hand begins looking at it.
 const FACE_DOOR_WITHIN := 40.0
@@ -294,6 +296,7 @@ func _drop_link() -> void:
 	link.close()
 	link.queue_free()
 	link = null
+	hud.connection.hide()
 	settings.can_invite(false)
 
 
@@ -310,9 +313,10 @@ func _go_alone() -> void:
 
 func _on_held() -> void:
 	if link.holding:
-		hud.show_message("Waiting for the connection...")
-	elif state == State.PLAYING:
+		hud.show_message(WAITING)
+	elif state == State.PLAYING and hud.message.text == WAITING:
 		hud.show_message("")
+	hud.connection.visible = link.unsteady and not link.holding
 	_fit_screen()
 
 

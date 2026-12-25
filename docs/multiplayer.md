@@ -48,6 +48,7 @@ Finding weapons, ammo with weight and cost, and food are planned but not built. 
 
 - **Working cars** are on the server, but it takes the phone's word that a lock was picked by someone with a pick, and anyone can put a car down from the admin menu. Someone whose connection drops is out of their car.
 - The first place a phone reports is believed only of the first one in a game, whom the server does not tell where to begin.
+- During a bad connection the server spares a player for up to 10 seconds (`GameServer.MOST_MERCY`) and lets them say they hit zombies farther from where it has them. A cheater can pretend to have one, but not for longer.
 - A phone that fails to get a tile after several tries counts it as empty land, and then its streets differ from the others'. The server may then also put them back at walls they cannot see.
 - A test should compare what a phone builds with what the server builds. Rounding could differ between them.
 - If joining fails because of a bad connection, the phone starts a game of its own.
