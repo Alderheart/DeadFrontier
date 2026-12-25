@@ -353,6 +353,7 @@ An answer of `available: false` means "not known yet", not "nothing there".
 | The head of a zombie model | `HEAD_MIDDLE` and `HEAD_RADIUS` in `zombie_model.gd`, and `test_headshots` |
 | Bones or the size of the zombie models | `PARTS` in `ragdoll.gd` |
 | What can be picked for a building | A line in `FIELDS` in `backend/buildings.js` and in `BuildingDetails`, which must agree (`test_building_details`), and its words in `BuildingPage.refresh()`. If walls or the ground depend on it, set `shapes`, and read it from `WorldMap.shape_of()` |
+| Another way to design a place by hand, such as placed decorations | `all()` in `backend/buildings.js` and `admin/map.js`, or the admin site's map does not show it in red |
 | What a tile's extras hold, or a new extra | Both ends: `extras` where `server.js` makes `Games`, `overture.js` or `canopy.js`, and `MapLoader` with `WorldMap.add_tile()` |
 | A type of zombie's stats | `backend/zombies.json` and its `.tres` file must agree (`test_zombie_stats`). A new stat goes in `STATS` in `zombies.js`, `ZombieType` and `ZombieType.use_stats()` |
 | A gun's stats | `backend/guns.json` and its `.tres` file must agree (`test_gun_stats`). A new stat goes in `STATS` in `guns.js`, `Gun` and `Gun.use_stats()` |

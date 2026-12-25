@@ -12,6 +12,12 @@ The game only has the map tiles around the player, and Mark wants to drag the fu
 - **It is redrawn only when something changes,** at the size of its own pixels, because the shader is too slow for a phone's whole screen in every frame.
 - **Sharing with the admin site's map was no option,** as that one is a web page.
 
+## 2026-12-24: The admin site's map is drawn from the game's own tiles
+
+Mark wanted a map on the admin site with the areas designed by hand in red. A map library such as MapLibre would draw a finer one, but it is a large package in a backend that has none. The page reads the vector tiles the backend already keeps instead, so the outlines are the ones the game builds from.
+
+- **Red is worked out, not ticked off.** A building counts once anything about it was set in `buildings.json` or in the game's admin menu, so the map cannot fall out of date. It does not say whether a place is finished.
+
 ## 2026-12-24: Color, floors and no garage are details too
 
 Matching the church's block needed three things the map does not know: what color walls are, how many floors a house has, and that it has no garage. The game made these up, and a yellow house with a garage stood beside the church where a green one stands.
