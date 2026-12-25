@@ -472,6 +472,14 @@ func treat(part: String, place: Vector3i) -> bool:
 	return true
 
 
+## Eats or drinks one accessible supply, using the same rules on the game server.
+func consume(target: String, place: Vector3i) -> bool:
+	if not belongings.consume(condition, target, place):
+		return false
+	acted.emit({ "do": "consume", "target": target, "from": [place.x, place.y, place.z] })
+	return true
+
+
 ## See Belongings.turn().
 func turn_item(place: Vector3i) -> bool:
 	if not belongings.turn(place):

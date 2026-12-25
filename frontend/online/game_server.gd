@@ -435,6 +435,7 @@ func _start(guest: Guest, told: Dictionary) -> void:
 	guest.me = _known[guest.key] if is_back else ServerPlayer.new()
 	_known[guest.key] = guest.me
 	guest.me.hurt.connect(_on_hurt.bind(guest))
+	guest.me.condition_changed.connect(_tell_condition.bind(guest))
 	guest.me.refused.connect(_tell_carried.bind(guest))
 	if is_back:
 		_tell_condition(guest)
@@ -627,6 +628,7 @@ func _drop(guest: Guest, code := -1, reason := "") -> bool:
 	guests.erase(guest)
 	if guest.me:
 		guest.me.hurt.disconnect(_on_hurt)
+		guest.me.condition_changed.disconnect(_tell_condition)
 		guest.me.refused.disconnect(_tell_carried)
 	vehicles.get_out(guest)
 	if code >= 0:

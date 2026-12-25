@@ -49,7 +49,7 @@ var _close: TextureRect
 var _body: Control
 var _inventory: Control
 var _part := ""
-var _medicine := Belongings.NOWHERE
+var _selected_supply := Belongings.NOWHERE
 var _quick := Control.new()
 var _storage := -1
 var _storage_name: Label
@@ -75,7 +75,7 @@ var _lands_turned := false
 var _finger := NOBODY
 var _down_at := Vector2.ZERO
 var _dragging := false
-var _drop_part := ""
+var _drop_target := ""
 var _last_vitals: Array = []
 
 
@@ -137,6 +137,7 @@ func _ready() -> void:
 	_frame.draw.connect(_draw_frame)
 	_inventory.add_child(_frame)
 	_ghost = Control.new()
+	_ghost.texture_filter = TEXTURE_FILTER_NEAREST
 	_ghost.hide()
 	_ghost.draw.connect(func() -> void:
 		var item := _picked_item()
@@ -201,7 +202,7 @@ func open() -> void:
 	show()
 	_words.text = ""
 	_part = ""
-	_medicine = Belongings.NOWHERE
+	_selected_supply = Belongings.NOWHERE
 	_body.queue_redraw()
 	_area.queue_redraw()
 	opened_changed.emit(true)
@@ -221,15 +222,43 @@ func _part_at(at: Vector2) -> String:
 	return ""
 
 
-func _apply(part: String, place: Vector3i) -> void:
-	_medicine = Belongings.NOWHERE
-	if player.treat(part, place):
+func _resource_rect(id: String) -> Rect2:
+	return Rect2(16, 313 + RESOURCES.keys().find(id) * 45, LEFT - 32, 33)
+
+
+## Supplies can be dropped onto the same bars that show their effects.
+func _target_at(at: Vector2) -> String:
+	var part := _part_at(at)
+	if not part.is_empty():
+		return part
+	for id in ["thirst", "hunger"]:
+		if _resource_rect(id).has_point(at - _area.global_position):
+			return id
+	return ""
+
+
+func _has_room(target: String) -> bool:
+	if target in BodyHealth.PARTS:
+		return player.body.left[target] < player.body.most[target]
+	return player.get(target) < player.get("max_" + target)
+
+
+func _apply(target: String, place: Vector3i) -> void:
+	_selected_supply = Belongings.NOWHERE
+	var supply := player.belongings.at(place) as Consumable
+	if not supply or not supply.targets(target):
+		_words.text = "Cannot use that here"
+		return
+	var is_medicine := supply.restores == "health"
+	var used := player.treat(target, place) if is_medicine else player.consume(target, place)
+	if used:
 		hotbar.select(hotbar.selected)
-		_words.text = "Treated " + part
+		_words.text = "Treated " + target if is_medicine else "Used " + supply.name
 		_part = ""
 		_body.queue_redraw()
+		_area.queue_redraw()
 	else:
-		_words.text = "No injury here" if part != "" else ""
+		_words.text = "No injury here" if is_medicine else "Already full"
 
 
 ## Every finger is followed here rather than by Godot's buttons, which only heed
@@ -291,8 +320,8 @@ func _notification(what: int) -> void:
 func _press(at: Vector2) -> void:
 	_down_at = at
 	_picked = _place_at(at)
-	if _picked != _medicine and _part_at(at).is_empty():
-		_medicine = Belongings.NOWHERE
+	if _picked != _selected_supply and _target_at(at).is_empty():
+		_selected_supply = Belongings.NOWHERE
 	var item := _picked_item()
 	if item == null:
 		_picked = Belongings.NOWHERE
@@ -306,13 +335,13 @@ func _move(at: Vector2) -> void:
 	if item == null:
 		return
 	if not _dragging and at.distance_to(_down_at) > DRAG_START:
-		_medicine = Belongings.NOWHERE
+		_selected_supply = Belongings.NOWHERE
 		_dragging = true
 		_show_items()
 		_ghost.show()
 	if _dragging:
-		if item.id == "dressing":
-			_drop_part = _part_at(at)
+		if item is Consumable:
+			_drop_target = _target_at(at)
 			_area.queue_redraw()
 		_find_landing(at)
 		_ghost.size = ItemSlot.room_of(item.extent_when(_lands_turned), PIXEL, GAP)
@@ -322,25 +351,32 @@ func _move(at: Vector2) -> void:
 
 
 func _release(at: Vector2) -> void:
-	if _dragging:
+	if _dragging and _picked_item():
 		_find_landing(at)
-		if _picked_item() and _picked_item().id == "dressing" and _part_at(at) != "":
-			_apply(_part_at(at), _picked)
+		if _picked_item() is Consumable and _target_at(at) != "":
+			_apply(_target_at(at), _picked)
 		elif _landing != Belongings.NOWHERE and player.move_item(_picked, _landing, _lands_turned):
 			# What is in hand is whatever the picked hotbar slot now holds.
 			hotbar.select(hotbar.selected)
-	elif _picked != Belongings.NOWHERE:
+	elif _picked != Belongings.NOWHERE and _picked_item():
 		if not Belongings.is_cell(_picked) and _has_storage(_picked.x) and _place_at(at) == _picked:
 			_select_storage(_picked.x)
 			_words.text = ""
-		elif _picked_item().id == "dressing":
-			_medicine = _picked if _medicine != _picked else Belongings.NOWHERE
+		elif _picked_item() is Consumable:
+			if _selected_supply == _picked:
+				_selected_supply = Belongings.NOWHERE
+				# A second tap still lets long supplies turn in their pocket.
+				if Belongings.is_cell(_picked) and _picked_item().bag_size().x != _picked_item().bag_size().y and not player.turn_item(_picked):
+					_words.text = "There is no room to turn it."
+			else:
+				_selected_supply = _picked
 		elif Belongings.is_cell(_picked) and not player.turn_item(_picked):
 			_words.text = "There is no room to turn it."
 	else:
+		var target := _target_at(at)
 		var part := _part_at(at)
-		if part != "" and part == _part_at(_down_at) and _medicine != Belongings.NOWHERE:
-			_apply(part, _medicine)
+		if target != "" and target == _target_at(_down_at) and _selected_supply != Belongings.NOWHERE:
+			_apply(target, _selected_supply)
 		elif part != "" and part == _part_at(_down_at):
 			_part = part
 			_words.text = ""
@@ -351,7 +387,7 @@ func _release(at: Vector2) -> void:
 					penalties.append(words % roundi(player.body.loses[part][key]) if words.contains("%") else words)
 				_words.text = "  /  ".join(penalties)
 		else:
-			_medicine = Belongings.NOWHERE
+			_selected_supply = Belongings.NOWHERE
 		if _close.get_global_rect().has_point(_down_at) and _close.get_global_rect().has_point(at):
 			close()
 	_let_go()
@@ -359,7 +395,7 @@ func _release(at: Vector2) -> void:
 
 ## The player carries other things now.
 func refresh() -> void:
-	_medicine = Belongings.NOWHERE
+	_selected_supply = Belongings.NOWHERE
 	if visible:
 		_let_go()
 
@@ -368,7 +404,7 @@ func refresh() -> void:
 func _let_go() -> void:
 	_finger = NOBODY
 	_dragging = false
-	_drop_part = ""
+	_drop_target = ""
 	_picked = Belongings.NOWHERE
 	_landing = Belongings.NOWHERE
 	_ghost.hide()
@@ -381,8 +417,9 @@ func _picked_item() -> Item:
 
 
 func _describe(item: Item) -> String:
-	if item.id == "dressing":
-		return "%s   /   +%d HP" % [item.name, Belongings.DRESSING_HP]
+	if item is Consumable:
+		var stat: String = "HP" if item.restores == "health" else RESOURCES[item.restores]
+		return "%s   /   +%d %s" % [item.name, item.amount, stat]
 	var words := "%s   /   %d × %d" % [item.name, item.extent().x, item.extent().y]
 	if item is Gear:
 		if item.protection > 0.0:
@@ -551,7 +588,7 @@ func _show_items() -> void:
 		var lifted := _dragging and place == _picked
 		slot.item = item
 		slot.lifted = lifted
-		slot.chosen = (_storage >= 0 and place == Belongings.slot(_storage)) or place == _picked or place == _medicine or (_picked == Belongings.NOWHERE and _medicine == Belongings.NOWHERE and place == Belongings.slot(hotbar.selected))
+		slot.chosen = (_storage >= 0 and place == Belongings.slot(_storage)) or place == _picked or place == _selected_supply or (_picked == Belongings.NOWHERE and _selected_supply == Belongings.NOWHERE and place == Belongings.slot(hotbar.selected))
 		if Belongings.is_cell(place):
 			var extent := item.extent() if item and not lifted else Vector2i.ONE
 			slot.cover(extent, GAP)
@@ -585,17 +622,15 @@ func _draw_panel() -> void:
 		fill.size.x *= player.body.left[part] / player.body.most[part]
 		_area.draw_rect(fill, Color(LANDS if tint == HEALTHY else tint, 0.17))
 		_area.draw_rect(Rect2(bar.position, Vector2(3, bar.size.y)), tint)
-		if _drop_part == part:
-			var valid: bool = player.body.left[part] < player.body.most[part]
-			_area.draw_rect(bar.grow(-1), LANDS if valid else DOES_NOT_FIT, false, 2)
-		elif _drop_part.is_empty() and (_part == part or (_medicine != Belongings.NOWHERE and fill.size.x < bar.size.x)):
+		_draw_supply_target(bar, part)
+		if _drop_target.is_empty() and _selected_supply == Belongings.NOWHERE and _part == part:
 			_area.draw_rect(bar.grow(-0.5), LANDS, false)
 		_write(_area, part.to_upper(), bar.position + Vector2(10, 27), 14)
 		var value := "%d / %d" % [ceili(player.body.left[part]), roundi(player.body.most[part])]
 		_area.draw_string(FIELD_FONT, bar.position + Vector2(0, 27), value, HORIZONTAL_ALIGNMENT_RIGHT, bar.size.x - 12, 14, tint)
-	var y := 313.0
 	for id: String in RESOURCES:
-		var bar := Rect2(16, y, LEFT - 32, 33)
+		var bar := _resource_rect(id)
+		var y := bar.position.y
 		var maximum: float = player.get("max_" + id)
 		var current: float = player.get(id)
 		var tint := VitalBars.ALERT if VitalBars.tint_for(id, player) == VitalBars.ALERT else LANDS
@@ -606,10 +641,22 @@ func _draw_panel() -> void:
 		_area.draw_texture_rect(VitalBars.BARS[id].icon, Rect2(25, y + 8, 16, 16), false, tint)
 		_write(_area, RESOURCES[id], Vector2(50, y + 21), 13)
 		_area.draw_string(FIELD_FONT, Vector2(16, y + 21), "%d / %d" % [ceili(current), roundi(maximum)], HORIZONTAL_ALIGNMENT_RIGHT, bar.size.x - 10, 14, tint)
-		y += 45
+		if id != "energy":
+			_draw_supply_target(bar, id)
 	var divider := _area.size.y - 69
 	_area.draw_line(Vector2(RIGHT + 14, divider), Vector2(_area.size.x - 14, divider), Color("53483e"))
 	_area.draw_line(Vector2(ROOMS_AT.x - 12, 54), Vector2(ROOMS_AT.x - 12, divider - 12), Color("53483e"))
+
+
+## Shows valid destinations while a supply is selected, or whether the current drop works.
+func _draw_supply_target(bar: Rect2, target: String) -> void:
+	if _drop_target == target:
+		var dragged := _picked_item() as Consumable
+		_area.draw_rect(bar.grow(-1), LANDS if dragged and dragged.targets(target) and _has_room(target) else DOES_NOT_FIT, false, 2)
+	elif _drop_target.is_empty():
+		var selected := player.belongings.at(_selected_supply) as Consumable
+		if selected and selected.targets(target) and _has_room(target):
+			_area.draw_rect(bar.grow(-0.5), LANDS, false)
 
 
 func _color_of(part: String) -> Color:

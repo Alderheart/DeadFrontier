@@ -57,6 +57,10 @@ Mark asked for two more blocks of Erwin, with models that can be reused, and for
 - **Shops have at most 64 shelves in their aisles**, and tins have six sides. A big shop came to about 85,000 triangles before that, as much as the whole street.
 - **Sidewalks downtown reach the shops.** The rule that sidewalks keep off buildings stays for houses. Real main streets are paved up to the wall, so a building with a shop front, awning or cornice paves the ground up to a street close by.
 
+## 2026-12-24: Supplies use the bars already in the inventory
+
+The five new survival supplies use the existing treatment gesture instead of a second menu or a new hotbar control. Mark asked for the items, but has not set their balance or how to find them. For this pass the defaults are +35 hydration for water, +30 food for beans, +15 food for chips, +15 HP per bandage and +5 HP per bandaid. The original field dressing keeps its +20 HP and its id. Water and chips use two vertical cells; the small supplies each use one. These are game values, open to tuning. A use spends one item; no new wound system, empty containers, loot tables, or held models yet.
+
 ## 2026-12-24: Real tree cover alone decides how many trees grow
 
 Mark asked for real tree data to decide the density, and for 10% more trees on top. The Forest Service map used so far ([2026-12-22](#2026-12-22-tree-density-comes-from-the-forest-services-canopy-map)) was averaged over about 240 m, could only add trees, and trees grew only along streets and where the map has a wood, park or yard. Around Erwin it has none of those, so its wooded hills were bare.

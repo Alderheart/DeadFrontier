@@ -42,7 +42,7 @@ It used about 230 MB of memory. So one small group fits easily, and running the 
 | **Admin menu** | The server gives the items, makes someone invincible, changes the time and clears the zombies, for anyone who asks, as everyone has the menu | Only for people who are allowed. That needs to know who a player is. Changing buildings already needs a key from the admin site, because it lasts |
 | **Who a player is** | A random id in the browser, which only the backend sees. The game server gets a key made from it, good for one game, and the others only a number and a name | Accounts, if they are wanted |
 
-Finding weapons, ammo with weight and cost, and food are planned but not built. They should start out on the server.
+Finding items in the world and ammo with weight and cost are planned but not built. They should start out on the server. Eating, drinking and treatment already run on the server; supplies come from the admin menu for now.
 
 ## Still open about the world and movement
 
