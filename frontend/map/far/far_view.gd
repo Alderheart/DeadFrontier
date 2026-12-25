@@ -45,7 +45,6 @@ var _making: FarCell
 var _wanted: Array[Vector2i] = []
 var _planned_from := Vector2i(1 << 30, 0)
 var _planned_reach := -1.0
-var _window_from := Vector2i(1 << 30, 0)
 
 
 func _init(town: Town) -> void:
