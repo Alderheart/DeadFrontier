@@ -277,6 +277,7 @@ func _ready() -> void:
 	var grass := _ground_material(GRASS, GRASS_TILES)
 	plane.material = grass
 	_ground_materials = [asphalt, paving, land, grass]
+	_materials["ground"] = grass
 	_ground.mesh = plane
 	_ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_ground)
@@ -439,6 +440,8 @@ func _process(delta: float) -> void:
 func stream(delta: float) -> void:
 	if world == null or followed.is_empty():
 		return
+	# Where the land has heights, each chunk and far cell brings its own ground.
+	_ground.visible = world.ground.is_level()
 	if player:
 		_ground.position = Vector3(snappedf(player.global_position.x, 8.0), 0, snappedf(player.global_position.z, 8.0))
 	var here := chunks_followed()
@@ -654,7 +657,7 @@ func _physics_process(delta: float) -> void:
 	if inside != active_building:
 		_enter(inside)
 	var plan := world.plan_of(active_building) if active_building >= 0 else null
-	var level := plan.level_at(player.global_position.y) if plan else 0
+	var level := plan.level_at(player.global_position.y - world.ground.floor_of(active_building)) if plan else 0
 	if level != active_level:
 		_change_level(level)
 	var player_drawn := player.get_global_transform_interpolated().origin
@@ -761,7 +764,7 @@ func _find_close_walls(spot: Vector2) -> void:
 					_close_walls.append({
 						"a": a if a.x <= b.x else b,
 						"b": b if a.x <= b.x else a,
-						"top": level * HousePlan.FLOOR_HEIGHT + piece.top + (0.0 if inside or pitched else RoofMaker.PARAPET),
+						"top": world.ground.floor_of(id) + level * HousePlan.FLOOR_HEIGHT + piece.top + (0.0 if inside or pitched else RoofMaker.PARAPET),
 						# How far the roof sticks out past it. Slopes behind the eaves are
 						# flatter than the camera looks, so they hide nothing more.
 						"eaves": RoofMaker.OVERHANG if pitched and not inside else 0.0,
@@ -804,15 +807,28 @@ func contains(building: int, point: Vector3, margin := 0.0) -> bool:
 
 ## How high someone at a point stands: on the ground, an upper floor, the stairs or a porch.
 func height_at(point: Vector3) -> float:
+	var spot := Vector2(point.x, point.z)
 	var home := building_at(point)
-	var plan := world.plan_of(home) if home >= 0 else null
-	var height := plan.height_at(point) if plan else 0.0
+	if home < 0:
+		return maxf(world.ground.at(spot), world.porch_top(spot))
+	var plan := world.plan_of(home)
+	var base := world.ground.floor_of(home)
+	# A plan counts heights from its own ground floor.
+	var up := point.y - base
+	var height := base + (plan.height_at(Vector3(point.x, up, point.z)) if plan else 0.0)
 	# Not for those on a floor above the door.
-	return height if point.y > HousePlan.FLOOR_HEIGHT / 2.0 else maxf(height, world.porch_height(Vector2(point.x, point.z)))
+	return height if up > HousePlan.FLOOR_HEIGHT / 2.0 else maxf(height, world.porch_top(spot))
+
+
+## The height that heights at a point are counted from: the ground floor of the building
+## there, or the ground outdoors.
+func base_at(point: Vector3) -> float:
+	return world.ground.under(Vector2(point.x, point.z))
 
 
 ## What a body dying at a point can land on besides the ground: the stairs and
-## upper floors of the house it is in, and porches.
+## upper floors of the house it is in, and porches. Each is made as if its building
+## stood at 0: floor_heights_at() says how high it really stands.
 func solid_floors_at(point: Vector3) -> Array[Shape3D]:
 	var home := building_at(point)
 	var plan := world.plan_of(home) if home >= 0 else null
@@ -822,6 +838,34 @@ func solid_floors_at(point: Vector3) -> Array[Shape3D]:
 	for porch in world.porches_near(Rect2(point.x, point.z, 0, 0).grow(4.0)):
 		floors.append_array(porch.solid())
 	return floors
+
+
+## How high the flat floor is that a body dying at a point falls on: the floor of the
+## building it is in. On a hill it lies just under the ground, which has a shape of its
+## own to land on (see MapChunk._add_ground()), and only catches what falls through that.
+func fall_floor_at(point: Vector3) -> float:
+	var home := building_at(point)
+	if home >= 0 or world.ground.is_level():
+		return world.ground.floor_of(home)
+	var spot := Vector2(point.x, point.z)
+	var lowest := world.ground.at(spot)
+	for i in 8:
+		lowest = minf(lowest, world.ground.at(spot + Vector2.from_angle(i * TAU / 8.0) * 3.0))
+	return lowest - 0.05
+
+
+## How high the building of each of solid_floors_at()'s shapes stands, in the same order.
+func floor_heights_at(point: Vector3) -> PackedFloat32Array:
+	var home := building_at(point)
+	var plan := world.plan_of(home) if home >= 0 else null
+	var heights := PackedFloat32Array()
+	if plan:
+		heights.resize(plan.solid_floors().size())
+		heights.fill(world.ground.floor_of(home))
+	for porch in world.porches_near(Rect2(point.x, point.z, 0, 0).grow(4.0)):
+		for shape in porch.solid():
+			heights.append(world.ground.floor_of(porch.building))
+	return heights
 
 
 ## A path for a zombie, seen from above, up and down stairs if need be. Empty
@@ -834,6 +878,9 @@ func find_path(from: Vector3, to: Vector3) -> PackedVector2Array:
 	var goal_home := building_at(to)
 	var plan := world.plan_of(home) if home >= 0 else null
 	var goal_plan := world.plan_of(goal_home) if goal_home >= 0 else null
+	# Plans count heights from their own ground floor.
+	from.y -= world.ground.floor_of(home)
+	to.y -= world.ground.floor_of(goal_home)
 	var level := plan.level_at(from.y) if plan else 0
 	var goal_level := goal_plan.level_at(to.y) if goal_plan else 0
 	var goal_flight := goal_plan.flight_at(to) if goal_plan else {}
@@ -884,7 +931,7 @@ func open_point_in(rng: RandomNumberGenerator, chunk: Vector2i) -> Vector3:
 	for attempt in 30:
 		var spot := Vector2(rng.randf_range(rect.position.x, rect.end.x), rng.randf_range(rect.position.y, rect.end.y))
 		if world.is_open(spot, 0.88):
-			return Vector3(spot.x, 0, spot.y)
+			return Vector3(spot.x, world.ground.at(spot), spot.y)
 	return Vector3.INF
 
 
@@ -894,7 +941,7 @@ func point_inside(rng: RandomNumberGenerator, building: int, level := 0, margin 
 	for attempt in 30:
 		var spot := Vector2(rng.randf_range(rect.position.x, rect.end.x), rng.randf_range(rect.position.y, rect.end.y))
 		if is_free_inside(building, level, spot, margin):
-			return Vector3(spot.x, level * HousePlan.FLOOR_HEIGHT, spot.y)
+			return Vector3(spot.x, world.ground.floor_of(building) + level * HousePlan.FLOOR_HEIGHT, spot.y)
 	return Vector3.INF
 
 
@@ -1015,6 +1062,7 @@ func _furnish_nearby(delta: float) -> void:
 	if mesh:
 		var drawn := _add_furnishing("Nearby", Furniture.RUG_PICTURE if rugs else FURNITURE)
 		drawn.mesh = mesh
+		drawn.position.y = world.ground.floor_of(next)
 		drawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_nearby[next].drawn.append(drawn)
 
@@ -1050,6 +1098,8 @@ func _set_active(building: int) -> void:
 	for level in _furniture.size():
 		_furniture[level].mesh = furniture.mesh_of(level) if furniture else null
 		_rugs[level].mesh = furniture.rugs_of(level) if furniture else null
+		_furniture[level].position.y = world.ground.floor_of(building) if world else 0.0
+		_rugs[level].position.y = _furniture[level].position.y
 	_show_furniture()
 
 

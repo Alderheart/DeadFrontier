@@ -50,6 +50,10 @@ var place: Dictionary
 static var _trunks := {}
 
 var _model: Node3D
+## The land it drives on, where that has heights.
+var ground: Terrain
+## Which way is up from the ground under it, as the car sees it. Its model leans that way.
+var _slope := Vector3.UP
 var _cockpit: Cockpit
 var _material := ShaderMaterial.new()
 var _puffs: Array[MeshInstance3D] = []
@@ -173,7 +177,14 @@ func seat() -> Vector3:
 func seat_at(at: Vector3, turn: float) -> void:
 	global_rotation = Vector3(0, turn, 0)
 	global_position = at - global_basis * SEAT
-	global_position.y = 0.0
+	stand()
+
+
+## Puts it on the ground.
+func stand() -> void:
+	var spot := Vector2(global_position.x, global_position.z)
+	global_position.y = ground.at(spot) if ground else 0.0
+	_slope = global_basis.inverse() * ground.normal_at(spot) if ground else Vector3.UP
 
 
 func ahead() -> Vector3:
@@ -212,7 +223,7 @@ func drive(gas: float, steer: float, delta: float, town: Town) -> void:
 		_turn(signf(turn) * minf(absf(turn), SCRAPE_TURN * absf(motion.speed) / motion.top * delta))
 		way = hit.get_remainder().slide(normal)
 		way.y = 0.0
-	global_position.y = 0.0
+	stand()
 
 
 ## Turns it unless a corner would end up in a wall.
@@ -323,7 +334,8 @@ func _process(delta: float) -> void:
 	# The body leans out of a turn.
 	var pressed := motion.speed * motion.speed * tan(motion.wheel) / CarDrive.WHEELBASE / CarDrive.GRIP
 	_lean = lerpf(_lean, pressed, 1.0 - exp(-6.0 * delta))
-	_model.rotation.z = -_lean * 0.05
+	_model.rotation.z = -_lean * 0.05 - atan2(_slope.x, _slope.y)
+	_model.rotation.x = atan2(_slope.z, _slope.y)
 	if _cockpit:
 		_cockpit.steer(motion.wheel)
 	if not state.running:

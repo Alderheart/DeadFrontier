@@ -28,8 +28,8 @@ const NODS := 0.7
 ## be saved up, to this many seconds. Messages do not come evenly.
 const EARLY := 0.8
 const SAVED_UP := 1.5
-## See Player.WALL_MASK.
-const WALL_MASK := 0b1
+## See Player.WALL_MASK. A hill stops a shot too.
+const WALL_MASK := 0b1 | MapChunk.LAND_LAYER
 ## See Player.BLOW_MASK.
 const BLOW_MASK := Player.BLOW_MASK
 

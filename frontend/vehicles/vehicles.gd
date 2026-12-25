@@ -119,6 +119,8 @@ func _on_told(told: Dictionary) -> void:
 
 func _add(car: Vehicle) -> void:
 	add_child(car)
+	car.ground = town.world.ground
+	car.stand()
 	all.append(car)
 	car.reset_physics_interpolation()
 	if car.state.driver == null:
@@ -413,7 +415,7 @@ func _is_free(place: Dictionary) -> bool:
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = box
 	var middle: Vector2 = place.bounds.get_center()
-	query.transform = Transform3D(Basis(Vector3.UP, place.turn), Vector3(middle.x, 1.0, middle.y))
+	query.transform = Transform3D(Basis(Vector3.UP, place.turn), Vector3(middle.x, 1.0 + town.world.ground.at(middle), middle.y))
 	query.collision_mask = 1 | 2 | 4 | 8 | 16 # everything but the floors of ragdolls
 	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 

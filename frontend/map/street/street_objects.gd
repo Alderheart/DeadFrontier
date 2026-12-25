@@ -571,25 +571,26 @@ static func outlines(object: Dictionary) -> Array[PackedVector2Array]:
 	return result
 
 
-static func add_solids(body: StaticBody3D, object: Dictionary) -> void:
-	add_boxes(body, SOLIDS[object.kind], object.at, object.turn)
+static func add_solids(body: StaticBody3D, object: Dictionary, height := 0.0) -> void:
+	add_boxes(body, SOLIDS[object.kind], object.at, object.turn, height)
 
 
-## Adds colliders for solid parts given as in SOLIDS, of something at a place.
-static func add_boxes(body: StaticBody3D, solids: Array, at: Vector2, turn: float) -> void:
+## Adds colliders for solid parts given as in SOLIDS, of something at a place, standing
+## at a height.
+static func add_boxes(body: StaticBody3D, solids: Array, at: Vector2, turn: float, height := 0.0) -> void:
 	for solid: Array in solids:
 		var shape := CollisionShape3D.new()
 		var box := BoxShape3D.new()
 		box.size = Vector3(solid[1].x * 2.0, solid[2], solid[1].y * 2.0)
 		shape.shape = box
 		var middle: Vector2 = at + solid[0].rotated(-turn)
-		shape.position = Vector3(middle.x, solid[2] / 2.0, middle.y)
+		shape.position = Vector3(middle.x, solid[2] / 2.0 + height, middle.y)
 		shape.rotation.y = turn
 		body.add_child(shape)
 
 
-## All the objects given, as one mesh.
-static func mesh_of(some: Array) -> ArrayMesh:
+## All the objects given, as one mesh. Each stands upright on the `ground`, if that is given.
+static func mesh_of(some: Array, ground: Terrain = null) -> ArrayMesh:
 	if some.is_empty():
 		return null
 	var vertices := PackedVector3Array()
@@ -597,9 +598,10 @@ static func mesh_of(some: Array) -> ArrayMesh:
 	var uvs := PackedVector2Array()
 	for object: Dictionary in some:
 		var turn := Basis(Vector3.UP, object.turn)
+		var height := ground.under(object.at) if ground else 0.0
 		for mesh_name: String in MADE_OF.get(object.kind, [object.kind]):
 			var part := _part(mesh_name)
-			vertices.append_array(Transform3D(turn, Vector3(object.at.x, 0, object.at.y)) * part[0])
+			vertices.append_array(Transform3D(turn, Vector3(object.at.x, height, object.at.y)) * part[0])
 			normals.append_array(Transform3D(turn, Vector3.ZERO) * part[1])
 			uvs.append_array(part[2])
 	var arrays := []

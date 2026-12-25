@@ -570,6 +570,7 @@ func die(knockback: Vector3, at: Vector3) -> void:
 		return
 	# The body takes the model with it.
 	var floors: Array[Shape3D] = town.solid_floors_at(global_position) if town else []
-	Ragdoll.drop(model, get_parent(), floors, velocity if model.is_moving() else Vector3.ZERO, knockback, at)
+	Ragdoll.drop(model, get_parent(), floors, velocity if model.is_moving() else Vector3.ZERO, knockback, at,
+			town.floor_heights_at(global_position) if town else PackedFloat32Array(), town.fall_floor_at(global_position) if town else 0.0)
 	if Blood.current:
 		Blood.current.death(at, knockback)

@@ -314,10 +314,16 @@ static func hooks_on(pole: Dictionary, way: Vector2) -> PackedVector3Array:
 ## Adds the cables between two poles for cables.gdshader, which makes each as wide as it
 ## must be: the normal is the way it runs, UV.x which side of it a corner is on, and
 ## UV.y half its thickness.
-static func draw(builder: MeshBuilder, a: Dictionary, b: Dictionary) -> void:
+static func draw(builder: MeshBuilder, a: Dictionary, b: Dictionary, ground: Terrain = null) -> void:
 	var way: Vector2 = (b.at - a.at).normalized()
 	var from := hooks_on(a, way)
 	var to := hooks_on(b, way)
+	if ground:
+		# Each pole stands on the ground at its foot.
+		var rise := Vector2(ground.at(a.at), ground.at(b.at))
+		for i in HOOKS.size():
+			from[i].y += rise.x
+			to[i].y += rise.y
 	for i in HOOKS.size():
 		var sag: float = HOOKS[i][3] * from[i].distance_to(to[i])
 		var points := PackedVector3Array()
