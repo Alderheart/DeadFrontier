@@ -24,8 +24,8 @@ func _run() -> void:
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_reload", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_church_parts", "test_building_page",
-			"test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
-			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_church_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_full_map", "test_full_map_far_away", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs"]:
+			"test_full_map", "test_full_map_far_away", "test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
+			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_church_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs", "test_power_lines"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -1098,7 +1098,7 @@ func lon_lat(world: WorldMap, spot: Vector2) -> Array:
 
 ## Everything solid in an area, by kind, each exactly where it stands.
 func what_stands(world: WorldMap, area: Rect2) -> Dictionary:
-	var found := { "buildings": {}, "walls": {}, "windows": {}, "furniture": {}, "sidewalks": {}, "trees": {}, "cars": {}, "street objects": {}, "driveways": {}, "garages": {}, "backyards": {} }
+	var found := { "buildings": {}, "walls": {}, "windows": {}, "furniture": {}, "sidewalks": {}, "trees": {}, "cars": {}, "street objects": {}, "driveways": {}, "garages": {}, "backyards": {}, "cables": {} }
 	for id in world.buildings_near(area):
 		found.buildings[world.buildings[id]] = true
 		for wall in world.walls_of(id):
@@ -1128,6 +1128,9 @@ func what_stands(world: WorldMap, area: Rect2) -> Dictionary:
 		found.trees[[tree.at, tree.seed]] = true
 	for car: Dictionary in world.cars_near(area):
 		found.cars[[car.at, car.kind, car.turn]] = true
+	for chunk in WorldMap.chunks_in(area):
+		for cable in world.cables_in(chunk):
+			found.cables[[cable[0].at, cable[1].at]] = true
 	for object: Dictionary in world.objects_near(area):
 		found["street objects"][[object.at, object.kind]] = true
 	return found
@@ -1257,6 +1260,69 @@ func test_lane_lines() -> void:
 	check(not lines.any(func(line: Dictionary) -> bool: return LaneLines._along(line.points, junction).y < 8.0), "none runs through a junction")
 	var bare := await fixture_world()
 	check(not bare._chunk_lane_lines.is_empty(), "streets have them without Overture data too")
+
+
+func test_power_lines() -> void:
+	print("Power poles and cables")
+	var world := await fixture_world()
+	var poles := []
+	var cables: Array[Array] = []
+	for chunk: Vector2i in world._chunk_objects:
+		poles.append_array(world.objects_in(chunk).filter(func(o: Dictionary) -> bool: return o.kind.begins_with("PowerPole")))
+	for chunk: Vector2i in world._chunk_cables:
+		cables.append_array(world.cables_in(chunk))
+	check(poles.size() > 100 and cables.size() > 100, "streets have them (%d poles, %d stretches of cable)" % [poles.size(), cables.size()])
+	check(["PowerPole", "PowerPoleTransformer", "PowerPoleCorner"].all(func(kind: String) -> bool:
+		return poles.any(func(pole: Dictionary) -> bool: return pole.kind == kind)), "some carry transformers, and some cables both ways")
+	check(not poles.any(func(pole: Dictionary) -> bool: return world.building_at(pole.at, 0.3) >= 0), "none stands in a wall")
+	check(not poles.any(func(pole: Dictionary) -> bool: return world._near_road(pole.at, 0.2)), "or on a road, a path or a driveway")
+	check(not cables.any(func(cable: Array) -> bool: return cable[0].at.distance_to(cable[1].at) > PowerLines.LONGEST), "no cable is too long")
+	var through := cables.filter(func(cable: Array) -> bool:
+		var line := PackedVector2Array([cable[0].at, cable[1].at])
+		return Array(world.buildings_near(WorldMap._bounds_of(line))).any(func(id: int) -> bool:
+			return not Geometry2D.intersect_polyline_with_polygon(line, world.buildings[id]).is_empty()))
+	check(through.is_empty(), "or goes through a building (%d)" % through.size())
+	var held := {}
+	for cable in cables:
+		for pole: Dictionary in cable:
+			held[pole.at] = true
+	var bare := poles.filter(func(pole: Dictionary) -> bool: return not held.has(pole.at)).size()
+	check(bare <= poles.size() / 20, "hardly a pole stands alone (%d)" % bare)
+	# At both ends, and never below what a truck needs.
+	var lowest := INF
+	var ends_right := true
+	for cable in cables:
+		var builder := MeshBuilder.new()
+		PowerLines.draw(builder, cable[0], cable[1])
+		for point in builder.vertices:
+			lowest = minf(lowest, point.y)
+		var way: Vector2 = (cable[1].at - cable[0].at).normalized()
+		for pole: Dictionary in cable:
+			for hook in PowerLines.hooks_on(pole, way):
+				ends_right = ends_right and Array(builder.vertices).any(func(point: Vector3) -> bool: return point.distance_to(hook) < 0.01) and Vector2(hook.x, hook.z).distance_to(pole.at) < 1.3
+	check(ends_right and lowest > 5.0, "cables hang from pole to pole, well above the street (%.1f)" % lowest)
+
+	# A street that runs on from one tile to the next, with poles put by hand beside it.
+	var at := [Vector2i(4544, 6155), Vector2i(4545, 6155)]
+	var street := VectorTile.new()
+	street.layers = { "transportation": { "extent": 4096, "features": [{ "shape": VectorTile.Shape.LINE, "props": { "class": "minor" },
+			"parts": [PackedVector2Array([Vector2(-64, 2048), Vector2(4160, 2048)])] }] } }
+	for order: Array in [[0, 1], [1, 0]]:
+		var joined := WorldMap.new(40.7945, -80.1365)
+		var rect := joined.tile_rect_of(at[0])
+		var spot := Vector2(rect.get_center().x, rect.get_center().y + 7.0)
+		var row := { "c": lon_lat(joined, spot + Vector2(0, 20)), "poles": [lon_lat(joined, spot)], "transformers": [lon_lat(joined, spot + Vector2(50, 0))] }
+		for i: int in order:
+			await joined.add_tile(at[i], street, null, [], {}, {}, {}, { "building_shapes": { "buildings": [row] if i == 0 else [] } })
+		joined.fixed = true
+		var over := []
+		for chunk in WorldMap.chunks_in(Rect2(rect.end.x - 80.0, rect.get_center().y - 80.0, 160, 160)):
+			over.append_array(joined.cables_in(chunk).filter(func(cable: Array) -> bool:
+				return (cable[0].at.x < rect.end.x) != (cable[1].at.x < rect.end.x)))
+		check(over.size() == 1, "one cable goes on from tile to tile (%d)" % over.size())
+		var given := joined.objects_near(Rect2(spot, Vector2.ZERO).grow(8.0)) + joined.objects_near(Rect2(spot + Vector2(50, 0), Vector2.ZERO).grow(8.0))
+		check(given.size() == 2 and given[0].at.distance_to(spot) < 1.5 and given[0].kind == "PowerPole" and given[1].kind == "PowerPoleTransformer",
+				"and poles put by hand stand where they were put, on that side of the street")
 
 
 func test_curbs() -> void:

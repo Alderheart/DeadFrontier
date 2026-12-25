@@ -22,7 +22,8 @@ const PLACES = require('./buildings.json');
 // the game's order. A `spot` is a point near the building, [lon, lat]. `lines` are paths or
 // sidewalks, each a list of such points, and a `ring` goes around a building that the map
 // lacks, or around one part of a building that is really several. Each part has the `place`
-// of the map's building, which it replaces. Only buildings.json can give those.
+// of the map's building, which it replaces. `spots` are the real power poles near it, plain
+// ones and those with transformers. Only buildings.json can give those.
 const FIELDS = {
   material: { values: ['siding', 'brick', 'stucco', 'blocks'], shapes: false },
   type: { values: ['house', 'apartments', 'shop', 'office', 'school', 'church', 'warehouse', 'hospital', 'clinic', 'garage', 'shed'], shapes: true },
@@ -38,6 +39,8 @@ const FIELDS = {
   paths: { lines: true, shapes: true },
   sidewalks: { lines: true, shapes: true },
   outline: { ring: true, shapes: true },
+  poles: { spots: true, shapes: true },
+  transformers: { spots: true, shapes: true },
   part_of: { place: true, shapes: true },
 };
 const SHAPES = Object.keys(FIELDS).filter((field) => FIELDS[field].shapes);

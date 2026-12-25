@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-25: A building can be split into its real parts
+
+The brick church on Love Street is one outline in the map, but in truth two churches with classrooms between them. With one choice of windows for all of it, the classrooms had stained glass, which Mark noticed. Windows for each wall would have fixed only that. The parts also differ in floors and roof, so each is now a building of its own. The price is that they do not connect inside.
+
+Churches also get gables on ends that face north. The rule against those is from when the camera looked down from the south.
+
 ## 2026-12-25: The full map draws far places from a light copy of the map
 
 The game only has the map tiles around the player, and Mark wants to drag the full map anywhere. Reading far tiles the usual way would fill a phone's memory with sidewalks, trees and gardens nobody walks to, and make the backend look all of that up and fix it for the game. A picture of the map from elsewhere would not match the game's look or its buildings.
@@ -12,11 +18,14 @@ The game only has the map tiles around the player, and Mark wants to drag the fu
 - **It is redrawn only when something changes,** at the size of its own pixels, because the shader is too slow for a phone's whole screen in every frame.
 - **Sharing with the admin site's map was no option,** as that one is a web page.
 
-## 2026-12-25: A building can be split into its real parts
+## 2026-12-24: Power poles are made up along streets
 
-The brick church on Love Street is one outline in the map, but in truth two churches with classrooms between them. With one choice of windows for all of it, the classrooms had stained glass, which Mark noticed. Windows for each wall would have fixed only that. The parts also differ in floors and roof, so each is now a building of its own. The price is that they do not connect inside.
+Mark asked for electricity poles with cables between them. The map has hardly any poles, so they are made up from the streets, like sidewalks, and the real ones of a place can be put by hand.
 
-Churches also get gables on ends that face north. The rule against those is from when the camera looked down from the south.
+- **A line on every ordinary street, on its north side.** A side picked at random for each street would look livelier, but the map cuts a street into pieces, and each would pick its own.
+- **A tile decides alone where its poles stand,** so that everyone in a game gets the same ones whichever tile comes first. Only the one cable across the edge waits for both tiles.
+- **Cables are flat strips that turn to the camera,** one mesh for each chunk. Round ones cost several times as many triangles. Real thickness breaks up into dots a few poles away, so far cables stay about a pixel wide and get fainter.
+- **None run to houses.** They would have to find a way past trees and roofs for each house. Nobody has asked for them.
 
 ## 2026-12-24: The admin site's map is drawn from the game's own tiles
 
