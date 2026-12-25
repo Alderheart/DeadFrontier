@@ -345,7 +345,11 @@ func _hear(guest: Guest, message: PackedByteArray) -> bool:
 			_start(guest, Wire.read_json(message))
 		Wire.FromPhone.ACT:
 			if guest.me:
-				guest.me.act(Wire.read_json(message))
+				var request := Wire.read_json(message)
+				if guest.car and request.get("do") in ["start_supply", "finish_supply"]:
+					guest.me.refuse()
+				else:
+					guest.me.act(request)
 		Wire.FromPhone.WHO:
 			var id: Variant = Wire.read_json(message).get("id")
 			if id is float:
@@ -627,6 +631,7 @@ func tell_others(guest: Guest, message: PackedByteArray) -> void:
 func _drop(guest: Guest, code := -1, reason := "") -> bool:
 	guests.erase(guest)
 	if guest.me:
+		guest.me.supply_use.cancel()
 		guest.me.hurt.disconnect(_on_hurt)
 		guest.me.condition_changed.disconnect(_tell_condition)
 		guest.me.refused.disconnect(_tell_carried)

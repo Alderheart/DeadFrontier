@@ -21,6 +21,7 @@ signal refused
 
 var condition := Condition.new()
 var belongings := Belongings.new()
+var supply_use := SupplyUse.new()
 ## The hotbar slot in hand.
 var hand := 0
 var version := 0
@@ -53,6 +54,10 @@ func carried() -> Dictionary:
 
 func pass_time(delta: float, sprinting: bool, swinging: bool) -> void:
 	condition.pass_time(delta, sprinting, swinging)
+	if sprinting:
+		supply_use.cancel()
+	else:
+		supply_use.tick(delta)
 	if _reload_left > 0.0:
 		_reload_left -= delta
 		if _reload_left <= 0.0:
@@ -79,6 +84,7 @@ func act(told: Dictionary) -> void:
 			else:
 				refuse()
 		"treat":
+			supply_use.cancel()
 			if told.get("part") is String and belongings.treat(condition.body, told.part, _place(told.get("from"))):
 				_look_in_hand()
 			else:
@@ -86,17 +92,33 @@ func act(told: Dictionary) -> void:
 			# Send authoritative health even if the prediction was refused.
 			hurt.emit()
 		"consume":
+			supply_use.cancel()
 			if told.get("target") is String and belongings.consume(condition, told.target, _place(told.get("from"))):
 				_look_in_hand()
 			else:
 				refuse()
 			condition_changed.emit()
+		"start_supply":
+			if not told.get("target") is String or not supply_use.begin(belongings, condition, hand, told.target):
+				refuse()
+				condition_changed.emit()
+		"finish_supply":
+			if supply_use.complete(belongings, condition, hand, EARLY):
+				_look_in_hand()
+			else:
+				refuse()
+			condition_changed.emit()
+		"cancel_supply":
+			supply_use.cancel()
 		"turn":
 			if not belongings.turn(_place(told.get("from"))):
 				refuse()
 		"hold":
 			if told.get("slot") is float:
-				hand = clampi(int(told.slot), 0, Belongings.HOTBAR_SLOTS - 1)
+				var next := clampi(int(told.slot), 0, Belongings.HOTBAR_SLOTS - 1)
+				if hand != next:
+					supply_use.cancel()
+				hand = next
 				_look_in_hand()
 		"reload":
 			_reload()
@@ -149,12 +171,14 @@ func land_blow(told: Dictionary) -> MeleeWeapon:
 func take_damage(amount: float) -> void:
 	if invincible or not condition.is_alive():
 		return
+	supply_use.cancel()
 	condition.body.hurt(condition.body.pick_part(), amount * (1.0 - belongings.protection() / 100.0))
 	hurt.emit()
 
 
 ## Sends the phone how things are, and ignores what it did meanwhile.
 func refuse() -> void:
+	supply_use.cancel()
 	version += 1
 	refused.emit()
 
@@ -167,6 +191,7 @@ func _is_current(told: Dictionary) -> bool:
 func _look_in_hand() -> void:
 	if belongings.slots[hand] == _held:
 		return
+	supply_use.cancel()
 	_held = belongings.slots[hand]
 	_reload_left = 0.0
 	_swung = false
