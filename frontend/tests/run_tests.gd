@@ -6522,6 +6522,10 @@ func _see_far(game: Node3D, meters: float) -> void:
 			break
 
 
+func _rects_alike(one: Rect2, other: Rect2, within: float) -> bool:
+	return one.position.distance_to(other.position) < within and one.end.distance_to(other.end) < within
+
+
 ## True when the far view's shaders are told of just the chunks that are built.
 func _far_mask_is_right(town: Town) -> bool:
 	var from: Vector2i = town.far.solid_material.get_shader_parameter("built_from")
@@ -6596,7 +6600,11 @@ func test_far_view() -> void:
 			cut_windows += int(absf(low + high - roundf(low + high)) > 0.001 or high - low < FarCell.NO_WINDOWS / FarCell.WINDOW_ROOM - 0.001)
 	check(strangers == 0, "every corner of a cell says which of its chunks it belongs to")
 	check(backwards == 0, "and every triangle faces the way it is lit from")
-	check([FarLook.Kind.GROUND, FarLook.Kind.STRIP, FarLook.Kind.WALL, FarLook.Kind.ROOF].all(func(kind: int) -> bool: return kinds.has(kind)), "it holds land, roads, walls and roofs")
+	# Not every cell has a park or a wood in it.
+	for cell: FarCell in far.cells.values():
+		for color: Color in cell.get_node("Solid").mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]:
+			kinds[roundi(color.a * (FarLook.Kind.size() - 1))] = true
+	check([FarLook.Kind.GROUND, FarLook.Kind.STRIP, FarLook.Kind.WALL, FarLook.Kind.ROOF].all(func(kind: int) -> bool: return kinds.has(kind)), "they hold land, roads, walls and roofs")
 	check(windowed > 20 and cut_windows == 0, "no window is cut off at a corner (%d walls)" % (windowed / 2))
 
 	# Built chunks are left out of it, in the frame that they come and go.
@@ -6623,25 +6631,49 @@ func test_far_view() -> void:
 	game.free()
 	FirstPerson.set_fog_distance(FirstPerson.FOG_SURE)
 
-	# A building is from afar what it is nearby.
-	var same := 0
+	# A building is from afar what it is nearby, though nothing in it is planned by then.
+	world = await fixture_world()
+	var same_tops := 0
+	var same_roofs := 0
+	var winged := 0
 	var pitched := 0
 	var with_windows := 0
 	var windows_alike := 0
 	var counted := 0
+	var planned := 0
 	for id: int in range(0, world.buildings.size(), 9):
+		var afar_tops := world.tops_from_afar(id)
+		var afar := RoofMaker.new(world, id, afar_tops)
+		planned += int(world._plans.has(id) or world._plans_for_now.has(id))
+		var near_tops := world.tops_of(id)
 		var near := RoofMaker.new(world, id)
-		var afar := RoofMaker.new(world, id, true)
+		counted += 1
+		winged += int(near_tops.size() > 1)
+		var alike := afar_tops.size() == near_tops.size()
+		for i in near_tops.size() if alike else 0:
+			# Not point for point: which way the plan is turned moves a wall by a hand's
+			# width, and cutting a wing off can leave a spike with nothing in it.
+			var area := absf(WorldMap._area(near_tops[i].outline))
+			alike = alike and afar_tops[i].level == near_tops[i].level and absf(absf(WorldMap._area(afar_tops[i].outline)) - area) < 0.02 * area + 0.1
+		same_tops += int(alike)
 		if near.cover != RoofMaker.Cover.GRAVEL:
 			pitched += 1
-			same += int(afar.cover == near.cover and afar.cover_color() == near.cover_color() and str(afar.blocks) == str(near.blocks))
+			alike = afar.cover == near.cover and afar.cover_color() == near.cover_color() and afar.blocks.size() == near.blocks.size()
+			for i in near.blocks.size() if alike else 0:
+				var one := afar.blocks[i]
+				var other := near.blocks[i]
+				# A gable across the roof is over the front door, which planning the rooms can move.
+				alike = alike and one.level == other.level and one.along == other.along and one.lean == other.lean and one.ends == other.ends \
+						and absf(one.rise - other.rise) < 0.1 and _rects_alike(one.rect, other.rect, 1.2 if one.cross else 0.3)
+			same_roofs += int(alike)
 		var style: String = world.shape_of(id).get("windows", "")
 		var from_afar := style != "none" and (FarCell.WINDOWED.has(world.kind_of(id)) or not style.is_empty())
-		counted += 1
 		with_windows += int(from_afar)
 		windows_alike += int(from_afar == (not world.windows_on(id, 0).is_empty()))
-	check(pitched > 20 and same >= pitched * 0.9, "roofs are those of the chunk (%d of %d)" % [same, pitched])
-	check(with_windows > 20 and windows_alike >= counted * 0.9, "and windows are on the buildings that have them (%d of %d)" % [windows_alike, counted])
+	check(planned == 0, "the far view plans no rooms")
+	check(winged > 10 and same_tops == counted, "a house has its lower wings from afar too (%d of %d, %d with wings)" % [same_tops, counted, winged])
+	check(pitched > 20 and same_roofs == pitched, "and its roof (%d of %d)" % [same_roofs, pitched])
+	check(with_windows > 20 and windows_alike >= counted * 0.9, "windows are on the buildings that have them (%d of %d)" % [windows_alike, counted])
 
 	# Its colors.
 	var look := FarLook.new()

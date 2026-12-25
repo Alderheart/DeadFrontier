@@ -9,9 +9,10 @@ extends Node3D
 ## chunks that are built in full, so nothing is drawn twice and nothing is missing
 ## (see far_hidden.gdshaderinc).
 ##
-## It is made from the map alone: outlines, floors, kinds and colors. No floor plans,
-## which take milliseconds each. So a house here has the walls and the roof that it has
-## nearby, but its windows are a pattern and not where its rooms are.
+## It is made from the map alone: outlines, floors, kinds and colors. No rooms are drawn
+## up, which takes milliseconds a building. So a house here has the walls and the roof
+## that it has nearby, lower wings and all (see WorldMap.tops_from_afar()), but its
+## windows are a pattern and not where its rooms are.
 
 ## Chunks to a side.
 const SIZE := 4
@@ -186,24 +187,30 @@ func _add_strip(points: PackedVector2Array, half_width: float, height: float) ->
 # --- Buildings ---
 
 func _add_building(world: WorldMap, id: int) -> void:
-	var outline := world.buildings[id]
-	if outline.size() < 3:
+	if world.buildings[id].size() < 3:
 		return
 	buildings += 1
 	_owner = Vector2(world.owners[id])
 	var finish := WallFinishes.outside_of(world, id)
-	var roof := RoofMaker.new(world, id, true)
+	var tops := world.tops_from_afar(id)
+	var roof := RoofMaker.new(world, id, tops)
 	var flat := roof.cover == RoofMaker.Cover.GRAVEL
-	var base := (world.floors_seen(id) - 1) * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT
 	var walls := _look.wall(finish.kind, finish.color)
-	_solid.color = walls
+	var covered := _look.roof(roof.cover, roof.cover_color())
 	var style: String = world.shape_of(id).get("windows", "")
 	var windows := style != "none" and (WINDOWED.has(world.kind_of(id)) or not style.is_empty())
-	# A flat roof lies behind a low wall, which here is the wall itself going on up.
-	_add_walls(outline, base + (RoofMaker.PARAPET if flat else 0.0), windows)
-	_solid.color = _look.roof(roof.cover, roof.cover_color())
-	# Under a pitched roof this closes whatever its blocks leave open.
-	_add_flat(outline, base + (0.06 if flat else 0.0))
+	# A hall with a high ceiling has one row of windows too, higher ones.
+	var rows := MapChunk.WALL_HEIGHT / world.wall_height(id)
+	# Each part is a box of its own, from the ground up. Where a low wing stands
+	# against the house, what they share is inside one of the two and not seen.
+	for top: Dictionary in tops:
+		var base := roof.walls_top(top.level)
+		_solid.color = walls
+		# A flat roof lies behind a low wall, which here is the wall itself going on up.
+		_add_walls(top.outline, base + (RoofMaker.PARAPET if flat else 0.0), windows, rows)
+		_solid.color = covered
+		# Under a pitched roof this closes whatever its blocks leave open.
+		_add_flat(top.outline, base + (0.06 if flat else 0.0))
 	for block in roof.blocks:
 		_add_roof_block(roof, block, walls)
 	if BuildingDetails.STEEPLES.get(world.shape_of(id).get("steeple", "none"), BuildingDetails.STEEPLES.none).color.a > 0.0:
@@ -213,9 +220,10 @@ func _add_building(world: WorldMap, id: int) -> void:
 		_take_walls(parts)
 
 
-## The outside of a building's walls, from the ground up. Its insides are not drawn, so
-## of two houses in a row only what stands out is seen.
-func _add_walls(outline: PackedVector2Array, top: float, windows: bool) -> void:
+## The outside of the walls around an outline, from the ground up. Its insides are not
+## drawn, so of two houses in a row only what stands out is seen. `rows` is how many
+## rows of windows there are to each FLOOR_HEIGHT of wall.
+func _add_walls(outline: PackedVector2Array, top: float, windows: bool, rows: float) -> void:
 	var area := 0.0
 	for i in outline.size():
 		area += outline[i - 1].cross(outline[i])
@@ -228,36 +236,55 @@ func _add_walls(outline: PackedVector2Array, top: float, windows: bool) -> void:
 		var out := (b - a).orthogonal() / length * signf(area)
 		var normal := Vector3(out.x, 0.0, out.y)
 		# UV.x counts windows along the wall, one to each WINDOW_ROOM. As many as fit
-		# stand in the middle of it, so none is cut off at a corner.
+		# stand in the middle of it, so none is cut off at a corner. UV.y is the height
+		# as the windows count it.
 		var from := BLIND
 		var to := BLIND
 		if windows and length >= NO_WINDOWS:
 			var room := length / WINDOW_ROOM
 			from = (maxf(roundf(room), 1.0) - room) / 2.0
 			to = from + room
-		_tri(Vector3(a.x, 0.0, a.y), Vector3(b.x, 0.0, b.y), Vector3(b.x, top, b.y), normal, Vector2(from, 0.0), Vector2(to, 0.0), Vector2(to, top))
-		_tri(Vector3(a.x, 0.0, a.y), Vector3(b.x, top, b.y), Vector3(a.x, top, a.y), normal, Vector2(from, 0.0), Vector2(to, top), Vector2(from, top))
+		_tri(Vector3(a.x, 0.0, a.y), Vector3(b.x, 0.0, b.y), Vector3(b.x, top, b.y), normal, Vector2(from, 0.0), Vector2(to, 0.0), Vector2(to, top * rows))
+		_tri(Vector3(a.x, 0.0, a.y), Vector3(b.x, top, b.y), Vector3(a.x, top, a.y), normal, Vector2(from, 0.0), Vector2(to, top * rows), Vector2(from, top * rows))
 
 
 ## One block of a pitched roof (see RoofMaker): two slopes, and at each end a gable of
-## the wall's color, a hip or nothing. The roof's color is the present one.
+## the wall's color, a hip or nothing. Or one slope, where it leans against a higher
+## wall. The roof's color is the present one.
 func _add_roof_block(roof: RoofMaker, block: Dictionary, walls: Color) -> void:
 	var covered := _solid.color
 	var rect: Rect2 = block.rect
 	var axis: int = block.along
-	var base: float = block.level * HousePlan.FLOOR_HEIGHT + MapChunk.WALL_HEIGHT
+	var base := roof.walls_top(block.level)
 	var half: float = (rect.size[1 - axis] + MapChunk.WALL_THICKNESS) / 2.0
 	var middle := rect.get_center()[1 - axis]
 	var rise: float = block.rise
-	if block.lean != 0 or half <= 0.0:
-		return # only beside a higher floor, which no building has from afar
-	# As low as the eaves hang past the wall.
-	var low := base - rise / half * RoofMaker.OVERHANG
-	var wide := half + RoofMaker.OVERHANG
+	if half <= 0.0:
+		return
 	# A point `s` along the ridge and `t` to its side, at some height.
 	var at := func(s: float, t: float, height: float) -> Vector3:
 		var spot := roof.in_world(Vector2(s, middle + t) if axis == 0 else Vector2(middle + t, s))
 		return Vector3(spot.x, height, spot.y)
+	if block.lean != 0:
+		# It climbs towards the wall that it leans on, and its eaves hang past the other.
+		var way: float = block.lean
+		var eave := base - rise / (half * 2.0) * RoofMaker.OVERHANG
+		var from := rect.position[axis] - MapChunk.WALL_THICKNESS / 2.0 - RoofMaker.OVERHANG
+		var to := rect.end[axis] + MapChunk.WALL_THICKNESS / 2.0 + RoofMaker.OVERHANG
+		var outer := -way * (half + RoofMaker.OVERHANG)
+		_slope(at.call(from, outer, eave), at.call(to, outer, eave), at.call(to, way * half, base + rise))
+		_slope(at.call(from, outer, eave), at.call(to, way * half, base + rise), at.call(from, way * half, base + rise))
+		_solid.color = walls
+		for end in 2:
+			# The wall under each end of it, which stands on the outline as walls here do.
+			var s := rect.end[axis] if end else rect.position[axis]
+			var out: Vector3 = (at.call(s + 1.0, 0.0, 0.0) - at.call(s, 0.0, 0.0)) * (1.0 if end else -1.0)
+			_tri(at.call(s, -way * half, base), at.call(s, way * half, base), at.call(s, way * half, base + rise), out, Vector2(BLIND, 0.0), Vector2(BLIND, 0.0), Vector2(BLIND, 0.0))
+		_solid.color = covered
+		return
+	# As low as the eaves hang past the wall.
+	var low := base - rise / half * RoofMaker.OVERHANG
+	var wide := half + RoofMaker.OVERHANG
 	var eaves := [rect.position[axis], rect.end[axis]]
 	var ridge := [rect.position[axis], rect.end[axis]]
 	for end in 2:
@@ -272,7 +299,7 @@ func _add_roof_block(roof: RoofMaker, block: Dictionary, walls: Color) -> void:
 				# gable does too, or a gap would show between them.
 				var flush: float = face - out * MapChunk.WALL_THICKNESS / 2.0
 				var way: Vector3 = (at.call(flush + out, 0.0, 0.0) - at.call(flush, 0.0, 0.0)).normalized()
-				_tri(at.call(flush, -half, base), at.call(flush, half, base), at.call(flush, 0.0, base + rise), way, Vector2(BLIND, base), Vector2(BLIND, base), Vector2(BLIND, base + rise))
+				_tri(at.call(flush, -half, base), at.call(flush, half, base), at.call(flush, 0.0, base + rise), way, Vector2(BLIND, 0.0), Vector2(BLIND, 0.0), Vector2(BLIND, 0.0))
 				_solid.color = covered
 			RoofMaker.End.HIP:
 				# As steep as the sides, unless the two hips would pass each other.
@@ -305,7 +332,7 @@ func _take_walls(parts: MeshBuilder) -> void:
 		var a := parts.vertices[i]
 		var b := parts.vertices[i + 1]
 		var c := parts.vertices[i + 2]
-		_tri(a, b, c, parts.normals[i], Vector2(BLIND, a.y), Vector2(BLIND, b.y), Vector2(BLIND, c.y))
+		_tri(a, b, c, parts.normals[i], Vector2(BLIND, 0.0), Vector2(BLIND, 0.0), Vector2(BLIND, 0.0))
 
 
 ## Adds a triangle whose front faces `normal`, in the present color, for the present chunk.

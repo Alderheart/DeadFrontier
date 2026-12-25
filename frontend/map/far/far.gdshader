@@ -28,7 +28,7 @@ uniform vec3 pane = vec3(0.25);
 uniform vec3 ground = vec3(0.3);
 // From one floor to the next, and where on it a window begins and ends: HousePlan
 // and Windows have these.
-uniform float floor_height = 3.6;
+uniform float floor_height = 4.0;
 uniform vec2 window_height = vec2(0.95, 2.7);
 // Where it begins and ends from side to side, as shares of the stretch of wall that
 // each window has to itself (FarCell.WINDOW_ROOM).
@@ -39,6 +39,8 @@ uniform vec2 frame_width = vec2(0.033, 0.125);
 uniform float contrast = 0.8;
 
 varying flat int kind;
+// How high above the ground, in meters.
+varying float height;
 
 // 1 inside a stretch from `from` to `to`, blended over one pixel, which is `pixel` wide.
 float within(float at, float from, float to, float pixel) {
@@ -47,6 +49,8 @@ float within(float at, float from, float to, float pixel) {
 
 void vertex() {
 	kind = int(COLOR.a * 5.0 + 0.5);
+	// Cells are not moved or turned, and the ground is level.
+	height = VERTEX.y;
 	if (is_built(UV2)) {
 		VERTEX = vec3(0.0); // no size, so not drawn
 	}
@@ -57,9 +61,10 @@ void fragment() {
 	ROUGHNESS = 0.95;
 	if (kind == WALL) {
 		// Rain splashes dirt up the foot of a building, as in building_walls.gdshader.
-		colour *= mix(0.72, 1.0, smoothstep(-0.06, 0.79, UV.y));
+		colour *= mix(0.72, 1.0, smoothstep(-0.06, 0.79, height));
 		if (UV.x > NO_WINDOWS) {
-			// UV.x counts the windows along the wall and UV.y is the height.
+			// UV.x counts the windows along the wall. UV.y is the height, less where
+			// a floor is higher than floor_height and its windows are too.
 			vec2 pixel = max(fwidth(UV), vec2(0.0001));
 			vec2 at = vec2(fract(UV.x), mod(UV.y, floor_height));
 			float window = within(at.x, window_width.x, window_width.y, pixel.x) * within(at.y, window_height.x, window_height.y, pixel.y);

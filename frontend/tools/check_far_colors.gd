@@ -3,10 +3,9 @@ extends SceneTree
 ## (see FarLook, which works those out by rules of its own). It draws a patch of each
 ## with the material that chunks use, from as far off as chunks end, then the same patch
 ## as the far view has it, and prints both colors. Run it after changing a shader that
-## FarLook follows, or a picture of one. It draws, so unlike most tools it needs a screen.
-## From frontend/:
-##   godot --rendering-driver opengl3 --script res://tools/check_far_colors.gd
-## Where there is no screen, put `xvfb-run -a` in front.
+## FarLook follows, or a picture of one. It draws, so unlike most tools it needs a screen,
+## and the renderer that browsers have. From frontend/:
+##   xvfb-run -a godot --rendering-method gl_compatibility --script res://tools/check_far_colors.gd
 ##
 ## Both are drawn without sun or shadow, only their own colors: far.gdshader lights
 ## them as the shaders nearby do, which a look at the game shows well enough.
@@ -123,8 +122,7 @@ func _compare(what: String, patch: MeshBuilder, material: Material, upright: boo
 	far.normals = patch.normals
 	for corner in patch.vertices:
 		far.colors.append(stored)
-		# No windows, and its height for the dirt at the foot of a wall.
-		far.uvs.append(Vector2(FarCell.BLIND, corner.y))
+		far.uvs.append(Vector2(FarCell.BLIND, 0.0)) # no windows
 		far.uv2s.append(Vector2.ZERO)
 	_drawn.mesh = far.commit()
 	_drawn.material_override = _town.far.solid_material

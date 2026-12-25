@@ -1,11 +1,10 @@
 extends SceneTree
 ## Makes res://map/far/far_trees.png: a picture of each kind of tree from the side, for
 ## the cards that stand in for trees far off (see FarCell). Run it again after changing
-## how trees or their leaves look. It draws real trees, so unlike the other tools it
-## needs a screen. From frontend/:
-##   godot --rendering-driver opengl3 --script res://tools/make_far_trees.gd
+## how trees or their leaves look. It draws real trees, so unlike most tools it needs
+## a screen, and the renderer that browsers have. From frontend/:
+##   xvfb-run -a godot --rendering-method gl_compatibility --script res://tools/make_far_trees.gd
 ##   tools/godot.sh --import
-## Where there is no screen, put `xvfb-run -a` in front of the first.
 ##
 ## A picture holds the tree's own colors with no light on them. The far view lights it
 ## as leaves are lit nearby. Each fills its square from side to side, whatever the shape

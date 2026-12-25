@@ -107,10 +107,9 @@ static func is_pitched(world: WorldMap, id: int) -> bool:
 			or (kind == "flats" and WorldMap._area(world.buildings[id]) / (WorldMap.SCALE * WorldMap.SCALE) < PITCHED_FLATS)
 
 
-## With `from_afar` it is the roof that the far view draws (see FarCell): one over the whole
-## outline, as high as the building looks from outside. That needs no floor plan, which
-## takes too long to make for every building in sight, and is the same roof for most.
-func _init(world: WorldMap, id: int, from_afar := false) -> void:
+## `tops` are the parts to put a roof on, for the far view, which knows them without the
+## floor plan (see WorldMap.tops_from_afar()). Left out, they are those of WorldMap.tops_of().
+func _init(world: WorldMap, id: int, tops: Array[Dictionary] = []) -> void:
 	_world = world
 	_id = id
 	var outline := world.buildings[id]
@@ -132,8 +131,7 @@ func _init(world: WorldMap, id: int, from_afar := false) -> void:
 	var style := _rng.randf()
 	_hipped = style < 0.45 and kind != "church"
 	_hipped_wings = style < 0.2 and kind != "church"
-	var tops: Array[Dictionary] = [{ "level": world.floors_seen(id) - 1, "outline": outline, "above": PackedVector2Array() }]
-	if not from_afar:
+	if tops.is_empty():
 		tops = world.tops_of(id)
 	for top: Dictionary in tops:
 		_cut_blocks(top, top.level == tops[-1].level)
@@ -146,7 +144,7 @@ func draw(roofs: MeshBuilder, walls: MeshBuilder) -> void:
 	_finish = WallFinishes.outside_of(_world, _id)
 	_walls.color = _finish.color
 	for top: Dictionary in _world.tops_of(_id):
-		_base = _walls_top(top.level)
+		_base = walls_top(top.level)
 		# It goes with the floor above, which fades away when the player comes in.
 		_uv = Vector2(top.level + 1, _id)
 		if cover == Cover.GRAVEL:
@@ -193,12 +191,10 @@ func in_world(point: Vector2) -> Vector2:
 	return _to_world * point
 
 
-## How high the walls under the highest roof are.
-func walls_top() -> float:
-	return _walls_top(_world.floors_seen(_id) - 1)
-
-
-func _walls_top(level: int) -> float:
+## How high the walls of a floor are: those under the highest roof, unless another is asked for.
+func walls_top(level := -1) -> float:
+	if level < 0:
+		level = _world.floors_seen(_id) - 1
 	return level * HousePlan.FLOOR_HEIGHT + (_world.wall_height(_id) if level == 0 else MapChunk.WALL_HEIGHT)
 
 
@@ -239,7 +235,7 @@ func ridge_near(spot: Vector2, out: Vector2, back: float) -> Dictionary:
 	var rect: Rect2 = block.rect
 	var at := rect.get_center()
 	at[axis] = clampf(here[axis], minf(rect.position[axis] + back, at[axis]), maxf(rect.end[axis] - back, at[axis]))
-	var height := _walls_top(block.level)
+	var height := walls_top(block.level)
 	# Down to where the slopes are at its sides, however it is turned.
 	return { "at": _to_world * at, "height": height + block.rise, "sink": minf(back * 1.2 * _steepness(block), block.rise) }
 
@@ -251,7 +247,7 @@ func _cut_blocks(top: Dictionary, highest: bool) -> void:
 	var above: PackedVector2Array = _frame * (top.above as PackedVector2Array)
 	var made: Array[Dictionary] = []
 	var pitch := _pitch
-	var most := minf(MOST_RISE, HIGHEST - _walls_top(top.level))
+	var most := minf(MOST_RISE, HIGHEST - walls_top(top.level))
 	for found in rectangles(outline):
 		var rect: Rect2 = found.rect
 		var fresh: Rect2 = found.fresh
