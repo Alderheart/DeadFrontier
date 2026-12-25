@@ -736,8 +736,8 @@ func test_tall_buildings() -> void:
 	for i in arrays[Mesh.ARRAY_VERTEX].size():
 		if is_equal_approx(arrays[Mesh.ARRAY_TEX_UV][i].y, id):
 			top = maxf(top, arrays[Mesh.ARRAY_VERTEX][i].y)
-	# Gables go higher than the walls.
-	check(top > full - 0.05 and top < RoofMaker.HIGHEST + 0.1, "its outside reaches the top (%.1f m)" % top)
+	# Gables go higher than the walls, and a chimney with its pots over the roof.
+	check(top > full - 0.05 and top < RoofMaker.HIGHEST + HouseTrim.CHIMNEY_HIGH + 0.6, "its outside reaches the top (%.1f m)" % top)
 	check(town.active_building != id and town.reveal_amount() == 0.0, "nothing of it is hidden from outside")
 	var camera: Camera3D = game.camera_rig.camera
 	var ray := camera.global_position - player.global_position
@@ -2230,7 +2230,7 @@ func test_porches() -> void:
 	var make := func(size: Vector2, picked: Dictionary) -> WorldMap:
 		var world := WorldMap.new(40.7945, -80.1365)
 		world._add_building(WorldMap._rect_polygon(Rect2(Vector2.ZERO, size)))
-		picked = picked.merged({ "c": world.place_of(0), "door": world._lon_lat_of(Vector2(size.x / 2.0, size.y)) })
+		picked = picked.merged({ "wear": "kept", "c": world.place_of(0), "door": world._lon_lat_of(Vector2(size.x / 2.0, size.y)) })
 		world._file_details({ "buildings": [picked] }, world._chunk_shapes)
 		var porch := Porch.of(world, 0)
 		if porch:
@@ -2300,7 +2300,7 @@ func test_shop_fronts() -> void:
 	var make := func(picked: Dictionary) -> WorldMap:
 		var world := WorldMap.new(40.7945, -80.1365)
 		world._add_building(WorldMap._rect_polygon(Rect2(0, 0, 24, 20)))
-		world._file_details({ "buildings": [picked.merged({ "c": world.place_of(0), "door": world._lon_lat_of(Vector2(12, 20)) })] }, world._chunk_shapes)
+		world._file_details({ "buildings": [picked.merged({ "wear": "kept", "c": world.place_of(0), "door": world._lon_lat_of(Vector2(12, 20)) })] }, world._chunk_shapes)
 		world.fixed = true
 		return world
 	var world: WorldMap = make.call({ "type": "shop", "floors": "two", "shopfront": "black", "awning": "blue", "cornice": "stone", "windows": "arched", "window_sides": "front" })
@@ -4224,6 +4224,22 @@ static func _seam_edges(chunk: MapChunk, axis: int, line: float) -> Array:
 	return found
 
 
+## Whether there is floor to stand on at both sides of an edge that _seam_edges() found. A
+## nook between furniture can end right behind it, and nobody needs to go there.
+static func _goes_on(world: WorldMap, axis: int, line: float, edge: Vector2) -> bool:
+	for side: float in [-0.15, 0.15]:
+		var spot := Vector2.ONE * (edge.x + edge.y) / 2.0
+		spot[axis] = line + side
+		for id in world.buildings_near(Rect2(spot, Vector2.ZERO).grow(1.0)):
+			if world.furniture_of(id) and world.furniture_of(id).blocks(spot, 0, MapChunk.AGENT_RADIUS):
+				return false
+			for wall in world.walls_on(id, 0):
+				if MapChunk.wall_pieces(wall).any(func(piece: Dictionary) -> bool:
+					return not piece.lintel and Geometry2D.get_closest_point_to_segment(spot, piece.a, piece.b).distance_to(spot) < MapChunk.WALL_THICKNESS / 2.0 + MapChunk.AGENT_RADIUS):
+					return false
+	return true
+
+
 ## Godot failed to bake these squares at the first try, which left zombies there
 ## without paths.
 func test_no_empty_navmesh() -> void:
@@ -4241,7 +4257,7 @@ func test_no_empty_navmesh() -> void:
 		for along in 2:
 			var found := _seam_edges(piece, along, WorldMap.chunk_rect(at).get_center()[along])
 			inner += found.size()
-			single += found.filter(func(edge: Vector2) -> bool: return found.count(edge) != 2).size()
+			single += found.filter(func(edge: Vector2) -> bool: return found.count(edge) != 2 and _goes_on(world, along, WorldMap.chunk_rect(at).get_center()[along], edge)).size()
 		check(inner > 0 and single == 0, "and its parts join (%d of %d edges do not)" % [single, inner])
 		var edges := 0
 		var unmatched := 0
@@ -7654,7 +7670,7 @@ func test_far_view() -> void:
 		var style: String = world.shape_of(id).get("windows", "")
 		var from_afar := style != "none" and (FarCell.WINDOWED.has(world.kind_of(id)) or not style.is_empty())
 		with_windows += int(from_afar)
-		windows_alike += int(from_afar == (not world.windows_on(id, 0).is_empty()))
+		windows_alike += int(from_afar == world.windows_on(id, 0).any(func(window: Dictionary) -> bool: return window.look != "hole"))
 	check(planned == 0, "the far view plans no rooms")
 	check(winged > 10 and same_tops == counted, "a house has its lower wings from afar too (%d of %d, %d with wings)" % [same_tops, counted, winged])
 	check(pitched > 20 and same_roofs == pitched, "and its roof (%d of %d)" % [same_roofs, pitched])

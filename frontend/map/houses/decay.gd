@@ -88,7 +88,7 @@ static func holes_on(world: WorldMap, id: int, level: int, windows: Array, look:
 		var middle := a + along * (half + CORNER_GAP + room * along_by)
 		var out := WallFinishes.way_out(wall.a, wall.b, world.buildings[id] if level == 0 or not world.has_rooms_on(id, level) else world.plan_of(id).upper_outline)
 		var hole := { "a": middle - along * half, "b": middle + along * half, "out": out, "kind": kind, "look": "hole", "open": true }
-		if wall.door and wall.door_at.distance_to(middle) < half + wall.get("door_width", WorldMap.DOOR_WIDTH) / 2.0 + GAP:
+		if wall.has("door_at") and wall.door_at.distance_to(middle) < half + wall.get("door_width", WorldMap.DOOR_WIDTH) / 2.0 + GAP:
 			continue
 		if taken.any(func(window: Dictionary) -> bool:
 				return ((window.a + window.b) / 2.0).distance_to(middle) < half + window.a.distance_to(window.b) / 2.0 + GAP):

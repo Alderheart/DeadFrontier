@@ -134,7 +134,7 @@ static func _draw_gutters(world: WorldMap, id: int, walls: MeshBuilder, roof: Ro
 		if world.building_at(foot) >= 0 and world.building_at(foot) != id or gone and rng.randf() < 0.6:
 			continue
 		var end := top * HousePlan.FLOOR_HEIGHT if world.building_at(foot) == id else 0.25
-		if wall.door and wall.door_at.distance_to(parts.at + parts.along * t) < wall.get("door_width", WorldMap.DOOR_WIDTH) / 2.0 + PIPE:
+		if wall.has("door_at") and wall.door_at.distance_to(parts.at + parts.along * t) < wall.get("door_width", WorldMap.DOOR_WIDTH) / 2.0 + PIPE:
 			continue
 		var bottom := end + (0.0 if wear < 2 else rng.randf_range(0.0, 1.4))
 		var over := Vector2(FACE - 0.01, FACE + PIPE)
