@@ -3,6 +3,21 @@ extends Node3D
 ## Animates a zombie's body. A VisibleOnScreenEnabler3D in the scene stops this
 ## while it is off screen, so a full map of zombies costs a phone little.
 
+const WARDROBE := preload("res://zombies/wardrobe.gdshader")
+const HEADWEAR: MeshLibrary = preload("res://zombies/headwear.res")
+const STYLES := {
+	Zombie.Kind.MALE: ["cap", "crop", "wisps", "beanie", "crest"],
+	Zombie.Kind.FEMALE: ["loose", "cap", "ponytail", "bun", "beanie"],
+	Zombie.Kind.FAT_MALE: ["wisps", "beanie", "crop", "cap", "crest"],
+	Zombie.Kind.FAT_FEMALE: ["bun", "loose", "beanie", "crop", "cap"],
+	Zombie.Kind.MUSCULAR_MALE: ["crest", "wisps", "cap", "crop", "beanie"],
+	Zombie.Kind.MUSCULAR_FEMALE: ["ponytail", "beanie", "loose", "cap", "bun"],
+	Zombie.Kind.CRAWLER: ["wisps", "crest", "beanie", "cap", "crop"],
+}
+## From low to high, four base-five digits select top, bottoms, shoes and hair.
+const CHOICES := 5
+const CLOTHES := CHOICES * CHOICES * CHOICES
+const OUTFITS := CLOTHES * CHOICES
 const BODIES := {
 	Zombie.Kind.MALE: preload("res://zombies/zombie.glb"),
 	Zombie.Kind.FEMALE: preload("res://zombies/zombie_female.glb"),
@@ -64,6 +79,8 @@ const HEAD_RADIUS := 0.16
 var thickness := {}
 ## The same for its joints.
 var joints := {}
+## Reuse one material per combination and one texture per body in a crowd.
+static var _materials := {}
 var _player: AnimationPlayer
 var _skeleton: Skeleton3D
 var _head := -1
@@ -74,8 +91,8 @@ var _run_length: float
 
 
 ## Puts on a body, and the way it walks: an index into WALKS, which means nothing to a crawler.
-func become(kind: Zombie.Kind, walk_index: int) -> void:
-	_put_on(kind)
+func become(kind: Zombie.Kind, walk_index: int, outfit := 0) -> void:
+	_put_on(kind, outfit)
 	var crawls := kind == Zombie.Kind.CRAWLER
 	var size: float = HEIGHTS[kind] * scale.x
 	_walk = "scurry" if crawls else WALKS.keys()[walk_index]
@@ -89,14 +106,14 @@ func become(kind: Zombie.Kind, walk_index: int) -> void:
 
 
 ## Lies there as a corpse does, for good: with no animation left it costs next to nothing.
-func lie_dead(kind: Zombie.Kind, clip: String) -> void:
-	_put_on(kind)
+func lie_dead(kind: Zombie.Kind, clip: String, outfit := 0) -> void:
+	_put_on(kind, outfit)
 	_player.play(clip)
 	_player.seek(0.0, true)
 	_player.free()
 
 
-func _put_on(kind: Zombie.Kind) -> void:
+func _put_on(kind: Zombie.Kind, outfit: int) -> void:
 	var body: Node3D = BODIES[kind].instantiate()
 	body.name = "Model"
 	body.scale = Vector3.ONE * HEIGHTS[kind]
@@ -106,6 +123,29 @@ func _put_on(kind: Zombie.Kind) -> void:
 	_player = body.get_node("AnimationPlayer")
 	_skeleton = body.get_node("Skeleton3D")
 	_head = _skeleton.find_bone("head")
+	var mesh: MeshInstance3D = _skeleton.get_node("Body")
+	var key := Vector2i(kind, outfit % CLOTHES)
+	if not _materials.has(key):
+		var source := mesh.mesh.surface_get_material(0) as StandardMaterial3D
+		var material := ShaderMaterial.new()
+		material.shader = WARDROBE
+		material.set_shader_parameter("clothes", source.albedo_texture)
+		@warning_ignore("integer_division")
+		var choices := Vector3(outfit % CHOICES, outfit / CHOICES % CHOICES, outfit / (CHOICES * CHOICES) % CHOICES)
+		material.set_shader_parameter("choices", choices)
+		_materials[key] = material
+	mesh.material_override = _materials[key]
+
+	@warning_ignore("integer_division")
+	var style: String = STYLES[kind][outfit / CLOTHES]
+	var attachment := BoneAttachment3D.new()
+	attachment.name = "Headwear"
+	attachment.bone_name = "head"
+	_skeleton.add_child(attachment)
+	var piece := MeshInstance3D.new()
+	piece.name = "Style"
+	piece.mesh = HEADWEAR.get_item_mesh(HEADWEAR.find_item_by_name(style))
+	attachment.add_child(piece)
 
 
 ## Where the middle of the head is right now, whatever the body is doing.

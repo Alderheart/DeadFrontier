@@ -20,7 +20,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - **Pixel art, in higher definition than Minecraft.** Pixels are visible and crisp, but much finer than Minecraft's.
 - **All text is in Departure Mono**, a pixel font, in the game and on the admin site. Anything new uses it too.
-- **Pixels are the same size on everything in the world**: ground, trees, buildings, cars, furniture, the player and zombies. The size is the player's, 33 pixels to a world unit. The one exception is what is right before the eyes in first person: weapons in the hand, hands and forearms are as fine as the painted pictures.
+- **Pixels are the same size on everything in the world**: ground, trees, buildings, cars, furniture, the player and zombies. The size is the player's, 33 pixels to a world unit. Weapons in the hand, hands, forearms and zombies use the finer pixel size of the gun pictures.
 - **Rooms have wooden floorboards, tiles or carpet**, whichever suits the room.
 - **Models are angular.** Use flat faces at whatever angles are needed. No curves, and no bodies built from boxes like a Minecraft player.
 - **Ground textures tile without showing it.** Tiles blend into each other and are turned all four ways to hide the repeat.
@@ -89,6 +89,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The faster a type of zombie, the larger its detection radius.** It can be changed for each type on the admin site.
 - There are about 10% more zombies everywhere than first built, at Mark's request.
 - There are three ways of walking, and each zombie gets one at random.
+- **Zombies used to be ordinary people.** Give every build at least five choices each for tops, bottoms, shoes, and hair or headwear. Mix the four independently. Muscular zombies wear everyday clothes too. Keep the skin sallow and decomposed.
 - **Some zombies run at the player**, by chance. Every type has a running animation.
 - The animations zombies have are written down in [zombies.md](zombies.md), so that a new type gets them all. Keep it up to date.
 - **Dead zombies lie about as decoration**, placed from the run's seed: three ways of lying, and two of sitting against a wall. A few of them get up, by chance, with an animation. Until then nothing gives them away, least of all the minimap.

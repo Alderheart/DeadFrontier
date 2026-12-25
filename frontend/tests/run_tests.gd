@@ -24,7 +24,7 @@ func _run() -> void:
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical",
 			"test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
-			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs"]:
+			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_outfits", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -5595,8 +5595,9 @@ func test_pixel_size() -> void:
 	check(lights.all(func(light: float) -> bool: return light > 0.02 and light < 0.5), "the ground's average brightness is right %s" % [lights])
 	# Parts of models that are finer on purpose: name -> how many times as fine.
 	var finer := {}
-	for weapon: String in PlayerModel.WEAPONS.values(): # as fine as their painted pictures
-		finer[weapon] = 1.0 / Item.METERS_PER_PIXEL / PlayerModel.HELD_SCALE / PixelSize.for_scale(ZombieModel.SCALE)
+	var gun_detail := 1.0 / Item.METERS_PER_PIXEL / PlayerModel.HELD_SCALE / PixelSize.for_scale(ZombieModel.SCALE)
+	for weapon: String in PlayerModel.WEAPONS.values():
+		finer[weapon] = gun_detail
 	var sizes := {
 		"ground tiles": Town.GRASS.get_width() / float(Town.GRASS_TILES.x) / Town.GROUND_TILE,
 		"roads": Town.ASPHALT.get_width() / Town.GROUND_TILE, "paths": Town.CONCRETE.get_width() / Town.GROUND_TILE,
@@ -5625,7 +5626,7 @@ func test_pixel_size() -> void:
 			var material := part.mesh.surface_get_material(0) as BaseMaterial3D
 			var texture: Texture2D = material.albedo_texture if material and material.albedo_texture else load(path.get_basename() + ".png")
 			sizes["%s in %s" % [part.name, path.get_file()]] = pixels_per_meter(part, texture) / models[path]
-			sizes["%s in %s" % [part.name, path.get_file()]] /= finer.get(str(part.name), 1.0)
+			sizes["%s in %s" % [part.name, path.get_file()]] /= gun_detail if path.begins_with("res://zombies/") else finer.get(str(part.name), 1.0)
 			# Their hands are finer than the rest of them.
 			if path.ends_with("player.glb") and part.name in ["Body", "Woman"]:
 				sizes.erase("%s in %s" % [part.name, path.get_file()])
@@ -5733,12 +5734,40 @@ func test_shared_walls() -> void:
 	check(flickers < 1.5, "no two faces lie in the same place (%.2f m2) %s" % [flickers, where.slice(0, 5)])
 
 
+func test_zombie_outfits() -> void:
+	for kind: Zombie.Kind in ZombieModel.BODIES:
+		var combinations := {}
+		var shared: Texture2D
+		var valid := true
+		for outfit in ZombieModel.OUTFITS:
+			var model := ZombieModel.new()
+			model.become(kind, 0, outfit)
+			var body: MeshInstance3D = model.get_node("Model/Skeleton3D/Body")
+			var paint := body.material_override as ShaderMaterial
+			if outfit == 0:
+				shared = paint.get_shader_parameter("clothes")
+				var strides: PackedVector2Array = body.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]
+				var axes := {}
+				for stride in strides:
+					axes[stride.sign()] = true
+				valid = axes.has(Vector2.RIGHT) and axes.has(Vector2.DOWN) and axes.has(Vector2.ONE) and axes.has(Vector2.ZERO)
+			valid = valid and shared != null and shared == paint.get_shader_parameter("clothes")
+			var head: BoneAttachment3D = model.get_node("Model/Skeleton3D/Headwear")
+			var piece: Mesh = head.get_node("Style").mesh
+			valid = valid and head.bone_name == "head" and piece != null and piece.surface_get_material(0).albedo_texture != null
+			combinations[[paint.get_shader_parameter("choices"), piece]] = true
+			model.free()
+		check(valid and combinations.size() == ZombieModel.OUTFITS and ZombieModel.CHOICES >= 5,
+			"kind %d mixes %d outfits using shared textures" % [kind, combinations.size()])
+
+
 func test_zombie_kinds() -> void:
 	var game := await new_game()
 	game._clear_zombies()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1
 	var seen := {}
+	var outfits := {}
 	var strong: Array[Zombie.Kind] = [Zombie.Kind.MUSCULAR_MALE, Zombie.Kind.MUSCULAR_FEMALE]
 	var slowest := INF
 	var fastest := 0.0
@@ -5754,6 +5783,7 @@ func test_zombie_kinds() -> void:
 		game.horde.spawn(Vector3(999, 0, 999), rng)
 		var zombie: Zombie = game.get_child(-1)
 		seen[[zombie.kind, zombie.walk]] = true
+		outfits[zombie.outfit] = true
 		if zombie.kind in strong:
 			slowest_strong = minf(slowest_strong, zombie.run_speed if zombie.runs else 0.0)
 			fastest_strong = maxf(fastest_strong, zombie.run_speed)
@@ -5768,6 +5798,12 @@ func test_zombie_kinds() -> void:
 			runners += int(zombie.runs)
 			others += 1
 		zombie.free()
+	for stride: int in [1, ZombieModel.CHOICES, ZombieModel.CHOICES * ZombieModel.CHOICES, ZombieModel.CLOTHES]:
+		var choices := {}
+		for outfit: int in outfits:
+			@warning_ignore("integer_division")
+			choices[outfit / stride % ZombieModel.CHOICES] = true
+		check(choices.size() == ZombieModel.CHOICES, "the horde uses every choice at stride %d" % stride)
 	check(seen.size() == Zombie.Kind.size() * ZombieModel.WALKS.size(), "every kind turns up with every walk")
 	check(slowest >= 2.17 and fastest <= 3.17 and fastest - slowest > 0.7, "at speeds of %.2f to %.2f m/s" % [slowest, fastest])
 	check(runners > others * 0.08 and runners < others * 0.20, "some of them run (%d of %d)" % [runners, others])
@@ -6847,6 +6883,7 @@ func test_corpse_places() -> void:
 func lay_corpse(game: Node3D, at: Vector3, clip: String, rises: bool) -> Corpse:
 	var corpse := Corpse.new()
 	corpse.clip = clip
+	corpse.outfit = 588
 	corpse.place = [at, clip]
 	corpse.position = at
 	corpse.survivors = game.horde.survivors
@@ -6868,6 +6905,8 @@ func test_corpses_rise() -> void:
 		var dead := lay_corpse(game, Vector3(2, 0, 0), clip, false)
 		var corpse := lay_corpse(game, Vector3.ZERO, clip, true)
 		var pose := bone_at(corpse.get_node("Visual"), "head")
+		var hair: Mesh = corpse.get_node("Visual/Model/Skeleton3D/Headwear/Style").mesh
+		var clothes: Material = corpse.get_node("Visual/Model/Skeleton3D/Body").material_override
 		check(pose.y < 1.1, "%s: it is down, its head %.2f m up" % [clip, pose.y])
 		player.shoot()
 		await frames(60)
@@ -6879,6 +6918,8 @@ func test_corpses_rise() -> void:
 		if zombies.size() != 1:
 			continue
 		var zombie: Zombie = zombies[0]
+		check(zombie.model.get_node("Model/Skeleton3D/Headwear/Style").mesh == hair, "it keeps its hair or hat when it rises")
+		check(zombie.model.get_node("Model/Skeleton3D/Body").material_override == clothes, "it keeps its clothes when it rises")
 		check(zombie.state == Zombie.State.RISING and not zombie.met, "but the minimap waits until it is up")
 		zombie.stagger(0.5, Vector3.BACK)
 		check(not zombie.is_staggered(), "a blow does not make it reel yet")
@@ -7117,6 +7158,7 @@ func _new_online_game(server: GameServer) -> Node3D:
 func _serve_zombie(server: GameServer, at: Vector3, kind := Zombie.Kind.MALE) -> Zombie:
 	var zombie: Zombie = Horde.ZOMBIE.instantiate()
 	zombie.set_meta("wanted", true)
+	zombie.outfit = 417
 	zombie.kind = kind
 	server.combat.horde.add(zombie, at)
 	return zombie
@@ -7138,6 +7180,7 @@ func test_served_zombies() -> void:
 	zombie.type.notice_range = 0.0
 	check(await wait_until(func() -> bool: return seen.call() != null), "a zombie on the server comes to the phone")
 	var shown: Zombie = seen.call()
+	check(shown.outfit == zombie.outfit, "the phone sees the same outfit as the server")
 	check(shown.remote != null and shown.kind == zombie.kind and shown.global_position.distance_to(zombie.global_position) < 0.3, "of the same kind and in the same place")
 
 	# Hitting them.

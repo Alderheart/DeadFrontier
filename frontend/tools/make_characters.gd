@@ -3,6 +3,7 @@ extends SceneTree
 ## the textures of what they hold in the folders in HELD. Run:
 ##   tools/godot.sh --script res://tools/make_characters.gd
 ##   tools/godot.sh --import
+## Append -- --zombies-only to the first command to leave the player alone.
 ##
 ## Each .glb holds a flat-faced mesh, a skeleton and its animations, and opens in
 ## Blender. The matching .png is its pixel-art texture, used by the .tres material.
@@ -20,6 +21,7 @@ const PART_FOLDERS := {
 	"Jeans": "res://player/clothes", "Cargo_pants": "res://player/clothes", "Tshirt": "res://player/clothes",
 }
 
+const Paint := preload("res://tools/zombie_paint.gd")
 const Sculptor := preload("res://tools/model_sculptor.gd")
 const Held := preload("res://tools/held_models.gd")
 const Hand := preload("res://tools/hand_model.gd")
@@ -87,27 +89,6 @@ const WAISTBAND := ["a3a6a8", "bcbfc0"]
 ## Cloth that the game tints with the garment's own colour.
 const PALE := ["a6a6a6", "bcbcbc", "d2d2d2", "e6e6e6", "ffffff"]
 const WEBBING := ["22261f", "2f352a", "3d4436", "4d5545"]
-const PALLID := ["66524a", "85695c", "a28475", "bb9f8e", "cfb8a6"]
-const ASHEN := ["65544e", "836e65", "9f887c", "b8a194", "ccb8aa"]
-const BRUISE := ["3b2a30", "54404a", "6d555c", "856a6c"]
-const ROT_HAIR := ["1c1a17", "2b2722", "3b362e"]
-const MATTED_HAIR := ["2e1a12", "46291a", "5f3a24", "7a4e30"]
-const SHIRT := ["66625c", "827d74", "9e988c", "b8b2a4", "cdc7b8"]
-const BLOUSE := ["4a2f42", "62405a", "7b5471", "946b88"]
-const LEGGINGS := ["1f2024", "2a2b31", "36383f", "44464e"]
-const WORK_SHIRT := ["4a5360", "616c79", "7b8792", "97a1a9", "b0b8bc"]
-const BRACES := ["3a2219", "4f2f22", "66402e"]
-const CORDUROY := ["3b2f27", "4e3f34", "625144", "776455"]
-const DRESS := ["6b5636", "877047", "a28a5d", "b8a176", "cbb78f"]
-const SLIPPER := ["7d4a55", "9a616c", "b57d86"]
-const TRACKSUIT := ["3f1618", "571f20", "702a2a", "8a3a37"]
-const LYCRA := ["17181c", "212329", "2d3038"]
-const PIPING := ["a8622a", "c67a38"]
-const CLAMMY := ["3f4344", "5d605c", "7e7d74", "9f9b8d", "bcb6a5"]
-const GOWN := ["4c5a5c", "667678", "829193", "9dabab"]
-const JEANS := ["232a38", "303a4c", "3f4c61", "516078"]
-const BLOOD := ["4a0d10", "6b1417", "8c1f20"]
-const BONE := ["b7ab8c", "d6cbab"]
 
 var _ids := {}
 ## How much further out than in BONES the shoulders and hips sit, in meters, and how
@@ -121,7 +102,9 @@ func _init() -> void:
 		_ids[bone] = _ids.size()
 	for bone: String in _more_bones():
 		_ids[bone] = _ids.size()
-	_player()
+	if "--zombies-only" not in OS.get_cmdline_user_args():
+		_player()
+	_headwear()
 	_zombie_male()
 	_zombie_female()
 	_zombie_crawler()
@@ -589,135 +572,114 @@ func _held(weapon: String) -> Sculptor:
 
 
 # --- The zombies ---
-#
-# Decaying people, not monsters: skin that has lost its colour, bruised and
-# rotting through, in the clothes they died in. Never green.
 
-func _spattered(p: Vector3, at: Vector3, size: float, noise: float) -> bool:
-	return p.distance_to(at) < size * (0.55 + noise * 0.75)
-
-
-## Dead skin in the tones of `palette`, with bruises and patches rotted open.
-func _flesh(palette: Array, p: Vector3, light: float, noise: float) -> Color:
-	var rot := _blotch(p, 31.0, 5.0)
-	if rot > 0.93:
-		return _shade(BLOOD, 0.2, noise)
-	if rot > 0.87:
-		return _shade(BRUISE, 0.4, noise)
-	var skin := _shade(palette, light, noise, 0.22)
-	var bruise := smoothstep(0.62, 0.85, _blotch(p, 17.0, 1.0))
-	return skin.lerp(_shade(BRUISE, light, noise), snappedf(bruise * 0.7, 0.35))
+## Keep the same world pixel size as the held guns across all builds.
+func _zombie_sculptor(height: float, paint: Paint) -> Sculptor:
+	var s := Sculptor.new()
+	s.pixels_per_meter = Held.PIXELS * height
+	s.atlas_width = 2048
+	s.vary(paint.torso, ZombieModel.CHOICES, Vector2.RIGHT)
+	s.vary(paint.arm, ZombieModel.CHOICES, Vector2.RIGHT)
+	s.vary(paint.leg, ZombieModel.CHOICES, Vector2.DOWN)
+	s.vary(paint.shoe, ZombieModel.CHOICES, Vector2.ONE)
+	s.any_height = true
+	return s
 
 
-## Clouded eyes in dark sockets, a slack mouth and a wound in one cheek that
-## shows the teeth. `wound` is the side it is on: 1 for the right, -1 for the left.
-func _dead_face(palette: Array, wound: float, p: Vector3, n: Vector3, noise: float) -> Color:
-	var eye := Vector2(absf(p.x) - 0.045, p.y - 1.655)
-	if n.z < -0.4 and absf(eye.x) < 0.017 and absf(eye.y) < 0.016:
-		return Color("e4e0d2") if p.x > 0.0 else Color("b9b8b0")
-	if n.z < -0.4 and absf(eye.x) < 0.030 and eye.y < 0.030 and eye.y > -0.036:
-		return _shade(BRUISE, 0.05, noise)
-	if n.z < -0.3 and p.y < 1.595 and absf(p.x) < 0.034:
-		return _shade(BONE, 0.5, noise) if p.y > 1.575 and noise > 0.35 else _shade(BLOOD, 0.1, noise)
-	if n.z < 0.5 and Vector2(p.z + 0.045, p.y - 1.575).length() < 0.036 and p.x * wound > 0.05:
-		return _shade(BONE, 0.6, noise) if absf(p.y - 1.575) < 0.013 else _shade(BLOOD, 0.45, noise)
-	if _spattered(p, Vector3(0.02, 1.52, -0.10), 0.035, noise):
-		return _shade(BLOOD, 0.5, noise)
-	return _flesh(palette, p, 0.42 + (p.y - 1.5) * 1.2, noise)
-
-
-## A balding man in a torn, bloodied shirt and jeans, with one shoe left.
-func _zombie_male() -> void:
-	var s := _sculptor(ZombieModel.HEIGHTS[Zombie.Kind.MALE])
-	var shirt := func(p: Vector3, n: Vector3, noise: float) -> Color:
-		# Torn open over the ribs on one side of the front, and at one shoulder blade.
-		var tear := Vector2(p.x + 0.075, (p.y - 1.17) * 0.75).length()
-		if n.z < -0.3 and tear < 0.085:
-			if tear > 0.06:
-				return _shade(BLOOD, 0.4, noise)
-			return _shade(BONE, 0.6, noise) if posmod(int(p.y * 32.0), 3) == 0 else _shade(BLOOD, 0.6, noise)
-		if n.z > 0.2 and Vector2(p.x - 0.09, p.y - 1.29).length() < 0.06:
-			return _flesh(PALLID, p, 0.5, noise)
-		if _spattered(p, Vector3(0.05, 1.41, -0.10), 0.10, noise) or _spattered(p, Vector3(-0.12, 1.30, 0.10), 0.09, noise):
-			return _shade(BLOOD, 0.65, noise)
-		if p.y > 1.45:
-			return _flesh(PALLID, p, 0.5, noise)
-		return _shade(SHIRT, 0.35 + (p.y - 0.85) * 0.75 - 0.3 * float(_blotch(p, 15.0, 4.0) > 0.68), noise)
-	_torso(s, [[0.84, 0.180, 0.120, 0.120], [0.96, 0.160, 0.110, 0.105], [1.08, 0.148, 0.098, 0.095],
-		[1.24, 0.185, 0.122, 0.120], [1.36, 0.200, 0.110, 0.128], [1.43, 0.128, 0.074, 0.098], [1.49, 0.066, 0.060, 0.064]], shirt, 0.055)
-
-	var face := func(p: Vector3, n: Vector3, noise: float) -> Color:
-		# An open wound on top of the head.
-		var wound := Vector2(p.x - 0.045, p.z - 0.02).length()
-		if p.y > 1.74 and wound < 0.05:
-			return _shade(BONE, 0.3, noise) if wound < 0.018 else _shade(BLOOD, 0.7, noise)
-		return _dead_face(PALLID, -1.0, p, n, noise)
-	_head(s, face, 0.03)
+## Recess the temples and eyes between the brow and cheekbones, then taper
+## sharply to a hanging jaw. Keep the skull within the existing head hit area.
+func _zombie_head(s: Sculptor, paint: Callable, drop: float) -> void:
 	var head := _on("head")
-	var hair := func(_p: Vector3, _n: Vector3, noise: float) -> Color: return _shade(ROT_HAIR, 0.5, noise, 0.9)
-	# What hair is left hangs in ragged points.
+	s.loft([
+		[Sculptor.octagon(1.44, 0.055, 0.045, 0.060), _between("chest", "head")],
+		[Sculptor.octagon(1.52, 0.055, 0.050, 0.065), head]], paint, false, false)
+	s.loft([
+		[Sculptor.octagon(1.515 - drop, 0.041, 0.091, 0.040, drop * 0.24), head],
+		[Sculptor.octagon(1.565 - drop * 0.5, 0.071, 0.109, 0.073), head],
+		[Sculptor.octagon(1.588, 0.078, 0.106, 0.094), head],
+		[Sculptor.octagon(1.620, 0.099, 0.110, 0.102), head],
+		[Sculptor.octagon(1.656, 0.094, 0.098, 0.110), head],
+		[Sculptor.octagon(1.682, 0.102, 0.117, 0.114), head],
+		[Sculptor.octagon(1.715, 0.102, 0.104, 0.115), head],
+		[Sculptor.octagon(1.765, 0.085, 0.080, 0.095), head],
+		[Sculptor.octagon(1.795, 0.045, 0.040, 0.050), head]], paint)
+	s.spike(PackedVector3Array([Vector3(-0.020, 1.605, -0.100), Vector3(0.020, 1.605, -0.100), Vector3(0, 1.673, -0.100)]), Vector3(0, 1.617, -0.140), head, paint)
+
+
+## Every build has the same skull. Bake the head pieces once in head-bone
+## coordinates so the game can attach one without changing the body mesh.
+func _headwear() -> void:
+	var s := Sculptor.new()
+	s.pixels_per_meter = Held.PIXELS
+	s.atlas_width = 512
+	s.any_height = true
+	var paint := Paint.new(Paint.Outfit.FLANNEL)
+	var styles := {
+		"cap": _work_cap,
+		"loose": _loose.bind(paint.hair.bind(Color("3e332b"))),
+		"wisps": _wisps.bind(paint.hair.bind(Color("736759"))),
+		"bun": _bun.bind(paint.hair.bind(Color("a79d88"))),
+		"crest": _crest.bind(paint.hair.bind(Color("372921"))),
+		"ponytail": _ponytail.bind(paint.hair.bind(Color("7a4c34"))),
+		"beanie": _beanie,
+		"crop": _crop,
+	}
+	var starts: Array[int] = []
+	for style: Callable in styles.values():
+		starts.append(s.mark())
+		style.call(s)
+		s.transform_from(starts[-1], Transform3D(Basis(), -_rest("head")))
+	var made := s.finish_apart(hash("headwear"), starts)
+	var texture := PortableCompressedTexture2D.new()
+	texture.keep_compressed_buffer = true
+	texture.create_from_image(made.image, PortableCompressedTexture2D.COMPRESSION_MODE_LOSSLESS)
+	var material := StandardMaterial3D.new()
+	material.albedo_texture = texture
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	material.roughness = 0.95
+	var library := MeshLibrary.new()
+	for i in starts.size():
+		made.meshes[i].surface_set_material(0, material)
+		library.create_item(i)
+		library.set_item_name(i, styles.keys()[i])
+		library.set_item_mesh(i, made.meshes[i])
+	var error := ResourceSaver.save(library, "res://zombies/headwear.res", ResourceSaver.FLAG_COMPRESS)
+	if error != OK:
+		push_error(error_string(error))
+
+
+func _beanie(s: Sculptor) -> void:
+	var head := _on("head")
+	var wool := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		var rib := cos(atan2(p.z, p.x) * 48.0) * 0.1
+		var light := 0.43 if p.y < 1.741 else 0.69
+		return _shade(["331f1c", "572a22", "773729", "954833", "aa5a43"], light + rib + n.y * 0.2, noise, 0.12)
+	s.loft([
+		[Sculptor.octagon(1.683, 0.118, 0.125, 0.135), head],
+		[Sculptor.octagon(1.739, 0.121, 0.128, 0.138), head],
+		[Sculptor.octagon(1.744, 0.111, 0.116, 0.126), head],
+		[Sculptor.octagon(1.808, 0.094, 0.083, 0.105), head],
+		[Sculptor.octagon(1.847, 0.041, 0.028, 0.051, -0.016), head]], wool)
+
+
+func _crop(s: Sculptor) -> void:
+	var head := _on("head")
+	var hair := func(p: Vector3, n: Vector3, noise: float) -> Color:
+		return _shade(["30271f", "504334", "695844", "887458", "a18d70"], 0.42 + n.y * 0.23 + 0.11 * sin(172.0 * p.x + 64.0 * p.y), noise)
+	s.loft([
+		[Sculptor.octagon(1.602, 0.108, -0.015, 0.119), head],
+		[_tilted(Sculptor.octagon(1.686, 0.117, 0.109, 0.131), 0.23), head],
+		[Sculptor.octagon(1.772, 0.115, 0.119, 0.106, 0.012), head],
+		[Sculptor.octagon(1.816, 0.068, 0.075, 0.064, 0.023), head]], hair)
 	for lock: Array in [
-			[Vector3(-0.055, 1.77, 0.03), 0.055, Vector3(-0.135, 1.60, 0.07)],
-			[Vector3(-0.03, 1.77, -0.04), 0.050, Vector3(-0.10, 1.68, -0.125)],
-			[Vector3(-0.02, 1.77, 0.07), 0.055, Vector3(-0.03, 1.56, 0.135)],
-			[Vector3(0.06, 1.75, 0.075), 0.040, Vector3(0.10, 1.59, 0.115)]]:
+			[Vector3(0.015, 1.777, -0.086), 0.065, Vector3(0.091, 1.644, -0.116)],
+			[Vector3(-0.052, 1.762, -0.080), 0.043, Vector3(-0.094, 1.646, -0.088)],
+			[Vector3(0.086, 1.766, -0.034), 0.041, Vector3(0.119, 1.57, -0.047)]]:
 		_lock(s, lock, hair)
 
-	for side: String in SIDES:
-		# One sleeve is torn off at the shoulder, the other above the elbow.
-		var torn := 1.30 if side == "L" else 1.14
-		var arm := func(p: Vector3, _n: Vector3, noise: float) -> Color:
-			if p.y > torn + (noise - 0.5) * 0.05:
-				return _shade(SHIRT, 0.65, noise)
-			if side == "L" and _spattered(p, Vector3(-0.21, 1.02, 0.03), 0.09, noise):
-				return _shade(BLOOD, 0.7, noise)
-			if p.y < 0.93 and noise > 0.55:
-				return _shade(BLOOD, noise * 0.7, noise)
-			return _flesh(PALLID, p, 0.55, noise)
-		_arm(s, side, arm, 0.94, 0.84)
-		_claw(s, side, func(p: Vector3, _n: Vector3, noise: float) -> Color:
-			return _shade(BLOOD, 0.4, noise) if p.y < 0.73 else _flesh(PALLID, p, 0.45, noise))
-		var trousers := func(p: Vector3, n: Vector3, noise: float) -> Color:
-			if side == "R" and p.y < 0.33 + (noise - 0.5) * 0.06:
-				return _flesh(PALLID, p, 0.45, noise) # ripped off below the knee
-			if side == "L" and n.z < -0.2 and absf(p.y - 0.50) < 0.06 and noise > 0.2:
-				return _flesh(PALLID, p, 0.5, noise) # bare knee
-			if _spattered(p, Vector3(-0.1, 0.72, -0.08), 0.08, noise):
-				return _shade(BLOOD, 0.4, noise)
-			return _shade(JEANS, 0.3 + p.y * 0.5, noise)
-		_leg(s, side, trousers, 0.94)
-		var shoe := func(p: Vector3, _n: Vector3, noise: float) -> Color:
-			return _flesh(PALLID, p, 0.4, noise) if side == "R" else _shade(LEATHER, 0.4 + p.y * 1.5, noise)
-		_boot(s, side, shoe, side == "L")
-	_save("zombie", s, _zombie_animations())
 
-
-## A slighter woman with long matted hair, in a torn blouse and leggings, barefoot.
-func _zombie_female() -> void:
-	var s := _sculptor(ZombieModel.HEIGHTS[Zombie.Kind.FEMALE])
-	var blouse := func(p: Vector3, n: Vector3, noise: float) -> Color:
-		# Bitten open at the waist, with one shoulder bare.
-		var bite := Vector2(p.x - 0.085, p.y - 1.06).length()
-		if n.z < 0.3 and p.x > 0.0 and bite < 0.075 + noise * 0.02:
-			return _shade(BONE, 0.4, noise) if bite < 0.045 and posmod(int(p.y * 32.0), 3) == 0 else _shade(BLOOD, 0.5, noise)
-		if p.y > 1.44 or p.y > 1.33 - p.x * 0.7 + (noise - 0.5) * 0.03:
-			if _spattered(p, Vector3(0.05, 1.45, -0.05), 0.07, noise):
-				return _shade(BLOOD, 0.6, noise)
-			return _flesh(ASHEN, p, 0.6, noise)
-		if _spattered(p, Vector3(-0.05, 1.33, -0.11), 0.09, noise) or _spattered(p, Vector3(0.05, 1.12, 0.10), 0.10, noise):
-			return _shade(BLOOD, 0.4, noise)
-		return _shade(BLOUSE, 0.35 + (p.y - 0.85) * 0.7 - 0.3 * float(_blotch(p, 15.0, 2.0) > 0.68), noise)
-	_torso(s, [[0.84, 0.178, 0.112, 0.128], [0.96, 0.150, 0.098, 0.106], [1.08, 0.112, 0.078, 0.082],
-		[1.24, 0.150, 0.124, 0.098], [1.36, 0.165, 0.092, 0.108], [1.43, 0.105, 0.062, 0.084], [1.49, 0.052, 0.048, 0.054]], blouse, 0.045)
-
-	_head(s, func(p: Vector3, n: Vector3, noise: float) -> Color:
-		return _dead_face(ASHEN, 1.0, p, n, noise), 0.02)
+func _loose(s: Sculptor, hair: Callable) -> void:
 	var head := _on("head")
-	var hair := func(p: Vector3, _n: Vector3, noise: float) -> Color:
-		# A bald patch where the scalp has gone.
-		if Vector2(p.x + 0.05, p.z - 0.01).length() < 0.032 and p.y > 1.76:
-			return _shade(BLOOD, 0.5, noise)
-		return _shade(MATTED_HAIR, 0.15 + (p.y - 1.25) * 1.1, noise, 0.7)
 	s.loft([
 		[_tilted(Sculptor.octagon(1.62, 0.108, -0.035, 0.125), 0.0), head],
 		[_tilted(Sculptor.octagon(1.71, 0.116, 0.085, 0.135), 0.30), head],
@@ -737,186 +699,21 @@ func _zombie_female() -> void:
 			[Vector3(-0.070, 1.755, -0.055), 0.030, Vector3(-0.108, 1.60, -0.105)]]:
 		_lock(s, lock, hair)
 
-	for side: String in SIDES:
-		var arm := func(p: Vector3, n: Vector3, noise: float) -> Color:
-			# One sleeve reaches the elbow. The other went with the shoulder.
-			if side == "L" and p.y > 1.13 + (noise - 0.5) * 0.06:
-				return _shade(BLOUSE, 0.6, noise)
-			if side == "R" and n.x > -0.2 and absf(p.y - 0.985) < 0.055:
-				return _shade(BONE, 0.7, noise) if absf(p.z) < 0.014 else _shade(BLOOD, 0.5, noise) # down to the bone
-			return _flesh(ASHEN, p, 0.6, noise)
-		_arm(s, side, arm, 0.76, 0.84)
-		_claw(s, side, func(p: Vector3, _n: Vector3, noise: float) -> Color:
-			return _shade(BLOOD, 0.4, noise) if p.y < 0.73 else _flesh(ASHEN, p, 0.5, noise))
-		var leggings := func(p: Vector3, n: Vector3, noise: float) -> Color:
-			var hem := 0.24 if side == "R" else 0.40
-			if p.y < hem + (noise - 0.5) * 0.06:
-				return _flesh(ASHEN, p, 0.5, noise)
-			if side == "R" and n.z < 0.2 and Vector2(p.x - 0.12, p.y - 0.66).length() < 0.05:
-				return _flesh(ASHEN, p, 0.5, noise) # a hole in the thigh
-			return _shade(LEGGINGS, 0.35 + p.y * 0.4, noise)
-		_leg(s, side, leggings, 0.86)
-		_boot(s, side, func(p: Vector3, _n: Vector3, noise: float) -> Color:
-			return _shade(BRUISE, 0.3, noise) if p.y < 0.03 else _flesh(ASHEN, p, 0.5, noise), false)
-	_save("zombie_female", s, _zombie_animations())
 
-
-## A starved thing that goes on all fours: bald, all spine and ribs, with the rags of a
-## hospital gown round its hips. Its back is what the camera sees.
-func _zombie_crawler() -> void:
-	var s := _sculptor(ZombieModel.HEIGHTS[Zombie.Kind.CRAWLER])
-	var torso := func(p: Vector3, n: Vector3, noise: float) -> Color:
-		if p.y < 0.93 + (noise - 0.5) * 0.05:
-			return _shade(BLOOD, 0.4, noise) if _spattered(p, Vector3(0.10, 0.86, 0.10), 0.08, noise) else _shade(GOWN, 0.55, noise)
-		var light := 0.62
-		if n.z > 0.2:
-			# Ribs, slanting down from the spine.
-			if p.y > 1.08 and p.y < 1.40 and absf(p.x) > 0.03 and fposmod(p.y + absf(p.x) * 0.55, 0.062) < 0.022:
-				light = 0.22
-			elif absf(p.x) < 0.030:
-				light = 0.85
-			if Vector2(p.x + 0.085, p.y - 1.20).length() < 0.050 + noise * 0.02:
-				return _shade(BONE, 0.7, noise) if fposmod(p.y, 0.05) < 0.020 else _shade(BLOOD, 0.4, noise)
-		elif p.y < 1.14 and n.z < -0.2:
-			light = 0.35 # an empty belly
-		if _spattered(p, Vector3(0.0, 1.40, -0.10), 0.10, noise):
-			return _shade(BLOOD, 0.6, noise)
-		return _flesh(CLAMMY, p, light, noise)
-	_torso(s, [[0.80, 0.120, 0.085, 0.095], [0.88, 0.150, 0.095, 0.110], [0.96, 0.112, 0.066, 0.086], [1.06, 0.090, 0.050, 0.078],
-		[1.18, 0.140, 0.108, 0.098], [1.30, 0.165, 0.112, 0.108], [1.39, 0.145, 0.080, 0.098], [1.45, 0.080, 0.055, 0.070], [1.50, 0.046, 0.042, 0.048]], torso, 0.05)
-	# The spine stands out in points.
-	for i in 9:
-		var y := 0.98 + i * 0.053
-		var bone := "spine" if y < 1.16 else "chest"
-		var back := 0.074 + 0.032 * smoothstep(1.06, 1.24, y) - 0.012 * smoothstep(1.32, 1.42, y)
-		s.spike(PackedVector3Array([Vector3(-0.022, y, back), Vector3(0.0, y - 0.022, back), Vector3(0.022, y, back), Vector3(0.0, y + 0.022, back)]),
-			Vector3(0, y + 0.012, back + 0.034), _on(bone), func(_p: Vector3, _n: Vector3, noise: float) -> Color: return _shade(CLAMMY, 0.9, noise))
-
-	_head(s, func(p: Vector3, n: Vector3, noise: float) -> Color:
-		if p.y < 1.60 and n.z < -0.2 and absf(p.x) < 0.070:
-			return _shade(BONE, 0.7, noise) if absf(p.y - 1.572) < 0.009 and posmod(int((p.x + 1.0) * 70.0), 2) == 0 else _shade(BLOOD, 0.3, noise)
-		if p.y > 1.70 and Vector2(p.x - 0.05, p.z - 0.03).length() < 0.042:
-			return _shade(BLOOD, 0.5, noise)
-		return _dead_face(CLAMMY, 1.0, p, n, noise), 0.055)
-	var head := _on("head")
-	var hair := func(_p: Vector3, _n: Vector3, noise: float) -> Color: return _shade(ROT_HAIR, 0.5, noise, 0.9)
+func _wisps(s: Sculptor, hair: Callable) -> void:
+	# A receding hairline with clumps above the ears.
+	for side: float in SIDES.values():
+		_lock(s, [Vector3(side * 0.088, 1.723, -0.010), 0.048, Vector3(side * 0.118, 1.583, -0.051)], hair)
+		_lock(s, [Vector3(side * 0.077, 1.746, 0.036), 0.050, Vector3(side * 0.142, 1.613, 0.072)], hair)
 	for lock: Array in [
 			[Vector3(-0.070, 1.72, 0.070), 0.022, Vector3(-0.125, 1.55, 0.130)],
 			[Vector3(0.020, 1.74, 0.095), 0.022, Vector3(0.030, 1.53, 0.170)],
 			[Vector3(0.085, 1.68, 0.060), 0.020, Vector3(0.140, 1.54, 0.100)]]:
 		_lock(s, lock, hair)
 
-	for side: String in SIDES:
-		_arm(s, side, func(p: Vector3, _n: Vector3, noise: float) -> Color:
-			if p.y < (1.00 if side == "R" else 0.90) + (noise - 0.5) * 0.08:
-				return _shade(BLOOD, 0.4, noise)
-			return _flesh(CLAMMY, p, 0.35 if absf(p.y - 1.10) < 0.03 else 0.6, noise), 0.78, 0.84)
-		_long_claw(s, side, func(p: Vector3, _n: Vector3, noise: float) -> Color:
-			return _shade(BONE, 0.35, noise) if p.y < 0.70 else _shade(BLOOD, 0.3, noise))
-		_leg(s, side, func(p: Vector3, _n: Vector3, noise: float) -> Color:
-			if p.y > (0.72 if side == "R" else 0.82) + (noise - 0.5) * 0.07:
-				return _shade(GOWN, 0.4, noise)
-			return _flesh(CLAMMY, p, 0.35 if absf(p.y - 0.49) < 0.03 else 0.55, noise), 0.80)
-		_boot(s, side, func(p: Vector3, _n: Vector3, noise: float) -> Color:
-			return _shade(BRUISE, 0.4, noise) if p.z < -0.13 else _flesh(CLAMMY, p, 0.45, noise), false)
-	_save("zombie_crawler", s, _crawler_animations())
 
-
-## Like _claw(), but broad and with fingers spread far enough to run on.
-func _long_claw(s: Sculptor, side: String, paint: Callable) -> void:
-	var x: float = SIDES[side] * (0.21 + _build.shoulders)
-	var inward: float = -SIDES[side]
-	var hand := _on("hand." + side)
-	s.loft([
-		[Sculptor.hexagon(Vector3(x, 0.87, 0), 0.026, 0.034), hand],
-		[Sculptor.hexagon(Vector3(x, 0.770, 0), 0.026, 0.064), hand]], paint)
-	for z: float in [-0.050, -0.016, 0.018, 0.050]:
-		s.spike(Sculptor.hexagon(Vector3(x, 0.78, z), 0.018, 0.018), Vector3(x + inward * 0.045, 0.595, z * 2.3), hand, paint)
-	s.spike(Sculptor.hexagon(Vector3(x, 0.83, -0.045), 0.018, 0.018), Vector3(x + inward * 0.04, 0.740, -0.135), hand, paint)
-
-
-## A bald man whose belly hangs out from under a work shirt with braces, split
-## open on one side.
-func _zombie_fat_male() -> void:
-	var s := _sculptor(ZombieModel.HEIGHTS[Zombie.Kind.FAT_MALE])
-	var shirt := func(p: Vector3, n: Vector3, noise: float) -> Color:
-		var split := Vector2(p.x + 0.13, (p.y - 1.0) * 0.8)
-		if n.z < 0.2 and p.z < 0.0 and split.length() < 0.085 + noise * 0.02:
-			return _shade(BLOOD, 0.75 if posmod(int((p.y + p.x * 0.6) * 26.0), 3) == 0 else 0.25, noise)
-		if p.y < 0.83:
-			return _shade(LEATHER, 0.4, noise) if p.y > 0.80 else _shade(CORDUROY, 0.5, noise)
-		if p.y > 1.46:
-			return _flesh(PALLID, p, 0.45, noise)
-		var hem := 0.94 if n.z < 0.3 else 0.87
-		if p.y < hem + (noise - 0.5) * 0.03:
-			return _flesh(PALLID, p, 0.5, noise)
-		if absf(absf(p.x) - 0.125) < 0.024 and absf(n.x) < 0.9:
-			return _shade(BRACES, 0.5, noise)
-		if _spattered(p, Vector3(0.03, 1.38, -0.17), 0.12, noise) or _spattered(p, Vector3(0.12, 1.20, 0.18), 0.09, noise):
-			return _shade(BLOOD, 0.55, noise)
-		return _shade(WORK_SHIRT, 0.35 + (p.y - 0.9) * 0.7 - 0.25 * float(_blotch(p, 13.0, 4.0) > 0.66), noise)
-	_torso(s, [[0.75, 0.215, 0.150, 0.180], [0.84, 0.275, 0.250, 0.215], [0.94, 0.305, 0.325, 0.215], [1.05, 0.310, 0.335, 0.205],
-		[1.17, 0.290, 0.290, 0.190], [1.28, 0.270, 0.220, 0.185], [1.38, 0.235, 0.155, 0.170], [1.45, 0.150, 0.095, 0.125], [1.50, 0.095, 0.080, 0.090]], shirt)
-
-	var face := func(p: Vector3, n: Vector3, noise: float) -> Color:
-		if p.y > 1.62 and p.y < 1.70 and p.z > 0.0:
-			return _shade(GREY_HAIR, 0.4, noise, 0.8) # what is left round the back
-		if p.y < 1.60 and p.y > 1.52 and absf(p.x) > 0.040 and n.z < 0.0 and noise > 0.45:
-			return _shade(GREY_HAIR, 0.3, noise) # stubble
-		if p.y > 1.73 and Vector2(p.x + 0.04, p.z + 0.02).length() < 0.045:
-			return _shade(BLOOD, 0.6, noise)
-		return _dead_face(PALLID, 1.0, p, n, noise)
-	_head(s, face, 0.025)
-	_jowls(s, func(p: Vector3, _n: Vector3, noise: float) -> Color: return _flesh(PALLID, p, 0.42, noise))
-
-	for side: String in SIDES:
-		var arm := func(p: Vector3, _n: Vector3, noise: float) -> Color:
-			if p.y > (1.13 if side == "R" else 1.20) + (noise - 0.5) * 0.04:
-				return _shade(WORK_SHIRT, 0.6, noise)
-			if side == "R" and _spattered(p, Vector3(0.33, 1.0, -0.03), 0.08, noise):
-				return _shade(BLOOD, 0.6, noise)
-			return _flesh(PALLID, p, 0.55, noise)
-		_arm(s, side, arm, 1.32, 0.85)
-		_claw(s, side, func(p: Vector3, _n: Vector3, noise: float) -> Color:
-			return _shade(BLOOD, 0.4, noise) if p.y < 0.73 else _flesh(PALLID, p, 0.45, noise))
-		var trousers := func(p: Vector3, n: Vector3, noise: float) -> Color:
-			if side == "L" and n.z < 0.0 and absf(p.y - 0.47) < 0.07 and noise > 0.25:
-				return _flesh(PALLID, p, 0.5, noise)
-			return _shade(CORDUROY, 0.3 + p.y * 0.5, noise)
-		_leg(s, side, trousers, 1.42)
-		_boot(s, side, func(p: Vector3, _n: Vector3, noise: float) -> Color:
-			return _shade(ROT_HAIR if p.y > 0.03 else RUBBER, 0.5, noise), true)
-	_save("zombie_fat", s, _zombie_animations())
-
-
-## A grey-haired woman in a torn house dress, with one slipper left.
-func _zombie_fat_female() -> void:
-	var s := _sculptor(ZombieModel.HEIGHTS[Zombie.Kind.FAT_FEMALE])
-	var dress := func(p: Vector3, n: Vector3, noise: float) -> Color:
-		var bite := Vector2(p.x - 0.14, p.y - 1.02).length()
-		if n.z < 0.2 and p.z < 0.0 and bite < 0.075 + noise * 0.025:
-			return _shade(BLOOD, 0.8 if posmod(int((p.y - p.x * 0.6) * 26.0), 3) == 0 else 0.25, noise)
-		if p.y > 1.42 or (n.z < 0.0 and p.y > 1.31 + absf(p.x) * 0.9):
-			return _flesh(ASHEN, p, 0.55, noise)
-		if _spattered(p, Vector3(-0.06, 1.30, -0.20), 0.13, noise) or _spattered(p, Vector3(-0.13, 0.80, -0.22), 0.11, noise) or _spattered(p, Vector3(0.10, 1.18, 0.18), 0.10, noise):
-			return _shade(BLOOD, 0.45, noise)
-		# Small flowers in staggered rows.
-		var row := floorf(p.y * 11.0)
-		var along := (p.x if absf(n.z) > 0.5 else p.z) * 11.0 + 0.5 * fposmod(row, 2.0)
-		if Vector2(fposmod(along, 1.0) - 0.5, fposmod(p.y * 11.0, 1.0) - 0.5).length() < 0.24:
-			return _shade(SLIPPER, 0.6, noise)
-		return _shade(DRESS, 0.25 + (p.y - 0.6) * 0.65 - 0.25 * float(_blotch(p, 13.0, 2.0) > 0.68), noise)
-	_torso(s, [[0.64, 0.325, 0.290, 0.290], [0.80, 0.315, 0.290, 0.270], [0.93, 0.310, 0.300, 0.240], [1.04, 0.280, 0.280, 0.200],
-		[1.14, 0.265, 0.255, 0.180], [1.26, 0.255, 0.265, 0.170], [1.37, 0.220, 0.150, 0.155], [1.44, 0.135, 0.085, 0.110], [1.50, 0.080, 0.070, 0.080]], dress, 0.05, true)
-
-	_head(s, func(p: Vector3, n: Vector3, noise: float) -> Color:
-		return _dead_face(ASHEN, -1.0, p, n, noise), 0.02)
-	_jowls(s, func(p: Vector3, _n: Vector3, noise: float) -> Color: return _flesh(ASHEN, p, 0.45, noise))
+func _bun(s: Sculptor, hair: Callable) -> void:
 	var head := _on("head")
-	var hair := func(p: Vector3, _n: Vector3, noise: float) -> Color:
-		if Vector2(p.x - 0.06, p.z + 0.01).length() < 0.030 and p.y > 1.74:
-			return _shade(BLOOD, 0.5, noise)
-		return _shade(GREY_HAIR, 0.35 + (p.y - 1.6) * 1.6, noise, 0.8)
 	s.loft([
 		[_tilted(Sculptor.octagon(1.59, 0.112, -0.030, 0.125), 0.0), head],
 		[_tilted(Sculptor.octagon(1.70, 0.124, 0.095, 0.145), 0.25), head],
@@ -934,110 +731,17 @@ func _zombie_fat_female() -> void:
 			[Vector3(0.095, 1.68, -0.02), 0.028, Vector3(0.130, 1.55, -0.07)]]:
 		_lock(s, lock, hair)
 
-	for side: String in SIDES:
-		var arm := func(p: Vector3, _n: Vector3, noise: float) -> Color:
-			if p.y > (1.26 if side == "L" else 1.32) + (noise - 0.5) * 0.04:
-				return _shade(DRESS, 0.55, noise)
-			if side == "L" and _spattered(p, Vector3(-0.30, 1.0, -0.04), 0.07, noise):
-				return _shade(BLOOD, 0.5, noise)
-			return _flesh(ASHEN, p, 0.58, noise)
-		_arm(s, side, arm, 1.25, 0.85)
-		_claw(s, side, func(p: Vector3, _n: Vector3, noise: float) -> Color:
-			return _shade(BLOOD, 0.4, noise) if p.y < 0.73 else _flesh(ASHEN, p, 0.5, noise))
-		_leg(s, side, func(p: Vector3, _n: Vector3, noise: float) -> Color: return _flesh(ASHEN, p, 0.5, noise), 1.36)
-		var slipper := func(p: Vector3, _n: Vector3, noise: float) -> Color:
-			if side == "R" or p.y > 0.10:
-				return _flesh(ASHEN, p, 0.45, noise)
-			return _shade(SLIPPER, 0.6 if p.y > 0.03 else 0.1, noise)
-		_boot(s, side, slipper, true)
-	_save("zombie_fat_female", s, _zombie_animations())
 
-
-## Folds of fat under the jaw, in place of a neck.
-func _jowls(s: Sculptor, paint: Callable) -> void:
-	s.loft([
-		[Sculptor.octagon(1.43, 0.115, 0.085, 0.105), _between("chest", "head")],
-		[Sculptor.octagon(1.50, 0.112, 0.098, 0.100), _on("head")],
-		[Sculptor.octagon(1.57, 0.104, 0.100, 0.100), _on("head")],
-		[Sculptor.octagon(1.62, 0.085, 0.080, 0.090), _on("head")]], paint)
-
-
-## A huge man, bare-chested, in torn tracksuit trousers, with a strip of hair.
-func _zombie_muscular_male() -> void:
-	var s := _sculptor(ZombieModel.HEIGHTS[Zombie.Kind.MUSCULAR_MALE])
-	var torso := func(p: Vector3, n: Vector3, noise: float) -> Color:
-		if p.y < 0.90:
-			return _shade(PIPING, 0.4, noise) if p.y > 0.87 else _shade(TRACKSUIT, 0.5, noise)
-		# A chunk is missing from one side, down to the ribs.
-		var gash := Vector2(p.x - 0.13, (p.y - 1.13) * 0.8).length()
-		if n.z < 0.3 and p.z < 0.04 and gash < 0.062 + noise * 0.02:
-			return _shade(BONE, 0.6, noise) if gash < 0.05 and posmod(int(p.y * 30.0), 3) == 0 else _shade(BLOOD, 0.4, noise)
-		if _spattered(p, Vector3(-0.03, 1.40, -0.16), 0.11, noise):
-			return _shade(BLOOD, 0.6, noise)
-		return _flesh(PALLID, p, _muscle(p, n), noise)
-	_torso(s, [[0.80, 0.165, 0.125, 0.150], [0.92, 0.160, 0.120, 0.125], [1.04, 0.170, 0.125, 0.115], [1.16, 0.222, 0.150, 0.150],
-		[1.26, 0.262, 0.200, 0.172], [1.36, 0.262, 0.190, 0.178], [1.43, 0.205, 0.115, 0.150], [1.49, 0.115, 0.085, 0.110]], torso)
-	_bull_neck(s, PALLID, 1.0)
-
-	_head(s, func(p: Vector3, n: Vector3, noise: float) -> Color:
-		if p.y > 1.60 and n.y > -0.5 and p.z > -0.06 and noise > 0.2:
-			return _shade(ROT_HAIR, 0.95, noise) # shaved
-		return _dead_face(PALLID, 1.0, p, n, noise), 0.02)
+func _crest(s: Sculptor, hair: Callable) -> void:
 	var head := _on("head")
-	var hair := func(_p: Vector3, _n: Vector3, noise: float) -> Color: return _shade(ROT_HAIR, 0.45, noise, 0.9)
 	for tuft: Array in [[-0.060, 1.865, -0.085], [-0.010, 1.890, 0.000], [0.045, 1.870, 0.085], [0.090, 1.780, 0.165]]:
 		var z: float = tuft[0]
 		var y := 1.77 if z < 0.08 else 1.70
 		s.spike(PackedVector3Array([Vector3(-0.026, y, z - 0.045), Vector3(0.026, y, z - 0.045), Vector3(0.026, y, z + 0.045), Vector3(-0.026, y, z + 0.045)]), Vector3(0, tuft[1], tuft[2]), head, hair)
 
-	for side: String in SIDES:
-		_strong_arm(s, side, func(p: Vector3, n: Vector3, noise: float) -> Color:
-			if side == "L" and _spattered(p, Vector3(-0.27, 0.98, -0.03), 0.09, noise):
-				return _shade(BLOOD, 0.6, noise)
-			return _flesh(PALLID, p, _arm_muscle(p, n), noise), 1.0)
-		_fist(s, side, func(p: Vector3, _n: Vector3, noise: float) -> Color:
-			return _shade(BLOOD, 0.5, noise) if p.y < 0.79 else _flesh(PALLID, p, 0.5, noise), 1.5)
-		var trousers := func(p: Vector3, n: Vector3, noise: float) -> Color:
-			var torn := 0.44 if side == "R" else 0.20
-			if p.y < torn + (noise - 0.5) * 0.07:
-				return _flesh(PALLID, p, 0.5, noise)
-			if n.x * SIDES[side] > 0.5 and absf(p.z) < 0.022:
-				return _shade(PIPING, 0.5, noise)
-			if side == "L" and _spattered(p, Vector3(-0.12, 0.66, -0.10), 0.08, noise):
-				return _shade(BLOOD, 0.3, noise)
-			return _shade(TRACKSUIT, 0.3 + p.y * 0.5, noise)
-		_leg(s, side, trousers, 1.28)
-		_boot(s, side, func(p: Vector3, _n: Vector3, noise: float) -> Color: return _flesh(PALLID, p, 0.45, noise), true)
-	_save("zombie_muscular", s, _zombie_animations())
 
-
-## A tall athlete in a sports top and shorts, with a high ponytail.
-func _zombie_muscular_female() -> void:
-	var s := _sculptor(ZombieModel.HEIGHTS[Zombie.Kind.MUSCULAR_FEMALE])
-	var torso := func(p: Vector3, n: Vector3, noise: float) -> Color:
-		if p.y < 0.93:
-			return _shade(PIPING, 0.5, noise) if p.y > 0.90 else _shade(LYCRA, 0.5, noise)
-		var gash := Vector2(p.x + 0.10, (p.y - 1.05) * 0.8).length()
-		if n.z < 0.3 and p.z < 0.04 and gash < 0.045 + noise * 0.02:
-			return _shade(BLOOD, 0.4, noise)
-		var strap := absf(absf(p.x) - 0.100) < 0.028 and p.y < 1.47
-		if (p.y > 1.18 and p.y < 1.35 - absf(p.x) * 0.2) or (p.y >= 1.18 and strap):
-			if _spattered(p, Vector3(0.03, 1.33, -0.16), 0.10, noise):
-				return _shade(BLOOD, 0.4, noise)
-			return _shade(PIPING, 0.5, noise) if p.y < 1.21 else _shade(LYCRA, 0.55, noise)
-		if _spattered(p, Vector3(0.02, 1.42, -0.12), 0.08, noise):
-			return _shade(BLOOD, 0.6, noise)
-		return _flesh(ASHEN, p, _muscle(p, n), noise)
-	_torso(s, [[0.80, 0.180, 0.120, 0.150], [0.92, 0.155, 0.108, 0.120], [1.04, 0.142, 0.102, 0.100], [1.15, 0.180, 0.125, 0.122],
-		[1.26, 0.215, 0.172, 0.140], [1.36, 0.215, 0.140, 0.145], [1.43, 0.160, 0.092, 0.120], [1.49, 0.085, 0.068, 0.085]], torso)
-	_bull_neck(s, ASHEN, 0.80)
-
-	_head(s, func(p: Vector3, n: Vector3, noise: float) -> Color: return _dead_face(ASHEN, -1.0, p, n, noise), 0.02)
+func _ponytail(s: Sculptor, hair: Callable) -> void:
 	var head := _on("head")
-	var hair := func(p: Vector3, _n: Vector3, noise: float) -> Color:
-		if absf(p.y - 1.80) < 0.022 and p.z > 0.09 and p.z < 0.15:
-			return _shade(PIPING, 0.6, noise) # what ties it
-		return _shade(ROT_HAIR, 0.5, noise, 0.9)
 	s.loft([
 		[_tilted(Sculptor.octagon(1.62, 0.106, -0.045, 0.122), 0.0), head],
 		[_tilted(Sculptor.octagon(1.71, 0.110, 0.080, 0.130), 0.30), head],
@@ -1053,62 +757,166 @@ func _zombie_muscular_female() -> void:
 			[Vector3(0.016, 1.645, 0.230), 0.028, Vector3(0.045, 1.47, 0.250)]]:
 		_lock(s, lock, hair)
 
+
+## A short peaked cap with a battered rim.
+func _work_cap(s: Sculptor) -> void:
+	var head := _on("head")
+	var cap := func(p: Vector3, n: Vector3, _noise: float) -> Color:
+		if p.y < 1.718:
+			return Paint.INK if n.y < 0 else Paint.CHARCOAL
+		return Paint.GOLD if p.z < -0.1 and absf(p.x) < 0.027 and p.y < 1.765 else Paint.DENIM
+	s.loft([
+		[Sculptor.octagon(1.697, 0.114, 0.123, 0.124), head],
+		[Sculptor.octagon(1.765, 0.108, 0.118, 0.117), head],
+		[Sculptor.octagon(1.816, 0.058, 0.064, 0.068), head]], cap)
+	s.loft([
+		[_tilted(Sculptor.octagon(1.700, 0.102, 0.191, -0.045), 0.1), head],
+		[_tilted(Sculptor.octagon(1.714, 0.102, 0.191, -0.045), 0.1), head]], cap)
+
+
+func _zombie_male() -> void:
+	var paint := Paint.new(Paint.Outfit.ROAD)
+	var s := _zombie_sculptor(ZombieModel.HEIGHTS[Zombie.Kind.MALE], paint)
+	_torso(s, [[0.84, 0.180, 0.120, 0.120], [0.96, 0.160, 0.110, 0.105], [1.08, 0.148, 0.098, 0.095],
+		[1.24, 0.185, 0.122, 0.120], [1.36, 0.200, 0.110, 0.128], [1.43, 0.128, 0.074, 0.098], [1.49, 0.066, 0.060, 0.064]], paint.torso, 0.055)
+	_zombie_head(s, paint.face, 0.03)
 	for side: String in SIDES:
-		_strong_arm(s, side, func(p: Vector3, n: Vector3, noise: float) -> Color:
-			if side == "R" and n.x > -0.2 and absf(p.y - 1.22) < 0.05:
-				return _shade(BLOOD, 0.4, noise)
-			if p.y < 0.925 and p.y > 0.875:
-				return _shade(PIPING, 0.4, noise) # a wristband
-			return _flesh(ASHEN, p, _arm_muscle(p, n), noise), 0.80)
-		_fist(s, side, func(p: Vector3, _n: Vector3, noise: float) -> Color:
-			return _shade(BLOOD, 0.5, noise) if p.y < 0.79 else _flesh(ASHEN, p, 0.5, noise), 1.2)
-		var shorts := func(p: Vector3, n: Vector3, noise: float) -> Color:
-			if p.y > 0.66 + (noise - 0.5) * 0.02:
-				return _shade(PIPING, 0.5, noise) if n.x * SIDES[side] > 0.5 and absf(p.z) < 0.022 else _shade(LYCRA, 0.5, noise)
-			if side == "L" and n.z < 0.2 and absf(p.y - 0.45) < 0.06 and noise > 0.3:
-				return _shade(BLOOD, 0.5, noise)
-			return _flesh(ASHEN, p, 0.50 + 0.18 * cos((p.y - 0.60) * 22.0), noise)
-		_leg(s, side, shorts, 1.14)
-		_boot(s, side, func(p: Vector3, _n: Vector3, noise: float) -> Color:
-			if p.y < 0.035:
-				return _shade(RUBBER, 0.6, noise)
-			return _shade(LYCRA, 0.8, noise) if p.y < 0.13 else _shade(RUBBER, 0.9, noise), true)
+		_arm(s, side, paint.arm, 0.94, 0.84)
+		_claw(s, side, paint.hand)
+		_leg(s, side, paint.leg, 0.94)
+		_boot(s, side, paint.shoe, true)
+	_save("zombie", s, _zombie_animations())
+
+
+func _zombie_female() -> void:
+	var paint := Paint.new(Paint.Outfit.FLANNEL)
+	var s := _zombie_sculptor(ZombieModel.HEIGHTS[Zombie.Kind.FEMALE], paint)
+	_torso(s, [[0.84, 0.178, 0.112, 0.128], [0.96, 0.150, 0.098, 0.106], [1.08, 0.112, 0.078, 0.082],
+		[1.24, 0.150, 0.124, 0.098], [1.36, 0.165, 0.092, 0.108], [1.43, 0.105, 0.062, 0.084], [1.49, 0.052, 0.048, 0.054]], paint.torso, 0.045)
+	_zombie_head(s, paint.face, 0.02)
+	for side: String in SIDES:
+		_arm(s, side, paint.arm, 0.76, 0.84)
+		var elbow := Vector3(SIDES[side] * 0.21, 1.115, 0)
+		var joint := _between("upper_arm." + side, "forearm." + side)
+		s.loft([
+			[Sculptor.hexagon(elbow - Vector3.UP * 0.029, 0.050, 0.052), joint],
+			[Sculptor.hexagon(elbow, 0.057, 0.058), joint],
+			[Sculptor.hexagon(elbow + Vector3.UP * 0.029, 0.050, 0.052), joint]], paint.arm)
+		_claw(s, side, paint.hand)
+		_leg(s, side, paint.leg, 0.86)
+		_boot(s, side, paint.shoe, true)
+	_save("zombie_female", s, _zombie_animations())
+
+
+func _zombie_crawler() -> void:
+	var paint := Paint.new(Paint.Outfit.CRAWLER)
+	var s := _zombie_sculptor(ZombieModel.HEIGHTS[Zombie.Kind.CRAWLER], paint)
+	_torso(s, [[0.80, 0.120, 0.085, 0.095], [0.88, 0.150, 0.095, 0.110], [0.96, 0.112, 0.066, 0.086], [1.06, 0.090, 0.050, 0.078],
+		[1.18, 0.140, 0.108, 0.098], [1.30, 0.165, 0.112, 0.108], [1.39, 0.145, 0.080, 0.098], [1.45, 0.080, 0.055, 0.070], [1.50, 0.046, 0.042, 0.048]], paint.torso, 0.05)
+	# The spine stands out in points.
+	for i in 9:
+		var y := 0.98 + i * 0.053
+		var bone := "spine" if y < 1.16 else "chest"
+		var back := 0.074 + 0.032 * smoothstep(1.06, 1.24, y) - 0.012 * smoothstep(1.32, 1.42, y)
+		s.spike(PackedVector3Array([Vector3(-0.022, y, back), Vector3(0.0, y - 0.022, back), Vector3(0.022, y, back), Vector3(0.0, y + 0.022, back)]),
+			Vector3(0, y + 0.012, back + 0.034), _on(bone), paint.torso)
+	_zombie_head(s, paint.face, 0.055)
+	for side: String in SIDES:
+		_arm(s, side, paint.arm, 0.78, 0.84)
+		_long_claw(s, side, paint.hand)
+		_leg(s, side, paint.leg, 0.80)
+		_boot(s, side, paint.shoe, false)
+	_save("zombie_crawler", s, _crawler_animations())
+
+
+## Like _claw(), but broad and with fingers spread far enough to run on.
+func _long_claw(s: Sculptor, side: String, paint: Callable) -> void:
+	var x: float = SIDES[side] * (0.21 + _build.shoulders)
+	var inward: float = -SIDES[side]
+	var hand := _on("hand." + side)
+	s.loft([
+		[Sculptor.hexagon(Vector3(x, 0.87, 0), 0.026, 0.034), hand],
+		[Sculptor.hexagon(Vector3(x, 0.770, 0), 0.026, 0.064), hand]], paint)
+	for z: float in [-0.050, -0.016, 0.018, 0.050]:
+		s.spike(Sculptor.hexagon(Vector3(x, 0.78, z), 0.018, 0.018), Vector3(x + inward * 0.045, 0.595, z * 2.3), hand, paint)
+	s.spike(Sculptor.hexagon(Vector3(x, 0.83, -0.045), 0.018, 0.018), Vector3(x + inward * 0.04, 0.740, -0.135), hand, paint)
+
+
+func _zombie_fat_male() -> void:
+	var paint := Paint.new(Paint.Outfit.MECHANIC)
+	var s := _zombie_sculptor(ZombieModel.HEIGHTS[Zombie.Kind.FAT_MALE], paint)
+	_torso(s, [[0.75, 0.215, 0.150, 0.180], [0.84, 0.275, 0.250, 0.215], [0.94, 0.305, 0.325, 0.215], [1.05, 0.310, 0.335, 0.205],
+		[1.17, 0.290, 0.290, 0.190], [1.28, 0.270, 0.220, 0.185], [1.38, 0.235, 0.155, 0.170], [1.45, 0.150, 0.095, 0.125], [1.50, 0.095, 0.080, 0.090]], paint.torso)
+	_zombie_head(s, paint.face, 0.025)
+	_jowls(s, paint.skin)
+	for side: String in SIDES:
+		_arm(s, side, paint.arm, 1.32, 0.85)
+		_claw(s, side, paint.hand)
+		_leg(s, side, paint.leg, 1.42)
+		_boot(s, side, paint.shoe, true)
+	_save("zombie_fat", s, _zombie_animations())
+
+
+func _zombie_fat_female() -> void:
+	var paint := Paint.new(Paint.Outfit.APRON)
+	var s := _zombie_sculptor(ZombieModel.HEIGHTS[Zombie.Kind.FAT_FEMALE], paint)
+	_torso(s, [[0.64, 0.325, 0.290, 0.290], [0.80, 0.315, 0.290, 0.270], [0.93, 0.310, 0.300, 0.240], [1.04, 0.280, 0.280, 0.200],
+		[1.14, 0.265, 0.255, 0.180], [1.26, 0.255, 0.265, 0.170], [1.37, 0.220, 0.150, 0.155], [1.44, 0.135, 0.085, 0.110], [1.50, 0.080, 0.070, 0.080]], paint.torso, 0.05, true)
+	_zombie_head(s, paint.face, 0.02)
+	_jowls(s, paint.skin)
+	for side: String in SIDES:
+		_arm(s, side, paint.arm, 1.25, 0.85)
+		_claw(s, side, paint.hand)
+		_leg(s, side, paint.leg, 1.36)
+		_boot(s, side, paint.shoe, true)
+	_save("zombie_fat_female", s, _zombie_animations())
+
+
+## Folds of fat under the jaw, in place of a neck.
+func _jowls(s: Sculptor, paint: Callable) -> void:
+	s.loft([
+		[Sculptor.octagon(1.43, 0.115, 0.085, 0.105), _between("chest", "head")],
+		[Sculptor.octagon(1.50, 0.112, 0.098, 0.100), _on("head")],
+		[Sculptor.octagon(1.57, 0.104, 0.100, 0.100), _on("head")],
+		[Sculptor.octagon(1.62, 0.085, 0.080, 0.090), _on("head")]], paint)
+
+
+func _zombie_muscular_male() -> void:
+	var paint := Paint.new(Paint.Outfit.CANVAS)
+	var s := _zombie_sculptor(ZombieModel.HEIGHTS[Zombie.Kind.MUSCULAR_MALE], paint)
+	_torso(s, [[0.80, 0.165, 0.125, 0.150], [0.92, 0.160, 0.120, 0.125], [1.04, 0.170, 0.125, 0.115], [1.16, 0.222, 0.150, 0.150],
+		[1.26, 0.262, 0.200, 0.172], [1.36, 0.262, 0.190, 0.178], [1.43, 0.205, 0.115, 0.150], [1.49, 0.115, 0.085, 0.110]], paint.torso)
+	_bull_neck(s, paint.skin, 1.0)
+	_zombie_head(s, paint.face, 0.02)
+	for side: String in SIDES:
+		_strong_arm(s, side, paint.arm, 1.0)
+		_fist(s, side, paint.hand, 1.5)
+		_leg(s, side, paint.leg, 1.28)
+		_boot(s, side, paint.shoe, true)
+	_save("zombie_muscular", s, _zombie_animations())
+
+
+func _zombie_muscular_female() -> void:
+	var paint := Paint.new(Paint.Outfit.KNIT)
+	var s := _zombie_sculptor(ZombieModel.HEIGHTS[Zombie.Kind.MUSCULAR_FEMALE], paint)
+	_torso(s, [[0.80, 0.180, 0.120, 0.150], [0.92, 0.155, 0.108, 0.120], [1.04, 0.142, 0.102, 0.100], [1.15, 0.180, 0.125, 0.122],
+		[1.26, 0.215, 0.172, 0.140], [1.36, 0.215, 0.140, 0.145], [1.43, 0.160, 0.092, 0.120], [1.49, 0.085, 0.068, 0.085]], paint.torso)
+	_bull_neck(s, paint.skin, 0.80)
+	_zombie_head(s, paint.face, 0.02)
+	for side: String in SIDES:
+		_strong_arm(s, side, paint.arm, 0.80)
+		_fist(s, side, paint.hand, 1.2)
+		_leg(s, side, paint.leg, 1.14)
+		_boot(s, side, paint.shoe, true)
 	_save("zombie_muscular_female", s, _zombie_animations())
 
 
-## How lit bare skin of the trunk is, from 0 to 1, with the muscles shaded in.
-func _muscle(p: Vector3, n: Vector3) -> float:
-	var light := 0.62
-	if n.z < -0.25:
-		if absf(p.x) < 0.013:
-			light -= 0.28 # down the middle
-		if p.y > 1.18 and p.y < 1.23:
-			light -= 0.32 # under the chest
-		elif p.y <= 1.18 and absf(p.x) < 0.105 and fposmod(p.y - 0.93, 0.075) < 0.018:
-			light -= 0.25 # between the rows of the belly
-		elif p.y <= 1.18 and absf(absf(p.x) - 0.110) < 0.013:
-			light -= 0.22
-	elif n.z > 0.25:
-		if absf(p.x) < 0.018:
-			light -= 0.30 # the spine
-		elif absf(p.y - (1.25 + absf(p.x) * 0.5)) < 0.016:
-			light -= 0.22 # below the shoulder blades
-	return light
-
-
-func _arm_muscle(p: Vector3, n: Vector3) -> float:
-	if absf(p.y - 1.285) < 0.014 or absf(p.y - 1.085) < 0.014:
-		return 0.34 # below the shoulder, and at the elbow
-	return 0.52 - 0.16 * float(absf(n.z) < 0.3 and p.y > 1.10 and p.y < 1.28)
-
-
 ## Muscles that slope from behind the ears to the shoulders.
-func _bull_neck(s: Sculptor, palette: Array, size: float) -> void:
+func _bull_neck(s: Sculptor, paint: Callable, size: float) -> void:
 	s.loft([
 		[_shifted(Sculptor.octagon(1.40, 0.215 * size, 0.070, 0.090), 0.030), _on("chest")],
 		[_shifted(Sculptor.octagon(1.47, 0.140 * size, 0.070, 0.080), 0.020), _on("chest")],
-		[_shifted(Sculptor.octagon(1.56, 0.088 * size, 0.070, 0.075), 0.015), _on("head")]],
-		func(p: Vector3, _n: Vector3, noise: float) -> Color: return _flesh(palette, p, 0.55, noise))
+		[_shifted(Sculptor.octagon(1.56, 0.088 * size, 0.070, 0.075), 0.015), _on("head")]], paint)
 
 
 ## An arm that swells at the shoulder, the biceps and below the elbow.
@@ -1252,7 +1060,7 @@ func _fist(s: Sculptor, side: String, paint: Callable, size := 1.0) -> void:
 		[Sculptor.hexagon(Vector3(x, 0.735, 0), 0.022 * size, 0.028 * size), hand]], paint)
 
 
-## An open hand with three long pointed fingers and a thumb.
+## An open hand with four hooked fingers and a thumb.
 func _claw(s: Sculptor, side: String, paint: Callable) -> void:
 	var x: float = SIDES[side] * (0.21 + _build.shoulders)
 	var inward: float = -SIDES[side]
@@ -1260,8 +1068,13 @@ func _claw(s: Sculptor, side: String, paint: Callable) -> void:
 	s.loft([
 		[Sculptor.hexagon(Vector3(x, 0.87, 0), 0.028, 0.034), hand],
 		[Sculptor.hexagon(Vector3(x, 0.785, 0), 0.026, 0.056), hand]], paint)
-	for z: float in [-0.038, 0.0, 0.038]:
-		s.spike(Sculptor.hexagon(Vector3(x, 0.79, z), 0.018, 0.020), Vector3(x + inward * 0.035, 0.665, z * 1.7), hand, paint)
+	# The fingers hook in at the last joint, the little finger curled tightest.
+	for i in 4:
+		var z := (i - 1.5) * 0.027
+		var knuckle := Vector3(x + inward * 0.01, 0.722 + absf(z) * 0.52, z * 1.55)
+		var joint := Sculptor.hexagon(knuckle, 0.012, 0.012)
+		s.loft([[Sculptor.hexagon(Vector3(x, 0.79, z), 0.014, 0.014), hand], [joint, hand]], paint, false, false)
+		s.spike(joint, knuckle + Vector3(inward * (0.029 + i * 0.007), -0.048 + i * 0.008, z * 0.25), hand, paint)
 	s.spike(Sculptor.hexagon(Vector3(x, 0.82, -0.045), 0.018, 0.018), Vector3(x + inward * 0.04, 0.745, -0.105), hand, paint)
 
 
@@ -1617,14 +1430,21 @@ func _mix(from: Dictionary, to: Dictionary, share: float) -> Dictionary:
 	return mixed
 
 
+## A quick contraction followed by a slower release, wrapping across the loop.
+func _flinch(t: float, peak: float, release: float) -> float:
+	var phase := fposmod(t - peak + 0.05, 1.0) - 0.05
+	return smoothstep(-0.05, 0.0, phase) * (1.0 - smoothstep(0.0, release, phase))
+
+
 func _zombie_idle_pose(t: float) -> Dictionary:
+	var twitch := _flinch(t, 0.32, 0.16) + 0.55 * _flinch(t, 0.51, 0.09)
 	var sway := sin(t * TAU)
 	var slow := sin(t * TAU + 1.3)
 	return {
 		"hips": Vector3(sway * 0.025, -0.05, 0.03), "hips_turn": _turn(0, 6, sway * 2.0),
-		"chest_turn": _turn(-24 + slow * 2.5, -6, 5 + sway * 3.0), "head_turn": _turn(-26 + slow * 5.0, 8, 16 + sway * 5.0),
+		"chest_turn": _turn(-28 + slow * 3.5 + twitch * 6.0, -6, 6 + sway * 3.0), "head_turn": _turn(-21 + slow * 7.0 + twitch * 16.0, 8 - twitch * 19.0, 16 + sway * 5.0 - twitch * 12.0),
 		"arms": {
-			"R": {"at": Vector3(0.27 + sway * 0.02, 0.86, -0.24 + slow * 0.03), "pole": Vector3(0.4, 0, 1), "turn": _turn(8, 10)},
+			"R": {"at": Vector3(0.27 + sway * 0.02, 0.89 + twitch * 0.07, -0.29 + slow * 0.04), "pole": Vector3(0.4, 0, 1), "turn": _turn(8, 10)},
 			"L": {"at": Vector3(-0.24 + sway * 0.02, 0.83, -0.20 - slow * 0.03), "pole": Vector3(-0.4, 0, 1), "turn": _turn(4, -10)}},
 		"legs": {"R": _standing("R", 0.14, 0.05, -24), "L": _standing("L", 0.12, -0.05, 14)},
 	}
@@ -1632,15 +1452,16 @@ func _zombie_idle_pose(t: float) -> Dictionary:
 
 ## Both arms out. The right foot drags while the body heaves over the left.
 func _zombie_lurch_pose(t: float) -> Dictionary:
+	var catch_step := _flinch(t, 0.57, 0.28)
 	var heave := sin(t * TAU + 0.5)
 	var bounce := cos(t * TAU * 2.0 - 0.7)
 	var pose := {
 		"hips": Vector3(-heave * 0.035, -0.075 - bounce * 0.018, 0.02), "hips_turn": _turn(-4, heave * 9.0, heave * 4.0),
-		"chest_turn": _turn(-24 + bounce * 2.5, -heave * 11.0, -heave * 7.0 + 3.0),
-		"head_turn": _turn(-10 - bounce * 4.0, heave * 5.0, 14 + heave * 8.0),
+		"chest_turn": _turn(-26 + bounce * 3.0 - catch_step * 8.0, -heave * 11.0, -heave * 7.0 + 3.0),
+		"head_turn": _turn(-8 - bounce * 4.0 - _flinch(t, 0.64, 0.21) * 13.0, heave * 9.0, 14 + heave * 8.0),
 		"arms": {
-			"R": {"at": Vector3(0.17, 1.10 + heave * 0.05, -0.50 + heave * 0.04), "pole": Vector3(0.8, -1, 0.2), "turn": _turn(74 + heave * 10.0, 8)},
-			"L": {"at": Vector3(-0.15, 1.28 - heave * 0.05, -0.54 - heave * 0.04), "pole": Vector3(-0.8, -1, 0.2), "turn": _turn(84 - heave * 12.0, -6)}},
+			"R": {"at": Vector3(0.17, 1.04 + heave * 0.07 - catch_step * 0.09, -0.46 + heave * 0.06), "pole": Vector3(0.8, -1, 0.2), "turn": _turn(56 + heave * 16.0, 8, -18)},
+			"L": {"at": Vector3(-0.15, 1.26 - heave * 0.05, -0.54 - heave * 0.04 - catch_step * 0.09), "pole": Vector3(-0.8, -1, 0.2), "turn": _turn(84 - heave * 12.0, -6)}},
 		"legs": {},
 	}
 	for side: String in SIDES:
@@ -1655,13 +1476,14 @@ func _zombie_lurch_pose(t: float) -> Dictionary:
 ## Drunk on its feet: legs wide, arms dangling, and the whole body swinging
 ## from one foot to the other.
 func _zombie_stagger_pose(t: float) -> Dictionary:
+	var buckle := _flinch(t, 0.08, 0.32)
 	var swing := sin(t * TAU + 0.4)
 	var late := sin(t * TAU - 0.6) # what hangs follows the body
 	var bounce := cos(t * TAU * 2.0 - 0.7)
 	var pose := {
 		"hips": Vector3(-swing * 0.075, -0.075 - bounce * 0.022, 0.0), "hips_turn": _turn(2, swing * 14.0, swing * 7.0),
-		"chest_turn": _turn(-9 + bounce * 4.0, -swing * 16.0, swing * 13.0),
-		"head_turn": _turn(-20 + bounce * 5.0, -late * 12.0, late * 24.0),
+		"chest_turn": _turn(-17 + bounce * 4.0 - buckle * 9.0, -swing * 16.0, swing * 13.0),
+		"head_turn": _turn(-20 + bounce * 5.0, -late * 12.0 + buckle * 15.0, late * 24.0),
 		"arms": {}, "legs": {},
 	}
 	for side: String in SIDES:
@@ -1677,14 +1499,15 @@ func _zombie_stagger_pose(t: float) -> Dictionary:
 ## drops onto the good one. One arm reaches out, the other is held to the belly.
 func _zombie_limp_pose(t: float) -> Dictionary:
 	# 1 while the bad leg has to carry the weight, -1 on the good leg.
+	var jolt := _flinch(t, 0.09, 0.33)
 	var hobble := cos((t - 0.72) * TAU)
 	var late := cos((t - 0.80) * TAU)
 	var pose := {
 		"hips": Vector3(0.03 - hobble * 0.045, -0.115 + hobble * 0.040, 0.03), "hips_turn": _turn(-8, 10 + hobble * 8.0, hobble * 8.0),
-		"chest_turn": _turn(-38 + late * 7.0, -8 - hobble * 8.0, -8 + late * 10.0),
+		"chest_turn": _turn(-38 + late * 7.0 - jolt * 7.0, -8 - hobble * 8.0, -8 + late * 10.0),
 		"head_turn": _turn(-8 - late * 7.0, 6, -14 + late * 8.0),
 		"arms": {
-			"R": {"at": Vector3(0.20, 1.12 + late * 0.07, -0.66), "pole": Vector3(0.8, -1, 0.2), "turn": _turn(78 + late * 14.0, 6)},
+			"R": {"at": Vector3(0.20, 1.12 + late * 0.07 - jolt * 0.12, -0.66 + jolt * 0.05), "pole": Vector3(0.8, -1, 0.2), "turn": _turn(78 + late * 14.0, 6)},
 			"L": _hand(Vector3(-0.04, 0.99 + late * 0.02, -0.30), Vector3(-1, -0.3, 0.4), Vector3(1, 0.1, -0.2), Vector3.UP)},
 		"legs": {},
 	}
@@ -1705,7 +1528,7 @@ func _zombie_run_pose(t: float) -> Dictionary:
 	var pose := _striding_pose(t, 0.0, 16.0, 12.0, func(phase: float) -> Dictionary:
 		return _step(phase, 0.25, 0.36, -0.60, 0.36, 62.0))
 	pose.hips = Vector3(0, -0.095 - bounce * 0.045, 0)
-	pose.chest_turn = _turn(-36 + bounce * 4.0, -ahead * 20.0, ahead * 7.0)
+	pose.chest_turn = _turn(-39 + bounce * 5.0, -ahead * 22.0, ahead * 9.0 + 4.0)
 	pose.head_turn = _turn(-2 - bounce * 5.0, ahead * 8.0, 9 + ahead * 9.0)
 	pose.arms = {}
 	for side: String in SIDES:
@@ -1713,7 +1536,7 @@ func _zombie_run_pose(t: float) -> Dictionary:
 		var reach := -ahead * s # from -1, drawn back, to 1, clawing ahead
 		pose.arms[side] = {
 			"at": Vector3(s * (0.27 - reach * 0.08), 1.15 + reach * 0.13, -0.42 - reach * 0.30),
-			"pole": Vector3(s, -0.7, 0.4), "turn": _turn(72 + reach * 26.0, -s * 6.0)}
+			"pole": Vector3(s, -0.7, 0.4), "turn": _turn(64 + reach * 30.0, -s * 9.0, s * (18.0 - reach * 12.0))}
 	return pose
 
 
@@ -1915,7 +1738,8 @@ func _zombie_attack_pose(t: float) -> Dictionary:
 	# It sinks back a little further just before it lets go.
 	var coiled := reared.duplicate(true)
 	coiled.hips += Vector3(0, -0.04, 0.03)
-	coiled.chest_turn = _turn(18, -52, -10)
+	coiled.chest_turn = _turn(14, -52, -14)
+	coiled.head_turn = _turn(-14, 6, 18)
 	coiled.arms.R = _hand(Vector3(0.44, 1.76, 0.24), Vector3(1, -0.1, 0.5), Vector3(0.1, 0.9, 0.2), Vector3(-0.6, 0.2, 0.7))
 	var landing := standing.duplicate(true)
 	landing.merge({
@@ -1933,7 +1757,7 @@ func _zombie_attack_pose(t: float) -> Dictionary:
 			"R": _hand(Vector3(-0.28, 0.72, -0.52), Vector3(0.8, 0.5, -0.2), Vector3(-0.5, -0.9, -0.1), Vector3(-0.4, 0.2, -1)),
 			"L": _hand(Vector3(-0.48, 0.98, 0.14), Vector3(-0.6, 0.2, 1), Vector3(-0.3, -0.9, 0.2), Vector3(-0.2, 0, -1))}}, true)
 	return _between_poses(t * 3.0, [[0.0, standing, 1.0], [0.65, reared, 0.6], [1.0, coiled, 1.0],
-		[1.5, landing, 1.4], [2.0, spent, 0.7], [2.35, spent, 1.0], [3.0, standing, 0.8], [4.0, standing, 1.0]])
+		[1.5, landing, 1.8], [2.0, spent, 0.6], [2.42, spent, 1.0], [3.0, standing, 0.8], [4.0, standing, 1.0]])
 
 
 ## A pose on hands and feet. `high` is how far the hips are off the ground and `pitch`
@@ -1962,12 +1786,13 @@ func _hind(side: String, x: float, z: float, lift := 0.0, pitch := -24.0) -> Dic
 
 ## Crouched low, swaying, its head going from side to side.
 func _crawler_idle_pose(t: float) -> Dictionary:
+	var twitch := _flinch(t, 0.32, 0.16) + 0.55 * _flinch(t, 0.51, 0.09)
 	var sway := sin(t * TAU)
 	var slow := sin(t * TAU + 1.3)
 	var pose := _on_all_fours(0.50 + slow * 0.012, 0.26, 72)
 	pose.hips.x = sway * 0.025
-	pose.chest_turn = _turn(-74 + slow * 2.0, sway * 4.0, sway * 3.0)
-	pose.head_turn = _turn(-20 + slow * 5.0, sway * 22.0, 12 + slow * 9.0)
+	pose.chest_turn = _turn(-74 + slow * 2.0 + twitch * 5.0, sway * 4.0, sway * 3.0)
+	pose.head_turn = _turn(-20 + slow * 5.0 + twitch * 14.0, sway * 22.0 - twitch * 18.0, 12 + slow * 9.0)
 	pose.arms = {"R": _paw("R", 0.27, -0.36), "L": _paw("L", 0.24, -0.26)}
 	pose.legs = {"R": _hind("R", 0.21, 0.24), "L": _hind("L", 0.23, 0.34)}
 	return pose
@@ -1987,7 +1812,7 @@ func _crawler_scurry_pose(t: float) -> Dictionary:
 	var bounce := cos(t * TAU * 2.0 - 1.0)
 	var pose := _on_all_fours(0.50 - bounce * 0.025, 0.24, 74)
 	pose.hips_turn = _turn(-66, ahead * 9.0, ahead * 7.0)
-	pose.chest_turn = _turn(-76 + bounce * 3.0, ahead * 13.0, -ahead * 8.0)
+	pose.chest_turn = _turn(-77 + bounce * 5.0, ahead * 15.0, -ahead * 11.0)
 	pose.head_turn = _turn(-16 - bounce * 4.0, -ahead * 6.0, ahead * 8.0)
 	for side: String in SIDES:
 		var phase := t + (0.0 if side == "R" else 0.5)
@@ -2007,7 +1832,7 @@ func _crawler_gallop_pose(t: float) -> Dictionary:
 	var pose := _on_all_fours(0.56 + stretch * 0.015 - rock * 0.055, 0.22 + stretch * 0.05, 74)
 	pose.hips_turn = _turn(-64 + stretch * -18.0 - rock * 6.0, 0, 0)
 	pose.chest_turn = _turn(-78 + stretch * 12.0 - rock * 12.0, 4, 0)
-	pose.head_turn = _turn(-12 + rock * 8.0, 0, 4)
+	pose.head_turn = _turn(-12 + rock * 10.0 - _flinch(t, 0.62, 0.24) * 10.0, stretch * 7.0, 4 + rock * 6.0)
 	for side: String in SIDES:
 		var late := 0.0 if side == "R" else 0.09
 		var foot := _limb(t - late * 0.6, 0.20, 0.80, 0.24, 0.24)

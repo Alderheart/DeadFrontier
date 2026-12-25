@@ -99,6 +99,7 @@ var met := false
 var kind := Kind.MALE
 ## Which of ZombieModel.WALKS it uses, for as long as it exists.
 var walk := 0
+var outfit := 0
 ## Where between its type's slowest and fastest it is, from -1 to 1.
 var pace := 0.0
 ## Whether it is one that runs, or for a crawler gallops, from 0 to 1: it does if its type's `run_chance` is above this.
@@ -167,7 +168,7 @@ func refresh_type() -> void:
 func _ready() -> void:
 	add_to_group(group)
 	refresh_type()
-	model.become(kind, walk)
+	model.become(kind, walk, outfit)
 	if kind == Kind.CRAWLER:
 		alert_mark.position.y -= LOW_MARK
 	rotation.y = randf_range(-PI, PI)
