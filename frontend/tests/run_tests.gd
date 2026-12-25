@@ -2104,6 +2104,23 @@ func test_building_details() -> void:
 	var added := filled.buildings_near(Rect2(filled._lon_lat(spot), Vector2.ZERO))
 	check(added.size() == 1 and filled.is_house(added[0]) and filled.floors_of(added[0]) == 2 and filled.front_door(added[0]).is_finite(), "it is a house like any other, with what was picked for it")
 	check(filled.floors_of(homes[1]) == 3, "what was picked for one the map has by now still counts")
+	# A building of the map that is really two, a hall and a church with stained glass in front.
+	var whole := WorldMap.new(40.7945, -80.1365)
+	whole.fixed = true
+	whole._add_building(PackedVector2Array([Vector2(0, 0), Vector2(60, 0), Vector2(60, 30), Vector2(0, 30)]))
+	var names := { 0: "the map's" }
+	var corners := func(from: float, to: float) -> Array: return [Vector2(from, 0), Vector2(to, 0), Vector2(to, 30), Vector2(from, 30)].map(whole._lon_lat_of)
+	var middle: Array = whole._lon_lat_of(Vector2(30, 15))
+	var halves := { "buildings": [
+			{ "c": whole._lon_lat_of(Vector2(15, 15)), "type": "school", "floors": "two", "windows": "plain", "outline": corners.call(0.0, 30.0), "part_of": middle },
+			{ "c": whole._lon_lat_of(Vector2(45, 15)), "type": "church", "windows": "front", "door": whole._lon_lat_of(Vector2(45, 30)), "outline": corners.call(30.0, 60.0), "part_of": middle }] }
+	whole._file_details(halves, whole._chunk_shapes)
+	whole._add_missing_buildings(halves, names, [], Rect2(-100, -100, 300, 300))
+	check(whole.buildings_near(Rect2(0, 0, 60, 30)).size() == 2 and names.size() == 2 and not names.has(0), "its parts take the place of the whole")
+	check(whole.kind_of(1) == "school" and whole.floors_of(1) == 2 and whole.kind_of(2) == "church" and whole.floors_of(2) == 1, "each is what it was made")
+	check(whole.windows_on(1, 0).all(func(window: Dictionary) -> bool: return window.kind != "pointed" and window.a.x < 29.0), "one has plain windows, and none where the other stands")
+	var pointed := whole.windows_on(2, 0).filter(func(window: Dictionary) -> bool: return window.kind == "pointed")
+	check(pointed.size() == 2 and pointed.all(func(window: Dictionary) -> bool: return absf(window.a.y - 30.0) < 0.1) and whole.windows_on(2, 0).size() > 4, "the other has stained glass in front and plain windows elsewhere")
 	for type: String in BuildingDetails.TYPES:
 		var one := WorldMap.new(40.7945, -80.1365)
 		one._add_building(PackedVector2Array([Vector2(0, 0), Vector2(30, 0), Vector2(30, 24), Vector2(0, 24)]))

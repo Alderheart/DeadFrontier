@@ -87,13 +87,15 @@ const WINDOWS := {
 	"none": { "name": "None" },
 	"plain": { "name": "Plain" },
 	"stained": { "name": "Stained glass" },
+	"front": { "name": "Stained glass in front" },
 }
 ## Every detail, in the order of the admin menu -> what it can be, and whether walls or the
 ## ground around them depend on it. Those that do are the same for everyone in a game, and
 ## show only in the next one. A "spot" is a point, [lon, lat], and "lines" are paths or
 ## sidewalks that the map lacks, each a list of points. A "ring" goes around a building that
-## the map lacks, and "spots" are the power poles near it, with and without transformers
-## (see PowerLines). The admin menu has none of these.
+## the map lacks, or around a part of one that is really several. Each part then names the
+## map's building by a "place" in it, which goes. "spots" are the power poles near it, with
+## and without transformers (see PowerLines). The admin menu has none of these.
 const FIELDS := {
 	"material": { "values": MATERIALS, "shapes": false },
 	"type": { "values": TYPES, "shapes": true },
@@ -111,6 +113,7 @@ const FIELDS := {
 	"outline": { "ring": true, "shapes": true },
 	"poles": { "spots": true, "shapes": true },
 	"transformers": { "spots": true, "shapes": true },
+	"part_of": { "place": true, "shapes": true },
 }
 
 
@@ -141,7 +144,7 @@ static func read(row: Variant) -> Dictionary:
 
 
 static func _allows(field: Dictionary, value: Variant) -> bool:
-	if field.has("spot"):
+	if field.has("spot") or field.has("place"):
 		return _is_spot(value)
 	if field.has("lines"):
 		return value is Array and value.all(func(line: Variant) -> bool: return line is Array and line.size() >= 2 and line.all(_is_spot))
