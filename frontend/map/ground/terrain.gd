@@ -34,8 +34,10 @@ const TOUCH := 0.3
 const SANE := 9000.0
 
 ## How high the world's origin is above sea level, in real meters. Heights in the game are
-## counted from there, so that they stay small numbers in the mountains.
-var datum := 0.0
+## counted from there, so that they stay small numbers in the mountains. NAN where nobody
+## knows: the world is level then, whatever heights its tiles come with, or it would lie
+## hundreds of meters up.
+var datum := NAN
 var _world: WeakRef
 ## Map tile -> { "grid": points along a side, "heights": PackedFloat32Array of real meters,
 ## north first }.
@@ -64,7 +66,7 @@ func _init(world: WorldMap) -> void:
 func add_tile(at: Vector2i, sent: Dictionary) -> void:
 	var grid := int(sent.get("grid")) if sent.get("grid") is float or sent.get("grid") is int else 0
 	var values: Variant = sent.get("values")
-	if sent.get("available") != true or grid < 2 or not values is Array or values.size() != grid * grid:
+	if is_nan(datum) or sent.get("available") != true or grid < 2 or not values is Array or values.size() != grid * grid:
 		return
 	var heights := PackedFloat32Array()
 	heights.resize(grid * grid)

@@ -9732,6 +9732,9 @@ func test_hills() -> void:
 	print("Hills")
 	var flat := await fixture_world()
 	check(flat.ground.is_level() and flat.ground.at(Vector2(30, 40)) == 0.0 and flat.ground.floor_of(0) == 0.0, "without heights the world is level, at 0")
+	var unknown := WorldMap.new(40.7945, -80.1365)
+	unknown.ground.add_tile(Vector2i(4544, 6155), heights_of(hilly))
+	check(unknown.ground.is_level() and unknown.ground.rough_at(Vector2(30, 40)) == 0.0, "and so is one whose starting height nobody knows, whatever its tiles say")
 	var world := await hill_world()
 	var ground := world.ground
 	check(not ground.is_level() and absf(ground.rough_at(Vector2.ZERO)) < 0.05, "heights are counted from the starting place (%.3f)" % ground.rough_at(Vector2.ZERO))

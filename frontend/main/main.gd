@@ -370,8 +370,10 @@ func _load_world() -> WorldMap:
 	game_id = game.id if served else ""
 	clock = DayClock.new(run_seed, game.age)
 	var map := _last_world
-	var height := game.ground if served else 0.0
-	if map == null or map.lat != lat or map.lon != lon or map.ground.datum != height or (served and not game.same_map):
+	var height := game.ground if served else NAN
+	# NAN is how both say that the height is not known, and it never equals itself.
+	var same_height := map != null and (map.ground.datum == height or (is_nan(map.ground.datum) and is_nan(height)))
+	if map == null or map.lat != lat or map.lon != lon or not same_height or (served and not game.same_map):
 		map = WorldMap.new(lat, lon, height)
 	map.begin_run(run_seed)
 	var loader := MapLoader.new()

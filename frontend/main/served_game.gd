@@ -25,8 +25,8 @@ var run_seed := 0
 var lat := 0.0
 var lon := 0.0
 ## How high that place is above sea level, in real meters. Heights in the game are counted
-## from there (see Terrain.datum). 0 where the backend does not know.
-var ground := 0.0
+## from there (see Terrain.datum). NAN where the backend does not know.
+var ground := NAN
 ## True when the map is exactly that of the game before, so what was read of it still holds.
 var same_map := false
 ## Seconds since it was made, as the backend counts them, since phones' clocks differ.
@@ -85,7 +85,7 @@ func read(found: Dictionary) -> bool:
 	run_seed = int(found.seed)
 	lat = found.lat
 	lon = found.lon
-	ground = found.ground if found.get("ground") is float else 0.0
+	ground = found.ground if found.get("ground") is float else NAN
 	same_map = found.get("same_map", false) == true
 	age = found.age if found.get("age") is float else 0.0
 	return true

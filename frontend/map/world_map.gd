@@ -270,8 +270,9 @@ var _tiles := {}
 var ground: Terrain
 
 
-## `height` is how high the place is above sea level, in real meters, where the backend knows.
-func _init(at_lat := 0.0, at_lon := 0.0, height := 0.0) -> void:
+## `height` is how high the place is above sea level, in real meters. Without it the world
+## is level (see Terrain.datum).
+func _init(at_lat := 0.0, at_lon := 0.0, height := NAN) -> void:
 	lat = at_lat
 	lon = at_lon
 	ground = Terrain.new(self)
