@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-25: Recognizing a gun by ear
+
+Using the same layers across the four shots masked the differences between the guns. Each now has its own mix of three recorded discharges and mechanical sounds. See [sound sources](sound-sources.md) for the models and substitutes.
+
+A friend’s shot used to be chosen by power, which gave both .22s the Bobcat sound. The server already knows which gun fired. Sending that ID lets each phone play the right sound without depending on the order in which a change of weapon and a shot arrive.
+
 ## 2026-12-25: Softer shoes and fuller gunshots
 
 The scrape in the earlier footsteps still stood out after lowering the volume. The new mix uses muted footfalls and fabric with a softer attack. The Footsteps slider starts at 65% and can silence the player’s steps and landings while keeping nearby threats audible.

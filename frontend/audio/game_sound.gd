@@ -3,8 +3,10 @@ extends Node
 ## One mix per run, only on the phone. Nothing played here tells a zombie what to do.
 
 const SHOTS := {
-	"bobcat": preload("bobcat.wav"), "ruger1022": preload("ruger.wav"),
-	"g19": preload("g19.wav"), "m1911": preload("m1911.wav"),
+	"bobcat": [preload("bobcat.wav"), preload("bobcat_2.wav"), preload("bobcat_3.wav")],
+	"ruger1022": [preload("ruger.wav"), preload("ruger_2.wav"), preload("ruger_3.wav")],
+	"g19": [preload("g19.wav"), preload("g19_2.wav"), preload("g19_3.wav")],
+	"m1911": [preload("m1911.wav"), preload("m1911_2.wav"), preload("m1911_3.wav")],
 }
 const STREET := [
 	preload("concrete0.wav"), preload("concrete1.wav"), preload("concrete2.wav"),
@@ -31,6 +33,7 @@ var _motor := AudioStreamPlayer.new()
 var _close: Array[AudioStreamPlayer] = []
 var _world: Array[AudioStreamPlayer3D] = []
 var _rng := RandomNumberGenerator.new()
+var _last_take: Dictionary[String, int] = {}
 var _previous: Vector3
 var _footsteps := 1.0
 var _stride := 0.0
@@ -100,8 +103,23 @@ func _at(clip: AudioStream, here: Vector3, db: float, reach: float) -> void:
 	source.play()
 
 
+## Older servers sent only power. Both .22s have the same power, so prefer
+## the gun the server actually accepted whenever its ID is available.
+func _report(id: String, power: float) -> AudioStream:
+	if not SHOTS.has(id):
+		id = "bobcat" if power < 2.0 else ("g19" if power < 3.0 else "m1911")
+	var takes: Array = SHOTS[id]
+	var index: int
+	if _last_take.has(id) and takes.size() > 1:
+		index = (_last_take[id] + _rng.randi_range(1, takes.size() - 1)) % takes.size()
+	else:
+		index = _rng.randi_range(0, takes.size() - 1)
+	_last_take[id] = index
+	return takes[index]
+
+
 func _shot(gun: Gun, to: Vector3, zombie: Zombie, head: bool) -> void:
-	_play(SHOTS.get(gun.id, SHOTS.g19), -7.0)
+	_play(_report(gun.id, gun.power), -7.0)
 	if zombie:
 		_at(HITS[_rng.randi_range(0, 2)], to, -10.0 if head else -14.0, 30.0)
 
@@ -115,10 +133,8 @@ func blow_at(weapon: MeleeWeapon, here: Vector3) -> void:
 	_at(clip, here, -9.0, 16.0)
 
 
-## Friends report the power of a shot, without the model of gun.
-func shot_at(here: Vector3, power: float) -> void:
-	var gun := "bobcat" if power < 2.0 else ("g19" if power < 3.0 else "m1911")
-	_at(SHOTS[gun], here + Vector3.UP * Player.MUZZLE_HEIGHT, -9.0, 65.0)
+func shot_at(here: Vector3, id: String, power: float) -> void:
+	_at(_report(id, power), here + Vector3.UP * Player.MUZZLE_HEIGHT, -9.0, 65.0)
 
 
 func _hurt(_push: Vector3) -> void:

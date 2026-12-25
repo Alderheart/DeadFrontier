@@ -182,7 +182,7 @@ func shot(guest: GameServer.Guest, sent: Dictionary) -> void:
 	var zombie := _hit(guest, sent, Player.RANGE, WALL_MASK)
 	var in_head := zombie != null and _can_be_head(zombie, sent)
 	server.tell_others(guest, Wire.json(Wire.FromServer.SHOTS, {
-		"id": guest.id, "to": Wire.list(to), "power": gun.power, "reach": gun.muzzle_reach(), "hit": zombie != null, "head": in_head }))
+		"id": guest.id, "gun": gun.id, "to": Wire.list(to), "power": gun.power, "reach": gun.muzzle_reach(), "hit": zombie != null, "head": in_head }))
 	if zombie:
 		var at := Wire.place(sent.at)
 		zombie.take_damage(gun.damage_to(in_head), _chest(here).direction_to(at) * gun.knockback(), at, guest.body)
