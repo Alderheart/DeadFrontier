@@ -929,22 +929,43 @@ func test_trees() -> void:
 	var world := WorldMap.new(40.7945, -80.1365)
 	var at := Vector2i(WorldMap.tile_position(40.7945, -80.1365).floor())
 	var spot := Vector2.ZERO
-	check(world.canopy_at(spot) == -1.0 and world.tree_density(spot) == 1.0, "with no canopy data, the base density holds")
-	var bare := []
-	bare.resize(900)
-	bare.fill(0)
-	world._canopy[at] = { "grid": 30, "values": bare }
-	check(is_equal_approx(world.tree_density(spot), 1.0), "bare ground keeps the base density (x%.2f)" % world.tree_density(spot))
-	var leafy := []
-	leafy.resize(900)
-	leafy.fill(60)
-	world._canopy[at] = { "grid": 30, "values": leafy }
-	check(is_equal_approx(world.tree_density(spot), WorldMap.CANOPY_HIGHEST), "leafy ground grows more (x%.2f)" % world.tree_density(spot))
-	var unknown := []
-	unknown.resize(900)
-	unknown.fill(-1)
-	world._canopy[at] = { "grid": 30, "values": unknown }
-	check(world.tree_density(spot) == 1.0, "cells with no data count as unknown")
+	var usual := world.tree_chance(spot, 0.2, 81.0)
+	check(world.canopy_at(spot) == -1.0 and is_equal_approx(usual, 0.2 * 81.0 / WorldMap.GROUND_PER_TREE * 1.1), "with no tree data, a usual share of trees grows, and 10%% more (%.2f)" % usual)
+	world._canopy[at] = even_canopy(0)
+	check(world.tree_chance(spot, 0.2, 81.0) == 0.0, "no trees grow where there are none in real life")
+	world._canopy[at] = even_canopy(20)
+	check(is_equal_approx(world.tree_chance(spot, 0.8, 81.0), usual), "the data counts, whatever is usual")
+	world._canopy[at] = even_canopy(-1)
+	check(world.canopy_at(spot) == -1.0, "cells with no data count as unknown")
+
+	# The west half of the tile is a wood and the east half is bare, whatever the map says is there.
+	var halves := even_canopy(0)
+	for i in halves.values.size():
+		halves.values[i] = 90 if i % 128 < 64 else 0
+	var town := await fixture_world()
+	town._canopy[at] = halves
+	var box := town.tile_rect_of(at)
+	var west := 0
+	var east := 0
+	var fullest := 0
+	for chunk in WorldMap.chunks_in(box.grow(-WorldMap.CHUNK_SIZE)):
+		var trees := town.trees_in(chunk)
+		fullest = maxi(fullest, trees.size())
+		for tree: Dictionary in trees:
+			if tree.at.x < box.get_center().x - 20.0:
+				west += 1
+			elif tree.at.x > box.get_center().x + 20.0:
+				east += 1
+	check(west > 1000 and east == 0, "trees stand where they do in real life (%d in the wooded half, %d in the bare one)" % [west, east])
+	check(fullest <= 64, "a thick wood stays quick to draw (%d trees in the fullest chunk)" % fullest)
+
+
+## Tree data for a tile that has the same percent everywhere.
+func even_canopy(percent: int) -> Dictionary:
+	var values := []
+	values.resize(128 * 128)
+	values.fill(percent)
+	return { "grid": 128, "values": values }
 
 
 ## The same tile read by runs that start at different addresses.
