@@ -16,3 +16,12 @@ func _ready() -> void:
 	for i in FRAMES:
 		await get_tree().process_frame
 	queue_free()
+
+
+## How many shaders the browser is still preparing. Whatever they draw is left out of the
+## picture until then. See web/late_shaders.js.
+static func shaders_waiting() -> int:
+	if not OS.has_feature("web"):
+		return 0
+	var waiting: Variant = JavaScriptBridge.eval("window.shadersWaiting ? shadersWaiting() : 0")
+	return int(waiting) if waiting is float or waiting is int else 0

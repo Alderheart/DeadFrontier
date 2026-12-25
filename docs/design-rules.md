@@ -13,6 +13,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - It will be multiplayer: small groups first, one big world later. It is moved to the backend one whole system at a time; [multiplayer.md](multiplayer.md) says how far it is.
 - On a bad connection the phone keeps the game running on its own, and goes back to what the server says if the two differ too much. A zombie on screen must not just stand still, and nothing the player cannot see may hurt them because of the connection.
 - Players in a group cannot hurt each other. Shots pass through friends.
+- Joining a friend by their link should be quick. A long wait with a still picture reads as being stuck, so loading always shows that it goes on.
 - When one of a group dies, they watch the others until everyone is dead. Then the run is over.
 - Not like Vampire Survivors: zombies do not stream towards you. They stand idle until they notice you.
 - No waves, no zombies-left count and no kill count.
