@@ -57,6 +57,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - Streets, buildings, parks and water come from real map data.
 - **The land has its real hills** (Mark, 2026-12-25): "it should use real topographical data of the US and then have the world fit it", with buildings, roads and "basically everything" on it.
+- **Rivers are real rivers, with bridges over them** (Mark, 2026-12-25): rivers were "just like blue lines lol", and there should be a pass to add them to the game, which "may also include adding bridges of various types".
 - **Roads on hills are smooth, like real roads** (Mark, 2026-12-25): the first hills made roads "really bumpy unlike real roads", where "half the road might be [bumpy] and the other half flat". A street must not wave up and down beside buildings, nor tilt to one side.
 - **Never invent fences, except around backyards.** Anywhere else, draw one only where the map data has it. The same goes for traffic lights, stop signs, crosswalks and other street objects, except benches and trash cans in cities, and power poles.
 - **City streets get a bench now and then, and some intersections a trash can.** Only occasionally: most intersections must have none.
@@ -248,7 +249,11 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - A zombie counts as encountered once it has been on screen in the open or in the player's building, or has come after the player. From then on the minimap shows it whenever no wall is between it and the player's eyes, even behind their back, up to 43 m away.
 - Three in ten dead zombies can get up. They stir when the player is within 3 to 6.5 m and in plain view, up to 1.5 seconds later, and take 2.4 seconds to stand. Shots do not wake them, and lying bodies cannot be hit. One that is getting up can be, but does not stagger.
 - Dead zombies lie outdoors and in buildings of every kind. None sit on the north side of a wall, where the camera could not see them.
-- Water blocks walking, but bullets fly over it. Streams can be waded. Roads and paths cross water as bridges.
+- Water blocks walking, but bullets fly over it. Roads and paths cross water as bridges.
+- **Water lies in the land**: a little below its banks, at one level for a lake and down the valley for a river. Rivers, lakes and canals are deep, and stop people, zombies and cars at the bank. Nobody swims and nothing floats.
+- **Streams and ditches can be waded** by people and zombies, knee deep, at full speed. Under a road or path that has no bridge a stream runs in a pipe that is not drawn.
+- **Bridges come in four kinds**, picked from what the map says and how long they are: a wooden footbridge for paths, a concrete slab under 16 m, concrete beams on piers, and for some of those between 26 and 150 m a painted steel truss. Motorways and main roads are never trusses. A road is a bridge where the map says so, and where it crosses deep water anyway.
+- A bridge's sides keep people and cars on it, so nobody jumps or falls off. Where there is room to walk under a bridge, people can; where there is less than 2.4 m, its end is closed. Bridges have no sidewalks of our making.
 - Not every house has a driveway: about one in eight with room for one goes without, and so do those the map already gives one. Three in five are light concrete slabs and the rest asphalt. They are empty: cars stand in the garage.
 - A house with no small building that a driveway can reach, and no room for a garage inside, gets no driveway. A small building at the back that no car can reach is a shed. Blocks of flats have garages only where the map shows small buildings by them.
 - Half the garage doors are closed. Nobody opens or closes them. A closed one stops people, bullets and zombies' sight, and the way in is through the house or a side door.

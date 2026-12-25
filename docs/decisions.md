@@ -4,6 +4,19 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-25: Water is cut out of the drawn ground, and a bridge is a deck between its ends
+
+Mark asked for a pass on rivers, which were flat blue shapes draped over the hills, and for bridges of several kinds. Roads on bridges dipped into the valley under them.
+
+- **The hole for water is cut into each chunk's drawn ground, and the height lattice stays as it is.** Lowering the lattice was the other way. At 4 m it cannot make a bank, a stream 2 m wide would fall between its points, and everything that reads `Terrain.at()` would have needed to learn about water. The cost is that the land's height in water is not where anything stands, so wading asks `Waters`.
+- **Water stands a fixed drop below the lowest land near it.** The map does not give water levels. USGS heights show a large river's own top, so this follows the real river down its valley. A level found by walking each water's whole outline would be truer for lakes, but an outline spans tiles that are not loaded yet.
+- **Deep water still stops everyone at the bank; streams are waded.** Mark has not said what water does to people, zombies and cars. Swimming would need its own movement, animations and rules for zombies and the server, so that waits for him. Wading costs nothing: nobody has gravity, so a stream's bed is one more height in `Town.height_at()`.
+- **A bridge's deck runs straight from the street's height at one end to the other.** No arching, and no heights from the map, which has none. Long real bridges often rise in the middle; ours do not.
+- **Roads over deep water are bridges even when the map does not say so.** Otherwise the road would lie on the riverbed. The same is not done for streams: most small roads cross them on a pipe, so the stream stops at the road instead.
+- **The kind of bridge is made up** from the kind of road, the length and the place's seed, as the map rarely says. So a real truss bridge may be drawn as beams and the other way round. A bridge marked by hand, as buildings are in `backend/buildings.json`, would be the way to match a real one.
+- **Paths stay flat.** A second level of navmesh on decks would let zombies tell on from under. It is a large change to how paths are found for a case that is rare today, so a zombie under a bridge waits below its target.
+- **Nobody leaves a deck except at its ends.** With no gravity, stepping off the side would leave a player standing in the air or dropped 10 m at once. Tall invisible sides were the cheap answer; falling is Mark's to decide.
+
 ## 2026-12-25: What stands around a building belongs to the building
 
 Mark asked for the Iona Street section of Erwin, with more decorations outside that can be used again, and five new kinds of furniture. Most of that section is a warehouse with its yard, a utility office and their parking lots.

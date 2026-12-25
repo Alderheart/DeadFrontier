@@ -86,6 +86,8 @@ var _drawn_walls: MeshInstance3D
 var _floor := 0.0
 ## How far its outer walls reach below its floor, to the ground.
 var _skirt := 0.0
+## What Waters.build() made of this chunk's water.
+var _water := {}
 
 
 ## Gets ready to build a chunk. Call work() until it returns true.
@@ -93,7 +95,7 @@ func start(world: WorldMap, at: Vector2i, materials: Dictionary, nav_maps: Array
 	chunk = at
 	name = "Chunk%d_%d" % [at.x, at.y]
 	_plants = world.take_plants(chunk)
-	_jobs = [_add_ground.bind(world, materials), _add_land.bind(world, materials), _add_roads.bind(world, materials), _add_curbs.bind(world, materials), _add_sidewalks.bind(world, materials), _add_trees.bind(world, materials), _add_plants.bind(materials),
+	_jobs = [_add_ground.bind(world, materials), _add_land.bind(world, materials), _add_roads.bind(world, materials), _add_curbs.bind(world, materials), _add_sidewalks.bind(world, materials), _add_bridges.bind(world, materials), _add_trees.bind(world, materials), _add_plants.bind(materials),
 			_add_fences.bind(world), _add_yards.bind(world, materials), _add_street_objects.bind(world, materials), _add_cables.bind(world, materials), _add_cars.bind(world, materials), _add_crates.bind(world)]
 	for id in world.buildings_in(chunk):
 		if world.owners[id] == chunk:
@@ -612,8 +614,8 @@ func _add_roads(world: WorldMap, materials: Dictionary) -> void:
 		# A street's edge lies under its curb, and is even. Others fray into the grass.
 		var curbed: bool = not road.footpath and road.width >= WorldMap.ROAD_WIDTHS.minor * WorldMap.SCALE
 		target.add_strip(road.points, road.width / 2.0, 0.0, curbed)
-	world.ground.drape(roads)
-	world.ground.drape(paths)
+	world.ground.drape(roads, 0, false, true)
+	world.ground.drape(paths, 0, false, true)
 	var road_mesh := _add_mesh("Roads", roads.commit(), materials.asphalt, false)
 	var path_mesh := _add_mesh("Footpaths", paths.commit(), materials.paving, false)
 	if road_mesh:
@@ -624,12 +626,34 @@ func _add_roads(world: WorldMap, materials: Dictionary) -> void:
 	_add_walkways(world, materials)
 
 
+## The bridges, as far as they are in this chunk (see BridgeMaker).
+func _add_bridges(world: WorldMap, materials: Dictionary) -> void:
+	if world.bridges.in_chunk(chunk).is_empty():
+		return
+	var maker := BridgeMaker.new()
+	maker.build(world, chunk)
+	_add_mesh("Bridges", maker.builder.commit(), materials.bridges, true)
+	for part: Array in [["Decks", GROUND_LAYER, maker.decks], ["Piers", WALL_LAYER, maker.walls]]:
+		if (part[2] as PackedVector3Array).is_empty():
+			continue
+		var shape := CollisionShape3D.new()
+		var surface := ConcavePolygonShape3D.new()
+		surface.backface_collision = true
+		surface.set_faces(part[2])
+		shape.shape = surface
+		_add_body(part[0], part[1]).add_child(shape)
+	if not maker.rails.is_empty():
+		var body := _add_body("BridgeRails", WATER_LAYER)
+		for rail: Array in maker.rails:
+			_add_blocker(body, rail[0], rail[1], rail[2], rail[3], 0.2)
+
+
 ## Slabs whose middle is in this chunk. No two overlap, so all lie at one height.
 func _add_sidewalks(world: WorldMap, materials: Dictionary) -> void:
 	var builder := MeshBuilder.new()
 	for piece: Dictionary in world.slabs_in(chunk):
 		SidewalkSlabs.draw(builder, piece)
-	world.ground.drape(builder)
+	world.ground.drape(builder, 0, false, true)
 	var mesh := _add_mesh("Sidewalks", builder.commit(), materials.sidewalk, false)
 	if mesh:
 		mesh.position.y = 0.008
@@ -639,7 +663,7 @@ func _add_curbs(world: WorldMap, materials: Dictionary) -> void:
 	var curbs := MeshBuilder.new()
 	for curb in world.curbs_in(chunk):
 		CurbMaker.build(curbs, curb)
-	world.ground.drape(curbs)
+	world.ground.drape(curbs, 0, false, true)
 	_add_mesh("Curbs", curbs.commit(), materials.curb, false)
 
 
@@ -746,7 +770,9 @@ static func _add_slabs(builder: MeshBuilder, driveway: Dictionary, piece: Packed
 func _add_ground(world: WorldMap, materials: Dictionary) -> void:
 	if world.ground.is_level():
 		return # Town's one big square is the ground, and falling bodies bring a floor
-	var faces := world.ground.faces_of(chunk)
+	# Water is cut out of the ground, and has banks and a bed of its own.
+	var faces := world.waters.cut_ground(chunk, world.ground.faces_of(chunk))
+	_water = world.waters.build(chunk)
 	var builder := MeshBuilder.new()
 	for i in range(0, faces.size(), 3):
 		var normal := (faces[i + 2] - faces[i]).cross(faces[i + 1] - faces[i]).normalized()
@@ -755,6 +781,7 @@ func _add_ground(world: WorldMap, materials: Dictionary) -> void:
 	var shape := CollisionShape3D.new()
 	var surface := ConcavePolygonShape3D.new()
 	surface.backface_collision = true
+	faces.append_array(_water.faces)
 	surface.set_faces(faces)
 	shape.shape = surface
 	_add_body("Ground", GROUND_LAYER).add_child(shape)
@@ -763,26 +790,24 @@ func _add_ground(world: WorldMap, materials: Dictionary) -> void:
 ## Grass, parks and woods as patches of ground, and water, which blocks the way.
 func _add_land(world: WorldMap, materials: Dictionary) -> void:
 	var land := MeshBuilder.new()
-	var water := MeshBuilder.new()
 	var order := ["grass", "park", "wood"]
 	for area: Dictionary in world.areas_in(chunk):
-		if WorldMap.HIDDEN_AREAS.has(area.kind):
+		if WorldMap.HIDDEN_AREAS.has(area.kind) or area.kind == "water":
 			continue
-		if area.kind == "water":
-			water.add_flat(area.polygon, 0.0, Vector2.ZERO, Vector2.ZERO)
-		else:
-			land.color = WorldMap.AREA_COLORS[area.kind]
-			land.add_flat(area.polygon, 0.001 * (order.find(area.kind) + 1), Vector2.ZERO, Vector2.ZERO)
-	for stream: Dictionary in world.streams_in(chunk):
-		_add_strip(water, stream.points, stream.width / 2.0, 0.0)
+		land.color = WorldMap.AREA_COLORS[area.kind]
+		# A lawn or a wood that reaches over water would lie on it like a lid.
+		for piece in world.waters.dry_land(chunk, area.polygon):
+			land.add_flat(piece, 0.001 * (order.find(area.kind) + 1), Vector2.ZERO, Vector2.ZERO)
 	world.ground.drape(land)
-	world.ground.drape(water)
 	var land_mesh := _add_mesh("Land", land.commit(), materials.land, false)
 	if land_mesh:
 		land_mesh.position.y = 0.001
-	var water_mesh := _add_mesh("Water", water.commit(), materials.water, false)
-	if water_mesh:
+	if _water.is_empty():
+		_water = world.waters.build(chunk)
+	var water_mesh := _add_mesh("Water", (_water.water as MeshBuilder).commit(), materials.water, false)
+	if water_mesh and not world.waters.sunk():
 		water_mesh.position.y = 0.005
+	_add_mesh("Banks", (_water.banks as MeshBuilder).commit(), materials.land, false)
 	var blocked := world.water_in(chunk)
 	if blocked.is_empty():
 		return
@@ -857,7 +882,7 @@ func _add_street_objects(world: WorldMap, materials: Dictionary) -> void:
 	for line: Dictionary in world.lane_lines_in(chunk):
 		# A little lower, for a crosswalk of the next tile that no line stopped for.
 		LaneLines.paint(paint, line, -0.002)
-	world.ground.drape(paint)
+	world.ground.drape(paint, 0, false, true)
 	var paint_mesh := _add_mesh("RoadPaint", paint.commit(), materials.road_paint, false)
 	if paint_mesh:
 		paint_mesh.position.y = 0.016
@@ -1023,6 +1048,9 @@ func _bake_part(world: WorldMap, part: Vector2i) -> void:
 		for i in range(1, points.size()):
 			if points[i - 1].distance_to(points[i]) > 0.05:
 				source.add_obstruction_outline(_box_outline(points[i - 1], points[i], maxf(WorldMap.FENCE_SHAPES[fence.kind][1], 0.15)))
+	# The sides of a bridge, where they come down to the ground.
+	for side: Array in BridgeMaker.barriers_near(world, near):
+		source.add_obstruction_outline(_box_outline(side[0], side[1], 0.2))
 	for object: Dictionary in world.objects_near(near):
 		for outline in StreetObjects.outlines(object):
 			source.add_obstruction_outline(outline)

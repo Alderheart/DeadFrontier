@@ -258,7 +258,7 @@ func _add_roads(world: WorldMap, chunk: Vector2i) -> void:
 			height = FOOTPATH
 			_solid.color = _look.footpath
 		_add_strip(road.points, road.width / 2.0, height)
-	world.ground.drape(_solid, from, true)
+	world.ground.drape(_solid, from, true, true)
 
 
 ## A flat shape lying at some height, facing up.
