@@ -19,6 +19,7 @@ Mark asked for real elevation of the US, with buildings, roads and everything el
 - **People still have no gravity and paths are still found flat.** Heights come from `Town.height_at()`, now over the ground. So the ground's collider is not on the layer that stops people, or they would catch on every edge of it. It does stop bullets, sight and falling bodies. Slopes do not slow anyone down.
 - **From afar the land is coarser and not flattened for buildings** (16 m, the land as the tiles have it). Flattening needs every building near every point, which is too slow for the hundreds of chunks in sight, and at that distance a house standing a little into a slope looks right. The cost is a small shift of the ground around buildings as a chunk takes over.
 - **Not done:** hills past the far view, which is where mountains would show; bridges, which dip to the land under them; slower walking uphill; and it is not measured on a phone. A chunk on a hill has about a thousand more triangles of ground and its roads are cut finer.
+
 ## 2026-12-25: Quiet gaps between gusts
 
 The wind loop sounded constant even with the volume lowered indoors. Each gust now ends on its own. The map already indexes building bounds, so counting nearby buildings during a gust gives a rough measure of shelter without casting rays every frame.
