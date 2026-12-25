@@ -1805,6 +1805,11 @@ func _near_road(spot: Vector2, margin: float) -> bool:
 	return false
 
 
+## Footsteps also sound hard on paths, sidewalks and driveways.
+func on_pavement(spot: Vector2) -> bool:
+	return _near_road(spot, 0.0)
+
+
 ## True on a road that cars use. Made-up driveways do not count.
 func on_street(spot: Vector2) -> bool:
 	for chunk in chunks_in(Rect2(spot, Vector2.ZERO).grow(20.0)):

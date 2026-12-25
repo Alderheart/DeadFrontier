@@ -6,7 +6,7 @@ A small choice that belongs to one function is better as a comment there.
 
 ## 2026-12-25: On a bad connection the phone goes on by itself, and is corrected afterwards
 
-Mark shot a zombie that did not move, and died to something that was not there. Both came from a connection that stalled for a few seconds: the phone's zombies stood where they were last heard of, while the server's went on and attacked. He asked for the phone to keep running by itself and go back to what the server says if the two differ too much. This is known as client-side prediction with server reconciliation.
+Mark shot a zombie that did not move, and died to something that was not there. A connection that stalls for a few seconds does both, though nothing recorded whether his had: the phone's zombies stood where they were last heard of, while the server's went on and attacked. He asked for the phone to keep running by itself and go back to what the server says if the two differ too much. This is known as client-side prediction with server reconciliation.
 
 - **The phone's zombies think for themselves in a gap**, with the code they have anyway. Carrying on in a straight line would have been simpler, but they would walk through walls. They only do so in gaps, as doing it all the time would show attacks that the server then takes back.
 - **The server hurts nobody whose phone cannot show it.** A hit counts once the phone has heard of the moment it landed. A phone could pretend to hear nothing, so this lasts 10 seconds in all, and comes back slowly.
@@ -15,6 +15,11 @@ Mark shot a zombie that did not move, and died to something that was not there. 
 
 Not done: friends stand still in a gap, as nobody knows where they go.
 
+## 2026-12-25: Quiet gaps between gusts
+
+The wind loop sounded constant even with the volume lowered indoors. Each gust now ends on its own. The map already indexes building bounds, so counting nearby buildings during a gust gives a rough measure of shelter without casting rays every frame.
+
+The same heavy beat stood out across all three walking surfaces. Left and right shoe recordings replace the added bass hit. A longer stride and a lower level leave room for approaching zombies.
 
 ## 2026-12-25: Far buildings are flat cards that draw their own box
 
