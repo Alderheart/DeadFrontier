@@ -2566,13 +2566,14 @@ func test_decay() -> void:
 						in_the_way += 1
 				if level == 0 and world.front_door(id).distance_to((hole.a + hole.b) / 2.0) < (hole.a as Vector2).distance_to(hole.b) / 2.0 + 0.4:
 					in_the_way += 1
-	var tower := WorldMap.new(world.lat, world.lon)
-	tower._add_building(WorldMap._rect_polygon(Rect2(0, 0, 40, 30)))
-	tower._file_details({ "buildings": [{ "c": tower.place_of(0), "type": "office", "windows": "office", "wear": "ruined" }] }, tower._chunk_shapes)
-	tower.facts_of(0).floors = 9
-	tower.fixed = true
-	var on_floor := range(tower.floors_seen(0)).map(func(level: int) -> int: return tower.windows_on(0, level).filter(func(window: Dictionary) -> bool: return window.look == "hole").size())
-	check(on_floor.size() == 9 and on_floor[0] > 0 and on_floor.slice(Decay.FLOORS).max() == 0, "a tower has holes only on its lowest floors (%s)" % [on_floor])
+	var ruins := range(again.buildings.size()).filter(func(id: int) -> bool: return not again.is_house(id) and Decay.wear_of(again, id) == 3 and WorldMap._area(again.buildings[id]) > 600.0 and again.has_door(id))
+	var tower: int = ruins[0]
+	again.facts_of(tower).floors = 9
+	again.facts_of(tower)["class"] = "apartments"
+	for made: Dictionary in [again._plans, again._drafts, again._windows]:
+		made.erase(tower)
+	var on_floor := range(again.floors_seen(tower)).map(func(level: int) -> int: return again.windows_on(tower, level).filter(func(window: Dictionary) -> bool: return window.look == "hole").size())
+	check(on_floor.size() == 9 and on_floor.slice(0, Decay.FLOORS).max() > 0 and on_floor.slice(Decay.FLOORS).max() == 0, "a tower has holes only on its lowest floors (%s)" % [on_floor])
 	check(same, "they are as worn in every run")
 	check(levels.min() > world.buildings.size() * 0.05 and levels[1] == levels.max(), "from looked after to in ruins, and most only a little (%s)" % [levels])
 	check(holes > 20 and in_kept == 0, "only damaged ones have holes in their walls (%d holes)" % holes)

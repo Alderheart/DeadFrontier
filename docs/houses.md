@@ -80,14 +80,14 @@ Each is a detail that can be picked for any building, like steeples and porches.
 
 [`grounds.gd`](../frontend/map/houses/grounds.gd) is about the lot around a building: asphalt with marked parking spaces and some cars, fences (one kind is black with a screen), and dumpsters, pallets, lamp posts, flagpoles, picnic tables, swings and climbing towers. By hand they stand exactly where `buildings.json` has them. Other buildings get some that suit their kind, from the `AROUND` table: dumpsters behind shops, a flag before schools and public buildings, playgrounds behind schools and flats.
 
-[`house_trim.gd`](../frontend/map/houses/house_trim.gd) draws what houses and flats have: brick or stone chimneys, gutters with downspouts, shutters, iron fire escapes on the back of buildings with floors above, and air conditioners in some windows. They are only drawn, over people's heads or thin, so nobody bumps into them or climbs them.
+[`house_trim.gd`](../frontend/map/houses/house_trim.gd) draws what houses and flats have: brick or stone chimneys, gutters with downspouts, shutters, iron fire escapes on the back of buildings with two to six floors, and air conditioners in some windows. They are only drawn, over people's heads or thin, so nobody bumps into them or climbs them.
 
 ## Deterioration
 
 Every building is somewhere between looked after and in ruins. [`decay.gd`](../frontend/map/houses/decay.gd) gives it a wear from 0 to 3 by its place, the same in every run, and the detail `wear` picks one for a single building, also in the admin menu. How common each is stands at the top of the file (`COMMON`). Most are a little worn. The church where runs start is kept at `worn`.
 
 - **On the surface**, from the shaders of walls and roofs: streaks of rain, dirt, moss, cracks, bricks that fell out, siding and paint that came off, and plaster inside that shows its laths. Roofs lose tiles, then boards, and those of ruins have holes with the rafters left.
-- **Missing parts:** walls of damaged buildings and ruins have holes, with broken edges and rubble under them. A hole is a window with the look `hole`, so it is found by `WorldMap.windows_on()`. Bullets and sight go through, and people and zombies don't: the holes end above the floor.
+- **Missing parts:** walls of damaged buildings and ruins have holes on the lowest three floors, with broken edges and rubble under them. A hole is a window with the look `hole`, so it is found by `WorldMap.windows_on()`. Bullets and sight go through, and people and zombies don't: the holes end above the floor.
 - **What hangs on it:** more broken and boarded windows, shutters and gutters that hang loose or are gone, and chimneys without a top.
 
 A new material or roof needs its own case in `wear_down()` in the wall shader or in the roof shader.
