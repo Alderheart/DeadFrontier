@@ -2511,7 +2511,9 @@ func shell_on(id: int, level: int) -> Array[Dictionary]:
 func windows_on(id: int, level: int) -> Array:
 	if level >= HouseRules.OWN_FLOORS:
 		# Those of the last floor that has its own, each with a look of its own.
-		return Windows.dress(windows_on(id, HouseRules.OWN_FLOORS - 1), level, _place_seed(id), has_rooms_on(id, level)) if level < floors_seen(id) else []
+		# Holes in the walls are only further down.
+		var below := windows_on(id, HouseRules.OWN_FLOORS - 1).filter(func(window: Dictionary) -> bool: return window.look != "hole")
+		return Windows.dress(below, level, _place_seed(id), has_rooms_on(id, level), Decay.wear_of(self, id)) if level < floors_seen(id) else []
 	var cache := _windows if _windows.has(id) or _settled(owners[id]) else _windows_for_now
 	if not cache.has(id):
 		var floors := []
@@ -2534,7 +2536,16 @@ func windows_on(id: int, level: int) -> Array:
 		for i in mini(maxi(floors_seen(id), plan.floors if plan else 1), HouseRules.OWN_FLOORS) if not floors.is_empty() else 0:
 			var rooms := i == 0 or has_rooms_on(id, i)
 			var here: Array = floors[i if i < floors.size() else 0]
-			dressed.append(Windows.dress(Windows.uncovered(here, walls_on(id, i)) if rooms else here, i, _place_seed(id), rooms))
+			dressed.append(Windows.dress(Windows.uncovered(here, walls_on(id, i)) if rooms else here, i, _place_seed(id), rooms, Decay.wear_of(self, id)))
+		# Floors with rooms can have holes in their walls, also in buildings without windows.
+		for i in plan.levels.size() if plan else 1:
+			var holes := Decay.holes_on(self, id, i, dressed[i] if i < dressed.size() else [], look)
+			if i == 0 and not shut.is_empty():
+				holes.assign(WallTrim.beside_doors(holes, shut))
+			while not holes.is_empty() and dressed.size() <= i:
+				dressed.append([])
+			if not holes.is_empty():
+				dressed[i] = dressed[i] + holes
 		cache[id] = dressed
 	var kept: Array = cache[id]
 	return kept[level] if level < kept.size() else []

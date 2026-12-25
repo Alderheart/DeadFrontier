@@ -134,6 +134,8 @@ static func _draw_bands(world: WorldMap, id: int, level: int, walls: MeshBuilder
 		parts.box(Vector2(-past, to + past), Vector2(FACE - 0.02, FACE + BAND_OUT), Vector2(base + BAND.x, base + BAND.y))
 	for window: Dictionary in world.windows_on(id, level):
 		var kind: Dictionary = Windows.KINDS[window.kind]
+		if window.look == "hole":
+			continue
 		var parts := PartMaker.new(walls, (window.a + window.b) / 2.0, window.out, Vector2(level, id))
 		parts.use(WallFinishes.Kind.STUCCO, color)
 		var half: float = window.a.distance_to(window.b) / 2.0
