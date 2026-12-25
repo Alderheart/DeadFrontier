@@ -4,6 +4,12 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-25: Drawers and doors are meshes of their own
+
+Mark wants looting next, and asked for furniture with drawers first. Drawers used to be painted on the front of a box, which looks flat in first person and can never open. Now each drawer and door is a mesh of its own over a hollow body, and `FurnitureRules.OPENS` says how it moves. The closed pieces still go into the one mesh of a floor, so they cost no draw calls. Whatever opens one later can leave that piece out of the mesh and draw it by itself.
+
+How looting works is not decided. It is Mark's to say.
+
 ## 2026-12-25: Far off, the map is drawn in plain cells and not built in chunks
 
 Mark asked for a long draw distance that a phone can still run. He suggested that past some range the map be "a lower detail interpretation of what it should look like", with detail filling in as the player comes near, and no zombies there. He also pointed at the sky as the place for forests, mountains and a skyline.

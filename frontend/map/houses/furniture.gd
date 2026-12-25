@@ -71,6 +71,8 @@ var _to_do: Array = []
 var _dark: Array = []
 var _walls: Array = []
 var _windows: Array = []
+## The outlines of the cars in the building's garage.
+var _cars: Array = []
 
 # The room being furnished: its floor and kind, what may still go in, and what has.
 var _level := 0
@@ -95,19 +97,23 @@ var _rugs: Array[Dictionary] = []
 ## Where a coffee table goes, as [middle, way the couch faces, what is kept clear for the
 ## screen], or nothing without a couch.
 var _table_spot := []
+## What cars take up of a garage, and how much of the floor they already cut off.
+var _parked: Array[Rect2] = []
+var _cut_off := Vector2i.ZERO
 ## Beside the ends of the couch, as [middle, way it faces].
 var _couch_ends: Array[Array] = []
 var _paintings: Array[Dictionary] = []
 
 
 ## `walls` and `windows` hold those of each floor, as WorldMap.walls_on() and
-## windows_on() give them. Call work() until it returns true.
-func _init(plan: HousePlan, walls: Array, windows: Array, seed_value: int) -> void:
+## windows_on() give them, and `cars` those in its garage. Call work() until it returns true.
+func _init(plan: HousePlan, walls: Array, windows: Array, seed_value: int, cars := []) -> void:
 	_rng.seed = seed_value
 	_plan = plan
 	_turn = plan.turn
 	_walls = walls
 	_windows = windows
+	_cars = cars.map(func(car: Dictionary) -> PackedVector2Array: return car.outline)
 	_wood = _any(FurnitureRules.WOODS)
 	_tints = { "": Color.WHITE, "wood": _wood, "cabinet": _any(FurnitureRules.CABINETS), "worktop": _any(FurnitureRules.WORKTOPS), "cloth": _cloth() }
 	for level in plan.levels.size():
@@ -130,6 +136,7 @@ func work() -> bool:
 		var next: Array = _to_do.pop_front()
 		_level = next[0]
 		if _look_at(next[1], _level):
+			_park(next[1].type)
 			_plan_room(next[1].type)
 	elif not _dark.is_empty():
 		var next: Array = _dark.pop_front()
@@ -289,6 +296,18 @@ func _look_at(room: Dictionary, level: int) -> bool:
 	return true
 
 
+## Has furniture make way for the cars in a garage. They may already leave corners that
+## nobody can get to, so only what furniture would add to that counts.
+func _park(type: String) -> void:
+	_parked.clear()
+	_cut_off = Vector2i.ZERO
+	if type != "garage" or _cars.is_empty():
+		return
+	for car: PackedVector2Array in _cars:
+		_parked.append(WorldMap._bounds_of(Transform2D(-_turn, Vector2.ZERO).scaled(Vector2.ONE / SIZE) * car))
+	_cut_off = _count_cut_off()
+
+
 ## Keeps the floor in front of an opening clear. `along` reaches from its middle
 ## to its end, and `inward` points into the room.
 func _keep_clear(at: Vector2, along: Vector2, inward: Vector2) -> void:
@@ -305,7 +324,7 @@ func _fits(solid: Rect2) -> bool:
 	for other in _clear:
 		if other.intersects(solid):
 			return false
-	for other in _solids:
+	for other in _solids + _parked:
 		if other.intersects(solid):
 			return false
 	var around := solid.grow(WALL_GAP - 0.03 / SIZE)
@@ -331,16 +350,23 @@ func _put(solids: Array[Rect2]) -> bool:
 ## True when every doorway leads to all the open floor, so nobody starts in
 ## a corner they cannot leave.
 func _can_walk() -> bool:
+	var cut := _count_cut_off()
+	return cut.x <= _cut_off.x and cut.y <= _cut_off.y
+
+
+## How many doorways, and how many squares of open floor, cannot be reached from the
+## first doorway that is free.
+func _count_cut_off() -> Vector2i:
 	var floor_space := _inner.grow(WALL_GAP - WALKER)
 	if not floor_space.has_area():
-		return true
+		return Vector2i.ZERO
 	var step := maxf(GRID, sqrt(floor_space.get_area() / 500.0))
 	var columns := floori(floor_space.size.x / step) + 1
 	var rows := floori(floor_space.size.y / step) + 1
 	var open := PackedByteArray()
 	open.resize(columns * rows)
 	open.fill(1)
-	for solid in _solids:
+	for solid in _solids + _parked:
 		var low := ((solid.position - Vector2.ONE * WALKER - floor_space.position) / step).ceil()
 		var high := ((solid.end + Vector2.ONE * WALKER - floor_space.position) / step).floor()
 		for y in range(maxi(int(low.y), 0), mini(int(high.y), rows - 1) + 1):
@@ -348,14 +374,17 @@ func _can_walk() -> bool:
 				open[y * columns + x] = 0
 	var free := open.count(1)
 	var starts := PackedInt32Array()
+	var shut := 0
 	for entry in _entries:
 		var cell := ((entry - floor_space.position) / step).round().clamp(Vector2.ZERO, Vector2(columns - 1, rows - 1))
 		var index := int(cell.y) * columns + int(cell.x)
 		if open[index] == 0:
-			return false
-		starts.append(index)
-	if starts.is_empty():
-		return true
+			shut += 1
+		else:
+			starts.append(index)
+	# Already too many, so there is no need to look further.
+	if starts.is_empty() or (shut > _cut_off.x and _parked.is_empty()):
+		return Vector2i(shut, 0)
 	var queue := PackedInt32Array([starts[0]])
 	open[starts[0]] = 2
 	var next := 0
@@ -368,9 +397,8 @@ func _can_walk() -> bool:
 				open[other] = 2
 				queue.append(other)
 	for start in starts:
-		if open[start] != 2:
-			return false
-	return queue.size() >= free
+		shut += int(open[start] != 2)
+	return Vector2i(shut, free - queue.size())
 
 
 # --- Arrangements ---
@@ -454,7 +482,8 @@ func _place_bed(type: String) -> Array:
 				var lamp := "Nightstand" if _rng.randf() < 0.75 else "NightstandPlain"
 				for side: float in [-1.0, 1.0]:
 					if stands == 2 or (stands == 1 and side == hand):
-						pieces.append(_piece(lamp, at, ahead, Vector2(side * (half + STAND / 2.0), 0.86), 0.0, _wood))
+						for part: String in [lamp] + FurnitureRules.NIGHTSTAND_DRAWERS:
+							pieces.append(_piece(part, at, ahead, Vector2(side * (half + STAND / 2.0), 0.86), 0.0, _wood))
 				return pieces
 	return []
 
@@ -553,8 +582,11 @@ func _place_desk(_type: String) -> Array:
 			if not _put(solids):
 				continue
 			var chair := Vector2(_rng.randf_range(-0.05, 0.05), -DESK.y / 2.0 - _rng.randf_range(0.36, 0.46))
-			return [_piece("Desk", at, ahead, Vector2.ZERO, 0.0, _wood), _piece("Computer", at, ahead, Vector2.ZERO),
+			var pieces := [_piece("Desk", at, ahead, Vector2.ZERO, 0.0, _wood), _piece("Computer", at, ahead, Vector2.ZERO),
 					_piece("OfficeChair", at, ahead, chair, PI + _rng.randf_range(-0.5, 0.5), tint)]
+			for drawer: String in FurnitureRules.DESK_DRAWERS:
+				pieces.append(_piece(drawer, at, ahead, Vector2.ZERO, 0.0, _wood))
+			return pieces
 	return []
 
 
@@ -586,9 +618,13 @@ func _place_counters(_type: String) -> Array:
 			var beside := Vector2.UP.rotated(two[0] * PI / 2.0).round()
 			var corner: bool = two[0] == (one[0] + 3) % 4 and one[1].y > _reach(ahead).x / 2.0 - 0.2 and two[1].x < -_reach(beside).x / 2.0 + 0.2
 			ways.append([[one, two], _rng.randf() + (0.0 if corner else 2.0), corner])
+	var usual := clampi(int(_inner.get_area() / 6.0) + _rng.randi_range(-1, 1), 2, 8)
+	for way: Array in ways:
+		# Walls too short for all the counters come later.
+		var long: float = way[0].reduce(func(sum: float, one: Array) -> float: return sum + one[1].y - one[1].x, 0.0)
+		way[1] += maxf(0.0, (usual + 3) * 0.7 - long) * 0.8
 	ways.sort_custom(func(a: Array, b: Array) -> bool: return a[1] < b[1])
-	var usual := clampi(int(_inner.get_area() / 8.0) + _rng.randi_range(-1, 1), 2, 7)
-	for counters: int in [usual, usual / 2, 0]:
+	for counters: int in [usual, usual * 2 / 3, usual / 3, 0]:
 		for way: Array in ways:
 			var pieces := _lay_counters(way[0], way.size() > 2 and way[2], counters)
 			if not pieces.is_empty():
@@ -636,6 +672,11 @@ func _lay_counters(along: Array, corner: bool, spare: int) -> Array:
 		if room < 0.0:
 			return []
 		rooms.append(room)
+	# A cupboard up to the ceiling goes at the end, on the far side of the fridge.
+	if spare > 2 and rooms[0] >= 1.4 and _rng.randf() < FurnitureRules.PANTRY:
+		rows[0].push_front("pantry")
+		rooms[0] -= 0.7
+		spare -= 1
 	# Counters go between what there is and at the ends, never beyond the fridge.
 	for n in spare:
 		var i: int = 0 if rows.size() == 1 or rooms[0] > rooms[1] else 1
@@ -644,13 +685,15 @@ func _lay_counters(along: Array, corner: bool, spare: int) -> Array:
 		rooms[i] -= 0.7
 		var row: Array = rows[i]
 		var best := row.size()
-		for gap in range(1 if row[0] == "fridge" else 0, row.size()):
+		for gap in range(row.find("fridge") + 1, row.size()):
 			if gap > 0 and not _is_counter(row[gap - 1]) and not _is_counter(row[gap]):
 				best = gap
 				break
-		# One microwave is enough.
-		var kinds := ["counter", "cupboard", "cupboard"] if rows.any(func(other: Array) -> bool: return other.has("microwave")) else ["counter", "cupboard", "microwave"]
-		row.insert(best, kinds[_rng.randi_range(0, 2)])
+		# There are always drawers, and one microwave is enough.
+		var kinds := ["drawers", "drawers", "cupboard"] if rows.any(func(other: Array) -> bool: return other.has("microwave")) else ["drawers", "cupboard", "microwave"]
+		row.insert(best, "drawers" if n == 0 else kinds[_rng.randi_range(0, 2)])
+	if _rng.randf() < FurnitureRules.DISHWASHER:
+		_add_dishwasher(rows)
 	var solids: Array[Rect2] = []
 	var pieces := []
 	var fronts: Array[Rect2] = []
@@ -667,9 +710,9 @@ func _lay_counters(along: Array, corner: bool, spare: int) -> Array:
 		else:
 			if _rng.randf() < 0.5:
 				row.reverse()
-			if _fridge_hides_window(row, ahead, from):
+			if _tall_hides_window(row, ahead, from):
 				row.reverse()
-				if _fridge_hides_window(row, ahead, from):
+				if _tall_hides_window(row, ahead, from):
 					row.reverse() # no better
 		var to := from + long
 		for part: String in row:
@@ -693,16 +736,36 @@ func _lay_counters(along: Array, corner: bool, spare: int) -> Array:
 	return pieces
 
 
+## Puts a dishwasher in place of a counter beside the sink, if there is another counter,
+## which then gets drawers if none are left.
+static func _add_dishwasher(rows: Array[Array]) -> void:
+	var counters := []
+	for row in rows:
+		for i in row.size():
+			if _is_counter(row[i]):
+				var beside: bool = "sink" in [row[i - 1] if i > 0 else "", row[i + 1] if i + 1 < row.size() else ""]
+				counters.append([row, i, beside])
+	var places := counters.filter(func(one: Array) -> bool: return one[2] and one[0][one[1]] != "microwave")
+	if places.is_empty() or counters.size() < 2:
+		return
+	var place: Array = places[0]
+	place[0][place[1]] = "dishwasher"
+	if not rows.any(func(row: Array) -> bool: return row.has("drawers")):
+		var other: Array = counters[0] if counters[0] != place else counters[1]
+		other[0][other[1]] = "drawers"
+
+
 static func _is_counter(part: String) -> bool:
-	return part in ["counter", "cupboard", "microwave"]
+	return part in ["drawers", "cupboard", "microwave"]
 
 
-## Whether the fridge in a row of counters that starts at `from` is before a window.
-func _fridge_hides_window(row: Array, ahead: Vector2, from: float) -> bool:
+## Whether the fridge or another tall part of a row of counters that starts at `from` is
+## before a window.
+func _tall_hides_window(row: Array, ahead: Vector2, from: float) -> bool:
 	for part: String in row:
 		var wide: float = FurnitureRules.COUNTERS[part][0]
-		if part == "fridge":
-			return _hides_window(_box(_at_wall(ahead, from), ahead, Vector2(0.0, -FurnitureRules.COUNTER_DEPTH), Vector2(wide, 0.0)))
+		if part in FurnitureRules.TALL_PARTS and _hides_window(_box(_at_wall(ahead, from), ahead, Vector2(0.0, -FurnitureRules.COUNTER_DEPTH), Vector2(wide, 0.0))):
+			return true
 		from += wide
 	return false
 
@@ -731,10 +794,22 @@ func _place_island(_type: String) -> Array:
 				var top := at - ahead * STOOL / 2.0
 				var long := "Long" if island[0] > 2.0 else "Short"
 				var pieces := [_piece("Island" + long, top, ahead, Vector2.ZERO, 0.0, _tints.cabinet), _piece("IslandTop" + long, top, ahead, Vector2.ZERO, 0.0, _tints.worktop)]
+				pieces.append_array(_under_island(top, ahead, island[1], _rng.randi_range(0, 1), _tints.cabinet))
 				for i: int in island[1]:
 					pieces.append(_piece("Stool", top, ahead, Vector2((i - (island[1] - 1) / 2.0) * 0.64, -DEEP / 2.0 - 0.18), _rng.randf_range(-0.3, 0.3), _wood))
 				return pieces
 	return []
+
+
+## The counters an island is made of, `count` in a row, with their backs to the stools.
+## Every other one has drawers, and the rest doors, starting with either.
+static func _under_island(spot: Vector2, ahead: Vector2, count: int, first: int, tint: Color) -> Array:
+	var pieces := []
+	for i in count:
+		var kind: String = FurnitureRules.UNDER_ISLAND.keys()[(i + first) % 2]
+		for part: Array in [["CounterCase", "cabinet"]] + FurnitureRules.UNDER_ISLAND[kind]:
+			pieces.append(_piece(part[0], spot, ahead, Vector2((i - (count - 1) / 2.0) * 0.7, 0.16), PI, tint))
+	return pieces
 
 
 ## Places to try for something in the middle, as shares of the spare room each way.

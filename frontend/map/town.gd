@@ -907,7 +907,8 @@ func is_free_inside(building: int, level: int, spot: Vector2, margin: float) -> 
 		return false # over a part of the house that does not go up
 	if level == 0 and world.garages.has(building) and world._near_car(spot, margin):
 		return false
-	return plan == null or not world.furniture_of(building).blocks(spot, level, margin - 0.1)
+	var furniture := world.furniture_of(building)
+	return furniture == null or not furniture.blocks(spot, level, margin - 0.1)
 
 
 ## True close to a wall or on the stairs.
@@ -990,7 +991,7 @@ func _furnish_nearby(delta: float) -> void:
 		for id in world.buildings_near(Rect2(spot, Vector2.ZERO).grow(FURNISHED_TO)) if first_person else PackedInt32Array():
 			var away := spot.distance_to(spot.clamp(world.bounds[id].position, world.bounds[id].end))
 			# Never plan one just for this: its chunk does that first.
-			if away < FURNISHED_TO and id != _shown_building and chunks.has(world.owners[id]) and world.plan_of(id) != null:
+			if away < FURNISHED_TO and id != _shown_building and chunks.has(world.owners[id]) and world.furniture_of(id) != null:
 				wanted[id] = away
 		for id: int in _nearby.keys():
 			if not wanted.has(id):
@@ -999,7 +1000,7 @@ func _furnish_nearby(delta: float) -> void:
 				_nearby.erase(id)
 		for id: int in wanted:
 			if not _nearby.has(id):
-				_nearby[id] = { "waits": range(world.plan_of(id).levels.size() * 2), "drawn": [] }
+				_nearby[id] = { "waits": range(world.furniture_of(id).levels.size() * 2), "drawn": [] }
 			_nearby[id].away = wanted[id]
 	var next := -1
 	for id: int in _nearby:

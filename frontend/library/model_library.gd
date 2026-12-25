@@ -34,6 +34,9 @@ const BARKS := ["5a4838", "635141", "5a4434", "a19c8e", "5e4d3e", "6c5a48", "3b3
 const PARTS := { "wood": "Wood", "cloth": "Cloth", "cabinet": "Cabinets", "worktop": "Worktop", "vase": "Vase", "paint": "Paint", "leaves": "Leaves", "bark": "Bark", "grass": "Grass" }
 
 const YES_NO := { "yes": "Yes", "no": "No" }
+const OPEN := { "name": "Open", "values": { "no": "Closed", "yes": "Open" } }
+## Put after the name of a drawer or door to have it open.
+const OPENED := "@open"
 const LENGTHS := { "Long": "Long", "Short": "Medium", "Narrow": "Short" }
 ## How many different ones of each kind of tree and bush there are to pick from. The
 ## game grows them from any number.
@@ -98,6 +101,8 @@ static func pieces_of(of: Dictionary, choice: Dictionary) -> Array[Dictionary]:
 		return _couch(choice)
 	if of.id == "pew":
 		return _pew(choice)
+	if of.id == "metal_rack":
+		return _rack(choice)
 	var found: Array = of.pieces.duplicate()
 	for option: String in of.adds:
 		found.append_array(of.adds[option].get(choice[option], []))
@@ -166,13 +171,13 @@ static func _furniture() -> void:
 			"adds": { "things": { "yes": [_indoors("CoffeeTableThings")] } } })
 	add.call("lamp_table", "Side table", "Tables and desks", [_indoors("LampTable", "wood")], { "options": { "lamp": _option("Lamp", YES_NO) },
 			"adds": { "lamp": { "yes": [_indoors("TableLampFoot", "vase"), _indoors("TableLamp")] } } })
-	add.call("desk", "Desk", "Tables and desks", [_indoors("Desk", "wood")], { "options": { "computer": _option("Computer", YES_NO) },
-			"adds": { "computer": { "yes": [_indoors("Computer")] } } })
+	add.call("desk", "Desk", "Tables and desks", [_indoors("Desk", "wood")], { "options": { "computer": _option("Computer", YES_NO), "open": OPEN },
+			"adds": { "computer": { "yes": [_indoors("Computer")] }, "open": _opening(_same_tint(FurnitureRules.DESK_DRAWERS, "wood")) } })
 
 	add.call("bed", "Bed", "Bedroom", [_indoors("Bed{size}", "wood"), _indoors("Mattress{size}"), _indoors("Cover{size}", "cloth")],
 			{ "options": { "size": _option("Size", { "Double": "Double", "Single": "Single" }) } })
-	add.call("nightstand", "Nightstand", "Bedroom", [], { "options": { "lamp": _option("Lamp", YES_NO) },
-			"adds": { "lamp": { "yes": [_indoors("Nightstand", "wood")], "no": [_indoors("NightstandPlain", "wood")] } } })
+	add.call("nightstand", "Nightstand", "Bedroom", [], { "options": { "lamp": _option("Lamp", YES_NO), "open": OPEN },
+			"adds": { "lamp": { "yes": [_indoors("Nightstand", "wood")], "no": [_indoors("NightstandPlain", "wood")] }, "open": _opening(_same_tint(FurnitureRules.NIGHTSTAND_DRAWERS, "wood")) } })
 
 	add.call("bookshelf", "Bookshelf", "Shelves and TV", [_indoors("Bookshelf", "wood")], { "options": { "books": _option("Books", { "A": "Full", "B": "Half full", "none": "Empty" }) },
 			"adds": { "books": { "A": [_indoors("BooksA")], "B": [_indoors("BooksB")] } } })
@@ -191,20 +196,60 @@ static func _furniture() -> void:
 	add.call("painting", "Painting", "Lamps and decoration", [_piece("made", "painting/{kind}")], { "options": { "kind": _option("Kind", _named(FurnitureRules.PAINTINGS)) } })
 	add.call("light_switch", "Light switch", "Lamps and decoration", [_piece("made", "switch")])
 
-	add.call("counter", "Counter", "Kitchen", [], { "options": { "kind": _option("Kind", { "drawers": "Drawers", "doors": "Doors", "sink": "Sink", "corner": "Corner" }) }, "adds": { "kind": {
-			"drawers": [_indoors("CounterDrawers", "cabinet"), _indoors("Worktop", "worktop")], "doors": [_indoors("CounterDoors", "cabinet"), _indoors("Worktop", "worktop")],
-			"sink": [_indoors("CounterDoors", "cabinet"), _indoors("WorktopSink", "worktop"), _indoors("KitchenTap")], "corner": [_indoors("CounterCorner", "cabinet"), _indoors("WorktopCorner", "worktop")] } } })
+	for part: Array in [["drawers", "counter_drawers", "Counter with drawers"], ["cupboard", "counter_doors", "Counter with doors"], ["sink", "kitchen_sink", "Kitchen sink"],
+			["corner", "counter_corner", "Corner counter"], ["dishwasher", "dishwasher", "Dishwasher"]]:
+		# Without what hangs over it, which is listed by itself.
+		_add_opening(part[1], part[2], FurnitureRules.COUNTERS[part[0]][1].filter(func(piece: Array) -> bool: return not piece[0] in FurnitureRules.HANGING))
+	_add_opening("pantry", "Pantry cupboard", FurnitureRules.COUNTERS.pantry[1])
 	add.call("island", "Kitchen island", "Kitchen", [_indoors("Island{length}", "cabinet"), _indoors("IslandTop{length}", "worktop")],
-			{ "options": { "length": _option("Length", { "Long": "Long", "Short": "Short" }) } })
-	add.call("fridge", "Fridge", "Kitchen", [_indoors("Fridge")])
-	add.call("stove", "Stove", "Kitchen", [_indoors("Stove")], { "options": { "hood": _option("Hood above", YES_NO) }, "adds": { "hood": { "yes": [_indoors("Hood")] } } })
+			{ "options": { "length": _option("Length", { "Long": "Long", "Short": "Short" }) }, "adds": { "length": { "Long": _island_counters(3), "Short": _island_counters(2) } } })
+	_add_opening("fridge", "Fridge", FurnitureRules.COUNTERS.fridge[1])
+	var stove := FurnitureRules.COUNTERS.stove[1].filter(func(piece: Array) -> bool: return piece[0] != "Hood")
+	_add_opening("stove", "Stove", stove, { "hood": _option("Hood above", YES_NO) }, { "hood": { "yes": [_indoors("Hood")] } })
 	# Made to hang on the wall, and to stand on a counter.
-	add.call("wall_cabinet", "Wall cabinet", "Kitchen", [_indoors("WallCabinet", "cabinet", 1.5)])
+	_add_opening("wall_cabinet", "Wall cabinet", FurnitureRules.WALL_CABINET, {}, {}, 1.5)
+	_add_opening("wall_cabinet_corner", "Corner wall cabinet", [["WallCabinetCorner", "cabinet"], ["WallCornerDoor", "cabinet"]], {}, {}, 1.5)
 	add.call("microwave", "Microwave", "Kitchen", [_indoors("Microwave", "", 0.92)])
+
+	add.call("metal_rack", "Metal rack", "Garage and storage", [], { "options": { "size": _option("Size", { "Long": "Long", "Short": "Short" }), "things": _option("Things on it", { "A": "Some", "B": "Others", "none": "Nothing" }) } })
 
 	add.call("shower", "Shower", "Bathroom", [_indoors("Shower")])
 	add.call("toilet", "Toilet", "Bathroom", [_indoors("Toilet")])
-	add.call("bathroom_sink", "Bathroom sink", "Bathroom", [_indoors("Sink{kind}")], { "options": { "kind": _option("Kind", { "Cabinet": "Cabinet", "Pedestal": "Pedestal" }) } })
+	add.call("bathroom_sink", "Bathroom sink", "Bathroom", [_indoors("Sink{kind}")], { "options": { "kind": _option("Kind", { "Cabinet": "Cabinet", "Pedestal": "Pedestal" }) },
+			"adds": { "kind": { "Cabinet": [_indoors("SinkDoorLeft"), _indoors("SinkDoorRight")] } } })
+
+
+## Something for the kitchen with drawers or doors, each piece as FurnitureRules has it:
+## [mesh, what tints it]. It can be shown closed or open.
+static func _add_opening(id: String, name: String, parts: Array, options := {}, adds := {}, down := 0.0) -> void:
+	var opens := parts.filter(func(part: Array) -> bool: return FurnitureRules.OPENS.has(part[0]))
+	var stays := parts.filter(func(part: Array) -> bool: return not FurnitureRules.OPENS.has(part[0])).map(func(part: Array) -> Dictionary: return _indoors(part[0], part[1], down))
+	if not opens.is_empty():
+		options = options.merged({ "open": OPEN })
+		adds = adds.merged({ "open": _opening(opens, down) })
+	_add(id, name, "furniture", "Kitchen", stays, { "options": options, "adds": adds })
+
+
+## The drawers and doors of a thing, closed and open.
+static func _opening(parts: Array, down := 0.0) -> Dictionary:
+	return { "no": parts.map(func(part: Array) -> Dictionary: return _indoors(part[0], part[1], down)),
+			"yes": parts.map(func(part: Array) -> Dictionary: return _indoors(part[0] + OPENED, part[1], down)) }
+
+
+static func _same_tint(meshes: Array, part: String) -> Array:
+	return meshes.map(func(mesh: String) -> Array: return [mesh, part])
+
+
+static func _island_counters(count: int) -> Array:
+	return Furniture._under_island(Vector2.ZERO, Vector2.UP, count, 0, Color.WHITE).map(func(part: Dictionary) -> Dictionary:
+		return _piece("furniture", part.kind, "cabinet", Vector3(part.at.x, 0, part.at.y) * Furniture.SIZE, part.turn))
+
+
+static func _rack(choice: Dictionary) -> Array[Dictionary]:
+	var pieces: Array[Dictionary] = [_indoors("Rack" + choice.size)]
+	if choice.things != "none":
+		pieces.append(_indoors("RackThings" + (choice.things if choice.size == "Long" else "Short")))
+	return pieces
 
 
 ## Names for keys that are words already.
@@ -358,9 +403,10 @@ static func surfaces(source: String, mesh: String) -> Array[Dictionary]:
 	var from: Dictionary = SOURCES[source]
 	var scene: Node3D = load(from.model).instantiate()
 	var found: Array[Dictionary] = []
-	var main: MeshInstance3D = scene.get_node(NodePath(mesh))
+	var main: MeshInstance3D = scene.get_node(NodePath(mesh.trim_suffix(OPENED)))
+	var moved := FurnitureRules.opened(String(main.name)) if mesh.ends_with(OPENED) else Transform3D.IDENTITY
 	for one: MeshInstance3D in [main] + main.get_children():
-		var place := Transform3D(Basis.from_scale(Vector3.ONE * float(from.scale)), Vector3.ZERO) * (Transform3D.IDENTITY if one == main else one.transform)
+		var place := Transform3D(Basis.from_scale(Vector3.ONE * float(from.scale)), Vector3.ZERO) * (moved if one == main else one.transform)
 		found.append(_read(one.mesh, 0, place, "car" if source.ends_with("cars") else "picture", from.picture))
 	scene.free()
 	return found
