@@ -4,6 +4,17 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-25: Towers have all their floors, but only those near you are built
+
+Mark asked for the three-floor limit to go: "there should be basically no floor limit". The view from above, which was the reason for it, is gone. This replaces "Tall buildings stop at three floors outside too".
+
+- **Only the floors next to somebody are built.** A floor of a big building has some 40,000 to 60,000 triangles of furniture, and takes 100 to 130 ms to make on a desktop, so forty at once would be far too much for a phone. The three lowest are built with the street as before. The rest are a shell: one flat piece for each wall, however many floors it covers, and a picture for each window. In the test town, 37 such floors came to about 2,800 triangles. The floor someone is on and the ones above and below are made real (`UpperFloor`), and the shaders leave the shell out there.
+- **Floors from the third up share one layout.** Real towers repeat too, planning a tower costs no more than planning a house, and the stairs line up by themselves. Furniture, bodies and zombies differ from floor to floor.
+- **The shell is solid.** A player can reach a floor before it is built, and would otherwise walk out through its walls.
+- **Climbing only the lower floors** was the other way to keep it cheap, and would have been the fallback had this been too slow.
+- **Where the map has a height but no floors, the height is divided** by 3 m a floor for homes and 3.5 m for others. Churches and warehouses are high halls, so theirs never counts for more than three. `HouseRules.MOST_FLOORS` (200) is only there for mistakes in the map.
+- **Not done:** elevators; a building that gets narrower further up is as wide as its base all the way; rooms high up cannot be seen into from the street or from another tower. Not measured on a phone.
+
 ## 2026-12-25: Tennessee is loaded ahead instead of Illinois
 
 Runs start in Erwin, so Mark asked for Tennessee's map data to be loaded ahead, and said that Chicago's can go. All of Illinois went, as it was loaded only for testing around Chicago, and its list of hospitals went with it. Chicago can still be played: its map is fetched when somebody first goes there, like anywhere else. North Carolina stays.
@@ -744,6 +755,8 @@ The other option was taller buildings that only look taller, which is far less w
 ## 2026-12-23: Tall buildings stop at three floors outside too
 
 Mark asked for buildings to show their full height from outside. Real heights were the other option, but the camera is only about 21 m up and floors are 3.6 m, so a five-floor building would reach into its view, and pulling the camera back would make everything smaller. Three is also as far as the player can climb, so a building looks the same outside as in. To follow Mark's rule that walls never move, the camera tilts further behind a tall building instead.
+
+Replaced on 2026-12-25: towers have all their floors.
 
 ## 2026-12-22: SQLite, behind one file
 

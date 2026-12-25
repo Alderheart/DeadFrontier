@@ -60,7 +60,7 @@ static func draw(world: WorldMap, id: int, walls: MeshBuilder, roof: RoofMaker) 
 		if not RoofMaker.is_pitched(world, id):
 			_draw_edge(world, id, walls, roof)
 	elif trim != "none":
-		for level in world.floors_seen(id):
+		for level in mini(world.floors_seen(id), HouseRules.OWN_FLOORS):
 			_draw_bands(world, id, level, walls, BuildingDetails.TRIMS[trim].color, look)
 	for door in doors_of(world, id, look):
 		var parts := PartMaker.new(walls, door.at, door.out, Vector2(0, id))
@@ -77,18 +77,53 @@ static func _draw_edge(world: WorldMap, id: int, walls: MeshBuilder, roof: RoofM
 	for top: Dictionary in world.tops_of(id):
 		var high := roof.walls_top(top.level)
 		for wall in world.shell_on(id, top.level):
-			var parts := PartMaker.new(walls, wall.a, WallFinishes.way_out(wall.a, wall.b, world.buildings[id]), Vector2(top.level, id))
+			var parts := PartMaker.new(walls, wall.a, WallFinishes.way_out(wall.a, wall.b, MapChunk.outline_on(world, id, top.level)), Vector2(top.level, id))
 			parts.use(WallFinishes.Kind.STUCCO, BuildingDetails.TRIMS.edge.color)
 			var to: float = (wall.b - wall.a).dot(parts.along)
 			var past := (FACE + EDGE.x) * signf(to)
 			parts.box(Vector2(-past, to + past), Vector2(FACE - 0.02, FACE + EDGE.x), Vector2(high - EDGE.y, high + 0.03))
 
 
+## The bands of a floor past HouseRules.OWN_FLOORS once it is built.
+static func draw_floor(world: WorldMap, id: int, level: int, walls: MeshBuilder) -> void:
+	var look := world.look_of(id)
+	var trim: String = look.get("trim", "none")
+	if not trim in ["none", "edge"]:
+		_draw_bands(world, id, level, walls, BuildingDetails.TRIMS[trim].color, look)
+
+
+## The same while nobody is up there: only flat faces, with the windows' pictures over them.
+static func draw_empty(world: WorldMap, id: int, level: int, walls: MeshBuilder) -> void:
+	var trim: String = world.look_of(id).get("trim", "none")
+	if trim in ["none", "edge"]:
+		return
+	var tag := Vector2(level + MapChunk.EMPTY, id)
+	var base := level * HousePlan.FLOOR_HEIGHT
+	for wall in world.shell_on(id, level):
+		var out := WallFinishes.way_out(wall.a, wall.b, MapChunk.outline_on(world, id, level))
+		if world.is_built_up(id, (wall.a + wall.b) / 2.0, out):
+			continue
+		var parts := PartMaker.new(walls, wall.a, out, tag)
+		parts.use(WallFinishes.Kind.STUCCO, BuildingDetails.TRIMS[trim].color)
+		var to: float = (wall.b - wall.a).dot(parts.along)
+		var past := (FACE + BAND_OUT) * signf(to)
+		_flat(parts, Vector2(-past, to + past), FACE + BAND_OUT, Vector2(base + BAND.x, base + BAND.y))
+	for window: Dictionary in world.windows_on(id, level):
+		var parts := PartMaker.new(walls, (window.a + window.b) / 2.0, window.out, tag)
+		parts.use(WallFinishes.Kind.STUCCO, BuildingDetails.TRIMS[trim].color)
+		var half: float = window.a.distance_to(window.b) / 2.0 + BESIDE
+		_flat(parts, Vector2(-half, half), FACE + BAND_OUT - 0.01, Vector2(base + Windows.KINDS[window.kind].bottom - 0.18, base + BAND.x + 0.01))
+
+
+static func _flat(parts: PartMaker, t: Vector2, s: float, height: Vector2) -> void:
+	parts.face([parts.place(t.x, s, height.x), parts.place(t.y, s, height.x), parts.place(t.y, s, height.y), parts.place(t.x, s, height.y)], parts.place((t.x + t.y) / 2.0, s - 1.0, height.x))
+
+
 static func _draw_bands(world: WorldMap, id: int, level: int, walls: MeshBuilder, color: Color, look: Dictionary) -> void:
 	var base := level * HousePlan.FLOOR_HEIGHT
 	var fronts := Frontage.fronts_of(world, id) if level == 0 and look.get("shopfront", "none") != "none" else ([] as Array[Dictionary])
 	for wall in world.shell_on(id, level):
-		var out := WallFinishes.way_out(wall.a, wall.b, world.buildings[id])
+		var out := WallFinishes.way_out(wall.a, wall.b, MapChunk.outline_on(world, id, level))
 		var middle: Vector2 = (wall.a + wall.b) / 2.0
 		if world.is_built_up(id, middle, out) or fronts.any(func(front: Dictionary) -> bool: return Windows.is_in_line(front, wall)):
 			continue
