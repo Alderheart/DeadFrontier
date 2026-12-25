@@ -26,8 +26,8 @@ const COPING := Color("9f9b92")
 ## How steep roofs are: meters up for each meter in.
 const PITCH := Vector2(0.42, 0.62)
 const CHURCH_PITCH := 0.85
-## The most a roof rises above its walls, and the highest its ridge may be. Higher
-## ones would come close to the camera.
+## The most a roof rises above its walls, and the highest its ridge may be on a
+## building of up to three floors. Taller ones only go by the first.
 const MOST_RISE := 4.6
 const HIGHEST := 15.4
 ## The most a roof over a low wing rises beside the wall of the next floor, with a
@@ -103,6 +103,8 @@ var _finish := {}
 ## True for buildings with a sloping roof, and false for those with a flat one.
 static func is_pitched(world: WorldMap, id: int) -> bool:
 	var kind := world.kind_of(id)
+	if world.floors_of(id) > HouseRules.OWN_FLOORS and not kind in ["house", "church"]:
+		return false # towers are flat on top
 	return kind in ["house", "church"] or kind.is_empty() \
 			or (kind == "flats" and WorldMap._area(world.buildings[id]) / (WorldMap.SCALE * WorldMap.SCALE) < PITCHED_FLATS)
 
@@ -247,7 +249,7 @@ func _cut_blocks(top: Dictionary, highest: bool) -> void:
 	var above: PackedVector2Array = _frame * (top.above as PackedVector2Array)
 	var made: Array[Dictionary] = []
 	var pitch := _pitch
-	var most := minf(MOST_RISE, HIGHEST - walls_top(top.level))
+	var most := minf(MOST_RISE, HIGHEST - walls_top(top.level)) if top.level < HouseRules.OWN_FLOORS else MOST_RISE
 	for found in rectangles(outline):
 		var rect: Rect2 = found.rect
 		var fresh: Rect2 = found.fresh
@@ -811,14 +813,15 @@ func _draw_flat(top: Dictionary) -> void:
 		var a := outline[i - 1]
 		var b := outline[i]
 		if a.distance_to(b) > 0.001:
-			_draw_parapet(a, b, one, two)
+			_draw_parapet(a, b, one, two, outline)
 
 
 ## The low wall round a flat roof, along one side of it. `one` and `two` go from its ends
-## to its corners. Left out where a taller house stands against it.
-func _draw_parapet(a: Vector2, b: Vector2, one: Vector2, two: Vector2) -> void:
+## to its corners, and `outline` is that of the roof, as a wing below reaches further out.
+## Left out where a taller house stands against it.
+func _draw_parapet(a: Vector2, b: Vector2, one: Vector2, two: Vector2, outline: PackedVector2Array) -> void:
 	var level := int(_uv.x)
-	var out := WallFinishes.way_out(a, b, _world.buildings[_id])
+	var out := WallFinishes.way_out(a, b, outline)
 	var along := (b - a).normalized()
 	var side := along.orthogonal() * MapChunk.WALL_THICKNESS / 2.0
 	var length := a.distance_to(b)

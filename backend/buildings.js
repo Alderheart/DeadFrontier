@@ -33,7 +33,7 @@ const FIELDS = {
   material: { values: ['siding', 'brick', 'stucco', 'blocks'], shapes: false },
   type: { values: ['house', 'apartments', 'shop', 'office', 'school', 'church', 'warehouse', 'hospital', 'clinic', 'garage', 'shed'], shapes: true },
   color: { values: ['white', 'cream', 'tan', 'yellow', 'gray', 'blue', 'green', 'red', 'brown'], shapes: false },
-  floors: { values: ['one', 'two', 'three'], shapes: true },
+  floors: { values: ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'twelve', 'fifteen', 'twenty', 'thirty', 'forty', 'fifty', 'seventy', 'hundred'], shapes: true },
   garage: { values: ['none'], shapes: true },
   ceiling: { values: ['usual', 'high'], shapes: true },
   door: { spot: true, shapes: true },

@@ -267,7 +267,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - No gable faces north, where it would hide a player behind the house. That end slopes back instead. Churches are the exception.
 - Zombies use stairs, both ways. Bullets pass over stair railings.
 - Inside a building, only the floor the player is on is shown.
-- From outside, no building is taller than the three floors that can be climbed inside, even where the real one is. Parts of a house that have only a ground floor stay low.
+- **Buildings have no floor limit** (Mark, 2026-12-25: "there should be basically no floor limit"). A building has as many floors as the real one, from outside, from far away and inside, and every floor can be climbed. Parts of a house that have only a ground floor stay low.
 - A female zombie has 18 health and a male 35. She is also drawn 6% shorter.
 - A fat male has 70 health and a fat female 45: four and three hits from the M1911. About one zombie in five is fat. They are as fast as the others.
 - One zombie in 27 is muscular. The man has 140 health and the woman 100: eight and six hits from the M1911. They hit for 42 and 36, so one hit to the head or two to the torso kill, and wind up about as fast as a standard zombie. They always run, at 7.0 and 7.4 m/s, so a player who walks (5.4) is caught and one who sprints (8.6) gets away. They walk at 4.0.
