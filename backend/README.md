@@ -27,7 +27,7 @@ node server.js            # the game's part on 127.0.0.1:8070, the admin site on
 | `GET /api/entrances/14/{x}/{y}.json` | Doors and single trees marked in OpenStreetMap, from Overpass |
 | `GET /api/overture/14/{x}/{y}.json` | Overture buildings (use, height, floors; outlines of ones OpenStreetMap lacks), fences, businesses, street objects (`street`), and what a few buildings are made of (`facades`) |
 | `GET /api/medical/14/{x}/{y}.json` | Buildings in the tile that are hospitals or clinics: a point inside each, `kind` (`hospital` or `clinic`), `type` and name |
-| `GET /api/medical?state=IL&city=Springfield&kind=hospital` | `{ "places": [...] }`, every hospital and clinic on the lists, with name, type, address and building. Leave out what you do not want to filter by |
+| `GET /api/medical?state=TN&city=Nashville&kind=hospital` | `{ "places": [...] }`, every hospital and clinic on the lists, with name, type, address and building. Leave out what you do not want to filter by |
 | `GET /api/elevation/14/{x}/{y}.json` | How high the land is on a 129 x 129 grid over the tile, edges included, so that neighbours share them: `{ "available", "grid", "values" }`, in centimeters above the sea, each as the step from the one before. United States only; elsewhere `available` is false |
 | `GET /api/canopy/14/{x}/{y}.json` | Percent of the ground under trees on a 128 x 128 grid over the tile (Meta and WRI tree heights, worldwide), which sets how many trees grow |
 
@@ -39,15 +39,15 @@ Tree canopy comes from the [High Resolution Canopy Height Maps v2](https://regis
 
 ## Hospitals and clinics
 
-`medical/` holds a list for each state (for now Illinois and North Carolina), which `medical.js` serves. `tools/medical-list.js` makes them; do not edit them by hand:
+`medical/` holds a list for each state (for now Tennessee and North Carolina), which `medical.js` serves. `tools/medical-list.js` makes them; do not edit them by hand:
 
 ```
-node tools/medical-list.js IL NC
+node tools/medical-list.js TN NC
 ```
 
 - Hospitals come from [CMS](https://data.cms.gov/provider-data/), the Medicare agency, community health centers from [HRSA](https://data.hrsa.gov/data/download), and all other clinics from [NPPES](https://download.cms.gov/nppes/NPI_Files.html), the national register of health care providers. All are public domain. Dentists, therapists, counsellors, chiropractors, imaging and labs are left out, and so are clinics inside schools.
 - Each address is looked up among Overture's address points, or else with the Census geocoder, and then matched to the building there. Places without a fitting building, or probably run from somebody's home, stay on the list without `building`, and the game does not get them.
-- NPPES keeps some clinics that have closed. In both states, about three in four of its clinics have a health business at the same number and ZIP code in Overture, whether the entry is new or old, so leaving out old entries would not help.
+- NPPES keeps some clinics that have closed. In North Carolina and Illinois (listed before Tennessee), about three in four of its clinics have a health business at the same number and ZIP code in Overture, whether the entry is new or old, so leaving out old entries would not help.
 - For another state, add its box with a `state` to `overture-regions.json` (which also makes the preload tool fetch it) and run the tool with its code.
 
 ## Guns
@@ -95,7 +95,7 @@ A new kind of map data goes in `extras`, where `server.js` makes `Games`. The ol
 
 [Overture](https://overturemaps.org) adds what OpenStreetMap tiles lack: building use, height and floor count, buildings traced from imagery, fences and walls, businesses, and street objects such as traffic lights and crossings. `overture.js` uses [DuckDB](https://duckdb.org) (`~/.local/bin/duckdb`, or set `DUCKDB`) to read Overture's public files for an area and stores one row per thing, keyed by zoom 14 tile.
 
-- Regions in `overture-regions.json` (for now Illinois and North Carolina) are fetched ahead of time with `node tools/overture-preload.js`, in squares of 48 tiles. It takes about 25 s a square and skips squares already done, so it can be rerun after an interruption. On the VPS it runs as a one-off user unit: `systemd-run --user --unit=dead-frontier-overture-preload -p MemoryMax=1500M ... node tools/overture-preload.js`.
+- Regions in `overture-regions.json` (for now Tennessee and North Carolina) are fetched ahead of time with `node tools/overture-preload.js`, in squares of 48 tiles. It takes about 25 s a square and skips squares already done, so it can be rerun after an interruption. On the VPS it runs as a one-off user unit: `systemd-run --user --unit=dead-frontier-overture-preload -p MemoryMax=1500M ... node tools/overture-preload.js`.
 - Anywhere else, the first request for a tile answers `available: false` and fetches the 4 x 4 tiles around it in the background (about 30 s); later requests get the data. The game does without until then.
 - Street objects were added later. When the server starts, it adds them to stored areas that lack them, one area at a time in the background, and leaves everything else in those areas alone. Tiles are served as before meanwhile. `overture_extras` lists the areas that are done. To add another kind of row later, do the same with a new name.
 

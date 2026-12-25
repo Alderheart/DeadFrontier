@@ -3,7 +3,7 @@
 // Slow (tens of minutes a state) and network heavy; run it in the background:
 //
 //   node tools/overture-preload.js            # every region, skipping pieces already fetched
-//   node tools/overture-preload.js illinois   # just these, fetched again
+//   node tools/overture-preload.js tennessee  # just these, fetched again
 //
 // Uses DuckDB (DUCKDB, default ~/.local/bin/duckdb) and CACHE_DIR like the server.
 'use strict';

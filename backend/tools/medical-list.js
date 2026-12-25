@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Makes the list of hospitals and clinics in a state, medical/<state>.json:
 //
-//   node tools/medical-list.js IL NC
+//   node tools/medical-list.js TN NC
 //
 // The names and addresses come from US health agencies, not from the map:
 //

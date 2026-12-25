@@ -96,7 +96,7 @@ A new material or roof needs its own case in `wear_down()` in the wall shader or
 
 [`wall_finishes.gd`](../frontend/map/houses/wall_finishes.gd) picks siding, brick, stucco or concrete blocks for the outside of each building, by its kind and place, and one color of paint for the inside. [`room_floors.gd`](../frontend/map/houses/room_floors.gd) picks boards, tiles or carpet for each type of room. The color of each is the same all through a building.
 
-Two walls must never have different faces in the same place, or they flicker as the player moves. Houses in a row share a wall, so `WallFinishes.finish()` leaves out what a neighbor covers. `test_shared_walls` looks for such faces.
+Two walls must never have different faces in the same place, or they flicker as the player moves. Houses in a row share a wall, so `WallFinishes.finish()` leaves out what a neighbor covers. On a hill each house has its own floor, and a lower neighbor covers a wall only up to where its own walls end. `test_shared_walls` looks for such faces, and `test_hill_streets` does on a slope.
 
 ## Roofs
 
