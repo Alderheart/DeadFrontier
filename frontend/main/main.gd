@@ -84,7 +84,6 @@ func _ready() -> void:
 	var unlocked := AdminKey.take_from_page()
 	get_window().size_changed.connect(_fit_screen)
 	touch.touch_mode_changed.connect(_fit_screen.unbind(1))
-	touch.style_changed.connect(_fit_screen)
 	var minimap := Minimap.new()
 	minimap.name = "Minimap"
 	minimap.town = town
@@ -270,7 +269,6 @@ func _ready() -> void:
 	horde.run_seed = run_seed
 	horde.survivors.append(player)
 	horde.place = self
-	horde.view_shift = camera_rig.view_shift
 	add_child(horde)
 	if link:
 		play_online()
@@ -644,8 +642,6 @@ func _fit_screen() -> void:
 	get_tree().paused = (in_menu and not together) or (link != null and link.holding)
 	player.busy = in_menu or (interactions != null and interactions.is_open())
 	hud.turn_phone.visible = upright
-	camera_rig.place_player(touch.player_at())
-	horde.view_shift = camera_rig.view_shift
 	if player.touch_mode:
 		hud.key_help.hide()
 

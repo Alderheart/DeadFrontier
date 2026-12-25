@@ -70,7 +70,7 @@ Ammo with weight and cost is planned but not built. It should start out on the s
 ## What stays on the phone
 
 - **Drawing:** chunk meshes, shaders, dark insides, trees, plants, furniture meshes, and the camera's tilt.
-- **Controls:** sticks, tapping, aim assist and the aiming line. The phone sends only the direction aimed in.
+- **Controls:** the stick, looking around and aim assist. The phone sends only the direction aimed in.
 - **Effects:** blood, muzzle flash, trails, animations and ragdolls. The server says who was hit, from where and how hard. Bodies may fall a little differently on each screen, which hurts nothing, as they block nobody.
 - **Screen:** bars, hotbar, inventory, minimap and messages, showing what the server says. Which zombies are on the minimap stays personal.
 - **Interactions,** such as picking a lock. The server gives out the level and seed of a lock, and decides what follows once it is told that it was solved.

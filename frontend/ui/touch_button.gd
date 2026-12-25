@@ -11,7 +11,7 @@ const USELESS_ALPHA := 0.4
 @export var icon_scale := 1.0
 
 ## From the bottom right corner of the screen to the middle of the button.
-## TouchControls sets it, as each style has room for it in another place.
+## TouchControls sets it.
 var center_offset := Vector2.ZERO:
 	set(value):
 		center_offset = value
