@@ -1,6 +1,6 @@
-[gd_resource type="Resource" script_class="Item" format=3]
+[gd_resource type="Resource" script_class="Consumable" format=3]
 
-[ext_resource type="Script" path="res://items/item.gd" id="1"]
+[ext_resource type="Script" path="res://items/consumable.gd" id="1"]
 [ext_resource type="Texture2D" path="res://items/dressing.svg" id="2"]
 
 [resource]
@@ -9,3 +9,6 @@ id = "dressing"
 name = "Field dressing"
 icon = ExtResource("2")
 cells = Vector2i(1, 1)
+restores = "health"
+amount = 20.0
+use_seconds = 2.5

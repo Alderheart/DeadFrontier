@@ -57,7 +57,7 @@ const BACK_DOOR_AREA := 40.0
 ## Buildings this big get a wide front entrance. Real square meters.
 const BIG_ENTRANCE_AREA := 600.0
 const WIDE_DOOR := 2.4
-const CREDIT := "© OpenStreetMap contributors, OpenFreeMap, Overture Maps Foundation, Meta, WRI"
+const CREDIT := "© OpenStreetMap contributors, OpenFreeMap, Overture Maps Foundation, Meta, WRI, USGS"
 const LAYERS := ["building", "transportation", "landcover", "landuse", "park", "water", "waterway"]
 ## Outdoor ground drawn from the map. Water stops people walking (bridges and
 ## other roads over it do not), and woods and parks grow trees.
@@ -266,11 +266,17 @@ var backyards := {}
 var _chunk_backyards := {}
 ## Tiles read so far.
 var _tiles := {}
+## How high the land and every building's floor is.
+var ground: Terrain
 
 
-func _init(at_lat := 0.0, at_lon := 0.0) -> void:
+## `height` is how high the place is above sea level, in real meters. Without it the world
+## is level (see Terrain.datum).
+func _init(at_lat := 0.0, at_lon := 0.0, height := NAN) -> void:
 	lat = at_lat
 	lon = at_lon
+	ground = Terrain.new(self)
+	ground.datum = height
 
 
 ## A small walled yard with one house and crates, for when no map can load.
@@ -360,6 +366,7 @@ func _finish_tile(at: Vector2i) -> void:
 			if not _settled(owners[id]):
 				begun.erase(id)
 	_tiles[at] = true
+	ground.forget_unsettled()
 	for made: Dictionary in [_trees_for_now, _ground_trees_for_now, _walls_for_now, _plans_for_now, _windows_for_now, _furniture_for_now]:
 		made.clear()
 
@@ -374,6 +381,7 @@ func add_tile(at: Vector2i, tile: VectorTile, budget: FrameBudget = null, entran
 		_canopy[at] = { "grid": int(canopy.grid), "values": canopy.values }
 	if _tiles.has(at):
 		return
+	ground.add_tile(at, picked.get("elevation", {}))
 	# First, as much of what follows depends on what is a house.
 	_file_details(picked.get("building_shapes", {}), _chunk_shapes)
 	_file_details(picked.get("building_details", {}), _chunk_details)
@@ -818,7 +826,17 @@ func porches_near(rect: Rect2) -> Array[Porch]:
 	return found
 
 
-## How high above the ground a porch lifts someone at a spot.
+## How high someone on a porch at a spot stands, or -INF where there is none.
+func porch_top(spot: Vector2) -> float:
+	var top := -INF
+	for porch: Porch in _chunk_porches.get(chunk_of(spot), []):
+		var up := porch.height_at(spot)
+		if up > 0.0:
+			top = maxf(top, ground.floor_of(porch.building) + up)
+	return top
+
+
+## How high above its building's floor a porch lifts someone at a spot.
 func porch_height(spot: Vector2) -> float:
 	var height := 0.0
 	for porch: Porch in _chunk_porches.get(chunk_of(spot), []):
@@ -1444,7 +1462,7 @@ func prepare_tree_meshes(chunk: Vector2i, until: int) -> bool:
 	if not _tree_cache.has(chunk):
 		return false
 	if not _groves.has(chunk):
-		_groves[chunk] = Grove.new(trees_in(chunk))
+		_groves[chunk] = Grove.new(trees_in(chunk), ground)
 	var grove: Grove = _groves[chunk]
 	if grove.done:
 		return false
@@ -1457,7 +1475,7 @@ func take_tree_meshes(chunk: Vector2i) -> Grove:
 	var grove: Grove = _groves.get(chunk)
 	_groves.erase(chunk)
 	if grove == null:
-		grove = Grove.new(trees_in(chunk))
+		grove = Grove.new(trees_in(chunk), ground)
 	grove.finish()
 	return grove
 
@@ -1803,6 +1821,11 @@ func _near_road(spot: Vector2, margin: float) -> bool:
 				if spot.distance_to(Geometry2D.get_closest_point_to_segment(spot, points[i - 1], points[i])) < road.width / 2.0 + margin:
 					return true
 	return false
+
+
+## Footsteps also sound hard on paths, sidewalks and driveways.
+func on_pavement(spot: Vector2) -> bool:
+	return _near_road(spot, 0.0)
 
 
 ## True on a road that cars use. Made-up driveways do not count.

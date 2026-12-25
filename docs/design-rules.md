@@ -9,7 +9,9 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - It is played in a browser and is made for phones first. Computers get WASD and the mouse. The game works out which one it is on.
 - Landscape only.
 - Use free sounds that allow commercial use and editing. Keep the source and terms with the game.
+- Keep footsteps quiet. Leave gaps between gusts of wind and let the surroundings change how much wind is heard.
 - It will be multiplayer: small groups first, one big world later. It is moved to the backend one whole system at a time; [multiplayer.md](multiplayer.md) says how far it is.
+- On a bad connection the phone keeps the game running on its own, and goes back to what the server says if the two differ too much. A zombie on screen must not just stand still, and nothing the player cannot see may hurt them because of the connection.
 - Players in a group cannot hurt each other. Shots pass through friends.
 - When one of a group dies, they watch the others until everyone is dead. Then the run is over.
 - Not like Vampire Survivors: zombies do not stream towards you. They stand idle until they notice you.
@@ -53,6 +55,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 ## Map
 
 - Streets, buildings, parks and water come from real map data.
+- **The land has its real hills** (Mark, 2026-12-25): "it should use real topographical data of the US and then have the world fit it", with buildings, roads and "basically everything" on it.
 - **Never invent fences, except around backyards.** Anywhere else, draw one only where the map data has it. The same goes for traffic lights, stop signs, crosswalks and other street objects, except benches and trash cans in cities, and power poles.
 - **City streets get a bench now and then, and some intersections a trash can.** Only occasionally: most intersections must have none.
 - **Streets have power poles, with cables connecting them** (Mark, 2026-12-24). On the block around the church in Erwin they stand where the real ones do, as near as we could tell by looking.
@@ -93,6 +96,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Buildings have windows.** Houses came first; Mark found them the easiest to design for.
 - **Real buildings can be corrected by hand.** In a building, the admin menu picks its type and what it is made of outside, with what the map data says picked at first. More details will follow, and they must stream in with the map and never be a lot to load.
 - **The player sees far, and a phone can still run it** (Mark, 2026-12-24). Past a certain range the map is "a lower detail interpretation of what it should look like", and the detail comes as the player gets close. Only buildings and the land need to be there, no zombies. Large forests, mountains and a skyline are to live in the sky later.
+- **Far away buildings and trees are flat, not 3D** (Mark, 2026-12-24). Each is a card that faces the player. Where "far away" begins is our choice: 200 m.
 - OpenFreeMap is the base map, with Overture's details layered on top.
 - For testing, Illinois and North Carolina are loaded ahead of time.
 
@@ -162,7 +166,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Jeans and cargo pants take 3% off the damage the player gets, and a T-shirt 1%.** The backend holds these numbers.
 - Each piece has a color of its own: jeans from light blue through blue to black, cargo pants a shade of dark green, gray or black, and T-shirts any color.
 - The slots in the inventory are 15% smaller than they first were; those looked too big.
-- Tapping a thing in the inventory turns it.
+- Supplies in the two hand slots have their own textured angular 3D models and can be used with the normal attack control. Use is timed; it slows walking, stops sprinting and is cancelled by damage, switching hands or opening a menu. The item is only spent on completion. Medical supplies held in hand treat the body part missing the most HP.
+- Tapping a thing in the inventory turns it. A supply is selected with a tap, then used on its matching bar; it may also be dragged to that bar. Tapping a selected long supply again turns it in its pocket.
 - Pistols take 2x2 cells of that room, and the hammer 1x3.
 - **The player starts with a pocket knife as the second weapon.** It comes before the hammer: short reach, little damage, fast.
 - The sprint button is on the right side, and so is a reload button.
@@ -222,6 +227,8 @@ Mark tuned these by eye. Do not change them as a side effect.
 
 Made while building, and mentioned to Mark, who has not ruled on them:
 
+- On hills, a building stands level at the height of the land under its middle, and buildings that share a wall stand on one level. The ground is flattened around them, and walls reach down where it falls away. Heights are as much bigger than life as everything else (1.4 times). Outside the United States the world stays level.
+
 - The full map has north up, unlike the minimap, and an arrow for the player, as they are not always in its middle. Two fingers or the wheel zoom, and a "Find me" button comes up once the player is far from the middle. It pauses the game for someone alone. With friends the game goes on, and being hit closes the map.
 - Buildings are siding, brick, stucco or concrete blocks outside, by their kind and place, and one color of paint with baseboards inside. Kitchens and foyers have tiles or boards, bathrooms small tiles, and bedrooms carpet or boards.
 - In first person a button fires, instead of a stick that aims. Look speed goes from 40% to 250%, for thumbs and the mouse alike, and each device remembers it. Shots go up and down with the crosshair, and with thumbs they snap to a zombie 3.5 degrees beside it. The player can turn all through a swing there, because a view that locks up feels broken. **How far you see before the fog is a slider in the settings** (Mark, 2026-12-24). It goes from 30 m to 1 km, starts at 500 m, and each device remembers it. Past about 64 m the far view is what is seen: plain buildings, roads, land and trees, without fences, cars, poles or zombies, and without shadows.
@@ -275,7 +282,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Recoil moves the view and with it the aim, and settles back by itself in about half a second, so quick shots climb. Pulling the aim back by hand works too. Up and sideways, in degrees: Ruger 0.5 and 0.2, Bobcat 1 and 0.4, Glock 19 2 and 0.6, M1911 3 and 0.9. Down the sights the jump looks as big on the screen, so it is smaller in degrees. Lost arms do not add to it.
 - A swing is started the way a shot is, in both touch styles, and holding on swings again after each recovery. Once the strike starts, the player cannot turn until it is over, and the player walks slowly throughout.
 - Energy does not refill during swings. A player who runs out must rest before swinging or sprinting again.
-- Thirst and hunger run down with time, a full bar in 25 and 40 minutes. For now nothing happens when they are empty, and there is nothing to eat or drink.
+- Thirst and hunger run down with time, a full bar in 25 and 40 minutes. For now nothing happens when they are empty. Water bottles, bandages, bandaids, cans of beans and bags of chips are separate items with pixel-art pictures; finding them in the world is not decided yet.
 - Reloading the page carries on with the same health, energy, thirst and hunger. A new run after dying, or going to another place, starts with all four full.
 - The four bars stand in one row on phones, and in two rows of two on screens that are less wide, where the gun panel is in the way.
 - The hammer is heard from 12 m, and only when it hits a zombie; a swing through the air is silent.

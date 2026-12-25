@@ -1,0 +1,580 @@
+class_name Terrain
+extends RefCounted
+## How high the land is, from the heights the backend sends with each map tile (USGS
+## 3DEP, see backend/elevation.js).
+##
+## The ground is made of flat triangles on a lattice of CELL meters that is counted from
+## the world's origin, as chunks are. Everything that lies on the ground is cut along
+## those triangles (see drape()), so that a road, the paint on it and the grass beside it
+## share the very same slopes and never poke through each other.
+##
+## A building stands on level ground: its floor is at one height (floor_of()), and the
+## land around it is levelled to that, then eased back into the hill. Buildings that
+## share a wall share that height, as their walls and roofs are fitted to each other.
+##
+## Without heights, as offline or outside the United States, everything is at 0.
+
+## How far apart the corners of the ground's triangles are.
+const CELL := 4.0
+const CELLS := 16
+const NODES := CELLS + 1
+## The land is level this far around a building: far enough that every triangle touching
+## the building has all its corners at the floor's height.
+const LEVEL := CELL * 1.42
+## ...and from there it takes this far to get back to the hill.
+const EASE := 8.0
+const REACH := LEVEL + EASE
+## The far view's ground has its corners this far apart, and is the land as the map
+## tiles give it, not levelled for buildings: FarCell shows many times more land than
+## chunks do, and from far off nobody can tell.
+const FAR_STEP := CELL * 4.0
+## Buildings whose outlines come this near share a wall.
+const TOUCH := 0.3
+## A map tile's heights must span less than this many meters to be believed.
+const SANE := 9000.0
+
+## How high the world's origin is above sea level, in real meters. Heights in the game are
+## counted from there, so that they stay small numbers in the mountains. NAN where nobody
+## knows: the world is level then, whatever heights its tiles come with, or it would lie
+## hundreds of meters up.
+var datum := NAN
+var _world: WeakRef
+## Map tile -> { "grid": points along a side, "heights": PackedFloat32Array of real meters,
+## north first }.
+var _tiles := {}
+## Chunk -> the heights of its lattice, NODES x NODES, as PackedFloat32Array.
+var _grids := {}
+## The same for chunks whose surroundings are not all read yet, which may still change.
+var _grids_for_now := {}
+## Chunk -> a lattice being worked out, by prepare().
+var _begun := {}
+## Building -> the height of its floor.
+var _floors := {}
+## The same for buildings whose surroundings are not all read yet.
+var _floors_for_now := {}
+var _level: PackedFloat32Array
+## Chunk -> the heights of its coarse lattice for the far view.
+var _far_grids := {}
+
+
+func _init(world: WorldMap) -> void:
+	_world = weakref(world)
+	_level.resize(NODES * NODES)
+
+
+## Takes the heights of one map tile, as the backend sends them.
+func add_tile(at: Vector2i, sent: Dictionary) -> void:
+	var grid := int(sent.get("grid")) if sent.get("grid") is float or sent.get("grid") is int else 0
+	var values: Variant = sent.get("values")
+	if is_nan(datum) or sent.get("available") != true or grid < 2 or not values is Array or values.size() != grid * grid:
+		return
+	var heights := PackedFloat32Array()
+	heights.resize(grid * grid)
+	# Each value is the step from the one before, in centimeters.
+	var last := 0.0
+	for i in grid * grid:
+		if not (values[i] is float or values[i] is int):
+			return
+		last += values[i]
+		heights[i] = last / 100.0
+		if absf(heights[i]) > SANE:
+			return
+	_tiles[at] = { "grid": grid, "heights": heights }
+	forget_unsettled()
+	# Along the tile's edges the land was guessed until now.
+	_far_grids.clear()
+
+
+## True when no heights are known, and the world is level.
+func is_level() -> bool:
+	return _tiles.is_empty()
+
+
+## What was worked out before all the tiles around were read may have changed.
+func forget_unsettled() -> void:
+	_grids_for_now.clear()
+	_floors_for_now.clear()
+	_begun.clear()
+
+
+## How high the land is at a spot going by the map tiles' heights alone, without
+## levelling it for buildings. Smooth between the heights given.
+func rough_at(spot: Vector2) -> float:
+	if _tiles.is_empty():
+		return 0.0
+	var world: WorldMap = _world.get_ref()
+	# In plain numbers, as a Vector2 holding a tile position is only good to a meter.
+	var lon := world.lon + spot.x / WorldMap.SCALE / (111320.0 * cos(deg_to_rad(world.lat)))
+	var lat := world.lat - spot.y / WorldMap.SCALE / 110574.0
+	var n := float(1 << WorldMap.ZOOM)
+	var across := (lon + 180.0) / 360.0 * n
+	var down := (1.0 - asinh(tan(deg_to_rad(lat))) / PI) / 2.0 * n
+	var at := Vector2i(floori(across), floori(down))
+	if not _tiles.has(at):
+		# A tile without heights goes on from the edge of the nearest one that has them,
+		# so that no cliff stands where it begins.
+		var nearest := INF
+		for other: Vector2i in _tiles:
+			var away := Vector2(clampf(across, other.x, other.x + 1.0) - across, clampf(down, other.y, other.y + 1.0) - down).length_squared()
+			if away < nearest:
+				nearest = away
+				at = other
+		across = clampf(across, at.x, at.x + 1.0)
+		down = clampf(down, at.y, at.y + 1.0)
+	var tile: Dictionary = _tiles[at]
+	return (_smooth(tile.heights, tile.grid, (across - at.x) * (tile.grid - 1), (down - at.y) * (tile.grid - 1)) - datum) * WorldMap.SCALE
+
+
+## The height at a place in a tile's lattice, on a smooth curve through the heights around
+## it (Catmull-Rom). Along a tile's edge it only uses the heights on that edge, which both
+## tiles have, so the land has no step there.
+static func _smooth(heights: PackedFloat32Array, grid: int, x: float, y: float) -> float:
+	var column := clampi(floori(x), 0, grid - 2)
+	var row := clampi(floori(y), 0, grid - 2)
+	var across := _weights(x - column)
+	var down := _weights(y - row)
+	var total := 0.0
+	for j in 4:
+		var from := clampi(row + j - 1, 0, grid - 1) * grid
+		var along := 0.0
+		for i in 4:
+			along += heights[from + clampi(column + i - 1, 0, grid - 1)] * across[i]
+		total += along * down[j]
+	return total
+
+
+static func _weights(t: float) -> PackedFloat32Array:
+	var t2 := t * t
+	var t3 := t2 * t
+	return PackedFloat32Array([(-t3 + 2.0 * t2 - t) / 2.0, (3.0 * t3 - 5.0 * t2 + 2.0) / 2.0, (-3.0 * t3 + 4.0 * t2 + t) / 2.0, (t3 - t2) / 2.0])
+
+
+## The height of a building's ground floor. All of it is at this one height, and so are
+## the buildings it shares walls with.
+func floor_of(id: int) -> float:
+	if _tiles.is_empty() or id < 0:
+		return 0.0
+	if _floors.has(id):
+		return _floors[id]
+	if _floors_for_now.has(id):
+		return _floors_for_now[id]
+	var world: WorldMap = _world.get_ref()
+	var row := PackedInt32Array([id])
+	var total := 0.0
+	var next := 0
+	while next < row.size():
+		var outline := world.buildings[row[next]]
+		total += rough_at(WorldMap._middle(outline))
+		for other in world.buildings_near(world.bounds[row[next]].grow(TOUCH)):
+			if not row.has(other) and _touching(outline, world.buildings[other]):
+				row.append(other)
+		next += 1
+	var height := total / row.size()
+	for member in row:
+		# One that was built already stays where it is, and the rest go by it.
+		if _floors.has(member):
+			height = _floors[member]
+			break
+	for member in row:
+		if not _floors.has(member):
+			(_floors if world.chunk_ready(world.owners[member]) else _floors_for_now)[member] = height
+	return height
+
+
+static func _touching(one: PackedVector2Array, other: PackedVector2Array) -> bool:
+	for corner in one:
+		if WorldMap._distance_to_outline(corner, other) < TOUCH:
+			return true
+	for corner in other:
+		if WorldMap._distance_to_outline(corner, one) < TOUCH:
+			return true
+	return false
+
+
+## How high the ground is at a spot: the land, levelled around buildings. Inside a
+## building it is never above the floor, but can be below it: ask floor_of() there.
+func at(spot: Vector2) -> float:
+	if _tiles.is_empty():
+		return 0.0
+	var chunk := WorldMap.chunk_of(spot)
+	return _in_grid(grid_of(chunk), spot - Vector2(chunk) * WorldMap.CHUNK_SIZE)
+
+
+## How high the far view's ground is at a spot.
+func far_at(spot: Vector2) -> float:
+	if _tiles.is_empty():
+		return 0.0
+	var chunk := WorldMap.chunk_of(spot)
+	return _in_grid(far_grid_of(chunk), spot - Vector2(chunk) * WorldMap.CHUNK_SIZE, FAR_STEP)
+
+
+## The heights of a chunk's coarse lattice for the far view, row by row from the north-west.
+func far_grid_of(chunk: Vector2i) -> PackedFloat32Array:
+	if _tiles.is_empty():
+		return _level
+	if not _far_grids.has(chunk):
+		var nodes := roundi(WorldMap.CHUNK_SIZE / FAR_STEP) + 1
+		var corner := Vector2(chunk) * WorldMap.CHUNK_SIZE
+		var heights := PackedFloat32Array()
+		heights.resize(nodes * nodes)
+		for row in nodes:
+			for column in nodes:
+				heights[row * nodes + column] = rough_at(corner + Vector2(column, row) * FAR_STEP)
+		_far_grids[chunk] = heights
+	return _far_grids[chunk]
+
+
+## How high whatever is put down at a spot stands: on the floor in a building, and on
+## the ground outside.
+func under(spot: Vector2) -> float:
+	if _tiles.is_empty():
+		return 0.0
+	var inside := (_world.get_ref() as WorldMap).building_at(spot)
+	return floor_of(inside) if inside >= 0 else at(spot)
+
+
+## Which way is up from the ground at a spot.
+func normal_at(spot: Vector2) -> Vector3:
+	if _tiles.is_empty():
+		return Vector3.UP
+	var chunk := WorldMap.chunk_of(spot)
+	return _normal_in(grid_of(chunk), spot - Vector2(chunk) * WorldMap.CHUNK_SIZE)
+
+
+## The heights of a chunk's lattice, row by row from the north-west.
+func grid_of(chunk: Vector2i) -> PackedFloat32Array:
+	if _tiles.is_empty():
+		return _level
+	if _grids.has(chunk):
+		return _grids[chunk]
+	if _grids_for_now.has(chunk):
+		return _grids_for_now[chunk]
+	while not prepare(chunk, Time.get_ticks_usec() + 1_000_000):
+		pass
+	return _grids[chunk] if _grids.has(chunk) else _grids_for_now[chunk]
+
+
+## Works out a chunk's lattice until a time in microseconds. True once it is done.
+func prepare(chunk: Vector2i, until: int) -> bool:
+	if _tiles.is_empty() or _grids.has(chunk) or _grids_for_now.has(chunk):
+		return true
+	var world: WorldMap = _world.get_ref()
+	var corner := Vector2(chunk) * WorldMap.CHUNK_SIZE
+	if not _begun.has(chunk):
+		var heights := PackedFloat32Array()
+		heights.resize(NODES * NODES)
+		_begun[chunk] = { "heights": heights, "row": 0, "near": world.buildings_near(WorldMap.chunk_rect(chunk).grow(REACH)) }
+	var begun: Dictionary = _begun[chunk]
+	var heights: PackedFloat32Array = begun.heights
+	while begun.row < NODES:
+		var row: int = begun.row
+		for column in NODES:
+			heights[row * NODES + column] = _height_at(world, corner + Vector2(column, row) * CELL, begun.near)
+		begun.row = row + 1
+		if Time.get_ticks_usec() >= until:
+			break
+	if begun.row < NODES:
+		begun.heights = heights
+		return false
+	_begun.erase(chunk)
+	if world.chunk_ready(chunk):
+		_grids[chunk] = heights
+	else:
+		_grids_for_now[chunk] = heights
+	return true
+
+
+## The height of one corner of the lattice. `near` holds the buildings that can matter.
+func _height_at(world: WorldMap, spot: Vector2, near: PackedInt32Array) -> float:
+	var rough := rough_at(spot)
+	var most := 0.0
+	var total := 0.0
+	var levelled := 0.0
+	var lowest := INF
+	for id in near:
+		var box := world.bounds[id]
+		if spot.x < box.position.x - REACH or spot.y < box.position.y - REACH or spot.x > box.end.x + REACH or spot.y > box.end.y + REACH:
+			continue
+		var outline := world.buildings[id]
+		var away := 0.0 if Geometry2D.is_point_in_polygon(spot, outline) else WorldMap._distance_to_outline(spot, outline)
+		if away >= REACH:
+			continue
+		if away < LEVEL:
+			# A triangle of ground that reaches into a building has this corner. Between two
+			# buildings it takes the lower floor, so that it never rises through the other.
+			lowest = minf(lowest, floor_of(id))
+			continue
+		var strength := 1.0 - smoothstep(LEVEL, REACH, away)
+		# Between two buildings the nearer one counts for more.
+		var weight := strength / (away * away)
+		most = maxf(most, strength)
+		total += weight
+		levelled += weight * floor_of(id)
+	if lowest < INF:
+		return lowest
+	return lerpf(rough, levelled / total, most) if total > 0.0 else rough
+
+
+## How far the ground drops below a building's floor along its walls, at most. Its walls
+## reach that far down, so that none hangs in the air where the land falls away.
+func drop_along(id: int) -> float:
+	if _tiles.is_empty():
+		return 0.0
+	var world: WorldMap = _world.get_ref()
+	var outline := world.buildings[id]
+	var lowest := INF
+	for i in outline.size():
+		var a := outline[i]
+		var b := outline[(i + 1) % outline.size()]
+		var steps := maxi(1, ceili(a.distance_to(b) / 2.0))
+		for k in steps:
+			lowest = minf(lowest, at(a.lerp(b, float(k) / steps)))
+	return maxf(0.0, floor_of(id) - lowest)
+
+
+## The height at a place in a chunk's lattice, counted in meters from its corner. Each
+## square of the lattice is two triangles, split from its north-east to its south-west.
+static func _in_grid(grid: PackedFloat32Array, within: Vector2, step := CELL) -> float:
+	var cells := roundi(WorldMap.CHUNK_SIZE / step)
+	var x := within.x / step
+	var y := within.y / step
+	var column := clampi(int(x), 0, cells - 1)
+	var row := clampi(int(y), 0, cells - 1)
+	var s := x - column
+	var t := y - row
+	var k := row * (cells + 1) + column
+	if s + t <= 1.0:
+		return grid[k] + (grid[k + 1] - grid[k]) * s + (grid[k + cells + 1] - grid[k]) * t
+	var far := grid[k + cells + 2]
+	return far + (grid[k + cells + 1] - far) * (1.0 - s) + (grid[k + 1] - far) * (1.0 - t)
+
+
+static func _normal_in(grid: PackedFloat32Array, within: Vector2) -> Vector3:
+	var x := within.x / CELL
+	var y := within.y / CELL
+	var column := clampi(int(x), 0, CELLS - 1)
+	var row := clampi(int(y), 0, CELLS - 1)
+	var k := row * NODES + column
+	if x - column + y - row <= 1.0:
+		return Vector3(grid[k] - grid[k + 1], CELL, grid[k] - grid[k + NODES]).normalized()
+	var far := grid[k + NODES + 1]
+	return Vector3(grid[k + NODES] - far, CELL, grid[k + 1] - far).normalized()
+
+
+## Adds a height to everything a builder got since it had `from` corners: for a thing
+## that stands upright at one spot, such as a tree.
+static func lift(builder: MeshBuilder, from: int, height: float) -> void:
+	if height == 0.0:
+		return
+	var vertices := builder.vertices
+	for i in range(from, vertices.size()):
+		vertices[i].y += height
+	builder.vertices = vertices
+
+
+## Lays everything a builder got since it had `from` corners on the ground: its triangles
+## are cut along the ground's own and each corner is raised by the height of the ground
+## under it. Upright lines stay upright, so a fence or a curb leans with the hill like a
+## real one. What lay flat is then lit as the slope it lies on. With `far` it is laid on
+## the far view's ground.
+func drape(builder: MeshBuilder, from := 0, far := false) -> void:
+	if _tiles.is_empty() or builder.vertices.size() <= from:
+		return
+	var step := FAR_STEP if far else CELL
+	var cells := roundi(WorldMap.CHUNK_SIZE / step)
+	var nodes := cells + 1
+	var old := builder.cut_from(from)
+	var points := old.vertices
+	var has_normals := old.normals.size() == points.size()
+	var has_uv2s := old.uv2s.size() == points.size()
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var uv2s := PackedVector2Array()
+	var grid := _level
+	var grid_chunk := Vector2i(1 << 30, 0)
+	var corner := Vector2.ZERO
+	for first in range(0, points.size(), 3):
+		var a := points[first]
+		var b := points[first + 1]
+		var c := points[first + 2]
+		# Whole squares of the lattice, and which side of a square's split.
+		var ax := floorf(a.x / step)
+		var az := floorf(a.z / step)
+		var whole := ax == floorf(b.x / step) and ax == floorf(c.x / step) and az == floorf(b.z / step) and az == floorf(c.z / step)
+		if whole:
+			var split := floorf((a.x + a.z) / step)
+			whole = split == floorf((b.x + b.z) / step) and split == floorf((c.x + c.z) / step)
+		var pieces: Array
+		if whole:
+			pieces = [null]
+		else:
+			var corners := []
+			for i in range(first, first + 3):
+				corners.append([points[i], old.normals[i] if has_normals else Vector3.UP, old.colors[i] if has_normals else Color.WHITE,
+						old.uvs[i] if has_normals else Vector2.ZERO, old.uv2s[i] if has_uv2s else Vector2.ZERO])
+			pieces = _cut([corners], step)
+		for piece: Variant in pieces:
+			var middle := (a + b + c) / 3.0
+			if piece != null:
+				middle = Vector3.ZERO
+				for point: Array in piece:
+					middle += point[0]
+				middle /= piece.size()
+			var spot := Vector2(middle.x, middle.z)
+			var chunk := WorldMap.chunk_of(spot)
+			if chunk != grid_chunk:
+				grid_chunk = chunk
+				grid = far_grid_of(chunk) if far else grid_of(chunk)
+				corner = Vector2(chunk) * WorldMap.CHUNK_SIZE
+			# The triangle of the ground this piece lies in, as a height at its corner and
+			# the rise along each side.
+			var x := (spot.x - corner.x) / step
+			var y := (spot.y - corner.y) / step
+			var column := clampi(int(x), 0, cells - 1)
+			var row := clampi(int(y), 0, cells - 1)
+			var k := row * nodes + column
+			var base := grid[k]
+			var east := grid[k + 1] - base
+			var south := grid[k + nodes] - base
+			if x - column + y - row > 1.0:
+				var opposite := grid[k + nodes + 1]
+				east = opposite - grid[k + nodes]
+				south = opposite - grid[k + 1]
+				base = opposite - east - south
+			var origin := corner + Vector2(column, row) * step
+			var slope := Vector3(-east, step, -south).normalized()
+			if piece == null:
+				for i in range(first, first + 3):
+					var point := points[i]
+					point.y += base + east * (point.x - origin.x) / step + south * (point.z - origin.y) / step
+					vertices.append(point)
+					if has_normals:
+						var normal := old.normals[i]
+						normals.append(slope * signf(normal.y) if absf(normal.y) > 0.9 else normal)
+						colors.append(old.colors[i])
+						uvs.append(old.uvs[i])
+					if has_uv2s:
+						uv2s.append(old.uv2s[i])
+				continue
+			for i in range(1, piece.size() - 1):
+				for at: Array in [piece[0], piece[i], piece[i + 1]]:
+					var point: Vector3 = at[0]
+					point.y += base + east * (point.x - origin.x) / step + south * (point.z - origin.y) / step
+					vertices.append(point)
+					if has_normals:
+						var normal: Vector3 = at[1]
+						normals.append(slope * signf(normal.y) if absf(normal.y) > 0.9 else normal)
+						colors.append(at[2])
+						uvs.append(at[3])
+					if has_uv2s:
+						uv2s.append(at[4])
+	builder.vertices.append_array(vertices)
+	builder.normals.append_array(normals)
+	builder.colors.append_array(colors)
+	builder.uvs.append_array(uvs)
+	builder.uv2s.append_array(uv2s)
+
+
+## Cuts shapes along the lines of the ground's lattice: north to south, west to east,
+## and along the split of each square. Each shape is a list of corners,
+## [place, normal, color, UV, UV2], and none bends inward.
+static func _cut(shapes: Array, step := CELL) -> Array:
+	for line in 3:
+		var cut := []
+		for shape: Array in shapes:
+			var low := INF
+			var high := -INF
+			for corner: Array in shape:
+				var along := _along(corner[0], line, step)
+				low = minf(low, along)
+				high = maxf(high, along)
+			var rest := shape
+			# Only lines that really cross it: one that runs along its side cuts nothing off.
+			for at in range(floori(low + 0.0001) + 1, ceili(high - 0.0001)):
+				var halves := _halve(rest, line, float(at), step)
+				if halves[0].size() >= 3:
+					cut.append(halves[0])
+				rest = halves[1]
+				if rest.size() < 3:
+					break
+			if rest.size() >= 3:
+				cut.append(rest)
+		shapes = cut
+	return shapes
+
+
+## How far along the lattice a place is, in squares: eastward, southward, or across the
+## splits of the squares.
+static func _along(point: Vector3, line: int, step := CELL) -> float:
+	return point.x / step if line == 0 else point.z / step if line == 1 else (point.x + point.z) / step
+
+
+## The parts of a shape before and after a line of the lattice.
+static func _halve(shape: Array, line: int, at: float, step := CELL) -> Array:
+	var before := []
+	var after := []
+	for i in shape.size():
+		var from: Array = shape[i]
+		var to: Array = shape[(i + 1) % shape.size()]
+		var here := _along(from[0], line, step) - at
+		var there := _along(to[0], line, step) - at
+		if here <= 0.0:
+			before.append(from)
+		if here >= 0.0:
+			after.append(from)
+		if (here < 0.0 and there > 0.0) or (here > 0.0 and there < 0.0):
+			var share := here / (here - there)
+			var between := [(from[0] as Vector3).lerp(to[0], share), (from[1] as Vector3).lerp(to[1], share), (from[2] as Color).lerp(to[2], share),
+					(from[3] as Vector2).lerp(to[3], share), (from[4] as Vector2).lerp(to[4], share)]
+			before.append(between)
+			after.append(between)
+	return [before, after]
+
+
+## The ground of a chunk as triangles, three corners each: for the grass that lies under
+## everything, and for what stops bullets and sight. With `far` it is the far view's.
+## `skirt` adds a strip that hangs that far down from its four sides: the near and the
+## far ground do not meet exactly where one takes over from the other, and the strips
+## close what would gape between them.
+func faces_of(chunk: Vector2i, far := false, skirt := 0.0) -> PackedVector3Array:
+	var faces := PackedVector3Array()
+	var corner := Vector2(chunk) * WorldMap.CHUNK_SIZE
+	if _tiles.is_empty():
+		var end := corner + Vector2.ONE * WorldMap.CHUNK_SIZE
+		return PackedVector3Array([Vector3(corner.x, 0, corner.y), Vector3(end.x, 0, corner.y), Vector3(corner.x, 0, end.y),
+				Vector3(end.x, 0, corner.y), Vector3(end.x, 0, end.y), Vector3(corner.x, 0, end.y)])
+	var step := FAR_STEP if far else CELL
+	var cells := roundi(WorldMap.CHUNK_SIZE / step)
+	var nodes := cells + 1
+	var grid := far_grid_of(chunk) if far else grid_of(chunk)
+	var at := func(column: int, row: int) -> Vector3:
+		return Vector3(corner.x + column * step, grid[row * nodes + column], corner.y + row * step)
+	for row in cells:
+		for column in cells:
+			var a: Vector3 = at.call(column, row)
+			var b: Vector3 = at.call(column + 1, row)
+			var c: Vector3 = at.call(column, row + 1)
+			var d: Vector3 = at.call(column + 1, row + 1)
+			faces.append_array([a, b, c, b, d, c])
+	if skirt > 0.0:
+		var down := Vector3.DOWN * skirt
+		for i in cells:
+			# North, south, west and east.
+			for side: Array in [[at.call(i + 1, 0), at.call(i, 0)], [at.call(i, cells), at.call(i + 1, cells)], [at.call(0, i), at.call(0, i + 1)], [at.call(cells, i + 1), at.call(cells, i)]]:
+				var a: Vector3 = side[0]
+				var b: Vector3 = side[1]
+				faces.append_array([a, b, b + down, a, b + down, a + down])
+	return faces
+
+
+## The lowest and highest ground in a chunk.
+func span_of(chunk: Vector2i) -> Vector2:
+	if _tiles.is_empty():
+		return Vector2.ZERO
+	var grid := grid_of(chunk)
+	var span := Vector2(INF, -INF)
+	for height in grid:
+		span = Vector2(minf(span.x, height), maxf(span.y, height))
+	return span

@@ -19,7 +19,7 @@ Other threads change the game meanwhile. Before changing something in the system
 Everyone in a game has the same world, sees the others and fights the same zombies, which run on the game's own server. The server also keeps every player's health, bars, ammo and items. It forgets them when it ends, and the backend stores only the bars, as the phone reports them.
 
 - **Must still move to a server:** what is kept of a player between games. Nothing proves who a player is but the secret in their browser.
-- **Must be identical on the server and every phone:** the map, houses, furniture and cars. The same code builds them in both places, from the seed and map the backend gives. See [the game guide](game-guide.md#a-run-maingd).
+- **Must be identical on the server and every phone:** the map, houses, furniture and cars. The same code builds them in both places, from the seed and map the backend gives. The heights of the land come with that map, and the height they count from is on the game (`ground`), so hills are the same for everyone. See [the game guide](game-guide.md#a-run-maingd).
 - **Stays on the phone:** drawing, camera, controls, minimap, blood, ragdolls, bullet trails and menus.
 
 ## How heavy the server is
@@ -42,12 +42,13 @@ It used about 230 MB of memory. So one small group fits easily, and running the 
 | **Admin menu** | The server gives the items, makes someone invincible, changes the time and clears the zombies, for anyone who asks, as everyone has the menu | Only for people who are allowed. That needs to know who a player is. Changing buildings already needs a key from the admin site, because it lasts |
 | **Who a player is** | A random id in the browser, which only the backend sees. The game server gets a key made from it, good for one game, and the others only a number and a name | Accounts, if they are wanted |
 
-Finding weapons, ammo with weight and cost, and food are planned but not built. They should start out on the server.
+Finding items in the world and ammo with weight and cost are planned but not built. They should start out on the server. Eating, drinking and treatment already run on the server; supplies come from the admin menu for now.
 
 ## Still open about the world and movement
 
 - **Working cars** are on the server, but it takes the phone's word that a lock was picked by someone with a pick, and anyone can put a car down from the admin menu. Someone whose connection drops is out of their car.
 - The first place a phone reports is believed only of the first one in a game, whom the server does not tell where to begin.
+- During a bad connection the server spares a player for up to 10 seconds (`GameServer.MOST_MERCY`) and lets them say they hit zombies farther from where it has them. A cheater can pretend to have one, but not for longer.
 - A phone that fails to get a tile after several tries counts it as empty land, and then its streets differ from the others'. The server may then also put them back at walls they cannot see.
 - A test should compare what a phone builds with what the server builds. Rounding could differ between them.
 - If joining fails because of a bad connection, the phone starts a game of its own.

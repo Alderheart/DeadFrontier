@@ -34,7 +34,19 @@ const MAX_WALK := 7.5
 const TELL_CONDITION := 1.0
 ## A bad connection holds messages up and then delivers them all at once. Seconds of
 ## moving that may arrive together.
-const MOST_AT_ONCE := 5.0
+const MOST_AT_ONCE := GameLink.QUIET + 1.5
+## A phone that has not heard anything newer than this, in seconds, does not show what goes
+## on, so nothing may hurt its player, ...
+const OUT_OF_TOUCH := 0.7
+## ... until this long after it has caught up, ...
+const CATCHES_UP := 0.7
+## ... but for no longer than this in all, or anyone could pretend it. Seconds, and how many
+## of them come back each second.
+const MOST_MERCY := 10.0
+const MERCY_BACK := 0.2
+## If a phone has heard what was said this long after its moves began to be ignored, in
+## milliseconds, and still does not agree, it never will.
+const OUT_OF_STEP := 2000
 ## Corners are cut a little between two messages, so the way may end this far off.
 const SLACK := 0.35
 const MAX_SLIDES := 4
@@ -64,6 +76,22 @@ class Guest:
 	var since_told := 0.0
 	## Meters they may still move.
 	var allowance := 0.0
+	## Seconds of their own time that may still pass. See _pass_time().
+	var time_left := 0.0
+	## How long their game had run when their phone last said where they are, in milliseconds,
+	## or -1.
+	var played := -1
+	## The newest time of this server's that they have heard, in milliseconds.
+	var heard := 0
+	## Seconds until they have caught up after being out of touch.
+	var catching_up := 0.0
+	## Hits on them that their phone may not have seen coming yet: [when in milliseconds, what
+	## it does]. See _spare().
+	var hits: Array[Array] = []
+	## Since when their moves are ignored, in milliseconds, or -1.
+	var ignored_since := -1
+	## A message could not be sent, so they no longer know everything.
+	var missed_some := false
 	## Where they were told to begin, or INF.
 	var begins_at := Vector3.INF
 	var silent := 0.0
@@ -89,7 +117,15 @@ class Guest:
 
 	func send(message: PackedByteArray) -> void:
 		if socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
-			socket.send(message)
+			missed_some = socket.send(message) != OK or missed_some
+
+	## Seconds since what their phone last heard was said.
+	func behind() -> float:
+		return (Time.get_ticks_msec() - heard) / 1000.0
+
+	## True while their phone cannot show what the server does.
+	func is_out_of_touch() -> bool:
+		return behind() > OUT_OF_TOUCH
 
 var town := Town.new()
 var guests: Array[Guest] = []
@@ -162,7 +198,7 @@ func load_game(id: String) -> bool:
 		return false
 	_game = game
 	clock = DayClock.new(game.run_seed, game.age)
-	var map := WorldMap.new(game.lat, game.lon)
+	var map := WorldMap.new(game.lat, game.lon, game.ground)
 	map.begin_run(game.run_seed)
 	var loader := MapLoader.new()
 	add_child(loader)
@@ -196,8 +232,9 @@ func is_abandoned() -> bool:
 
 func _let_in(stream: StreamPeerTCP) -> void:
 	var guest := Guest.new()
-	guest.socket.inbound_buffer_size = 1 << 16
-	guest.socket.outbound_buffer_size = 1 << 16
+	# A stalled connection fills these up.
+	guest.socket.inbound_buffer_size = 1 << 18
+	guest.socket.outbound_buffer_size = 1 << 18
 	stream.set_no_delay(true)
 	if guest.socket.accept_stream(stream) != OK:
 		return
@@ -211,9 +248,9 @@ func _listen_to(guest: Guest, delta: float) -> void:
 	var fastest := guest.car.motion.top * ServerVehicles.FASTER if guest.car else MAX_SPEED if _may_sprint(guest) else MAX_WALK
 	guest.allowance = minf(guest.allowance + fastest * delta, fastest * MOST_AT_ONCE)
 	guest.silent += delta
-	guest.attack_time = minf(guest.attack_time + delta, ServerCombat.SAVED_UP)
+	guest.time_left = minf(guest.time_left + delta, MOST_AT_ONCE)
 	if guest.is_alive() and not guest.pose.has(Wire.Pose.PAUSED):
-		guest.me.pass_time(delta, guest.pose.has(Wire.Pose.SPRINTING), guest.pose.swing >= 0.0)
+		_spare(guest, delta)
 		guest.since_told += delta
 		if guest.since_told >= TELL_CONDITION:
 			_tell_condition(guest)
@@ -223,8 +260,39 @@ func _listen_to(guest: Guest, delta: float) -> void:
 			return
 	if guest.socket.get_ready_state() == WebSocketPeer.STATE_CLOSED:
 		_drop(guest)
+	elif guest.missed_some:
+		_drop(guest, Wire.CLOSE_OUT_OF_STEP)
 	elif guest.silent > (SILENCE if guest.pose else LOADING):
 		_drop(guest, 1000)
+
+
+## Nothing hurts someone whose phone cannot show it, for a while. As that is only known later,
+## a hit counts once their phone has heard of the moment it landed, which is also about when
+## they see it.
+func _spare(guest: Guest, delta: float) -> void:
+	if guest.is_out_of_touch():
+		guest.catching_up = CATCHES_UP
+	else:
+		guest.catching_up -= delta
+	var needs_it := guest.catching_up > 0.0
+	guest.me.mercy = clampf(guest.me.mercy + (-delta if needs_it else delta * MERCY_BACK), 0.0, MOST_MERCY)
+	guest.body.spared = needs_it and guest.me.mercy > 0.0
+	if guest.body.spared:
+		guest.hits.clear()
+	while not guest.hits.is_empty() and (guest.hits[0][0] <= guest.heard or guest.me.mercy <= 0.0):
+		guest.hits.pop_front()[1].call()
+
+
+## Lets as much time pass for a player as did on their phone, but not more than here. What
+## a stalled connection delivers at once then counts as if it had come in time: a reload
+## that was finished between two shots is finished here too.
+func _pass_time(guest: Guest, played: int, pose: Wire.Pose) -> void:
+	var delta := clampf((played - guest.played) / 1000.0, 0.0, guest.time_left) if guest.played >= 0 else 0.0
+	guest.played = played
+	guest.time_left -= delta
+	guest.attack_time = minf(guest.attack_time + delta, ServerCombat.SAVED_UP)
+	if guest.is_alive() and not guest.pose.has(Wire.Pose.PAUSED):
+		guest.me.pass_time(delta, pose.has(Wire.Pose.SPRINTING), pose.swing >= 0.0)
 
 
 ## Acts on a message. False when the guest had to go because of it.
@@ -236,15 +304,25 @@ func _hear(guest: Guest, message: PackedByteArray) -> bool:
 		Wire.FromPhone.HELLO:
 			return _greet(guest, Wire.read_json(message))
 		Wire.FromPhone.MOVED:
-			if message.size() != 2 + Wire.POSE_BYTES:
+			if message.size() != Wire.MOVED_BYTES:
 				return _drop(guest, Wire.CLOSE_NONSENSE)
 			var from := StreamPeerBuffer.new()
 			from.data_array = message
 			from.seek(1)
 			var knows := from.get_u8()
 			guest.silent = 0.0
-			if knows == guest.put_back:
-				_move(guest, Wire.get_pose(from))
+			guest.heard = clampi(from.get_u32(), guest.heard, Time.get_ticks_msec())
+			var played := from.get_u32()
+			var pose := Wire.get_pose(from)
+			_pass_time(guest, played, pose)
+			# Sent before they knew that they were put back, or got in or out of a car?
+			if knows == guest.put_back and (guest.me == null or pose.has(Wire.Pose.SEATED) == (guest.car != null)):
+				guest.ignored_since = -1
+				_move(guest, pose)
+			elif guest.ignored_since < 0:
+				guest.ignored_since = Time.get_ticks_msec()
+			elif guest.heard > guest.ignored_since + OUT_OF_STEP:
+				return _drop(guest, Wire.CLOSE_OUT_OF_STEP)
 		Wire.FromPhone.LOOK:
 			guest.look = OtherPlayer.clean_look(Wire.read_json(message))
 			tell_others(guest, _look_of(guest))
@@ -267,7 +345,15 @@ func _hear(guest: Guest, message: PackedByteArray) -> bool:
 			_start(guest, Wire.read_json(message))
 		Wire.FromPhone.ACT:
 			if guest.me:
-				guest.me.act(Wire.read_json(message))
+				var request := Wire.read_json(message)
+				if guest.car and request.get("do") in ["start_supply", "finish_supply"]:
+					guest.me.refuse()
+				else:
+					guest.me.act(request)
+		Wire.FromPhone.WHO:
+			var id: Variant = Wire.read_json(message).get("id")
+			if id is float:
+				guest.zombies.erase(int(id)) # so it is introduced again
 		Wire.FromPhone.GIVE:
 			if guest.is_alive():
 				var id := str(Wire.read_json(message).get("id"))
@@ -353,6 +439,7 @@ func _start(guest: Guest, told: Dictionary) -> void:
 	guest.me = _known[guest.key] if is_back else ServerPlayer.new()
 	_known[guest.key] = guest.me
 	guest.me.hurt.connect(_on_hurt.bind(guest))
+	guest.me.condition_changed.connect(_tell_condition.bind(guest))
 	guest.me.refused.connect(_tell_carried.bind(guest))
 	if is_back:
 		_tell_condition(guest)
@@ -386,7 +473,10 @@ func _tell_carried(guest: Guest) -> void:
 
 
 func _may_sprint(guest: Guest) -> bool:
-	return guest.pose == null or guest.me == null or (guest.pose.has(Wire.Pose.SPRINTING) and guest.me.may_sprint())
+	if guest.pose == null or guest.me == null:
+		return true
+	# Nobody knows yet what someone does who has gone quiet.
+	return (guest.pose.has(Wire.Pose.SPRINTING) or guest.silent > ServerCombat.SOON) and guest.me.may_sprint()
 
 
 ## Lets someone be where their phone says, if they can have got there. The first place
@@ -397,13 +487,12 @@ func _move(guest: Guest, pose: Wire.Pose) -> void:
 		return
 	if guest.me == null:
 		return
-	if pose.has(Wire.Pose.SEATED) != (guest.car != null):
-		return # sent before they knew that they got in or out
 	if guest.pose == null:
 		if guest.begins_at.is_finite() and pose.at.distance_to(guest.begins_at) > BEGINS_WITHIN:
 			_put_back(guest)
 			return
 		guest.pose = pose
+		guest.heard = Time.get_ticks_msec() # they get the first news now
 		guest.me.at = pose.at
 		guest.body = _new_body(guest, pose.at)
 		if pose.has(Wire.Pose.DEAD) or not guest.me.condition.is_alive():
@@ -462,9 +551,11 @@ func _new_body(guest: Guest, at: Vector3) -> StandIn:
 	var body := StandIn.new()
 	body.collision_mask = SOLID
 	body.position = at
-	body.hurt.connect(guest.me.take_damage)
+	body.hurt.connect(func(damage: float) -> void:
+		guest.hits.append([Time.get_ticks_msec(), guest.me.take_damage.bind(damage)]))
 	body.staggered.connect(func(seconds: float, push: Vector3) -> void:
-		tell_all(Wire.json(Wire.FromServer.STAGGERED, { "id": guest.id, "seconds": seconds, "push": Wire.list(push) })))
+		var told := Wire.json(Wire.FromServer.STAGGERED, { "id": guest.id, "seconds": seconds, "push": Wire.list(push) })
+		guest.hits.append([Time.get_ticks_msec(), tell_all.bind(told)]))
 	add_child(body)
 	return body
 
@@ -487,15 +578,18 @@ func _tell_where_everyone_is() -> void:
 		for other: Guest in others:
 			out.put_u16(other.id % 65536)
 			Wire.put_pose(out, other.pose)
-		guest.send(out.data_array)
+		if guest.socket.get_current_outbound_buffered_amount() < ServerCombat.TOO_MUCH:
+			guest.send(out.data_array)
 
 
-## Lets the dead watch someone alive, stops the zombies while everyone has a menu open,
+## Lets the dead watch someone alive, stops the zombies while everyone has a menu open or
+## stands still because their connection is gone,
 ## and ends the run when nobody is left.
 func _check_end() -> void:
 	var players := guests.filter(func(guest: Guest) -> bool: return not guest.key.is_empty())
 	var living := players.filter(func(guest: Guest) -> bool: return guest.is_alive())
-	combat.pause(not living.is_empty() and living.all(func(guest: Guest) -> bool: return guest.pose.has(Wire.Pose.PAUSED)))
+	combat.pause(not living.is_empty() and living.all(func(guest: Guest) -> bool:
+		return guest.pose.has(Wire.Pose.PAUSED) or guest.silent > GameLink.QUIET))
 	for guest: Guest in players:
 		if guest.body == null or guest.body.alive or living.is_empty() or living.has(guest.watched):
 			continue
@@ -537,7 +631,9 @@ func tell_others(guest: Guest, message: PackedByteArray) -> void:
 func _drop(guest: Guest, code := -1, reason := "") -> bool:
 	guests.erase(guest)
 	if guest.me:
+		guest.me.supply_use.cancel()
 		guest.me.hurt.disconnect(_on_hurt)
+		guest.me.condition_changed.disconnect(_tell_condition)
 		guest.me.refused.disconnect(_tell_carried)
 	vehicles.get_out(guest)
 	if code >= 0:

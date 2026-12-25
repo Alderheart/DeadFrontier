@@ -48,6 +48,8 @@ var _over := false
 
 ## How long the start of a run waits for the game server, in seconds. It may have to start,
 ## but does so while the map loads.
+## While the game stands still because the game server is silent.
+const WAITING := "Waiting for the connection..."
 const JOINING_TIME := 10.0
 ## A run that starts this close to a door put there by hand begins looking at it.
 const FACE_DOOR_WITHIN := 40.0
@@ -184,7 +186,7 @@ func _ready() -> void:
 	player.town = town
 	blood.town = town
 	blood.player = player
-	player.position = Vector3(start.x, 0, start.y)
+	player.position = Vector3(start.x, world.ground.under(start), start.y)
 	player.reset_physics_interpolation()
 	hud.set_credit(world.credit)
 	camera_rig.global_position = player.position
@@ -294,6 +296,7 @@ func _drop_link() -> void:
 	link.close()
 	link.queue_free()
 	link = null
+	hud.connection.hide()
 	settings.can_invite(false)
 
 
@@ -310,9 +313,10 @@ func _go_alone() -> void:
 
 func _on_held() -> void:
 	if link.holding:
-		hud.show_message("Waiting for the connection...")
-	elif state == State.PLAYING:
+		hud.show_message(WAITING)
+	elif state == State.PLAYING and hud.message.text == WAITING:
 		hud.show_message("")
+	hud.connection.visible = link.unsteady and not link.holding
 	_fit_screen()
 
 
@@ -366,8 +370,11 @@ func _load_world() -> WorldMap:
 	game_id = game.id if served else ""
 	clock = DayClock.new(run_seed, game.age)
 	var map := _last_world
-	if map == null or map.lat != lat or map.lon != lon or (served and not game.same_map):
-		map = WorldMap.new(lat, lon)
+	var height := game.ground if served else NAN
+	# NAN is how both say that the height is not known, and it never equals itself.
+	var same_height := map != null and (map.ground.datum == height or (is_nan(map.ground.datum) and is_nan(height)))
+	if map == null or map.lat != lat or map.lon != lon or not same_height or (served and not game.same_map):
+		map = WorldMap.new(lat, lon, height)
 	map.begin_run(run_seed)
 	var loader := MapLoader.new()
 	loader.name = "MapLoader"

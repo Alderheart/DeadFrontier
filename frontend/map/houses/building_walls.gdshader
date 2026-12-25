@@ -43,7 +43,8 @@ void vertex() {
 	paint = UV2.x;
 	kind = int(UV2.y + 0.5);
 	at_level = UV.x;
-	height = VERTEX.y;
+	// A building on a hill is raised to its floor, which CUSTOM0 holds (see MeshBuilder.raise()).
+	height = VERTEX.y - CUSTOM0.x;
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	bool here = abs(UV.y - active_building) < 0.5;

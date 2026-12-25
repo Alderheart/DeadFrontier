@@ -77,6 +77,8 @@ func _put(guest: GameServer.Guest, sent: Dictionary) -> void:
 	_next_id += 1
 	cars[car.id] = car
 	add_child(car)
+	car.ground = server.town.world.ground
+	car.stand()
 	car.park(server.town)
 	server.tell_all(_tell(car))
 

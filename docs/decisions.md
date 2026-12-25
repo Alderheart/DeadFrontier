@@ -4,6 +4,48 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-25: The land has the real heights of the USGS, and everything stands on it
+
+Mark asked for real elevation of the US, with buildings, roads and everything else fitted to it. Until now the world was one level plane.
+
+- **Heights come from the USGS's 3DEP service, a small grid for each map tile.** The backend asks its image service for 129 by 129 heights over a tile, one about every 15 m, and keeps them like the tile's other extras. They are public domain and cover the whole country from one address. The files of the finer surveys (1 m, 10 m) are hundreds of megabytes each, and the game could not show more than this: a tile's heights come to about 15 KB. Terrain tiles made for web maps (Mapzen's Terrarium on AWS) cover the world, but at this zoom they are the same US data and coarser data elsewhere. So outside the US the world stays level for now.
+- **A grid has 129 points so that neighbours share their edges.** Both tiles have the same heights along the line where they meet, and the curve through them (Catmull-Rom) uses only those there, so the land has no step at a tile's edge whichever tile is read first.
+- **Heights count from the game's starting place**, which the backend works out and puts on the game. Erwin is 510 m above the sea, and numbers that big would cost the precision of everything drawn. Everyone in a game has the same zero, and the game server gets it too.
+- **The ground is triangles on a 4 m lattice, and everything asks those triangles.** One surface is drawn, stops bullets and carries people. The alternative, asking the smooth curve for people and drawing triangles, leaves feet a little in or over the ground.
+- **A building stands level, and the ground is flattened around it** to the lowest floor nearby. The other ways are worse: floors that follow the slope need every room, stair and piece of furniture tilted, and a level building on untouched ground has the hill coming through its floor on one side. Real builders flatten the lot as well. Where the ground falls away, the outer walls go on down like a foundation.
+- **Buildings that share a wall share a floor.** Real rows step down a steep street. But what two neighbours hide of each other's walls, and where a roof meets a higher wall, is worked out by plain heights above the floor (`WallFinishes`, `RoofMaker`), and all of that would need real heights. On most streets a row is short and the step would be small. It is the first thing to redo if a steep downtown looks wrong.
+- **Meshes of a building are made at 0 and lifted afterwards, on the phone's processor.** The floor's height goes into each vertex (`CUSTOM0`), for shaders that need the height above the floor. The other way, leaving meshes at 0 and lifting in every shader from a texture of floor heights, would touch each of some twenty shaders and every collider and light anyway.
+- **Flat things are cut along the ground's triangles** (`Terrain.drape()`). A road is a few long triangles, and only lifting its corners would let it cut through a rise or hang over a dip. Cutting makes it lie on the ground exactly, a few millimeters above it as before, and costs more triangles only where there are hills.
+- **People still have no gravity and paths are still found flat.** Heights come from `Town.height_at()`, now over the ground. So the ground's collider is not on the layer that stops people, or they would catch on every edge of it. It does stop bullets, sight and falling bodies. Slopes do not slow anyone down.
+- **From afar the land is coarser and not flattened for buildings** (16 m, the land as the tiles have it). Flattening needs every building near every point, which is too slow for the hundreds of chunks in sight, and at that distance a house standing a little into a slope looks right. The cost is a small shift of the ground around buildings as a chunk takes over.
+- **Not done:** hills past the far view, which is where mountains would show; bridges, which dip to the land under them; slower walking uphill; and it is not measured on a phone. A chunk on a hill has about a thousand more triangles of ground and its roads are cut finer.
+
+## 2026-12-25: On a bad connection the phone goes on by itself, and is corrected afterwards
+
+Mark shot a zombie that did not move, and died to something that was not there. A connection that stalls for a few seconds does both, though nothing recorded whether his had: the phone's zombies stood where they were last heard of, while the server's went on and attacked. He asked for the phone to keep running by itself and go back to what the server says if the two differ too much. This is known as client-side prediction with server reconciliation.
+
+- **The phone's zombies think for themselves in a gap**, with the code they have anyway. Carrying on in a straight line would have been simpler, but they would walk through walls. They only do so in gaps, as doing it all the time would show attacks that the server then takes back.
+- **The server hurts nobody whose phone cannot show it.** A hit counts once the phone has heard of the moment it landed. A phone could pretend to hear nothing, so this lasts 10 seconds in all, and comes back slowly.
+- **It ends after 5 seconds**, when the game stands still as it did before after 2. The longer both go on apart, the more has to be undone.
+- **What a phone sends in a burst is played back by the phone's own time.** Otherwise the server refused shots because a reload had not finished on its clock.
+
+Not done: friends stand still in a gap, as nobody knows where they go.
+
+## 2026-12-25: Quiet gaps between gusts
+
+The wind loop sounded constant even with the volume lowered indoors. Each gust now ends on its own. The map already indexes building bounds, so counting nearby buildings during a gust gives a rough measure of shelter without casting rays every frame.
+
+The same heavy beat stood out across all three walking surfaces. Left and right shoe recordings replace the added bass hit. A longer stride and a lower level leave room for approaching zombies.
+
+## 2026-12-25: Far buildings are flat cards that draw their own box
+
+Mark asked for far away buildings and trees to be flat and not 3D. Trees were cards already. Buildings were bare walls under a roof, and made up 86% of the vertices of a far cell.
+
+- **A card for each block of a roof, not one picture for each building.** A picture would have to be drawn for every building and kept, and a town has thousands. The card carries the box instead: which way the ridge runs, how long and wide it is, how high its walls and how much its roof rises. The shader works out what that box looks like from the camera, so a card needs no picture and looks like the shape it stands in for. From the street the two differ in about one pixel in a hundred.
+- **Flat from 200 m, shapes nearer** (`FarView.FLAT_FROM`, our number). A card turns to face the player, and has no depth: close by, the far end of a house is not smaller than the near end, and the house turns as the player walks past. At 200 m a house is about 3 mm high on a phone, and neither shows.
+- **Only the cells around the player have shapes at all.** Hiding a shape in the shader would still send its vertices to the phone. So a cell far off is made with cards alone, and made over when the player comes near. Standing at the church in Erwin, that leaves 21,500 vertices of the far view's 36,500 at 500 m, and 47,500 of 103,000 at 1 km. The chunks around the player are several times that, so it is not measured to be faster on a phone.
+- **It does not save draw calls.** A cell is two meshes either way. Painting everything far off onto one ring around the player would save those too, but the ring has to be painted again as the player moves, and things on it slide against each other between paintings.
+- **Steeples stay shapes.** They are thin, few, and seen from farther than anything else.
 ## 2026-12-25: Every building gets decorations, but not those set by hand
 
 Mark asked for two more blocks of Erwin, with models that can be reused, and for the rest of the map to use them. Until now a detail such as a steeple showed only where someone had picked it.
@@ -14,6 +56,12 @@ Mark asked for two more blocks of Erwin, with models that can be reused, and for
 - **Five kinds of furniture**, by how many rooms can use them: store shelves with goods, a sales counter, cardboard boxes, a filing cabinet and a potted plant. Goods on a shelf are a mesh of their own, so that a shelf can be empty.
 - **Shops have at most 64 shelves in their aisles**, and tins have six sides. A big shop came to about 85,000 triangles before that, as much as the whole street.
 - **Sidewalks downtown reach the shops.** The rule that sidewalks keep off buildings stays for houses. Real main streets are paved up to the wall, so a building with a shop front, awning or cornice paves the ground up to a street close by.
+
+## 2026-12-24: Supplies use the bars already in the inventory
+
+The five new survival supplies use the existing treatment gesture instead of a second menu or a new hotbar control. Mark asked for the items, but has not set their balance or how to find them. For this pass the defaults are +35 hydration for water, +30 food for beans, +15 food for chips, +15 HP per bandage and +5 HP per bandaid. The original field dressing keeps its +20 HP and its id. Water and chips use two vertical cells; the small supplies each use one. These are game values, open to tuning. A use spends one item; no new wound system, empty containers, loot tables, or held models in that initial pass.
+
+The follow-up adds held models and timed use for supplies (including field dressing). It uses the existing attack control and the two hand slots, with 1.7–3.4-second gestures, slowed walking, and interruption without a spent item. No new control, loot source, or empty-container system. The server validates start and completion using the same SupplyUse rules; the instant inventory gesture remains for explicit targeting.
 
 ## 2026-12-24: Real tree cover alone decides how many trees grow
 
@@ -337,6 +385,8 @@ A game server that has just started takes the phone's word for what its player h
 Phones show zombies a moment late. A server that worked out hits by itself would have to remember where every zombie was and rebuild what each player saw, and would still miss at times where the player saw a hit. Instead the phone says which zombie was hit and where, and the server refuses what cannot be. A cheater can aim perfectly, but cannot shoot through walls, faster than the gun, or harder.
 
 A phone that loses the server stands still instead of playing on with zombies of its own, because two different streets full of zombies cannot be joined again. After 25 seconds it does take over, so that nobody loses a run to a bad connection or an update.
+
+2026-12-25: for the first 5 seconds it now goes on, see "On a bad connection the phone goes on by itself".
 
 ## 2026-12-23: Windows are drawn on the wall, not cut into it
 

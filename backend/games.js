@@ -1,6 +1,6 @@
 // Games: worlds that several players can be in. The backend picks what must be the
-// same for all of them: the seed, the place that positions are measured from, and
-// the exact map data of every tile.
+// same for all of them: the seed, the place that positions are measured from, how
+// high the land is there, and the exact map data of every tile.
 //
 // Map data changes. Overture's part of a new area arrives half a minute after the
 // first visitor, and tiles are renewed every month. So the first time anyone in a
@@ -50,10 +50,13 @@ class Games {
   // someone has changed a building there since.
   // With `ended`, everyone in that game goes on to this one, and so do those who come later
   // with an invitation to it. Null when what was sent makes no sense.
-  create(sent) {
+  // `ground` is how high the land is at the place, in meters above sea level, or null
+  // when that is not known. Heights in the game are measured from it, so that they stay
+  // small numbers in the mountains too.
+  create(sent, ground = null) {
     const { lat, lon, after, ended } = sent || {};
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > MAX_LAT || Math.abs(lon) > 180) return null;
-    const game = { id: newId(), seed: crypto.randomInt(1, MAX_SEED + 1), lat, lon };
+    const game = { id: newId(), seed: crypto.randomInt(1, MAX_SEED + 1), lat, lon, ground: Number.isFinite(ground) ? ground : null };
     const last = typeof after === 'string' && ID.test(after) ? this.store.game(after) : null;
     const same_map = last !== null && last.lat === lat && last.lon === lon && !this.hasChanged(last);
     this.store.putGame(game, same_map ? last.id : null);

@@ -122,7 +122,8 @@ func _compare(what: String, patch: MeshBuilder, material: Material, upright: boo
 	far.normals = patch.normals
 	for corner in patch.vertices:
 		far.colors.append(stored)
-		far.uvs.append(Vector2(FarCell.BLIND, 0.0)) # no windows
+		# No windows, and as high up as it is, where no dirt darkens a wall.
+		far.uvs.append(Vector2(FarCell.BLIND, corner.y))
 		far.uv2s.append(Vector2.ZERO)
 	_drawn.mesh = far.commit()
 	_drawn.material_override = _town.far.solid_material

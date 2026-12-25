@@ -40,6 +40,13 @@ const RAIL_COLOR := Color("9a7a55")
 const CEILING_COLOR := Color(0.72, 0.7, 0.66)
 ## The name and group of a chunk's ceilings, which Town shows only in first person.
 const CEILINGS := "Ceilings"
+## The land stops bullets, which no other layer of it does without stopping more.
+const LAND_LAYER := 0b1000_0000
+## The ground stops bullets and zombies' sight, and falling bodies land on it. People
+## do not touch it: they stand at Town.height_at().
+const GROUND_LAYER := LAND_LAYER | Zombie.WALL_MASK | Ragdoll.FLOOR_LAYER
+## How far outer walls go into the ground, below the lowest place along them.
+const SKIRT := 0.3
 
 static var _painted: StandardMaterial3D
 
@@ -73,6 +80,12 @@ var _rail_body: StaticBody3D
 var _furniture_body: StaticBody3D
 var _plants: PlantBed
 var _drawn_walls: MeshInstance3D
+## The height of the floor of the building being made. It is made as if it stood at 0:
+## what stops people in it hangs on bodies at that height, and what is drawn of it is
+## raised once all of it is there (see _raise()).
+var _floor := 0.0
+## How far its outer walls reach below its floor, to the ground.
+var _skirt := 0.0
 
 
 ## Gets ready to build a chunk. Call work() until it returns true.
@@ -80,7 +93,7 @@ func start(world: WorldMap, at: Vector2i, materials: Dictionary, nav_maps: Array
 	chunk = at
 	name = "Chunk%d_%d" % [at.x, at.y]
 	_plants = world.take_plants(chunk)
-	_jobs = [_add_land.bind(world, materials), _add_roads.bind(world, materials), _add_curbs.bind(world, materials), _add_sidewalks.bind(world, materials), _add_trees.bind(world, materials), _add_plants.bind(materials),
+	_jobs = [_add_ground.bind(world, materials), _add_land.bind(world, materials), _add_roads.bind(world, materials), _add_curbs.bind(world, materials), _add_sidewalks.bind(world, materials), _add_trees.bind(world, materials), _add_plants.bind(materials),
 			_add_fences.bind(world), _add_yards.bind(world, materials), _add_street_objects.bind(world, materials), _add_cables.bind(world, materials), _add_cars.bind(world, materials), _add_crates.bind(world)]
 	for id in world.buildings_in(chunk):
 		if world.owners[id] == chunk:
@@ -99,6 +112,7 @@ func start_walls(world: WorldMap, at: Vector2i) -> void:
 	_wall_body = _add_body("Walls", WALL_LAYER) # it goes with this chunk, unused
 	for id in world.buildings_in(chunk):
 		if world.owners[id] == chunk:
+			_jobs.append(_stand_on.bind(world, id, false))
 			_jobs.append_array(_wall_jobs(world, id))
 
 
@@ -127,6 +141,11 @@ func work(world: WorldMap, until: int) -> bool:
 	# The navmesh needs the houses of neighbouring chunks that reach in here too.
 	if not world.plan_houses(world.buildings_near(WorldMap.chunk_rect(chunk).grow(NAV_BORDER + AGENT_RADIUS * 2.0 + 1.0)), until):
 		return false
+	# What lies on the ground reaches into the chunks around, so their ground is needed too.
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			if not world.ground.prepare(chunk + Vector2i(x, y), until):
+				return false
 	if _plants and not _plants.work(world, until):
 		return false
 	while not _jobs.is_empty():
@@ -227,10 +246,29 @@ static func _drawn_corners(wall: Dictionary, piece: Dictionary) -> PackedVector2
 	return corners
 
 
+## Gets ready to make a building: its floor, and with `solid` bodies of its own at that
+## height. Whatever is drawn of it by the jobs that follow is raised after them.
+func _stand_on(world: WorldMap, id: int, solid: bool) -> void:
+	_floor = world.ground.floor_of(id)
+	_skirt = 0.0 if world.ground.is_level() else world.ground.drop_along(id) + SKIRT
+	if solid:
+		_wall_body = _add_body("Walls", WALL_LAYER)
+		_panes_body = null
+		_blinds_body = null
+		_rail_body = null
+		_furniture_body = null
+	var builders := [_walls, _windows, _glass, _roofs, _ceilings, _floors]
+	_jobs.push_front(_raise.bind(builders, builders.map(func(builder: MeshBuilder) -> int: return builder.vertices.size()), _floor))
+
+
+func _raise(builders: Array, from: Array, height: float) -> void:
+	for i in builders.size():
+		builders[i].raise(from[i], height)
+
+
 func _add_building(world: WorldMap, id: int) -> void:
 	var plan := world.plan_of(id)
-	if _wall_body == null:
-		_wall_body = _add_body("Walls", WALL_LAYER)
+	_stand_on(world, id, true)
 	# Big buildings take a while, so their walls are jobs of their own.
 	if world.porch_of(id):
 		_block_porch(world.porch_of(id))
@@ -378,6 +416,8 @@ func _finish_buildings(materials: Dictionary) -> void:
 	_roofs = null
 	_ceilings = null
 	_floors = null
+	_floor = 0.0
+	_skirt = 0.0
 
 
 func _finish_mesh(called: String, builder: MeshBuilder, material: Material, shadows: bool) -> void:
@@ -394,6 +434,7 @@ func _add_body(body_name: String, layer: int) -> StaticBody3D:
 	body.name = body_name
 	body.collision_layer = layer
 	body.collision_mask = 0
+	body.position.y = _floor
 	add_child(body)
 	return body
 
@@ -407,6 +448,9 @@ func _add_wall(wall: Dictionary, id: int, level: int, windows: Array = []) -> vo
 	if level > 0 and not wall.has("miters"):
 		# An inner one would show as a beam below the ceiling of the room under it.
 		foot = (level - 1) * HousePlan.FLOOR_HEIGHT + WALL_HEIGHT - 0.005
+	elif level == 0 and wall.has("miters"):
+		# An outer one goes down to the ground, which can lie below the floor.
+		foot = -_skirt
 	for piece in wall_pieces(wall):
 		var p: Vector2 = piece.a
 		var q: Vector2 = piece.b
@@ -436,6 +480,9 @@ func _add_wall(wall: Dictionary, id: int, level: int, windows: Array = []) -> vo
 			continue
 		if piece.lintel:
 			_walls.add_block(corners, bottom, top, Vector2(level, id), Vector2.ZERO, true, true)
+			if foot < 0.0:
+				# The doorstep, down to the ground like the wall beside it.
+				_walls.add_block(corners, foot, 0.0, Vector2(level, id), Vector2.ZERO, true, true)
 		elif first != last:
 			_walls.add_door_side(corners, bottom, door_top, top, Vector2(level, id), Vector2.ZERO, last, wall.has("miters"))
 		else:
@@ -560,6 +607,8 @@ func _add_roads(world: WorldMap, materials: Dictionary) -> void:
 		# A street's edge lies under its curb, and is even. Others fray into the grass.
 		var curbed: bool = not road.footpath and road.width >= WorldMap.ROAD_WIDTHS.minor * WorldMap.SCALE
 		target.add_strip(road.points, road.width / 2.0, 0.0, curbed)
+	world.ground.drape(roads)
+	world.ground.drape(paths)
 	var road_mesh := _add_mesh("Roads", roads.commit(), materials.asphalt, false)
 	var path_mesh := _add_mesh("Footpaths", paths.commit(), materials.paving, false)
 	if road_mesh:
@@ -575,6 +624,7 @@ func _add_sidewalks(world: WorldMap, materials: Dictionary) -> void:
 	var builder := MeshBuilder.new()
 	for piece: Dictionary in world.slabs_in(chunk):
 		SidewalkSlabs.draw(builder, piece)
+	world.ground.drape(builder)
 	var mesh := _add_mesh("Sidewalks", builder.commit(), materials.sidewalk, false)
 	if mesh:
 		mesh.position.y = 0.008
@@ -584,6 +634,7 @@ func _add_curbs(world: WorldMap, materials: Dictionary) -> void:
 	var curbs := MeshBuilder.new()
 	for curb in world.curbs_in(chunk):
 		CurbMaker.build(curbs, curb)
+	world.ground.drape(curbs)
 	_add_mesh("Curbs", curbs.commit(), materials.curb, false)
 
 
@@ -606,6 +657,8 @@ func _add_driveways(world: WorldMap, materials: Dictionary) -> void:
 	for yard in _own_yards(world):
 		if not yard.patio.is_empty() and not yard.patio.porch:
 			YardArt.add_slabs(concrete, yard.patio)
+	world.ground.drape(asphalt)
+	world.ground.drape(concrete)
 	for mesh: MeshInstance3D in [_add_mesh("AsphaltDriveways", asphalt.commit(), materials.asphalt, false),
 			_add_mesh("ConcreteDriveways", concrete.commit(), materials.driveway, false)]:
 		if mesh:
@@ -619,6 +672,7 @@ func _add_walkways(world: WorldMap, materials: Dictionary) -> void:
 	for walkway: Dictionary in world.walkways_in(chunk):
 		for piece in Geometry2D.intersect_polygons(walkway.outline, box):
 			_add_slabs(builder, walkway, piece, maxi(1, roundi(walkway.width / SidewalkMaker.WIDTH)))
+	world.ground.drape(builder)
 	var mesh := _add_mesh("Walkways", builder.commit(), materials.driveway, false)
 	if mesh:
 		mesh.position.y = 0.006
@@ -641,11 +695,16 @@ func _add_yards(world: WorldMap, materials: Dictionary) -> void:
 	for yard in _own_yards(world):
 		if not yard.patio.is_empty() and yard.patio.porch:
 			YardArt.add_boards(builder, yard.patio)
+	world.ground.drape(builder)
+	for yard in _own_yards(world):
 		if not yard.pool.is_empty():
+			# Water is level, and so is the stone around it.
+			var from := builder.vertices.size()
 			YardArt.add_rim(builder, yard.pool)
+			Terrain.lift(builder, from, world.ground.at(yard.pool.middle))
 			pools.append(yard.pool)
 	_add_mesh("Yards", builder.commit(), materials.yards, true)
-	_add_mesh("Pools", YardArt.water_of(pools), materials.pools, false)
+	_add_mesh("Pools", YardArt.water_of(pools, world.ground), materials.pools, false)
 
 
 ## A piece of a driveway in square slabs that run with it, one or two side by
@@ -667,6 +726,24 @@ static func _add_slabs(builder: MeshBuilder, driveway: Dictionary, piece: Packed
 			builder.add_flat_textured(part, 0.0, uvs, uv2s)
 
 
+## The ground itself: grass that lies under everything, and what stops bullets and sight.
+func _add_ground(world: WorldMap, materials: Dictionary) -> void:
+	if world.ground.is_level():
+		return # Town's one big square is the ground, and falling bodies bring a floor
+	var faces := world.ground.faces_of(chunk)
+	var builder := MeshBuilder.new()
+	for i in range(0, faces.size(), 3):
+		var normal := (faces[i + 2] - faces[i]).cross(faces[i + 1] - faces[i]).normalized()
+		builder.add_triangle(faces[i], faces[i + 1], faces[i + 2], normal, Vector2.ZERO, Vector2.ZERO)
+	_add_mesh("Ground", builder.commit(), materials.ground, false)
+	var shape := CollisionShape3D.new()
+	var surface := ConcavePolygonShape3D.new()
+	surface.backface_collision = true
+	surface.set_faces(faces)
+	shape.shape = surface
+	_add_body("Ground", GROUND_LAYER).add_child(shape)
+
+
 ## Grass, parks and woods as patches of ground, and water, which blocks the way.
 func _add_land(world: WorldMap, materials: Dictionary) -> void:
 	var land := MeshBuilder.new()
@@ -682,6 +759,8 @@ func _add_land(world: WorldMap, materials: Dictionary) -> void:
 			land.add_flat(area.polygon, 0.001 * (order.find(area.kind) + 1), Vector2.ZERO, Vector2.ZERO)
 	for stream: Dictionary in world.streams_in(chunk):
 		_add_strip(water, stream.points, stream.width / 2.0, 0.0)
+	world.ground.drape(land)
+	world.ground.drape(water)
 	var land_mesh := _add_mesh("Land", land.commit(), materials.land, false)
 	if land_mesh:
 		land_mesh.position.y = 0.001
@@ -699,11 +778,21 @@ func _add_land(world: WorldMap, materials: Dictionary) -> void:
 	for piece in blocked:
 		var shape := CollisionPolygon3D.new()
 		shape.polygon = piece
-		shape.depth = 3.0
+		var span := _span_under(world, piece)
+		shape.depth = 3.0 + span.y - span.x
 		# Its outline lies on the ground, standing 3 m tall.
 		shape.rotation.x = PI / 2.0
-		shape.position.y = 1.5
+		shape.position.y = 1.5 + (span.x + span.y) / 2.0
 		body.add_child(shape)
+
+
+## The lowest and highest ground under the corners of a shape.
+static func _span_under(world: WorldMap, points: PackedVector2Array) -> Vector2:
+	var span := Vector2(INF, -INF)
+	for point in points:
+		var height := world.ground.at(point)
+		span = Vector2(minf(span.x, height), maxf(span.y, height))
+	return span
 
 
 ## Trees, grown from their seeds (see TreeKit): a trunk to hide behind, and leaves.
@@ -730,7 +819,7 @@ func _add_trees(world: WorldMap, materials: Dictionary) -> void:
 		var at: Vector2 = tree.at
 		var shape := CollisionShape3D.new()
 		shape.shape = cylinder
-		shape.position = Vector3(at.x, 1.5, at.y)
+		shape.position = Vector3(at.x, 1.5 + world.ground.at(at), at.y)
 		body.add_child(shape)
 
 
@@ -750,27 +839,28 @@ func _add_street_objects(world: WorldMap, materials: Dictionary) -> void:
 	for line: Dictionary in world.lane_lines_in(chunk):
 		# A little lower, for a crosswalk of the next tile that no line stopped for.
 		LaneLines.paint(paint, line, -0.002)
+	world.ground.drape(paint)
 	var paint_mesh := _add_mesh("RoadPaint", paint.commit(), materials.road_paint, false)
 	if paint_mesh:
 		paint_mesh.position.y = 0.016
 	var objects := world.objects_in(chunk)
 	if objects.is_empty():
 		return
-	_add_mesh("StreetObjects", StreetObjects.mesh_of(objects), materials.street_objects, true)
+	_add_mesh("StreetObjects", StreetObjects.mesh_of(objects, world.ground), materials.street_objects, true)
 	var body := StaticBody3D.new()
 	body.name = "StreetObjectShapes"
 	body.collision_layer = WATER_LAYER
 	body.collision_mask = 0
 	add_child(body)
 	for object: Dictionary in objects:
-		StreetObjects.add_solids(body, object)
+		StreetObjects.add_solids(body, object, world.ground.under(object.at))
 
 
 ## Too thin for their shadows to be worth drawing.
 func _add_cables(world: WorldMap, materials: Dictionary) -> void:
 	var builder := MeshBuilder.new()
 	for cable in world.cables_in(chunk):
-		PowerLines.draw(builder, cable[0], cable[1])
+		PowerLines.draw(builder, cable[0], cable[1], world.ground)
 	_add_mesh("Cables", builder.commit(), materials.cables, false)
 
 
@@ -779,10 +869,10 @@ func _add_cars(world: WorldMap, materials: Dictionary) -> void:
 	var cars := world.cars_in(chunk)
 	if cars.is_empty():
 		return
-	_add_mesh("Cars", Cars.mesh_of(cars), materials.cars, true)
+	_add_mesh("Cars", Cars.mesh_of(cars, world.ground), materials.cars, true)
 	var body := _add_body("CarShapes", 1)
 	for car: Dictionary in cars:
-		Cars.add_solids(body, car)
+		Cars.add_solids(body, car, world.ground.under(car.at))
 
 
 const FENCE_COLORS := { "fence": Color("8a6a46"), "wall": Color("8b857b"), "hedge": Color("3f5e2f"),
@@ -813,14 +903,17 @@ func _add_fences(world: WorldMap) -> void:
 				continue
 			if not YardArt.POSTS.has(fence.kind):
 				boxes.add_box(a, b, 0.0, height, thickness, Vector2.ZERO, Vector2.ZERO)
+			# On a slope it is taller, to stand as high as the fence does at both ends.
+			var span := _span_under(world, PackedVector2Array([a, b]))
 			var shape := CollisionShape3D.new()
 			var box := BoxShape3D.new()
-			box.size = Vector3(a.distance_to(b), height, maxf(thickness, 0.15))
+			box.size = Vector3(a.distance_to(b), height + span.y - span.x, maxf(thickness, 0.15))
 			shape.shape = box
 			var centre := (a + b) / 2.0
-			shape.position = Vector3(centre.x, height / 2.0, centre.y)
+			shape.position = Vector3(centre.x, (span.x + span.y + height) / 2.0, centre.y)
 			shape.rotation.y = -(b - a).angle()
 			body.add_child(shape)
+	world.ground.drape(boxes)
 	_add_mesh("Fences", boxes.commit(), painted(), true)
 
 
@@ -847,12 +940,15 @@ func _add_crates(world: WorldMap) -> void:
 		var height: float = crate.height
 		boxes.color = crate.color
 		# A box is a wall as thick as the crate is deep.
+		var from := boxes.vertices.size()
 		boxes.add_box(Vector2(rect.position.x, middle.y), Vector2(rect.end.x, middle.y), 0.0, height, rect.size.y, Vector2.ZERO, Vector2.ZERO)
+		var under := world.ground.under(middle)
+		Terrain.lift(boxes, from, under)
 		var shape := CollisionShape3D.new()
 		var box := BoxShape3D.new()
 		box.size = Vector3(rect.size.x, height, rect.size.y)
 		shape.shape = box
-		shape.position = Vector3(middle.x, height / 2.0, middle.y)
+		shape.position = Vector3(middle.x, height / 2.0 + under, middle.y)
 		body.add_child(shape)
 	_add_mesh("Crates", boxes.commit(), painted(), true)
 

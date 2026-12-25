@@ -213,6 +213,13 @@ var _joints := PlayerJoints.new()
 var _trail := SwingTrail.new()
 ## The right hand, which moves with the bones.
 var _hand := BoneAttachment3D.new()
+var _support_hand := BoneAttachment3D.new()
+var _supplies := {}
+var _morsels := {}
+var _supply := ""
+var _supply_point := -1.0
+var _supply_before := -1.0
+var _supply_shown := 0.0
 
 @onready var _player: Node3D = get_parent()
 @onready var _fingers := HandPoses.new($Model/Skeleton3D)
@@ -224,6 +231,8 @@ func _ready() -> void:
 	_dress()
 	_hand.bone_name = "hand_R"
 	$Model/Skeleton3D.add_child(_hand)
+	_support_hand.bone_name = "hand_L"
+	$Model/Skeleton3D.add_child(_support_hand)
 	_trail.tip = Node3D.new()
 	_trail.tip.position = _tip_of("melee")
 	_hand.add_child(_trail.tip)
@@ -424,6 +433,7 @@ func _process(delta: float) -> void:
 	_carry(delta)
 	_show_stagger(delta)
 	_show_swing()
+	_show_supply(delta)
 	_show_fingers(delta)
 	_tree.set("parameters/pace/scale", maxf(speed / lerpf(lerpf(WALK_LENGTH, RUN_LENGTH, running), CROUCH_LENGTH, _joints.lowered), 0.5))
 
@@ -611,6 +621,9 @@ func _posed(skeleton: Skeleton3D, clip: String, bone: String) -> Transform3D:
 func _show_fingers(delta: float) -> void:
 	var right := _grip
 	var left: String = _grip if _grip in ["gun", "rifle"] else "empty"
+	if not _supply.is_empty():
+		right = "supply"
+		left = SupplyMotion.support_grip(_supply, _joints.supply_point)
 	if _reload_point >= 0.0:
 		# Open on approach and peel away before returning to the grip.
 		if _reload_point < 0.085:
@@ -678,20 +691,25 @@ static func kind_of(item: Item) -> String:
 		return "rifle" if item.type == "rifle" else "gun"
 	if item is MeleeWeapon:
 		return "knife" if item.damage_type == "sharp" else "melee"
+	if item is Consumable and item.id in SupplyModels.IDS:
+		return "supply"
 	return "empty"
 
 
 ## Which of WEAPONS shows an item, or nothing if none does.
 static func weapon_of(item: Item) -> String:
-	return item.id if item and WEAPONS.has(item.id) else STAND_INS.get(kind_of(item), "")
+	return item.id if item and (WEAPONS.has(item.id) or item.id in SupplyModels.IDS) else STAND_INS.get(kind_of(item), "")
 
 
 ## The same by what kind of thing it is, "gun", "rifle", "melee" (as the hammer is held),
 ## "knife" or "empty", and by its id in WEAPONS.
 func hold_kind(kind: String, weapon := "") -> void:
-	# A knife is held as the hammer is.
-	_grip = "melee" if kind == "knife" else kind
-	var next: String = weapon if WEAPONS.has(weapon) else STAND_INS.get(kind, "")
+	# Supplies use the empty-arm clips underneath their two wrist paths.
+	var supply := weapon if kind == "supply" and weapon in SupplyModels.IDS else ""
+	if supply != _supply:
+		_hold_supply(supply)
+	_grip = "melee" if kind == "knife" else "empty" if kind == "supply" else kind
+	var next: String = weapon if WEAPONS.has(weapon) and kind != "supply" else STAND_INS.get(kind, "")
 	if next != _weapon:
 		# A holstered gun can be partway through its slide travel. Never
 		# blend that pose into the next gun, even for the same grip.
@@ -707,6 +725,55 @@ func hold_kind(kind: String, weapon := "") -> void:
 		_joints.swing_kind = kind
 	if _trail.tip and TIPS.has(kind):
 		_trail.tip.position = _tip_of(kind)
+
+
+## Build each prop only the first time this player holds one.
+func _hold_supply(id: String) -> void:
+	if _supplies.has(_supply):
+		_supplies[_supply].hide()
+	if _morsels.has(_supply):
+		_morsels[_supply].hide()
+	_supply = id
+	_supply_point = -1.0
+	_supply_before = -1.0
+	_supply_shown = 0.0
+	_joints.supply_weight = 0.0
+	_joints.supply_id = id
+	if id.is_empty():
+		return
+	if not _supplies.has(id):
+		var prop := SupplyModels.make(id)
+		_hand.add_child(prop)
+		prop.position = FIST + Vector3(0, .025, 0)
+		prop.rotation.x = -PI / 2
+		_supplies[id] = prop
+		if id in ["canned_beans", "bag_of_chips"]:
+			var morsel := SupplyModels.morsel(id)
+			_support_hand.add_child(morsel)
+			morsel.rotation.x = -PI / 2
+			morsel.position = Vector3(.022, -.064, 0)
+			morsel.hide()
+			_morsels[id] = morsel
+	_supplies[id].show()
+	SupplyModels.animate(_supplies[id], id, -1.0)
+
+
+func supply_at(point: float) -> void:
+	_supply_before = _supply_point if _supply_point >= 0.0 and point > _supply_point else point
+	_supply_point = point
+
+
+func _show_supply(delta: float) -> void:
+	if _supply.is_empty():
+		_joints.supply_weight = 0.0
+		return
+	_supply_shown = move_toward(_supply_shown, 1.0, delta / GRIP_TIME)
+	_joints.supply_weight = smoothstep(0.0, 1.0, _supply_shown)
+	var point := lerpf(_supply_before, _supply_point, Engine.get_physics_interpolation_fraction())
+	_joints.supply_point = point
+	SupplyModels.animate(_supplies[_supply], _supply, point)
+	if _morsels.has(_supply):
+		_morsels[_supply].visible = SupplyMotion.food_visible(_supply, point)
 
 
 static func _tip_of(kind: String) -> Vector3:

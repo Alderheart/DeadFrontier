@@ -20,12 +20,12 @@ func _run() -> void:
 	# Most of these were written for the view from above, and test what both share.
 	FirstPerson.wanted = false
 	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_jumping", "test_crouching", "test_shooting", "test_zombies_idle_until_close", "test_sneaking", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
-			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_escape_menu", "test_items", "test_inventory", "test_magazine", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_escape_menu", "test_items", "test_inventory", "test_survival_supplies", "test_held_supplies", "test_magazine", "test_environment_sound", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_reload", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
-			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
+			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_bad_connection", "test_dying_together", "test_server_player", "test_served_items", "test_served_supplies", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_far_view", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_fence_shapes", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_shop_fronts", "test_decorations", "test_church_parts", "test_building_page",
-			"test_full_map", "test_full_map_far_away", "test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
+			"test_full_map", "test_full_map_far_away", "test_hills", "test_hill_town", "test_far_hills", "test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
 			"test_zombie_outfits",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_storage_furniture", "test_church_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs", "test_power_lines"]:
 		if only.is_empty() or only.has(test):
@@ -5163,6 +5163,33 @@ func test_vitals() -> void:
 	game.free()
 
 
+func test_environment_sound() -> void:
+	var game := await new_game()
+	game._clear_zombies()
+	var sound: GameSound = game.sound
+	var player: Player = game.player
+	check(not sound._wind.playing and not sound._wind.stream.loop, "wind starts with quiet and cannot loop")
+	sound._gust_in = 0.0
+	sound._weather(true, 1.0)
+	check(not sound._wind.playing, "no gust starts under cover")
+	sound._weather(false, 0.1)
+	check(sound._wind.playing, "in the open a gust can start")
+	sound._weather(true, 1.0)
+	check(not sound._wind.playing and sound._gust_in >= 13.0, "a building cuts off the wind and another gust waits")
+	var before := sound._step
+	player.jump()
+	await frames(10)
+	check(sound._airborne and sound._step == before, "no step in midair")
+	await frames(35)
+	check(not sound._airborne and sound._step % 2 != before % 2, "a landing plays one footfall")
+	player.crouching = true
+	sound._stride = 2.0
+	sound._previous = player.global_position + Vector3.RIGHT * 0.05
+	sound._walk(true, 1.0 / 60.0)
+	check(sound._close.back().stream in GameSound.FLOOR and sound._close.back().volume_db < -33.0, "a crouched step on the floor is quiet")
+	game.free()
+
+
 func test_shot_effects() -> void:
 	var game := await new_game()
 	var player: Player = game.player
@@ -5734,6 +5761,83 @@ func test_zombies_fill_the_map() -> void:
 
 
 ## Opening the bag beside the hotbar and moving things about in it.
+## Supplies are real items, and can be used in the same panel as the field dressing.
+func test_survival_supplies() -> void:
+	print("Survival supplies")
+	var supplies := {
+		"water_bottle": ["thirst", 35.0, Vector2i(1, 2)],
+		"bandages": ["health", 15.0, Vector2i.ONE],
+		"bandaids": ["health", 5.0, Vector2i.ONE],
+		"canned_beans": ["hunger", 30.0, Vector2i.ONE],
+		"bag_of_chips": ["hunger", 15.0, Vector2i(1, 2)],
+	}
+	var game := await new_game()
+	var player: Player = game.player
+	var bag: Inventory = game.hud.inventory
+	var carried := player.belongings
+	for id: String in supplies:
+		var kind := load("res://items/%s.tres" % id) as Consumable
+		check(kind != null and kind.icon != null and kind.icon.get_image().detect_alpha() != Image.ALPHA_NONE and not kind.is_weapon(), "%s has its own textured item" % id)
+		check(kind.restores == supplies[id][0] and kind.amount == supplies[id][1] and kind.bag_size() == supplies[id][2], "%s has the right effect and size" % id)
+		check(game.admin.item_buttons.has(id), "%s is available in the admin menu" % id)
+		var me := ServerPlayer.new()
+		var place := me.give(id)
+		var restored := Belongings.new()
+		restored.restore(JSON.parse_string(JSON.stringify(me.belongings.save())))
+		check(place == Belongings.slot(2) and restored.at(place).id == id, "%s is given by the server and survives serialization" % id)
+
+	bag.open()
+	await frames(1)
+	var use := func(id: String, target: Vector2, dragging: bool) -> void:
+		var place: Vector3i = game.hud.hotbar.give(load("res://items/%s.tres" % id))
+		bag.refresh()
+		var start: Vector2 = bag._slots[place].get_global_rect().get_center()
+		touch(1, start, true)
+		if dragging:
+			drag(1, target)
+		touch(1, target if dragging else start, false)
+		if not dragging:
+			touch(1, target, true)
+			touch(1, target, false)
+		await frames(2)
+	var hydration := bag._area.global_position + bag._resource_rect("thirst").get_center()
+	var food := bag._area.global_position + bag._resource_rect("hunger").get_center()
+	var arm: Vector2 = bag._area.global_position + bag._bars.arms.get_center()
+	player.thirst = 30.0
+	player.hunger = 60.0
+	player.body.left.arms = 5.0
+	await use.call("water_bottle", hydration, false)
+	check(player.thirst == 65.0 and not carried.has("water_bottle"), "tap a bottle then hydration to drink it")
+	await use.call("canned_beans", food, true)
+	check(player.hunger == 90.0 and not carried.has("canned_beans"), "drag beans to food to eat them")
+	await use.call("bag_of_chips", food, false)
+	check(player.hunger == player.max_hunger and not carried.has("bag_of_chips"), "chips are consumed and hunger cannot exceed its maximum")
+	await use.call("bandages", arm, true)
+	check(player.body.left.arms == 20.0 and not carried.has("bandages"), "gauze heals only the chosen body part")
+	await use.call("bandaids", arm, false)
+	check(player.body.left.arms == 25.0 and not carried.has("bandaids"), "adhesive bandages heal a smaller amount")
+	await use.call("water_bottle", food, true)
+	check(player.thirst == 65.0 and carried.has("water_bottle"), "a wrong target cannot spend the bottle")
+	player.thirst = player.max_thirst
+	var water := carried.all().filter(func(item: Item) -> bool: return item.id == "water_bottle")[0] as Item
+	check(not player.consume("thirst", carried.find(water)) and carried.has("water_bottle"), "a full vital does not waste supplies")
+	var me := ServerPlayer.new()
+	me.condition.thirst = 50.0
+	var place := me.give("water_bottle")
+	var told := { "do": "consume", "target": "thirst", "from": [float(place.x), float(place.y), float(place.z)], "version": float(me.version) }
+	me.act(told)
+	me.act(told)
+	check(me.condition.thirst == 85.0 and not me.belongings.has("water_bottle") and me.version == int(told.version) + 1, "the server restores only once and refuses a repeated use")
+	place = me.give("bag_of_chips")
+	told.version = float(me.version)
+	told.from = [float(place.x), float(place.y), float(place.z)]
+	me.act(told)
+	check(me.belongings.has("bag_of_chips") and me.condition.thirst == 85.0, "the server refuses the wrong type of supply")
+	bag.close()
+	await frames(1)
+	game.free()
+
+
 func test_inventory() -> void:
 	var game := await new_game()
 	var player: Player = game.player
@@ -6133,6 +6237,80 @@ func test_first_person_hides_the_shoulders() -> void:
 		check(ahead[0] < CameraRig.EYES_NEAR, "so does reloading a %s (speed %.0f, looking %.1f: %.2f m ahead)" % [turn[0], turn[1], turn[2], ahead[0]])
 	await see_first_person(game, false)
 	game.free()
+
+
+func test_held_supplies() -> void:
+	print("Holding and using supplies")
+	var game := await new_game()
+	game._clear_zombies()
+	var player: Player = game.player
+	await see_first_person(game)
+	player.look = Vector2.ZERO
+	var skeleton: Skeleton3D = player.model.get_node("Model/Skeleton3D")
+	var camera := root.get_camera_3d()
+	var wrists := {}
+	player.model._joints.modification_processed.connect(func() -> void:
+		var into := camera.get_camera_transform().affine_inverse() * skeleton.get_global_transform_interpolated()
+		for side in ["R", "L"]:
+			wrists[side] = into * skeleton.get_bone_global_pose(skeleton.find_bone("hand_" + side)).origin)
+	for id: String in SupplyModels.IDS:
+		var kind := load("res://items/%s.tres" % id) as Consumable
+		player.put_item(2, kind)
+		game.hud.hotbar.select(2)
+		player.thirst = 10.0
+		player.hunger = 10.0
+		player.body.left.arms = 1.0
+		await frames(24)
+		var prop: Node3D = player.model._supplies[id]
+		var meshes := prop.find_children("*", "MeshInstance3D", true, false)
+		check(prop.visible and meshes.size() >= 2 and player.model._supply == id, "%s has a visible 3D prop" % id)
+		var rest: Vector3 = wrists["R"]
+		var primary := meshes[0] as MeshInstance3D
+		var center := primary.global_transform * primary.get_aabb().get_center()
+		check(camera.is_position_in_frustum(center), "%s is inside the first-person view at rest" % id)
+		var target := SupplyUse.target_for(kind, player.condition)
+		var before: float = player.body.left[target] if kind.restores == "health" else player.condition.get(target)
+		Input.action_press("shoot")
+		await frames(2)
+		Input.action_release("shoot")
+		check(player.supply_use.active(), "%s starts with the attack/use control" % id)
+		await frames(roundi(kind.use_seconds * 60 * .45))
+		var in_use: Vector3 = wrists["R"]
+		check(player.supply_point() > .35 and player.supply_point() < .6 and player.items[2] != null, "%s is still held during its timed gesture" % id)
+		check(in_use.distance_to(rest) > .035 and in_use.z < -.10 and in_use.y < .03, "%s moves the wrist in front of the camera" % id)
+		if id == "water_bottle":
+			check(not prop.get_node("Cap").visible, "the cap has come off")
+		elif id == "canned_beans":
+			check(prop.get_node("Lid").rotation.x < -1.0 and player.model._morsels[id].visible, "the lid opens and the spoon appears")
+		elif id == "bag_of_chips":
+			check(not prop.get_node("Seal").visible, "the bag opens")
+		var middle: float = player.body.left[target] if kind.restores == "health" else player.condition.get(target)
+		check(middle <= before, "%s has not restored anything yet" % id)
+		game.hud.hotbar.select(0)
+		await frames(2)
+		check(not player.supply_use.active() and player.items[2] != null and not prop.visible, "%s can be interrupted without consuming it" % id)
+		game.hud.hotbar.select(2)
+		await frames(2)
+		check(player.start_supply_use(), "%s can be used again" % id)
+		await frames(ceili(kind.use_seconds * 60) + 5)
+		var after: float = player.body.left[target] if kind.restores == "health" else player.condition.get(target)
+		check(player.items[2] == null and player.held == null and not prop.visible and not player.supply_use.active(), "%s is spent only when finished" % id)
+		check(after > before + kind.amount - 1.0, "%s restores its intended vital" % id)
+	await see_first_person(game, false)
+	game.free()
+	var me := ServerPlayer.new()
+	me.condition.thirst = 20.0
+	var place := me.give("water_bottle")
+	me.act({"do": "hold", "slot": float(place.x), "version": float(me.version)})
+	me.act({"do": "start_supply", "target": "thirst", "version": float(me.version)})
+	me.act({"do": "finish_supply", "version": float(me.version)})
+	check(me.belongings.has("water_bottle") and me.condition.thirst == 20.0 and not me.supply_use.active(), "the server rejects an early finish")
+	me.act({"do": "start_supply", "target": "thirst", "version": float(me.version)})
+	me.pass_time(2.4, false, false)
+	me.act({"do": "finish_supply", "version": float(me.version)})
+	check(not me.belongings.has("water_bottle") and me.condition.thirst > 54.0, "the server completes a timed use once")
+	var look := OtherPlayer.clean_look({"hand": "supply", "weapon": "water_bottle"})
+	check(look.hand == "supply" and look.weapon == "water_bottle", "friends can see the held prop")
 
 
 func test_first_person_grip() -> void:
@@ -6727,7 +6905,7 @@ func _rects_alike(one: Rect2, other: Rect2, within: float) -> bool:
 func _far_mask_is_right(town: Town) -> bool:
 	var from: Vector2i = town.far.solid_material.get_shader_parameter("built_from")
 	var rows: PackedInt32Array = town.far.solid_material.get_shader_parameter("built_rows")
-	if town.far.tree_material.get_shader_parameter("built_from") != from or town.far.tree_material.get_shader_parameter("built_rows") != rows:
+	if [town.far.card_material, town.far.near_card_material].any(func(cards: ShaderMaterial) -> bool: return cards.get_shader_parameter("built_from") != from or cards.get_shader_parameter("built_rows") != rows):
 		return false
 	var told := 0
 	for x in FarView.WINDOW:
@@ -6737,6 +6915,27 @@ func _far_mask_is_right(town: Town) -> bool:
 				return false
 			told += int(built)
 	return told == town.chunks.size()
+
+
+## True when the cells near a spot have their buildings as plain shapes, and those far
+## from it as cards alone.
+func _far_shapes_are_right(far: FarView, spot: Vector2) -> bool:
+	for cell: Vector2i in far.cells:
+		var away := FarView._away(spot, cell)
+		var solid: bool = far.cells[cell].solid
+		if (away < FarView.FLAT_FROM and not solid) or (away > FarView.FLAT_FROM + FarView.SHAPES_PAST and solid):
+			return false
+	return true
+
+
+## How many corners of a far cell's plain shapes are walls or roofs.
+func _far_walls_in(cell: FarCell) -> int:
+	var walls := 0
+	if cell.has_node("Solid"):
+		for color: Color in cell.get_node("Solid").mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]:
+			var kind := roundi(color.a * (FarLook.Kind.size() - 1))
+			walls += int(kind == FarLook.Kind.WALL or kind == FarLook.Kind.ROOF)
+	return walls
 
 
 func test_far_view() -> void:
@@ -6769,6 +6968,27 @@ func test_far_view() -> void:
 	for drawn: MeshInstance3D in far.find_children("*", "MeshInstance3D", true, false):
 		shadows += int(drawn.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 	check(shadows == 0, "and nothing casts a shadow")
+
+	# Far off a building is a flat card, and a plain shape only in the cells near the player.
+	var near_cells := 0
+	var flat_cells := 0
+	var flat_walls := 0
+	var card_corners := 0
+	var cards := 0
+	var materials_right := true
+	for made: FarCell in far.cells.values():
+		near_cells += int(made.solid)
+		flat_cells += int(not made.solid)
+		flat_walls += 0 if made.solid else _far_walls_in(made)
+		cards += made.cards + made.trees
+		card_corners += made.get_node("Cards").mesh.surface_get_array_len(0) if made.has_node("Cards") else 0
+		if made.has_node("Cards"):
+			materials_right = materials_right and made.get_node("Cards").material_override == (far.near_card_material if made.solid else far.card_material)
+	check(_far_shapes_are_right(far, spot) and near_cells > 0 and flat_cells > near_cells, "only the cells near the player have their buildings as shapes (%d of %d)" % [near_cells, far.cells.size()])
+	check(flat_walls == 0, "the others have no walls or roofs but on cards")
+	check(card_corners == cards * 6 and cards > shown + trees, "every tree is a card, and every building one or more (%d cards)" % cards)
+	check(materials_right and far.card_material.get_shader_parameter("flat_from") == 0.0 and far.near_card_material.get_shader_parameter("flat_from") == FarView.FLAT_FROM \
+			and far.solid_material.get_shader_parameter("flat_from") == FarView.FLAT_FROM, "and a building is a shape or a card by the same line for both")
 
 	# What a cell holds.
 	var here := FarCell.cell_of(WorldMap.chunk_of(spot))
@@ -6816,12 +7036,34 @@ func test_far_view() -> void:
 			break
 	check(always and town.chunks.keys() != before, "also in every frame of a walk into other chunks")
 	check(far.built_to() >= FirstPerson.FOG_USUAL, "and the far view follows")
+	# A cell that comes near gets its shapes, and one left behind keeps only its cards.
+	var solid_before := {}
+	for cell: Vector2i in far.cells:
+		solid_before[cell] = far.cells[cell].solid
+	player.global_position += Vector3(WorldMap.CHUNK_SIZE * 5.0, 0.0, 0.0)
+	for i in 3000:
+		await process_frame
+		var at := Vector2(player.global_position.x, player.global_position.z)
+		if far.built_to() >= FirstPerson.FOG_USUAL and far._making == null and _far_shapes_are_right(far, at):
+			break
+	spot = Vector2(player.global_position.x, player.global_position.z)
+	var gained := 0
+	var lost := 0
+	var left_over := 0
+	for cell: Vector2i in far.cells:
+		gained += int(far.cells[cell].solid and solid_before.get(cell) == false)
+		lost += int(not far.cells[cell].solid and solid_before.get(cell) == true)
+		left_over += 0 if far.cells[cell].solid else _far_walls_in(far.cells[cell])
+	check(_far_shapes_are_right(far, spot) and gained > 0 and lost > 0, "walking on makes shapes of the cards ahead, and cards of the shapes behind (%d and %d cells)" % [gained, lost])
+	check(left_over == 0 and _far_mask_is_right(town), "and nothing of a shape is left where there are cards")
 
 	# Stepping back lets go of nothing that is still near enough, and going on does.
-	var kept := far.cells.size()
+	var seen := {}
+	for cell in FarView._cells_within(spot, FirstPerson.FOG_USUAL):
+		seen[cell] = far.cells.get(cell)
 	await _see_far(game, FirstPerson.FOG_USUAL - FarView.KEEP_PAST / 2.0)
 	await frames(5)
-	check(far.cells.size() == kept, "a little less far keeps what is made")
+	check(not seen.is_empty() and seen.keys().all(func(cell: Vector2i) -> bool: return seen[cell] != null and far.cells.get(cell) == seen[cell]), "a little less far keeps what was seen")
 	await _see_far(game, FirstPerson.FOG_SURE)
 	await frames(5)
 	check(far.cells.is_empty(), "and no farther than the chunks keeps none")
@@ -6872,6 +7114,15 @@ func test_far_view() -> void:
 	check(winged > 10 and same_tops == counted, "a house has its lower wings from afar too (%d of %d, %d with wings)" % [same_tops, counted, winged])
 	check(pitched > 20 and same_roofs == pitched, "and its roof (%d of %d)" % [same_roofs, pitched])
 	check(with_windows > 20 and windows_alike >= counted * 0.9, "windows are on the buildings that have them (%d of %d)" % [windows_alike, counted])
+
+	# What a building is as cards.
+	var plain := FarCell._boxes_of(PackedVector2Array([Vector2(0, 0), Vector2(20, 0), Vector2(20, 10), Vector2(0, 10)]))
+	check(plain.size() == 1 and plain[0].is_equal_approx(Rect2(0, 0, 20, 10)), "a part that is a box is one card")
+	var bent := FarCell._boxes_of(PackedVector2Array([Vector2(0, 0), Vector2(30, 0), Vector2(30, 10), Vector2(10, 10), Vector2(10, 30), Vector2(0, 30)]))
+	var covered_area := 0.0
+	for box in bent:
+		covered_area += box.get_area()
+	check(bent.size() > 1 and covered_area < 30.0 * 30.0 * 0.75 and covered_area >= 500.0, "one with a bend in it is several, so that it is no block from afar (%d, %.0f of 500)" % [bent.size(), covered_area])
 
 	# Its colors.
 	var look := FarLook.new()
@@ -8910,6 +9161,7 @@ func test_wire() -> void:
 	pose.flags = Wire.Pose.AIMING | Wire.Pose.DEAD
 	pose.swing = 1.5
 	pose.reload = 0.25
+	pose.supply = 0.64
 	pose.lift = 0.5
 	pose.lowered = 0.75
 	var out := StreamPeerBuffer.new()
@@ -8917,7 +9169,7 @@ func test_wire() -> void:
 	check(out.data_array.size() == Wire.POSE_BYTES, "a pose takes %d bytes" % Wire.POSE_BYTES)
 	out.seek(0)
 	var same := Wire.get_pose(out)
-	check(same.at == pose.at and absf(same.turn - pose.turn) < 0.001 and same.flags == pose.flags and absf(same.swing - 1.5) < 0.01 and absf(same.reload - 0.25) < 0.01 and absf(same.lift - 0.5) < 0.01 and absf(same.lowered - 0.75) < 0.01, "and comes out the same")
+	check(same.at == pose.at and absf(same.turn - pose.turn) < 0.001 and same.flags == pose.flags and absf(same.swing - 1.5) < 0.01 and absf(same.reload - 0.25) < 0.01 and absf(same.supply - 0.64) < 0.01 and absf(same.lift - 0.5) < 0.01 and absf(same.lowered - 0.75) < 0.01, "and comes out the same")
 	check(Wire.read_json("x{nonsense".to_utf8_buffer()).is_empty() and Wire.read_json(PackedByteArray()).is_empty(), "nonsense is read as nothing")
 	var look := OtherPlayer.clean_look({ "body": "dragon", "hand": 7, "weapon": "cannon", "outfit": { "shirt": { "look": "tshirt", "tint": "ff0000" }, "wings": {}, "vest": 3 } })
 	check(look.body == "man" and look.hand == "empty" and look.weapon == "" and look.outfit.keys() == ["shirt"], "and so is a look that nobody can have")
@@ -8941,10 +9193,7 @@ func test_game_server() -> void:
 		var pose := Wire.Pose.new()
 		pose.at = at
 		pose.flags = flags
-		var out := Wire.start(Wire.FromPhone.MOVED)
-		out.put_u8(knows)
-		Wire.put_pose(out, pose)
-		friend.send(out.data_array)
+		friend.send(Wire.moved(knows, Time.get_ticks_msec(), Time.get_ticks_msec(), pose))
 	say.call(spot)
 	check(await wait_until(func() -> bool: friend.poll(); return link.others.size() == 1 and link.others.values()[0].global_position.distance_to(spot) < 0.1), "the player sees the other one, where they are")
 	var other: OtherPlayer = link.others.values()[0]
@@ -9037,8 +9286,41 @@ func _new_server() -> GameServer:
 	return server
 
 
+## Stands between a phone and the server, and can hold up what they say, as a bad
+## connection does.
+class BadConnection extends Node:
+	var stalls := false
+	var port := 0
+	var _listener := TCPServer.new()
+	var _pairs := []
+	var _to := 0
+
+	func _init(to: int) -> void:
+		_to = to
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		_listener.listen(0, "127.0.0.1")
+		port = _listener.get_local_port()
+
+	func _physics_process(_delta: float) -> void:
+		while _listener.is_connection_available():
+			var there := StreamPeerTCP.new()
+			there.connect_to_host("127.0.0.1", _to)
+			_pairs.append([_listener.take_connection(), there])
+		for pair: Array in _pairs:
+			for end: StreamPeerTCP in pair:
+				end.poll()
+			if stalls or pair[1].get_status() == StreamPeerTCP.STATUS_CONNECTING:
+				continue
+			for i in 2:
+				if pair[i].get_status() == StreamPeerTCP.STATUS_CONNECTED:
+					if pair[i].get_available_bytes() > 0:
+						pair[1 - i].put_data(pair[i].get_data(pair[i].get_available_bytes())[1])
+				else:
+					pair[1 - i].disconnect_from_host()
+
+
 ## A phone that plays there.
-func _new_online_game(server: GameServer) -> Node3D:
+func _new_online_game(server: GameServer, port := server.port) -> Node3D:
 	var game := await new_game(7, await fixture_world())
 	for zombie in game.horde.zombies():
 		zombie.free()
@@ -9046,7 +9328,7 @@ func _new_online_game(server: GameServer) -> Node3D:
 	game.link = GameLink.new()
 	game.link.time_told.connect(game.daylight.set_hour) # as main.gd does
 	game.add_child(game.link)
-	game.link.open_at("ws://127.0.0.1:%d" % server.port, game.player)
+	game.link.open_at("ws://127.0.0.1:%d" % port, game.player)
 	check(await game.link.join(5.0), "the phone gets in")
 	game.play_online()
 	return game
@@ -9195,6 +9477,91 @@ func test_served_zombies() -> void:
 	server.get_parent().free()
 
 
+## The phone goes on by itself while the server cannot be heard, nothing unseen hurts the
+## player, and afterwards both agree again.
+func test_bad_connection() -> void:
+	print("A bad connection")
+	var server := await _new_server()
+	var line := BadConnection.new(server.port)
+	root.add_child(line)
+	var game := await _new_online_game(server, line.port)
+	var player: Player = game.player
+	var link: GameLink = game.link
+	check(await wait_until(func() -> bool: return server.guests.size() == 1 and server.guests[0].body != null and server.town.is_built(player.global_position), 1500), "the player is in")
+	var guest: GameServer.Guest = server.guests[0]
+	# From where it can walk straight to the player, with nothing in the way of a shot. The
+	# server needs a moment to know the ways.
+	var ways := [Vector3.INF]
+	await wait_until(func() -> bool:
+		for i in 48:
+			var to := Vector3(0, 0, -9 + i / 16).rotated(Vector3.UP, TAU * i / 16)
+			var chest := player.global_position + Vector3.UP * Player.MUZZLE_HEIGHT
+			var path := server.town.find_path(player.global_position + to, player.global_position)
+			if path.size() == 2 and player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(chest, chest + to * 1.2, Player.WALL_MASK)).is_empty():
+				ways[0] = to
+				return true
+		return false)
+	var way: Vector3 = ways[0]
+	check(way.is_finite(), "there is an open way to them")
+	var zombie := _serve_zombie(server, player.global_position + way)
+	zombie.max_health = 1e6
+	zombie.health = 1e6
+	zombie.target = guest.body
+	zombie.alert()
+	var seen := func() -> Zombie: return link._zombies.values()[0] if link._zombies.size() == 1 else null
+	check(await wait_until(func() -> bool: return seen.call() != null and seen.call().act == Zombie.Act.WALK, 600), "a zombie comes")
+	var shown: Zombie = seen.call()
+	check(not shown.remote.alone and not guest.body.spared, "with a good connection the server moves it")
+
+	line.stalls = true
+	guest.body.take_damage(50.0)
+	check(await wait_until(func() -> bool: return shown.remote.alone), "when the server falls silent the phone moves it")
+	var from := shown.global_position
+	await frames(30)
+	check(shown.global_position.distance_to(from) > 0.3 and shown.global_position.distance_to(player.global_position) < from.distance_to(player.global_position), "it comes on by itself")
+	check(await wait_until(func() -> bool: return guest.body.spared, 1500), "the server notices that the phone hears nothing")
+	guest.body.take_damage(50.0)
+	check(guest.me.condition.body.total() == guest.me.condition.body.most_in_all(), "and then nothing hurts the player, nor did what the phone has not heard of")
+	var ammo := player.ammo
+	var before := zombie.health
+	player.fired.emit(player.gun, shown.global_position + Vector3.UP * 1.2, shown, false)
+	line.stalls = false
+	check(await wait_until(func() -> bool: return not link.is_on_its_own() and not shown.remote.alone), "the server is heard again")
+	check(await wait_until(func() -> bool: return zombie.health < before) and ammo == player.ammo, "what was hit meanwhile counts")
+	check(await wait_until(func() -> bool: return shown.global_position.distance_to(zombie.global_position) < 0.8), "the zombie goes to where the server has it")
+	check(server.guests == [guest] and guest.put_back == 0 and not link.holding, "and nobody was put back")
+	check(await wait_until(func() -> bool: return not guest.body.spared, 1500), "then the player can be hurt again")
+	guest.catching_up = 1e6
+	guest.me.mercy = 0.0
+	await frames(2)
+	check(not guest.body.spared, "nobody gets out of being hurt for long")
+	guest.catching_up = 0.0
+
+	zombie.global_position = guest.body.global_position + way
+	line.stalls = true
+	check(await wait_until(func() -> bool: return link.unsteady and game.hud.connection.visible), "a longer silence is shown")
+	check(not paused, "while the game goes on")
+	check(await wait_until(func() -> bool: return link.holding, 600) and paused and not game.hud.connection.visible and game.hud.message.text == game.WAITING, "until it stands still")
+	line.stalls = false
+	check(await wait_until(func() -> bool: return not link.holding and not paused, 600) and not game.hud.message.visible, "and goes on when the server is back")
+
+	# Whatever got lost, they find out.
+	check(await wait_until(func() -> bool: return seen.call() != null, 1500), "the zombie is there")
+	var id: int = seen.call().remote.id
+	link._zombies[id].free()
+	link._zombies.erase(id)
+	check(await wait_until(func() -> bool: return seen.call() != null, 3000) and seen.call().remote.id == id, "a zombie the phone does not know is introduced again")
+	server.combat._zombies.erase(id)
+	guest.zombies.erase(id)
+	check(await wait_until(func() -> bool: return link._zombies.is_empty(), 3000), "and one the server does not speak of goes")
+	guest = server.guests[0]
+	guest.put_back += 1
+	check(await wait_until(func() -> bool: return server.guests.size() == 1 and server.guests[0] != guest and server.guests[0].body != null, 6000), "a phone whose moves are ignored for good comes in anew")
+	game.free()
+	line.free()
+	server.get_parent().free()
+
+
 ## The server's idea of what a player has, without a phone.
 func test_server_player() -> void:
 	print("What the server knows of a player")
@@ -9304,6 +9671,11 @@ func test_served_items() -> void:
 	await wait_until(func() -> bool: return player.health < player.max_health and as_hurt.call())
 	me.condition.thirst = 40.0
 	check(await wait_until(func() -> bool: return absf(player.thirst - 40.0) < 1.0), "and how thirsty they are")
+	game._give_item(load("res://items/water_bottle.tres"))
+	check(await wait_until(func() -> bool: return player.belongings.has("water_bottle")) and same.call(), "the online player receives a bottle from the server")
+	var water: Item = player.belongings.all().filter(func(item: Item) -> bool: return item.id == "water_bottle")[0]
+	check(player.consume("thirst", player.belongings.find(water)), "they can drink from the inventory")
+	check(await wait_until(func() -> bool: return same.call() and player.thirst > 73.0 and absf(player.thirst - me.condition.thirst) < 1.0), "the server spends the bottle and restores hydration")
 
 	var version := me.version
 	link._socket.close()
@@ -9316,6 +9688,29 @@ func test_served_items() -> void:
 	for i in 20: # limbs can be hit first
 		server.guests[0].body.take_damage(1e6)
 	check(await wait_until(func() -> bool: return not player.is_alive()) and not server.guests[0].is_alive(), "and the server says when they die")
+	ServedGame.go_on_to({})
+	game.free()
+	server.get_parent().free()
+
+
+func test_served_supplies() -> void:
+	print("Using held supplies online")
+	var server := await _new_server()
+	var game := await _new_online_game(server)
+	var player: Player = game.player
+	check(await wait_until(func() -> bool: return server.guests.size() == 1 and server.guests[0].body != null), "the player joins")
+	var me: ServerPlayer = server.guests[0].me
+	me.condition.thirst = 20.0
+	check(await wait_until(func() -> bool: return player.thirst < 21.0), "the phone learns the vital")
+	game._give_item(load("res://items/water_bottle.tres"))
+	check(await wait_until(func() -> bool: return player.items[2] != null and player.items[2].id == "water_bottle"), "the bottle arrives in hand slot")
+	game.hud.hotbar.select(2)
+	await frames(5)
+	var version := me.version
+	check(player.start_supply_use(), "the phone starts the animation")
+	check(await wait_until(func() -> bool: return me.supply_use.active()), "the server starts its own timer")
+	check(await wait_until(func() -> bool: return me.belongings.slots[2] == null and player.items[2] == null and player.thirst > 54.0, 400), "both sides consume at completion")
+	check(me.version == version and absf(player.thirst - me.condition.thirst) < 1.0, "no refusal or vital mismatch")
 	ServedGame.go_on_to({})
 	game.free()
 	server.get_parent().free()
@@ -9351,10 +9746,7 @@ func test_getting_together() -> void:
 			return not heard.is_empty())
 		var pose := Wire.Pose.new()
 		pose.at = at if at.is_finite() else Wire.place(heard.at)
-		var out := Wire.start(Wire.FromPhone.MOVED)
-		out.put_u8(0)
-		Wire.put_pose(out, pose)
-		phone.send(out.data_array)
+		phone.send(Wire.moved(0, Time.get_ticks_msec(), Time.get_ticks_msec(), pose))
 		return phone
 	friend = await enter.call(Vector3.INF)
 	var gap := Wire.place(heard.at).distance_to(player.global_position)
@@ -9406,10 +9798,7 @@ func test_dying_together() -> void:
 		var pose := Wire.Pose.new()
 		pose.at = spot
 		pose.flags = flags
-		var out := Wire.start(Wire.FromPhone.MOVED)
-		out.put_u8(0)
-		Wire.put_pose(out, pose)
-		phones[0].send(out.data_array)
+		phones[0].send(Wire.moved(0, Time.get_ticks_msec(), Time.get_ticks_msec(), pose))
 	check(await wait_until(func() -> bool: say.call(); friend.poll(); return link.others.size() == 1), "a friend is there")
 	var other: OtherPlayer = link.others.values()[0]
 
@@ -9503,3 +9892,282 @@ func test_several_players() -> void:
 	town.free()
 	near.free()
 	far.free()
+
+
+## A map tile's heights as the backend sends them (see backend/elevation.js). `height`
+## gives the meters above sea level at a place in the tile, counted from 0 to 1 eastward
+## and southward.
+func heights_of(height: Callable) -> Dictionary:
+	var values := []
+	var last := 0
+	for row in 129:
+		for column in 129:
+			var here := roundi(height.call(Vector2(column, row) / 128.0) * 100.0)
+			values.append(float(here - last))
+			last = here
+	return { "available": true, "grid": 129, "values": values }
+
+
+## The test tile on a hillside that rises to the east by about one in ten, with dips.
+func hilly(place: Vector2) -> float:
+	return 300.0 + 180.0 * place.x + 6.0 * sin(place.y * 60.0) + 3.0 * sin(place.x * 90.0)
+
+
+func hill_world() -> WorldMap:
+	var bytes := FileAccess.get_file_as_bytes("res://tests/fixtures/zelienople_14_4544_6155.pbf")
+	var tile: VectorTile = await VectorTile.decode(bytes, PackedStringArray(WorldMap.LAYERS))
+	var flat := WorldMap.new(40.7945, -80.1365)
+	var start := flat._tile_position_of(Vector2.ZERO) - Vector2(4544, 6155)
+	var world := WorldMap.new(40.7945, -80.1365, hilly(start))
+	await world.add_tile(Vector2i(4544, 6155), tile, null, [], {}, {}, {}, { "elevation": heights_of(hilly) })
+	world.fixed = true
+	return world
+
+
+## The land has the heights the backend sends, and buildings stand level on it.
+func test_hills() -> void:
+	print("Hills")
+	var flat := await fixture_world()
+	check(flat.ground.is_level() and flat.ground.at(Vector2(30, 40)) == 0.0 and flat.ground.floor_of(0) == 0.0, "without heights the world is level, at 0")
+	var unknown := WorldMap.new(40.7945, -80.1365)
+	unknown.ground.add_tile(Vector2i(4544, 6155), heights_of(hilly))
+	check(unknown.ground.is_level() and unknown.ground.rough_at(Vector2(30, 40)) == 0.0, "and so is one whose starting height nobody knows, whatever its tiles say")
+	var world := await hill_world()
+	var ground := world.ground
+	check(not ground.is_level() and absf(ground.rough_at(Vector2.ZERO)) < 0.05, "heights are counted from the starting place (%.3f)" % ground.rough_at(Vector2.ZERO))
+	# 100 m east in the game is 100 / 1.4 real meters, and the heights are drawn 1.4 times as big.
+	var tile_width := world.tile_rect_of(Vector2i(4544, 6155)).size.x
+	var rise := ground.rough_at(Vector2(100, 0)) - ground.rough_at(Vector2(-100, 0))
+	var meant := (hilly(world._tile_position_of(Vector2(100, 0)) - Vector2(4544, 6155)) - hilly(world._tile_position_of(Vector2(-100, 0)) - Vector2(4544, 6155))) * WorldMap.SCALE
+	check(absf(rise - meant) < 0.2 and rise > 10.0, "the land rises as the tile says, at the game's scale (%.1f m over 200 m, on a tile %.0f m wide)" % [rise, tile_width])
+	var outside := world.tile_rect_of(Vector2i(4544, 6155)).end + Vector2(50, -300)
+	var edge := Vector2(world.tile_rect_of(Vector2i(4544, 6155)).end.x, outside.y)
+	check(absf(ground.rough_at(outside) - ground.rough_at(edge)) < 0.01, "past the last tile with heights the land goes on level, with no cliff")
+	var pokes := 0
+	var hangs := 0
+	var seen := 0
+	var uneven := 0
+	var lowest_drop := 0.0
+	for id in world.buildings.size():
+		var outline := world.buildings[id]
+		if outline.is_empty() or world.owners[id].length() > 3:
+			continue
+		seen += 1
+		var floor_height := ground.floor_of(id)
+		var drop := ground.drop_along(id)
+		lowest_drop = maxf(lowest_drop, drop)
+		var box := world.bounds[id]
+		for i in 30:
+			var spot := box.position + box.size * Vector2(fposmod(i * 0.37, 1.0), fposmod(i * 0.61, 1.0))
+			if not Geometry2D.is_point_in_polygon(spot, outline):
+				continue
+			pokes += int(ground.at(spot) > floor_height + 0.001)
+			uneven += int(ground.under(spot) != floor_height)
+		for i in outline.size():
+			hangs += int(ground.at(outline[i]) < floor_height - drop - 0.001)
+		for other in world.buildings_near(box.grow(Terrain.TOUCH)):
+			if other != id and Terrain._touching(outline, world.buildings[other]):
+				uneven += int(ground.floor_of(other) != floor_height)
+	check(seen > 20 and pokes == 0, "the ground never comes up through a floor (%d places in %d buildings)" % [pokes, seen])
+	check(hangs == 0, "walls reach down to the lowest ground along them (%.2f m at most)" % lowest_drop)
+	check(uneven == 0, "a building's floor is at one height, and so are those of buildings that share a wall")
+	# What lies on the ground is cut along its triangles.
+	var builder := MeshBuilder.new()
+	builder.add_strip(PackedVector2Array([Vector2(-37, 3), Vector2(41, 29), Vector2(60, 90)]), 3.0, 0.0)
+	var corners := builder.vertices.size()
+	ground.drape(builder)
+	var off := 0.0
+	var area := 0.0
+	var tilted := 0
+	for i in range(0, builder.vertices.size(), 3):
+		var middle := (builder.vertices[i] + builder.vertices[i + 1] + builder.vertices[i + 2]) / 3.0
+		off = maxf(off, absf(middle.y - ground.at(Vector2(middle.x, middle.z))))
+		for k in 3:
+			var at := builder.vertices[i + k]
+			off = maxf(off, absf(at.y - ground.at(Vector2(at.x, at.z))))
+		area += (builder.vertices[i + 1] - builder.vertices[i]).cross(builder.vertices[i + 2] - builder.vertices[i]).y / 2.0
+		tilted += int(builder.normals[i].y < 0.9999)
+	var plain := MeshBuilder.new()
+	plain.add_strip(PackedVector2Array([Vector2(-37, 3), Vector2(41, 29), Vector2(60, 90)]), 3.0, 0.0)
+	var meant_area := 0.0
+	for i in range(0, plain.vertices.size(), 3):
+		meant_area += (plain.vertices[i + 1] - plain.vertices[i]).cross(plain.vertices[i + 2] - plain.vertices[i]).y / 2.0
+	check(off < 0.002 and builder.vertices.size() > corners, "a road laid on the hill lies on it everywhere (%.4f m off at most)" % off)
+	check(absf(area - meant_area) < 0.01 * absf(meant_area) and builder.uvs.size() == builder.vertices.size() and tilted > 0, "and is as big as it was, and lit as the slope it lies on")
+
+
+## A run on a hillside: people, cars and bullets all follow the land.
+func test_hill_town() -> void:
+	print("A town on a hill")
+	var world := await hill_world()
+	var game := await new_game(7, world)
+	var town: Town = game.town
+	var player: Player = game.player
+	var ground := world.ground
+	var here := Vector2(player.global_position.x, player.global_position.z)
+	check(absf(player.global_position.y - ground.at(here)) < 0.01 and not town._ground.visible, "the player starts on the ground (%.2f m up)" % player.global_position.y)
+	var space := player.get_world_3d().direct_space_state
+	var missed := 0
+	for i in 20:
+		var spot := here + Vector2.from_angle(i * 1.3) * (4.0 + i * 2.0)
+		if town.building_at(Vector3(spot.x, 0, spot.y)) >= 0:
+			continue
+		var height := ground.at(spot)
+		for mask: int in [Player.HIT_MASK, Zombie.WALL_MASK, Ragdoll.FLOOR_LAYER]:
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(spot.x, height + 30.0, spot.y), Vector3(spot.x, height - 30.0, spot.y), mask))
+			missed += int(hit.is_empty() or absf(hit.position.y - height) > 0.02)
+		var people := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(spot.x, height + 0.5, spot.y), Vector3(spot.x, height - 5.0, spot.y), 1))
+		missed += int(not people.is_empty() and people.collider.name == "Ground")
+	check(missed == 0, "the ground stops bullets, sight and falling bodies, but people do not bump into it")
+	var chunk: MapChunk = town.chunks[WorldMap.chunk_of(here)]
+	var off := 0.0
+	var count := 0
+	for called: String in ["Roads", "Sidewalks", "Land", "Ground", "RoadPaint", "Curbs"]:
+		var drawn: MeshInstance3D = chunk.get_node_or_null(called)
+		if drawn == null:
+			continue
+		var lifted := drawn.position.y
+		var faces := drawn.mesh.get_faces()
+		for i in range(0, faces.size(), 7):
+			var at := faces[i]
+			var above := at.y + lifted - ground.at(Vector2(at.x, at.z))
+			off = maxf(off, -above if above < 0.0 else above - (CurbMaker.HEIGHT + 0.05 if called == "Curbs" else 0.03))
+			count += 1
+	check(count > 500 and off < 0.005, "roads, sidewalks, curbs and paint lie on the ground (%d corners, %.4f m off at most)" % [count, off])
+	var home := -1
+	for id in world.buildings_in(WorldMap.chunk_of(here)):
+		if world.owners[id] == WorldMap.chunk_of(here) and world.plan_of(id) and absf(ground.floor_of(id)) > 0.5:
+			home = id
+			break
+	check(home >= 0, "a house stands in the chunk")
+	if home >= 0:
+		var floor_height := ground.floor_of(home)
+		var inside := town.point_inside(same_luck(), home)
+		check(inside.is_finite() and is_equal_approx(inside.y, floor_height) and is_equal_approx(town.height_at(inside), floor_height), "inside a house, people stand on its floor (%.2f m up)" % floor_height)
+		var walls: MeshInstance3D = chunk.find_children("*", "MeshInstance3D", false, false).filter(func(one: MeshInstance3D) -> bool: return one.material_override == town.walls_material)[0]
+		var low := INF
+		var bases := walls.mesh.surface_get_arrays(0)[Mesh.ARRAY_CUSTOM0] as PackedFloat32Array
+		var corners := walls.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array
+		var told := bases != null and bases.size() == corners.size()
+		var wrong := 0
+		for i in corners.size() if told else 0:
+			var at := Vector2(corners[i].x, corners[i].z)
+			if world.contains(home, at, 0.1):
+				low = minf(low, corners[i].y)
+				wrong += int(not is_equal_approx(bases[i], floor_height))
+		check(told and wrong == 0, "its walls tell their shader how high its floor is")
+		check(low < floor_height - ground.drop_along(home) + 0.001 and low > floor_height - ground.drop_along(home) - MapChunk.SKIRT - 0.01, "and reach into the ground (%.2f m below the floor)" % (floor_height - low))
+		var wall_hit := false
+		for i in 16:
+			var way := Vector3.RIGHT.rotated(Vector3.UP, i * TAU / 16.0)
+			wall_hit = wall_hit or not space.intersect_ray(PhysicsRayQueryParameters3D.create(inside + Vector3.UP, inside + Vector3.UP + way * 40.0, Player.WALL_MASK)).is_empty()
+		check(wall_hit, "its walls are solid at that height")
+	# Walking across the hill, the player stays on it.
+	var astray := 0.0
+	var climbed := Vector2(INF, -INF)
+	for i in 240:
+		Input.action_press("move_right")
+		await physics_frame
+		var at := player.global_position
+		astray = maxf(astray, absf(at.y - town.height_at(at)))
+		climbed = Vector2(minf(climbed.x, at.y), maxf(climbed.y, at.y))
+	Input.action_release("move_right")
+	check(astray < 0.01 and climbed.y - climbed.x > 0.2, "walking, the player follows the ground (%.2f m up and down)" % (climbed.y - climbed.x))
+	var zombie := keep_one_zombie(game)
+	var spot := town.open_point_in(same_luck(), WorldMap.chunk_of(here))
+	zombie.global_position = spot
+	await frames(20)
+	var stands := zombie.global_position
+	check(absf(spot.y - ground.at(Vector2(spot.x, spot.z))) < 0.001 and absf(stands.y - town.height_at(stands)) < 0.01, "zombies stand on it too")
+	game.free()
+
+
+## From afar the land has its hills too, and what stands on it stands on them.
+func test_far_hills() -> void:
+	print("Hills from afar")
+	var world := await hill_world()
+	var ground := world.ground
+	var look := FarLook.new()
+	while not look.work(Time.get_ticks_usec() + 100000):
+		pass
+	var at := FarCell.cell_of(WorldMap.chunk_of(Vector2.ZERO))
+	var cell := FarCell.new()
+	cell.start(world, at, look, true)
+	while not cell.work(Time.get_ticks_usec() + 100000):
+		pass
+	var material := ShaderMaterial.new()
+	cell.show_with(material, material, material)
+	var arrays: Array = cell.get_node("Solid").mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var covered := 0.0
+	var off := 0.0
+	var lying := 0
+	var hanging := 0
+	var backwards := 0
+	var afloat := 0
+	var feet := 0
+	var low := INF
+	var high := -INF
+	for i in range(0, points.size(), 3):
+		backwards += int((points[i + 1] - points[i]).cross(points[i + 2] - points[i]).dot(normals[i]) > 1.0e-6)
+		var kind := roundi(colors[i].a * (FarLook.Kind.size() - 1))
+		for k in range(i, i + 3):
+			var point := points[k]
+			var land := ground.far_at(Vector2(point.x, point.z))
+			if kind == FarLook.Kind.GROUND or kind == FarLook.Kind.STRIP or kind == FarLook.Kind.WATER:
+				if point.y < land - 1.0:
+					# The strips that hang from the sides of each chunk's ground.
+					hanging += 1
+					continue
+				lying += 1
+				off = maxf(off, maxf(land - point.y, point.y - land - FarCell.ROAD))
+				low = minf(low, point.y)
+				high = maxf(high, point.y)
+			elif kind == FarLook.Kind.WALL and uvs[k].y < 0.0:
+				feet += 1
+				afloat += int(point.y > land + 0.001)
+		# Bare ground is right on the land, and parks and woods a little over it.
+		if kind == FarLook.Kind.GROUND and normals[i].y > 0.5 and absf(points[i].y - ground.far_at(Vector2(points[i].x, points[i].z))) < 0.001:
+			covered += absf(Vector2(points[i + 1].x - points[i].x, points[i + 1].z - points[i].z).cross(Vector2(points[i + 2].x - points[i].x, points[i + 2].z - points[i].z))) / 2.0
+	var whole := FarCell.rect_of(at).get_area()
+	check(absf(covered - whole) < 1.0, "a far cell has ground under all of it (%.0f of %.0f square meters)" % [covered, whole])
+	check(high - low > 10.0, "which rises and falls as the land does (%.1f m)" % (high - low))
+	check(off < 0.001 and lying > 1000, "land and roads lie on it (%d corners, %.4f m off at most)" % [lying, off])
+	check(hanging == 16 * 4 * 4 * 3, "the sides of each chunk's ground hang down, so that nothing gapes where chunks take over (%d corners)" % hanging)
+	check(backwards == 0, "every triangle faces the way it is lit from")
+	check(feet > 100 and afloat == 0, "walls reach down into the ground (%d corners)" % feet)
+	var cards: Array = cell.get_node("Cards").mesh.surface_get_arrays(0)
+	var spots: PackedVector3Array = cards[Mesh.ARRAY_VERTEX]
+	var shades: PackedColorArray = cards[Mesh.ARRAY_COLOR]
+	var corners: PackedVector2Array = cards[Mesh.ARRAY_TEX_UV]
+	var box: PackedFloat32Array = cards[Mesh.ARRAY_CUSTOM0]
+	var roof: PackedFloat32Array = cards[Mesh.ARRAY_CUSTOM1]
+	var floors := {}
+	for chunk in FarCell.chunks_of(at):
+		for id in world.buildings_in(chunk):
+			floors[snappedf(ground.floor_of(id), 0.001)] = true
+	var trees_off := 0.0
+	var trees := 0
+	var homeless := 0
+	var short := 0
+	var buildings := 0
+	for i in spots.size():
+		var spot := spots[i]
+		var land := ground.far_at(Vector2(spot.x, spot.z))
+		if shades[i].a < 0.9:
+			trees += 1
+			trees_off = maxf(trees_off, absf(spot.y - land))
+			continue
+		buildings += 1
+		homeless += int(not floors.has(snappedf(spot.y, 0.001)))
+		if corners[i].y < 0.0:
+			# The foot of a card: as far below the floor as its share of the card's height.
+			short += int(spot.y + corners[i].y * (box[i * 4 + 3] + roof[i * 4]) > minf(land, spot.y - FarCell.FOOTING) + 0.001)
+	check(trees > 100 and trees_off < 0.001, "trees stand on it (%d corners)" % trees)
+	check(buildings > 100 and homeless == 0, "a building's cards stand as high as its floor (%d corners)" % buildings)
+	check(short == 0, "and go on down from there into the ground")
+	cell.free()
+

@@ -55,6 +55,10 @@ var columns := PackedVector2Array()
 var rails: Array[PackedVector2Array] = []
 
 var _id: int
+## The building it stands at.
+var building: int:
+	get:
+		return _id
 var _stone_steps := false
 
 
