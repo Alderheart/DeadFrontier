@@ -2702,7 +2702,8 @@ func test_street_furniture() -> void:
 		world.fixed = true
 		var found := []
 		for chunk: Vector2i in world._chunk_furniture_places:
-			found.append_array(world._street_furniture_in(chunk))
+			# Those beside a building are for test_grounds.
+			found.append_array(world._street_furniture_in(chunk).filter(func(o: Dictionary) -> bool: return not o.has("beside")))
 		made[use] = found
 		if use != "commercial":
 			continue
@@ -3449,7 +3450,9 @@ func test_storage_furniture() -> void:
 		var closed: PackedVector3Array = Furniture._parts[piece][0]
 		var open: PackedVector3Array = FurnitureRules.opened(piece) * closed
 		var reach := func(points: PackedVector3Array) -> float: return Array(points).map(func(p: Vector3) -> float: return -p.z).max()
-		if reach.call(open) < reach.call(closed) + 0.15:
+		# A lid opens upward instead.
+		var height := func(points: PackedVector3Array) -> float: return Array(points).map(func(p: Vector3) -> float: return p.y).max()
+		if reach.call(open) < reach.call(closed) + 0.15 and height.call(open) < height.call(closed) + 0.15:
 			lone.append(piece)
 	check(lone.is_empty(), "drawers and doors open towards whoever stands there, all but %s" % [lone])
 
