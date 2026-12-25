@@ -112,8 +112,9 @@ var _paintings: Array[Dictionary] = []
 
 
 ## `walls` and `windows` hold those of each floor, as WorldMap.walls_on() and
-## windows_on() give them, and `cars` those in its garage. Call work() until it returns true.
-func _init(plan: HousePlan, walls: Array, windows: Array, seed_value: int, cars := []) -> void:
+## windows_on() give them, and `cars` those in its garage. With `only`, just that floor is
+## furnished, for one high up in a tower. Call work() until it returns true.
+func _init(plan: HousePlan, walls: Array, windows: Array, seed_value: int, cars := [], only := -1) -> void:
 	_rng.seed = seed_value
 	_plan = plan
 	_turn = plan.turn
@@ -122,9 +123,11 @@ func _init(plan: HousePlan, walls: Array, windows: Array, seed_value: int, cars 
 	_cars = cars.map(func(car: Dictionary) -> PackedVector2Array: return car.outline)
 	_wood = _any(FurnitureRules.WOODS)
 	_tints = { "": Color.WHITE, "wood": _wood, "cabinet": _any(FurnitureRules.CABINETS), "worktop": _any(FurnitureRules.WORKTOPS), "cloth": _cloth(), "metal": _any(FurnitureRules.METALS) }
-	for level in plan.levels.size():
+	for level in plan.levels.size() if only < 0 else only + 1:
 		levels.append({ "pieces": [], "solids": [], "rugs": [], "paintings": [], "switches": [] })
-		for room: Dictionary in plan.levels[level].rooms:
+		if only >= 0 and level != only:
+			continue
+		for room: Dictionary in plan.on_floor(level).rooms:
 			if FurnitureRules.furnishes(room.type):
 				_to_do.append([level, room])
 			if not room.type in FurnitureRules.NO_SWITCH:
@@ -269,7 +272,7 @@ func _look_at(room: Dictionary, level: int) -> bool:
 			if wall.get("front", false):
 				_way_in = out * side
 	# So is the foot of the stairs, which may be in the foyer.
-	for flight in _plan.stairs:
+	for flight in _plan.flights_at(level):
 		var foot: Vector2 = ((flight.foot_a + flight.foot_b) / 2.0).rotated(-_turn) / SIZE
 		if flight.level == level and _inner.grow(0.5).has_point(foot):
 			var up: Vector2 = flight.run.rotated(-_turn).normalized()

@@ -8,9 +8,13 @@ extends RefCounted
 ## those triangles (see drape()), so that a road, the paint on it and the grass beside it
 ## share the very same slopes and never poke through each other.
 ##
-## A building stands on level ground: its floor is at one height (floor_of()), and the
-## land around it is levelled to that, then eased back into the hill. Buildings that
-## share a wall share that height, as their walls and roofs are fitted to each other.
+## A street is graded like a real one: level from side to side, and as high as the land
+## under its middle line. Streets come first, as a street that bumps is the first thing
+## anyone sees, and everything else gives way to them.
+##
+## A building stands on level ground: its floor is at one height (floor_of()), that of
+## the street beside it if there is one. The land around it is levelled to that, then
+## eased back into the hill. Each building has its own floor, so a row steps down a hill.
 ##
 ## Without heights, as offline or outside the United States, everything is at 0.
 
@@ -24,12 +28,25 @@ const LEVEL := CELL * 1.42
 ## ...and from there it takes this far to get back to the hill.
 const EASE := 8.0
 const REACH := LEVEL + EASE
+## A building beside a street is dug this far into a hill behind it at most, at the
+## middle of the building. Past that its floor rises above the street, as digging deeper
+## leaves banks against the walls of the buildings behind it.
+const DIG := 0.5
+## A street is graded like a real one: level from side to side, at the height of the land
+## under its middle line, and so smooth along its length. That holds out to LEVEL past
+## its edge, so that every triangle of ground under the street is part of it, and from
+## there the ground eases back to the land over this many meters.
+const SHOULDER := 6.0
+const STREET_REACH := LEVEL + SHOULDER
+## The land under a street's middle line is taken as the mean of here and this far along
+## the street either way, which irons out what little the heights of a tile jitter.
+const ALONG := 6.0
+## No street is taken to be wider than this.
+const WIDEST_STREET := 30.0
 ## The far view's ground has its corners this far apart, and is the land as the map
 ## tiles give it, not levelled for buildings: FarCell shows many times more land than
 ## chunks do, and from far off nobody can tell.
 const FAR_STEP := CELL * 4.0
-## Buildings whose outlines come this near share a wall.
-const TOUCH := 0.3
 ## A map tile's heights must span less than this many meters to be believed.
 const SANE := 9000.0
 
@@ -149,8 +166,12 @@ static func _weights(t: float) -> PackedFloat32Array:
 	return PackedFloat32Array([(-t3 + 2.0 * t2 - t) / 2.0, (3.0 * t3 - 5.0 * t2 + 2.0) / 2.0, (-3.0 * t3 + 4.0 * t2 + t) / 2.0, (t3 - t2) / 2.0])
 
 
-## The height of a building's ground floor. All of it is at this one height, and so are
-## the buildings it shares walls with.
+## The height of a building's ground floor: all of it is at this one height. Beside a
+## street it is the street's, so that its doors open at the height of the pavement and a
+## row of shops steps down a hill with its street, each building with a floor of its own.
+## It is no lower than the street, as nobody builds below it and the street would have
+## to dip, and no more than DIG below the land under its middle. Away from streets it is
+## the land under its middle.
 func floor_of(id: int) -> float:
 	if _tiles.is_empty() or id < 0:
 		return 0.0
@@ -159,36 +180,36 @@ func floor_of(id: int) -> float:
 	if _floors_for_now.has(id):
 		return _floors_for_now[id]
 	var world: WorldMap = _world.get_ref()
-	var row := PackedInt32Array([id])
-	var total := 0.0
-	var next := 0
-	while next < row.size():
-		var outline := world.buildings[row[next]]
-		total += rough_at(WorldMap._middle(outline))
-		for other in world.buildings_near(world.bounds[row[next]].grow(TOUCH)):
-			if not row.has(other) and _touching(outline, world.buildings[other]):
-				row.append(other)
-		next += 1
-	var height := total / row.size()
-	for member in row:
-		# One that was built already stays where it is, and the rest go by it.
-		if _floors.has(member):
-			height = _floors[member]
-			break
-	for member in row:
-		if not _floors.has(member):
-			(_floors if world.chunk_ready(world.owners[member]) else _floors_for_now)[member] = height
+	var height := rough_at(WorldMap._middle(world.buildings[id]))
+	var street := _street_beside(world, id)
+	if street > -INF:
+		height = maxf(street, height - DIG)
+	(_floors if world.chunk_ready(world.owners[id]) else _floors_for_now)[id] = height
 	return height
 
 
-static func _touching(one: PackedVector2Array, other: PackedVector2Array) -> bool:
-	for corner in one:
-		if WorldMap._distance_to_outline(corner, other) < TOUCH:
-			return true
-	for corner in other:
-		if WorldMap._distance_to_outline(corner, one) < TOUCH:
-			return true
-	return false
+## How high the streets are whose ground reaches a building, at most: those so near that
+## a triangle of ground can lie under both. -INF where there is none.
+func _street_beside(world: WorldMap, id: int) -> float:
+	var outline := world.buildings[id]
+	var streets := _streets_near(world, world.bounds[id])
+	var from: PackedVector2Array = streets[0]
+	var to: PackedVector2Array = streets[1]
+	var halves: PackedFloat32Array = streets[2]
+	var highest := -INF
+	for i in from.size():
+		var a := from[i]
+		var b := to[i]
+		var reach := halves[i] + LEVEL * 2.0
+		if not world.bounds[id].grow(reach).intersects(Rect2(a, Vector2.ZERO).expand(b).grow(0.01)):
+			continue
+		var way := (b - a).normalized()
+		var steps := ceili(a.distance_to(b) / (CELL / 2.0))
+		for step in steps + 1:
+			var on := a.lerp(b, float(step) / steps)
+			if WorldMap._distance_to_outline(on, outline) < reach:
+				highest = maxf(highest, _street_height(on, way))
+	return highest
 
 
 ## How high the ground is at a spot: the land, levelled around buildings. Inside a
@@ -263,13 +284,14 @@ func prepare(chunk: Vector2i, until: int) -> bool:
 	if not _begun.has(chunk):
 		var heights := PackedFloat32Array()
 		heights.resize(NODES * NODES)
-		_begun[chunk] = { "heights": heights, "row": 0, "near": world.buildings_near(WorldMap.chunk_rect(chunk).grow(REACH)) }
+		_begun[chunk] = { "heights": heights, "row": 0, "near": world.buildings_near(WorldMap.chunk_rect(chunk).grow(REACH)),
+				"streets": _streets_near(world, WorldMap.chunk_rect(chunk)) }
 	var begun: Dictionary = _begun[chunk]
 	var heights: PackedFloat32Array = begun.heights
 	while begun.row < NODES:
 		var row: int = begun.row
 		for column in NODES:
-			heights[row * NODES + column] = _height_at(world, corner + Vector2(column, row) * CELL, begun.near)
+			heights[row * NODES + column] = _height_at(world, corner + Vector2(column, row) * CELL, begun.near, begun.streets)
 		begun.row = row + 1
 		if Time.get_ticks_usec() >= until:
 			break
@@ -284,13 +306,15 @@ func prepare(chunk: Vector2i, until: int) -> bool:
 	return true
 
 
-## The height of one corner of the lattice. `near` holds the buildings that can matter.
-func _height_at(world: WorldMap, spot: Vector2, near: PackedInt32Array) -> float:
+## The height of one corner of the lattice. `near` holds the buildings that can matter,
+## and `streets` the stretches of street (see _streets_near()).
+func _height_at(world: WorldMap, spot: Vector2, near: PackedInt32Array, streets: Array) -> float:
 	var rough := rough_at(spot)
 	var most := 0.0
 	var total := 0.0
 	var levelled := 0.0
 	var lowest := INF
+	var close := PackedInt32Array()
 	for id in near:
 		var box := world.bounds[id]
 		if spot.x < box.position.x - REACH or spot.y < box.position.y - REACH or spot.x > box.end.x + REACH or spot.y > box.end.y + REACH:
@@ -303,6 +327,7 @@ func _height_at(world: WorldMap, spot: Vector2, near: PackedInt32Array) -> float
 			# A triangle of ground that reaches into a building has this corner. Between two
 			# buildings it takes the lower floor, so that it never rises through the other.
 			lowest = minf(lowest, floor_of(id))
+			close.append(id)
 			continue
 		var strength := 1.0 - smoothstep(LEVEL, REACH, away)
 		# Between two buildings the nearer one counts for more.
@@ -310,9 +335,116 @@ func _height_at(world: WorldMap, spot: Vector2, near: PackedInt32Array) -> float
 		most = maxf(most, strength)
 		total += weight
 		levelled += weight * floor_of(id)
+	var height := rough
 	if lowest < INF:
-		return lowest
-	return lerpf(rough, levelled / total, most) if total > 0.0 else rough
+		height = lowest
+	elif total > 0.0:
+		height = lerpf(rough, levelled / total, most)
+	var graded := _graded_at(spot, streets)
+	if graded.x <= 0.0:
+		return height
+	# A street wins over the lots beside it, or it would rise and fall with every house.
+	height = lerpf(height, graded.y, graded.x)
+	for id in close:
+		# But for the ground that really lies under a floor, which must stay below it.
+		# Few floors are lower than a street this near (see floor_of()).
+		var floor_height := floor_of(id)
+		if floor_height < height and _reaches_into(spot, world.buildings[id]):
+			height = floor_height
+	return height
+
+
+## The stretches of street that can matter to the ground in a rectangle: where each begins
+## and ends, and half its width. Paths, sidewalks and driveways are not graded: they lie
+## on whatever ground there is.
+static func _streets_near(world: WorldMap, rect: Rect2) -> Array:
+	var from := PackedVector2Array()
+	var to := PackedVector2Array()
+	var halves := PackedFloat32Array()
+	var reach := STREET_REACH + WIDEST_STREET / 2.0
+	var wide := rect.grow(reach)
+	for chunk in world.chunks_in(wide):
+		for road: Dictionary in world.roads_in(chunk):
+			if road.footpath or road.slabs or road.made != "":
+				continue
+			var points: PackedVector2Array = road.points
+			var half := minf(road.width, WIDEST_STREET) / 2.0
+			for i in range(1, points.size()):
+				var a := points[i - 1]
+				var b := points[i]
+				if a.distance_squared_to(b) < 0.0001 or not wide.intersects(Rect2(a, Vector2.ZERO).expand(b).grow(0.01)):
+					continue
+				from.append(a)
+				to.append(b)
+				halves.append(half)
+	return [from, to, halves]
+
+
+## How much of a street the ground at a spot is, from 0 to 1, and how high the streets
+## there are. A street counts by how near its middle line is, steeply, so that across a
+## street the ground has the height of that street alone, and where two meet one runs
+## into the other without a step.
+func _graded_at(spot: Vector2, streets: Array) -> Vector2:
+	var from: PackedVector2Array = streets[0]
+	var to: PackedVector2Array = streets[1]
+	var halves: PackedFloat32Array = streets[2]
+	var found := PackedInt32Array()
+	var points := PackedVector2Array()
+	var nearest := INF
+	var nearest_inside := INF
+	for i in from.size():
+		var a := from[i]
+		var b := to[i]
+		var reach := halves[i] + STREET_REACH
+		if spot.x < minf(a.x, b.x) - reach or spot.x > maxf(a.x, b.x) + reach or spot.y < minf(a.y, b.y) - reach or spot.y > maxf(a.y, b.y) + reach:
+			continue
+		var on := Geometry2D.get_closest_point_to_segment(spot, a, b)
+		var far := spot.distance_to(on)
+		if far - halves[i] >= STREET_REACH:
+			continue
+		found.append(i)
+		points.append(on)
+		nearest = minf(nearest, maxf(far - halves[i], 0.0))
+		if not on.is_equal_approx(a) and not on.is_equal_approx(b):
+			nearest_inside = minf(nearest_inside, far)
+	var weights := PackedFloat32Array()
+	var most := 0.0
+	for k in found.size():
+		var i := found[k]
+		var on := points[k]
+		var far := spot.distance_to(on)
+		var weight := 0.0
+		# A street is drawn in pieces, end to end. Beside one piece, the end of the next is
+		# further along the same street, where it is higher or lower, and would tilt it.
+		if far <= nearest_inside or not (on.is_equal_approx(from[i]) or on.is_equal_approx(to[i])):
+			var past := maxf(far - halves[i] - LEVEL, 0.0)
+			weight = 1.0 / ((far * far * far * far + 1.0) * (1.0 + past) * (1.0 + past))
+		weights.append(weight)
+		most = maxf(most, weight)
+	var total := 0.0
+	var height := 0.0
+	for k in found.size():
+		# Those that hardly count are not worth the looking up of their heights.
+		if weights[k] > most * 0.01:
+			var i := found[k]
+			total += weights[k]
+			height += weights[k] * _street_height(points[k], (to[i] - from[i]).normalized())
+	if total <= 0.0:
+		return Vector2.ZERO
+	return Vector2(1.0 - smoothstep(LEVEL, STREET_REACH, nearest), height / total)
+
+
+## How high a street is at a point of its middle line, which runs `way`.
+func _street_height(on: Vector2, way: Vector2) -> float:
+	return (rough_at(on - way * ALONG) + 2.0 * rough_at(on) + rough_at(on + way * ALONG)) / 4.0
+
+
+## True when one of the six triangles of ground around a corner of the lattice reaches
+## into a building.
+static func _reaches_into(spot: Vector2, outline: PackedVector2Array) -> bool:
+	var around := PackedVector2Array([spot + Vector2(CELL, 0), spot + Vector2(CELL, -CELL), spot + Vector2(0, -CELL),
+			spot + Vector2(-CELL, 0), spot + Vector2(-CELL, CELL), spot + Vector2(0, CELL)])
+	return not Geometry2D.intersect_polygons(around, outline).is_empty()
 
 
 ## How far the ground drops below a building's floor along its walls, at most. Its walls

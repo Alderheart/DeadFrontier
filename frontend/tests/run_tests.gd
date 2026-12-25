@@ -18,13 +18,13 @@ func _run() -> void:
 	check(FirstPerson.wanted, "a player sees the game in first person")
 	# Most of these were written for the view from above, and test what both share.
 	FirstPerson.wanted = false
-	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_jumping", "test_crouching", "test_shooting", "test_zombies_idle_until_close", "test_sneaking", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
+	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_jumping", "test_crouching", "test_shooting", "test_zombies_idle_until_close", "test_sneaking", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_towers", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
 			"test_streaming", "test_fade_in", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_escape_menu", "test_items", "test_inventory", "test_survival_supplies", "test_held_supplies", "test_magazine", "test_environment_sound", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded", "test_loading_screen",
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_reload", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_bad_connection", "test_dying_together", "test_server_player", "test_served_items", "test_served_supplies", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_far_view", "test_first_person_by_touch", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_fence_shapes", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_shop_fronts", "test_decorations", "test_wall_trim", "test_grounds", "test_church_parts", "test_building_page",
-			"test_full_map", "test_full_map_far_away", "test_hills", "test_hill_town", "test_far_hills", "test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
+			"test_full_map", "test_full_map_far_away", "test_hills", "test_hill_town", "test_hill_streets", "test_far_hills", "test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
 			"test_zombie_outfits",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_storage_furniture", "test_loot_highlight", "test_containers", "test_searching", "test_served_searching", "test_church_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs", "test_power_lines"]:
 		if only.is_empty() or only.has(test):
@@ -756,6 +756,113 @@ func test_tall_buildings() -> void:
 	player.reset_physics_interpolation()
 	await frames(40)
 	check(town.active_building == id and town.walls_material.get_shader_parameter("reveal") == 1.0, "going in takes the floors above away")
+	game.free()
+
+
+## A tower has all of its floors, and every one can be climbed to, but only those around
+## the player are really there.
+func test_towers() -> void:
+	var guesses := { 5.0: 1, 7.0: 2, 11.0: 3, 14.0: 4, 101.0: 29, 9000.0: HouseRules.MOST_FLOORS }
+	check(guesses.keys().all(func(height: float) -> bool:
+		return WorldMap._floors_in(height, HouseRules.OTHER_TWO_FLOORS_HEIGHT, HouseRules.OTHER_THREE_FLOORS_HEIGHT, HouseRules.OTHER_MORE_FLOORS_HEIGHT) == guesses[height]), "a height stands for as many floors as fit in it")
+	var world := await fixture_world()
+	var id := -1
+	for other in world.buildings_near(Rect2(Vector2.ZERO, Vector2.ZERO).grow(250.0)):
+		var area := WorldMap._area(world.buildings[other])
+		if area > 1200.0 and area < 2600.0 and (id < 0 or world.bounds[other].get_center().length() < world.bounds[id].get_center().length()) and world.has_door(other):
+			id = other
+	world.facts_of(id).floors = 40
+	world.facts_of(id)["class"] = "apartments"
+	world._plans.erase(id)
+	world._drafts.erase(id)
+	world._windows.erase(id)
+	var plan := world.plan_of(id)
+	check(world.floors_seen(id) == 40 and plan.floors == 40, "a tower has as many floors as the map says")
+	check(plan.levels.size() == HouseRules.OWN_FLOORS and is_same(plan.on_floor(39), plan.levels[-1]), "and those high up share one layout")
+	check(plan.stairs.size() == 39 and range(39).all(func(level: int) -> bool: return plan.flight_from(level).level == level) and plan.flight_from(39).is_empty(), "stairs lead to every one of them")
+	var top := 39 * HousePlan.FLOOR_HEIGHT
+	var middle := HousePlan.stairs_end(plan.flight_from(38), true)
+	check(plan.level_at(top) == 39 and is_equal_approx(plan.height_at(Vector3(middle.x, top, middle.y)), top), "someone can stand on the highest")
+	check(plan.solid_floors(20).size() < plan.levels.reduce(func(sum: int, level: Dictionary) -> int: return sum + level.rooms.size(), 0) * 4, "a body falls on the floors around it, not on all of them")
+	var tops := world.tops_of(id)
+	check(tops[-1].level == 39 and tops.size() < 6, "only its top has a roof, and its wings")
+
+	var game := await new_game(7, world)
+	var town: Town = game.town
+	var player: Player = game.player
+	player.max_health = 1.0e6
+	player.health = 1.0e6
+	keep_one_zombie(game).set_physics_process(false)
+	var outside := world.front_door(id) + WallFinishes.way_out(world.walls_of(id)[0].a, world.walls_of(id)[0].b, world.buildings[id])
+	await town.build_around(outside)
+	var chunk: MapChunk = town.chunks[world.owners[id]]
+	var closed: StaticBody3D = chunk._closed[id]
+	var shut := closed.get_child_count()
+	check(town.upper_floors.is_empty() and shut > 0 and shut <= plan.upper_outline.size(), "from the street its upper floors are only a shell")
+	var corners := 0
+	for drawn in chunk.get_children():
+		if drawn is MeshInstance3D and drawn.mesh and drawn.material_override in [town.walls_material, town.windows_material]:
+			var uvs: PackedVector2Array = drawn.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+			for uv in uvs:
+				corners += int(uv.x >= HouseRules.OWN_FLOORS and uv.x < 40.0 and is_equal_approx(uv.y, id))
+	check(corners > 0 and corners < 37 * 1000, "which is cheap to draw (%d corners)" % corners)
+	var up := func(level: int) -> Vector3:
+		player.global_position = town.point_inside(same_luck(), id, level)
+		player.reset_physics_interpolation()
+		await wait_until(func() -> bool: return town._floors_wanted().all(func(at: Vector2i) -> bool: return town.upper_floors.has(at)), 600)
+		await frames(20)
+		return player.global_position
+	var at: Vector3 = await up.call(20)
+	var levels: Array = town.upper_floors.keys().map(func(one: Vector2i) -> int: return one.y)
+	levels.sort()
+	check(levels == [19, 20, 21], "around the player the floors are built (%s)" % [levels])
+	check(is_equal_approx(at.y, 20 * HousePlan.FLOOR_HEIGHT) and town.is_built(at) and not town.is_built(at + Vector3.UP * 5.0 * HousePlan.FLOOR_HEIGHT), "and no others")
+	var hidden: Vector2 = town.walls_material.get_shader_parameter("opened_from_to")
+	check(town.walls_material.get_shader_parameter("opened") == float(id) and is_equal_approx(hidden.x, MapChunk._wall_foot(19)) and is_equal_approx(hidden.y, MapChunk._wall_foot(22)), "the shell makes way for them")
+	check(closed.get_child_count() == shut * 2, "and is solid above and below")
+	# Out through a wall, on a floor that is built and on one that is not.
+	var space := town.get_world_3d().direct_space_state
+	for level: int in [20, 30]:
+		var walled := world.shell_on(id, level).filter(func(wall: Dictionary) -> bool:
+			var spot: Vector2 = (wall.a + wall.b) / 2.0
+			var out := WallFinishes.way_out(wall.a, wall.b, plan.upper_outline)
+			var high := level * HousePlan.FLOOR_HEIGHT + 0.5
+			var ray := PhysicsRayQueryParameters3D.create(Vector3(spot.x - out.x, high, spot.y - out.y), Vector3(spot.x + out.x, high, spot.y + out.y), 1)
+			ray.hit_from_inside = true
+			return not space.intersect_ray(ray).is_empty())
+		check(walled.size() == world.shell_on(id, level).size(), "nobody walks out of floor %d" % level)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	var from := town.point_inside(rng, id, 20)
+	var to := town.point_inside(rng, id, 21)
+	await frames(20)
+	var path := town.find_path(from, to)
+	var foot := HousePlan.stairs_end(plan.flight_from(20), false)
+	check(path.size() > 2 and Vector2(to.x, to.z).distance_to(path[-1]) < 0.5 and Array(path).any(func(point: Vector2) -> bool: return point.distance_to(foot) < 0.1), "zombies find the stairs up there")
+	check(game.horde.populated_floors.has(Vector2i(id, 20)), "and some may wait there")
+	var things: Array = world.furniture_of(id, 20).levels[20].pieces
+	check(not things.is_empty() and str(things) != str(world.furniture_of(id, 21).levels[21].pieces), "each floor is furnished its own way")
+	# On up by the stairs, with the player's own legs.
+	var flight := plan.flight_from(20)
+	player.global_position = Vector3(foot.x, 20 * HousePlan.FLOOR_HEIGHT, foot.y)
+	player.reset_physics_interpolation()
+	var way: Vector2 = flight.run.normalized()
+	for i in 240:
+		player.velocity = Vector3.ZERO
+		player.global_position += Vector3(way.x, 0, way.y) * 0.05
+		player.global_position.y = town.height_at(player.global_position)
+		await physics_frame
+		if player.global_position.y > 21 * HousePlan.FLOOR_HEIGHT - 0.01:
+			break
+	check(is_equal_approx(player.global_position.y, 21 * HousePlan.FLOOR_HEIGHT), "the stairs lead on up")
+	await wait_until(func() -> bool: return town.upper_floors.has(Vector2i(id, 22)), 600)
+	check(town.upper_floors.has(Vector2i(id, 22)), "and the next floor is built")
+	await up.call(39)
+	check(town.upper_floors.size() == 2, "at the top there is none above")
+	player.global_position = Vector3(outside.x, 0, outside.y)
+	player.reset_physics_interpolation()
+	await frames(30)
+	check(town.upper_floors.is_empty() and closed.get_child_count() == shut and town.walls_material.get_shader_parameter("opened") == -1.0 and world._furniture_above.is_empty(), "back on the street all of them are gone")
 	game.free()
 
 
@@ -8002,24 +8109,23 @@ func test_wall_finishes() -> void:
 	check(right, "only the face to the outside is brick")
 
 
-func test_shared_walls() -> void:
-	print("Houses in a row share a wall, and neither shows on the other")
-	var world := await fixture_world()
-	# Four in a row, and one end of another row. Some have an upper floor or a flat roof.
-	var row := world.buildings_near(Rect2(-102, -229, 10, 102))
+## Builds these buildings and measures the faces that lie in the same place, facing the
+## same way, and look different: those flicker. Gives [how many walls a neighbour covers,
+## the area that flickers, where].
+func shared_walls_of(world: WorldMap, row: PackedInt32Array) -> Array:
 	var chunk := MapChunk.new()
 	for id in row:
 		chunk._add_building(world, id)
-	while not chunk._jobs.is_empty():
-		(chunk._jobs.pop_front() as Callable).call()
+		# One building at a time, as each is raised to its own floor once it is made.
+		while not chunk._jobs.is_empty():
+			(chunk._jobs.pop_front() as Callable).call()
 	var walls: MeshBuilder = chunk._walls
 	var shared := 0
 	for id in row:
 		for wall in world.walls_of(id):
 			var out := WallFinishes.way_out(wall.a, wall.b, world.buildings[id])
-			shared += int(not WallFinishes.covered_by_neighbours(world, id, 0, wall.a, wall.b, out).is_empty())
-	check(shared >= 4, "some of these %d buildings share walls (%d)" % [row.size(), shared])
-	# Faces that look different, in the same place and facing the same way, flicker.
+			var partly: Array[Vector3] = []
+			shared += int(not WallFinishes.covered_by_neighbours(world, id, 0, wall.a, wall.b, out, false, partly).is_empty() or not partly.is_empty())
 	var by_plane := {}
 	for i in range(0, walls.vertices.size(), 3):
 		var normal := walls.normals[i]
@@ -8044,8 +8150,18 @@ func test_shared_walls() -> void:
 					if area > 0.05:
 						where.append([walls.vertices[one], walls.uvs[one], walls.uvs[two], snappedf(area, 0.01)])
 	chunk.free()
+	return [shared, flickers, where.slice(0, 5)]
+
+
+func test_shared_walls() -> void:
+	print("Houses in a row share a wall, and neither shows on the other")
+	var world := await fixture_world()
+	# Four in a row, and one end of another row. Some have an upper floor or a flat roof.
+	var row := world.buildings_near(Rect2(-102, -229, 10, 102))
+	var found := shared_walls_of(world, row)
+	check(found[0] >= 4, "some of these %d buildings share walls (%d)" % [row.size(), found[0]])
 	# Outlines with steps smaller than a wall is thick leave slivers.
-	check(flickers < 1.5, "no two faces lie in the same place (%.2f m2) %s" % [flickers, where.slice(0, 5)])
+	check(found[1] < 1.5, "no two faces lie in the same place (%.2f m2) %s" % [found[1], found[2]])
 
 
 func test_zombie_outfits() -> void:
@@ -10308,12 +10424,9 @@ func test_hills() -> void:
 			uneven += int(ground.under(spot) != floor_height)
 		for i in outline.size():
 			hangs += int(ground.at(outline[i]) < floor_height - drop - 0.001)
-		for other in world.buildings_near(box.grow(Terrain.TOUCH)):
-			if other != id and Terrain._touching(outline, world.buildings[other]):
-				uneven += int(ground.floor_of(other) != floor_height)
 	check(seen > 20 and pokes == 0, "the ground never comes up through a floor (%d places in %d buildings)" % [pokes, seen])
 	check(hangs == 0, "walls reach down to the lowest ground along them (%.2f m at most)" % lowest_drop)
-	check(uneven == 0, "a building's floor is at one height, and so are those of buildings that share a wall")
+	check(uneven == 0, "a building's floor is at one height")
 	# What lies on the ground is cut along its triangles.
 	var builder := MeshBuilder.new()
 	builder.add_strip(PackedVector2Array([Vector2(-37, 3), Vector2(41, 29), Vector2(60, 90)]), 3.0, 0.0)
@@ -10423,6 +10536,92 @@ func test_hill_town() -> void:
 	var stands := zombie.global_position
 	check(absf(spot.y - ground.at(Vector2(spot.x, spot.z))) < 0.001 and absf(stands.y - town.height_at(stands)) < 0.01, "zombies stand on it too")
 	game.free()
+
+
+## Streets are graded, and buildings stand by them.
+func test_hill_streets() -> void:
+	print("Streets on hills")
+	var world := await hill_world()
+	var ground := world.ground
+	var pieces: Array[PackedVector2Array] = []
+	var widths := PackedFloat32Array()
+	for chunk in world.chunks_in(Rect2(-260, -260, 520, 520)):
+		for road: Dictionary in world.roads_in(chunk):
+			if road.footpath or road.slabs or road.made != "":
+				continue
+			for i in range(1, road.points.size()):
+				pieces.append(PackedVector2Array([road.points[i - 1], road.points[i]]))
+				widths.append(road.width)
+	var spots := 0
+	var tilted := 0
+	var bent := 0
+	var worst_tilt := 0.0
+	var worst_bend := 0.0
+	var steepest := 0.0
+	var land_tilt := 0.0
+	for i in pieces.size():
+		var a := pieces[i][0]
+		var b := pieces[i][1]
+		var way := (b - a).normalized()
+		var side := way.orthogonal()
+		for step in int(a.distance_to(b) / 2.0):
+			var spot := a + way * (step * 2.0 + 1.0)
+			# Where another street comes near, the two have to give way to each other. This is
+			# about a street on its own, where all the streets around are known.
+			var alone := Rect2(-230, -230, 460, 460).has_point(spot)
+			for other in pieces:
+				var on := Geometry2D.get_closest_point_to_segment(spot, other[0], other[1])
+				if on.distance_to(spot) < 25.0 and (absf((on - spot).dot(side)) > 1.0 or absf((other[1] - other[0]).normalized().dot(way)) < 0.95):
+					alone = false
+					break
+			if not alone:
+				continue
+			var half := widths[i] / 2.0
+			var middle := ground.at(spot)
+			var tilt := maxf(absf(ground.at(spot + side * half) - middle), absf(ground.at(spot - side * half) - middle))
+			var bend := absf(ground.at(spot + way) - 2.0 * middle + ground.at(spot - way))
+			spots += 1
+			tilted += int(tilt > 0.05)
+			bent += int(bend > 0.04)
+			worst_tilt = maxf(worst_tilt, tilt)
+			worst_bend = maxf(worst_bend, bend)
+			steepest = maxf(steepest, absf(ground.at(spot + way) - middle))
+			land_tilt = maxf(land_tilt, absf(ground.rough_at(spot + side * half) - ground.rough_at(spot - side * half)))
+	print("  %d spots, %d tilted, %d bent, worst %.2f and %.3f, steepest %.2f, land %.2f" % [spots, tilted, bent, worst_tilt, worst_bend, steepest, land_tilt])
+	check(spots > 300 and steepest > 0.05 and land_tilt > 0.5, "streets climb, on land that falls away to the side (%d spots, %.0f cm a meter along, %.1f m across at most)" % [spots, steepest * 100.0, land_tilt])
+	check(tilted == 0, "a street is level from side to side (%d of %d spots tilt by over 5 cm, %.2f m at most)" % [tilted, spots, worst_tilt])
+	# The top of a hill bends a street too.
+	check(bent <= spots / 50 and worst_bend < 0.15, "and smooth along its length (%d of %d spots bend by over 4 cm a meter, %.2f m at most)" % [bent, spots, worst_bend])
+	var beside := 0
+	var below := 0
+	var dug := 0.0
+	var steps := 0
+	var highest_step := 0.0
+	for id in world.buildings.size():
+		var outline := world.buildings[id]
+		if outline.is_empty() or world.owners[id].length() > 3:
+			continue
+		var street := ground._street_beside(world, id)
+		if street > -INF:
+			beside += 1
+			below += int(ground.floor_of(id) < street)
+			dug = maxf(dug, ground.rough_at(WorldMap._middle(outline)) - ground.floor_of(id))
+		for other in world.buildings_near(world.bounds[id].grow(0.3)):
+			if other > id and not world.buildings[other].is_empty() and WorldMap._distance_to_outline(world.buildings[other][0], outline) < 0.3:
+				var step := absf(ground.floor_of(other) - ground.floor_of(id))
+				steps += int(step > WallFinishes.STEP)
+				highest_step = maxf(highest_step, step)
+	check(beside > 20 and below == 0, "no building beside a street stands below it (%d of %d)" % [below, beside])
+	check(dug <= Terrain.DIG + 0.001, "or is dug more than %.1f m into the hill behind (%.2f m)" % [Terrain.DIG, dug])
+	check(steps > 0, "buildings that share a wall each have their own floor (%d pairs step, by %.2f m at most)" % [steps, highest_step])
+	# The row of test_shared_walls, which here stands on a slope.
+	var row := world.buildings_near(Rect2(-102, -229, 10, 102))
+	var apart := 0.0
+	for id in row:
+		apart = maxf(apart, absf(ground.floor_of(id) - ground.floor_of(row[0])))
+	var found := shared_walls_of(world, row)
+	check(apart > 0.3 and found[0] >= 4, "a row on a slope steps (%.2f m between its floors), and its buildings still share walls (%d)" % [apart, found[0]])
+	check(found[1] < 1.5, "where no two faces lie in the same place (%.2f m2) %s" % [found[1], found[2]])
 
 
 ## From afar the land has its hills too, and what stands on it stands on them.

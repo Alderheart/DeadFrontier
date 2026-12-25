@@ -187,6 +187,9 @@ var _walls_for_now := {}
 var _plans_for_now := {}
 var _windows_for_now := {}
 var _furniture_for_now := {}
+## The furniture of single floors high up, by building and floor, and what is not done yet.
+var _furniture_above := {}
+var _furnishing_above := {}
 ## Chunk -> Overture facts about buildings, by a point inside each:
 ## { "at", "height", "floors", "class", "subtype" }, and businesses:
 ## { "at", "category", "group", "name" }. Matched to buildings when asked.
@@ -377,7 +380,7 @@ func _finish_tile(at: Vector2i) -> void:
 				begun.erase(id)
 	_tiles[at] = true
 	ground.forget_unsettled()
-	for made: Dictionary in [_trees_for_now, _ground_trees_for_now, _walls_for_now, _plans_for_now, _windows_for_now, _furniture_for_now]:
+	for made: Dictionary in [_trees_for_now, _ground_trees_for_now, _walls_for_now, _plans_for_now, _windows_for_now, _furniture_for_now, _furniture_above, _furnishing_above]:
 		made.clear()
 
 
@@ -1496,6 +1499,8 @@ func begin_run(with_seed: int) -> void:
 	run_seed = with_seed
 	_furniture.clear()
 	_furniture_for_now.clear()
+	_furniture_above.clear()
+	_furnishing_above.clear()
 	_furnishing.clear()
 	_planned.clear()
 	_seams.clear()
@@ -2203,8 +2208,14 @@ func _rooms_to_furnish(id: int) -> HousePlan:
 	return plan
 
 
-## The furniture in a building, or null for one without rooms that is no garage.
-func furniture_of(id: int) -> Furniture:
+## The furniture in a building, or null for one without rooms that is no garage. That on a
+## floor past HouseRules.OWN_FLOORS is an object of its own, made once somebody is near it.
+func furniture_of(id: int, level := 0) -> Furniture:
+	if level >= HouseRules.OWN_FLOORS:
+		if not has_rooms_on(id, level):
+			return null
+		furnish_above(id, level, INF)
+		return _furniture_above[Vector2i(id, level)]
 	if _furniture.has(id):
 		return _furniture[id]
 	if _furniture_for_now.has(id):
@@ -2218,6 +2229,34 @@ func furniture_of(id: int) -> Furniture:
 	var cache := _furniture if _settled(owners[id]) else _furniture_for_now
 	cache[id] = furniture
 	return furniture
+
+
+## Furnishes a floor past HouseRules.OWN_FLOORS, until a time in microseconds. True once it
+## is done.
+func furnish_above(id: int, level: int, until: float) -> bool:
+	var key := Vector2i(id, level)
+	if _furniture_above.has(key):
+		return true
+	if not _furnishing_above.has(key):
+		var walls := []
+		var windows := []
+		walls.resize(level + 1)
+		windows.resize(level + 1)
+		walls[level] = walls_on(id, level)
+		windows[level] = windows_on(id, level)
+		_furnishing_above[key] = Furniture.new(plan_of(id), walls, windows, hash([_place_seed(id), "furniture", run_seed, level]), [], level)
+	while not _furnishing_above[key].work():
+		if Time.get_ticks_usec() >= until:
+			return false
+	_furniture_above[key] = _furnishing_above[key]
+	_furnishing_above.erase(key)
+	return true
+
+
+## Nobody is near that floor any more. It comes out the same when it is furnished again.
+func forget_furniture_above(id: int, level: int) -> void:
+	_furniture_above.erase(Vector2i(id, level))
+	_furnishing_above.erase(Vector2i(id, level))
 
 
 func _furnish(id: int) -> Furniture:
@@ -2300,25 +2339,35 @@ func kind_of(id: int) -> String:
 
 
 ## How many floors a building has: what the map says, or a guess from its height,
-## or else from its footprint.
+## or else from its footprint. There is no limit: a tower has all of its floors, and the
+## player can climb every one.
 func floors_of(id: int) -> int:
 	var facts := facts_of(id)
 	if outbuildings.has(id):
 		return 1
 	if not is_house(id):
 		if facts.floors > 0:
-			return mini(facts.floors, HouseRules.MAX_FLOORS)
+			return mini(facts.floors, HouseRules.MOST_FLOORS)
 		if facts.height > 0.0:
-			return 3 if facts.height >= HouseRules.OTHER_THREE_FLOORS_HEIGHT else 2 if facts.height >= HouseRules.OTHER_TWO_FLOORS_HEIGHT else 1
+			var guess := _floors_in(facts.height, HouseRules.OTHER_TWO_FLOORS_HEIGHT, HouseRules.OTHER_THREE_FLOORS_HEIGHT, HouseRules.OTHER_MORE_FLOORS_HEIGHT)
+			return mini(guess, 3) if kind_of(id) in HouseRules.HIGH_HALLS else guess
 		return 2 if kind_of(id) == "flats" else 1
 	if facts.floors > 0:
-		return mini(facts.floors, HouseRules.MAX_FLOORS)
+		return mini(facts.floors, HouseRules.MOST_FLOORS)
 	if facts.height > 0.0:
-		return 3 if facts.height >= HouseRules.THREE_FLOORS_HEIGHT else 2 if facts.height >= HouseRules.TWO_FLOORS_HEIGHT else 1
+		return _floors_in(facts.height, HouseRules.TWO_FLOORS_HEIGHT, HouseRules.THREE_FLOORS_HEIGHT, HouseRules.MORE_FLOORS_HEIGHT)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([_place_seed(id), "floors"])
 	var big := clampf(_area(buildings[id]) / (SCALE * SCALE) / HouseRules.BIG_FOOTPRINT, 0.0, 1.0)
 	return 2 if rng.randf() < lerpf(HouseRules.TWO_FLOORS_CHANCE.x, HouseRules.TWO_FLOORS_CHANCE.y, big) else 1
+
+
+## How many floors a height in real meters stands for: two or three from the heights given,
+## and one more for each `more` above that.
+static func _floors_in(height: float, two: float, three: float, more: float) -> int:
+	if height < three:
+		return 2 if height >= two else 1
+	return mini(3 + int((height - three) / more), HouseRules.MOST_FLOORS)
 
 
 ## A number for a building's place on Earth, the same wherever a run starts.
@@ -2373,8 +2422,8 @@ func walls_on(id: int, level: int) -> Array[Dictionary]:
 	var walls: Array[Dictionary] = []
 	if level == 0:
 		walls.append_array(walls_of(id))
-	if plan and level < plan.levels.size():
-		walls.append_array(plan.levels[level].walls)
+	if plan and level < plan.floors:
+		walls.append_array(plan.on_floor(level).walls)
 	return walls
 
 
@@ -2388,7 +2437,7 @@ func floors_seen(id: int) -> int:
 ## the building's outline, raised.
 func has_rooms_on(id: int, level: int) -> bool:
 	var plan := plan_of(id)
-	return plan != null and level < plan.levels.size()
+	return plan != null and level < plan.floors
 
 
 ## The parts of a building with nothing over them but the roof, lowest first:
@@ -2396,7 +2445,7 @@ func has_rooms_on(id: int, level: int) -> bool:
 ## stand beside it, or empty }]
 func tops_of(id: int) -> Array[Dictionary]:
 	var plan := plan_of(id)
-	return _tops(id, plan.levels.size() if plan else 0, plan.upper_outline if plan else PackedVector2Array())
+	return _tops(id, plan.floors if plan else 0, plan.upper_outline if plan else PackedVector2Array())
 
 
 ## What tops_of() will give for a building that is not planned yet, without planning it.
@@ -2416,6 +2465,8 @@ func _tops(id: int, levels: int, upper: PackedVector2Array) -> Array[Dictionary]
 	var tops: Array[Dictionary] = []
 	var floors := maxi(floors_seen(id), maxi(levels, 1))
 	for level in floors:
+		if level > 0 and level + 1 < levels:
+			continue # all of it goes on up
 		# A floor past the plan's has no rooms. It is only the building's outline, raised.
 		var parts: Array[PackedVector2Array] = [upper if level > 0 and level < levels else buildings[id]]
 		var above := PackedVector2Array()
@@ -2454,7 +2505,7 @@ func shell_on(id: int, level: int) -> Array[Dictionary]:
 	if level == 0:
 		return walls_of(id)
 	if has_rooms_on(id, level):
-		return plan_of(id).levels[level].walls.filter(func(wall: Dictionary) -> bool: return wall.get("outer", false))
+		return plan_of(id).on_floor(level).walls.filter(func(wall: Dictionary) -> bool: return wall.get("outer", false))
 	var walls: Array[Dictionary] = []
 	for wall in walls_of(id):
 		walls.append({ "a": wall.a, "b": wall.b, "door": false, "level": level, "reach": wall.reach, "miters": wall.miters })
@@ -2464,6 +2515,9 @@ func shell_on(id: int, level: int) -> Array[Dictionary]:
 ## The windows on one floor of a building, as { "a", "b", "out", "kind", "look",
 ## "open" } (see Windows). Anything put against an outer wall should keep clear of them.
 func windows_on(id: int, level: int) -> Array:
+	if level >= HouseRules.OWN_FLOORS:
+		# Those of the last floor that has its own, each with a look of its own.
+		return Windows.dress(windows_on(id, HouseRules.OWN_FLOORS - 1), level, _place_seed(id), has_rooms_on(id, level)) if level < floors_seen(id) else []
 	var cache := _windows if _windows.has(id) or _settled(owners[id]) else _windows_for_now
 	if not cache.has(id):
 		var floors := []
@@ -2474,16 +2528,16 @@ func windows_on(id: int, level: int) -> Array:
 		if style == "none" and not shopfront:
 			pass
 		elif plan and not plan.windows.is_empty() and not shopfront and not style in ["stained", "front", "arched"]:
-			floors = plan.windows.map(func(windows: Array) -> Array: return Windows.facing_out(windows, buildings[id]))
+			floors = range(plan.windows.size()).map(func(i: int) -> Array: return Windows.facing_out(plan.windows[i], MapChunk.outline_on(self, id, i)))
 		elif (is_house(id) or shopfront or not style.is_empty()) and not fixed_plans.has(id):
-			for i in floors_seen(id):
+			for i in mini(floors_seen(id), HouseRules.OWN_FLOORS):
 				floors.append(Windows.place(self, id, i, shell_on(id, i), floors[0] if i > 0 else [], look) if i == 0 or shopfront or has_rooms_on(id, i) else floors[0])
 		var shut := WallTrim.doors_of(self, id, look)
 		if not shut.is_empty() and not floors.is_empty():
 			floors[0] = WallTrim.beside_doors(floors[0], shut)
 		# Floors that are only seen from outside repeat the ground floor's.
 		var dressed := []
-		for i in maxi(floors_seen(id), plan.levels.size() if plan else 1) if not floors.is_empty() else 0:
+		for i in mini(maxi(floors_seen(id), plan.floors if plan else 1), HouseRules.OWN_FLOORS) if not floors.is_empty() else 0:
 			var rooms := i == 0 or has_rooms_on(id, i)
 			var here: Array = floors[i if i < floors.size() else 0]
 			dressed.append(Windows.dress(Windows.uncovered(here, walls_on(id, i)) if rooms else here, i, _place_seed(id), rooms))

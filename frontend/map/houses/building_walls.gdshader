@@ -28,6 +28,11 @@ uniform float level = 0.0;
 uniform float level_open = 1.0;
 // How open the building the player is in is, from 0 to 1.
 uniform float reveal = 0.0;
+// The building with floors high up that are built around the player, and from where to where
+// they are, above its ground floor. What stands in for them has a quarter added to UV.x.
+uniform float opened = -1.0;
+uniform vec2 opened_from_to = vec2(0.0);
+varying flat float stands_in;
 varying flat float fading;
 varying flat float above;
 varying flat float paint;
@@ -43,6 +48,7 @@ void vertex() {
 	paint = UV2.x;
 	kind = int(UV2.y + 0.5);
 	at_level = UV.x;
+	stands_in = fract(UV.x) > 0.1 && abs(UV.y - opened) < 0.5 ? 1.0 : 0.0;
 	// A building on a hill is raised to its floor, which CUSTOM0 holds (see MeshBuilder.raise()).
 	height = VERTEX.y - CUSTOM0.x;
 	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -56,6 +62,9 @@ void vertex() {
 }
 
 void fragment() {
+	if (stands_in > 0.5 && height > opened_from_to.x && height < opened_from_to.y) {
+		discard;
+	}
 	if (fading > 0.5 || above > 0.5) {
 		// Dithered like the floors, so it stays opaque.
 		ivec2 p = ivec2(FRAGCOORD.xy) % 4;

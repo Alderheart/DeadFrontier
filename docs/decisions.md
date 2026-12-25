@@ -13,6 +13,20 @@ Mark saw power poles pop in while walking, and asked for them in the far view an
 - **What the far view lacks fades in by time, with a dither pattern, when its chunk is built.** Fading by distance would need no state, but a chunk is not built at a set distance: it comes when the player crosses into the next one, and later when the game is busy. Real see-through blending would need these meshes sorted and drawn without depth. The pattern costs nothing more in shaders that already leave pixels out, which most of them did.
 - **Buildings, ground and trees still swap in one frame.** The far view draws them where the chunk will, so there is little to see, and fading the chunk in while the far version is taken away would leave a hole for that moment. Fading one out as the other comes in means telling the far shaders how far each chunk has come. Not done until the swap is what bothers someone.
 - **Not faded: sidewalks, driveways and road paint,** which lie flat and are seen at a low angle from that far, and shadows, which the far view never has.
+## 2026-12-25: Towers have all their floors, but only those near you are built
+
+Mark asked for the three-floor limit to go: "there should be basically no floor limit". The view from above, which was the reason for it, is gone. This replaces "Tall buildings stop at three floors outside too".
+
+- **Only the floors next to somebody are built.** A floor of a big building has some 40,000 to 60,000 triangles of furniture, and takes 100 to 130 ms to make on a desktop, so forty at once would be far too much for a phone. The three lowest are built with the street as before. The rest are a shell: one flat piece for each wall, however many floors it covers, and a picture for each window. In the test town, 37 such floors came to about 2,800 triangles. The floor someone is on and the ones above and below are made real (`UpperFloor`), and the shaders leave the shell out there.
+- **Floors from the third up share one layout.** Real towers repeat too, planning a tower costs no more than planning a house, and the stairs line up by themselves. Furniture, bodies and zombies differ from floor to floor.
+- **The shell is solid.** A player can reach a floor before it is built, and would otherwise walk out through its walls.
+- **Climbing only the lower floors** was the other way to keep it cheap, and would have been the fallback had this been too slow.
+- **Where the map has a height but no floors, the height is divided** by 3 m a floor for homes and 3.5 m for others. Churches and warehouses are high halls, so theirs never counts for more than three. `HouseRules.MOST_FLOORS` (200) is only there for mistakes in the map.
+- **Not done:** elevators; a building that gets narrower further up is as wide as its base all the way; rooms high up cannot be seen into from the street or from another tower. Not measured on a phone.
+
+## 2026-12-25: Tennessee is loaded ahead instead of Illinois
+
+Runs start in Erwin, so Mark asked for Tennessee's map data to be loaded ahead, and said that Chicago's can go. All of Illinois went, as it was loaded only for testing around Chicago, and its list of hospitals went with it. Chicago can still be played: its map is fetched when somebody first goes there, like anywhere else. North Carolina stays.
 
 ## 2026-12-25: What stands around a building belongs to the building
 
@@ -38,6 +52,16 @@ Mark reported that friends who joined by a link seemed stuck, and then that it w
 - **Someone joining asks where to begin before building anything.** Before, they built the streets at the game's start, and then those around their friend if that was far away.
 - **A loading screen covers the streets until all of it is ready.** The picture used to stand still with weapons in the air, which looked like being stuck.
 
+## 2026-12-25: Streets are graded first, and every building has its own floor
+
+Mark saw the first hills and said the roads were "really bumpy unlike real roads", with half a road bumpy and the other half flat. The ground was levelled to each building's floor for 6 m around it and eased back over 8 m more, and that reached into the streets. A quarter of the street near the church in Erwin was 8 cm or more off the land, up to 2 m.
+
+- **A street is as high as the land under its middle line, level from side to side**, out to a lattice square past its edge. Real streets are cut and filled like this. Levelling less far around buildings would have left the bumps smaller but still there, as a building 3 m from the curb is common.
+- **Streets win over buildings.** A building beside a street takes the street's height as its floor, the highest along its front, so that the street never has to dip for it and doors open at the pavement. Taking the land under the building's middle, as before, left doors a meter above their walkway on a slope.
+- **It is dug at most half a meter into the hill behind it** (`Terrain.DIG`). Deeper, the buildings behind it stood on banks.
+- **Buildings that share a wall no longer share a floor.** One floor for the brick church's block put it 2 m above one of its streets once the street was smooth. Each building now stands by its own street, and `WallFinishes` works out what neighbours cover from real heights: a lower neighbour covers a wall up to where its own walls end.
+- **Where streets meet, each counts by how near its middle line is**, steeply, so that only the crossing itself is shared. On a steep crossing one street still tilts. Solving all streets of a town together would be exact, but the map arrives tile by tile.
+
 ## 2026-12-25: The land has the real heights of the USGS, and everything stands on it
 
 Mark asked for real elevation of the US, with buildings, roads and everything else fitted to it. Until now the world was one level plane.
@@ -47,7 +71,7 @@ Mark asked for real elevation of the US, with buildings, roads and everything el
 - **Heights count from the game's starting place**, which the backend works out and puts on the game. Erwin is 510 m above the sea, and numbers that big would cost the precision of everything drawn. Everyone in a game has the same zero, and the game server gets it too.
 - **The ground is triangles on a 4 m lattice, and everything asks those triangles.** One surface is drawn, stops bullets and carries people. The alternative, asking the smooth curve for people and drawing triangles, leaves feet a little in or over the ground.
 - **A building stands level, and the ground is flattened around it** to the lowest floor nearby. The other ways are worse: floors that follow the slope need every room, stair and piece of furniture tilted, and a level building on untouched ground has the hill coming through its floor on one side. Real builders flatten the lot as well. Where the ground falls away, the outer walls go on down like a foundation.
-- **Buildings that share a wall share a floor.** Real rows step down a steep street. But what two neighbours hide of each other's walls, and where a roof meets a higher wall, is worked out by plain heights above the floor (`WallFinishes`, `RoofMaker`), and all of that would need real heights. On most streets a row is short and the step would be small. It is the first thing to redo if a steep downtown looks wrong.
+- **Buildings that share a wall share a floor.** Real rows step down a steep street. But what two neighbours hide of each other's walls, and where a roof meets a higher wall, is worked out by plain heights above the floor (`WallFinishes`, `RoofMaker`), and all of that would need real heights. On most streets a row is short and the step would be small. It is the first thing to redo if a steep downtown looks wrong. Replaced the same day: see "Streets are graded first, and every building has its own floor".
 - **Meshes of a building are made at 0 and lifted afterwards, on the phone's processor.** The floor's height goes into each vertex (`CUSTOM0`), for shaders that need the height above the floor. The other way, leaving meshes at 0 and lifting in every shader from a texture of floor heights, would touch each of some twenty shaders and every collider and light anyway.
 - **Flat things are cut along the ground's triangles** (`Terrain.drape()`). A road is a few long triangles, and only lifting its corners would let it cut through a rise or hang over a dip. Cutting makes it lie on the ground exactly, a few millimeters above it as before, and costs more triangles only where there are hills.
 - **People still have no gravity and paths are still found flat.** Heights come from `Town.height_at()`, now over the ground. So the ground's collider is not on the layer that stops people, or they would catch on every edge of it. It does stop bullets, sight and falling bodies. Slopes do not slow anyone down.
@@ -740,6 +764,8 @@ The other option was taller buildings that only look taller, which is far less w
 ## 2026-12-23: Tall buildings stop at three floors outside too
 
 Mark asked for buildings to show their full height from outside. Real heights were the other option, but the camera is only about 21 m up and floors are 3.6 m, so a five-floor building would reach into its view, and pulling the camera back would make everything smaller. Three is also as far as the player can climb, so a building looks the same outside as in. To follow Mark's rule that walls never move, the camera tilts further behind a tall building instead.
+
+Replaced on 2026-12-25: towers have all their floors.
 
 ## 2026-12-22: SQLite, behind one file
 

@@ -12,6 +12,9 @@ uniform float active_building = -1.0;
 uniform float level = 0.0;
 uniform float level_open = 1.0;
 uniform float reveal = 0.0;
+// As in building_walls.gdshader.
+uniform float opened = -1.0;
+uniform vec2 opened_from_to = vec2(0.0);
 global uniform float own_light;
 varying flat float stained;
 varying float indoors;
@@ -26,7 +29,9 @@ void vertex() {
 	bool here = abs(UV.y - active_building) < 0.5;
 	fading = here && UV.x > 0.5 && abs(UV.x - level) < 0.5 ? 1.0 : 0.0;
 	above = here && UV.x > level + 0.5 ? 1.0 : 0.0;
-	if (above > 0.5 && reveal > 0.99) {
+	float height = VERTEX.y - CUSTOM0.x;
+	bool built = fract(UV.x) > 0.1 && abs(UV.y - opened) < 0.5 && height > opened_from_to.x && height < opened_from_to.y;
+	if (built || (above > 0.5 && reveal > 0.99)) {
 		VERTEX = vec3(0.0); // no size, so not drawn
 	}
 }

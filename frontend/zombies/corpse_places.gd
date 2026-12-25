@@ -90,6 +90,11 @@ static func _outside_wall(town: Town, id: int) -> Dictionary:
 	return {}
 
 
+## The place on one floor of a building, or nothing.
+static func on_floor(town: Town, id: int, level: int) -> Dictionary:
+	return _indoors(town, id, level)
+
+
 static func _indoors(town: Town, id: int, level: int) -> Dictionary:
 	var world := town.world
 	var place := [world._place_seed(id), level]

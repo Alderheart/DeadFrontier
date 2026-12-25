@@ -6,7 +6,7 @@ Every house gets rooms, and stairs if it has more than one floor. The rules come
 
 **Which buildings.** Buildings the map calls houses, plus buildings of unknown use with a footprint of 45 to 330 m². Others have layouts of their own, [below](#other-buildings). Sheds and separate garages stay one open space, as does any small building that belongs to a larger home beside it (`WorldMap.outbuildings`).
 
-**Floors.** The map's floor count if it has one. Otherwise a measured height of 4.2 m or more means two floors, and 9 m or more means three. With neither, it is a guess: small footprints are more often two floors than big ones.
+**Floors.** The map's floor count if it has one. Otherwise a measured height of 4.2 m or more means two floors, and 9 m or more means three, with one more for each 3 m above that. Other buildings have higher floors (`OTHER_` in `house_rules.gd`). There is no limit. With neither, it is a guess: small footprints are more often two floors than big ones.
 
 **The hall comes first.** It runs from the street side to the back, by the front door if it can, with rooms along both sides or one. Small one-floor houses may skip it, and then the front door opens into the living room. A side of the house wide enough for two rows of bedrooms gets its own hall between them.
 
@@ -20,7 +20,7 @@ Every house gets rooms, and stairs if it has more than one floor. The rules come
 | Ground floor | living, kitchen | half bath, dining, laundry, family, office, storage |
 | Upstairs | main bedroom, bath | bedroom, bedroom, closet, ensuite, bedroom, office, bedroom |
 
-**No more than makes sense.** `LIMITS` says how many of each kind a whole house may have, all floors and wings together: one living room, family room, kitchen, dining room, office, laundry, sunroom and foyer, a main bedroom and up to five others, and so on. When a big house has everything, its rooms get bigger, and what is still left becomes storage. A third floor gets bedrooms, a bathroom and storage.
+**No more than makes sense.** `LIMITS` says how many of each kind a whole house may have, all floors and wings together: one living room, family room, kitchen, dining room, office, laundry, sunroom and foyer, a main bedroom and up to five others, and so on. When a big house has everything, its rooms get bigger, and what is still left becomes storage. A third floor gets bedrooms, a bathroom and storage. All floors above it are laid out like the third, in every kind of building, and only their furniture differs.
 
 **Foyer.** When the front door opens into the hall, the front end of the hall is a foyer, down to the foot of the stairs if there are any. A small wing with the front door in it can be one too. Layouts with a foyer are preferred, but small houses often still open into the living room. About four in ten houses have one.
 
@@ -84,7 +84,7 @@ Each is a detail that can be picked for any building, like steeples and porches.
 
 [`wall_finishes.gd`](../frontend/map/houses/wall_finishes.gd) picks siding, brick, stucco or concrete blocks for the outside of each building, by its kind and place, and one color of paint for the inside. [`room_floors.gd`](../frontend/map/houses/room_floors.gd) picks boards, tiles or carpet for each type of room. The color of each is the same all through a building.
 
-Two walls must never have different faces in the same place, or they flicker as the player moves. Houses in a row share a wall, so `WallFinishes.finish()` leaves out what a neighbor covers. `test_shared_walls` looks for such faces.
+Two walls must never have different faces in the same place, or they flicker as the player moves. Houses in a row share a wall, so `WallFinishes.finish()` leaves out what a neighbor covers. On a hill each house has its own floor, and a lower neighbor covers a wall only up to where its own walls end. `test_shared_walls` looks for such faces, and `test_hill_streets` does on a slope.
 
 ## Roofs
 
