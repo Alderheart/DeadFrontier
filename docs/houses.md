@@ -116,7 +116,7 @@ Rooms not named here stay empty for now.
 
 **What opens.** Every drawer and door of the kitchen, bathroom cabinets, nightstands and desks is a piece of its own, made closed, over a hollow inside with shelves. `OPENS` in `furniture_rules.gd` says how each one moves, and `opened()` where it is then. They stand open once someone has searched them: see [looting.md](looting.md). The Models tab of the admin site shows them open. The things on a rack are a piece of their own too, so that it can be shown empty.
 
-**What can be looted** is highlighted in yellow from up close: everything in `OPENS` and in `LOOTABLE` in `furniture_rules.gd`. A new piece to loot needs its name there, and in `FURNITURE` in `loot_rules.gd` if it is not a drawer or door of another one.
+**What can be looted** is highlighted in yellow from up close. That is about 1 in 15, picked anew for each run, of everything in `OPENS` and in `LOOTABLE` in `furniture_rules.gd`. A new piece to loot needs its name there, and in `FURNITURE` in `loot_rules.gd` if it is not a drawer or door of another one.
 
 All furniture is drawn 21% bigger than it was modelled, which is 10% twice. `SIZE` in `furniture.gd` changes all of it at once.
 
