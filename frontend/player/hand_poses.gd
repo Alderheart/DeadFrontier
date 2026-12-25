@@ -29,6 +29,18 @@ const RIGHT := {
 		"palm": Vector3.ZERO, "at": Vector3.ZERO,
 		"thumb": [Vector3(9, 23, -16), 24, 40],
 		"index": [4, 38, 46, 35], "middle": [0, 45, 58, 35], "ring": [-2, 48, 62, 37], "little": [-4, 53, 65, 39]},
+	"supply_cylinder": {
+		"palm": Vector3.ZERO, "at": Vector3.ZERO,
+		"thumb": [Vector3(6, 12, -5), 12, 18],
+		"index": [3, 38, 40, 28], "middle": [0, 40, 43, 30], "ring": [-2, 43, 46, 33], "little": [-4, 48, 50, 34]},
+	"supply_bag": {
+		"palm": Vector3.ZERO, "at": Vector3.ZERO,
+		"thumb": [Vector3(-5, 20, -12), 23, 31],
+		"index": [4, 40, 52, 20], "middle": [0, 48, 60, 26], "ring": [-2, 55, 63, 30], "little": [-5, 58, 64, 31]},
+	"supply_small": {
+		"palm": Vector3.ZERO, "at": Vector3.ZERO,
+		"thumb": [Vector3(-7, 15, -16), 27, 36],
+		"index": [8, 55, 62, 20], "middle": [0, 58, 70, 32], "ring": [-2, 65, 75, 35], "little": [-5, 70, 78, 38]},
 	"empty": {
 		"palm": Vector3.ZERO, "at": Vector3.ZERO,
 		"thumb": [Vector3(10, 0, 0), 12, 15],
@@ -56,6 +68,19 @@ const LEFT := {
 		"palm": Vector3(0, 0, 0), "at": Vector3.ZERO,
 		"thumb": [Vector3(-12, 12, -14), 26, 35],
 		"index": [4, 28, 42, 20], "middle": [0, 40, 55, 26], "ring": [-1, 50, 58, 28], "little": [-4, 57, 65, 30]},
+	"supply_reach": {
+		"palm": Vector3.ZERO, "at": Vector3.ZERO,
+		"thumb": [Vector3(-12, 12, -14), 12, 15],
+		"index": [10, 20, 16, 10], "middle": [0, 34, 38, 18], "ring": [-2, 42, 48, 23], "little": [-5, 47, 52, 28]},
+	"supply_pinch": {
+		"palm": Vector3.ZERO, "at": Vector3.ZERO,
+		"thumb": [Vector3(-18, 10, -18), 24, 26],
+		"index": [13, 57, 53, 18], "middle": [0, 49, 68, 24], "ring": [-2, 56, 72, 27], "little": [-5, 62, 74, 29]},
+	"supply_spoon": RIGHT.supply_small,
+	"supply_arm": {
+		"palm": Vector3.ZERO, "at": Vector3.ZERO,
+		"thumb": [Vector3(3, 8, -4), 10, 12],
+		"index": [2, 8, 16, 10], "middle": [0, 13, 22, 12], "ring": [-2, 18, 26, 13], "little": [-4, 22, 30, 16]},
 	"wheel": RIGHT.melee,
 	"empty": RIGHT.empty,
 }

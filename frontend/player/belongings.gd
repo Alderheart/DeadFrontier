@@ -11,10 +11,15 @@ const WEAPON_SLOTS := 2
 const HOTBAR_SLOTS := WEAPON_SLOTS + 2
 const GEAR: Array[String] = ["backpack", "vest", "jacket", "shirt", "pants"]
 const SLOTS := HOTBAR_SLOTS + 5
+## Stands for the container that is open, in a place. Only its cells are places.
+const FOUND := SLOTS
 const NOWHERE := Vector3i(-1, -1, -1)
 
 ## What is in each slot, or null.
 var slots: Array[Item] = []
+## The room in the container that is open, or null. It is not the player's: nothing in it
+## counts as carried, and it is never saved with the rest. See Containers.
+var found: Gear
 
 
 func _init() -> void:
@@ -38,8 +43,10 @@ static func slot_for(kind_of_gear: String) -> int:
 	return HOTBAR_SLOTS + GEAR.find(kind_of_gear)
 
 
-## What is worn in a slot, or null.
+## What is worn in a slot, or null. For FOUND, the container that is open.
 func gear_in(index: int) -> Gear:
+	if index == FOUND:
+		return found
 	return slots[index] as Gear if index >= HOTBAR_SLOTS else null
 
 
@@ -70,7 +77,7 @@ func at(place: Vector3i) -> Item:
 	if place == NOWHERE:
 		return null
 	if not is_cell(place):
-		return slots[place.x]
+		return slots[place.x] if place.x < SLOTS else null
 	var gear := gear_in(place.x)
 	return gear.contents.get(Vector2i(place.y, place.z)) if gear else null
 
@@ -93,15 +100,20 @@ func has(id: String) -> bool:
 
 ## Every single thing, also what is in gear that is not worn.
 func all() -> Array[Item]:
-	var found: Array[Item] = []
-	var left: Array = slots.duplicate()
+	return _with_contents(slots)
+
+
+## These things, whatever is in them, and so on.
+static func _with_contents(some: Array) -> Array[Item]:
+	var every: Array[Item] = []
+	var left := some.duplicate()
 	while not left.is_empty():
 		var item: Item = left.pop_back()
 		if item:
-			found.append(item)
+			every.append(item)
 			if item is Gear:
 				left.append_array(item.contents.values())
-	return found
+	return every
 
 
 ## True when a place is meant for such a thing and large enough, whatever is there now.
@@ -112,6 +124,8 @@ func fits(place: Vector3i, item: Item, turned := false) -> bool:
 		var gear := gear_in(place.x)
 		# Nothing goes inside itself.
 		return gear != null and gear != item and gear.encloses(Vector2i(place.y, place.z), item.extent_when(turned))
+	if place.x >= SLOTS:
+		return false
 	if place.x < WEAPON_SLOTS:
 		return item.is_weapon()
 	if place.x < HOTBAR_SLOTS:
@@ -141,6 +155,20 @@ func add(item: Item) -> Vector3i:
 				_put(slot(i), item, false)
 				return slot(i)
 	return NOWHERE
+
+
+## Takes something out of the open container, to wherever add() finds room. Returns the
+## place, or NOWHERE when there is no room and it stays where it was.
+func take(place: Vector3i) -> Vector3i:
+	var item := at(place)
+	if item == null or place.x != FOUND:
+		return NOWHERE
+	var was_turned := item.turned
+	_take(place)
+	var to := add(item)
+	if to == NOWHERE:
+		_put(place, item, was_turned)
+	return to
 
 
 ## Only accessible medicine can be consumed. Both peers use the same rule.
@@ -251,8 +279,18 @@ static func _save_item(item: Item) -> Variant:
 	if item is Gun:
 		told.ammo = item.ammo
 	if item is Gear and not item.contents.is_empty():
-		told.holds = item.contents.keys().map(func(at: Vector2i) -> Array: return [at.x, at.y, _save_item(item.contents[at])])
+		told.holds = save_contents(item)
 	return told
+
+
+## What is in a piece of gear or in a container, as [column, row, thing] for each.
+static func save_contents(gear: Gear) -> Array:
+	return gear.contents.keys().map(func(at: Vector2i) -> Array: return [at.x, at.y, _save_item(gear.contents[at])])
+
+
+## Puts in what save_contents() gave. Whatever makes no sense or does not fit is left out.
+static func restore_contents(gear: Gear, saved: Array) -> void:
+	_read_contents(gear, saved, _kinds())
 
 
 ## Takes over what save() gave. Whatever makes no sense or does not fit is left out.
@@ -260,14 +298,20 @@ func restore(saved: Variant) -> void:
 	slots.fill(null)
 	if not saved is Array:
 		return
-	var kinds := {}
-	for kind in Item.all():
-		kinds[kind.id] = kind
+	var kinds := _kinds()
 	for i in mini(saved.size(), SLOTS):
 		var item := _read_item(saved[i], kinds)
 		if item and fits(slot(i), item):
 			item.turned = false
 			slots[i] = item
+
+
+## Every kind of thing, by its id.
+static func _kinds() -> Dictionary:
+	var kinds := {}
+	for kind in Item.all():
+		kinds[kind.id] = kind
+	return kinds
 
 
 static func _read_item(told: Variant, kinds: Dictionary) -> Item:
@@ -279,14 +323,18 @@ static func _read_item(told: Variant, kinds: Dictionary) -> Item:
 	if item is Gun and told.get("ammo") is float:
 		item.ammo = clampi(int(told.ammo), 0, item.magazine_size)
 	if item is Gear and told.get("holds") is Array:
-		for held: Variant in told.holds:
-			if not held is Array or held.size() != 3 or not held[0] is float or not held[1] is float:
-				continue
-			var inside := _read_item(held[2], kinds)
-			var corner := Vector2i(int(held[0]), int(held[1]))
-			if inside and item.encloses(corner, inside.extent()) and item.in_the_way(corner, inside.extent()).is_empty():
-				item.contents[corner] = inside
+		_read_contents(item, told.holds, kinds)
 	return item
+
+
+static func _read_contents(gear: Gear, saved: Array, kinds: Dictionary) -> void:
+	for held: Variant in saved:
+		if not held is Array or held.size() != 3 or not held[0] is float or not held[1] is float:
+			continue
+		var inside := _read_item(held[2], kinds)
+		var corner := Vector2i(int(held[0]), int(held[1]))
+		if inside and gear.encloses(corner, inside.extent()) and gear.in_the_way(corner, inside.extent()).is_empty():
+			gear.contents[corner] = inside
 
 
 ## A place as JSON has it, or NOWHERE.
@@ -295,6 +343,8 @@ static func read_place(sent: Variant) -> Vector3i:
 		var place := Vector3i(int(sent[0]), int(sent[1]), int(sent[2]))
 		if place.x >= 0 and place.x < SLOTS:
 			return place if place.y >= 0 and place.z >= 0 else slot(place.x)
+		if place.x == FOUND and place.y >= 0 and place.z >= 0:
+			return place
 	return NOWHERE
 
 
@@ -333,12 +383,8 @@ func stow(item: Item) -> bool:
 		var gear := gear_in(i)
 		if gear == null:
 			continue
-		var stands := item.bag_size().x > item.bag_size().y
-		for turned: bool in [stands, not stands]:
-			for corner in gear.cells_of_room():
-				if _is_free(cell(i, corner), item, turned):
-					_put(cell(i, corner), item, turned)
-					return true
+		if gear.stow(item):
+			return true
 	return false
 
 
@@ -368,7 +414,7 @@ func _try_move(from: Vector3i, to: Vector3i, turned: bool) -> bool:
 ## Enough to undo a move with.
 func _remember() -> Array:
 	var things := {}
-	for item in all():
+	for item in _with_contents(slots + [found]):
 		things[item] = [item.turned, item.contents.duplicate() if item is Gear else null]
 	return [slots.duplicate(), things]
 

@@ -12,6 +12,8 @@ Adding a file? [`docs/folders.md`](docs/folders.md) says where it goes.
 
 Working on weapons, ammo or progression? Read [`docs/weapons.md`](docs/weapons.md) too: Mark's plan, and what is still undecided.
 
+Working on what can be found, or on anything that holds things? [`docs/looting.md`](docs/looting.md) has the plan and where the numbers are.
+
 Working on apartment buildings? [`docs/apartments.md`](docs/apartments.md) has their rules.
 
 The game will be multiplayer. Before building a feature that changes health, items, zombies or the world, read [`docs/multiplayer.md`](docs/multiplayer.md): what has to run on a server, and how to write new code so that it can move there.

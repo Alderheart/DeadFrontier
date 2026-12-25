@@ -13,6 +13,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - It will be multiplayer: small groups first, one big world later. It is moved to the backend one whole system at a time; [multiplayer.md](multiplayer.md) says how far it is.
 - On a bad connection the phone keeps the game running on its own, and goes back to what the server says if the two differ too much. A zombie on screen must not just stand still, and nothing the player cannot see may hurt them because of the connection.
 - Players in a group cannot hurt each other. Shots pass through friends.
+- Joining a friend by their link should be quick. A long wait with a still picture reads as being stuck, so loading always shows that it goes on.
 - When one of a group dies, they watch the others until everyone is dead. Then the run is over.
 - Not like Vampire Survivors: zombies do not stream towards you. They stand idle until they notice you.
 - No waves, no zombies-left count and no kill count.
@@ -66,6 +67,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The whole block around that church should match the real one** (Mark, 2026-12-24): both sides of its street, building by building.
 - A building there must match from every street side, windows too (Mark, 2026-12-24, on stained glass where the real one has plain windows). Look at each side in Street View before setting it.
 - **Erwin grows along South Main Avenue** (Mark, 2026-12-25): the two blocks after the hotel, up to Gay Street, are matched too.
+- **The Iona Street section is matched next** (Mark, 2026-12-25): the utilities warehouse, its yard and office, the white house and the churchyard. Mark welcomes more decorations outside of buildings, made to be used again, and five more kinds of furniture there that can be looted.
 - **Other buildings on the map use the new pieces as well** (Mark, 2026-12-25): furniture and building decorations made for Erwin, old and new, turn up wherever they suit the kind of building.
 - **What we build for one real building must be reusable for others** (Mark, 2026-12-24, about the parts of that church). So a part is a detail that can be picked for any building, and is never made for one alone.
 - **Extra detail must not make the map slow to load.** It is streamed in with the map, and only what differs from the map data is stored.
@@ -80,7 +82,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Houses get rooms from a set of rules drawn from real houses, written so more can be added. Rooms suit the size and use of the building, and every building with more than one floor gets stairs. Stairs are objects the player walks up to reach another floor. The rules are in [houses.md](houses.md).
 - **Apartment buildings look like apartments: units that repeat**, laid out by a set of rules, and with windows. The rules are in [apartments.md](apartments.md).
 - Rooms are furnished by what they are: a table and chairs in a dining room, a bed and nightstand in a bedroom, a couch and a TV on its stand in a living room, a sink and toilet in a half bath, and a shower as well in a full one. A home office has a desk with a computer and an office chair. A kitchen has a full set: counters, an island, a stovetop and a sink. Bookshelves decorate home offices, bedrooms and living rooms.
-- **Kitchens are a set of pieces that connect**: counters with drawers, cabinets, a stovetop, a refrigerator and a dishwasher (Mark, 2026-12-25). Nightstands and office desks have drawers too. There are metal racks for garages and the like, and stacks of paper boxes. All of it is meant for looting, which comes next.
+- **Kitchens are a set of pieces that connect**: counters with drawers, cabinets, a stovetop, a refrigerator and a dishwasher (Mark, 2026-12-25). Nightstands and office desks have drawers too. There are metal racks for garages and the like, and stacks of paper boxes. All of it can be looted.
+- **Whatever can be looted is highlighted in yellow** (Mark, 2026-12-25): that furniture, and the trunks of cars, which can be looted too. **Only about 1 in 15 things can be looted** (Mark, 2026-12-25), and only those are highlighted. How searching works and what is found is our choice so far: see [looting.md](looting.md).
 - Rugs in bedrooms and living rooms are flat sprites on the ground, not models. So are paintings on walls, for performance.
 - **A house has a limited number of each kind of room.** It never has three living rooms, for example.
 - **There are light switches near doorways where it makes sense**, as a small texture for decoration.
@@ -109,7 +112,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The faster a type of zombie, the larger its detection radius.** It can be changed for each type on the admin site.
 - There are about 10% more zombies everywhere than first built, at Mark's request.
 - There are three ways of walking, and each zombie gets one at random.
-- **Zombies used to be ordinary people.** Give every build at least five choices each for tops, bottoms, shoes, and hair or headwear. Mix the four independently and vary the hair colour across all builds. Muscular zombies wear everyday clothes too. Keep the skin sallow and decomposed.
+- **Zombies used to be ordinary people.** Give every build at least five choices each for tops, bottoms, shoes, and everyday hairstyles. Mix the four independently and use muted natural hair colours across all builds. Muscular zombies wear everyday clothes too. Keep the skin sallow and decomposed.
 - **Some zombies run at the player**, by chance. Every type has a running animation.
 - The animations zombies have are written down in [zombies.md](zombies.md), so that a new type gets them all. Keep it up to date.
 - **Dead zombies lie about as decoration**, placed from the run's seed: three ways of lying, and two of sitting against a wall. A few of them get up, by chance, with an animation. Until then nothing gives them away, least of all the minimap.
@@ -167,7 +170,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - Each piece has a color of its own: jeans from light blue through blue to black, cargo pants a shade of dark green, gray or black, and T-shirts any color.
 - The slots in the inventory are 15% smaller than they first were; those looked too big.
 - There are four distinct sodas inspired by red cola, blue cola, lemon-lime and orange soda, as well as water, canned beans, corn and tomatoes, chips, trail mix and pretzels.
-- Supplies in the two hand slots have their own textured angular 3D models and can be used with the normal attack control. Use is timed; it slows walking, stops sprinting and is cancelled by damage, switching hands or opening a menu. The item is only spent on completion. Medical supplies held in hand treat the body part missing the most HP.
+- Supplies in the two hand slots have their own textured angular 3D models and can be used with the normal attack control. Use takes 4.4–6.6 seconds by package, with readable preparation, hand-to-item contact, use and recovery phases; it slows walking, stops sprinting and is cancelled by damage, switching hands or opening a menu. The item is only spent on completion. Medical supplies held in hand treat the body part missing the most HP.
 - Tapping a thing in the inventory turns it. A supply is selected with a tap, then used on its matching bar; it may also be dragged to that bar. Tapping a selected long supply again turns it in its pocket.
 - Pistols take 2x2 cells of that room, and the hammer 1x3.
 - **The player starts with a pocket knife as the second weapon.** It comes before the hammer: short reach, little damage, fast.
@@ -184,7 +187,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **The player can aim down the sights of every gun.** Every shot then goes exactly where the sights point, but the gun sways. How much is a stat of each gun, `sway`, on the admin site.
 - **Space jumps and Ctrl crouches.** Space does not shoot. Crouching, walking in a crouch and jumping each have an animation of their own.
 - In first person the left thumb moves, the right one looks around, and a button fires. The settings have a slider for how fast looking around goes.
-- From before first person, and not in use since: touch controls came in styles to experiment with. In **Two sticks**, the right thumb aims with a stick that has two tiers: pushing it aims without firing, and only a push all the way fires. A thin red band in its art shows where. While it aims without firing, a line shows where the player is aiming: solid, thin and turning smoothly with the stick. Aim assist stays, and the line shows what it picked. It is about a third bigger than the left one. In **Tap to shoot**, the player is drawn on the right half of the screen, the left stick stays, and the right thumb taps around the player to shoot in any direction. The stick only starts in a small area in the bottom left corner; a tap anywhere else on the left shoots too, except on the minimap. Nothing is drawn for the taps: no hint, and no mark under the finger.
+- **There is one set of touch controls** (Mark, 2026-12-25): the left thumb moves with a stick, a finger on the right looks around, and a button fires. Two sticks and Tap to shoot, from when the game was seen from above, are gone.
 
 ## Interactions
 
@@ -256,7 +259,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Bushes, tufts and flowers are only for show: people, bullets and zombies' sight pass through them. Bushes are likelier beside houses, never before a door.
 - Leaves of trees hang above head height, so that they do not hide zombies. Bullets and zombies' sight pass through them.
 - Trees stop bullets. Fences stop people but not bullets.
-- Cars stop people and bullets, but shots pass over a hood or a truck's bed, and zombies see over them. They stand only on streets and in garages, never on a crosswalk, and cannot be driven, searched or blown up.
+- Cars stop people and bullets, but shots pass over a hood or a truck's bed, and zombies see over them. They stand only on streets and in garages, never on a crosswalk, and cannot be driven or blown up. Their trunks are to be looted.
 - Ammo is unlimited for now; reloading only costs time. Mark's [weapon plan](weapons.md) replaces this with ammo that has weight and cost. An empty hotbar slot cannot fire.
 - Dead zombies in a closed building are hidden like the living ones, because some of them get up.
 - Shops, offices, schools, warehouses and big blocks of flats have flat gravel roofs with a low wall round them. Houses, churches, sheds, garages and small blocks of flats have pitched ones.
@@ -296,7 +299,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - The pocket knife does 7 damage: five hits for a male zombie, three for a female. A swing takes 0.4 seconds to the hammer's 0.9 and under half the energy, but its hits stagger and push much less. It is heard from 6 m and takes one cell.
 - The hammer does 20 damage: two hits for a male zombie, one for a female. Blunt weapons stagger for longer; sharp ones can hit three zombies a swing instead of two.
 - An item given in the admin menu is worn or goes in the hotbar if a slot for it is free, or else in the first room there is. A weapon that gets a slot is taken in hand. When all is full, nothing is given.
-- Protection of what is worn adds up, so a new run starts with 4%. The backpack and vest protect from nothing, and come only from the admin menu. That they hold 5x5 and 4x2 cells, and how much each takes when carried, are our numbers.
+- Protection of what is worn adds up, so a new run starts with 4%. The backpack and vest protect from nothing, and are found or come from the admin menu. That they hold 5x5 and 4x2 cells, and how much each takes when carried, are our numbers.
 - **Gear that is taken off keeps what is in it.** Its things cannot be reached until it is worn again. It can be carried in the hands or in other gear, but nothing goes inside itself.
 - The inventory pauses the game for someone alone, and dims it so that the slots can be read. Dropping one thing on another swaps them, and if the other is too big for the place left, it goes where there is room. A thing cannot be dropped on two others at once.
 - A long thing turns by itself while dragged over a place where it only fits that way. In a slot, size and turning do not matter.
@@ -317,7 +320,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - A lock pick works from the hands or a pocket, and is not used up. Working cars have locks of level 2, and each its own. The key is in the car.
 - A working car stands on the street if there is one near, and can be any of the five kinds, in a color by chance. Once unlocked it stays so. The engine keeps running after the player gets out, and nothing turns it off yet.
 - A player in a car is not drawn, and zombies can still hurt them through the driver's door. Being hit does not throw them off balance there, and they cannot shoot, swing or reload.
-- With thumbs, a car goes where the left stick points on the screen, faster the further it is pushed. The sprint button becomes the brake, and held on, reverse: then the tail goes where the stick points. This is the same in both touch styles. With keys, W and S are the pedals and A and D turn the wheel, whichever way the car stands.
+- With thumbs, a car goes where the left stick points on the screen, faster the further it is pushed. The sprint button becomes the brake, and held on, reverse: then the tail goes where the stick points. With keys, W and S are the pedals and A and D turn the wheel, whichever way the car stands.
 - Top speeds are 17 (minivan), 18.5 (pickup), 19 (SUV), 20 (sedan) and 25 m/s (sports car). A sprinting player does 8.6. Heavy cars lose less speed when they hit a zombie.
 - Running over zombies does 7 damage for each m/s above 4, so 9 m/s kills a male zombie, 14 a fat one and 24 the strongest. Slower cars only shove them aside. Friends are not hurt.
 - Crashing costs speed but hurts neither the driver nor the car. Walls, trees, wrecks, fences and water stop it. There is no fuel.

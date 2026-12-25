@@ -14,6 +14,7 @@ Every type's model must hold every clip marked "yes", under exactly this name. C
 | `walk_limp` | yes | 1 s, loops | The same | Hunched, a stiff left leg trailing, one arm reaching |
 | `run` | yes | 1 s, loops | Chasing, for those that run | Bent far forward, long bounding strides, the arms clawing ahead in turn |
 | `attack` | yes | 3 s, once: a second each for winding up, striking and recovering | The player is within its type's `attack_range` | It rears back with the right arm high, throws its whole body into one raking blow, and hangs there spent |
+| `attack_left` | walkers | 3 s, once | The walker lacks its right hand | The left hand delivers the mirrored blow at the same instant |
 | `hit` | yes | 0.6 s, once | A melee weapon hits it and it lives, or a shot breaks off its attack | Head and chest snap round and back, the arms fly up, and it catches itself on a step back. Not to be confused with `walk_stagger`, which is a way of walking |
 | `rise_back` | yes | 2.4 s, once | A corpse gets up | From flat on its back, sitting up with a jerk |
 | `rise_front` | yes | the same | The same | From its face, pushing itself onto its knees |
@@ -34,7 +35,7 @@ Every type's model must hold every clip marked "yes", under exactly this name. C
 
 If it has the same skeleton, it gets all the animations for free: only its body is new.
 
-1. **Body:** in `frontend/tools/make_characters.gd`, copy `_zombie_female()` as a start, and call the new function from `_init()`. End it with `_save(name, s, _zombie_animations())`. Many zombies are on a phone's screen at once, so stay near the present 850 to 1,050 triangles and one 128 × 256 texture.
+1. **Body:** in `frontend/tools/make_characters.gd`, copy `_zombie_female()` as a start, and call the new function from `_init()`. End it with `_save(name, s, _zombie_animations())`. Pass the new kind to `_zombie_sculptor`. Keep the body near 1,000 triangles and use one shared clothing atlas for every injury. Check the flank and thigh rings in `tools/zombie_damage.gd` if the body proportions change.
 2. **Files:** run the script, then the import, as its header says. Give the model a material like `zombie_female.tres`, and point to it from the `.glb.import` file as `zombie_female.glb.import` does.
 3. **Stats:** a `.tres` file in `frontend/zombies/types/` and an entry with the same `id` in `backend/zombies.json`. `share` is how often it turns up. It then appears on the admin site by itself, and `frontend/tools/draw_zombies.gd` makes its picture there.
 4. **Code:** add it to `Kind` and `TYPES` in `zombie.gd`, and to `BODIES` and `HEIGHTS` in `zombie_model.gd`.

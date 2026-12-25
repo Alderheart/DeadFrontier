@@ -29,6 +29,8 @@ const ITEMS := {
 	# Along the aisles of a shop. The sales counter comes first, near the door.
 	"sales counter": { "place": "sales_counter", "rooms": { "shop": [1.0, 1] } },
 	"shop aisles": { "place": "aisles", "rooms": { "shop": [1.0, 1] } },
+	# In the hall of a warehouse, but not in the storeroom of a shop.
+	"warehouse rows": { "place": "warehouse_rows", "rooms": { "stock": [1.0, 1] } },
 	"store shelf": { "place": "wall", "rooms": { "stock": [0.95, 6, 9.0], "shop": [0.9, 6, 22.0], "classroom": [0.3, 1] },
 			"tall": true, "kinds": [{ "size": Vector2(1.2, 0.42), "pieces": [["StoreShelf", "metal"], ["GoodsA", ""]] }, { "size": Vector2(1.2, 0.42), "pieces": [["StoreShelf", "metal"], ["GoodsB", ""]] },
 					{ "size": Vector2(1.2, 0.42), "pieces": [["StoreShelf", "metal"], ["GoodsC", ""]] }] },
@@ -78,6 +80,17 @@ const ITEMS := {
 			{ "size": Vector2(1.34, 0.47), "pieces": [["RackLong", ""], ["RackThingsA", ""]] },
 			{ "size": Vector2(1.34, 0.47), "pieces": [["RackLong", ""], ["RackThingsB", ""]] },
 			{ "size": Vector2(0.89, 0.47), "pieces": [["RackShort", ""], ["RackThingsShort", ""]] }] },
+	"lockers": { "place": "wall", "tall": true, "rooms": { "stock": [0.6, 2, 60.0], "classroom": [0.4, 1], "storage": [0.3, 1], "meeting": [0.2, 1], "garage": [0.12, 1] },
+			"kinds": [{ "size": Vector2(1.1, 0.46), "pieces": [["Lockers", "metal"], ["LockerDoor1", "metal"], ["LockerDoor2", "metal"], ["LockerDoor3", "metal"]] }] },
+	"workbench": { "place": "wall", "tall": true, "rooms": { "garage": [0.6, 1], "stock": [0.5, 2, 90.0], "storage": [0.25, 1] },
+			"kinds": [{ "size": Vector2(1.6, 0.68), "pieces": [["Workbench", ""], ["WorkbenchDrawer1", ""], ["WorkbenchDrawer2", ""], ["WorkbenchThings", ""]] }] },
+	"vending machine": { "place": "wall", "tall": true, "rooms": { "meeting": [0.35, 1], "shop": [0.35, 1], "stock": [0.2, 1] },
+			"kinds": [{ "size": Vector2(0.96, 0.76), "pieces": [["VendingMachine", "cloth"], ["VendingDoor", "cloth"], ["VendingSnacks", ""]] }] },
+	"wooden crate": { "place": "wall", "corner": true, "rooms": { "stock": [0.9, 8, 14.0], "storage": [0.5, 2, 12.0], "garage": [0.35, 1], "shop": [0.2, 1] },
+			"kinds": [{ "size": Vector2(1.06, 0.74), "pieces": [["Crate", ""], ["CrateLid", ""], ["CrateStraw", ""]] }] },
+	# It hangs on the wall, but nothing stands under it, so that it can be reached.
+	"first-aid cabinet": { "place": "wall", "tall": true, "rooms": { "stock": [0.7, 1], "classroom": [0.5, 1], "office": [0.2, 1], "meeting": [0.25, 1], "shop": [0.35, 1], "garage": [0.3, 1], "laundry": [0.2, 1], "bath": [0.25, 1], "half_bath": [0.2, 1] },
+			"kinds": [{ "size": Vector2(0.48, 0.18), "pieces": [["FirstAidCabinet", ""], ["FirstAidDoor", ""]] }] },
 	# Flat, so they take no room and always go in last.
 	"painting": { "place": "painting", "flat": true, "rooms": { "living": [0.85, 2, 30.0], "family": [0.7, 2, 30.0], "dining": [0.75, 1], "main_bedroom": [0.6, 1],
 			"bedroom": [0.45, 1], "office": [0.6, 1], "foyer": [0.6, 1] } },
@@ -106,13 +119,13 @@ const PAINTINGS := { "lake": Rect2(0, 270, 56, 42), "flowers": Rect2(58, 270, 34
 ## How high the middle of a painting hangs, and the furniture that reaches so high
 ## that none may hang behind it.
 const PAINTING_HEIGHT := 1.72
-const TALL := ["Bookshelf", "BookshelfLow", "StoreShelf", "FilingCabinet", "PlantLeaves", "TvBig", "TvSmall", "Nightstand", "Computer", "FloorLamp", "TableLamp", "VaseBranches", "RackLong", "RackShort"]
+const TALL := ["Bookshelf", "BookshelfLow", "StoreShelf", "FilingCabinet", "PlantLeaves", "TvBig", "TvSmall", "Nightstand", "Computer", "FloorLamp", "TableLamp", "VaseBranches", "RackLong", "RackShort", "Lockers", "Workbench", "VendingMachine", "FirstAidCabinet"]
 ## A light switch, in the same picture, and how high it is.
 const SWITCH := Rect2(100, 96, 6, 8)
 const SWITCH_HEIGHT := 1.15
 ## Rooms without one, and what else would hide one.
 const NO_SWITCH := ["stairs", "closet"]
-const HIDES_SWITCH := ["Fridge", "Shower", "WallCabinet", "Hood", "Microwave", "BedDouble", "Pantry", "WallCabinetCorner"]
+const HIDES_SWITCH := ["Lockers", "Workbench", "VendingMachine", "FirstAidCabinet", "Fridge", "Shower", "WallCabinet", "Hood", "Microwave", "BedDouble", "Pantry", "WallCabinetCorner"]
 
 ## [piece, length, width, chairs on each long side, chairs at the ends]
 const TABLES := [["Table8", 3.0, 1.2, 3, 1], ["Table6", 2.2, 1.1, 2, 1], ["Table4", 1.5, 1.0, 1, 1], ["Table4", 1.5, 1.0, 1, 0], ["Table4", 1.5, 1.0, 0, 1]]
@@ -125,6 +138,11 @@ const ROUND_WITH_STOOLS := 0.5
 const AISLE_LONGEST := 6
 ## The most racks there are in the aisles of one shop, to keep the biggest ones quick.
 const AISLE_RACKS := 64
+## The same for the hall of a warehouse, the smallest that gets rows, and how much of them
+## is crates instead.
+const WAREHOUSE_RACKS := 72
+const WAREHOUSE_AREA := 110.0
+const WAREHOUSE_CRATES := 0.4
 ## The most stretches in one pew, rows, and blocks of pews side by side. The biggest halls
 ## keep open floor at the back.
 const PEW_LONGEST := 4
@@ -170,9 +188,10 @@ const TALL_PARTS := ["fridge", "pantry"]
 
 ## How each drawer and door opens, in the models' own units. They are made closed, as pieces
 ## of their own, so that whatever is searched can be shown open: opened() gives the way
-## there. Nothing in the game opens them yet.
+## there.
 ##   "slide": how far it comes out. "swing": round an upright hinge at (x, z), and how far.
-##   "drop": round a level hinge at (y, z) below it, and how far.
+##   "drop": round a level hinge at (y, z) below it, and how far. A lid that lifts has its
+##     hinge behind it and a turn below 0.
 const OPENS := {
 	"CounterDrawer1": ["slide", 0.42], "CounterDrawer2": ["slide", 0.42], "CounterDrawer3": ["slide", 0.42],
 	"CounterDoorLeft": ["swing", Vector2(-0.335, -0.29), 100.0], "CounterDoorRight": ["swing", Vector2(0.335, -0.29), -100.0],
@@ -184,8 +203,18 @@ const OPENS := {
 	"FridgeDoor": ["swing", Vector2(0.405, -0.335), -100.0], "FreezerDoor": ["swing", Vector2(0.405, -0.335), -100.0],
 	"OvenDoor": ["drop", Vector2(0.23, -0.29), 85.0], "DishwasherDoor": ["drop", Vector2(0.12, -0.28), 85.0], "StoveDrawer": ["slide", 0.4],
 	"NightstandDrawer1": ["slide", 0.28], "NightstandDrawer2": ["slide", 0.28],
+	"LockerDoor1": ["swing", Vector2(-0.53, -0.205), 105.0], "LockerDoor2": ["swing", Vector2(-0.17, -0.205), 105.0], "LockerDoor3": ["swing", Vector2(0.19, -0.205), 105.0],
+	"WorkbenchDrawer1": ["slide", 0.38], "WorkbenchDrawer2": ["slide", 0.38], "VendingDoor": ["swing", Vector2(-0.46, -0.3), 95.0],
+	"CrateLid": ["drop", Vector2(0.6, 0.33), -80.0], "FirstAidDoor": ["swing", Vector2(-0.225, -0.075), 110.0],
 	"DeskDrawer1": ["slide", 0.4], "DeskDrawer2": ["slide", 0.4], "DeskDrawer3": ["slide", 0.4],
 }
+
+
+## What can be looted besides whatever is in OPENS. It is highlighted in yellow.
+const LOOTABLE := ["CounterCase", "CounterSink", "CounterCorner", "Dishwasher", "Stove", "Fridge", "WallCabinet", "WallCabinetCorner", "Pantry",
+	"SinkCabinet", "Nightstand", "NightstandPlain", "Desk", "FilingCabinet", "Register", "BoxesBig", "BoxesSmall",
+	"RackLong", "RackShort", "RackThingsA", "RackThingsB", "RackThingsShort", "StoreShelf", "GoodsA", "GoodsB", "GoodsC",
+	"Lockers", "Workbench", "WorkbenchThings", "VendingMachine", "VendingSnacks", "Crate", "CrateStraw", "FirstAidCabinet"]
 
 
 ## The furniture a kind of room may have, as [name, chance, most, area], in order.
@@ -207,6 +236,10 @@ static func opened(piece: String, amount := 1.0) -> Transform3D:
 	var hinge := Vector3(way[1].x, 0, way[1].y) if swings else Vector3(0, way[1].x, way[1].y)
 	var turn := Basis(Vector3.UP if swings else Vector3.LEFT, deg_to_rad(way[2] * amount))
 	return Transform3D(turn, hinge - turn * hinge)
+
+
+static func lootable(piece: String) -> bool:
+	return OPENS.has(piece) or LOOTABLE.has(piece)
 
 
 ## True when this kind of room gets any furniture.

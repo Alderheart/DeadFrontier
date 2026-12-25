@@ -171,6 +171,17 @@ static func _furniture() -> void:
 			"adds": { "register": { "yes": [_indoors("Register")] } } })
 	add.call("boxes", "Cardboard boxes", "Shops and offices", [_indoors("Boxes{size}")], { "options": { "size": _option("Stack", { "Big": "Big", "Small": "Small" }) } })
 	add.call("filing_cabinet", "Filing cabinet", "Shops and offices", [_indoors("FilingCabinet", "metal")])
+	add.call("lockers", "Lockers", "Shops and offices", [_indoors("Lockers", "metal")], { "options": { "open": OPEN },
+			"adds": { "open": _opening(_same_tint(["LockerDoor1", "LockerDoor2", "LockerDoor3"], "metal")) } })
+	add.call("vending_machine", "Vending machine", "Shops and offices", [_indoors("VendingMachine", "cloth")], { "options": { "snacks": _option("Snacks left", YES_NO), "open": OPEN },
+			"adds": { "snacks": { "yes": [_indoors("VendingSnacks")] }, "open": _opening([["VendingDoor", "cloth"]]) } })
+	# Made to hang on the wall.
+	add.call("first_aid_cabinet", "First-aid cabinet", "Shops and offices", [_indoors("FirstAidCabinet", "", 1.15)], { "options": { "open": OPEN },
+			"adds": { "open": _opening([["FirstAidDoor", ""]], 1.15) } })
+	add.call("workbench", "Workbench", "Garage and storage", [_indoors("Workbench")], { "options": { "things": _option("Tools and things", YES_NO), "open": OPEN },
+			"adds": { "things": { "yes": [_indoors("WorkbenchThings")] }, "open": _opening([["WorkbenchDrawer1", ""], ["WorkbenchDrawer2", ""]]) } })
+	add.call("crate", "Wooden crate", "Garage and storage", [_indoors("Crate"), _indoors("CrateStraw")], { "options": { "open": OPEN },
+			"adds": { "open": _opening([["CrateLid", ""]]) } })
 	add.call("potted_plant", "Potted plant", "Lamps and decoration", [_indoors("PlantPot", "vase"), _indoors("PlantLeaves")])
 
 	add.call("dining_table", "Dining table", "Tables and desks", [_indoors("Table{size}", "wood")], {
@@ -271,7 +282,9 @@ static func _named(from: Dictionary) -> Dictionary:
 
 static func _street() -> void:
 	var kinds := { "Signs and lights": { "TrafficLight": "Traffic light", "StopSign": "Stop sign", "StreetLight": "Street light", "BusStop": "Bus stop sign" },
-			"On the sidewalk": { "BusShelter": "Bus shelter", "Bench": "Bench", "TrashCan": "Trash can", "Mailbox": "Mailbox", "Hydrant": "Fire hydrant" } }
+			"On the sidewalk": { "BusShelter": "Bus shelter", "Bench": "Bench", "TrashCan": "Trash can", "Mailbox": "Mailbox", "Hydrant": "Fire hydrant" },
+			"Around buildings": { "Dumpster": "Dumpster", "Pallets": "Pallets of goods", "Bollard": "Bollard", "LampPost": "Globe lamp", "FlagPole": "Flagpole", "ShelterPost": "Post of a shelter",
+					"PicnicTable": "Picnic table", "Swings": "Swings", "PlaySet": "Playground tower" } }
 	for section: String in kinds:
 		for mesh: String in kinds[section]:
 			_add(mesh.to_snake_case(), kinds[section][mesh], "street", section, [_piece("street", mesh)])
@@ -287,13 +300,13 @@ static func _power_pole() -> void:
 static func _cars() -> void:
 	for mesh: String in Vehicle.KINDS:
 		var values := { "old": "Broken down" }
-		var adds := { "old": [_piece("cars", mesh, "paint")] }
+		var adds := { "old": [_piece("cars", mesh, "paint"), _piece("cars", mesh + "Trunk", "paint")] }
 		if Cars.KINDS.has("Crashed" + mesh):
 			values.crashed = "Crashed"
-			adds.crashed = [_piece("cars", "Crashed" + mesh, "paint")]
+			adds.crashed = [_piece("cars", "Crashed" + mesh, "paint"), _piece("cars", "Crashed" + mesh + "Trunk", "paint")]
 		values.clean = "Clean"
 		# With its wheels, which are meshes of their own.
-		adds.clean = [_piece("clean_cars", mesh, "paint")]
+		adds.clean = [_piece("clean_cars", mesh, "paint"), _piece("clean_cars", mesh + "Trunk", "paint")]
 		_add(mesh.to_snake_case(), Vehicle.KINDS[mesh], "cars", "Cars", [], { "options": { "condition": _option("Condition", values) }, "adds": { "condition": adds } })
 
 
@@ -336,9 +349,9 @@ static func _plants() -> void:
 
 static func _yard() -> void:
 	const LENGTH := { "1": "1 panel", "2": "2 panels", "4": "4 panels" }
-	var fences := { "privacy": "Board fence", "picket": "Picket fence", "chain": "Chain-link fence", "railing": "Porch railing" }
+	var fences := { "privacy": "Board fence", "picket": "Picket fence", "chain": "Chain-link fence", "screen": "Black screened fence", "railing": "Porch railing" }
 	for kind: String in fences:
-		var tints: Array = BackyardMaker.FENCE_TINTS[kind] if BackyardMaker.FENCE_TINTS.has(kind) else BackyardMaker.PORCH_TINTS
+		var tints: Array = BackyardMaker.FENCE_TINTS[kind] if BackyardMaker.FENCE_TINTS.has(kind) else BackyardMaker.PORCH_TINTS if kind == "railing" else ([Color.WHITE] as Array)
 		_add(kind + "_fence" if kind != "railing" else "porch_railing", fences[kind], "yard", "Fences", [_piece("made", "fence/%s/{length}" % kind)], { "options": { "length": _option("Length", LENGTH) },
 				"palettes": { "": tints.map(func(tint: Color) -> String: return tint.to_html(false)) } })
 	_add("map_fence", "Plain fence", "yard", "Fences", [_piece("made", "fence/fence/{length}")], { "options": { "length": _option("Length", LENGTH) }, "palettes": { "": TINTS } })

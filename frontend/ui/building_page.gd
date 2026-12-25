@@ -99,7 +99,7 @@ func refresh() -> void:
 	var now := { "type": BuildingDetails.type_of(world, building), "material": BuildingDetails.material_of(world, building), "walkway": "none",
 			"color": "", "garage": "", "floors": BuildingDetails.FLOORS.keys()[clampi(world.floors_of(building), 1, 3) - 1],
 			"ceiling": "usual", "steps": "none", "columns": "none", "steeple": "none", "windows": "none" if world.windows_on(building, 0).is_empty() else "plain",
-			"window_sides": "all", "shopfront": "none", "awning": "none", "cornice": "none" }
+			"window_sides": "all", "shopfront": "none", "awning": "none", "cornice": "none", "trim": "none", "roof_units": "none" }
 	# What the building has by itself.
 	var look := world.look_of(building)
 	for field: String in buttons:
@@ -121,6 +121,8 @@ func refresh() -> void:
 	_words.shopfront.text = "Shop front, with big windows"
 	_words.awning.text = "Roof over the sidewalk"
 	_words.cornice.text = "Top of the front wall, under a flat roof"
+	_words.trim.text = "Bands round the windows"
+	_words.roof_units.text = "On a flat roof"
 	door_button.disabled = _busy
 	back_buttons.door.visible = saved.has("door")
 	back_buttons.door.disabled = _busy

@@ -11,4 +11,4 @@ icon = ExtResource("2")
 cells = Vector2i(1, 1)
 restores = "thirst"
 amount = 25.0
-use_seconds = 2.15
+use_seconds = 4.4

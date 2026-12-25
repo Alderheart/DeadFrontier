@@ -31,6 +31,11 @@ var ground := NAN
 var same_map := false
 ## Seconds since it was made, as the backend counts them, since phones' clocks differ.
 var age := 0.0
+## True if the game is the one in the page's address, which others may be playing already.
+var came_by_link := false
+## True if the page's address has a game, but the backend could not be reached to ask for it.
+var missed_link := false
+var _unreached := false
 
 
 ## Joins the game in the page's address, or else starts one at a place. False
@@ -41,6 +46,8 @@ func begin(place: Vector2) -> bool:
 	var found := {}
 	if not _has_begun:
 		found = await _join(_newest(_id_from_page()))
+		came_by_link = found.has("id")
+		missed_link = _unreached
 	elif not _next.is_empty():
 		found = await _join(_newest(_next.next))
 		found.same_map = _next.same_map
@@ -121,6 +128,7 @@ func _ask(method: HTTPClient.Method, path: String, body := "") -> Dictionary:
 			var json: Variant = JSON.parse_string(reply[3].get_string_from_utf8())
 			return json if reply[1] == 200 and json is Dictionary else {}
 		push_warning("Asking for a game failed (%d)" % reply[0])
+	_unreached = true
 	return {}
 
 

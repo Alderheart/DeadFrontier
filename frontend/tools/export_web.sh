@@ -14,6 +14,9 @@ tools/godot.sh --script res://tools/export_library.gd
 test -s build/library/library.json
 tools/godot.sh --export-release Web build/web-next/index.html
 test -s build/web-next/index.wasm
+# In the page itself, so that no browser runs an old copy of it with a new game.
+grep -qF '/* web/late_shaders.js */' build/web-next/index.html
+sed -i -e '/<script>\/\* web\/late_shaders.js \*\/<\/script>/{' -e 's/.*/<script>/' -e 'r web/late_shaders.js' -e 'a </script>' -e '}' build/web-next/index.html
 # Compress once here, so phones download about a quarter of the size.
 gzip -9k build/web-next/index.{wasm,pck,js,html}
 rm -rf build/server

@@ -4,6 +4,30 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-25: What stands around a building belongs to the building
+
+Mark asked for the Iona Street section of Erwin, with more decorations outside that can be used again, and five new kinds of furniture. Most of that section is a warehouse with its yard, a utility office and their parking lots.
+
+- **Lots, fences and objects are details of the building they belong to**, in `backend/buildings.json`, as its door and walkway are. A separate list of places would have needed its own way through the backend and to the game server. The cost is that a lot between two buildings has to go to one of them.
+- **Loading doors are drawn on the wall and do not open.** Real openings would have to be in the floor plan, and the hall already has its front door.
+- **Seven houses are marked as gone.** The map and Overture still have them, while the pictures from the summer of 2026 show the warehouse's yard there. Editing OpenStreetMap would fix it for everyone, but takes until its next extract, and is Mark's to decide.
+- **The warehouse is a single long building**, drawn as an outline over the map's shorter one. In parts it would have had a wall through its hall.
+- **Five kinds of furniture**, by how many kinds of building can use them: lockers, a workbench, a vending machine, a wooden crate and a first-aid cabinet. All can be looted, and all have something that opens.
+
+## 2026-12-25: The touch controls from the view from above are gone
+
+Mark asked for Two sticks and Tap to shoot to go. With them went the aiming line, the strong aim assist, and drawing the player off to one side. The rest of the view from above stays until Mark says so. With thumbs it now has only the stick and the fire button there, and no way to aim, which is enough for the tests that use it.
+
+## 2026-12-25: The browser prepares only the shaders that are drawn with
+
+Mark reported that friends who joined by a link seemed stuck, and then that it worked but took very long. A browser that had never played spent most of the freezes on shaders: Godot has every variant of every material prepared as soon as the material turns up, one by one, 228 programs of which the game draws with 82. The backend answered a joiner in 0.15 seconds. In a browser without a graphics card, loading went from 25 to 16 seconds. It was not measured on a friend's own computer.
+
+- **A script in the page changes what WebGL does** (`frontend/web/late_shaders.js`). Godot has no setting for this in its browser renderer. Building our own version of Godot would be cleaner, but has to be repeated and compiled for each new version. The script depends on how Godot asks about its shaders, so an upgrade can break it, and then removing its line from `export_presets.cfg` brings back the old way.
+- **Things may be missing for a moment instead of the game freezing**, where a shader is first needed during play.
+- **Fewer materials** would help too, but most of the 228 were variants nobody asked for.
+- **Someone joining asks where to begin before building anything.** Before, they built the streets at the game's start, and then those around their friend if that was far away.
+- **A loading screen covers the streets until all of it is ready.** The picture used to stand still with weapons in the air, which looked like being stuck.
+
 ## 2026-12-25: The land has the real heights of the USGS, and everything stands on it
 
 Mark asked for real elevation of the US, with buildings, roads and everything else fitted to it. Until now the world was one level plane.
@@ -61,7 +85,7 @@ Mark asked for two more blocks of Erwin, with models that can be reused, and for
 
 The five new survival supplies use the existing treatment gesture instead of a second menu or a new hotbar control. Mark asked for the items, but has not set their balance or how to find them. For this pass the defaults are +35 hydration for water, +30 food for beans, +15 food for chips, +15 HP per bandage and +5 HP per bandaid. The original field dressing keeps its +20 HP and its id. Water and chips use two vertical cells; the small supplies each use one. These are game values, open to tuning. A use spends one item; no new wound system, empty containers, loot tables, or held models in that initial pass.
 
-The follow-up adds held models and timed use for supplies (including field dressing). It uses the existing attack control and the two hand slots, with 1.7–3.4-second gestures, slowed walking, and interruption without a spent item. No new control, loot source, or empty-container system. The server validates start and completion using the same SupplyUse rules; the instant inventory gesture remains for explicit targeting.
+The follow-up adds held models and timed use for supplies (including field dressing). It uses the existing attack control and the two hand slots, with timed gestures (originally 1.7–3.4 seconds), slowed walking, and interruption without a spent item. No new control, loot source, or empty-container system. The server validates start and completion using the same SupplyUse rules; the instant inventory gesture remains for explicit targeting.
 
 ## 2026-12-24: Real tree cover alone decides how many trees grow
 
@@ -74,11 +98,29 @@ Mark asked for real tree data to decide the density, and for 10% more trees on t
 
 Trees in 1 km around, before and after: Erwin 771 and 5,317, Oak Park 1,354 and 3,494, Portland 1,213 and 1,659, downtown Chicago 644 and 526, Phoenix 768 and 272. In a wooded part of Erwin a view went from about 45,000 to 80,000 triangles, and from 73 to 78 draw calls. That is still under what the church's street takes.
 
+## 2026-12-25: What is searched opens in the inventory
+
+We asked Mark whether things should show in a panel or lie inside the drawer to be picked up. Mark has not answered, and we went on with the panel, which was our suggestion. Things here have sizes and must be fitted into pockets, so a player needs to see their pockets while choosing. Small things in a dark drawer would also be hard to hit with a thumb. If Mark prefers the other way, `Containers` and the server's part can stay.
+
+- **The container takes the place of the body** in the inventory, so that both fit a phone.
+- **A container is a piece of gear that nobody wears.** Then moving, turning and swapping work as they do between pockets, on the phone and on the server, with no rules of their own.
+- **What is inside is decided when it is first opened**, not when the building is made. A server would otherwise fill thousands of cupboards nobody looks into.
+- **Friends share what there is.** Each finding their own would need no waiting, but the same cupboard would then hold different things for two people standing before it.
+
+## 2026-12-25: The yellow on loot is drawn by the shaders of furniture and cars
+
+Mark wants lootable furniture highlighted in yellow. The usual outline is a second, slightly bigger copy of the thing behind it. Furniture stands against walls and in rows, which hide most of such an outline, and each copy costs a phone more to draw. Instead `Loot` marks the pieces when their model is read, and the shaders draw a yellow line along their edges and a light tint over them, at no draw call more.
+
+- **It fades out between 9 and 15 units.** Otherwise every window and parked car down a street would glow.
+- **It shines a little by itself**, so that it is found at night.
+- **What is highlighted** is whatever has a drawer or door, and racks, boxes, store shelves, filing cabinets and cash registers. Bookshelves and shoe racks are not. Mark named the kitchen set, nightstands, desks, racks and boxes; the rest is our choice.
+- **A trunk's lid is a mesh of its own**, as drawers are: the hatch on an SUV or minivan, and the tailgate of a pickup. There is no hollow under it yet, so it cannot be shown open.
+
 ## 2026-12-25: Drawers and doors are meshes of their own
 
 Mark wants looting next, and asked for furniture with drawers first. Drawers used to be painted on the front of a box, which looks flat in first person and can never open. Now each drawer and door is a mesh of its own over a hollow body, and `FurnitureRules.OPENS` says how it moves. The closed pieces still go into the one mesh of a floor, so they cost no draw calls. Whatever opens one later can leave that piece out of the mesh and draw it by itself.
 
-How looting works is not decided. It is Mark's to say.
+How looting works came later that day: see the entry above.
 
 ## 2026-12-25: Far off, the map is drawn in plain cells and not built in chunks
 
@@ -642,6 +684,8 @@ Canopy only raises the base chances and never lowers them, because density felt 
 
 ## 2026-12-22: Tap to shoot slides the picture, not the camera
 
+Tap to shoot was removed on 2026-12-25, and the off-centre picture with it.
+
 To draw the player on the right half, the camera could move aside instead. Then walking north would drift sideways on screen, and tree crowns and walls would hide different things. So the camera stays above the player and only the projection is off-centre. The cost is that tall things at the far left edge lean more.
 
 Taps on the minimap still shoot in this style, because it covers ground close to the player. (Since 2026-12-23 the minimap is in the top left, far from the player. Taps on it still shoot, as anywhere outside the stick's corner.)
@@ -745,3 +789,5 @@ Mark chose it. It also keeps us on the standard version of Godot.
 ## 2026-12-24: More drinks and packaged food
 
 Mark asked for four sodas based on Coke, Pepsi, Sprite and Fanta, canned corn and tomatoes, trail mix and pretzels. Their labels use fictional names with distinct familiar palettes instead of real logos. The sodas share the pull-tab can gesture and restore 25 hydration each (less than water); corn and trail mix restore 25 food, tomatoes 20 and pretzels 15. Cans take one cell and bags two vertical cells. These are provisional game values. The added items use the existing server-validated consumption system and admin item menu; they do not change loot spawning.
+
+The supply-animation pass lengthens every held use to 4.4–6.6 seconds. The support hand follows animated package contact points, where the primary hand has a package-specific grip. This makes openings and food pickups track the object even while the player turns; treatment instead follows the posed forearm. It retains the same normalized progress on the wire and the same server-side completion rules.

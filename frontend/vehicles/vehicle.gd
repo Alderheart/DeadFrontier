@@ -46,6 +46,9 @@ var state: VehicleState
 ## Where it stands, as in Cars.stand().
 var place: Dictionary
 
+## Kind -> the lid of its trunk, as a mesh marked as loot and as one that is not.
+static var _trunks := {}
+
 var _model: Node3D
 ## The land it drives on, where that has heights.
 var ground: Terrain
@@ -75,6 +78,9 @@ func _init(of_kind: String, at: Dictionary, with: VehicleState) -> void:
 	StreetObjects.add_boxes(self, Cars.SOLIDS[kind], Vector2.ZERO, 0.0)
 	var all: Node = MODELS.instantiate()
 	_model = all.get_node(NodePath(kind))
+	if not _trunks.has(kind):
+		var lid: Mesh = all.get_node(NodePath(kind + "Trunk")).mesh
+		_trunks[kind] = [Loot.marked(lid), lid]
 	all.remove_child(_model)
 	all.free()
 	_model.owner = null
@@ -88,12 +94,27 @@ func _init(of_kind: String, at: Dictionary, with: VehicleState) -> void:
 		wheel.rotation_order = EULER_ORDER_YXZ
 		_wheels.append(wheel)
 		_wheel_radius = wheel.position.y
+	_model.add_child(_make_trunk())
 	for i in PUFFS:
 		var puff := MeshInstance3D.new()
 		puff.mesh = SMOKE
 		puff.hide()
 		add_child(puff)
 		_puffs.append(puff)
+
+
+## The lid of its trunk, marked as loot.
+func _make_trunk() -> MeshInstance3D:
+	var lid := MeshInstance3D.new()
+	lid.name = "Trunk"
+	lid.mesh = _trunks[kind][0]
+	lid.material_override = _material
+	return lid
+
+
+## Only a trunk that can be looted and is not empty is highlighted.
+func highlight_trunk(on: bool) -> void:
+	_model.get_node(^"Trunk").mesh = _trunks[kind][0 if on else 1]
 
 
 ## How far a spot on the ground is from its sides.

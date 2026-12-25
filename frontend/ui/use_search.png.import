@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bgyjmmhf75yfp"
-path="res://.godot/imported/stick_aim_firing.png-63e396d458edb2d33302c789287522e6.ctex"
+uid="uid://bjr4j1b52w3vp"
+path="res://.godot/imported/use_search.png-872361d7277b6e111d97df8bf69ea2ed.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://ui/stick_aim_firing.png"
-dest_files=["res://.godot/imported/stick_aim_firing.png-63e396d458edb2d33302c789287522e6.ctex"]
+source_file="res://ui/use_search.png"
+dest_files=["res://.godot/imported/use_search.png-872361d7277b6e111d97df8bf69ea2ed.ctex"]
 
 [params]
 

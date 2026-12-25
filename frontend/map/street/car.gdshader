@@ -6,6 +6,8 @@ render_mode cull_disabled;
 // the camera and the player thins out in a dither pattern so the player stays in
 // view.
 
+#include "res://map/loot.gdshaderinc"
+
 uniform sampler2D albedo_texture : source_color, filter_nearest;
 uniform vec3 paint : source_color = vec3(1.0);
 uniform vec3 player_pos;
@@ -48,6 +50,8 @@ void fragment() {
 			}
 		}
 	}
-	ALBEDO = colour.a < 0.75 ? colour.rgb * COLOR.rgb * paint : colour.rgb;
+	float glow = from_inside ? 0.0 : loot_glow(UV2, COLOR.a, length(VERTEX));
+	ALBEDO = mix(colour.a < 0.75 ? colour.rgb * COLOR.rgb * paint : colour.rgb, LOOT_YELLOW, glow);
+	EMISSION = LOOT_YELLOW * glow * LOOT_SHINE;
 	ROUGHNESS = 0.9;
 }

@@ -29,6 +29,7 @@ var settings: SettingsMenu
 var interactions: InteractionMenu
 var full_map: FullMap
 var vehicles: Vehicles
+var searching: Searching
 var sound := GameSound.new()
 var admin: AdminMenu
 ## The backend's game this is, or empty when the player is on their own.
@@ -45,12 +46,24 @@ var link: GameLink
 var _watched: OtherPlayer
 ## True once everyone in the game is dead, or the player was alone in it.
 var _over := false
+## Covers the screen until the run starts.
+var _loading := LoadingScreen.new()
+## What went wrong while loading, to be read once the screen is uncovered.
+var _trouble := ""
+## True if the player came to a game that was there already, by its address.
+var _came_by_link := false
 
-## How long the start of a run waits for the game server, in seconds. It may have to start,
-## but does so while the map loads.
 ## While the game stands still because the game server is silent.
 const WAITING := "Waiting for the connection..."
+## How long the start of a run waits for the game server, in seconds. It may have to start,
+## but does so while the map loads.
 const JOINING_TIME := 10.0
+## How long someone who came by a link waits to hear where their friends are, before
+## building the streets at the start instead. A game that is running answers at once.
+const ASKING_TIME := 3.0
+## The longest wait for the browser to prepare shaders, in seconds. Play begins without
+## those that take longer, and what they draw shows up later.
+const SHADER_TIME := 30.0
 ## A run that starts this close to a door put there by hand begins looking at it.
 const FACE_DOOR_WITHIN := 40.0
 ## The dead need not wait for the server's word longer than this, in seconds, if there is
@@ -71,7 +84,6 @@ func _ready() -> void:
 	var unlocked := AdminKey.take_from_page()
 	get_window().size_changed.connect(_fit_screen)
 	touch.touch_mode_changed.connect(_fit_screen.unbind(1))
-	touch.style_changed.connect(_fit_screen)
 	var minimap := Minimap.new()
 	minimap.name = "Minimap"
 	minimap.town = town
@@ -133,6 +145,9 @@ func _ready() -> void:
 	touch.blockers.append(touch.aim_button)
 	touch.blockers.append(touch.jump_button)
 	touch.blockers.append(touch.crouch_button)
+	hud.add_child(_loading)
+	hud.move_child(_loading, hud.turn_phone.get_index())
+	_loading.say("Loading the map...", 0.0)
 	_fit_screen()
 	first_person.refresh()
 	player.set_physics_process(false)
@@ -181,26 +196,34 @@ func _ready() -> void:
 		add_child(link)
 		link.open(game_id, player)
 	var start := world.start_near(Vector2.ZERO)
-	await town.build_around(start)
+	var begins_at := Vector3(start.x, world.ground.under(start), start.y)
+	if link and _came_by_link:
+		_loading.say("Joining the game...", 0.3)
+		# Asked first, so that nobody builds the streets at the start only to leave them.
+		if await link.join(ASKING_TIME) and link.begins_at.is_finite():
+			begins_at = link.begins_at
+			start = Vector2(begins_at.x, begins_at.z)
+			await _read_around(start)
+	await _build_around(start)
 	town.player = player
 	player.town = town
 	blood.town = town
 	blood.player = player
-	player.position = Vector3(start.x, world.ground.under(start), start.y)
+	player.position = begins_at
 	player.reset_physics_interpolation()
 	hud.set_credit(world.credit)
 	camera_rig.global_position = player.position
 	camera_rig.town = town
+	_loading.say("Preparing the picture...", 0.8)
 	await town.warm_up(player.position)
 	await record.begin()
 	if link and not link.is_open():
-		hud.show_message("Joining the game...")
-		if await link.join(JOINING_TIME):
-			hud.show_message("")
-		else:
+		_loading.say("Joining the game...", 0.8)
+		if not await link.join(JOINING_TIME):
 			_drop_link()
 	if link and link.begins_at.is_finite():
 		await _begin_at(link.begins_at)
+	await _wait_for_shaders()
 	await get_tree().physics_frame # until the walls around the player can be felt
 	first_person.face_open()
 	var door := world.picked_door_near(start, FACE_DOOR_WITHIN)
@@ -221,8 +244,18 @@ func _ready() -> void:
 	vehicles.hud = hud
 	vehicles.interactions = interactions
 	vehicles.camera_rig = camera_rig
+	searching = Searching.new()
+	searching.name = "Searching"
+	searching.player = player
+	searching.town = town
+	searching.hud = hud
+	searching.vehicles = vehicles
+	searching.interactions = interactions
+	vehicles.searching = searching
+	add_child(searching)
 	add_child(vehicles)
 	vehicles.begin()
+	searching.begin(run_seed)
 	add_child(sound)
 	sound.begin(player, interactions, vehicles, hud.inventory)
 	vehicles.seated_changed.connect(first_person.refresh)
@@ -236,7 +269,6 @@ func _ready() -> void:
 	horde.run_seed = run_seed
 	horde.survivors.append(player)
 	horde.place = self
-	horde.view_shift = camera_rig.view_shift
 	add_child(horde)
 	if link:
 		play_online()
@@ -244,8 +276,11 @@ func _ready() -> void:
 	if not player.touch_mode:
 		hud.key_help.show()
 		get_tree().create_timer(20.0).timeout.connect(hud.key_help.hide)
-	if unlocked:
+	if not _trouble.is_empty():
+		hud.show_message(_trouble, 6.0)
+	elif unlocked:
 		hud.show_message("This device can change buildings now.", 6.0)
+	_loading.queue_free()
 	started = true
 	map_ready.emit()
 
@@ -254,13 +289,35 @@ func _ready() -> void:
 func _begin_at(at: Vector3) -> void:
 	var there := Vector2(at.x, at.z)
 	if not town.is_built(at):
-		hud.show_message("Going to your friends..." if link.found_friends else "Loading the map...")
-		await town.read_around(there, WorldMap.CHUNK_SIZE * 2.5 + WorldMap.CHUNK_MARGIN)
-		await town.build_around(there)
-		hud.show_message("")
+		await _read_around(there)
+		await _build_around(there)
 	player.position = at
 	player.reset_physics_interpolation()
 	camera_rig.global_position = at
+
+
+## Reads enough for the chunks around a place. False when that fails.
+func _read_around(place: Vector2) -> bool:
+	return await town.read_around(place, WorldMap.CHUNK_SIZE * 2.5 + WorldMap.CHUNK_MARGIN)
+
+
+func _build_around(place: Vector2) -> void:
+	await town.build_around(place, func(done: float) -> void:
+		_loading.say("Building the streets...", 0.3 + 0.5 * done))
+
+
+## Until the browser has every shader that was drawn with so far, so that nothing is
+## missing from the first picture. See web/late_shaders.js.
+func _wait_for_shaders() -> void:
+	var until := Time.get_ticks_msec() + SHADER_TIME * 1000.0
+	var most := 1
+	var ready_for := 0
+	while ready_for < 2 and Time.get_ticks_msec() < until:
+		var left := WarmUp.shaders_waiting()
+		most = maxi(most, left)
+		ready_for = ready_for + 1 if left == 0 else 0
+		_loading.say("Preparing the picture...", 1.0 - 0.2 * left / most)
+		await get_tree().process_frame
 
 
 ## From now on the zombies are the game server's.
@@ -277,6 +334,7 @@ func play_online() -> void:
 	link.came.connect(func(other: OtherPlayer) -> void: _say_of_friends("%s joined you." % other.called))
 	link.went.connect(func(other: OtherPlayer) -> void: _say_of_friends("%s left." % other.called))
 	vehicles.play_online(link)
+	searching.play_online(link)
 	link.start(horde)
 	settings.can_invite(true)
 	if link.found_friends:
@@ -306,6 +364,7 @@ func _go_alone() -> void:
 	_watch(null)
 	horde.take_over()
 	vehicles.go_alone()
+	searching.go_alone()
 	_fit_screen()
 	if state == State.DEAD:
 		_show_game_over()
@@ -356,7 +415,6 @@ func _random_seed() -> int:
 
 ## Starts or joins a game and downloads the tiles around its starting place. Null when that fails.
 func _load_world() -> WorldMap:
-	hud.show_message("Loading the map...")
 	var place := next_place if next_place.is_finite() else _location_from_page()
 	var game := ServedGame.new()
 	game.name = "ServedGame"
@@ -368,6 +426,10 @@ func _load_world() -> WorldMap:
 	var lat := game.lat if served else float(place.x)
 	var lon := game.lon if served else float(place.y)
 	game_id = game.id if served else ""
+	_came_by_link = game.came_by_link
+	if game.missed_link:
+		_trouble = "Couldn't reach the game in the link, so this is a new one."
+	_loading.say("Loading the map...", 0.1)
 	clock = DayClock.new(run_seed, game.age)
 	var map := _last_world
 	var height := game.ground if served else NAN
@@ -383,15 +445,14 @@ func _load_world() -> WorldMap:
 	var ok: bool = await loader.prepare(game.id)
 	if ok:
 		# Enough for the chunks around wherever the start ends up.
-		ok = await town.read_around(Vector2.ZERO, WorldMap.CHUNK_SIZE * 2.5 + WorldMap.CHUNK_MARGIN)
+		ok = await _read_around(Vector2.ZERO)
 	if not ok:
 		loader.queue_free()
 		town.loader = null
 		game_id = "" # the others are on other streets
-		hud.show_message("Couldn't load the map, so this is the offline one.", 4.0)
+		_trouble = "Couldn't load the map, so this is the offline one."
 		return null
 	_last_world = map
-	hud.show_message("")
 	return map
 
 
@@ -581,8 +642,6 @@ func _fit_screen() -> void:
 	get_tree().paused = (in_menu and not together) or (link != null and link.holding)
 	player.busy = in_menu or (interactions != null and interactions.is_open())
 	hud.turn_phone.visible = upright
-	camera_rig.place_player(touch.player_at())
-	horde.view_shift = camera_rig.view_shift
 	if player.touch_mode:
 		hud.key_help.hide()
 

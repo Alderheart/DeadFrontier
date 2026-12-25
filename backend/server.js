@@ -102,7 +102,9 @@ const games = new Games(store, {
   tile,
   extras: { entrances, overture: async (x, y) => overture.tile(x, y), canopy: (x, y) => canopy.tile(x, y), elevation: (x, y) => elevation.tile(x, y), medical: async (x, y) => medicalTile(x, y), building_shapes: async (x, y) => buildings.shapes(x, y) },
   live: { building_details: (x, y) => buildings.tile(x, y) },
-}, { hasChanged: (game) => buildings.changedShapeSince(game) });
+  // Heights that came too late for a game are there for the next one at the place, which
+  // would otherwise keep the level map for as long as its players go on.
+}, { hasChanged: (game) => buildings.changedShapeSince(game) || store.elevationGainedIn(game.id) });
 // The program that runs one game. Found by the path this was started with, which on the
 // VPS goes through a link to the live build, so that new games run the newest one.
 const GAME_SERVER = process.env.GAME_SERVER

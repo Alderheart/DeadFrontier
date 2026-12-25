@@ -6,19 +6,20 @@ extends RefCounted
 
 const PICTURE := preload("res://map/yards/yard.png")
 ## In pixels, so a place's size says how big it is in the world (see PixelSize).
-const SHEET := Vector2i(186, 184)
+const SHEET := Vector2i(186, 270)
 const PLACES := {
 	"privacy": Rect2i(0, 0, 80, 56), "picket": Rect2i(81, 0, 80, 36), "railing": Rect2i(81, 37, 80, 30), "chain": Rect2i(0, 57, 80, 45),
 	"wood_top": Rect2i(81, 68, 80, 9), "picket_top": Rect2i(81, 111, 80, 9), "steel_top": Rect2i(81, 121, 80, 7), "fence": Rect2i(81, 129, 80, 47),
 	"stone_side": Rect2i(81, 83, 80, 3), "stone": Rect2i(81, 87, 80, 23), "boards": Rect2i(0, 104, 80, 80),
 	"wood_post": Rect2i(162, 0, 7, 60), "picket_post": Rect2i(170, 0, 7, 40), "steel_post": Rect2i(178, 0, 5, 48),
+	"screen": Rect2i(0, 185, 80, 80), "black_top": Rect2i(81, 185, 80, 7), "black_post": Rect2i(162, 185, 5, 84),
 }
 ## What the upper sides of each kind of fence are painted with, and how much its posts
 ## stand out above it.
-const TOPS := { "fence": "wood_top", "privacy": "wood_top", "picket": "picket_top", "chain": "steel_top", "railing": "wood_top" }
+const TOPS := { "fence": "wood_top", "privacy": "wood_top", "picket": "picket_top", "chain": "steel_top", "screen": "black_top", "railing": "wood_top" }
 ## The kinds of fence that are drawn here. "fence" is any that the map marks.
-const POSTS := { "fence": "wood_post", "privacy": "wood_post", "picket": "picket_post", "chain": "steel_post", "railing": "wood_post" }
-const POST_OVER := { "fence": 0.08, "privacy": 0.08, "picket": 0.06, "chain": 0.08, "railing": 0.1 }
+const POSTS := { "fence": "wood_post", "privacy": "wood_post", "picket": "picket_post", "chain": "steel_post", "screen": "black_post", "railing": "wood_post" }
+const POST_OVER := { "fence": 0.08, "privacy": 0.08, "picket": 0.06, "chain": 0.08, "screen": 0.06, "railing": 0.1 }
 ## What each picture covers from left to right, in world units.
 const PANEL := 2.4
 ## One pixel of the pictures, which is also what the parts of fences are measured in.
@@ -115,6 +116,11 @@ static func _build_panel(into: MeshBuilder, kind: String, boards: int) -> void:
 			# Wire has no thickness to speak of. The rail hides the edge of it.
 			_add_upright(into, kind, [Vector2(0, 0), Vector2(0, tall - 1), Vector2(wide, tall - 1), Vector2(wide, 0)], 0.0, 0.0, 0.0, tall)
 			_add_rail(into, "steel_top", wide, tall - 2, tall, -1.0, 1.0)
+		"screen":
+			# The same, taller and black, with slats woven in that nobody sees through.
+			_add_upright(into, kind, [Vector2(0, 0), Vector2(0, tall - 1), Vector2(wide, tall - 1), Vector2(wide, 0)], 0.0, 0.0, 0.0, tall)
+			for y: float in [tall, 5.0]:
+				_add_rail(into, "black_top", wide, y - 2, y, -1.0, 1.0)
 
 
 ## Something flat that stands along X, by its outline from the lower left corner up and

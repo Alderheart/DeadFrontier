@@ -214,6 +214,9 @@ var _trail := SwingTrail.new()
 ## The right hand, which moves with the bones.
 var _hand := BoneAttachment3D.new()
 var _support_hand := BoneAttachment3D.new()
+var _treatment_arm := BoneAttachment3D.new()
+var _treatments := {}
+var _bandage_tail: MeshInstance3D
 var _supplies := {}
 var _morsels := {}
 var _supply := ""
@@ -233,6 +236,11 @@ func _ready() -> void:
 	$Model/Skeleton3D.add_child(_hand)
 	_support_hand.bone_name = "hand_L"
 	$Model/Skeleton3D.add_child(_support_hand)
+	_treatment_arm.bone_name = "forearm_L"
+	$Model/Skeleton3D.add_child(_treatment_arm)
+	_bandage_tail = SupplyModels.bandage_tail()
+	$Model/Skeleton3D.add_child(_bandage_tail)
+	_joints.modification_processed.connect(_show_bandage_tail)
 	_trail.tip = Node3D.new()
 	_trail.tip.position = _tip_of("melee")
 	_hand.add_child(_trail.tip)
@@ -622,7 +630,7 @@ func _show_fingers(delta: float) -> void:
 	var right := _grip
 	var left: String = _grip if _grip in ["gun", "rifle"] else "empty"
 	if not _supply.is_empty():
-		right = "supply"
+		right = SupplyMotion.right_grip(_supply, _joints.supply_point)
 		left = SupplyMotion.support_grip(_supply, _joints.supply_point)
 	if _reload_point >= 0.0:
 		# Open on approach and peel away before returning to the grip.
@@ -733,6 +741,9 @@ func _hold_supply(id: String) -> void:
 		_supplies[_supply].hide()
 	if _morsels.has(_supply):
 		_morsels[_supply].hide()
+	if _treatments.has(_supply):
+		_treatments[_supply].hide()
+	_bandage_tail.hide()
 	_supply = id
 	_supply_point = -1.0
 	_supply_before = -1.0
@@ -744,14 +755,16 @@ func _hold_supply(id: String) -> void:
 	if not _supplies.has(id):
 		var prop := SupplyModels.make(id)
 		_hand.add_child(prop)
-		prop.position = FIST + Vector3(0, .025, 0)
-		prop.rotation.x = -PI / 2
+		prop.transform = SupplyModels.grip_transform(id)
 		_supplies[id] = prop
+		if SupplyMotion.medical(id):
+			var applied := SupplyModels.treatment(id)
+			_treatment_arm.add_child(applied)
+			_treatments[id] = applied
 		if SupplyModels.has_morsel(id):
 			var morsel := SupplyModels.morsel(id)
 			_support_hand.add_child(morsel)
-			morsel.rotation.x = -PI / 2
-			morsel.position = Vector3(.022, -.064, 0)
+			morsel.transform = SupplyModels.support_transform(id)
 			morsel.hide()
 			_morsels[id] = morsel
 	_supplies[id].show()
@@ -772,8 +785,41 @@ func _show_supply(delta: float) -> void:
 	var point := lerpf(_supply_before, _supply_point, Engine.get_physics_interpolation_fraction())
 	_joints.supply_point = point
 	SupplyModels.animate(_supplies[_supply], _supply, point)
+	if _treatments.has(_supply):
+		SupplyModels.animate_treatment(_treatments[_supply], _supply, point)
 	if _morsels.has(_supply):
 		_morsels[_supply].visible = SupplyMotion.food_visible(_supply, point)
+		if _supply in SupplyModels.FOOD_TINS:
+			_morsels[_supply].get_node("Food").visible = SupplyMotion.spoon_loaded(point)
+
+
+## The loose cloth spans the actual roll and the outside of the posed arm.
+## Read the bones while the modifier's final transforms are still active.
+func _show_bandage_tail() -> void:
+	var point := _joints.supply_point
+	if _supply != "bandages" or point < .42 or point > .79:
+		_bandage_tail.hide()
+		return
+	var skeleton: Skeleton3D = $Model/Skeleton3D
+	var fore := skeleton.get_bone_global_pose(skeleton.find_bone("forearm_L"))
+	var hand := skeleton.get_bone_global_pose(skeleton.find_bone("hand_R"))
+	var roll: Vector3 = hand * SupplyModels.grip_transform(_supply) * Vector3(0,.021,0)
+	var arm := fore * Vector3(0,-.169,-.003)
+	var radial := (roll - arm).slide(fore.basis.y.normalized()).normalized()
+	var end := arm + radial * .041
+	var start := roll + roll.direction_to(end) * .029 * SupplyModels.SCALE
+	var line := end - start
+	if line.length() < .008 or line.dot(end - roll) < 0.0:
+		_bandage_tail.hide()
+		return
+	var y := line.normalized()
+	var x := fore.basis.y.slide(y).normalized()
+	var z := x.cross(y).normalized()
+	if x.length() < .9:
+		_bandage_tail.hide()
+		return
+	_bandage_tail.transform = Transform3D(Basis(x, y * line.length(), z), (start + end) * .5)
+	_bandage_tail.show()
 
 
 static func _tip_of(kind: String) -> Vector3:

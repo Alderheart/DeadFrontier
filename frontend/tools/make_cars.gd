@@ -12,6 +12,10 @@ extends SceneTree
 ## The clean ones have their own texture, clean_cars.png, and each has its four
 ## wheels as children, with their origins at the hubs, so they can turn and steer.
 ##
+## The lid of each trunk is a mesh of its own, called after its car ("SedanTrunk"): a hatch
+## on an SUV and a minivan, and the tailgate on a pickup. It lies closed, just proud of the
+## bodywork, so that the game can highlight it.
+##
 ## Each car stands on the origin and faces -Z. Sizes are world units: about a
 ## quarter over life size, to match the player and the doubled streets. The
 ## sizes in Cars.SOLIDS go with them.
@@ -46,6 +50,9 @@ var _noise := FastNoiseLite.new()
 var _grime := 0.62
 ## Clean cars leave their wheels off, and list them here instead: [place, radius, width].
 var _hubs: Array[Array] = []
+## Makes the lid of the car being made, and where that car has come to lie.
+var _lid := Callable()
+var _lies := Transform3D.IDENTITY
 
 
 func _init() -> void:
@@ -75,6 +82,7 @@ func _make(path: String, cars: Dictionary) -> void:
 	for car: String in cars:
 		_grime = 0.62
 		_hubs = []
+		_lies = Transform3D.IDENTITY
 		names.append(car)
 		starts.append(s.mark())
 		cars[car].call(s)
@@ -86,6 +94,10 @@ func _make(path: String, cars: Dictionary) -> void:
 			starts.append(s.mark())
 			hubs[car] = _hubs
 			_add_wheel(s, Vector3.ZERO, _hubs[0][1], _hubs[0][2])
+		names.append(car + "Trunk")
+		starts.append(s.mark())
+		_lid.call(s)
+		s.transform_from(starts[-1], _lies)
 	var made := s.finish_apart(hash("cars"), starts)
 	_save(path, names, made.meshes, made.image, hubs)
 
@@ -179,6 +191,35 @@ func _hull(s: Sculptor, rows: Array, paint: Callable) -> void:
 			ring.append(Vector3(half * corner[0] + shift, corner[1], row[0]))
 		rings.append([ring, NONE])
 	s.loft(rings, paint)
+
+
+## The lid of a trunk or a hatch: a thin sheet that follows the bodywork. Rows are
+## [height, z, half width], from its hinge to where it opens.
+func _trunk_lid(s: Sculptor, rows: Array, paint: Callable) -> void:
+	var rings := []
+	for i in rows.size():
+		var before: Array = rows[maxi(i - 1, 0)]
+		var after: Array = rows[mini(i + 1, rows.size() - 1)]
+		var along := Vector2(after[0] - before[0], after[1] - before[1]).normalized()
+		var out := Vector3(0, along.y, -along.x) * 0.02
+		var middle := Vector3(0, rows[i][0], rows[i][1])
+		var side := Vector3(rows[i][2], 0, 0)
+		rings.append([PackedVector3Array([middle + side + out, middle - side + out, middle - side - out, middle + side - out]), NONE])
+	s.loft(rings, func(p: Vector3, n: Vector3, noise: float) -> Color:
+		return paint.call(p, n, noise) if n.z > 0.1 or n.y > 0.5 else _shade(TRIM, 0.4, noise))
+
+
+## A hatch's paint: the bodywork, and a window above `sill`. `foot` and `roof` are those of
+## the cabin.
+func _hatch_paint(plain: Callable, sill: float, foot: Array, roof: Array, wear: float) -> Callable:
+	return func(p: Vector3, n: Vector3, noise: float) -> Color:
+		if p.y < sill:
+			return plain.call(p, n, noise)
+		var up: float = (p.y - foot[0]) / (roof[0] - foot[0])
+		var half := lerpf(foot[1], roof[1], up) - 0.24
+		if up < 0.14 or up > 0.86 or absf(p.x) > half:
+			return _body(p, n, noise, wear)
+		return _shade(TRIM, 0.5, noise) if absf(p.x) > half - 0.04 else _glass(Vector2(p.x, p.y * 1.6), noise, Vector2.INF)
 
 
 ## The part with the windows. `foot` and `roof` are [height, half width, front z,
@@ -300,6 +341,7 @@ func _sedan(s: Sculptor, wear: float) -> void:
 	else:
 		_hull(s, [[-3.0, 1.04, 0.42, 0.84], [-2.8, 1.15, 0.34, 0.95], [-1.1, 1.2, 0.3, 1.12], [1.95, 1.2, 0.3, 1.14], [2.8, 1.16, 0.34, 1.06], [3.0, 1.06, 0.42, 0.92]], paint)
 	_cabin(s, [1.1, 1.06, -1.2, 2.1], [1.8, 0.84, -0.3, 1.3], [0.38], wear, Vector2(0.35, 2.25) if crashed else Vector2.INF, 0.2 if crashed else 0.0)
+	_lid = _trunk_lid.bind([[1.127, 2.12, 0.9], [1.06, 2.8, 0.9], [0.955, 2.95, 0.84]], paint)
 	_mirrors(s, 1.08, 1.12, -0.78, [-1.0] if crashed else [-1.0, 1.0], wear)
 	var bumper := func(_p: Vector3, n: Vector3, noise: float) -> Color: return _shade(TRIM, 0.6 + n.y * 0.3, noise)
 	_bar(s, Vector3(-1.05, 0.48, 3.0), Vector3(1.05, 0.48, 3.0), 0.18, 0.2, bumper)
@@ -314,7 +356,8 @@ func _sedan(s: Sculptor, wear: float) -> void:
 	if crashed:
 		_add_wheel(s, Vector3(-1.1, 0.42, wheels[0]), 0.42, 0.26, Vector3(0, -0.45, 0))
 		_add_wheel(s, Vector3(1.1, 0.42, wheels[0] + 0.12), 0.42, 0.26, Vector3(0, -0.45, 0.3))
-		s.transform_from(start, Transform3D(Basis.from_euler(Vector3(-0.025, 0, -0.03)), Vector3(0, 0.02, 0)))
+		_lies = Transform3D(Basis.from_euler(Vector3(-0.025, 0, -0.03)), Vector3(0, 0.02, 0))
+		s.transform_from(start, _lies)
 
 
 ## 6.8 long, 2.6 wide and 2.25 tall, with an open bed behind the cab.
@@ -380,13 +423,14 @@ func _pickup(s: Sculptor, wear: float) -> void:
 		if n.z < -0.5:
 			return ribbed.call(p, Vector3.ZERO, noise)
 		return paint.call(p, n, noise)
-	if crashed:
+	_lid = func(into: Sculptor) -> void:
+		if not crashed:
+			_panel(into, Vector3(-1.12, 0.5, 3.28), Vector3(1.12, 1.38, 3.4), gate)
+			return
 		# Dropped open.
-		var from := s.mark()
-		_panel(s, Vector3(-1.1, 0.55, 3.3), Vector3(1.1, 1.36, 3.4), gate)
-		s.transform_from(from, Transform3D(Basis.IDENTITY, Vector3(0, 0.6, 3.35)) * Transform3D(Basis(Vector3.RIGHT, 1.75), Vector3.ZERO) * Transform3D(Basis.IDENTITY, Vector3(0, -0.6, -3.35)))
-	else:
-		_panel(s, Vector3(-1.12, 0.5, 3.28), Vector3(1.12, 1.38, 3.4), gate)
+		var from := into.mark()
+		_panel(into, Vector3(-1.1, 0.55, 3.3), Vector3(1.1, 1.36, 3.4), gate)
+		into.transform_from(from, Transform3D(Basis.IDENTITY, Vector3(0, 0.6, 3.35)) * Transform3D(Basis(Vector3.RIGHT, 1.75), Vector3.ZERO) * Transform3D(Basis.IDENTITY, Vector3(0, -0.6, -3.35)))
 	var bumper := func(_p: Vector3, n: Vector3, noise: float) -> Color: return _shade(STEEL, 0.45 + n.y * 0.3, noise)
 	_bar(s, Vector3(-1.2, 0.56, 3.46), Vector3(1.2, 0.56, 3.46), 0.2, 0.22, bumper)
 	if crashed:
@@ -399,7 +443,8 @@ func _pickup(s: Sculptor, wear: float) -> void:
 	if crashed:
 		_add_wheel(s, Vector3(-1.17, 0.5, wheels[0]), 0.5, 0.3, Vector3(0, 0.3, 0))
 		# Down on the corner whose wheel was torn off. It lies beside the truck.
-		s.transform_from(start, Transform3D(Basis.from_euler(Vector3(-0.07, 0, -0.1)), Vector3(0, -0.02, 0)))
+		_lies = Transform3D(Basis.from_euler(Vector3(-0.07, 0, -0.1)), Vector3(0, -0.02, 0))
+		s.transform_from(start, _lies)
 		_add_wheel(s, Vector3(1.62, 0.16, -2.95), 0.5, 0.3, Vector3(0.0, 0.5, PI / 2.0 - 0.08))
 
 
@@ -459,6 +504,8 @@ func _suv(s: Sculptor, wear: float) -> void:
 	else:
 		_hull(s, [[-3.0, 1.12, 0.5, 1.08], [-2.8, 1.22, 0.46, 1.2], [-1.35, 1.25, 0.42, 1.34], [2.9, 1.25, 0.44, 1.34], [3.05, 1.16, 0.5, 1.22]], paint)
 	_cabin(s, [1.3, 1.13, -1.45, 2.96], [2.15, 0.95, -0.6, 2.62], [0.35, 1.5], wear, Vector2(0.25, 2.8) if crashed else Vector2.INF, 0.18 if crashed else 0.0)
+	_lid = _trunk_lid.bind([[2.08, 2.648, 0.78], [1.31, 2.956, 0.93], [1.22, 3.05, 0.94], [0.78, 3.05, 0.98]],
+			_hatch_paint(plain, 1.3, [1.3, 1.13], [2.15, 0.95], wear))
 	_mirrors(s, 1.15, 1.36, -1.0, [1.0] if crashed else [-1.0, 1.0], wear)
 	var dark := func(_p: Vector3, n: Vector3, noise: float) -> Color: return _shade(TRIM, 0.6 + n.y * 0.3, noise)
 	# Rails for luggage. One has come off the crashed one.
@@ -481,7 +528,8 @@ func _suv(s: Sculptor, wear: float) -> void:
 			return _body(p, n, noise, wear)
 		return _glass(Vector2(p.z, p.y * 1.6), noise, Vector2.INF))
 	s.transform_from(door, Transform3D(Basis(Vector3.UP, -0.95), Vector3(-1.24, 0, -1.12)))
-	s.transform_from(start, Transform3D(Basis.from_euler(Vector3(-0.03, 0, 0.035)), Vector3(0, 0.02, 0)))
+	_lies = Transform3D(Basis.from_euler(Vector3(-0.03, 0, 0.035)), Vector3(0, 0.02, 0))
+	s.transform_from(start, _lies)
 
 
 ## 6.5 long, 2.5 wide and 2.15 tall, with a short sloping hood and a long cabin.
@@ -495,6 +543,8 @@ func _minivan(s: Sculptor, wear: float) -> void:
 			return _shade(TRIM, 0.4, noise)
 		return plain.call(p, n, noise))
 	_cabin(s, [1.24, 1.14, -2.05, 3.16], [2.12, 0.94, -0.65, 2.9], [-0.75, 0.25, 1.7], wear, Vector2.INF)
+	_lid = _trunk_lid.bind([[2.05, 2.92, 0.78], [1.25, 3.157, 0.93], [1.16, 3.25, 0.94], [0.7, 3.25, 0.98]],
+			_hatch_paint(plain, 1.24, [1.24, 1.14], [2.12, 0.94], wear))
 	_mirrors(s, 1.14, 1.3, -1.15, [-1.0, 1.0], wear)
 	var dark := func(_p: Vector3, n: Vector3, noise: float) -> Color: return _shade(TRIM, 0.6 + n.y * 0.3, noise)
 	_bar(s, Vector3(-1.05, 0.5, -3.2), Vector3(1.05, 0.5, -3.2), 0.18, 0.2, dark)
@@ -517,6 +567,8 @@ func _sports_car(s: Sculptor, wear: float) -> void:
 			return _shade(TRIM, 0.1, noise)
 		return plain.call(p, n, noise))
 	_cabin(s, [0.98, 0.98, -0.85, 1.95], [1.5, 0.74, 0.05, 0.95], [], wear, Vector2.INF)
+	# Between the struts of the wing.
+	_lid = _trunk_lid.bind([[1.044, 2.02, 0.68], [1.0, 2.65, 0.68], [0.875, 2.83, 0.66]], plain)
 	_mirrors(s, 0.98, 0.98, -0.45, [-1.0, 1.0], wear)
 	var dark := func(_p: Vector3, n: Vector3, noise: float) -> Color: return _shade(TRIM, 0.6 + n.y * 0.3, noise)
 	_bar(s, Vector3(-1.0, 0.3, -2.94), Vector3(1.0, 0.3, -2.94), 0.24, 0.1, dark)

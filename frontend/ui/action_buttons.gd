@@ -11,6 +11,7 @@ const ACTIONS := {
 	"pick": { "icon": preload("res://ui/use_lock.png"), "key": KEY_E, "letter": "E", "word": "Pick the lock" },
 	"enter": { "icon": preload("res://ui/use_door.png"), "key": KEY_E, "letter": "E", "word": "Get in" },
 	"start": { "icon": preload("res://ui/use_key.png"), "key": KEY_E, "letter": "E", "word": "Start" },
+	"search": { "icon": preload("res://ui/use_search.png"), "key": KEY_E, "letter": "E", "word": "Search" },
 	"leave": { "icon": preload("res://ui/use_leave.png"), "key": KEY_F, "letter": "F", "word": "Get out" },
 }
 const EXTENT := 80.0
@@ -24,7 +25,6 @@ const WORD_ROOM := 24.0
 var player: Player
 var offered: Array[String] = []
 
-var _sprint_at := Vector2.INF
 var _with_keys := false
 
 
@@ -38,12 +38,10 @@ func _ready() -> void:
 ## Shows what can be done now. Call it as often as you like.
 func offer(actions: Array[String]) -> void:
 	var with_keys := not player.touch_mode
-	var sprint_at: Vector2 = TouchControls.layout(player.first_person).sprint_at
-	if actions == offered and with_keys == _with_keys and sprint_at == _sprint_at:
+	if actions == offered and with_keys == _with_keys:
 		return
 	offered = actions
 	_with_keys = with_keys
-	_sprint_at = sprint_at
 	visible = not offered.is_empty()
 	_place()
 
@@ -55,7 +53,7 @@ func _place() -> void:
 		position = Vector2((screen.x - size.x) / 2.0, screen.y - ABOVE_BOTTOM - EXTENT - WORD_ROOM)
 	else:
 		# The first is nearest the thumb, and the others are to its left.
-		position = screen + _sprint_at + FROM_SPRINT + Vector2(EXTENT / 2.0 - size.x, -EXTENT / 2.0)
+		position = screen + TouchControls.SPRINT_AT + FROM_SPRINT + Vector2(EXTENT / 2.0 - size.x, -EXTENT / 2.0)
 	queue_redraw()
 
 
