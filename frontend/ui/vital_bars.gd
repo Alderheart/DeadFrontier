@@ -1,87 +1,65 @@
 class_name VitalBars
 extends Control
-## The player's health, energy, thirst and hunger at the top middle of the screen,
-## in the pixel art of the other controls. All four are best when full.
-
-const PIXEL := TouchControls.PIXEL
-## In the order they are shown. The icons are made by tools/make_controls.gd.
+## All four resources are best when full. Thirst measures remaining hydration.
 const BARS := {
-	"health": { "icon": preload("res://ui/vital_health.png"), "color": Color("e0483f") },
-	"energy": { "icon": preload("res://ui/vital_energy.png"), "color": Color("f0b93c") },
-	"thirst": { "icon": preload("res://ui/vital_thirst.png"), "color": Color("4fa8e8") },
-	"hunger": { "icon": preload("res://ui/vital_hunger.png"), "color": Color("c47a45") },
+	"health": { "icon": preload("res://ui/field/health.svg"), "color": Color("e0a696") },
+	"energy": { "icon": preload("res://ui/field/energy.svg"), "color": Color("c2cdbc") },
+	"thirst": { "icon": preload("res://ui/field/thirst.svg"), "color": Color("a3c3cd") },
+	"hunger": { "icon": preload("res://ui/field/hunger.svg"), "color": Color("d8c39b") },
 }
-## One bar with its icon, which covers the bar's left end.
-const CELL := Vector2(84, 22)
-const ICON := 22.0
-const BAR_LEFT := 16.0
-const BAR_HEIGHT := 12.0
-const GAP := Vector2(10, 4)
-const TOP := 14.0
-const BACK := Color(0.08, 0.09, 0.1, 0.65)
-const OUTLINE := Color("14161a")
-## How faint the energy bar is while the player is too tired to sprint.
-const TIRED_ALPHA := 0.5
+const CELL := Vector2(48, 18)
+const GAP := 3.0
+const ALERT := Color("ff856e")
+const FIELD_FONT := preload("res://ui/field/label.tres")
 
 var player: Player
-
-@onready var _gun_panel: Control = $"../GunPanel"
+var _columns := 4
 
 
 func _ready() -> void:
-	texture_filter = TEXTURE_FILTER_NEAREST
+	texture_filter = TEXTURE_FILTER_LINEAR
 	mouse_filter = MOUSE_FILTER_IGNORE
 
 
 func _process(_delta: float) -> void:
-	# Four in a row on a phone. Screens that are less wide have the gun panel in
-	# the way, and get two rows of two.
-	var middle := get_viewport_rect().size.x / 2.0
-	var columns := BARS.size()
-	if middle - _width(columns) / 2.0 < _gun_panel.get_rect().end.x:
-		columns = 2
-	var rows := ceili(float(BARS.size()) / columns)
-	size = Vector2(_width(columns), rows * CELL.y + (rows - 1) * GAP.y)
-	position = Vector2(roundf(middle - size.x / 2.0), TOP)
+	_columns = 2 if player and player.touch_mode else 4
+	size = Vector2(_columns, BARS.size() / _columns) * (CELL + Vector2.ONE * GAP) - Vector2.ONE * GAP
+	if _columns == 2:
+		position = SettingsMenu.BUTTON_AT + Vector2(SettingsMenu.BUTTON_SIZE + 4, 3)
+	else:
+		position = Vector2(roundf((get_viewport_rect().size.x - size.x) / 2.0), Minimap.CORNER.y)
 	queue_redraw()
 
 
-func _width(columns: int) -> float:
-	return columns * CELL.x + (columns - 1) * GAP.x
-
-
-## Where a bar and its icon are, inside this control.
 func cell(id: String) -> Rect2:
-	var columns := roundi((size.x + GAP.x) / (CELL.x + GAP.x))
 	var index := BARS.keys().find(id)
-	return Rect2(Vector2(index % columns, index / columns) * (CELL + GAP), CELL)
+	return Rect2(Vector2(index % _columns, index / _columns) * (CELL + Vector2.ONE * GAP), CELL)
 
 
-## How much of a bar is filled, from 0 to 1.
 func filled(id: String) -> float:
 	return clampf(player.get(id) / player.get("max_" + id), 0.0, 1.0) if player else 0.0
 
 
+static func tint_for(id: String, subject: Player) -> Color:
+	var low: bool = float(subject.get(id)) <= 0.2 * subject.get("max_" + id)
+	return ALERT if low or (id == "energy" and subject.is_tired()) else BARS[id].color
+
+
 func _draw() -> void:
-	if player == null:
+	if not player:
 		return
 	for id: String in BARS:
 		var at := cell(id)
-		var bar := Rect2(at.position + Vector2(BAR_LEFT, (CELL.y - BAR_HEIGHT) / 2.0), Vector2(CELL.x - BAR_LEFT, BAR_HEIGHT))
-		draw_rect(bar, OUTLINE)
-		var inside := bar.grow(-PIXEL)
-		draw_rect(inside, BACK)
-		var color: Color = BARS[id].color
-		if id == "energy" and player.is_tired():
-			color.a = TIRED_ALPHA
-		# In whole pixels of the art. The icon hides the first few, so they do not count,
-		# and the last one goes only when nothing at all is left.
-		var hidden := ICON - BAR_LEFT - PIXEL
-		var fill := inside
-		fill.size.x = ceilf((inside.size.x - hidden) * filled(id) / PIXEL) * PIXEL
-		if fill.size.x > 0.0:
-			fill.size.x += hidden
-			draw_rect(fill, color)
-			draw_rect(Rect2(fill.position, Vector2(fill.size.x, PIXEL)), color.lightened(0.3))
-			draw_rect(Rect2(fill.position + Vector2(0, fill.size.y - PIXEL), Vector2(fill.size.x, PIXEL)), color.darkened(0.25))
-		draw_texture_rect(BARS[id].icon, Rect2(at.position, Vector2.ONE * ICON), false)
+		var tint := tint_for(id, player)
+		var fill := at
+		fill.size.x = roundf(CELL.x * filled(id))
+		draw_rect(at, Color("18201e52"))
+		draw_rect(fill, Color(tint.darkened(0.37), 0.88))
+		draw_rect(at.grow(-0.5), Color("161b19ad"), false)
+		draw_rect(Rect2(fill.position + Vector2(0, CELL.y - 2), Vector2(fill.size.x, 2)), tint)
+		var icon := Rect2(at.position + Vector2(3, 2), Vector2(13, 13))
+		draw_texture_rect(BARS[id].icon, icon, false)
+		var number := str(ceili(player.get(id)))
+		var baseline := at.position + Vector2(16, 13)
+		draw_string_outline(FIELD_FONT, baseline, number, HORIZONTAL_ALIGNMENT_CENTER, 30, 13, 3, Color("111410a0"))
+		draw_string(FIELD_FONT, baseline, number, HORIZONTAL_ALIGNMENT_CENTER, 30, 13)

@@ -75,6 +75,13 @@ func act(told: Dictionary) -> void:
 				_look_in_hand()
 			else:
 				refuse()
+		"treat":
+			if told.get("part") is String and belongings.treat(condition.body, told.part, _place(told.get("from"))):
+				_look_in_hand()
+			else:
+				refuse()
+			# Send authoritative health even if the prediction was refused.
+			hurt.emit()
 		"turn":
 			if not belongings.turn(_place(told.get("from"))):
 				refuse()

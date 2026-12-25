@@ -8,6 +8,8 @@ const RADIUS := 40.0
 ## How solid it looks while pressing it would do nothing.
 const USELESS_ALPHA := 0.4
 
+@export var icon_scale := 1.0
+
 ## From the bottom right corner of the screen to the middle of the button.
 ## TouchControls sets it, as each style has room for it in another place.
 var center_offset := Vector2.ZERO:
@@ -27,7 +29,7 @@ func _ready() -> void:
 	visibility_changed.connect(_release)
 
 
-## The picture on it, made by tools/make_controls.gd, RADIUS pixels across.
+## Draw the symbol inside the thumb target.
 func _art() -> Texture2D:
 	return null
 
@@ -81,6 +83,17 @@ func _hold(finger: int) -> void:
 		queue_redraw()
 
 
+func _active() -> bool:
+	return _finger != -1
+
+
 func _draw() -> void:
-	var held := _finger != -1
-	draw_texture_rect(_art(), Rect2(Vector2.ZERO, size), false, Color(1, 1, 1, 1.0 if held else TouchControls.RESTING))
+	draw_pad(self, size / 2.0, RADIUS - 7, _art(), _active(), icon_scale)
+
+
+static func draw_pad(on: Control, center: Vector2, radius: float, icon: Texture2D, active: bool, scale_factor := 1.0) -> void:
+	var ink := ItemSlot.ACCENT if active else Color("eeeedece")
+	on.draw_circle(center, radius, Color("302b20ab") if active else Color("10161465"), true, -1, true)
+	on.draw_circle(center, radius, ink, false, 2 if active else 1, true)
+	var extent := Vector2.ONE * roundf(radius * scale_factor)
+	on.draw_texture_rect(icon, Rect2(center - extent / 2, extent), false, ink)

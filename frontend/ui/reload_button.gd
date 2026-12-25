@@ -2,7 +2,7 @@ class_name ReloadButton
 extends TouchButton
 ## Reloads the gun in hand when tapped. Faint when there is nothing to reload.
 
-const ART := preload("res://ui/reload.png")
+const ART := preload("res://ui/field/reload.svg")
 
 
 func _art() -> Texture2D:

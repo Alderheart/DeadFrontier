@@ -13,10 +13,8 @@ signal opened_changed(open: bool)
 signal back_clicked
 
 const WIDTH := 280.0
-## Made by tools/make_controls.gd.
-const GEAR := preload("res://ui/gear.png")
-## Between the minimap and the gear.
-const GEAR_GAP := 6.0
+const BUTTON_SIZE := 44.0
+const BUTTON_AT := Minimap.CORNER + Vector2(0, Minimap.SIZE + 5)
 ## Over the game while the small menu is open.
 const DIM := Color(0, 0, 0, 0.35)
 ## An Escape this soon after the browser let go of the mouse, in milliseconds, is
@@ -64,13 +62,14 @@ func _ready() -> void:
 
 	# Over the game's part of the screen, so the button that opens also closes.
 	open_button.name = "Gear"
-	open_button.texture_normal = GEAR
-	open_button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	open_button.ignore_texture_size = true
-	open_button.stretch_mode = TextureButton.STRETCH_SCALE
 	open_button.focus_mode = Control.FOCUS_NONE
-	open_button.size = GEAR.get_size() * TouchControls.PIXEL
-	open_button.position = Minimap.CORNER + Vector2(0, Minimap.SIZE + GEAR_GAP)
+	open_button.size = Vector2.ONE * BUTTON_SIZE
+	open_button.position = BUTTON_AT
+	open_button.tooltip_text = "Settings"
+	open_button.draw.connect(_draw_settings)
+	open_button.mouse_entered.connect(open_button.queue_redraw)
+	open_button.mouse_exited.connect(open_button.queue_redraw)
+	opened_changed.connect(open_button.queue_redraw.unbind(1))
 	open_button.pressed.connect(toggle)
 	add_child(open_button)
 
@@ -96,6 +95,19 @@ func _ready() -> void:
 	admin_tab.toggle_mode = true
 	admin_tab.toggled.connect(show_admin)
 	settings.bottom.add_child(admin_tab)
+
+
+func _draw_settings() -> void:
+	var active := is_open() or open_button.is_hovered()
+	var ink := ItemSlot.ACCENT if active else Color("f0dbc1")
+	var tile := Rect2(3, 3, 38, 38)
+	open_button.draw_rect(tile, Color("211c17da"))
+	open_button.draw_rect(tile.grow(-0.5), Color(ink, 0.6), false)
+	for i in 3:
+		var y := 15 + i * 7
+		var x: int = [18, 27, 21][i]
+		open_button.draw_rect(Rect2(12, y, 20, 1), ink)
+		open_button.draw_rect(Rect2(x - 1, y - 2, 3, 5), ink)
 
 
 func _add_friends() -> void:

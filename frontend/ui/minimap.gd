@@ -29,7 +29,7 @@ const EDGE := 5
 ## the map slides by parts of a pixel while the player walks.
 const MAP := FRAME - RIM * 2 + 2
 ## Made by tools/make_controls.gd.
-const FRAME_ART := preload("res://ui/minimap_frame.png")
+const FONT := preload("res://ui/field/label.tres")
 const NORTH_ART := preload("res://ui/minimap_north.png")
 const CROSS_ART := preload("res://ui/minimap_cross.png")
 const FRIEND := preload("res://ui/minimap_friend.png")
@@ -48,7 +48,7 @@ var _ground := TextureRect.new()
 ## Drawn over the map: zombies and other players.
 var _over := Control.new()
 ## The N, which goes round on the frame as the map turns but stays upright.
-var _north: TextureRect
+var _north := Control.new()
 ## The world place, in map pixels, of the map's first pixel.
 var _corner := Vector2.ZERO
 ## How far the map is turned clockwise, in radians, to have the way the player looks at the top.
@@ -93,8 +93,28 @@ func _ready() -> void:
 	_window.add_child(_over)
 	# Marks the middle, where the player is. It never turns.
 	_add_picture(CROSS_ART, CROSS)
-	_add_picture(FRAME_ART, FRAME)
-	_north = _add_picture(NORTH_ART, PLATE)
+	_north.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_north.size = Vector2.ONE * PLATE * PIXEL
+	_north.draw.connect(_draw_north)
+	add_child(_north)
+
+
+func _draw() -> void:
+	var center := size / 2.0
+	var radius := center.x - RIM * PIXEL / 2.0
+	draw_circle(center, radius, Color("211d19eb"), false, RIM * PIXEL, true)
+	draw_circle(center, center.x - 1, Color("c0ab8d"), false, 1, true)
+	for i in 24:
+		var axis := Vector2.UP.rotated(i * TAU / 24.0)
+		var length := 6 if i % 6 == 0 else 3
+		draw_line(center + axis * (radius - 3), center + axis * (radius - 3 + length), Color("bead98"), 1, true)
+
+
+func _draw_north() -> void:
+	var center := _north.size / 2
+	_north.draw_circle(center, 9, Color("241d16"), true, -1, true)
+	_north.draw_circle(center, 9, ItemSlot.ACCENT, false, 1, true)
+	_north.draw_string(FONT, Vector2(0, center.y + 4), "N", HORIZONTAL_ALIGNMENT_CENTER, _north.size.x, 12, ItemSlot.ACCENT)
 
 
 ## Adds a picture this many pixels wide in the middle of the minimap.
