@@ -57,6 +57,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 
 - Streets, buildings, parks and water come from real map data.
 - **The land has its real hills** (Mark, 2026-12-25): "it should use real topographical data of the US and then have the world fit it", with buildings, roads and "basically everything" on it.
+- **Roads on hills are smooth, like real roads** (Mark, 2026-12-25): the first hills made roads "really bumpy unlike real roads", where "half the road might be [bumpy] and the other half flat". A street must not wave up and down beside buildings, nor tilt to one side.
 - **Never invent fences, except around backyards.** Anywhere else, draw one only where the map data has it. The same goes for traffic lights, stop signs, crosswalks and other street objects, except benches and trash cans in cities, and power poles.
 - **City streets get a bench now and then, and some intersections a trash can.** Only occasionally: most intersections must have none.
 - **Streets have power poles, with cables connecting them** (Mark, 2026-12-24). On the block around the church in Erwin they stand where the real ones do, as near as we could tell by looking.
@@ -230,7 +231,7 @@ Mark tuned these by eye. Do not change them as a side effect.
 
 Made while building, and mentioned to Mark, who has not ruled on them:
 
-- On hills, a building stands level at the height of the land under its middle, and buildings that share a wall stand on one level. The ground is flattened around them, and walls reach down where it falls away. Heights are as much bigger than life as everything else (1.4 times). Outside the United States the world stays level.
+- On hills, a street is as high as the land under its middle line and level from side to side. A building stands level, at the height of the street beside it, or of the land under its middle if there is none, and each building in a row has its own floor. The ground is flattened around buildings, and walls reach down where it falls away. Heights are as much bigger than life as everything else (1.4 times). Outside the United States the world stays level.
 
 - The full map has north up, unlike the minimap, and an arrow for the player, as they are not always in its middle. Two fingers or the wheel zoom, and a "Find me" button comes up once the player is far from the middle. It pauses the game for someone alone. With friends the game goes on, and being hit closes the map.
 - Buildings are siding, brick, stucco or concrete blocks outside, by their kind and place, and one color of paint with baseboards inside. Kitchens and foyers have tiles or boards, bathrooms small tiles, and bedrooms carpet or boards.
