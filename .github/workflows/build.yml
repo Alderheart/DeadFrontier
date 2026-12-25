@@ -69,7 +69,7 @@ jobs:
           curl -fsS --retry 10 --retry-delay 1 --retry-connrefused http://127.0.0.1:8099/api/health
           curl -fsS http://127.0.0.1:8099/api/guns
           curl -fsS http://127.0.0.1:8099/api/melee
-          curl -fsS "http://127.0.0.1:8099/api/medical?state=IL&city=Springfield&kind=hospital" | grep -F '"building"' > /dev/null
+          curl -fsS "http://127.0.0.1:8099/api/medical?state=TN&city=Nashville&kind=hospital" | grep -F '"building"' > /dev/null
           curl -fsS http://127.0.0.1:8099/api/gear
           curl -fsS http://127.0.0.1:8099/api/zombies
           admin=http://127.0.0.1:8098

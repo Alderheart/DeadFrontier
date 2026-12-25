@@ -1,6 +1,7 @@
 class_name Decorations
 ## What buildings have on the outside where nobody set it by hand: shop fronts, awnings,
-## cornices, windows, steeples, loading doors, stone bands, roof units, and porches with steps and columns. It depends on what kind
+## cornices, windows, steeples, loading doors, stone bands, roof units, chimneys, shutters,
+## gutters, fire escapes, and porches with steps and columns. It depends on what kind
 ## of building it is and on its place, never on the run. Change a number here to change
 ## every building on the map. What was picked for a building (BuildingDetails) counts first,
 ## and those in the backend's buildings.json get nothing from here.
@@ -37,6 +38,13 @@ const FLATS_CORNICES := ["brick", "stone", "none", "none"]
 ## Columns before the front door of churches and of public buildings.
 const CHURCH_COLUMNS := ["four", "two", "none", "none", "none"]
 const CIVIC_COLUMNS := ["six", "four", "four", "glass", "none", "none"]
+## What houses and flats have (see HouseTrim). Shutters go with siding and brick.
+const CHIMNEYS := ["brick", "brick", "brick", "stone", "none", "none", "none"]
+const SHUTTERS := 0.4
+const SHUTTER_COLORS := ["black", "black", "white", "green", "blue", "red", "brown"]
+const GUTTERS := ["white", "white", "white", "brown", "none"]
+const FIRE_ESCAPE := { "flats": 0.7, "shop": 0.45, "offices": 0.3 }
+const WINDOW_UNITS := { "house": 0.3, "flats": 0.8, "shop": 0.35 }
 const PORCH_STEPS := ["brick", "concrete"]
 ## The uses that get a porch: what the map calls it -> which columns.
 const PORCHES := { "religious": CHURCH_COLUMNS, "civic": CIVIC_COLUMNS, "education": CIVIC_COLUMNS }
@@ -50,7 +58,20 @@ static func of(world: WorldMap, id: int) -> Dictionary:
 	var place_seed := world._place_seed(id)
 	var area := WorldMap._area(world.buildings[id]) / (WorldMap.SCALE * WorldMap.SCALE)
 	var units := "some" if area > UNITS_FROM else "none"
-	match world.kind_of(id):
+	var kind := world.kind_of(id)
+	var more := {}
+	if kind in FIRE_ESCAPE and world.floors_of(id) > 1 and _luck(place_seed, "has fire escape") < FIRE_ESCAPE[kind]:
+		more.fire_escape = "iron"
+	if kind in WINDOW_UNITS and _luck(place_seed, "has window units") < WINDOW_UNITS[kind]:
+		more.window_units = "some"
+	return _by_kind(world, id, kind, place_seed, area, units).merged(more)
+
+
+static func _by_kind(world: WorldMap, id: int, kind: String, place_seed: int, area: float, units: String) -> Dictionary:
+	match kind:
+		"house":
+			return { "chimney": _one(place_seed, "chimney", CHIMNEYS), "gutters": _one(place_seed, "gutters", GUTTERS),
+					"shutters": _one(place_seed, "shutters", SHUTTER_COLORS) if _luck(place_seed, "has shutters") < SHUTTERS else "none" }
 		"shop":
 			var look := { "roof_units": units, "shopfront": _one(place_seed, "shopfront", SHOPFRONT_COLORS) if _luck(place_seed, "has shopfront") < SHOPFRONT else "none" }
 			if area < BIG_SHOP:
@@ -68,7 +89,7 @@ static func of(world: WorldMap, id: int) -> Dictionary:
 		"school":
 			return { "windows": "plain", "cornice": _one(place_seed, "cornice", SCHOOL_CORNICES), "trim": _one(place_seed, "trim", SCHOOL_TRIMS), "roof_units": units }
 		"flats":
-			return { "cornice": _one(place_seed, "cornice", FLATS_CORNICES), "roof_units": units }
+			return { "cornice": _one(place_seed, "cornice", FLATS_CORNICES), "roof_units": units, "gutters": _one(place_seed, "gutters", GUTTERS) }
 		"depot":
 			return { "loading_doors": _loading_doors(world, id, place_seed), "trim": _one(place_seed, "trim", DEPOT_TRIMS), "roof_units": units }
 	return {}

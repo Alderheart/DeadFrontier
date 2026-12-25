@@ -12,6 +12,8 @@ const ZOMBIE := preload("res://zombies/zombie.tscn")
 const MIN_SPAWN_DISTANCE := 26.0
 ## Indoors they are out of sight, so they may be closer.
 const MIN_INDOOR_DISTANCE := 10.0
+## High up in a building they wait on the next floor, behind a ceiling, so closer still.
+const MIN_FLOOR_DISTANCE := 6.0
 ## Zombies waiting in each built chunk, outdoors, on average. The part after the
 ## point is the chance of one more.
 const OUTDOOR_ZOMBIES := 1.65
@@ -45,6 +47,9 @@ var only_bodies := false
 ## Chunks that have had their zombies put in. Leaving a chunk empties it, so
 ## coming back finds it filled again.
 var populated := {}
+## The same for floors high up (see UpperFloor), as Vector2i(building, floor). One stays in
+## here once everyone on it is dead, so the way back down is clear.
+var populated_floors := {}
 ## Places of dead zombies that got up. They are not found lying there again.
 var risen := {}
 ## The same as phones are told it: only where they lay.
@@ -58,6 +63,8 @@ var _waiting: Array[Array] = []
 func begin() -> void:
 	town.chunk_built.connect(_populate_soon)
 	town.chunk_freed.connect(empty)
+	town.floor_built.connect(_populate_floor)
+	town.floor_freed.connect(_empty_floor)
 	populate_all()
 
 
@@ -66,6 +73,8 @@ func populate_all() -> void:
 	built.sort()
 	for chunk: Vector2i in built:
 		populate(chunk)
+	for at: Vector2i in town.upper_floors:
+		_populate_floor(at.x, at.y)
 
 
 func zombies() -> Array[Node]:
@@ -138,11 +147,50 @@ func _add_zombies(chunk: Vector2i) -> void:
 			var spot := town.point_inside(chunk_rng, id, level)
 			if spot.is_finite() and distance_to_nearest(spot) >= MIN_INDOOR_DISTANCE:
 				spots.append(spot)
-	var most := mini(MAX_ZOMBIES * survivors.size(), MAX_FOR_A_GROUP) if survivors.size() > 1 else MAX_ZOMBIES
-	var fitting := spots.slice(0, maxi(most - zombies().size(), 0))
+	var fitting := spots.slice(0, _room_left())
 	fitting.reverse()
 	for spot in fitting:
 		_waiting.push_front([chunk, spawn.bind(spot, chunk_rng)])
+
+
+## How many more zombies there may be.
+func _room_left() -> int:
+	var most := mini(MAX_ZOMBIES * survivors.size(), MAX_FOR_A_GROUP) if survivors.size() > 1 else MAX_ZOMBIES
+	return maxi(most - zombies().size(), 0)
+
+
+## Does for a floor high up what populate() does for the lower ones, by the same chances.
+func _populate_floor(id: int, level: int) -> void:
+	if not only_bodies and not survivors.any(func(one: Survivor) -> bool: return one.is_alive()):
+		return
+	var chunk := town.world.owners[id]
+	var body := CorpsePlaces.on_floor(town, id, level)
+	if not body.is_empty():
+		_waiting.append([chunk, _lay_corpse.bind(body)])
+	if only_bodies or populated_floors.has(Vector2i(id, level)):
+		return
+	populated_floors[Vector2i(id, level)] = true
+	var luck := RandomNumberGenerator.new()
+	luck.seed = hash([run_seed, town.world._place_seed(id), level])
+	if luck.randf() >= INDOOR_CHANCE or _room_left() == 0:
+		return
+	var spot := town.point_inside(luck, id, level)
+	if spot.is_finite() and distance_to_nearest(spot) >= MIN_FLOOR_DISTANCE:
+		_waiting.append([chunk, spawn.bind(spot, luck)])
+
+
+## Takes away whoever is on a floor high up that everyone has left. If a zombie was still
+## there, one will be again.
+func _empty_floor(id: int, level: int) -> void:
+	var is_there := func(at: Vector3) -> bool:
+		return town.building_at(at) == id and roundi((at.y - town.world.ground.floor_of(id)) / HousePlan.FLOOR_HEIGHT) == level
+	for zombie: Zombie in zombies():
+		if zombie.remote == null and zombie.state != Zombie.State.CHASING and is_there.call(zombie.global_position):
+			zombie.queue_free()
+			populated_floors.erase(Vector2i(id, level))
+	for corpse: Corpse in corpses():
+		if is_there.call(corpse.position):
+			corpse.queue_free()
 
 
 ## Meters to the nearest survivor.
@@ -201,6 +249,7 @@ func take_over() -> void:
 		one.remove_from_group(corpse_group)
 		one.queue_free()
 	populated.clear()
+	populated_floors.clear()
 	_waiting.clear()
 	populate_all()
 
@@ -225,6 +274,9 @@ func out_of_view(spot: Vector3) -> bool:
 ## Takes away the zombies in a chunk left behind. Chasing ones follow on.
 func empty(chunk: Vector2i) -> void:
 	populated.erase(chunk)
+	for at: Vector2i in populated_floors.keys():
+		if town.world.owners[at.x] == chunk:
+			populated_floors.erase(at)
 	_waiting = _waiting.filter(func(job: Array) -> bool: return job[0] != chunk)
 	for zombie: Zombie in zombies():
 		if zombie.remote == null and zombie.state != Zombie.State.CHASING \
