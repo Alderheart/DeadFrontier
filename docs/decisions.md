@@ -14,6 +14,10 @@ Mark asked for the Iona Street section of Erwin, with more decorations outside t
 - **The warehouse is a single long building**, drawn as an outline over the map's shorter one. In parts it would have had a wall through its hall.
 - **Five kinds of furniture**, by how many kinds of building can use them: lockers, a workbench, a vending machine, a wooden crate and a first-aid cabinet. All can be looted, and all have something that opens.
 
+## 2026-12-25: The touch controls from the view from above are gone
+
+Mark asked for Two sticks and Tap to shoot to go. With them went the aiming line, the strong aim assist, and drawing the player off to one side. The rest of the view from above stays until Mark says so. With thumbs it now has only the stick and the fire button there, and no way to aim, which is enough for the tests that use it.
+
 ## 2026-12-25: The browser prepares only the shaders that are drawn with
 
 Mark reported that friends who joined by a link seemed stuck, and then that it worked but took very long. A browser that had never played spent most of the freezes on shaders: Godot has every variant of every material prepared as soon as the material turns up, one by one, 228 programs of which the game draws with 82. The backend answered a joiner in 0.15 seconds. In a browser without a graphics card, loading went from 25 to 16 seconds. It was not measured on a friend's own computer.
@@ -679,6 +683,8 @@ The map tiles say where woods and parks are, but not how leafy a street is. The 
 Canopy only raises the base chances and never lowers them, because density felt low to begin with. A place that is bare, or has no data, still gets the base number of trees. Street trees feel it half as much, because a 30 m map misses many of them.
 
 ## 2026-12-22: Tap to shoot slides the picture, not the camera
+
+Tap to shoot was removed on 2026-12-25, and the off-centre picture with it.
 
 To draw the player on the right half, the camera could move aside instead. Then walking north would drift sideways on screen, and tree crowns and walls would hide different things. So the camera stays above the player and only the projection is off-centre. The cost is that tall things at the far left edge lean more.
 
