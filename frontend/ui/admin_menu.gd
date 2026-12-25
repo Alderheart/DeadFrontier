@@ -153,7 +153,7 @@ func _item_button(item: Item) -> Button:
 	var is_long := not item is Gear and item.icon.get_width() * ITEM_SCALE > half - ITEM_MARGIN * 2.0
 	var pick := button(item.name)
 	pick.name = item.id
-	pick.add_theme_font_size_override("font_size", 11)
+	pick.theme_type_variation = TextSizes.SMALL
 	pick.clip_text = true
 	pick.custom_minimum_size = Vector2(whole if is_long else half, PICTURE_HEIGHT + 38.0)
 	# Keeps the name below the picture.
@@ -372,7 +372,7 @@ func _place_page_box() -> void:
 	JavaScriptBridge.eval("""(() => {
 		let e = document.getElementById('df-address');
 		if (!e) {
-			const font = new FontFace('Departure Mono', Uint8Array.from(atob('%s'), (c) => c.charCodeAt(0)));
+			const font = new FontFace('Jersey 25', Uint8Array.from(atob('%s'), (c) => c.charCodeAt(0)));
 			font.load().then((ready) => document.fonts.add(ready));
 			e = document.createElement('input');
 			e.id = 'df-address';
@@ -380,7 +380,7 @@ func _place_page_box() -> void:
 			e.enterKeyHint = 'go';
 			e.autocomplete = 'street-address';
 			e.placeholder = 'Address, or lat, lon';
-			Object.assign(e.style, { position: 'fixed', zIndex: 10, font: '16px "Departure Mono", monospace', boxSizing: 'border-box',
+			Object.assign(e.style, { position: 'fixed', zIndex: 10, font: '19px "Jersey 25", sans-serif', boxSizing: 'border-box',
 				padding: '0 8px', border: '1px solid #8a8a8a', borderRadius: '4px', background: '#1d1f22', color: '#eee' });
 			e.addEventListener('keydown', (event) => {
 				if (event.key === 'Enter') { window.dfAddressSubmit = true; e.blur(); }

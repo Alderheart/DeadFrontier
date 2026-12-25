@@ -38,7 +38,7 @@ func _init(title: String, width: float) -> void:
 	column.add_child(head)
 	var words := Label.new()
 	words.text = title
-	words.add_theme_font_size_override("font_size", 24)
+	words.theme_type_variation = TextSizes.BIG
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(words)
 	close_button = button("Close")
@@ -77,7 +77,7 @@ static func button(text: String) -> Button:
 static func heading(text: String) -> Label:
 	var made := Label.new()
 	made.text = text
-	made.add_theme_font_size_override("font_size", 14)
+	made.theme_type_variation = TextSizes.NOTE
 	made.add_theme_color_override("font_color", QUIET)
 	made.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return made

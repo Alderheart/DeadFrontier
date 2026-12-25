@@ -20,7 +20,8 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 ## Look
 
 - **Pixel art, in higher definition than Minecraft.** Pixels are visible and crisp, but much finer than Minecraft's.
-- **All text is in Departure Mono**, a pixel font, in the game and on the admin site. Anything new uses it too.
+- **All text is in Jersey 25**, a pixel font, in the game and on the admin site. Anything new uses it too.
+- **Text has its own sizes on phones and on computers.** They are larger on phones.
 - **Pixels are the same size on everything in the world**: ground, trees, buildings, cars, furniture, the player and zombies. The size is the player's, 33 pixels to a world unit. First-person models have finer pixels. Melee weapons match their painted pictures. Hands, forearms and guns have twice that density in each direction.
 - **Rooms have wooden floorboards, tiles or carpet**, whichever suits the room.
 - **Models are angular.** Use flat faces at whatever angles are needed. No curves, and no bodies built from boxes like a Minecraft player.

@@ -143,9 +143,9 @@ func _ready() -> void:
 		label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 		label.add_theme_constant_override("outline_size", 6)
 		_page.add_child(label)
-	_words.add_theme_font_size_override("font_size", 16)
+	_words.theme_type_variation = TextSizes.BODY
 	_words.position = Vector2(EDGE, EDGE)
-	_credit.add_theme_font_size_override("font_size", 11)
+	_credit.theme_type_variation = TextSizes.SMALL
 	_credit.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_close_button.add_theme_stylebox_override("normal", Sidebar._box(Color("b23c35"), Sidebar.EDGE))
 	_close_button.add_theme_stylebox_override("hover", Sidebar._box(Color("b23c35"), Sidebar.EDGE))

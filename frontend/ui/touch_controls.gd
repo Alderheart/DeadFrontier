@@ -237,6 +237,7 @@ func _is_phone_or_tablet() -> bool:
 
 func _set_touch_mode(on: bool) -> void:
 	visible = on
+	TextSizes.use(on)
 	Input.set_default_cursor_shape(Input.CURSOR_ARROW if on else Input.CURSOR_CROSS)
 	if player.touch_mode != on:
 		player.touch_mode = on

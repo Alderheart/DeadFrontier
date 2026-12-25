@@ -23,6 +23,7 @@ const DesignMap = (() => {
   const MIN_GLOW = 7;
   const TAP_SLOP = 8;
   const STREET_NAMES_FROM = 15.5;
+  const FONT = '16px "Jersey 25", sans-serif';
   const COLORS = {
     land: '#1b1e23', green: '#1e2a22', water: '#1c3346', road: '#454b55', path: '#31363e',
     building: '#333943', edge: '#4a515d', border: '#5a606b', text: '#c9ccd1', red: '#ff4b3e', picked: '#ffffff',
@@ -274,7 +275,7 @@ const DesignMap = (() => {
       pen.fillText(words, 0, 0);
       pen.restore();
     };
-    pen.font = '14.667px "Departure Mono", monospace';
+    pen.font = FONT;
     pen.textAlign = 'center';
     pen.textBaseline = 'middle';
     pen.lineJoin = 'round';
@@ -492,7 +493,7 @@ const DesignMap = (() => {
     show(buildings);
     redrawSoon();
     // Canvases do not wait for a font.
-    document.fonts.load('14.667px "Departure Mono"').then(redrawSoon);
+    document.fonts.load(FONT).then(redrawSoon);
   }
 
   // The answer can come after another tab was opened.

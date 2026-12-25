@@ -25,6 +25,12 @@ The game only has the map tiles around the player, and Mark wants to drag the fu
 - **It is redrawn only when something changes,** at the size of its own pixels, because the shader is too slow for a phone's whole screen in every frame.
 - **Sharing with the admin site's map was no option,** as that one is a web page.
 
+## 2026-12-25: Jersey 25 for all text, in two sets of sizes
+
+Mark did not like Departure Mono in the game after all, and picked Jersey 25 from six fonts shown on the game's real screens. The others were Galmuri11 Bold, Pixel Operator in regular and bold, Geist Pixel and Chakra Petch.
+
+Mark also asked for different sizes on phones and computers. The screen is laid out as 540 units high on both, but on a phone that is only about 7 cm. So phones get text about a quarter larger. The other way was to scale the whole interface, but on a phone the buttons and slots already have the size a thumb needs, and there is no room for larger ones. What decides is whether the player uses fingers or keys, not the size of the screen, because the game already knows that.
+
 ## 2026-12-24: Power poles are made up along streets
 
 Mark asked for electricity poles with cables between them. The map has hardly any poles, so they are made up from the streets, like sidewalks, and the real ones of a place can be put by hand.
@@ -228,6 +234,8 @@ On city blocks many of the real garages had been missed. Those of two-flats were
 It costs few driveways, as nearly every house has room for a garage inside. A real coach house or a small cottage behind a bigger house now becomes a garage or a shed. The map cannot tell them apart, and a garage is the likelier.
 
 ## 2026-12-24: Departure Mono for all text
+
+Replaced on 2026-12-25 by Jersey 25, see above.
 
 Mark picked it from seven pixel fonts; the others were Pixelify Sans, Jersey 20, Jersey 10, VT323, DotGothic16 and Handjet. Its license, the SIL Open Font License, asks that the license goes along with it, so there is a copy beside each font file. Its edges are smoothed, because phones rarely draw our text at a whole multiple of 11 pixels, and without smoothing some strokes would come out thicker than others.
 
