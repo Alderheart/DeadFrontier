@@ -144,8 +144,8 @@ static func add_solids(body: StaticBody3D, car: Dictionary, height := 0.0) -> vo
 	StreetObjects.add_boxes(body, SOLIDS[car.kind], car.at, car.turn, height)
 
 
-## All the cars given, as one mesh, with their paint in the vertex colors. With the
-## `ground` given, each stands on it and leans with the slope.
+## All the cars given, as one mesh, with their paint in the vertex colors and their trunks
+## marked as loot. With the `ground` given, each stands on it and leans with the slope.
 static func mesh_of(some: Array, ground: Terrain = null) -> ArrayMesh:
 	if some.is_empty():
 		return null
@@ -153,8 +153,8 @@ static func mesh_of(some: Array, ground: Terrain = null) -> ArrayMesh:
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var colors := PackedColorArray()
+	var uv2s := PackedVector2Array()
 	for car: Dictionary in some:
-		var part := _part(car.kind)
 		var turn := Basis(Vector3.UP, car.turn)
 		var height := 0.0
 		if ground:
@@ -162,19 +162,26 @@ static func mesh_of(some: Array, ground: Terrain = null) -> ArrayMesh:
 			# One in a garage stands on its floor, which is level.
 			if height == ground.at(car.at):
 				turn = Basis(Quaternion(Vector3.UP, ground.normal_at(car.at))) * turn
-		vertices.append_array(Transform3D(turn, Vector3(car.at.x, height, car.at.y)) * part[0])
-		normals.append_array(Transform3D(turn, Vector3.ZERO) * part[1])
-		uvs.append_array(part[2])
-		var paint := PackedColorArray()
-		paint.resize(part[0].size())
-		paint.fill(car.color.srgb_to_linear())
-		colors.append_array(paint)
+		for part: Array in [_part(car.kind), _part(car.kind + "Trunk")]:
+			vertices.append_array(Transform3D(turn, Vector3(car.at.x, height, car.at.y)) * part[0])
+			normals.append_array(Transform3D(turn, Vector3.ZERO) * part[1])
+			uvs.append_array(part[2])
+			var paint := PackedColorArray()
+			paint.resize(part[0].size())
+			paint.fill(car.color.srgb_to_linear())
+			if part.size() > 3:
+				for i in paint.size():
+					paint[i].a = part[4][i]
+				uv2s.append_array(part[3])
+			colors.append_array(paint)
+			uv2s.resize(vertices.size())
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2s
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
@@ -184,6 +191,9 @@ static func mesh_of(some: Array, ground: Terrain = null) -> ArrayMesh:
 static func load_parts() -> void:
 	if _parts.is_empty():
 		_parts = StreetObjects.read_parts("res://map/street/cars.glb")
+		for kind: String in _parts:
+			if kind.ends_with("Trunk"):
+				_parts[kind].append_array(Loot.marks(_parts[kind]))
 
 
 static func _part(kind: String) -> Array:

@@ -3,6 +3,8 @@ shader_type spatial;
 // building the player is in come and go with their walls, in the same dither
 // pattern.
 
+#include "res://map/loot.gdshaderinc"
+
 uniform sampler2D albedo_texture : source_color, filter_nearest;
 uniform float level_open = 1.0;
 
@@ -16,6 +18,8 @@ void fragment() {
 	if (colour.a < 0.5) {
 		discard; // between the streaks on a shower's glass
 	}
-	ALBEDO = colour.rgb * COLOR.rgb;
+	float glow = loot_glow(UV2, COLOR.a, length(VERTEX));
+	ALBEDO = mix(colour.rgb * COLOR.rgb, LOOT_YELLOW, glow);
+	EMISSION = LOOT_YELLOW * glow * LOOT_SHINE;
 	ROUGHNESS = 0.95;
 }
