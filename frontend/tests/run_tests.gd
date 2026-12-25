@@ -23,7 +23,7 @@ func _run() -> void:
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_reload", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
 			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
-			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_church_parts", "test_building_page",
+			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_fence_shapes", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_church_parts", "test_building_page",
 			"test_full_map", "test_full_map_far_away", "test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
 			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_church_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs", "test_power_lines"]:
 		if only.is_empty() or only.has(test):
@@ -1758,6 +1758,33 @@ func open_spot_in(world: WorldMap, yard: Dictionary) -> Vector2:
 			if Geometry2D.is_point_in_polygon(spot, yard.outline) and world.is_open(spot, 0.9):
 				return spot
 	return Vector2.INF
+
+
+func test_fence_shapes() -> void:
+	print("Fences are solid from every side")
+	var picture := YardArt.PICTURE.get_image()
+	if picture.is_compressed():
+		picture.decompress()
+	var line := PackedVector2Array([Vector2(3, 2), Vector2(9.3, 4), Vector2(9.0, 5.1), Vector2(9.1, 5.2)])
+	for kind: String in YardArt.POSTS:
+		var builder := MeshBuilder.new()
+		YardArt.add_fence(builder, { "kind": kind, "tint": Color.WHITE, "points": line })
+		var inside_out := 0
+		var clear := 0
+		var astray := 0
+		var reach: float = (YardArt.PLACES[YardArt.POSTS[kind]].size.x + 2) * YardArt.PIXEL
+		for i in range(0, builder.vertices.size(), 3):
+			var a := builder.vertices[i]
+			var facing := (builder.vertices[i + 2] - a).cross(builder.vertices[i + 1] - a).normalized()
+			inside_out += int(facing.dot(builder.normals[i].normalized()) < 0.99)
+			var spot := (builder.uvs[i] + builder.uvs[i + 1] + builder.uvs[i + 2]) / 3.0 * Vector2(YardArt.SHEET)
+			# Only wire has holes in its picture.
+			clear += int(picture.get_pixelv(Vector2i(spot)).a < 0.5 and not (kind == "chain" and Rect2(YardArt.PLACES.chain).has_point(spot)))
+			for k in 3:
+				var at := builder.vertices[i + k]
+				astray += int(at.y < -0.001 or at.y > WorldMap.FENCE_SHAPES[kind][0] + 0.15 or WorldMap._distance_to_line(Vector2(at.x, at.z), line) > reach)
+		check(builder.vertices.size() > 0 and builder.uv2s.size() == builder.vertices.size(), "a %s fence is built" % kind)
+		check(inside_out == 0 and clear == 0 and astray == 0, "its sides face out, are painted and stay in line (%d, %d, %d)" % [inside_out, clear, astray])
 
 
 func test_backyard_rules() -> void:

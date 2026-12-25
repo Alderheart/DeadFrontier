@@ -90,7 +90,7 @@ To try it on one computer: `frontend/tools/export_web.sh`, then run the backend 
 | `DrivewayMaker` | Makes up driveways from houses to the street where the map has none, a tile at a time, and decides which garage each leads to. Its rules are at the top of the file |
 | `GarageMaker` | Finds room for a garage in a house, and picks its door and the cars in it |
 | `BackyardMaker` | Makes up backyards behind houses that stand alone, a tile at a time: fence, patio or porch, pool and garden. Its rules are at the top of the file |
-| `YardArt` | Draws a chunk's fences, porches, patios and pools |
+| `YardArt` | Draws a chunk's fences, porches, patios and pools. A fence is copied from ready-made panels and posts, whose shapes are cut to fit the boards painted in `yard.png` |
 | `Cars` | Picks broken-down cars for the streets: which kind, its color and how it stopped, and whether it has room |
 | `PlaceSeed` | Random numbers fixed to a place on Earth, for everything made up |
 | `TreeKit` | Grows a tree from its seed: trunk, limbs, twigs, and leaves at their ends. A kind of tree is a recipe in `SPECIES`, and `MIX` says which kinds grow where |
