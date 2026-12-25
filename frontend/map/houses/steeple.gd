@@ -18,7 +18,7 @@ const RAIL := 0.42
 
 ## Adds it to the walls of a chunk, on the `roof` of its building.
 static func draw(world: WorldMap, id: int, walls: MeshBuilder, roof: RoofMaker, finish: Dictionary) -> void:
-	var color: Color = BuildingDetails.STEEPLES[world.shape_of(id).get("steeple", "none")].color
+	var color: Color = BuildingDetails.STEEPLES[world.look_of(id).get("steeple", "none")].color
 	var door := world.front_door(id)
 	if color.a == 0.0 or not door.is_finite():
 		return

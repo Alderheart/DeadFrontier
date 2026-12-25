@@ -61,7 +61,7 @@ var _stone_steps := false
 ## The porch that was picked for a building, or null. Like walkways, it needs a door
 ## that was put by hand, as others can move when more of the map comes in.
 static func of(world: WorldMap, id: int) -> Porch:
-	var shape := world.shape_of(id)
+	var shape := world.look_of(id)
 	var steps: String = shape.get("steps", "none")
 	var count: int = BuildingDetails.COLUMNS[shape.get("columns", "none")].count
 	if not shape.has("door") or (steps == "none" and count == 0):

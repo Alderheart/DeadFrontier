@@ -508,6 +508,15 @@ func _window(kind: String, look: String, at: Vector2i, size: Vector2i) -> Color:
 		if board.a > 0.0:
 			return board
 	var edge := mini(mini(at.x, size.x - 1 - at.x), mini(at.y, size.y - 1 - at.y))
+	var is_round: bool = Windows.KINDS[kind].get("round", false)
+	if is_round:
+		# The frame goes round the top.
+		var spot := Vector2(at.x + 0.5, size.y - at.y - 0.5) / Windows.PIXELS
+		var shape := Windows.shape_of(Windows.KINDS[kind])
+		var away := INF
+		for i in shape.size():
+			away = minf(away, Geometry2D.get_closest_point_to_segment(spot, shape[i - 1], shape[i]).distance_to(spot))
+		edge = int(away * Windows.PIXELS) if Geometry2D.is_point_in_polygon(spot, shape) else 0
 	if edge < FRAME:
 		return SHADE if edge == FRAME - 1 else WHITE.darkened(0.08 if _hash(at.x, at.y, 81) > 0.85 else 0.0)
 	# A wide one has a big pane between two narrow ones; a sash slides up behind its top half.
@@ -517,12 +526,16 @@ func _window(kind: String, look: String, at: Vector2i, size: Vector2i) -> Color:
 	for bar in bars:
 		if absi(at.x - bar) <= 1:
 			return WHITE if at.x <= bar else SHADE
-	var slides: bool = not Windows.KINDS[kind].has("spring") and (kind != "wide" or at.x < bars[0] or at.x > bars[1])
+	var is_display := kind.begins_with("display")
+	# The sash of a round one stops where its top begins.
+	if is_round and absi(at.y - roundi((Windows.KINDS[kind].top - Windows.KINDS[kind].spring) * Windows.PIXELS)) <= 1:
+		return WHITE
+	var slides: bool = (is_round or not Windows.KINDS[kind].has("spring")) and not is_display and (kind != "wide" or at.x < bars[0] or at.x > bars[1])
 	if slides and absi(at.y - size.y / 2) <= 1:
 		return WHITE if at.y <= size.y / 2 else SHADE
 	if look == "broken":
 		return _broken_glass(at, size)
-	if Windows.KINDS[kind].has("spring"):
+	if Windows.KINDS[kind].has("spring") and not is_round:
 		return _stained_glass(Windows.LOOKS.find(look) % 3, at, size)
 	# Glass: the night sky, with a paler streak across it.
 	var glass := Color("33475a").lerp(Color("1f2c3a"), float(at.y) / size.y)

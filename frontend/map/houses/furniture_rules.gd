@@ -25,7 +25,16 @@ const ITEMS := {
 	"couch and TV": { "place": "couch_and_tv", "rooms": { "living": [1.0, 1], "family": [1.0, 1] } },
 	"bed": { "place": "bed", "rooms": { "main_bedroom": [1.0, 1], "bedroom": [1.0, 1] } },
 	"kitchen counters": { "place": "counters", "rooms": { "kitchen": [1.0, 1] } },
-	"desk": { "place": "desk", "rooms": { "office": [1.0, 4, 65.0], "bedroom": [0.25, 1], "main_bedroom": [0.15, 1] } },
+	"desk": { "place": "desk", "rooms": { "office": [1.0, 4, 65.0], "classroom": [1.0, 1], "bedroom": [0.25, 1], "main_bedroom": [0.15, 1] } },
+	# Along the aisles of a shop. The sales counter comes first, near the door.
+	"sales counter": { "place": "sales_counter", "rooms": { "shop": [1.0, 1] } },
+	"shop aisles": { "place": "aisles", "rooms": { "shop": [1.0, 1] } },
+	"store shelf": { "place": "wall", "rooms": { "stock": [0.95, 6, 9.0], "shop": [0.9, 6, 22.0], "classroom": [0.3, 1] },
+			"tall": true, "kinds": [{ "size": Vector2(1.2, 0.42), "pieces": [["StoreShelf", "metal"], ["GoodsA", ""]] }, { "size": Vector2(1.2, 0.42), "pieces": [["StoreShelf", "metal"], ["GoodsB", ""]] },
+					{ "size": Vector2(1.2, 0.42), "pieces": [["StoreShelf", "metal"], ["GoodsC", ""]] }] },
+	"boxes": { "place": "wall", "corner": true, "rooms": { "garage": [0.6, 2, 18.0], "stock": [0.9, 5, 14.0], "storage": [0.8, 3, 9.0], "shop": [0.5, 2, 60.0], "office": [0.2, 1], "closet": [0.3, 1], "laundry": [0.25, 1] },
+			"kinds": [{ "size": Vector2(0.92, 0.48), "pieces": [["BoxesBig", ""]] }, { "size": Vector2(0.6, 0.48), "pieces": [["BoxesSmall", ""]] }] },
+	"meeting table": { "place": "table", "rooms": { "meeting": [1.0, 1] } },
 	"pews": { "place": "pews", "rooms": { "assembly": [1.0, 1] } },
 	"bench": { "place": "wall", "biggest": true, "rooms": { "foyer": [1.0, 1] }, "kinds": [
 			{ "size": Vector2(1.15, 0.38), "pieces": [["BenchLong", "wood"], ["BenchPadLong", "cloth"]] },
@@ -55,9 +64,14 @@ const ITEMS := {
 	"vase": { "place": "wall", "corner": true, "rooms": { "foyer": [0.4, 1], "living": [0.4, 1], "family": [0.3, 1], "dining": [0.45, 1], "main_bedroom": [0.25, 1], "office": [0.2, 1] },
 			"kinds": [{ "size": Vector2(0.4, 0.4), "pieces": [["VaseFloor", "vase"], ["VaseBranches", ""]] }, { "size": Vector2(0.36, 0.36), "pieces": [["VaseFloor", "vase"]] }] },
 	"bookshelf": { "place": "wall", "corner": true, "tall": true,
-			"rooms": { "office": [0.95, 4, 13.0], "living": [0.65, 2, 40.0], "family": [0.5, 2, 40.0], "bedroom": [0.4, 1], "main_bedroom": [0.4, 2, 45.0] },
+			"rooms": { "office": [0.95, 4, 13.0], "classroom": [0.8, 2, 30.0], "meeting": [0.4, 1], "living": [0.65, 2, 40.0], "family": [0.5, 2, 40.0], "bedroom": [0.4, 1], "main_bedroom": [0.4, 2, 45.0] },
 			"kinds": [{ "size": Vector2(1.0, 0.36), "pieces": [["Bookshelf", "wood"], ["BooksA", ""]] }, { "size": Vector2(1.0, 0.36), "pieces": [["Bookshelf", "wood"], ["BooksB", ""]] },
 					{ "size": Vector2(1.2, 0.36), "pieces": [["BookshelfLow", "wood"], ["BooksLow", ""]] }] },
+	"filing cabinet": { "place": "wall", "corner": true, "rooms": { "office": [0.7, 2, 12.0], "classroom": [0.4, 1], "meeting": [0.25, 1], "storage": [0.3, 1] },
+			"kinds": [{ "size": Vector2(0.48, 0.6), "pieces": [["FilingCabinet", "metal"]] }] },
+	"potted plant": { "place": "wall", "corner": true, "rooms": { "office": [0.4, 1], "meeting": [0.7, 2, 30.0], "foyer": [0.3, 1], "living": [0.4, 1], "family": [0.3, 1], "dining": [0.3, 1],
+			"main_bedroom": [0.2, 1], "sunroom": [0.9, 3, 7.0], "shop": [0.4, 1], "classroom": [0.5, 1], "assembly": [0.7, 2, 60.0] },
+			"kinds": [{ "size": Vector2(0.5, 0.5), "pieces": [["PlantPot", "vase"], ["PlantLeaves", ""]] }] },
 	"armchair": { "place": "armchair", "rooms": { "office": [0.35, 1], "living": [0.3, 1], "family": [0.3, 1], "main_bedroom": [0.35, 1] } },
 	"metal rack": { "place": "wall", "tall": true,
 			"rooms": { "garage": [0.95, 3, 14.0], "storage": [0.8, 2, 9.0], "stock": [0.8, 4, 16.0], "laundry": [0.4, 1] }, "kinds": [
@@ -76,6 +90,7 @@ const FULL := 0.34
 const CLOTH := ["8c3b32", "3f5f7d", "56704a", "b08a4a", "6b4c70", "7d7468", "a9a397", "3d4650", "9c5a3c", "4f7a78", "c2b49a", "5a3d2e"]
 const WOODS := ["ffffff", "d8b48c", "b58a68", "8a6a55", "f0d9b8"]
 const CABINETS := ["ffffff", "ece3d0", "a3b39c", "7389a3", "c99c6c", "8a5f45", "68747e"]
+const METALS := ["ffffff", "c9c2ae", "8f9aa3", "7c8f7a", "5f666d"]
 const WORKTOPS := ["ffffff", "6d7074", "c9a27c", "b9b2a6"]
 ## Vases and the feet of table lamps. Each gets one of its own.
 const VASES := ["f2efe6", "2f5f8f", "3f8a86", "b5533c", "d9a441", "4f7a4a", "7a3f5e", "3a3f46"]
@@ -91,7 +106,7 @@ const PAINTINGS := { "lake": Rect2(0, 270, 56, 42), "flowers": Rect2(58, 270, 34
 ## How high the middle of a painting hangs, and the furniture that reaches so high
 ## that none may hang behind it.
 const PAINTING_HEIGHT := 1.72
-const TALL := ["Bookshelf", "BookshelfLow", "TvBig", "TvSmall", "Nightstand", "Computer", "FloorLamp", "TableLamp", "VaseBranches", "RackLong", "RackShort"]
+const TALL := ["Bookshelf", "BookshelfLow", "StoreShelf", "FilingCabinet", "PlantLeaves", "TvBig", "TvSmall", "Nightstand", "Computer", "FloorLamp", "TableLamp", "VaseBranches", "RackLong", "RackShort"]
 ## A light switch, in the same picture, and how high it is.
 const SWITCH := Rect2(100, 96, 6, 8)
 const SWITCH_HEIGHT := 1.15
@@ -104,8 +119,12 @@ const TABLES := [["Table8", 3.0, 1.2, 3, 1], ["Table6", 2.2, 1.1, 2, 1], ["Table
 const ROUND_TABLE := ["TableRound", 1.2, 1.2, 1, 1]
 ## How many of the tables are round, by room, and how many of those have stools
 ## around them instead of chairs.
-const ROUND := { "dining": 0.3, "kitchen": 0.55 }
+const ROUND := { "dining": 0.3, "kitchen": 0.55, "meeting": 0.15 }
 const ROUND_WITH_STOOLS := 0.5
+## The most racks in one stretch of a shop's aisles, on each side of it.
+const AISLE_LONGEST := 6
+## The most racks there are in the aisles of one shop, to keep the biggest ones quick.
+const AISLE_RACKS := 64
 ## The most stretches in one pew, rows, and blocks of pews side by side. The biggest halls
 ## keep open floor at the back.
 const PEW_LONGEST := 4

@@ -23,7 +23,8 @@ const PLACES = require('./buildings.json');
 // sidewalks, each a list of such points, and a `ring` goes around a building that the map
 // lacks, or around one part of a building that is really several. Each part has the `place`
 // of the map's building, which it replaces. `spots` are the real power poles near it, plain
-// ones and those with transformers. Only buildings.json can give those.
+// ones and those with transformers. Only buildings.json can give those. Its buildings all get
+// the `flag`, which keeps the game from decorating them by itself.
 const FIELDS = {
   material: { values: ['siding', 'brick', 'stucco', 'blocks'], shapes: false },
   type: { values: ['house', 'apartments', 'shop', 'office', 'school', 'church', 'warehouse', 'hospital', 'clinic', 'garage', 'shed'], shapes: true },
@@ -36,13 +37,18 @@ const FIELDS = {
   steps: { values: ['none', 'brick', 'concrete'], shapes: true },
   columns: { values: ['none', 'two', 'four', 'six'], shapes: true },
   steeple: { values: ['none', 'green', 'gray', 'white'], shapes: true },
-  windows: { values: ['none', 'plain', 'stained', 'front'], shapes: true },
+  windows: { values: ['none', 'plain', 'stained', 'front', 'arched'], shapes: true },
+  window_sides: { values: ['all', 'front'], shapes: true },
+  shopfront: { values: ['none', 'black', 'white', 'brown', 'blue', 'green', 'red'], shapes: true },
+  awning: { values: ['none', 'black', 'white', 'blue', 'green', 'red', 'flat'], shapes: true },
+  cornice: { values: ['none', 'brick', 'stone'], shapes: true },
   paths: { lines: true, shapes: true },
   sidewalks: { lines: true, shapes: true },
   outline: { ring: true, shapes: true },
   poles: { spots: true, shapes: true },
   transformers: { spots: true, shapes: true },
   part_of: { place: true, shapes: true },
+  by_hand: { flag: true, shapes: true },
 };
 const SHAPES = Object.keys(FIELDS).filter((field) => FIELDS[field].shapes);
 // A building is named by a point inside it. Phones round it a little differently, so
@@ -86,7 +92,7 @@ class Buildings {
     this.places = new Map();
     for (const { name, at, details } of places) {
       const key = String(tileOf(...at));
-      this.places.set(key, [...(this.places.get(key) || []), { name, at, details }]);
+      this.places.set(key, [...(this.places.get(key) || []), { name, at, details: { ...details, by_hand: true } }]);
     }
   }
 
