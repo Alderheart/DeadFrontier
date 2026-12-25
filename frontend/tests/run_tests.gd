@@ -4216,6 +4216,7 @@ func test_vehicles() -> void:
 	await frames(30)
 	check(player.global_position.distance_to(car.seat()) < 0.05 and player.ammo == player.gun.magazine_size, "seated, they do not walk, shoot or get pushed away")
 	check(car.motion.speed == 0.0, "and the car does not drive before it is started")
+	check(not game.sound._motor.playing, "entering a parked car does not start the engine sound")
 	player.move_stick = Vector2.ZERO
 	player.stick_firing = false
 	Input.action_release("move_up")
@@ -4224,9 +4225,11 @@ func test_vehicles() -> void:
 	check(game.interactions.current is CarKey, "the key opens the ignition")
 	game.interactions.current.solved.emit()
 	await frames(80)
+	check(game.sound._motor.playing and game.sound._motor.stream.loop, "the engine idles after ignition")
 	check(car.state.running and car._puffs.any(func(p: MeshInstance3D) -> bool: return p.visible), "turning it starts the car, which smokes")
 	check(player.seated and player.driving and game.touch.enabled and buttons.offered == (["leave"] as Array[String]), "the player can drive it")
 	await press.call("leave")
+	check(not game.sound._motor.playing, "leaving the car stops the engine sound")
 	check(not player.seated and player.model.visible and game.touch.enabled and car.distance_to(vehicles._player_spot()) > 0.45, "getting out puts them beside it")
 	check(car.global_position.distance_to(Vector3(car.place.at.x, 0, car.place.at.y)) < 0.01 and town.world.parked == [car.place], "where the car is on the map again")
 
@@ -4978,6 +4981,7 @@ func test_shot_effects() -> void:
 	player.set_physics_process(false)
 	player.shoot()
 	var way := -player.global_basis.z
+	check(game.sound._close.back().stream == GameSound.SHOTS[player.gun.id], "the shot plays the held gun's own sound")
 	var weak_flash := player.muzzle_flash.scale.x
 	var weak_trail := trail.scale.x
 	check(player.muzzle_flash.visible and trail.visible, "a shot flashes and sends off a trail")
@@ -7361,9 +7365,11 @@ func test_reloading() -> void:
 		player.ammo = 1
 		player.reload()
 		await frames(52) # a bit over 0.4 of the way
+		check(game.sound._close.back().stream == preload("res://audio/release.wav"), "the magazine comes out with a click")
 		check(drawn_at.call("magazine").distance_to(drawn_at.call("hand_L")) < 0.15 and drawn_at.call("magazine").distance_to(drawn_at.call("hand_R")) > 0.25, "halfway, it is in the left hand")
 		check(drawn_at.call("hand_L").y < drawn_at.call("hand_R").y - 0.15, "which is down at the belt")
 		await frames(38)
+		check(game.sound._close.back().stream == preload("res://audio/insert.wav"), "the new magazine clicks in before the slide moves")
 		check(player.is_reloading() and drawn_at.call("magazine").distance_to(drawn_at.call("hand_R")) < 0.01, "then a full one is in the gun")
 		await frames(60)
 		check(not player.is_reloading() and absf(drawn_at.call("hand_R").distance_to(drawn_at.call("hand_L")) - apart) < 0.02, "and both hands are back on it")
