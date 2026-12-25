@@ -207,7 +207,7 @@ static func _furniture() -> void:
 	add.call("washer_dryer", "Washer and dryer", "Bathroom", [_indoors("WasherDryer")], { "options": { "open": OPEN },
 			"adds": { "open": _opening([["WasherDoorLeft", ""], ["WasherDoorRight", ""]]) } })
 	add.call("safe", "Safe", "Shops and offices", [_indoors("Safe")], { "options": { "open": OPEN }, "adds": { "open": _opening([["SafeDoor", ""]]) } })
-	add.call("trash_can", "Indoor trash can", "Shops and offices", [_indoors("TrashCan", "metal")], { "options": { "trash": _option("Trash", YES_NO) },
+	add.call("indoor_trash_can", "Indoor trash can", "Shops and offices", [_indoors("TrashCan", "metal")], { "options": { "trash": _option("Trash", YES_NO) },
 			"adds": { "trash": { "yes": [_indoors("TrashThings")] } } })
 
 	add.call("bookshelf", "Bookshelf", "Shelves and TV", [_indoors("Bookshelf", "wood")], { "options": { "books": _option("Books", { "A": "Full", "B": "Half full", "none": "Empty" }) },
