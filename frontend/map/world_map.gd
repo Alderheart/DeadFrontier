@@ -1368,7 +1368,7 @@ func plan_houses(ids: PackedInt32Array, until: int) -> bool:
 		while plan and not plan.work():
 			if Time.get_ticks_usec() >= until:
 				return false
-		if plan_of(id):
+		if _furnishing.has(id) or _rooms_to_furnish(id):
 			var furniture := _furnish(id)
 			while not furniture.work():
 				if Time.get_ticks_usec() >= until:
@@ -2038,14 +2038,22 @@ func plan_of(id: int) -> HousePlan:
 	return plan
 
 
-## The furniture in a building, or null for one without rooms.
+## The rooms Furniture goes by: those of the plan, or a garage that stands apart as one room.
+func _rooms_to_furnish(id: int) -> HousePlan:
+	var plan := plan_of(id)
+	if plan == null and garages.has(id) and not garages[id].attached and has_door(id):
+		plan = HousePlan.open_room(buildings[id], "garage")
+	return plan
+
+
+## The furniture in a building, or null for one without rooms that is no garage.
 func furniture_of(id: int) -> Furniture:
 	if _furniture.has(id):
 		return _furniture[id]
 	if _furniture_for_now.has(id):
 		return _furniture_for_now[id]
 	var furniture: Furniture = null
-	if plan_of(id):
+	if _furnishing.has(id) or _rooms_to_furnish(id):
 		furniture = _furnish(id)
 		while not furniture.work():
 			pass
@@ -2057,13 +2065,13 @@ func furniture_of(id: int) -> Furniture:
 
 func _furnish(id: int) -> Furniture:
 	if not _furnishing.has(id):
-		var plan := plan_of(id)
+		var plan := _rooms_to_furnish(id)
 		var walls := []
 		var windows := []
 		for level in plan.levels.size():
 			walls.append(walls_on(id, level))
 			windows.append(windows_on(id, level))
-		_furnishing[id] = Furniture.new(plan, walls, windows, hash([_place_seed(id), "furniture", run_seed]))
+		_furnishing[id] = Furniture.new(plan, walls, windows, hash([_place_seed(id), "furniture", run_seed]), garages.get(id, {}).get("cars", []))
 	return _furnishing[id]
 
 
@@ -2085,14 +2093,22 @@ func seam_point(axis: int, line: float, along: float, reach: float) -> float:
 ## The unfinished plan for a building, or null if it gets none.
 func _draft(id: int) -> HousePlan:
 	if not _drafts.has(id):
-		# Buildings from a drawn floor plan already have their inner walls.
-		if fixed_plans.has(id) or not has_door(id):
+		var fresh := _fresh_plan(id)
+		if fresh == null:
 			return null
-		var kind := kind_of(id)
-		if kind.is_empty():
-			return null
-		_drafts[id] = HousePlan.new(buildings[id], walls_of(id), floors_of(id), _place_seed(id), kind, garages.get(id, {}))
+		_drafts[id] = fresh
 	return _drafts[id]
+
+
+## A plan for a building with nothing drawn in it yet, or null if it gets none.
+func _fresh_plan(id: int) -> HousePlan:
+	# Buildings from a drawn floor plan already have their inner walls.
+	if fixed_plans.has(id) or not has_door(id):
+		return null
+	var kind := kind_of(id)
+	if kind.is_empty():
+		return null
+	return HousePlan.new(buildings[id], walls_of(id), floors_of(id), _place_seed(id), kind, garages.get(id, {}))
 
 
 ## True for buildings people live in, by their use if known, or else their size.
@@ -2222,17 +2238,35 @@ func has_rooms_on(id: int, level: int) -> bool:
 ## [{ "level": the floor under it, "outline", "above": the outline of the floors that
 ## stand beside it, or empty }]
 func tops_of(id: int) -> Array[Dictionary]:
-	var tops: Array[Dictionary] = []
 	var plan := plan_of(id)
-	var floors := maxi(floors_seen(id), plan.levels.size() if plan else 1)
+	return _tops(id, plan.levels.size() if plan else 0, plan.upper_outline if plan else PackedVector2Array())
+
+
+## What tops_of() will give for a building that is not planned yet, without planning it.
+## The far view shows every building in sight, and a plan takes milliseconds. Right for
+## all but a few (see HousePlan.foresee()).
+func tops_from_afar(id: int) -> Array[Dictionary]:
+	if _plans.has(id) or _plans_for_now.has(id):
+		return tops_of(id)
+	var plan := _fresh_plan(id)
+	var seen: Dictionary = plan.foresee() if plan else { "levels": 0, "above": PackedVector2Array() }
+	return _tops(id, seen.levels, seen.above)
+
+
+## The tops of a building whose plan has `levels` floors, those above the ground
+## with the outline `upper`.
+func _tops(id: int, levels: int, upper: PackedVector2Array) -> Array[Dictionary]:
+	var tops: Array[Dictionary] = []
+	var floors := maxi(floors_seen(id), maxi(levels, 1))
 	for level in floors:
-		var parts: Array[PackedVector2Array] = [plan.upper_outline if level > 0 and has_rooms_on(id, level) else buildings[id]]
+		# A floor past the plan's has no rooms. It is only the building's outline, raised.
+		var parts: Array[PackedVector2Array] = [upper if level > 0 and level < levels else buildings[id]]
 		var above := PackedVector2Array()
 		if level + 1 < floors:
-			if not has_rooms_on(id, level + 1):
+			if level + 1 >= levels:
 				continue # the next floor covers all of it
 			# Only the parts of the house that do not go up any further.
-			above = plan.upper_outline
+			above = upper
 			parts = _joined(_cut_out(parts, above))
 		for part in parts:
 			tops.append({ "level": level, "outline": part, "above": above })

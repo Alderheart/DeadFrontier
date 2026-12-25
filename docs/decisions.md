@@ -4,6 +4,39 @@ The big choices and why they were made, newest first. Add an entry when you choo
 
 A small choice that belongs to one function is better as a comment there.
 
+## 2026-12-25: Drawers and doors are meshes of their own
+
+Mark wants looting next, and asked for furniture with drawers first. Drawers used to be painted on the front of a box, which looks flat in first person and can never open. Now each drawer and door is a mesh of its own over a hollow body, and `FurnitureRules.OPENS` says how it moves. The closed pieces still go into the one mesh of a floor, so they cost no draw calls. Whatever opens one later can leave that piece out of the mesh and draw it by itself.
+
+How looting works is not decided. It is Mark's to say.
+
+## 2026-12-25: Far off, the map is drawn in plain cells and not built in chunks
+
+Mark asked for a long draw distance that a phone can still run. He suggested that past some range the map be "a lower detail interpretation of what it should look like", with detail filling in as the player comes near, and no zombies there. He also pointed at the sky as the place for forests, mountains and a skyline.
+
+A chunk is everything in 64 m of town: rooms, furniture, colliders, paths for zombies, fences, plants. Seeing 500 m that way would take about 250 of them, all to be built and kept in memory. So the far view (`FarView`, see the game guide) draws only what shows from a distance. Measured at the church in Erwin, from the street and looking each way:
+
+| Seeing | Chunks | Far cells | Draw calls | Triangles |
+| --- | --- | --- | --- | --- |
+| 62 m, as before | 11 | none | 130 to 145 | 70,000 to 125,000 |
+| 500 m | 11 | 16, with 324 buildings and 635 trees in 37,000 vertices | 155 to 205 | 85,000 to 165,000 |
+| 1 km | 11 | 60, with 861 buildings and 1,910 trees in 103,000 vertices | 190 to 225 | 100,000 to 167,000 |
+
+Part of what 500 m adds is the chunks themselves, whose far ends the fog at 62 m used to hide. None of this is measured on a phone.
+
+- **Chunks are built only next to the player, however far the fog is.** The second ring that the fog slider asked for past 64 m is gone. Its farthest setting, 126 m, kept 32 chunks and drew about as much as 1 km does now.
+- **A cell holds its chunks' things for good, and the shaders leave out the chunks that are built.** Making a cell anew whenever one of its chunks comes or goes would cost time just when the phone is busiest, and could not be in the same frame, so houses would be seen twice or not at all. One small mesh for each chunk would be sixteen times the draw calls. The list of built chunks is 16 numbers, and the swap is exact.
+- **A cell is 4 by 4 chunks.** Bigger ones are fewer draw calls but more to make at once, and more of what is behind the camera gets drawn. At 256 m there are at most 60 of them.
+- **A far building is what its chunk will build, short of the rooms.** Its roof and walls come from the code that draws them nearby. Which part of a house has a floor above was the hard one: only the floor plan knew, and a plan takes about 5 ms on a desktop. Without it every house with a low wing, one in five in Zelienople, was a full box from afar and changed shape when its chunk was built. `HousePlan.foresee()` now tells it from the plan's first step, in under half a millisecond, and gave the plan's own answer for all 455 buildings it was checked on there.
+- **Its colors are worked out, not picked** (`FarLook`). Picked ones drift whenever a picture or a shader changes, and then a house changes color at the moment its chunk is built, which is the one thing nobody must see. `tools/check_far_colors.gd` compares the two on a screen.
+- **Trees are pictures of the game's own trees on cards that face the camera,** one picture for each kind, made by `tools/make_far_trees.gd`. That is two triangles a tree. Crossed cards show their edges from above, and a small mesh for each tree would be most of the far view's vertices. Trunks are darkened in the picture, since a card has no crown to shade them.
+- **Nothing far off casts a shadow.** The sun's shadows end long before the far view begins.
+- **No zombies past the chunks,** as Mark said. They still appear about 60 m away, now in clear air and not in fog.
+- **The slider goes from 30 m to 1 km and starts at 500 m.** These are our numbers. Every cell needs its map tile read, a tile is 2.7 km wide, and at 1 km no more than four are needed. The setting is kept under a new name, so that nobody stays at the 62 m they never chose.
+- **Not built yet: a layer in the sky** for hills, woods and a skyline past 1 km, which is where Mark saw those.
+
+This replaces "The fog slider ends at 126 m" below.
+
 ## 2026-12-25: Fences are built board by board
 
 They were boxes with a picture of a fence on each side and on top. That was cheap and fine from high above, but in first person the player looks down on them from close by, and saw the flat strip on top and both pictures through each other. A better picture could not fix that, so every picket and baluster is now a solid shape. The gaps in board fences are still painted, because only their tops show. Fences that the map marks are drawn as low board fences, since it does not say what they are made of.
@@ -85,6 +118,8 @@ Mark wants real buildings corrected by hand, with more and more detail, served f
 - **The map hardly knows what buildings are made of.** Overture has it for 3,042 of 8.8 million buildings in and around Illinois, and a type for about one in six. Where it is silent, the game goes on picking by the kind of building and its place.
 
 ## 2026-12-24: The fog slider ends at 126 m
+
+Replaced on 2026-12-25 by "Far off, the map is drawn in plain cells and not built in chunks": the slider now goes to 1 km, and no second ring of chunks is built.
 
 Mark asked for the fog's distance as a setting.
 

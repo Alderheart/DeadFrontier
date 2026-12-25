@@ -84,11 +84,12 @@ Rooms not named here stay empty for now.
 
 - **Living room:** a TV stand against a wall and a couch facing it, against the wall across or out in the room when that is too far. Couches have two to four seats, in three styles and many colours. Some turn a corner or have an armchair beside them.
 - **Dining room:** a table in the middle for as many people as fit, with chairs around it.
-- **Bedroom:** a double bed in the middle of a wall with nightstands, or a single bed in the corner of a small room.
+- **Bedroom:** a double bed in the middle of a wall with nightstands of two drawers, or a single bed in the corner of a small room.
 - **Bathroom:** a toilet, a sink with a mirror (on a cabinet, or on a foot where space is tight), and in full ones a shower in a corner. Each has room to stand in front of it.
 
-- **Office:** a desk with a computer and an office chair, against a wall or looking out into the room, and usually bookshelves. Shops, offices and schools get the same, with more desks in big rooms.
-- **Kitchen:** a row of counters with a fridge, a stove and a sink, along one wall, round a corner or on two walls. Bigger kitchens get more counters, and most of those with room get an island with stools or a small table.
+- **Office:** a desk of three drawers with a computer and an office chair, against a wall or looking out into the room, and usually bookshelves. Shops, offices and schools get the same, with more desks in big rooms.
+- **Kitchen:** a row of counters with a fridge, a stove and a sink, along one wall, round a corner or on two walls. The parts of a row (`COUNTERS`) are all as high and as deep as each other, so any may stand beside any. Counters have three drawers, or a drawer over two doors, with cabinets on the wall above them, also across the corner. Nothing hangs in front of a window. Where there is room, a dishwasher goes beside the sink and a tall pantry cupboard at the end, past the fridge. Bigger kitchens get more counters, and most of those with room get an island with stools or a small table. An island is made of the same counters.
+- **Garage, storage, stock room and some laundries:** metal racks with cartons, paint, tools and the like. A garage that stands apart has no plan, so `HousePlan.open_room()` makes one of a single room for its furniture. Racks keep clear of the cars and never cut off more of the floor than those already do.
 - **Church:** a wooden cross on the wall across from the front door, the pastor's stand before it, and rows of pews facing both, with an aisle down the middle and at the sides. The cross and the stand move along the wall when a doorway is in the middle. If the front door is on a side that leaves room for only a few rows, the pews may face another way. Rows are further apart than in a real church, so that people and zombies can walk between them. Some churches have cushions on the pews, and there are hymn books in the racks behind them.
 - **Foyer:** a sitting bench and a rack of shoes, in the biggest size that leaves the doors and stairs free. A few have doors on every side and room for only one of them, or none.
 - **Round tables:** some dining rooms and most small kitchen tables, with chairs or stools around them.
@@ -99,6 +100,8 @@ Rooms not named here stay empty for now.
 - **Paintings:** a lake, flowers and a ship, flat pictures without a model. They only hang on walls that face the camera, which looks north, because the others are never seen. They keep off doorways and tall furniture, and rather take inner walls. They are in the same picture file as the rugs, so they cost no extra draw call.
 - **Extras:** padded or wooden stools in most kinds of room, bookshelves in offices, bedrooms and living and family rooms, an armchair in some of these, and sometimes a desk in a bedroom.
 - **Rugs:** three flat pictures, Persian, braided and round, or striped. They lie in most bedrooms and living and family rooms, in front of the couch, across the foot of a double bed or beside a single one. Nothing has to make way for them, and people walk over them.
+
+**What opens.** Every drawer and door of the kitchen, bathroom cabinets, nightstands and desks is a piece of its own, made closed, over a hollow inside with shelves. `OPENS` in `furniture_rules.gd` says how each one moves, and `opened()` where it is then. Nothing in the game opens them yet: they are there for looting. The Models tab of the admin site shows them open. The things on a rack are a piece of their own too, so that it can be shown empty.
 
 All furniture is drawn 21% bigger than it was modelled, which is 10% twice. `SIZE` in `furniture.gd` changes all of it at once.
 
