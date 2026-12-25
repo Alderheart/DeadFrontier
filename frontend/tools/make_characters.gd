@@ -21,6 +21,7 @@ const PART_FOLDERS := {
 	"Jeans": "res://player/clothes", "Cargo_pants": "res://player/clothes", "Tshirt": "res://player/clothes",
 }
 
+const Damage := preload("res://tools/zombie_damage.gd")
 const Paint := preload("res://tools/zombie_paint.gd")
 const Sculptor := preload("res://tools/model_sculptor.gd")
 const Held := preload("res://tools/held_models.gd")
@@ -94,6 +95,7 @@ const WAISTBAND := ["a3a6a8", "bcbfc0"]
 const PALE := ["a6a6a6", "bcbcbc", "d2d2d2", "e6e6e6", "ffffff"]
 const WEBBING := ["22261f", "2f352a", "3d4436", "4d5545"]
 
+var _injuries := MeshLibrary.new()
 var _ids := {}
 ## How much further out than in BONES the shoulders and hips sit, in meters, and how
 ## far the belly keeps the hands from the middle. "girth" is how much thicker it is
@@ -118,6 +120,8 @@ func _init() -> void:
 	_build = {"shoulders": 0.060, "hips": 0.020, "belly": 0.30, "girth": 0.05}
 	_zombie_muscular_male()
 	_zombie_muscular_female()
+	var saved := ResourceSaver.save(_injuries, "res://zombies/injuries.res", ResourceSaver.FLAG_COMPRESS)
+	assert(saved == OK)
 	quit()
 
 
@@ -618,8 +622,15 @@ func _held(weapon: String) -> Sculptor:
 # --- The zombies ---
 
 ## Keep the same world pixel size as the held guns across all builds.
-func _zombie_sculptor(height: float, paint: Paint) -> Sculptor:
-	var s := Sculptor.new()
+func _zombie_sculptor(kind: Zombie.Kind, paint: Paint) -> Sculptor:
+	var height: float = ZombieModel.HEIGHTS[kind]
+	var s := Damage.new()
+	s.paint = paint
+	s.kind = kind
+	s.library = _injuries
+	s.ids = _ids
+	s.shoulder = _rest("upper_arm.R").x
+	s.hip = _rest("thigh.R").x
 	s.pixels_per_meter = Held.PIXELS * height
 	s.atlas_width = 2048
 	s.vary(paint.torso, ZombieModel.CHOICES, Vector2.RIGHT)
@@ -818,7 +829,7 @@ func _work_cap(s: Sculptor) -> void:
 
 func _zombie_male() -> void:
 	var paint := Paint.new(Paint.Outfit.ROAD)
-	var s := _zombie_sculptor(ZombieModel.HEIGHTS[Zombie.Kind.MALE], paint)
+	var s := _zombie_sculptor(Zombie.Kind.MALE, paint)
 	_torso(s, [[0.84, 0.180, 0.120, 0.120], [0.96, 0.160, 0.110, 0.105], [1.08, 0.148, 0.098, 0.095],
 		[1.24, 0.185, 0.122, 0.120], [1.36, 0.200, 0.110, 0.128], [1.43, 0.128, 0.074, 0.098], [1.49, 0.066, 0.060, 0.064]], paint.torso, 0.055)
 	_zombie_head(s, paint.face, 0.03)
@@ -832,7 +843,7 @@ func _zombie_male() -> void:
 
 func _zombie_female() -> void:
 	var paint := Paint.new(Paint.Outfit.FLANNEL)
-	var s := _zombie_sculptor(ZombieModel.HEIGHTS[Zombie.Kind.FEMALE], paint)
+	var s := _zombie_sculptor(Zombie.Kind.FEMALE, paint)
 	_torso(s, [[0.84, 0.178, 0.112, 0.128], [0.96, 0.150, 0.098, 0.106], [1.08, 0.112, 0.078, 0.082],
 		[1.24, 0.150, 0.124, 0.098], [1.36, 0.165, 0.092, 0.108], [1.43, 0.105, 0.062, 0.084], [1.49, 0.052, 0.048, 0.054]], paint.torso, 0.045)
 	_zombie_head(s, paint.face, 0.02)
@@ -852,7 +863,7 @@ func _zombie_female() -> void:
 
 func _zombie_crawler() -> void:
 	var paint := Paint.new(Paint.Outfit.CRAWLER)
-	var s := _zombie_sculptor(ZombieModel.HEIGHTS[Zombie.Kind.CRAWLER], paint)
+	var s := _zombie_sculptor(Zombie.Kind.CRAWLER, paint)
 	_torso(s, [[0.80, 0.120, 0.085, 0.095], [0.88, 0.150, 0.095, 0.110], [0.96, 0.112, 0.066, 0.086], [1.06, 0.090, 0.050, 0.078],
 		[1.18, 0.140, 0.108, 0.098], [1.30, 0.165, 0.112, 0.108], [1.39, 0.145, 0.080, 0.098], [1.45, 0.080, 0.055, 0.070], [1.50, 0.046, 0.042, 0.048]], paint.torso, 0.05)
 	# The spine stands out in points.
@@ -886,7 +897,7 @@ func _long_claw(s: Sculptor, side: String, paint: Callable) -> void:
 
 func _zombie_fat_male() -> void:
 	var paint := Paint.new(Paint.Outfit.MECHANIC)
-	var s := _zombie_sculptor(ZombieModel.HEIGHTS[Zombie.Kind.FAT_MALE], paint)
+	var s := _zombie_sculptor(Zombie.Kind.FAT_MALE, paint)
 	_torso(s, [[0.75, 0.215, 0.150, 0.180], [0.84, 0.275, 0.250, 0.215], [0.94, 0.305, 0.325, 0.215], [1.05, 0.310, 0.335, 0.205],
 		[1.17, 0.290, 0.290, 0.190], [1.28, 0.270, 0.220, 0.185], [1.38, 0.235, 0.155, 0.170], [1.45, 0.150, 0.095, 0.125], [1.50, 0.095, 0.080, 0.090]], paint.torso)
 	_zombie_head(s, paint.face, 0.025)
@@ -901,7 +912,7 @@ func _zombie_fat_male() -> void:
 
 func _zombie_fat_female() -> void:
 	var paint := Paint.new(Paint.Outfit.APRON)
-	var s := _zombie_sculptor(ZombieModel.HEIGHTS[Zombie.Kind.FAT_FEMALE], paint)
+	var s := _zombie_sculptor(Zombie.Kind.FAT_FEMALE, paint)
 	_torso(s, [[0.64, 0.325, 0.290, 0.290], [0.80, 0.315, 0.290, 0.270], [0.93, 0.310, 0.300, 0.240], [1.04, 0.280, 0.280, 0.200],
 		[1.14, 0.265, 0.255, 0.180], [1.26, 0.255, 0.265, 0.170], [1.37, 0.220, 0.150, 0.155], [1.44, 0.135, 0.085, 0.110], [1.50, 0.080, 0.070, 0.080]], paint.torso, 0.05, true)
 	_zombie_head(s, paint.face, 0.02)
@@ -925,7 +936,7 @@ func _jowls(s: Sculptor, paint: Callable) -> void:
 
 func _zombie_muscular_male() -> void:
 	var paint := Paint.new(Paint.Outfit.CANVAS)
-	var s := _zombie_sculptor(ZombieModel.HEIGHTS[Zombie.Kind.MUSCULAR_MALE], paint)
+	var s := _zombie_sculptor(Zombie.Kind.MUSCULAR_MALE, paint)
 	_torso(s, [[0.80, 0.165, 0.125, 0.150], [0.92, 0.160, 0.120, 0.125], [1.04, 0.170, 0.125, 0.115], [1.16, 0.222, 0.150, 0.150],
 		[1.26, 0.262, 0.200, 0.172], [1.36, 0.262, 0.190, 0.178], [1.43, 0.205, 0.115, 0.150], [1.49, 0.115, 0.085, 0.110]], paint.torso)
 	_bull_neck(s, paint.skin, 1.0)
@@ -940,7 +951,7 @@ func _zombie_muscular_male() -> void:
 
 func _zombie_muscular_female() -> void:
 	var paint := Paint.new(Paint.Outfit.KNIT)
-	var s := _zombie_sculptor(ZombieModel.HEIGHTS[Zombie.Kind.MUSCULAR_FEMALE], paint)
+	var s := _zombie_sculptor(Zombie.Kind.MUSCULAR_FEMALE, paint)
 	_torso(s, [[0.80, 0.180, 0.120, 0.150], [0.92, 0.155, 0.108, 0.120], [1.04, 0.142, 0.102, 0.100], [1.15, 0.180, 0.125, 0.122],
 		[1.26, 0.215, 0.172, 0.140], [1.36, 0.215, 0.140, 0.145], [1.43, 0.160, 0.092, 0.120], [1.49, 0.085, 0.068, 0.085]], paint.torso)
 	_bull_neck(s, paint.skin, 0.80)
@@ -989,6 +1000,24 @@ func _lock(s: Sculptor, lock: Array, paint: Callable) -> void:
 
 
 ## The walks are named in ZombieModel.WALKS, with the length of their strides.
+## Mirror the solved pose across X so walkers missing their right hand
+## connect on the same frame with the other hand.
+func _left_attack() -> Animation:
+	var clip := _animate(3.0, _zombie_attack_pose, 48)
+	for track in clip.get_track_count():
+		var path := str(clip.track_get_path(track))
+		if path.ends_with("_R") or path.ends_with("_L"):
+			clip.track_set_path(track, NodePath(path.left(-1) + ("L" if path.ends_with("_R") else "R")))
+		for key in clip.track_get_key_count(track):
+			if clip.track_get_type(track) == Animation.TYPE_POSITION_3D:
+				var at: Vector3 = clip.track_get_key_value(track, key)
+				clip.track_set_key_value(track, key, Vector3(-at.x, at.y, at.z))
+			else:
+				var q: Quaternion = clip.track_get_key_value(track, key)
+				clip.track_set_key_value(track, key, Quaternion(q.x, -q.y, -q.z, q.w))
+	return clip
+
+
 func _zombie_animations() -> Dictionary:
 	return {
 		"idle-loop": _animate(3.6, _zombie_idle_pose),
@@ -998,6 +1027,7 @@ func _zombie_animations() -> Dictionary:
 		"run-loop": _animate(1.0, _zombie_run_pose),
 		# One second each for winding up, striking and recovering, as in melee_swing.
 		"attack": _animate(3.0, _zombie_attack_pose, 48),
+		"attack_left": _left_attack(),
 		"hit": _animate(0.6, _zombie_hit_pose, 24),
 	}.merged(_risings(_standing_up()))
 
@@ -1049,6 +1079,8 @@ func _torso(s: Sculptor, rows: Array, paint: Callable, ragged := 0.0, skirt := f
 		else:
 			rings.append([outline, bones])
 	s.loft(rings, paint)
+	if s is Damage:
+		s.fray(rings[0])
 
 
 ## The bones that move one corner of a skirt: more the thighs than the hips further

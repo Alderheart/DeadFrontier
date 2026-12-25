@@ -50,7 +50,8 @@ func _draw_all() -> void:
 			# Cycle through all four wardrobe slots and the hair palette.
 			var outfit := look * (1 + ZombieModel.CHOICES + ZombieModel.CHOICES ** 2 + ZombieModel.CLOTHES)
 			var colour := (look + int(kind)) % ZombieModel.CHOICES
-			model.become(kind, 0, outfit + ZombieModel.OUTFITS * colour)
+			var injury := (look + int(kind)) % ZombieModel.INJURIES
+			model.become(kind, 0, outfit + ZombieModel.OUTFITS * colour + ZombieModel.UNDAMAGED_LOOKS * injury)
 			model.walk(1.0)
 			var clips: AnimationPlayer = model.get_node("Model/AnimationPlayer")
 			clips.play(clips.assigned_animation, 0.0)

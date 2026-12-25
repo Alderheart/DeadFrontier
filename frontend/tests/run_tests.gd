@@ -4003,6 +4003,7 @@ func test_admin_menu() -> void:
 	var preview := admin._pages["Zombies"].get_node("Appearance") as VBoxContainer
 	check(preview.get_node("SubViewport") != null, "the admin zombie preview opens")
 	preview.call("_next_outfit")
+	preview.call("_next_damage")
 	preview.call("_next_colour")
 	preview.call("_next_type")
 	admin.show_category("World")
@@ -7285,7 +7286,7 @@ func test_models() -> void:
 	zombie.alert()
 	zombie.global_position = player.global_position + Vector3(0, 0, 1)
 	await frames(50)
-	check(clips.assigned_animation == "attack", "and claws at the player in reach")
+	check(clips.assigned_animation in ["attack", "attack_left"], "and claws at the player in reach")
 	game.free()
 
 
@@ -7454,6 +7455,26 @@ func test_shared_walls() -> void:
 
 func test_zombie_outfits() -> void:
 	for kind: Zombie.Kind in ZombieModel.BODIES:
+		var surfaces := {}
+		for injury in ZombieModel.INJURIES:
+			var damaged := ZombieModel.new()
+			damaged.become(kind, 0, (injury + 1) * ZombieModel.UNDAMAGED_LOOKS - 1)
+			var torso: MeshInstance3D = damaged.get_node("Model/Skeleton3D/Body")
+			surfaces[torso.mesh] = true
+			var arrays := torso.mesh.surface_get_arrays(0)
+			var binds: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+			var is_leg := kind == Zombie.Kind.CRAWLER
+			var visible := {}
+			for bind in binds:
+				visible[torso.skin.get_bind_name(bind)] = true
+			var limb := "foot_" if is_leg else "hand_"
+			check(visible.has(limb + "R") == (injury not in [ZombieModel.Injury.LOWER_RIGHT, ZombieModel.Injury.RIGHT]) and visible.has(limb + "L") == (injury != ZombieModel.Injury.LEFT),
+				"kind %d damage %d keeps the expected extremities" % [kind, injury])
+			damaged.attack(0, 0.4)
+			var swing := "attack_left" if not is_leg and not visible.has("hand_R") else "attack"
+			check(damaged._player.assigned_animation == swing, "the attack uses a remaining hand")
+			damaged.free()
+		check(surfaces.size() == ZombieModel.INJURIES, "every injury has a shared mesh for kind %d" % kind)
 		var colours := {}
 		for shade in ZombieModel.HAIR.size():
 			var sample := ZombieModel.new()
@@ -8620,7 +8641,7 @@ func test_corpse_places() -> void:
 func lay_corpse(game: Node3D, at: Vector3, clip: String, rises: bool) -> Corpse:
 	var corpse := Corpse.new()
 	corpse.clip = clip
-	corpse.outfit = 588 + 3 * ZombieModel.OUTFITS
+	corpse.outfit = 588 + 3 * ZombieModel.OUTFITS + 4 * ZombieModel.UNDAMAGED_LOOKS
 	corpse.place = [at, clip]
 	corpse.position = at
 	corpse.survivors = game.horde.survivors
@@ -9039,7 +9060,7 @@ func _new_online_game(server: GameServer) -> Node3D:
 func _serve_zombie(server: GameServer, at: Vector3, kind := Zombie.Kind.MALE) -> Zombie:
 	var zombie: Zombie = Horde.ZOMBIE.instantiate()
 	zombie.set_meta("wanted", true)
-	zombie.outfit = 417 + 4 * ZombieModel.OUTFITS
+	zombie.outfit = 417 + 4 * ZombieModel.OUTFITS + 5 * ZombieModel.UNDAMAGED_LOOKS
 	zombie.kind = kind
 	server.combat.horde.add(zombie, at)
 	return zombie

@@ -23,7 +23,12 @@ const HAIR := {
 	"Black": Color("382e27"), "Brown": Color("785438"), "Auburn": Color("a35131"),
 	"Sandy": Color("c6a476"), "Grey": Color("c2bdb0"),
 }
-const LOOKS := OUTFITS * CHOICES
+const DAMAGE: MeshLibrary = preload("res://zombies/injuries.res")
+const UNDAMAGED_LOOKS := OUTFITS * CHOICES
+## The highest digit selects a mesh. For crawlers the limb is a leg.
+enum Injury { TORN, FLANK, THIGH, LOWER_RIGHT, LEFT, RIGHT }
+const INJURIES := Injury.RIGHT + 1
+const LOOKS := UNDAMAGED_LOOKS * INJURIES
 const HATS := ["cap", "beanie"]
 const BODIES := {
 	Zombie.Kind.MALE: preload("res://zombies/zombie.glb"),
@@ -92,6 +97,7 @@ static var _hair_materials := {}
 var _player: AnimationPlayer
 var _skeleton: Skeleton3D
 var _head := -1
+var _attack := "attack"
 var _walk: String
 var _walk_length: float
 var _run: String
@@ -121,6 +127,10 @@ func lie_dead(kind: Zombie.Kind, clip: String, outfit := 0) -> void:
 	_player.free()
 
 
+static func damage_index(kind: Zombie.Kind, injury: int) -> int:
+	return int(kind) * INJURIES + injury
+
+
 func _put_on(kind: Zombie.Kind, outfit: int) -> void:
 	var body: Node3D = BODIES[kind].instantiate()
 	body.name = "Model"
@@ -143,6 +153,12 @@ func _put_on(kind: Zombie.Kind, outfit: int) -> void:
 		material.set_shader_parameter("choices", choices)
 		_materials[key] = material
 	mesh.material_override = _materials[key]
+	@warning_ignore("integer_division")
+	var injury := outfit / UNDAMAGED_LOOKS
+	if kind != Zombie.Kind.CRAWLER and injury in [Injury.LOWER_RIGHT, Injury.RIGHT]:
+		_attack = "attack_left"
+	if injury > 0:
+		mesh.mesh = DAMAGE.get_item_mesh(damage_index(kind, injury))
 
 	@warning_ignore("integer_division")
 	var style: String = STYLES[kind][outfit / CLOTHES % CHOICES]
@@ -155,7 +171,7 @@ func _put_on(kind: Zombie.Kind, outfit: int) -> void:
 	piece.mesh = HEADWEAR.get_item_mesh(HEADWEAR.find_item_by_name(style))
 	if style not in HATS:
 		@warning_ignore("integer_division")
-		var colour := outfit / OUTFITS
+		var colour := outfit / OUTFITS % CHOICES
 		if not _hair_materials.has(colour):
 			var tint := piece.mesh.surface_get_material(0).duplicate() as StandardMaterial3D
 			tint.albedo_color = HAIR.values()[colour]
@@ -195,8 +211,8 @@ func is_moving() -> bool:
 func attack(part: int, seconds: float) -> void:
 	if part == 0:
 		_player.stop(true)
-		_player.play("attack", ATTACK_BLEND)
-	elif _player.assigned_animation != "attack":
+		_player.play(_attack, ATTACK_BLEND)
+	elif _player.assigned_animation != _attack:
 		return
 	# Off screen the clip stands still, so it may have to catch up.
 	_player.seek(part)

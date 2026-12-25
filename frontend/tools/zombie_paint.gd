@@ -137,6 +137,21 @@ func _hospital(p: Vector3) -> Color:
 
 
 func torso(p: Vector3, n: Vector3, noise: float, choice: int) -> Color:
+	var cloth := _torso(p, n, noise, choice)
+	if p.y > 1.45:
+		return cloth
+	var x := p.x if (choice + outfit) % 2 == 0 else -p.x
+	var y := p.y + 0.47 * x
+	var rip := Vector2((x - 0.067) * (0.52 + 0.17 * choice), y - 1.21 - 0.056 * (choice % 4)).length() - 0.072
+	if choice == 2 or choice == 4:
+		rip = Vector2(x - 0.102, (p.y - 1.18) * 0.45).length() - 0.065
+	var hem := 0.66 if outfit == Outfit.APRON else 0.84
+	var split := Vector2(x + 0.085, (p.y - hem - 0.043) * 0.46).length() - 0.072
+	var collar := 1.39 - p.y + absf(x + 0.028) * 0.85
+	return _tear(p, n, noise, cloth, minf(minf(rip, split), collar))
+
+
+func _torso(p: Vector3, n: Vector3, noise: float, choice: int) -> Color:
 	var top: Outfit = TOPS[outfit][choice]
 	var x := absf(p.x)
 	var y := p.y
@@ -226,6 +241,14 @@ func _knit(p: Vector3) -> Color:
 
 
 func arm(p: Vector3, n: Vector3, noise: float, choice: int) -> Color:
+	var cloth := _arm(p, n, noise, choice)
+	var high := (p.x > 0) == (choice % 2 == 0)
+	var y := 1.32 if high else 1.105 + choice * 0.026
+	var gap := absf(p.y - y + p.z * 0.65) + maxf(0, p.z) * 0.52
+	return _tear(p, n, noise, cloth, gap - (0.063 if high else 0.045))
+
+
+func _arm(p: Vector3, n: Vector3, noise: float, choice: int) -> Color:
 	var top: Outfit = TOPS[outfit][choice]
 	var y := p.y
 	if top == Outfit.FLANNEL and y > 1.085:
@@ -257,6 +280,18 @@ func _bottom(choice: int) -> Bottom:
 
 
 func leg(p: Vector3, n: Vector3, noise: float, choice: int) -> Color:
+	var cloth := _leg(p, n, noise, choice)
+	var high := (p.x > 0) == (choice % 2 == 0)
+	var y := 0.56 + choice * 0.038 if high else 0.43 - choice * 0.044
+	var across := absf(p.x) - (0.13 if choice % 3 else 0.075)
+	var slope := -0.65 if high else 0.37
+	var cut := Vector2((p.y - y + across * slope) * (0.7 if high else 1.15), across * 0.87).length()
+	cut += maxf(0, p.z) * 0.85
+	var shred := absf(p.y - 0.17 + p.z * 0.52) + absf(p.x + 0.11) * 0.6
+	return _tear(p, n, noise, cloth, minf(cut - 0.058, shred - 0.034))
+
+
+func _leg(p: Vector3, n: Vector3, noise: float, choice: int) -> Color:
 	var y := p.y
 	var outside := n.x * p.x > 0.0
 	var base := CHARCOAL
@@ -344,3 +379,36 @@ func shoe(p: Vector3, n: Vector3, noise: float, choice: int) -> Color:
 		base = BONE if choice == Shoe.CANVAS else INK
 	var mud := 1.0 - smoothstep(0.008, 0.072, y + _brush(p) * 0.019)
 	return _tone(base.lerp(Color("473328"), mud * 0.51), p, n, 0.84 + (noise - 0.5) * 0.08)
+
+
+func bone(p: Vector3, n: Vector3, noise: float) -> Color:
+	return _tone(BONE if noise > 0.16 else Color("94674a"), p, n, 0.88)
+
+
+func wound(p: Vector3, n: Vector3, noise: float) -> Color:
+	var grain := _brush(p)
+	var depth := _decay.get_noise_3dv(p * 22.0) + grain * 0.31
+	var band := fposmod(p.y + absf(p.x) * 0.36 + p.z * 0.27 + grain * 0.007, 0.043)
+	if p.y > 1.06 and p.y < 1.28 and band < 0.012 and depth > -0.25:
+		return bone(p, n, noise)
+	var red := Color("ae4931") if band < 0.017 else Color("7b251b")
+	return _tone(Color("270f0e") if depth < -0.12 else red, p, n, 0.85)
+
+
+## Distort the edge at two scales. Flecks of pale yarn surround the opening,
+## and the dried stain below it breaks into narrow vertical runs.
+func _tear(p: Vector3, n: Vector3, noise: float, cloth: Color, distance: float) -> Color:
+	var grain := _brush(p)
+	var edge := distance + grain * 0.017 + _decay.get_noise_3dv(p * 26.0) * 0.042
+	if edge < -0.026:
+		if p.y < 0.82 and (p.x > 0 or p.y < 0.38):
+			return skin(p, n, noise)
+		return wound(p, n, noise)
+	if edge < -0.006:
+		return skin(p, n, noise).lerp(RUST, 0.35)
+	if edge < 0.004:
+		return cloth.lerp(BONE, 0.55) if grain > 0.16 else INK
+	var drip := _decay.get_noise_3dv(p * Vector3(82, 6, 82))
+	if edge < 0.046 + drip * 0.069:
+		return cloth.lerp(Color("471612"), 0.76 if edge < 0.024 else 0.47)
+	return cloth
