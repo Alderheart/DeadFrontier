@@ -59,7 +59,9 @@ Mark asked for two more blocks of Erwin, with models that can be reused, and for
 
 ## 2026-12-24: Supplies use the bars already in the inventory
 
-The five new survival supplies use the existing treatment gesture instead of a second menu or a new hotbar control. Mark asked for the items, but has not set their balance or how to find them. For this pass the defaults are +35 hydration for water, +30 food for beans, +15 food for chips, +15 HP per bandage and +5 HP per bandaid. The original field dressing keeps its +20 HP and its id. Water and chips use two vertical cells; the small supplies each use one. These are game values, open to tuning. A use spends one item; no new wound system, empty containers, loot tables, or held models yet.
+The five new survival supplies use the existing treatment gesture instead of a second menu or a new hotbar control. Mark asked for the items, but has not set their balance or how to find them. For this pass the defaults are +35 hydration for water, +30 food for beans, +15 food for chips, +15 HP per bandage and +5 HP per bandaid. The original field dressing keeps its +20 HP and its id. Water and chips use two vertical cells; the small supplies each use one. These are game values, open to tuning. A use spends one item; no new wound system, empty containers, loot tables, or held models in that initial pass.
+
+The follow-up adds held models and timed use for supplies (including field dressing). It uses the existing attack control and the two hand slots, with 1.7–3.4-second gestures, slowed walking, and interruption without a spent item. No new control, loot source, or empty-container system. The server validates start and completion using the same SupplyUse rules; the instant inventory gesture remains for explicit targeting.
 
 ## 2026-12-24: Real tree cover alone decides how many trees grow
 

@@ -30,6 +30,11 @@ var item: Item:
 	set(value):
 		item = value
 		queue_redraw()
+var progress := -1.0:
+	set(value):
+		if progress != value:
+			progress = value
+			queue_redraw()
 var chosen := false:
 	set(value):
 		chosen = value
@@ -84,6 +89,9 @@ func _draw() -> void:
 		draw_rect(Rect2(size.x - 15, 0, 15, 15), Color("171411f0"))
 		for i in 4:
 			draw_rect(Rect2(size.x - 12 + i % 2 * 5, 3 + i / 2 * 5, 4, 4), ACCENT)
+	if progress >= 0.0:
+		draw_rect(Rect2(0, size.y - 5, size.x, 5), Color("171411"))
+		draw_rect(Rect2(0, size.y - 5, size.x * progress, 5), ACCENT)
 	if number > 0:
 		var ink := Color("151914") if chosen else Color("eeeadd")
 		draw_rect(Rect2(0, 0, 15, 16), ACCENT if chosen else Color("101413e6"))

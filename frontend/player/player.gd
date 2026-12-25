@@ -131,7 +131,11 @@ const STEADY_TIME := 0.7
 var mouse_aim := true
 ## True while the hands are at an InteractionMenu. The player then stands still and
 ## cannot attack or reload, but can be hurt.
-var busy := false
+var busy := false:
+	set(value):
+		busy = value
+		if value:
+			cancel_supply_use()
 ## Seen through the player's own eyes, see FirstPerson. The player then faces where
 ## `look` says, and shots go to the crosshair.
 var first_person := false
@@ -158,6 +162,8 @@ var unsteady := 0.0
 var seated := false:
 	set(value):
 		seated = value
+		if value:
+			cancel_supply_use()
 		model.visible = not value
 ## The one they sit in, or null.
 var car: Vehicle
@@ -249,6 +255,7 @@ var items: Array[Item]:
 		return belongings.slots
 ## What is in hand, or null. Change it with hold().
 var held: Item
+var supply_use := SupplyUse.new()
 ## Rounds in the magazine of the gun in hand.
 var ammo: int:
 	get:
@@ -344,6 +351,8 @@ func _physics_process(delta: float) -> void:
 	_update_stance(delta)
 	var wanted := Vector3(input.x, 0, input.y).rotated(Vector3.UP, yaw) * speed * body.keeps("move_speed")
 	wanted *= lerpf(1.0, SIGHTS_SPEED, sights) * lerpf(1.0, CROUCH_SPEED, _crouch)
+	if supply_use.active():
+		wanted *= .55
 	if sprinting:
 		wanted *= sprint_boost
 	if is_staggered():
@@ -428,6 +437,7 @@ func _physics_process(delta: float) -> void:
 	model.reload_at(reload_point())
 	if held is MeleeWeapon:
 		_update_swing(held, firing, delta)
+	_update_supply_use(firing, delta)
 	_was_firing = firing
 	_update_aim_line(firing, delta)
 
@@ -460,11 +470,14 @@ func take_item(kind: Item) -> Vector3i:
 func move_item(from: Vector3i, to: Vector3i, turned: bool) -> bool:
 	if not belongings.move(from, to, turned):
 		return false
+	if supply_use.active() and not supply_use.still_held(belongings, hand()):
+		cancel_supply_use()
 	acted.emit({ "do": "move", "from": [from.x, from.y, from.z], "to": [to.x, to.y, to.z], "turned": turned })
 	return true
 
 
 func treat(part: String, place: Vector3i) -> bool:
+	cancel_supply_use()
 	if not belongings.treat(body, part, place):
 		return false
 	acted.emit({ "do": "treat", "part": part, "from": [place.x, place.y, place.z] })
@@ -474,6 +487,7 @@ func treat(part: String, place: Vector3i) -> bool:
 
 ## Eats or drinks one accessible supply, using the same rules on the game server.
 func consume(target: String, place: Vector3i) -> bool:
+	cancel_supply_use()
 	if not belongings.consume(condition, target, place):
 		return false
 	acted.emit({ "do": "consume", "target": target, "from": [place.x, place.y, place.z] })
@@ -498,6 +512,8 @@ func turn_item(place: Vector3i) -> bool:
 
 ## Takes over what the game server says the player carries.
 func use_belongings(carries: Array, reload_left: float) -> void:
+	supply_use.cancel()
+	model.supply_at(-1.0)
 	belongings.restore(carries)
 	_hand = -1
 	belongings_replaced.emit()
@@ -507,6 +523,8 @@ func use_belongings(carries: Array, reload_left: float) -> void:
 ## Takes what is in a hotbar slot in hand. Changing guns breaks off a reload, so the
 ## magazine of the one put away stays as it was.
 func hold(slot: int) -> void:
+	if supply_use.active() and not supply_use.still_held(belongings, slot):
+		cancel_supply_use()
 	if slot != _hand:
 		_hand = slot
 		acted.emit({ "do": "hold", "slot": slot })
@@ -521,6 +539,50 @@ func hold(slot: int) -> void:
 		gun = held
 		if ammo == 0:
 			reload()
+
+
+## The normal attack button uses the supply in one of the two hand slots.
+func start_supply_use() -> bool:
+	if not can_fire or not is_alive() or is_occupied() or is_staggered() or sprinting:
+		return false
+	if not supply_use.begin(belongings, condition, hand()):
+		return false
+	acted.emit({ "do": "start_supply", "target": supply_use.target })
+	model.supply_at(0.0)
+	return true
+
+
+func cancel_supply_use() -> void:
+	if supply_use.active():
+		supply_use.cancel()
+		model.supply_at(-1.0)
+		acted.emit({ "do": "cancel_supply" })
+
+
+func supply_point() -> float:
+	return supply_use.progress()
+
+
+func _update_supply_use(firing: bool, delta: float) -> void:
+	if supply_use.active():
+		if not supply_use.still_held(belongings, hand()) or is_occupied() or is_staggered() or not is_alive():
+			cancel_supply_use()
+			return
+		supply_use.tick(delta)
+		model.supply_at(supply_point())
+		if supply_point() >= 1.0:
+			if supply_use.complete(belongings, condition, hand()):
+				acted.emit({ "do": "finish_supply" })
+				health_changed.emit(health, max_health)
+				hold(hand())
+				model.hold(held)
+				belongings_replaced.emit()
+			else:
+				acted.emit({ "do": "cancel_supply" })
+			model.supply_at(-1.0)
+	elif held is Consumable and firing and not _was_firing:
+		_tap_waiting = false
+		start_supply_use()
 
 
 func hand() -> int:
@@ -937,6 +999,7 @@ func take_damage(amount: float, part := "") -> void:
 		return
 	if part.is_empty():
 		part = body.pick_part()
+	cancel_supply_use()
 	body.hurt(part, amount * (1.0 - belongings.protection() / 100.0))
 	_feel_hurt()
 
@@ -947,6 +1010,8 @@ func use_health(left: Dictionary) -> void:
 		return
 	for each: String in left:
 		if body.left.has(each):
+			if left[each] < body.left[each]:
+				cancel_supply_use()
 			body.left[each] = left[each]
 	_feel_hurt()
 
@@ -954,6 +1019,7 @@ func use_health(left: Dictionary) -> void:
 func _feel_hurt() -> void:
 	health_changed.emit(health, max_health)
 	if health == 0.0:
+		cancel_supply_use()
 		set_physics_process(false)
 		_end_swing()
 		muzzle_flash.hide()
@@ -975,6 +1041,7 @@ func stagger(seconds: float, push: Vector3) -> void:
 		Blood.current.wounded(global_position, push)
 	if health <= 0.0 or seated or seconds <= 0.0 or is_staggered() or _steady_left > 0.0:
 		return
+	cancel_supply_use()
 	_stagger_left = seconds
 	_pushed = push
 	_break_off_swing()
@@ -1107,7 +1174,7 @@ func _update_sprint(moving: bool, delta: float) -> void:
 	var asked := sprint_held if touch_mode else Input.is_action_pressed("sprint")
 	if asked and moving and condition.can_sprint():
 		crouching = false # sprinting gets up
-	sprinting = asked and moving and condition.can_sprint() and not is_swinging() and not is_staggered() and not is_using_sights()
+	sprinting = asked and moving and condition.can_sprint() and not is_swinging() and not is_staggered() and not is_using_sights() and not supply_use.active()
 	condition.pass_time(delta, sprinting, is_swinging())
 
 

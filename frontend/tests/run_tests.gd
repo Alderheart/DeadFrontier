@@ -20,10 +20,10 @@ func _run() -> void:
 	# Most of these were written for the view from above, and test what both share.
 	FirstPerson.wanted = false
 	for test in ["test_sidewalk_slabs", "test_movement", "test_sprint", "test_jumping", "test_crouching", "test_shooting", "test_zombies_idle_until_close", "test_sneaking", "test_hearing", "test_house", "test_camera_tilt", "test_tall_buildings", "test_doorway_walls", "test_roofs", "test_real_map", "test_no_empty_navmesh",
-			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_escape_menu", "test_items", "test_inventory", "test_survival_supplies", "test_magazine", "test_environment_sound", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
+			"test_streaming", "test_admin_menu", "test_lock_puzzle", "test_lock_picking", "test_car_key", "test_vehicle_state", "test_vehicles", "test_car_drive", "test_driving", "test_driving_in_first_person", "test_driving_together", "test_settings_by_touch", "test_escape_menu", "test_items", "test_inventory", "test_survival_supplies", "test_held_supplies", "test_magazine", "test_environment_sound", "test_shot_effects", "test_blood", "test_gun_stats", "test_weapon_sizes", "test_accuracy", "test_headshots", "test_landscape", "test_vitals", "test_body_health", "test_lost_limbs", "test_zombies_fill_the_map",
 			"test_day_clock", "test_daylight", "test_read_in_steps", "test_map_is_loaded",
 			"test_first_person_hides_the_shoulders", "test_first_person_grip", "test_first_person_reload", "test_first_person_holds_steady", "test_sights", "test_sway", "test_sights_by_touch", "test_unsteady_aim", "test_recoil", "test_crosshair",
-			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_bad_connection", "test_dying_together", "test_server_player", "test_served_items", "test_getting_together", "test_crawlers",
+			"test_wire", "test_game_server", "test_several_players", "test_served_zombies", "test_bad_connection", "test_dying_together", "test_server_player", "test_served_items", "test_served_supplies", "test_getting_together", "test_crawlers",
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_far_view", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_fence_shapes", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_shop_fronts", "test_decorations", "test_church_parts", "test_building_page",
 			"test_full_map", "test_full_map_far_away", "test_hills", "test_hill_town", "test_far_hills", "test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
 			"test_zombie_outfits",
@@ -6558,6 +6558,80 @@ func test_first_person_hides_the_shoulders() -> void:
 	game.free()
 
 
+func test_held_supplies() -> void:
+	print("Holding and using supplies")
+	var game := await new_game()
+	game._clear_zombies()
+	var player: Player = game.player
+	await see_first_person(game)
+	player.look = Vector2.ZERO
+	var skeleton: Skeleton3D = player.model.get_node("Model/Skeleton3D")
+	var camera := root.get_camera_3d()
+	var wrists := {}
+	player.model._joints.modification_processed.connect(func() -> void:
+		var into := camera.get_camera_transform().affine_inverse() * skeleton.get_global_transform_interpolated()
+		for side in ["R", "L"]:
+			wrists[side] = into * skeleton.get_bone_global_pose(skeleton.find_bone("hand_" + side)).origin)
+	for id: String in SupplyModels.IDS:
+		var kind := load("res://items/%s.tres" % id) as Consumable
+		player.put_item(2, kind)
+		game.hud.hotbar.select(2)
+		player.thirst = 10.0
+		player.hunger = 10.0
+		player.body.left.arms = 1.0
+		await frames(24)
+		var prop: Node3D = player.model._supplies[id]
+		var meshes := prop.find_children("*", "MeshInstance3D", true, false)
+		check(prop.visible and meshes.size() >= 2 and player.model._supply == id, "%s has a visible 3D prop" % id)
+		var rest: Vector3 = wrists["R"]
+		var primary := meshes[0] as MeshInstance3D
+		var center := primary.global_transform * primary.get_aabb().get_center()
+		check(camera.is_position_in_frustum(center), "%s is inside the first-person view at rest" % id)
+		var target := SupplyUse.target_for(kind, player.condition)
+		var before: float = player.body.left[target] if kind.restores == "health" else player.condition.get(target)
+		Input.action_press("shoot")
+		await frames(2)
+		Input.action_release("shoot")
+		check(player.supply_use.active(), "%s starts with the attack/use control" % id)
+		await frames(roundi(kind.use_seconds * 60 * .45))
+		var in_use: Vector3 = wrists["R"]
+		check(player.supply_point() > .35 and player.supply_point() < .6 and player.items[2] != null, "%s is still held during its timed gesture" % id)
+		check(in_use.distance_to(rest) > .035 and in_use.z < -.10 and in_use.y < .03, "%s moves the wrist in front of the camera" % id)
+		if id == "water_bottle":
+			check(not prop.get_node("Cap").visible, "the cap has come off")
+		elif id == "canned_beans":
+			check(prop.get_node("Lid").rotation.x < -1.0 and player.model._morsels[id].visible, "the lid opens and the spoon appears")
+		elif id == "bag_of_chips":
+			check(not prop.get_node("Seal").visible, "the bag opens")
+		var middle: float = player.body.left[target] if kind.restores == "health" else player.condition.get(target)
+		check(middle <= before, "%s has not restored anything yet" % id)
+		game.hud.hotbar.select(0)
+		await frames(2)
+		check(not player.supply_use.active() and player.items[2] != null and not prop.visible, "%s can be interrupted without consuming it" % id)
+		game.hud.hotbar.select(2)
+		await frames(2)
+		check(player.start_supply_use(), "%s can be used again" % id)
+		await frames(ceili(kind.use_seconds * 60) + 5)
+		var after: float = player.body.left[target] if kind.restores == "health" else player.condition.get(target)
+		check(player.items[2] == null and player.held == null and not prop.visible and not player.supply_use.active(), "%s is spent only when finished" % id)
+		check(after > before + kind.amount - 1.0, "%s restores its intended vital" % id)
+	await see_first_person(game, false)
+	game.free()
+	var me := ServerPlayer.new()
+	me.condition.thirst = 20.0
+	var place := me.give("water_bottle")
+	me.act({"do": "hold", "slot": float(place.x), "version": float(me.version)})
+	me.act({"do": "start_supply", "target": "thirst", "version": float(me.version)})
+	me.act({"do": "finish_supply", "version": float(me.version)})
+	check(me.belongings.has("water_bottle") and me.condition.thirst == 20.0 and not me.supply_use.active(), "the server rejects an early finish")
+	me.act({"do": "start_supply", "target": "thirst", "version": float(me.version)})
+	me.pass_time(2.4, false, false)
+	me.act({"do": "finish_supply", "version": float(me.version)})
+	check(not me.belongings.has("water_bottle") and me.condition.thirst > 54.0, "the server completes a timed use once")
+	var look := OtherPlayer.clean_look({"hand": "supply", "weapon": "water_bottle"})
+	check(look.hand == "supply" and look.weapon == "water_bottle", "friends can see the held prop")
+
+
 func test_first_person_grip() -> void:
 	var game := await new_game()
 	game._clear_zombies()
@@ -9390,6 +9464,7 @@ func test_wire() -> void:
 	pose.flags = Wire.Pose.AIMING | Wire.Pose.DEAD
 	pose.swing = 1.5
 	pose.reload = 0.25
+	pose.supply = 0.64
 	pose.lift = 0.5
 	pose.lowered = 0.75
 	var out := StreamPeerBuffer.new()
@@ -9397,7 +9472,7 @@ func test_wire() -> void:
 	check(out.data_array.size() == Wire.POSE_BYTES, "a pose takes %d bytes" % Wire.POSE_BYTES)
 	out.seek(0)
 	var same := Wire.get_pose(out)
-	check(same.at == pose.at and absf(same.turn - pose.turn) < 0.001 and same.flags == pose.flags and absf(same.swing - 1.5) < 0.01 and absf(same.reload - 0.25) < 0.01 and absf(same.lift - 0.5) < 0.01 and absf(same.lowered - 0.75) < 0.01, "and comes out the same")
+	check(same.at == pose.at and absf(same.turn - pose.turn) < 0.001 and same.flags == pose.flags and absf(same.swing - 1.5) < 0.01 and absf(same.reload - 0.25) < 0.01 and absf(same.supply - 0.64) < 0.01 and absf(same.lift - 0.5) < 0.01 and absf(same.lowered - 0.75) < 0.01, "and comes out the same")
 	check(Wire.read_json("x{nonsense".to_utf8_buffer()).is_empty() and Wire.read_json(PackedByteArray()).is_empty(), "nonsense is read as nothing")
 	var look := OtherPlayer.clean_look({ "body": "dragon", "hand": 7, "weapon": "cannon", "outfit": { "shirt": { "look": "tshirt", "tint": "ff0000" }, "wings": {}, "vest": 3 } })
 	check(look.body == "man" and look.hand == "empty" and look.weapon == "" and look.outfit.keys() == ["shirt"], "and so is a look that nobody can have")
@@ -9916,6 +9991,29 @@ func test_served_items() -> void:
 	for i in 20: # limbs can be hit first
 		server.guests[0].body.take_damage(1e6)
 	check(await wait_until(func() -> bool: return not player.is_alive()) and not server.guests[0].is_alive(), "and the server says when they die")
+	ServedGame.go_on_to({})
+	game.free()
+	server.get_parent().free()
+
+
+func test_served_supplies() -> void:
+	print("Using held supplies online")
+	var server := await _new_server()
+	var game := await _new_online_game(server)
+	var player: Player = game.player
+	check(await wait_until(func() -> bool: return server.guests.size() == 1 and server.guests[0].body != null), "the player joins")
+	var me: ServerPlayer = server.guests[0].me
+	me.condition.thirst = 20.0
+	check(await wait_until(func() -> bool: return player.thirst < 21.0), "the phone learns the vital")
+	game._give_item(load("res://items/water_bottle.tres"))
+	check(await wait_until(func() -> bool: return player.items[2] != null and player.items[2].id == "water_bottle"), "the bottle arrives in hand slot")
+	game.hud.hotbar.select(2)
+	await frames(5)
+	var version := me.version
+	check(player.start_supply_use(), "the phone starts the animation")
+	check(await wait_until(func() -> bool: return me.supply_use.active()), "the server starts its own timer")
+	check(await wait_until(func() -> bool: return me.belongings.slots[2] == null and player.items[2] == null and player.thirst > 54.0, 400), "both sides consume at completion")
+	check(me.version == version and absf(player.thirst - me.condition.thirst) < 1.0, "no refusal or vital mismatch")
 	ServedGame.go_on_to({})
 	game.free()
 	server.get_parent().free()

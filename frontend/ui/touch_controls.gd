@@ -81,6 +81,7 @@ var first_person := false:
 
 # Finger index -> { "left": bool, "origin": Vector2, "now": Vector2, "fires": bool }
 var _fingers := {}
+var _fire_icon: Texture2D = FIRE
 ## Buttons on screen. Touches on them are left for the button.
 var blockers: Array[Control] = []
 ## When any finger last did something, by Time.get_ticks_msec().
@@ -267,6 +268,13 @@ func _update_sticks() -> void:
 	queue_redraw()
 
 
+func _process(_delta: float) -> void:
+	var icon := player.held.icon if player.held is Consumable and player.held.icon else FIRE
+	if icon != _fire_icon:
+		_fire_icon = icon
+		queue_redraw()
+
+
 func _draw() -> void:
 	if not enabled:
 		return
@@ -274,7 +282,7 @@ func _draw() -> void:
 	if player.driving:
 		return
 	if first_person:
-		TouchButton.draw_pad(self, size + FIRE_AT, FIRE_RADIUS - 9, FIRE, player.fire_held)
+		TouchButton.draw_pad(self, size + FIRE_AT, FIRE_RADIUS - 9, _fire_icon, player.fire_held)
 	elif not STYLES[style].taps:
 		_draw_stick(false, AIM_REACH)
 
@@ -297,4 +305,4 @@ func _draw_stick(left: bool, reach: float) -> void:
 		draw_circle(knob, 24, Color("15191566"), true, -1, true)
 		draw_circle(knob, 24, ink, false, 2, true)
 	else:
-		TouchButton.draw_pad(self, knob, 32, FIRE, player.stick_firing)
+		TouchButton.draw_pad(self, knob, 32, _fire_icon, player.stick_firing)

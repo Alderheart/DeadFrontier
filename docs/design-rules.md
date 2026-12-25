@@ -167,6 +167,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Jeans and cargo pants take 3% off the damage the player gets, and a T-shirt 1%.** The backend holds these numbers.
 - Each piece has a color of its own: jeans from light blue through blue to black, cargo pants a shade of dark green, gray or black, and T-shirts any color.
 - The slots in the inventory are 15% smaller than they first were; those looked too big.
+- Supplies in the two hand slots have their own textured angular 3D models and can be used with the normal attack control. Use is timed; it slows walking, stops sprinting and is cancelled by damage, switching hands or opening a menu. The item is only spent on completion. Medical supplies held in hand treat the body part missing the most HP.
 - Tapping a thing in the inventory turns it. A supply is selected with a tap, then used on its matching bar; it may also be dragged to that bar. Tapping a selected long supply again turns it in its pocket.
 - Pistols take 2x2 cells of that room, and the hammer 1x3.
 - **The player starts with a pocket knife as the second weapon.** It comes before the hammer: short reach, little damage, fast.

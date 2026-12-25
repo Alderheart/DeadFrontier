@@ -160,7 +160,7 @@ theme_type_variation = &"NoteText"
 theme_override_constants/outline_size = 6
 theme_override_colors/font_outline_color = Color(0, 0, 0, 0.6)
 text = "WASD to move   Shift to sprint   Space to jump   Ctrl to crouch   Mouse to look
-Left click to shoot   Right click to aim   R to reload   1-4 or wheel for items
+Left click to shoot/use   Right click to aim   R to reload   1-4 or wheel for items
 I for inventory   M for map   Esc for menu"
 horizontal_alignment = 1
 

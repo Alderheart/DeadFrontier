@@ -98,6 +98,10 @@ var sighted := Transform3D.IDENTITY
 ## would let it slide about.
 var on_gun := Transform3D.IDENTITY
 var gripping := 0.0
+## The prop's wrist paths replace the normal empty hands while a supply is held.
+var supply_id := ""
+var supply_point := -1.0
+var supply_weight := 0.0
 ## From 0 to 1, how much a reload has taken over the arms, and where the hips are when the
 ## player stands still. Its clip is made for those, and not for hips that walk.
 var reloading := 0.0
@@ -156,6 +160,15 @@ func _process_modification_with_delta(delta: float) -> void:
 		_turn(skeleton, skeleton.find_bone("chest"), by)
 	if eyes > 0.0:
 		_follow_eyes(skeleton)
+	elif supply_weight > 0.0:
+		# Friends have the same gesture relative to their face, but keep their real shoulders.
+		var head := skeleton.get_bone_global_pose(skeleton.find_bone("head"))
+		var turn := Basis(Vector3.UP, twist)
+		var view := Transform3D(turn, head.origin + turn * Vector3(0, .12, -.09))
+		var right := skeleton.get_bone_global_pose(skeleton.find_bone("hand_R")).orthonormalized()
+		var left := skeleton.get_bone_global_pose(skeleton.find_bone("hand_L")).orthonormalized()
+		_tuck_shoulder(skeleton, "R", view, right.interpolate_with(view * SupplyMotion.right(supply_id, supply_point), supply_weight), false)
+		_tuck_shoulder(skeleton, "L", view, left.interpolate_with(view * SupplyMotion.left(supply_id, supply_point), supply_weight), false)
 
 	if magazine_out > 0.0:
 		var in_gun := skeleton.get_bone_global_pose(skeleton.find_bone("hand_R"))
@@ -238,6 +251,9 @@ func _follow_eyes(skeleton: Skeleton3D) -> void:
 		left.origin = right.origin + turn_grip * (left.origin - pivot)
 		right.basis = turn_grip * right.basis
 		left.basis = turn_grip * left.basis
+	if supply_weight > 0.0:
+		right = right.interpolate_with(view * SupplyMotion.right(supply_id, supply_point), supply_weight)
+		left = left.interpolate_with(view * SupplyMotion.left(supply_id, supply_point), supply_weight)
 	_tuck_shoulder(skeleton, "R", view, right)
 	_tuck_shoulder(skeleton, "L", view, left)
 	# On a run the body leans, which would bring the face in front of the eyes.
@@ -251,7 +267,7 @@ func _follow_eyes(skeleton: Skeleton3D) -> void:
 ## Moves a shoulder out of view of the camera, which is at `view`, and bends the arm so that
 ## the hand is at `held`, or follows EyeSwing in a swing. Out of reach,
 ## the shoulder comes along as far as it must, or the hands would lose what they hold.
-func _tuck_shoulder(skeleton: Skeleton3D, side: String, view: Transform3D, held: Transform3D) -> void:
+func _tuck_shoulder(skeleton: Skeleton3D, side: String, view: Transform3D, held: Transform3D, tuck := true) -> void:
 	var upper := skeleton.find_bone("upper_arm_" + side)
 	var lower := skeleton.find_bone("forearm_" + side)
 	var hand := skeleton.find_bone("hand_" + side)
@@ -272,6 +288,8 @@ func _tuck_shoulder(skeleton: Skeleton3D, side: String, view: Transform3D, held:
 	var depth := (view.origin - palm.origin).dot(view.basis.z)
 	var tucked := 1.0 - smoothstep(0.10, 0.34, depth)
 	hidden += view.basis * Vector3(0, 0.075, 0.165) * tucked
+	if not tuck:
+		hidden = arm.origin
 	var reach := palm.origin - hidden
 	var length := clampf(reach.length(), absf(upper_length - lower_length) + 0.01, (upper_length + lower_length) * 0.998)
 	reach = reach.normalized()
