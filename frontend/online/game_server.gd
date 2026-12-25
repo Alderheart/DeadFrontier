@@ -198,7 +198,7 @@ func load_game(id: String) -> bool:
 		return false
 	_game = game
 	clock = DayClock.new(game.run_seed, game.age)
-	var map := WorldMap.new(game.lat, game.lon)
+	var map := WorldMap.new(game.lat, game.lon, game.ground)
 	map.begin_run(game.run_seed)
 	var loader := MapLoader.new()
 	add_child(loader)

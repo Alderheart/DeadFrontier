@@ -7,6 +7,9 @@ var normals := PackedVector3Array()
 var colors := PackedColorArray()
 var uvs := PackedVector2Array()
 var uv2s := PackedVector2Array()
+## How high the floor is that each corner stands on, for shaders that need to know how far
+## up a wall they are (CUSTOM0.x). Empty when everything stands at 0. See raise().
+var bases := PackedFloat32Array()
 ## The colour given to new triangles.
 var color := Color.WHITE
 
@@ -252,6 +255,16 @@ func add_piece(points: PackedVector3Array, directions: PackedVector3Array, place
 	colors.append_array(tint)
 
 
+## Raises everything added since it had `from` corners, and notes for the shaders how far.
+func raise(from: int, height: float) -> void:
+	if height == 0.0 and bases.is_empty():
+		return
+	bases.resize(vertices.size())
+	for i in range(from, vertices.size()):
+		vertices[i].y += height
+		bases[i] = height
+
+
 func commit() -> ArrayMesh:
 	if vertices.is_empty():
 		return null
@@ -265,6 +278,11 @@ func commit() -> ArrayMesh:
 		arrays[Mesh.ARRAY_TEX_UV] = uvs
 	if not uv2s.is_empty():
 		arrays[Mesh.ARRAY_TEX_UV2] = uv2s
+	var flags := 0
+	if not bases.is_empty():
+		bases.resize(vertices.size())
+		arrays[Mesh.ARRAY_CUSTOM0] = bases
+		flags = Mesh.ARRAY_CUSTOM_R_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, flags)
 	return mesh

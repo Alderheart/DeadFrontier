@@ -162,7 +162,7 @@ func _lay_corpse(spot: Dictionary) -> void:
 	var corpse := Corpse.new()
 	corpse.place = spot.place
 	corpse.clip = spot.clip
-	corpse.position = Vector3(spot.at.x, spot.level * HousePlan.FLOOR_HEIGHT, spot.at.y)
+	corpse.position = Vector3(spot.at.x, town.world.ground.under(spot.at) + spot.level * HousePlan.FLOOR_HEIGHT, spot.at.y)
 	corpse.rotation.y = spot.turn
 	corpse.group = corpse_group
 	corpse.town = town

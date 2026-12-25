@@ -61,7 +61,8 @@ void vertex() {
 		point = at; // no size, so not drawn
 	} else if (kind == STAIN || kind == POOL) {
 		// Just above road paint, each at its own height so that they do not flicker.
-		point = at + vec3(local.x, 0.02 + INSTANCE_CUSTOM.y * 0.006 + (kind == POOL ? 0.0 : 0.007), local.y);
+		// On a hill it leans with the ground (see Blood._put()).
+		point = at + vec3(local.x, 0.02 + INSTANCE_CUSTOM.y * 0.006 + (kind == POOL ? 0.0 : 0.007) + dot(local, INSTANCE_CUSTOM.zw), local.y);
 		normal = vec3(0.0, 1.0, 0.0);
 		aim = normalize(velocity.xz + vec2(0.0, 1e-5));
 	} else if (kind == SPECK) {

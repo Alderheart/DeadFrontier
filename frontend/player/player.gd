@@ -26,7 +26,7 @@ const STOP_TIME := 0.045
 const RANGE := 30.0
 ## How high the model holds the gun.
 const MUZZLE_HEIGHT := 1.6
-const HIT_MASK := 0b101 # world and zombies
+const HIT_MASK := 0b101 | MapChunk.LAND_LAYER # world, zombies and the hills
 ## From above nobody can aim up or down, so shots are meant for the top of the chest,
 ## this far below the middle of the head, in meters. How far they stray up decides
 ## whether they hit the head.

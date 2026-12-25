@@ -50,6 +50,10 @@ const SHARPEST_MITER := 2.0
 const BOXY := 0.8
 const STRIPS := 3
 ## The corners of a card: which side, and foot or top.
+## How far the edges of a chunk's ground hang down, where the world has hills.
+const GROUND_SKIRT := 6.0
+## How far below the lowest ground at its corners a building's walls reach.
+const FOOTING := 0.3
 const CORNERS: Array[Vector2] = [Vector2(-1.0, 0.0), Vector2(1.0, 0.0), Vector2(1.0, 1.0), Vector2(-1.0, 0.0), Vector2(1.0, 1.0), Vector2(-1.0, 1.0)]
 
 var cell: Vector2i
@@ -75,8 +79,10 @@ var _roof_color := PackedByteArray()
 var _reach := TREE_REACH
 ## The chunk whose things are being added, as vertices carry it.
 var _owner := Vector2.ZERO
-## How high the ground is under the building being added. Level for now.
+## How high the floor of the building being added is, and how far its walls go on down
+## from there to reach the ground, which is not level under it (see Terrain).
 var _ground := 0.0
+var _drop := 0.0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -128,6 +134,7 @@ func _plan(world: WorldMap, with_shapes: bool) -> void:
 	_solid = MeshBuilder.new()
 	_solid_next = with_shapes
 	for chunk in chunks_of(cell):
+		_jobs.append(_add_ground.bind(world, chunk))
 		_jobs.append(_add_land.bind(world, chunk))
 		_jobs.append(_add_roads.bind(world, chunk))
 		if _cards:
@@ -204,8 +211,22 @@ func _commit_cards() -> ArrayMesh:
 
 # --- The ground ---
 
+## The bare ground of a chunk, where the world has hills. A level world has one plane
+## under all of it (see Town), and needs none here.
+func _add_ground(world: WorldMap, chunk: Vector2i) -> void:
+	if world.ground.is_level():
+		return
+	_owner = Vector2(chunk)
+	_solid.color = FarLook.stored(_look.ground, FarLook.Kind.GROUND)
+	var faces := world.ground.faces_of(chunk, true, GROUND_SKIRT)
+	for i in range(0, faces.size(), 3):
+		var normal := (faces[i + 2] - faces[i]).cross(faces[i + 1] - faces[i]).normalized()
+		_tri(faces[i], faces[i + 1], faces[i + 2], normal, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO)
+
+
 func _add_land(world: WorldMap, chunk: Vector2i) -> void:
 	_owner = Vector2(chunk)
+	var from := _solid.vertices.size()
 	for area: Dictionary in world.areas_in(chunk):
 		if WorldMap.HIDDEN_AREAS.has(area.kind):
 			continue
@@ -215,10 +236,12 @@ func _add_land(world: WorldMap, chunk: Vector2i) -> void:
 	_solid.color = _look.water
 	for stream: Dictionary in world.streams_in(chunk):
 		_add_strip(stream.points, stream.width / 2.0, WATER)
+	world.ground.drape(_solid, from, true)
 
 
 func _add_roads(world: WorldMap, chunk: Vector2i) -> void:
 	_owner = Vector2(chunk)
+	var from := _solid.vertices.size()
 	for road: Dictionary in world.roads_in(chunk):
 		var height := ROAD
 		_solid.color = _look.road
@@ -235,6 +258,7 @@ func _add_roads(world: WorldMap, chunk: Vector2i) -> void:
 			height = FOOTPATH
 			_solid.color = _look.footpath
 		_add_strip(road.points, road.width / 2.0, height)
+	world.ground.drape(_solid, from, true)
 
 
 ## A flat shape lying at some height, facing up.
@@ -280,7 +304,12 @@ func _add_building(world: WorldMap, id: int, with_shape: bool) -> void:
 	_owner = Vector2(world.owners[id])
 	# Where the building's floor is. The world is level for now, and whoever gives it
 	# hills only has to say so here: shapes and cards both stand on this.
-	_ground = 0.0
+	_ground = world.ground.floor_of(id)
+	_drop = 0.0
+	if not world.ground.is_level():
+		for corner in world.buildings[id]:
+			_drop = maxf(_drop, _ground - world.ground.far_at(corner))
+		_drop += FOOTING
 	var finish := WallFinishes.outside_of(world, id)
 	var tops := world.tops_from_afar(id)
 	var roof := RoofMaker.new(world, id, tops)
@@ -383,12 +412,15 @@ static func _around(points: PackedVector2Array) -> Rect2:
 func _add_card(middle: Vector2, way: Vector2, half_length: float, half_width: float, walls_top: float, rise: float, short: Array,
 		more: int, rows: float, walls: Color, covered: Color) -> void:
 	cards += 1
-	_reach = maxf(_reach, maxf(half_length + half_width, walls_top + rise))
+	_reach = maxf(_reach, maxf(half_length + half_width, maxf(walls_top + rise, _drop)))
+	# The shader takes UV.y times the card's height as the height above the floor, so
+	# below zero the card goes on down to the ground.
+	var foot := -_drop / maxf(walls_top + rise, 0.01)
 	for corner in CORNERS:
 		_cards.vertices.push_back(Vector3(middle.x, _ground, middle.y))
 		_cards.normals.push_back(Vector3.UP)
 		_cards.colors.push_back(Color(walls.r, walls.g, walls.b, 1.0))
-		_cards.uvs.push_back(corner)
+		_cards.uvs.push_back(Vector2(corner.x, corner.y if corner.y > 0.0 else foot))
 		_cards.uv2s.push_back(_owner)
 		_box.append_array([way.angle(), half_length, half_width, walls_top])
 		_roof.append_array([rise, short[0], short[1], rows])
@@ -420,10 +452,12 @@ func _add_walls(outline: PackedVector2Array, top: float, windows: bool, rows: fl
 			var room := length / WINDOW_ROOM
 			from = (maxf(roundf(room), 1.0) - room) / 2.0
 			to = from + room
-		var low := _ground
+		# Below the floor UV.y is below zero, and the shader leaves windows out there.
+		var low := _ground - _drop
 		var high := _ground + top
-		_tri(Vector3(a.x, low, a.y), Vector3(b.x, low, b.y), Vector3(b.x, high, b.y), normal, Vector2(from, 0.0), Vector2(to, 0.0), Vector2(to, top * rows))
-		_tri(Vector3(a.x, low, a.y), Vector3(b.x, high, b.y), Vector3(a.x, high, a.y), normal, Vector2(from, 0.0), Vector2(to, top * rows), Vector2(from, top * rows))
+		var foot := -_drop * rows
+		_tri(Vector3(a.x, low, a.y), Vector3(b.x, low, b.y), Vector3(b.x, high, b.y), normal, Vector2(from, foot), Vector2(to, foot), Vector2(to, top * rows))
+		_tri(Vector3(a.x, low, a.y), Vector3(b.x, high, b.y), Vector3(a.x, high, a.y), normal, Vector2(from, foot), Vector2(to, top * rows), Vector2(from, top * rows))
 
 
 ## One block of a pitched roof (see RoofMaker): two slopes, and at each end a gable of
@@ -549,7 +583,7 @@ func _add_trees(world: WorldMap, chunk: Vector2i) -> void:
 		if species < 0:
 			continue
 		trees += 1
-		var foot := Vector3(tree.at.x, 0.0, tree.at.y)
+		var foot := Vector3(tree.at.x, world.ground.far_at(tree.at), tree.at.y)
 		var half: float = tree.radius * TREE_ROOM
 		var high: float = tree.height * TREE_ROOM
 		# The same draws as TreeKit.build() makes for the tree's own color.
