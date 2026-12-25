@@ -81,6 +81,7 @@ What Mark has asked for. These win over anyone's own taste. If a new request goe
 - **Apartment buildings look like apartments: units that repeat**, laid out by a set of rules, and with windows. The rules are in [apartments.md](apartments.md).
 - Rooms are furnished by what they are: a table and chairs in a dining room, a bed and nightstand in a bedroom, a couch and a TV on its stand in a living room, a sink and toilet in a half bath, and a shower as well in a full one. A home office has a desk with a computer and an office chair. A kitchen has a full set: counters, an island, a stovetop and a sink. Bookshelves decorate home offices, bedrooms and living rooms.
 - **Kitchens are a set of pieces that connect**: counters with drawers, cabinets, a stovetop, a refrigerator and a dishwasher (Mark, 2026-12-25). Nightstands and office desks have drawers too. There are metal racks for garages and the like, and stacks of paper boxes. All of it is meant for looting, which comes next.
+- **Whatever can be looted is highlighted in yellow** (Mark, 2026-12-25): that furniture, and the trunks of cars, which can be looted too.
 - Rugs in bedrooms and living rooms are flat sprites on the ground, not models. So are paintings on walls, for performance.
 - **A house has a limited number of each kind of room.** It never has three living rooms, for example.
 - **There are light switches near doorways where it makes sense**, as a small texture for decoration.
@@ -255,7 +256,7 @@ Made while building, and mentioned to Mark, who has not ruled on them:
 - Bushes, tufts and flowers are only for show: people, bullets and zombies' sight pass through them. Bushes are likelier beside houses, never before a door.
 - Leaves of trees hang above head height, so that they do not hide zombies. Bullets and zombies' sight pass through them.
 - Trees stop bullets. Fences stop people but not bullets.
-- Cars stop people and bullets, but shots pass over a hood or a truck's bed, and zombies see over them. They stand only on streets and in garages, never on a crosswalk, and cannot be driven, searched or blown up.
+- Cars stop people and bullets, but shots pass over a hood or a truck's bed, and zombies see over them. They stand only on streets and in garages, never on a crosswalk, and cannot be driven or blown up. Their trunks are to be looted.
 - Ammo is unlimited for now; reloading only costs time. Mark's [weapon plan](weapons.md) replaces this with ammo that has weight and cost. An empty hotbar slot cannot fire.
 - Dead zombies in a closed building are hidden like the living ones, because some of them get up.
 - Shops, offices, schools, warehouses and big blocks of flats have flat gravel roofs with a low wall round them. Houses, churches, sheds, garages and small blocks of flats have pitched ones.

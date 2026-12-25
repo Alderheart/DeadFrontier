@@ -27,7 +27,7 @@ func _run() -> void:
 			"test_same_seed_same_arena", "test_touch", "test_first_person", "test_fog_distance", "test_far_view", "test_first_person_by_touch", "test_aim_line", "test_tap_to_shoot", "test_door_clues", "test_driveways", "test_driveway_rules", "test_garages", "test_backyards", "test_backyard_rules", "test_fence_shapes", "test_outdoors", "test_overture", "test_medical", "test_building_details", "test_walkways", "test_porches", "test_shop_fronts", "test_decorations", "test_church_parts", "test_building_page",
 			"test_full_map", "test_full_map_far_away", "test_hills", "test_hill_town", "test_far_hills", "test_pixel_size", "test_floors", "test_wall_finishes", "test_shared_walls",
 			"test_zombie_outfits",
-			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_storage_furniture", "test_church_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs", "test_power_lines"]:
+			"test_street_objects", "test_street_furniture", "test_models", "test_zombie_kinds", "test_zombie_stats", "test_zombies_run", "test_running_and_dying", "test_holding", "test_reloading", "test_clothes", "test_melee", "test_pocket_knife", "test_zombie_attack", "test_melee_stats", "test_gear_stats", "test_turning", "test_house_plans", "test_windows", "test_through_windows", "test_other_buildings", "test_flats", "test_furniture", "test_storage_furniture", "test_loot_highlight", "test_church_furniture", "test_furnished_house", "test_stairs", "test_ragdolls", "test_ragdoll_limits", "test_ragdolls_fall_over", "test_ragdolls_lie_down", "test_ragdolls_leave_their_feet", "test_ragdolls_from_any_pose", "test_ragdolls_on_stairs", "test_corpse_places", "test_corpses_rise", "test_minimap_met", "test_minimap_doors", "test_trees", "test_plants", "test_model_library", "test_same_from_any_start", "test_same_in_any_order", "test_served_game", "test_cars", "test_made_sidewalks", "test_lane_lines", "test_curbs", "test_power_lines"]:
 		if only.is_empty() or only.has(test):
 			await call(test)
 	print("FAILED: %d" % failures if failures else "ALL TESTS PASSED")
@@ -3351,6 +3351,53 @@ func test_storage_furniture() -> void:
 		if reach.call(open) < reach.call(closed) + 0.15:
 			lone.append(piece)
 	check(lone.is_empty(), "drawers and doors open towards whoever stands there, all but %s" % [lone])
+
+
+func test_loot_highlight() -> void:
+	print("Yellow highlight on what can be looted")
+	Furniture.load_parts()
+	Cars.load_parts()
+	var known := FurnitureRules.LOOTABLE + FurnitureRules.OPENS.keys()
+	check(known.all(func(kind: String) -> bool: return Furniture._parts.has(kind)), "everything that can be looted is a piece there is")
+	var is_marked := func(uv2s: PackedVector2Array) -> bool: return Array(uv2s).all(func(mark: Vector2) -> bool: return mark.x >= 1.0 and mark.y >= 1.0)
+	check(Furniture._parts.keys().all(func(kind: String) -> bool:
+		var part: Array = Furniture._parts[kind]
+		return known.has(kind) == (part.size() > 3) and (part.size() == 3 or part[3].size() == part[0].size() and part[4].size() == part[0].size() and is_marked.call(part[3]))), "and only that is marked")
+
+	# A box of 2 by 1 by 1: each of its faces is two triangles.
+	var box := BoxMesh.new()
+	box.size = Vector3(2, 1, 1)
+	var part := StreetObjects.read_part(box)
+	var marks := Loot.marks(part)
+	var least := func(first: int, at: Vector3) -> float:
+		var away := Vector3.ZERO
+		for k in 3:
+			away += Vector3(marks[0][first + k].x - 1.0, marks[0][first + k].y - 1.0, marks[1][first + k] * Loot.FARTHEST) * at[k]
+		return minf(minf(away.x, away.y), away.z)
+	var wrong := 0
+	for first in range(0, part[0].size(), 3):
+		for at: Vector3 in [Vector3(0.8, 0.1, 0.1), Vector3(0.1, 0.8, 0.1), Vector3(0.1, 0.1, 0.8), Vector3(0.05, 0.9, 0.05), Vector3.ONE / 3.0]:
+			var spot: Vector3 = part[0][first] * at.x + part[0][first + 1] * at.y + part[0][first + 2] * at.z
+			# How far it is from the nearest edges of the box, along the face it is on.
+			var gaps := [1.0 - absf(spot.x), 0.5 - absf(spot.y), 0.5 - absf(spot.z)]
+			gaps.sort()
+			var real: float = gaps[1]
+			var told: float = least.call(first, at)
+			# In a corner of the shorter side a line may start a little late.
+			wrong += int(told < real - 0.001 or (real > 0.12 and absf(told - real) > 0.12))
+	check(wrong == 0, "lines run along real edges, and not across a flat face (%d wrong)" % wrong)
+
+	check(Cars.KINDS.keys().all(func(kind: String) -> bool: return Cars._parts.has(kind + "Trunk") and is_marked.call(Cars._parts[kind + "Trunk"][3])), "every kind of car has a trunk to loot")
+	var car := Cars.stand("Sedan", Color.WHITE, Vector2.ZERO, Vector2.UP, 0)
+	var arrays := Cars.mesh_of([car, car]).surface_get_arrays(0)
+	var uv2s: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	var lit := Array(uv2s).filter(func(mark: Vector2) -> bool: return mark.x > 0.5).size()
+	check(uv2s.size() == arrays[Mesh.ARRAY_VERTEX].size() and lit == Cars._parts.SedanTrunk[0].size() * 2, "and nothing else of it is marked")
+	for kind: String in Vehicle.KINDS:
+		var vehicle := Vehicle.new(kind, Cars.stand(kind, Color.WHITE, Vector2.ZERO, Vector2.UP, 0), VehicleState.new(1, 1))
+		var lid: MeshInstance3D = vehicle._model.get_node("Trunk")
+		check(vehicle._wheels.size() == 4 and is_marked.call(lid.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]), "a working %s has one too" % kind)
+		vehicle.free()
 
 
 func test_church_furniture() -> void:

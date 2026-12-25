@@ -631,15 +631,19 @@ static func read_parts(model: String) -> Dictionary:
 	var parts := {}
 	var scene: Node = load(model).instantiate()
 	for child: MeshInstance3D in scene.get_children():
-		var arrays := child.mesh.surface_get_arrays(0)
-		var part := [PackedVector3Array(), PackedVector3Array(), PackedVector2Array()]
-		for index: int in arrays[Mesh.ARRAY_INDEX]:
-			part[0].append(arrays[Mesh.ARRAY_VERTEX][index])
-			part[1].append(arrays[Mesh.ARRAY_NORMAL][index])
-			part[2].append(arrays[Mesh.ARRAY_TEX_UV][index])
-		parts[String(child.name)] = part
+		parts[String(child.name)] = read_part(child.mesh)
 	scene.free()
 	return parts
+
+
+static func read_part(mesh: Mesh) -> Array:
+	var arrays := mesh.surface_get_arrays(0)
+	var part := [PackedVector3Array(), PackedVector3Array(), PackedVector2Array()]
+	for index: int in arrays[Mesh.ARRAY_INDEX]:
+		part[0].append(arrays[Mesh.ARRAY_VERTEX][index])
+		part[1].append(arrays[Mesh.ARRAY_NORMAL][index])
+		part[2].append(arrays[Mesh.ARRAY_TEX_UV][index])
+	return part
 
 
 ## Paints a crosswalk: bars that point the way cars go, two lines across, or both.

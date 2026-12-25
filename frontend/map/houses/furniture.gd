@@ -58,6 +58,8 @@ var levels: Array[Dictionary] = []
 
 ## The triangles of each piece, read from the model once.
 static var _parts := {}
+## Piece and tint -> the vertex colors _tinted() gave them.
+static var _colored := {}
 
 var _rng := RandomNumberGenerator.new()
 var _plan: HousePlan
@@ -1403,14 +1405,11 @@ func mesh_of(level: int) -> ArrayMesh:
 		builder.vertices.append_array(Transform3D(turn * SIZE, Vector3(piece.at.x, height, piece.at.y)) * part[0])
 		builder.normals.append_array(Transform3D(turn, Vector3.ZERO) * part[1])
 		builder.uvs.append_array(part[2])
-		# Shaders get vertex colours as they are, and light is reckoned in linear ones.
-		var tints := PackedColorArray()
-		tints.resize(part[0].size())
-		tints.fill(piece.tint.srgb_to_linear())
-		builder.colors.append_array(tints)
-		var unused := PackedVector2Array()
-		unused.resize(part[0].size())
-		builder.uv2s.append_array(unused)
+		builder.colors.append_array(_tinted(piece.kind, piece.tint))
+		if part.size() > 3:
+			builder.uv2s.append_array(part[3])
+		else:
+			builder.uv2s.resize(builder.vertices.size())
 	return builder.commit()
 
 
@@ -1442,13 +1441,33 @@ static func _add_picture(builder: MeshBuilder, picture: Dictionary, part: Rect2,
 		builder.uv2s.append(Vector2.ZERO)
 
 
+## The vertex colors of one piece: its tint, and in the alpha its marks if it can be looted.
+## They are kept, as a shop has dozens of the same shelf and setting each alpha is slow.
+static func _tinted(kind: String, tint: Color) -> PackedColorArray:
+	var key := kind + tint.to_html(false)
+	if not _colored.has(key):
+		var part := _part(kind)
+		var colors := PackedColorArray()
+		colors.resize(part[0].size())
+		# Shaders get vertex colours as they are, and light is reckoned in linear ones.
+		colors.fill(tint.srgb_to_linear())
+		if part.size() > 3:
+			for i in colors.size():
+				colors[i].a = part[4][i]
+		_colored[key] = colors
+	return _colored[key]
+
+
 ## Reads the model file, unless that is done. Town.warm_up() does it before play starts.
 static func load_parts() -> void:
 	if _parts.is_empty():
 		_parts = StreetObjects.read_parts("res://map/houses/furniture.glb")
+		for kind: String in _parts:
+			if FurnitureRules.lootable(kind):
+				_parts[kind].append_array(Loot.marks(_parts[kind], SIZE))
 
 
-## [vertices, normals, uvs] of one piece, three to a triangle.
+## [vertices, normals, uvs] of one piece, three to a triangle, and its marks if it can be looted.
 static func _part(kind: String) -> Array:
 	load_parts()
 	return _parts[kind]

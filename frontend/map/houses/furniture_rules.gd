@@ -188,6 +188,12 @@ const OPENS := {
 }
 
 
+## What can be looted besides whatever is in OPENS. It is highlighted in yellow.
+const LOOTABLE := ["CounterCase", "CounterSink", "CounterCorner", "Dishwasher", "Stove", "Fridge", "WallCabinet", "WallCabinetCorner", "Pantry",
+	"SinkCabinet", "Nightstand", "Desk", "FilingCabinet", "Register", "BoxesBig", "BoxesSmall",
+	"RackLong", "RackShort", "RackThingsA", "RackThingsB", "RackThingsShort", "StoreShelf", "GoodsA", "GoodsB", "GoodsC"]
+
+
 ## The furniture a kind of room may have, as [name, chance, most, area], in order.
 static func items_for(room_type: String) -> Array:
 	var found := []
@@ -207,6 +213,10 @@ static func opened(piece: String, amount := 1.0) -> Transform3D:
 	var hinge := Vector3(way[1].x, 0, way[1].y) if swings else Vector3(0, way[1].x, way[1].y)
 	var turn := Basis(Vector3.UP if swings else Vector3.LEFT, deg_to_rad(way[2] * amount))
 	return Transform3D(turn, hinge - turn * hinge)
+
+
+static func lootable(piece: String) -> bool:
+	return OPENS.has(piece) or LOOTABLE.has(piece)
 
 
 ## True when this kind of room gets any furniture.
